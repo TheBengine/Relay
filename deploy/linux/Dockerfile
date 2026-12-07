@@ -9,6 +9,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY .cargo .cargo
 COPY crates crates
 COPY vendor vendor
+COPY assets/security assets/security
 RUN cargo build --release --locked -p relay-server \
     && install -Dm755 target/release/relay-server /out/relay-server
 

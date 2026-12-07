@@ -22,8 +22,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned so a new Rust release can't turn new lints into CI failures
+      # overnight. Bump it on purpose, together with the Dockerfile.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.97.0"
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -74,7 +77,9 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
