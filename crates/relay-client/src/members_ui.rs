@@ -1,9 +1,16 @@
 //! A narrow viewport keeps the conversation readable and opens members on demand.
 use super::*;
 
+/// Docked member list width (was 208; long names and roles were clipped).
+const MEMBER_LIST_WIDTH: f32 = 240.0;
+/// Narrowest conversation column the docked member list may leave behind.
+const MIN_CHAT_WIDTH: f32 = 560.0;
+
 impl RelayApp {
     pub(super) fn members(&mut self, ctx: &egui::Context) {
-        self.members_compact = ctx.available_rect().width() < 560.0
+        // The list docks only where the conversation keeps a readable width
+        // beside it; otherwise it opens on demand from the header.
+        self.members_compact = ctx.available_rect().width() < MEMBER_LIST_WIDTH + MIN_CHAT_WIDTH
             || (self.current_voice_text_parent().is_some() && ctx.screen_rect().width() < 1100.0);
         if self.home_page.is_some()
             || matches!(self.current, Some(Target::Direct(_)))
@@ -19,7 +26,7 @@ impl RelayApp {
             return;
         }
         egui::SidePanel::right("members")
-            .exact_width(208.0)
+            .exact_width(MEMBER_LIST_WIDTH)
             .resizable(false)
             .frame(
                 egui::Frame::none()
