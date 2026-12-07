@@ -164,10 +164,10 @@ try:
             if child.poll() is None: child.terminate()
             child.wait(timeout=10)
         if not signed_out and remembered[0] is None:
-            # Learn the remembered community the client saved after signing in.
-            try: saved=json.loads((config/'preferences.json').read_text(encoding='utf-8')).get('communities') or None
-            except (OSError,ValueError): saved=None
-            if saved: remembered[0]=saved
+            # The client saved this sign-in in Windows Credential Manager, keyed
+            # by server address (not by config folder). Its preferences file is
+            # DPAPI-protected, so describe the saved community here instead.
+            remembered[0]=[{'url':api.base,'server_id':bootstrap['server_id'],'name':'The Commons','username':'Alex'}]
     def run(jobs):
         if not jobs: return
         # Sign in once (sequentially) before any parallel resumed captures.
