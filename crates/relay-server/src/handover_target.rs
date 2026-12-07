@@ -70,7 +70,7 @@ pub(crate) fn private_directory(folder: &Path) -> Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))?;
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
 }
@@ -97,7 +97,7 @@ pub(crate) fn seed(folder: &Path, name: &str, allow_create: bool) -> Result<Zero
             file.write_all(&*seed)?;
             file.sync_all()?;
             #[cfg(unix)]
-            fs::File::open(&folder)?.sync_all()?;
+            fs::File::open(folder)?.sync_all()?;
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             let mut file = fs::File::open(&path)?;

@@ -1,5 +1,9 @@
-//! GIPHY requests go directly from the client. Only favorite IDs are persisted.
-//! Media and provider URLs live only while their current view is open.
+//! Online GIF search. When the signed-in community's server offers GIF search
+//! (`gif_proxy` in its health reply), every search and image goes through that
+//! server, so GIPHY never sees this PC and no key is needed here. Otherwise the
+//! app talks to GIPHY directly with a local, runtime or bundled key.
+//! Only favorite IDs are persisted. Media and provider URLs live only while
+//! their current view is open.
 use crate::chat_media::{self, DecodedMedia};
 use eframe::egui;
 use reqwest::blocking::Client;
@@ -10,8 +14,220 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc, Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
+
+/// The signed-in community whose server searches GIPHY on the app's behalf.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ServerGifs {
+    pub base: String,
+    pub token: String,
+}
+
+/// Where searches and images come from. No Debug: both hold a secret.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Backend {
+    Giphy(String),
+    Server(ServerGifs),
+}
+
+impl Backend {
+    fn browse(
+        &self,
+        client: &Client,
+        query: &str,
+        offset: usize,
+        ids: Option<String>,
+    ) -> Result<Value, String> {
+        match self {
+            Self::Giphy(key) => {
+                let endpoint = if ids.is_some() {
+                    "https://api.giphy.com/v1/gifs"
+                } else if query.is_empty() {
+                    "https://api.giphy.com/v1/gifs/trending"
+                } else {
+                    "https://api.giphy.com/v1/gifs/search"
+                };
+                let mut params = vec![
+                    ("api_key", key.to_owned()),
+                    ("limit", "20".into()),
+                    ("offset", offset.to_string()),
+                    ("rating", "pg-13".into()),
+                ];
+                if let Some(ids) = ids {
+                    params.push(("ids", ids));
+                } else if !query.is_empty() {
+                    params.push(("q", query.to_owned()));
+                }
+                let response = client
+                    .get(endpoint)
+                    .query(&params)
+                    .send()
+                    .map_err(|_| "Could not reach GIPHY. Try again.".to_owned())?;
+                json_response(response)
+            }
+            Self::Server(server) => {
+                let mut params = vec![("offset", offset.to_string())];
+                if let Some(ids) = ids {
+                    params.push(("ids", ids));
+                } else if !query.is_empty() {
+                    params.push(("q", query.to_owned()));
+                }
+                let response = client
+                    .get(server.endpoint("/api/gifs"))
+                    .bearer_auth(&server.token)
+                    .query(&params)
+                    .send()
+                    .map_err(|_| "Could not reach the server. Try again.".to_owned())?;
+                server_json(response)
+            }
+        }
+    }
+
+    /// One GIF's details, as the `data` object GIPHY returns.
+    fn lookup(&self, client: &Client, id: &str) -> Result<Value, String> {
+        let mut value = match self {
+            Self::Giphy(key) => {
+                let response = client
+                    .get(format!("https://api.giphy.com/v1/gifs/{id}"))
+                    .query(&[("api_key", key)])
+                    .send()
+                    .map_err(|_| "Could not load this GIF from GIPHY.".to_owned())?;
+                json_response(response)?
+            }
+            Self::Server(server) => {
+                let response = client
+                    .get(server.endpoint(&format!("/api/gifs/{id}")))
+                    .bearer_auth(&server.token)
+                    .send()
+                    .map_err(|_| "Could not load this GIF from the server.".to_owned())?;
+                server_json(response)?
+            }
+        };
+        // get_mut, not index: indexing a non-object reply would panic.
+        Ok(value.get_mut("data").map(Value::take).unwrap_or_default())
+    }
+
+    /// Image bytes for a checked GIPHY media address.
+    fn fetch(&self, client: &Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
+        if !valid_media(url) {
+            return Err("GIPHY returned an invalid preview address.".into());
+        }
+        match self {
+            Self::Giphy(_) => {
+                let response = client
+                    .get(url)
+                    .send()
+                    .map_err(|_| "Could not load the GIF preview.".to_owned())?;
+                bytes(response, max)
+            }
+            Self::Server(server) => {
+                let response = client
+                    .get(server.endpoint("/api/gifs/media"))
+                    .bearer_auth(&server.token)
+                    .query(&[("url", url)])
+                    .send()
+                    .map_err(|_| "Could not load the GIF preview.".to_owned())?;
+                bytes_with(response, max, server_status)
+            }
+        }
+    }
+}
+
+impl ServerGifs {
+    fn endpoint(&self, path: &str) -> String {
+        crate::embedded_network::endpoint(&format!("{}{path}", self.base))
+    }
+}
+
+/// Whether one community's server offers GIF search. Rechecked now and then,
+/// so a host who adds or removes the server key is picked up without a restart.
+pub struct ServerProbe {
+    base: String,
+    offered: Option<bool>,
+    pending: Option<mpsc::Receiver<Result<bool, String>>>,
+    next: Instant,
+}
+
+const PROBE_AGAIN: Duration = Duration::from_secs(10 * 60);
+const PROBE_RETRY: Duration = Duration::from_secs(30);
+
+impl ServerProbe {
+    pub fn new(base: String) -> Self {
+        Self {
+            base,
+            offered: None,
+            pending: None,
+            next: Instant::now(),
+        }
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// Some(answer) once known; None until the first check finishes.
+    /// Only `start` sends a request, so idle frames never touch the network.
+    pub fn poll(&mut self, ctx: &egui::Context, start: bool) -> Option<bool> {
+        if let Some(pending) = &self.pending {
+            let result = match pending.try_recv() {
+                Ok(result) => Some(result),
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err(String::new())),
+                Err(mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(result) = result {
+                self.pending = None;
+                match result {
+                    Ok(offered) => {
+                        self.offered = Some(offered);
+                        self.next = Instant::now() + PROBE_AGAIN;
+                    }
+                    Err(_) => {
+                        // Keep the last answer through a short outage.
+                        self.offered.get_or_insert(false);
+                        self.next = Instant::now() + PROBE_RETRY;
+                    }
+                }
+            }
+        }
+        if start && self.pending.is_none() && Instant::now() >= self.next {
+            let (tx, rx) = mpsc::sync_channel(1);
+            self.pending = Some(rx);
+            let base = self.base.clone();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let result = client()
+                    .map_err(|_| String::new())
+                    .and_then(|client| server_offers_gifs(&client, &base));
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+        }
+        self.offered
+    }
+
+    #[cfg(test)]
+    pub(crate) fn answered(base: &str, offered: bool) -> Self {
+        Self {
+            base: base.into(),
+            offered: Some(offered),
+            pending: None,
+            next: Instant::now() + PROBE_AGAIN,
+        }
+    }
+}
+
+fn server_offers_gifs(client: &Client, base: &str) -> Result<bool, String> {
+    let response = client
+        .get(crate::embedded_network::endpoint(&format!(
+            "{base}/api/health"
+        )))
+        .send()
+        .map_err(|_| String::new())?;
+    let value: Value =
+        serde_json::from_slice(&bytes(response, 16 * 1024)?).map_err(|_| String::new())?;
+    Ok(value["gif_proxy"].as_bool() == Some(true))
+}
 
 #[derive(Clone)]
 pub struct Gif {
@@ -160,6 +376,7 @@ impl ConnectionCheck {
 
 fn client() -> Result<Client, reqwest::Error> {
     Client::builder()
+        .no_proxy()
         .timeout(Duration::from_secs(8))
         .connect_timeout(Duration::from_secs(3))
         .redirect(reqwest::redirect::Policy::none())
@@ -184,7 +401,7 @@ fn connection_at(client: &Client, key: &str, endpoint: &str) -> Result<(), Strin
 }
 
 impl Loader {
-    pub fn new(key: String, ctx: egui::Context) -> Self {
+    pub fn new(backend: Backend, ctx: egui::Context) -> Self {
         let latest = Arc::new(AtomicU64::new(0));
         let (browse, browse_rx) = mpsc::sync_channel(1);
         let (media, media_rx) = mpsc::sync_channel(2);
@@ -193,7 +410,7 @@ impl Loader {
         let (exits, worker_exits) = mpsc::channel();
         for commands in [browse_rx, media_rx] {
             let results = results.clone();
-            let key = key.clone();
+            let backend = backend.clone();
             let ctx = ctx.clone();
             let latest = latest.clone();
             #[cfg(test)]
@@ -210,7 +427,7 @@ impl Loader {
                         }
                     }
                     let result = match &client {
-                        Ok(client) => execute(client, &key, request),
+                        Ok(client) => execute(client, &backend, request),
                         Err(_) => match request {
                             Request::Browse { generation, .. } => ResultItem::Browse(
                                 generation,
@@ -264,7 +481,7 @@ impl Loader {
     }
 }
 
-fn execute(client: &Client, key: &str, request: Request) -> ResultItem {
+fn execute(client: &Client, backend: &Backend, request: Request) -> ResultItem {
     match request {
         Request::Browse {
             generation,
@@ -284,34 +501,9 @@ fn execute(client: &Client, key: &str, request: Request) -> ResultItem {
                         return Err("The saved GIF list is invalid.".into());
                     }
                 }
-                let endpoint = if favorites.is_some() {
-                    "https://api.giphy.com/v1/gifs"
-                } else if query.is_empty() {
-                    "https://api.giphy.com/v1/gifs/trending"
-                } else {
-                    "https://api.giphy.com/v1/gifs/search"
-                };
-                let mut params = vec![
-                    ("api_key", key.to_owned()),
-                    ("limit", "20".into()),
-                    ("offset", offset.to_string()),
-                    ("rating", "pg-13".into()),
-                ];
-                if let Some(ids) = favorites {
-                    params.push((
-                        "ids",
-                        ids.into_iter().take(50).collect::<Vec<_>>().join(","),
-                    ));
-                } else if !query.is_empty() {
-                    params.push(("q", query));
-                }
-                let response = client
-                    .get(endpoint)
-                    .query(&params)
-                    .send()
-                    .map_err(|_| "Could not reach GIPHY. Try again.".to_owned())?;
-                let value = json_response(response)?;
-                page(&value)
+                let ids =
+                    favorites.map(|ids| ids.into_iter().take(50).collect::<Vec<_>>().join(","));
+                page(&backend.browse(client, &query, offset, ids)?)
             })();
             ResultItem::Browse(generation, result)
         }
@@ -319,52 +511,70 @@ fn execute(client: &Client, key: &str, request: Request) -> ResultItem {
             generation,
             id,
             url,
-        } => ResultItem::Preview(generation, id, media(client, &url, 2 * 1024 * 1024)),
+        } => ResultItem::Preview(
+            generation,
+            id,
+            backend
+                .fetch(client, &url, 2 * 1024 * 1024)
+                .and_then(|data| chat_media::inline_preview(&data)),
+        ),
         Request::Hover {
             generation,
             id,
             url,
-        } => {
-            let result = (|| {
-                if !valid_media(&url) {
-                    return Err("GIPHY returned an invalid preview address.".into());
-                }
-                let response = client
-                    .get(url)
-                    .send()
-                    .map_err(|_| "Could not load this preview.".to_owned())?;
-                chat_media::picker_preview(&bytes(response, 2 * 1024 * 1024)?)
-            })();
-            ResultItem::Hover(generation, id, result)
-        }
+        } => ResultItem::Hover(
+            generation,
+            id,
+            backend
+                .fetch(client, &url, 2 * 1024 * 1024)
+                .map_err(|_| "Could not load this preview.".to_owned())
+                .and_then(|data| chat_media::picker_preview(&data)),
+        ),
         Request::Message { id } => {
             let result = (|| {
                 if !valid_id(&id) {
                     return Err("Invalid GIF link.".into());
                 }
-                let response = client
-                    .get(format!("https://api.giphy.com/v1/gifs/{id}"))
-                    .query(&[("api_key", key)])
-                    .send()
-                    .map_err(|_| "Could not load this GIF from GIPHY.".to_owned())?;
-                let value = json_response(response)?;
-                let gif = gif(&value["data"])?;
-                media(client, &gif.animated, chat_media::MAX_COMPRESSED_BYTES)
+                let gif = gif(&backend.lookup(client, &id)?)?;
+                let data =
+                    backend.fetch(client, &gif.animated, chat_media::MAX_COMPRESSED_BYTES)?;
+                chat_media::inline_preview(&data)
             })();
             ResultItem::Message(id, result)
         }
     }
 }
 
-fn bytes(mut response: reqwest::blocking::Response, max: usize) -> Result<Vec<u8>, String> {
+fn giphy_status(status: u16) -> &'static str {
+    match status {
+        401 | 403 => "Online GIFs need a valid application key.",
+        429 => "The GIPHY request limit has been reached. Try again later.",
+        404 => "This GIF is no longer available.",
+        _ => "GIPHY could not complete this request.",
+    }
+}
+
+fn server_status(status: u16) -> &'static str {
+    match status {
+        401 => "Sign in again to use online GIFs.",
+        403 => "Your account can't use online GIFs on this server.",
+        429 => "The server's GIF search limit has been reached. Try again later.",
+        404 => "This GIF is no longer available, or the server stopped offering online GIFs.",
+        _ => "The server could not complete this GIF request.",
+    }
+}
+
+fn bytes(response: reqwest::blocking::Response, max: usize) -> Result<Vec<u8>, String> {
+    bytes_with(response, max, giphy_status)
+}
+
+fn bytes_with(
+    mut response: reqwest::blocking::Response,
+    max: usize,
+    status_error: fn(u16) -> &'static str,
+) -> Result<Vec<u8>, String> {
     if !response.status().is_success() {
-        return Err(match response.status().as_u16() {
-            401 | 403 => "Online GIFs need a valid application key.",
-            429 => "The GIPHY request limit has been reached. Try again later.",
-            404 => "This GIF is no longer available.",
-            _ => "GIPHY could not complete this request.",
-        }
-        .into());
+        return Err(status_error(response.status().as_u16()).into());
     }
     if response
         .content_length()
@@ -389,15 +599,28 @@ fn json_response(response: reqwest::blocking::Response) -> Result<Value, String>
         .map_err(|_| "GIPHY returned an unreadable response.".into())
 }
 
-fn media(client: &Client, url: &str, max: usize) -> Result<DecodedMedia, String> {
+fn server_json(response: reqwest::blocking::Response) -> Result<Value, String> {
+    serde_json::from_slice(&bytes_with(response, 2 * 1024 * 1024, server_status)?)
+        .map_err(|_| "The server returned an unreadable GIF response.".into())
+}
+
+/// Keeps a copy of a favorite GIF on this PC, so it still works if GIPHY drops it.
+pub fn save_copy(url: &str, path: &std::path::Path) -> Result<(), String> {
     if !valid_media(url) {
-        return Err("GIPHY returned an invalid preview address.".into());
+        return Err("GIPHY returned an invalid address.".into());
     }
+    let client = client().map_err(|_| "The download could not start.".to_owned())?;
     let response = client
         .get(url)
         .send()
-        .map_err(|_| "Could not load the GIF preview.".to_owned())?;
-    chat_media::inline_preview(&bytes(response, max)?)
+        .map_err(|_| "Could not download the GIF.".to_owned())?;
+    let data = bytes(response, 25 * 1024 * 1024)?;
+    if !matches!(image::guess_format(&data), Ok(image::ImageFormat::Gif | image::ImageFormat::WebP)) {
+        return Err("GIPHY did not return a GIF.".into());
+    }
+    let partial = path.with_extension("part");
+    std::fs::write(&partial, &data).map_err(|_| "The GIF could not be saved.".to_owned())?;
+    std::fs::rename(&partial, path).map_err(|_| "The GIF could not be saved.".to_owned())
 }
 
 fn valid_id(id: &str) -> bool {
@@ -535,6 +758,151 @@ mod tests {
             }}], "pagination":{"offset":0,"total_count":1}
         })
         .to_string()
+    }
+
+    fn fixture_server(endpoint: &str) -> Backend {
+        Backend::Server(ServerGifs {
+            base: endpoint.trim_end_matches("/v1/gifs/trending").to_owned(),
+            token: "session-fixture-token".into(),
+        })
+    }
+
+    fn request_target(request: &str) -> url::Url {
+        let target = request
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap();
+        url::Url::parse(&format!("http://fixture{target}")).unwrap()
+    }
+
+    #[test]
+    fn server_search_sends_the_session_and_never_a_provider_key() {
+        let (endpoint, server) = http_fixture("200 OK", connected_response(), Duration::ZERO);
+        let backend = fixture_server(&endpoint);
+        let value = backend
+            .browse(&client().unwrap(), "happy cats", 20, None)
+            .unwrap();
+        assert_eq!(page(&value).unwrap().gifs[0].id, "test123");
+        let request = server.join().unwrap();
+        let target = request_target(&request);
+        assert_eq!(target.path(), "/api/gifs");
+        let params = target
+            .query_pairs()
+            .collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(params.get("q").unwrap(), "happy cats");
+        assert_eq!(params.get("offset").unwrap(), "20");
+        assert!(!params.contains_key("api_key"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer session-fixture-token"));
+
+        let (endpoint, server) = http_fixture("200 OK", connected_response(), Duration::ZERO);
+        fixture_server(&endpoint)
+            .browse(&client().unwrap(), "ignored", 0, Some("a1,b2".into()))
+            .unwrap();
+        let target = request_target(&server.join().unwrap());
+        let params = target
+            .query_pairs()
+            .collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(params.get("ids").unwrap(), "a1,b2");
+        assert!(!params.contains_key("q"));
+    }
+
+    #[test]
+    fn server_images_and_lookups_go_through_the_server() {
+        let media = "https://media2.giphy.com/media/abc/giphy.gif?cid=keep&rid=giphy.gif";
+        let (endpoint, server) = http_fixture("200 OK", "GIF89a-fixture".into(), Duration::ZERO);
+        let data = fixture_server(&endpoint)
+            .fetch(&client().unwrap(), media, 1024)
+            .unwrap();
+        assert_eq!(data, b"GIF89a-fixture");
+        let request = server.join().unwrap();
+        let target = request_target(&request);
+        assert_eq!(target.path(), "/api/gifs/media");
+        assert_eq!(
+            target.query_pairs().find(|(k, _)| k == "url").unwrap().1,
+            media
+        );
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer session-fixture-token"));
+
+        // An address that is not GIPHY media is refused before any request.
+        assert!(fixture_server("http://127.0.0.1:9")
+            .fetch(&client().unwrap(), "https://evil.example/x.gif", 1024)
+            .is_err());
+
+        let body = serde_json::json!({"data": serde_json::from_str::<Value>(&connected_response()).unwrap()["data"][0]}).to_string();
+        let (endpoint, server) = http_fixture("200 OK", body, Duration::ZERO);
+        let value = fixture_server(&endpoint)
+            .lookup(&client().unwrap(), "test123")
+            .unwrap();
+        assert_eq!(gif(&value).unwrap().id, "test123");
+        assert_eq!(
+            request_target(&server.join().unwrap()).path(),
+            "/api/gifs/test123"
+        );
+
+        // A reply that is not an object is an error, never a panic.
+        let (endpoint, server) = http_fixture("200 OK", "[1,2]".into(), Duration::ZERO);
+        let value = fixture_server(&endpoint)
+            .lookup(&client().unwrap(), "test123")
+            .unwrap();
+        assert!(gif(&value).is_err());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn server_errors_explain_what_to_do_without_leaking_the_session() {
+        for (status, expected) in [
+            ("401 Unauthorized", "Sign in again"),
+            ("404 Not Found", "stopped offering"),
+            ("429 Too Many Requests", "limit"),
+            ("502 Bad Gateway", "could not complete"),
+        ] {
+            let (endpoint, server) =
+                http_fixture(status, "private server body".into(), Duration::ZERO);
+            let error = fixture_server(&endpoint)
+                .browse(&client().unwrap(), "", 0, None)
+                .unwrap_err();
+            server.join().unwrap();
+            assert!(error.contains(expected), "{status}: {error}");
+            assert!(!error.contains("session-fixture-token"));
+            assert!(!error.contains("private server body"));
+        }
+    }
+
+    #[test]
+    fn health_check_reads_whether_the_server_offers_gifs() {
+        for (body, offered) in [
+            (r#"{"ok":true,"gif_proxy":true}"#, true),
+            (r#"{"ok":true,"gif_proxy":false}"#, false),
+            (r#"{"ok":true}"#, false),
+        ] {
+            let (endpoint, server) = http_fixture("200 OK", body.into(), Duration::ZERO);
+            let base = endpoint.trim_end_matches("/v1/gifs/trending");
+            assert_eq!(
+                server_offers_gifs(&client().unwrap(), base).unwrap(),
+                offered
+            );
+            let request = server.join().unwrap();
+            assert_eq!(request_target(&request).path(), "/api/health");
+            assert!(!request.to_ascii_lowercase().contains("authorization"));
+        }
+    }
+
+    #[test]
+    fn probe_sends_nothing_until_asked() {
+        let ctx = egui::Context::default();
+        let mut probe = ServerProbe::new("http://127.0.0.1:9".into());
+        assert_eq!(probe.poll(&ctx, false), None);
+        assert!(probe.pending.is_none());
+        let mut known = ServerProbe::answered("http://127.0.0.1:9", true);
+        assert_eq!(known.poll(&ctx, true), Some(true));
+        assert!(known.pending.is_none(), "a fresh answer is not rechecked");
     }
 
     #[test]

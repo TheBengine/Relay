@@ -401,6 +401,9 @@ pub(crate) const TABLES: &[Table] = &[
     whole("group_invitations", Withheld),
     whole("host_locator_records", Withheld),
     whole("user_reports", Withheld),
+    whole("member_timeouts", Withheld),
+    // Public keys only, but tied to the account's sign-in; not promoted.
+    whole("passkeys", Withheld),
     whole("audit_log", Withheld),
     whole("crypto_device_revocations", Withheld),
     whole("crypto_key_packages", Withheld),
@@ -419,6 +422,7 @@ pub(crate) const TABLES: &[Table] = &[
     whole("replica_log", Never),
     whole("replica_tokens", Never),
     whole("password_resets", Never),
+    whole("webhooks", Never),
     // Ephemeral or derived.
     whole("user_presence", Ephemeral),
     whole("stage_members", Ephemeral),

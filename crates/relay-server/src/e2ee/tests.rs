@@ -1560,7 +1560,8 @@ async fn older_backups_keep_revocations_for_present_and_missing_devices() {
         .unwrap()
         .execute_batch(
             "DROP TABLE crypto_device_revocations;
-             DELETE FROM schema_migrations WHERE version=31;
+             DROP TABLE webhooks;
+             DELETE FROM schema_migrations WHERE version>=31;
              PRAGMA user_version=30;",
         )
         .unwrap();
@@ -1584,6 +1585,7 @@ async fn older_backups_keep_revocations_for_present_and_missing_devices() {
         );
     }
 
+    crate::tests::confirm_sessions(&state);
     let (code, body) = request(
         &app,
         "POST",

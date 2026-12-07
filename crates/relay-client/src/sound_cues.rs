@@ -65,6 +65,39 @@ pub(crate) fn samples(cue: AudioCue, volume: f32) -> Vec<f32> {
 
 /// One cue for peer membership changes in an already joined room. Ignore the
 /// first snapshot, self joins/leaves, other rooms, metadata changes and reconnects.
+/// Members who entered `channel` between two snapshots, under the same
+/// guards as `room_change`: same community run, same account, same voice seat.
+pub(crate) fn joined_members(previous: &Bootstrap, next: &Bootstrap, channel: &str) -> Vec<String> {
+    if previous.server_id.is_empty()
+        || previous.server_id != next.server_id
+        || previous.instance_id != next.instance_id
+        || previous.user.id != next.user.id
+    {
+        return vec![];
+    }
+    let own = |b: &Bootstrap| {
+        b.voice_members
+            .iter()
+            .find(|m| m.channel_id == channel && m.user.id == b.user.id)
+            .map(|m| m.session_id)
+    };
+    match (own(previous), own(next)) {
+        (Some(old), Some(new)) if old != 0 && old == new => {}
+        _ => return vec![],
+    }
+    let before: HashSet<_> = previous
+        .voice_members
+        .iter()
+        .filter(|m| m.channel_id == channel)
+        .map(|m| m.user.id.clone())
+        .collect();
+    next.voice_members
+        .iter()
+        .filter(|m| m.channel_id == channel && m.user.id != next.user.id && !before.contains(&m.user.id))
+        .map(|m| m.user.id.clone())
+        .collect()
+}
+
 pub(crate) fn room_change(
     previous: &Bootstrap,
     next: &Bootstrap,

@@ -967,6 +967,16 @@ impl Worker {
                 }
             }
             Command::Typing { target, typing } => self.send_typing(target, typing)?,
+            Command::LinkPreview { origin, link } => {
+                if let Err(error) = self.link_preview(&origin, link.clone()) {
+                    self.emit(Update::LinkPreview { url: origin.url.clone(), link, result: Err(error) });
+                }
+            }
+            Command::FetchJoinSound { origin, user_id, version } => {
+                if let Err(error) = self.fetch_join_sound(&origin, user_id.clone(), version) {
+                    self.emit(Update::JoinSoundFetched { url: origin.url.clone(), user_id, version, result: Err(error) });
+                }
+            }
             Command::FetchPins {
                 channel_id,
                 request_id,
@@ -1477,6 +1487,15 @@ impl Worker {
                     });
                 }
             }
+            Command::ExportAccount { path, operation_id } => {
+                if let Err(error) = self.start_account_export(path, operation_id.clone()) {
+                    self.emit(Update::BackupFailed {
+                        operation_id,
+                        error,
+                        cancelled: false,
+                    });
+                }
+            }
             Command::StartDownload {
                 origin,
                 attachment,
@@ -1672,6 +1691,15 @@ impl Worker {
                 self.emit(Update::AdminResult { request_id, data });
                 self.refresh();
             }
+            Command::Passkey {
+                origin,
+                action,
+                request_id,
+            } => {
+                self.command_connection(&origin)?;
+                let data = self.passkey(action)?;
+                self.emit(Update::AdminResult { request_id, data });
+            }
             Command::ReplicaToken {
                 origin,
                 action,
@@ -1755,6 +1783,7 @@ impl Worker {
                     return Err("Enter a search of up to 300 characters or choose a filter.".into());
                 }
                 let bootstrap: Bootstrap = self.get("/api/bootstrap")?;
+                let first_page = remaining.is_none();
                 let available: HashSet<_> = bootstrap
                     .read_states
                     .iter()
@@ -1802,6 +1831,26 @@ impl Worker {
                 let needle = query.to_lowercase();
                 let mut messages = Vec::new();
                 let mut errors = Vec::new();
+                // Communities that turned on fast search answer channel
+                // searches from the host's index; only direct messages are
+                // then scanned here. Any failure falls back to the scan.
+                if first_page
+                    && !query.is_empty()
+                    && filters.peer_id.is_none()
+                    && bootstrap.chat_features.community_search()
+                {
+                    if let Ok(found) = self.host_search(&query, &filters) {
+                        for (target, message) in found {
+                            if available.contains(&target)
+                                && !bootstrap.social.blocked.contains(&message.author.id)
+                                && filters.matches(&target, &message, "")
+                            {
+                                messages.push((target, message));
+                            }
+                        }
+                        queue.retain(|(target, _)| matches!(target, Target::Direct(_)));
+                    }
+                }
                 for _ in 0..10 {
                     let Some((target, before)) = queue.pop_front() else {
                         break;
@@ -1895,6 +1944,48 @@ impl Worker {
             _ => return Err("Unsupported network operation.".into()),
         }
         Ok(())
+    }
+
+    /// Up to four pages from the host's message index (open communities that
+    /// turned on fast search). Plain text only: protected messages are never indexed.
+    fn host_search(
+        &mut self,
+        query: &str,
+        filters: &crate::search_filters::SearchFilters,
+    ) -> Result<Vec<(Target, Message)>, String> {
+        use crate::search_filters::ContentKind;
+        let has_file = !matches!(filters.content, ContentKind::Any | ContentKind::Link);
+        let mut found = Vec::new();
+        let mut before: Option<u64> = None;
+        for _ in 0..4 {
+            let mut request = self
+                .request(reqwest::Method::GET, "/api/search")?
+                .query(&[("q", query), ("limit", "50")]);
+            if let Some(channel) = &filters.channel_id {
+                request = request.query(&[("channel_id", channel)]);
+            }
+            if let Some(author) = &filters.author_id {
+                request = request.query(&[("author_id", author)]);
+            }
+            if has_file {
+                request = request.query(&[("has_file", "true")]);
+            }
+            if let Some(before) = before {
+                request = request.query(&[("before", before)]);
+            }
+            let page: relay_protocol::chat_features::SearchPage =
+                read_json(checked(request.send().map_err(network_error)?)?, 8 * 1024 * 1024)?;
+            for message in page.messages {
+                if let Some(channel) = message.channel_id.clone() {
+                    found.push((Target::Channel(channel), message));
+                }
+            }
+            match page.next_before.filter(|next| Some(*next) != before) {
+                Some(next) => before = Some(next),
+                None => break,
+            }
+        }
+        Ok(found)
     }
 
     fn search_scan_page(
@@ -2589,6 +2680,9 @@ impl Worker {
                             Ok(image::ImageFormat::Jpeg) => "image/jpeg",
                             Ok(image::ImageFormat::Gif) => "image/gif",
                             Ok(image::ImageFormat::WebP) => "image/webp",
+                            _ if relay_protocol::voice_clip::VoiceClip::decode(&plain).is_ok() => {
+                                relay_protocol::voice_clip::MIME
+                            }
                             _ => "application/octet-stream",
                         }
                         .to_owned();
@@ -3154,7 +3248,81 @@ impl Worker {
         Ok(())
     }
 
+    fn passkey_post(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let response = checked(
+            self.request(reqwest::Method::POST, path)?
+                .json(body)
+                .send()
+                .map_err(network_error)?,
+        )?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        read_json(response, 64 * 1024)
+    }
+
+    /// Windows Hello waits for the person here; other commands wait too.
+    fn passkey(&mut self, action: PasskeyAction) -> Result<serde_json::Value, String> {
+        match action {
+            PasskeyAction::Register { name } => {
+                let options = self.passkey_post("/api/passkeys/register/options", &serde_json::Value::Null)?;
+                let mut body = crate::passkeys::create(&options)?;
+                body["name"] = serde_json::json!(name);
+                self.passkey_post("/api/passkeys/register", &body)
+            }
+            PasskeyAction::Confirm => {
+                let options = self.passkey_post("/api/passkeys/confirm/options", &serde_json::Value::Null)?;
+                let assertion = crate::passkeys::get(&options)?;
+                self.passkey_post("/api/account/confirm", &serde_json::json!({ "passkey": assertion }))
+            }
+        }
+    }
+
     fn start_backup(&mut self, path: PathBuf, operation_id: String) -> Result<(), String> {
+        self.start_saved_download(path, operation_id, SavedDownload::Backup)
+    }
+
+    /// "Download my data": the server's ZIP, plus this PC's readable copies of
+    /// the account's own protected messages, which the server can't read.
+    fn start_account_export(&mut self, path: PathBuf, operation_id: String) -> Result<(), String> {
+        let readable = self.own_protected_messages()?;
+        self.start_saved_download(path, operation_id, SavedDownload::AccountData(readable))
+    }
+
+    /// JSON of the decrypted messages this account wrote, from this PC's
+    /// encrypted history. `None` when this community has no encryption here.
+    fn own_protected_messages(&mut self) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, String> {
+        let Some(user_id) = self.connection.as_ref().map(|c| c.session.user.id.clone()) else {
+            return Err("Connect to a community first.".into());
+        };
+        if self.connection.as_ref().is_none_or(|c| c.crypto.is_none()) {
+            return Ok(None);
+        }
+        let archive = self.crypto()?.history_backup()?;
+        let rows: Vec<serde_json::Value> = archive
+            .entries
+            .iter()
+            .filter(|entry| entry.author.user_id == user_id && entry.envelope.action.is_none())
+            .map(|entry| {
+                serde_json::json!({
+                    "message_id": entry.message_id,
+                    "scope": entry.envelope.scope,
+                    "content": entry.envelope.content,
+                    "reply_to_id": entry.envelope.reply_to_id,
+                    "attachments": entry.envelope.attachments.iter().map(|a| &a.name).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let bytes = serde_json::to_vec_pretty(&rows).map_err(|_| "Cannot prepare your messages.")?;
+        Ok(Some(zeroize::Zeroizing::new(bytes)))
+    }
+
+    fn start_saved_download(
+        &mut self,
+        path: PathBuf,
+        operation_id: String,
+        kind: SavedDownload,
+    ) -> Result<(), String> {
         if operation_id.is_empty()
             || operation_id.len() > 100
             || self.transfers.contains_key(&operation_id)
@@ -3192,7 +3360,8 @@ impl Worker {
                 let result = (|| -> Result<(), String> {
                     let mut response = checked(
                         http.get(crate::embedded_network::endpoint(&format!(
-                            "{url}/api/admin/backup"
+                            "{url}{}",
+                            kind.endpoint()
                         )))
                         .bearer_auth(token)
                         .send()
@@ -3212,8 +3381,8 @@ impl Worker {
                         response
                             .read_exact(&mut header)
                             .map_err(|_| "The server returned an incomplete backup.".to_string())?;
-                        if &header != b"SQLite format 3\0" {
-                            return Err("The server did not return a SQLite backup.".to_string());
+                        if !header.starts_with(kind.magic()) {
+                            return Err(kind.wrong_format().to_string());
                         }
                         std::io::Write::write_all(&mut file, &header)
                             .map_err(|_| "Cannot write the backup.")?;
@@ -3259,6 +3428,7 @@ impl Worker {
                         Ok(())
                     })();
                     drop(file);
+                    let copy = copy.and_then(|()| kind.finish(&temporary));
                     if let Err(error) = copy {
                         let _ = std::fs::remove_file(&temporary);
                         return Err(error);
@@ -3442,6 +3612,54 @@ fn target_ids(target: &Target) -> (Option<String>, Option<String>) {
     match target {
         Target::Channel(id) => (Some(id.clone()), None),
         Target::Direct(id) => (None, Some(id.clone())),
+    }
+}
+
+/// A file saved straight from the server to a path the person chose.
+enum SavedDownload {
+    /// The whole community database (admins only).
+    Backup,
+    /// "Download my data", with this PC's readable protected messages to add.
+    AccountData(Option<zeroize::Zeroizing<Vec<u8>>>),
+}
+impl SavedDownload {
+    fn endpoint(&self) -> &'static str {
+        match self {
+            Self::Backup => "/api/admin/backup",
+            Self::AccountData(_) => "/api/account/export",
+        }
+    }
+    fn magic(&self) -> &'static [u8] {
+        match self {
+            Self::Backup => b"SQLite format 3\0",
+            Self::AccountData(_) => b"PK\x03\x04",
+        }
+    }
+    fn wrong_format(&self) -> &'static str {
+        match self {
+            Self::Backup => "The server did not return a SQLite backup.",
+            Self::AccountData(_) => "The server did not return a data archive.",
+        }
+    }
+    /// Runs on the finished side file, before it takes the chosen name.
+    fn finish(&self, temporary: &std::path::Path) -> Result<(), String> {
+        let Self::AccountData(Some(readable)) = self else {
+            return Ok(());
+        };
+        let failed = || "Cannot add your readable messages to the archive.".to_string();
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(temporary)
+            .map_err(|_| failed())?;
+        let mut zip = zip::ZipWriter::new_append(file).map_err(|_| failed())?;
+        let options = zip::write::FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("protected-messages-from-this-pc.json", options)
+            .map_err(|_| failed())?;
+        std::io::Write::write_all(&mut zip, readable).map_err(|_| failed())?;
+        let file = zip.finish().map_err(|_| failed())?;
+        file.sync_all().map_err(|_| failed())
     }
 }
 
@@ -3877,5 +4095,38 @@ fn upload_policy_admin_path_is_allowed_without_relaxing_canonical_paths() {
     assert!(valid_admin_path("/api/settings/uploads"));
     for path in ["/api/local/uploads", "/api/settings/uploads?token=x", "/api/settings/../uploads"] {
         assert!(!valid_admin_path(path));
+    }
+}
+
+#[cfg(test)]
+mod saved_download_tests {
+    use super::SavedDownload;
+    use std::io::Read;
+
+    #[test]
+    fn readable_messages_are_added_to_the_servers_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.zip.partial");
+        {
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            zip.start_file("README.txt", zip::write::FileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut zip, b"from the server").unwrap();
+            zip.finish().unwrap();
+        }
+        let readable = zeroize::Zeroizing::new(br#"[{"content":"hello"}]"#.to_vec());
+        SavedDownload::AccountData(Some(readable)).finish(&path).unwrap();
+        // A backup or an export without encryption is left as the server sent it.
+        SavedDownload::Backup.finish(&path).unwrap();
+        SavedDownload::AccountData(None).finish(&path).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        assert_eq!(archive.len(), 2);
+        let mut text = String::new();
+        archive
+            .by_name("protected-messages-from-this-pc.json")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(text.contains("hello"));
+        assert!(SavedDownload::AccountData(None).magic().starts_with(b"PK"));
     }
 }

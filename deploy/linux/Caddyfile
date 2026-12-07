@@ -1,0 +1,4 @@
+# HTTPS in front of Relay with an automatic certificate.
+{$RELAY_DOMAIN} {
+	reverse_proxy relay:4580
+}

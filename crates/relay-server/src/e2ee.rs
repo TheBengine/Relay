@@ -953,6 +953,11 @@ pub async fn append_events(
 
 /// Only this tagged content gets a larger message envelope budget. The server
 /// does not parse or decrypt its MLS payload, and never claims it is trusted.
+/// Whether a stored message body is a protected (end-to-end encrypted) envelope.
+pub fn is_encrypted_content(content: &str) -> bool {
+    content.starts_with("relay-e2ee:v1:")
+}
+
 pub fn valid_message_content(content: &str) -> bool {
     match content.strip_prefix("relay-e2ee:v1:") {
         Some(body) => decoded(body, 48 * 1024).is_ok(),

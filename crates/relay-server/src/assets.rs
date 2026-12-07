@@ -6,7 +6,7 @@ mod tests;
 fn valid(kind: &str, name: &str) -> bool {
     match kind {
         "server_icon" | "server_banner" => name == "community",
-        "profile_banner" => {
+        "profile_banner" | "join_sound" => {
             !name.is_empty()
                 && name.len() <= 128
                 && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
@@ -18,12 +18,16 @@ fn valid(kind: &str, name: &str) -> bool {
         _ => false,
     }
 }
+/// Assets that belong to one member and are named after them.
+fn personal(kind: &str) -> bool {
+    matches!(kind, "profile_banner" | "join_sound")
+}
 fn require_edit(db: &Connection, auth: &Auth, kind: &str, name: &str) -> ApiResult<()> {
     active_user(db, &auth.user.id)?;
     if !valid(kind, name) {
         return Err(bad("Choose a supported image type and a valid name"));
     }
-    if kind == "profile_banner" {
+    if personal(kind) {
         if name != auth.user.id {
             return Err(forbidden());
         }
@@ -54,7 +58,7 @@ fn row_asset(r: &rusqlite::Row<'_>) -> rusqlite::Result<MediaAsset> {
     })
 }
 pub(super) fn list(db: &Connection) -> ApiResult<Vec<MediaAsset>> {
-    let mut q=db.prepare("SELECT a.id,a.kind,a.name,a.owner_id,a.version FROM presentation_assets a WHERE a.kind!='profile_banner' OR EXISTS(SELECT 1 FROM membership m WHERE m.user_id=a.owner_id AND m.status='active') ORDER BY a.kind,a.name COLLATE NOCASE")?;
+    let mut q=db.prepare("SELECT a.id,a.kind,a.name,a.owner_id,a.version FROM presentation_assets a WHERE a.kind NOT IN('profile_banner','join_sound') OR EXISTS(SELECT 1 FROM membership m WHERE m.user_id=a.owner_id AND m.status='active') ORDER BY a.kind,a.name COLLATE NOCASE")?;
     let result = q.query_map([], row_asset)?.collect::<Result<_, _>>()?;
     Ok(result)
 }
@@ -68,7 +72,11 @@ pub(super) async fn get_assets(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct AssetUpload {
+    #[serde(default)]
     image_base64: String,
+    /// A join sound: a Relay voice clip of at most three seconds.
+    #[serde(default)]
+    audio_base64: Option<String>,
     #[serde(default)]
     crop: Option<ImageCrop>,
 }
@@ -80,6 +88,23 @@ pub(super) async fn upload(
 ) -> ApiResult<Json<MediaAsset>> {
     let auth = state.auth(&headers)?;
     require_edit(&lock(&state.0.db), &auth, &kind, &name)?;
+    let image = if kind == "join_sound" {
+        let encoded = input.audio_base64.as_deref().ok_or_else(|| bad("Send the join sound as audio_base64"))?;
+        if encoded.len() > relay_protocol::voice_clip::MAX_JOIN_SOUND_BYTES.div_ceil(3) * 4 {
+            return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "A join sound can be up to 48 KB"));
+        }
+        let bytes = STANDARD.decode(encoded).map_err(|_| bad("Invalid audio encoding"))?;
+        let clip = relay_protocol::voice_clip::VoiceClip::validate_join_sound(&bytes).map_err(bad)?;
+        clip.encode().map_err(bad)?
+    } else {
+        image_asset(&state, &kind, &input)?
+    };
+    store(&state, &auth, &kind, &name, image).await
+}
+fn image_asset(state: &AppState, kind: &str, input: &AssetUpload) -> ApiResult<Vec<u8>> {
+    if input.audio_base64.is_some() {
+        return Err(bad("Only join sounds are audio"));
+    }
     if input.image_base64.len() > profiles::MAX_AVATAR_UPLOAD_BYTES.div_ceil(3) * 4 {
         return Err(ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -100,24 +125,32 @@ pub(super) async fn upload(
                 "Image service is busy; retry shortly",
             )
         })?;
-    let (width, height) = match kind.as_str() {
+    let (width, height) = match kind {
         "emoji" => (128, 128),
         "sticker" => (320, 320),
         "server_icon" => (256, 256),
         _ => (1200, 480),
     };
-    let image = profiles::normalize_image(&bytes, width, height, input.crop.as_ref())?;
+    profiles::normalize_image(&bytes, width, height, input.crop.as_ref())
+}
+async fn store(
+    state: &AppState,
+    auth: &Auth,
+    kind: &str,
+    name: &str,
+    image: Vec<u8>,
+) -> ApiResult<Json<MediaAsset>> {
     let result = {
         let mut db = lock(&state.0.db);
         let tx = db.transaction()?;
-        require_edit(&tx, &auth, &kind, &name)?;
+        require_edit(&tx, auth, kind, name)?;
         let previous:Option<(String,u64,u64,String)>=tx.query_row("SELECT id,version,length(data),owner_id FROM presentation_assets WHERE kind=?1 AND name=?2",params![kind,name],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
         let count: u32 = tx.query_row(
             "SELECT COUNT(*) FROM presentation_assets WHERE kind=?1",
             [&kind],
             |r| r.get(0),
         )?;
-        if previous.is_none() && matches!(kind.as_str(), "emoji" | "sticker") && count >= 250 {
+        if previous.is_none() && matches!(kind, "emoji" | "sticker") && count >= 250 {
             return Err(bad("A community can have up to 250 images of this type"));
         }
         let (total, owned) = profiles::storage_usage(&tx, &auth.user.id)?;
@@ -146,7 +179,7 @@ pub(super) async fn upload(
                 .ok_or_else(|| bad("Image version exhausted"))
         })?;
         tx.execute("INSERT INTO presentation_assets VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(kind,name) DO UPDATE SET owner_id=excluded.owner_id,version=excluded.version,data=excluded.data",params![asset_id,kind,name,auth.user.id,version,image])?;
-        if kind != "profile_banner" {
+        if !personal(kind) {
             roles::audit(&tx, &auth.user.id, "asset.saved", &asset_id)?;
         }
         let result=tx.query_row("SELECT id,kind,name,owner_id,version FROM presentation_assets WHERE kind=?1 AND name=?2",params![kind,name],row_asset)?;
@@ -166,7 +199,7 @@ pub(super) async fn download(
         return Err(missing());
     }
     let db = lock(&state.0.db);
-    if kind == "profile_banner" {
+    if personal(&kind) {
         active_user(&db, &name)?;
     }
     let bytes: Vec<u8> = db
@@ -179,7 +212,10 @@ pub(super) async fn download(
         .ok_or_else(missing)?;
     Ok((
         [
-            (header::CONTENT_TYPE, "image/png"),
+            (
+                header::CONTENT_TYPE,
+                if kind == "join_sound" { relay_protocol::voice_clip::MIME } else { "image/png" },
+            ),
             (header::CACHE_CONTROL, "private, no-store"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
@@ -201,7 +237,7 @@ pub(super) async fn remove(
             "DELETE FROM presentation_assets WHERE kind=?1 AND name=?2",
             params![kind, name],
         )?;
-        if kind != "profile_banner" {
+        if !personal(&kind) {
             roles::audit(&tx, &auth.user.id, "asset.removed", &name)?;
         }
         tx.commit()?;

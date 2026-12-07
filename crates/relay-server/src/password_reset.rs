@@ -91,6 +91,7 @@ pub(super) async fn issue_reset(
         let mut db = lock(&state.0.db);
         let tx = db.transaction()?;
         roles::require(&tx, &auth.user.id, PERMISSION_ADMIN)?;
+        crate::account_safety::require_confirmation(&tx, &auth)?;
         active_user(&tx, &user)?;
         if user == auth.user.id {
             return Err(bad("Create a recovery code for yourself instead"));
@@ -121,6 +122,7 @@ pub(super) async fn issue_recovery(
     {
         let db = lock(&state.0.db);
         active_user(&db, &auth.user.id)?;
+        crate::account_safety::require_confirmation(&db, &auth)?;
         store(&db, &auth.user.id, KIND_RECOVERY, &code, None)?;
         roles::audit(&db, &auth.user.id, "password.recovery_code_created", &auth.user.id)?;
     }

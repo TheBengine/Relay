@@ -317,6 +317,9 @@ fn read_only_target_is_rejected_without_changes() {
         "/grant:r",
         &format!("{user}:(OI)(CI)(RX)"),
     ]);
+    // An explicit deny for Everyone also holds for an administrator account
+    // (such as a CI runner), where an allow-only ACL can still be bypassed.
+    icacls(&["/deny", "*S-1-1-0:(OI)(CI)(WD,AD)"]);
     let b = Bootstrap::default();
     let direct = validate_folder(&locked, false, 0, &w.defaults, &b, &FIXED, false);
     let nested = validate_folder(
@@ -328,6 +331,7 @@ fn read_only_target_is_rejected_without_changes() {
         &FIXED,
         false,
     );
+    icacls(&["/remove:d", "*S-1-1-0"]);
     icacls(&["/grant", &format!("{user}:(OI)(CI)F")]);
     assert!(direct.unwrap_err().contains("cannot write"));
     assert!(nested.unwrap_err().contains("cannot write"));

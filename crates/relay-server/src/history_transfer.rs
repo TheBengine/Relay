@@ -357,6 +357,7 @@ mod tests {
                 "pause" => state.0.takeover_failed.store(true, Ordering::Release),
                 "restore" => {
                     let (backup_id, _) = backup_for_restore(&state);
+                    crate::tests::confirm_sessions(&state);
                     assert_eq!(
                         request(
                             &app,
@@ -407,6 +408,7 @@ mod tests {
                 StatusCode::NO_CONTENT
             );
             if via_http {
+                crate::tests::confirm_sessions(&state);
                 assert_eq!(
                     request(
                         &app,
@@ -428,6 +430,7 @@ mod tests {
             assert_eq!(issued.status(), StatusCode::OK);
 
             if via_http {
+                crate::tests::confirm_sessions(&state);
                 assert_eq!(
                     request(
                         &app,

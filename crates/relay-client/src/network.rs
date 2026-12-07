@@ -373,6 +373,17 @@ pub enum Command {
         channel_id: String,
         request_id: u64,
     },
+    /// Ask the host for a link preview. Runs beside the command worker.
+    LinkPreview {
+        origin: CommandOrigin,
+        link: String,
+    },
+    /// Fetch a member's join sound. Runs beside the command worker.
+    FetchJoinSound {
+        origin: CommandOrigin,
+        user_id: String,
+        version: u64,
+    },
     SetPin {
         channel_id: String,
         message_id: String,
@@ -476,6 +487,22 @@ pub enum Command {
         path: PathBuf,
         operation_id: String,
     },
+    /// "Download my data" for the connected community account.
+    ExportAccount {
+        path: PathBuf,
+        operation_id: String,
+    },
+    /// Windows Hello passkey steps for the connected account. The answer comes
+    /// back as `AdminResult` or `RequestFailed` with this request id.
+    Passkey {
+        origin: CommandOrigin,
+        action: PasskeyAction,
+        request_id: u64,
+    },
+    /// Sign in to a community with a passkey instead of a password.
+    PasskeySignIn {
+        url: String,
+    },
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     RtcToken {
         channel_id: String,
@@ -517,6 +544,14 @@ pub enum ReplicaTokenOutcome {
     Revoked {
         remote: bool,
     },
+}
+
+#[derive(Clone, Debug)]
+pub enum PasskeyAction {
+    /// Create a passkey with this name and register it.
+    Register { name: String },
+    /// Confirm it's you with a passkey (instead of the password).
+    Confirm,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -837,6 +872,20 @@ pub enum Update {
     PinsChanged {
         url: String,
         channel_id: String,
+    },
+    LinkPreview {
+        url: String,
+        link: String,
+        result: Result<
+            (relay_protocol::chat_features::LinkPreview, Option<chat_media::DecodedMedia>),
+            String,
+        >,
+    },
+    JoinSoundFetched {
+        url: String,
+        user_id: String,
+        version: u64,
+        result: Result<Vec<u8>, String>,
     },
     Typing {
         url: String,
@@ -2284,7 +2333,10 @@ impl Worker {
         // encrypted messages, which is the safe side.
         if matches!(
             &command,
-            Command::Typing { .. } | Command::OpenConsent { .. }
+            Command::Typing { .. }
+                | Command::OpenConsent { .. }
+                | Command::LinkPreview { .. }
+                | Command::FetchJoinSound { .. }
         ) {
             let _ = self.handle(command);
             return;
@@ -2323,6 +2375,7 @@ impl Worker {
             | Command::FetchUserProfile { request_id, .. }
             | Command::SaveProfile { request_id, .. }
             | Command::Admin { request_id, .. }
+            | Command::Passkey { request_id, .. }
             | Command::ReplicaToken { request_id, .. }
             | Command::DiscordHost { request_id, .. }
             | Command::MentionInbox { request_id, .. }
@@ -2914,6 +2967,31 @@ impl Worker {
                             "code": code.as_str(),
                             "new_password": new_password.as_str(),
                         }))
+                        .send()
+                        .map_err(network_error)?,
+                )?;
+                self.adopt_session_checked(url, None, session, None, None, authority)?;
+            }
+            Command::PasskeySignIn { url } => {
+                let url = crate::community::normalize_url(&url)?;
+                // The same route proof as a password sign-in, before anything is signed.
+                let authority = self.confirm_login_authority(&url, None, None)?;
+                let options: serde_json::Value = parse(
+                    self.http
+                        .post(crate::embedded_network::endpoint(&format!(
+                            "{url}/api/passkeys/sign-in/options"
+                        )))
+                        .json(&serde_json::Value::Null)
+                        .send()
+                        .map_err(network_error)?,
+                )?;
+                let assertion = crate::passkeys::get(&options)?;
+                let session: Session = parse(
+                    self.http
+                        .post(crate::embedded_network::endpoint(&format!(
+                            "{url}/api/login/passkey"
+                        )))
+                        .json(&assertion)
                         .send()
                         .map_err(network_error)?,
                 )?;
@@ -4831,6 +4909,113 @@ fn check_server_with_timeout(
 
 fn parse<T: DeserializeOwned>(response: reqwest::blocking::Response) -> Result<T, String> {
     read_json(checked(response)?, 2 * 1024 * 1024)
+}
+
+/// Reads at most `limit` bytes of a response body.
+fn read_bounded(response: reqwest::blocking::Response, limit: usize) -> Result<Vec<u8>, String> {
+    if response.content_length().is_some_and(|length| length > limit as u64) {
+        return Err("The server response is too large.".into());
+    }
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(response, (limit + 1) as u64),
+        &mut bytes,
+    )
+    .map_err(|_| "Unable to read the server response.")?;
+    if bytes.len() > limit {
+        return Err("The server response is too large.".into());
+    }
+    Ok(bytes)
+}
+
+/// At most four host-feature fetches run at once, beside the command worker.
+static SIDE_FETCHES: AtomicUsize = AtomicUsize::new(0);
+
+impl Worker {
+    /// Runs `job` on its own thread so a slow host never holds up sending
+    /// messages, and delivers its update directly.
+    fn side_fetch(&self, job: impl FnOnce() -> Option<Update> + Send + 'static) -> Result<(), String> {
+        SIDE_FETCHES
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < 4).then_some(n + 1))
+            .map_err(|_| "Busy".to_string())?;
+        let updates = self.updates.clone();
+        let ctx = self.ctx.clone();
+        let started = std::thread::Builder::new()
+            .name("relay-host-fetch".into())
+            .spawn(move || {
+                let update = job();
+                SIDE_FETCHES.fetch_sub(1, Ordering::SeqCst);
+                if let Some(update) = update {
+                    let _ = updates.send(update);
+                    ctx.request_repaint();
+                }
+            });
+        if started.is_err() {
+            SIDE_FETCHES.fetch_sub(1, Ordering::SeqCst);
+            return Err("Busy".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn link_preview(&mut self, origin: &CommandOrigin, link: String) -> Result<(), String> {
+        self.command_connection(origin)?;
+        let url = origin.url.clone();
+        if link.len() > relay_protocol::chat_features::MAX_PREVIEW_URL {
+            return Err("Link too long".into());
+        }
+        let page = self
+            .request(reqwest::Method::GET, "/api/link-preview")?
+            .query(&[("url", link.as_str())]);
+        // Only the host's own picture route is followed, never an outside address.
+        let c = self.connection.as_ref().ok_or("Connect to a server first.")?;
+        let (http, base, token) = (self.http.clone(), c.url.clone(), c.session.token.clone());
+        self.side_fetch(move || {
+            let result = (|| {
+                let preview: relay_protocol::chat_features::LinkPreview =
+                    read_json(checked(page.send().map_err(network_error)?)?, 64 * 1024)?;
+                let picture = match preview
+                    .image_url
+                    .as_deref()
+                    .and_then(|p| p.strip_prefix("/api/link-preview/image/"))
+                {
+                    Some(id) if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) => http
+                        .get(crate::embedded_network::endpoint(&format!(
+                            "{base}/api/link-preview/image/{id}"
+                        )))
+                        .bearer_auth(&token)
+                        .send()
+                        .map_err(network_error)
+                        .and_then(checked)
+                        .and_then(|r| read_bounded(r, 2 * 1024 * 1024))
+                        .and_then(|bytes| chat_media::inline_preview(&bytes))
+                        .ok(),
+                    _ => None,
+                };
+                Ok((preview, picture))
+            })();
+            Some(Update::LinkPreview { url, link, result })
+        })
+    }
+
+    pub(super) fn fetch_join_sound(&mut self, origin: &CommandOrigin, user_id: String, version: u64) -> Result<(), String> {
+        self.command_connection(origin)?;
+        if user_id.is_empty() || user_id.len() > 128 || !user_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return Err("Invalid member".into());
+        }
+        let url = origin.url.clone();
+        let request = self.request(
+            reqwest::Method::GET,
+            &format!("/api/assets/join_sound/{user_id}?v={version}"),
+        )?;
+        self.side_fetch(move || {
+            let result = request
+                .send()
+                .map_err(network_error)
+                .and_then(checked)
+                .and_then(|r| read_bounded(r, relay_protocol::voice_clip::MAX_JOIN_SOUND_BYTES));
+            Some(Update::JoinSoundFetched { url, user_id, version, result })
+        })
+    }
 }
 
 fn read_json<T: DeserializeOwned>(

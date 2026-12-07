@@ -32,9 +32,9 @@ impl RelayApp {
                     );
                     draw_icon(ui.painter(), rect.shrink(12.0), Icon::Chat, c_text());
                     response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, "Direct messages")
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, crate::i18n::tr("rail-direct-messages"))
                     });
-                    if response.on_hover_text("Direct messages").clicked() {
+                    if response.on_hover_text(crate::i18n::tr("rail-direct-messages")).clicked() {
                         if self.central_account.account.is_some() {
                             self.open_people();
                         } else {
@@ -43,6 +43,7 @@ impl RelayApp {
                         }
                     }
                     ui.add_space(10.0);
+                    self.streamer_rail_marker(ui);
                     ui.separator();
                     ui.add_space(10.0);
                     egui::ScrollArea::vertical()
