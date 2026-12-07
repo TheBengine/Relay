@@ -175,3 +175,57 @@ async fn bounded_presentation_assets_authorization_crop_quota_and_restart() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn join_sounds_are_short_personal_voice_clips() {
+    use relay_protocol::voice_clip::VoiceClip;
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "sounds", 0).unwrap();
+    let app = router(state.clone());
+    let a = signup(&app, "Admin", "").await;
+    let b = signup(&app, "Member", &new_invite(&app, &a).await).await;
+    let clip = |frames: usize| {
+        STANDARD.encode(
+            VoiceClip { waveform: vec![10, 200], packets: vec![vec![0xfc, 1, 2]; frames] }
+                .encode()
+                .unwrap(),
+        )
+    };
+    let path = format!("/api/assets/join_sound/{}", b.user.id);
+    let (status, saved) =
+        request(&app, "PUT", &path, Some(&b.token), serde_json::json!({"audio_base64":clip(100)})).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["kind"], "join_sound");
+    // Someone else's name, too long, not a clip, or an image: refused.
+    assert_eq!(
+        request(&app, "PUT", &path, Some(&a.token), serde_json::json!({"audio_base64":clip(10)})).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(&app, "PUT", &path, Some(&b.token), serde_json::json!({"audio_base64":clip(151)})).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        request(&app, "PUT", &path, Some(&b.token), serde_json::json!({"audio_base64":STANDARD.encode(b"RIFF....WAVE")}))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        request(&app, "PUT", &path, Some(&b.token), serde_json::json!({"image_base64":STANDARD.encode(png())}))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, listed) = request(&app, "GET", "/api/assets", Some(&a.token), Value::Null).await;
+    assert!(listed.as_array().unwrap().iter().any(|asset| asset["kind"] == "join_sound"));
+    let (status, headers, _) =
+        crate::tests::request_with_headers(&app, "GET", &path, Some(&a.token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], relay_protocol::voice_clip::MIME);
+    assert_eq!(
+        request(&app, "DELETE", &path, Some(&b.token), Value::Null).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(request(&app, "GET", &path, Some(&a.token), Value::Null).await.0, StatusCode::NOT_FOUND);
+}

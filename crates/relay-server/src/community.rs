@@ -3,7 +3,8 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 31;
+pub const SCHEMA_VERSION: u32 = 32;
+const WEBHOOK_SCHEMA: u32 = 32;
 const DEVICE_REVOCATION_SCHEMA: u32 = 31;
 pub const READ: u32 = 1;
 pub const SEND: u32 = 2;
@@ -214,6 +215,8 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
                 "CREATE TABLE crypto_device_revocations(device_id TEXT PRIMARY KEY NOT NULL,user_id TEXT NOT NULL);
                  INSERT INTO crypto_device_revocations SELECT device_id,user_id FROM crypto_devices WHERE active=0;",
             )?,
+            // Incoming webhooks for open communities; secrets are stored as digests.
+            WEBHOOK_SCHEMA => crate::webhooks::migrate(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(
