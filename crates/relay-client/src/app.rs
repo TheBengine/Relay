@@ -1647,6 +1647,10 @@ impl RelayApp {
         if capture_path.is_none() {
             app.central_account.resume(cc.egui_ctx.clone(), app.prefs.stay_signed_in);
         }
+        if capture_path.is_some() {
+            crate::network::CAPTURE_SESSION_ALLOWED
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
         // Smoke runs can supply credentials through the environment; passwords are never saved.
         if let Ok(password) = std::env::var("RELAY_TEST_PASSWORD") {
             if !app.login.username.is_empty() {

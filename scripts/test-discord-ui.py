@@ -114,15 +114,13 @@ try:
     assert cases
     # Speed (7 Dec): about 0.3 s per screenshot on average. Each signed-in
     # capture used to sign in again, and the server allows 15 sign-ins a
-    # minute per address, so captures were paced 5 s apart. Now the first
-    # signed-in capture signs in with "remember me", and the rest resume that
-    # remembered session (no sign-in, the limiter is untouched). The client
-    # captures once its view is ready instead of after a fixed 3 s, and cases
-    # that share the same server state run in parallel windows.
+    # minute per address, so captures were paced 5 s apart. Now every window
+    # adopts Alex's fixture session (RELAY_CAPTURE_SESSION, honoured only in
+    # --capture runs), so windows make no sign-in and the limiter is untouched.
+    # The client captures once its view is ready instead of after a fixed 3 s,
+    # and cases that share the same server state run in parallel windows.
     import concurrent.futures, threading
     api_lock=threading.Lock();record_lock=threading.Lock()
-    pace_lock=threading.Lock();last_capture_started=[0.0]
-    remembered=[None]
     slow=('voice','voice-text','stream','stream-focus','stream-fullscreen','call-active','sound-check','gif-library','crop')
     def locked_call(*a,**k):
         with api_lock: return api.call(*a,**k)
@@ -134,18 +132,11 @@ try:
         config=fixture/(label+'-'+size+suffix);config.mkdir()
         signed_out=label=='login' or label.startswith('join-')
         prefs={'server':api.base,'username':'Alex','ui_scale':scale,'appearance':{'font_scale':scale,'theme':theme},'audio_setup_offered':True}
-        resume=not signed_out and remembered[0] is not None
-        if resume: prefs.update(remember_session=True,communities=remembered[0])
         (config/'preferences.json').write_text(json.dumps(prefs),encoding='utf-8')
         env=os.environ.copy();env.update(RELAY_CONFIG_DIR=str(config),RELAY_CRYPTO_DIR=str(crypto),RELAY_TEST_PASSWORD=password,RELAY_CAPTURE_IMAGE=str(image_fixture))
         env['RELAY_CAPTURE_SETTLE_MS']=str(args.slow_settle_ms if label in slow else args.settle_ms)
-        if signed_out or resume: env.pop('RELAY_TEST_PASSWORD',None)
-        if not signed_out and not resume:
-            # The production auth limiter permits 15 attempts/minute per IP.
-            # Pace intentional sign-ins instead of weakening or bypassing it.
-            with pace_lock:
-                time.sleep(max(0.0,5.0-(time.monotonic()-last_capture_started[0])))
-                last_capture_started[0]=time.monotonic()
+        if signed_out: env.pop('RELAY_TEST_PASSWORD',None)
+        else: env['RELAY_CAPTURE_SESSION']=json.dumps({'token':users[0]['token'],'user':users[0]['user']})
         for user in users[1:]: locked_call('GET','/api/bootstrap',user['token'])
         auth_options=[] if signed_out else ['--capture-authenticated']
         started=time.monotonic()
@@ -158,25 +149,14 @@ try:
             size_seen=-1
             while image.stat().st_size!=size_seen: size_seen=image.stat().st_size;time.sleep(.05)
             with record_lock:
-                record['screenshots'].append({'file':name,'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'size':size,'ui_scale':scale,'font_scale':scale,'theme':theme,'visual_review':'pending','seconds':round(time.monotonic()-started,2),'session':'resumed' if resume else ('signed-out' if signed_out else 'signed-in')})
-            print('Captured',name,f'{time.monotonic()-started:.2f}s','(resumed)' if resume else '',flush=True)
+                record['screenshots'].append({'file':name,'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'size':size,'ui_scale':scale,'font_scale':scale,'theme':theme,'visual_review':'pending','seconds':round(time.monotonic()-started,2),'session':'signed-out' if signed_out else 'fixture-session'})
+            print('Captured',name,f'{time.monotonic()-started:.2f}s',flush=True)
         finally:
             if child.poll() is None: child.terminate()
             child.wait(timeout=10)
-        if not signed_out and remembered[0] is None:
-            # The client saved this sign-in in Windows Credential Manager, keyed
-            # by server address (not by config folder). Its preferences file is
-            # DPAPI-protected, so describe the saved community here instead.
-            remembered[0]=[{'url':api.base,'server_id':bootstrap['server_id'],'name':'The Commons','username':'Alex'}]
     def run(jobs):
         if not jobs: return
-        # Sign in once (sequentially) before any parallel resumed captures.
-        if remembered[0] is None:
-            first=next((j for j in jobs if not (j[0]=='login' or j[0].startswith('join-'))),None)
-            if first is not None:
-                capture(*first);jobs=[j for j in jobs if j is not first]
-        workers=args.jobs if remembered[0] is not None else 1
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for future in [pool.submit(capture,*j) for j in jobs]: future.result()
     stateful=('voice','voice-text','stream','stream-focus','stream-fullscreen','call-active','sound-check','formatted-text')
     batch=[]
