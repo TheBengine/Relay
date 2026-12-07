@@ -1,5 +1,5 @@
 use super::*;
-use crate::online_gifs::{self, Gif, Loader, Request, ResultItem};
+use crate::online_gifs::{self, Backend, Gif, Loader, Request, ResultItem, ServerGifs};
 
 #[cfg(test)]
 #[path = "online_gif_ui/tests.rs"]
@@ -129,6 +129,13 @@ pub(super) fn message_context_menu(
 #[derive(Default)]
 pub(super) struct GifBrowser {
     key: String,
+    /// What the loader talks to: this community's server when it offers GIF
+    /// search, otherwise GIPHY with `key`. None when neither is available.
+    backend: Option<Backend>,
+    server: Option<ServerGifs>,
+    context: Option<(String, String)>,
+    probe: Option<online_gifs::ServerProbe>,
+    probing: bool,
     loader: Option<Loader>,
     offline: bool,
     connection: online_gifs::ConnectionCheck,
@@ -244,9 +251,16 @@ impl GifBrowser {
     }
 
     fn configure(&mut self, local_key: &str) {
-        let key = online_gifs::configured_key(local_key);
-        if self.key != key {
-            self.key = key;
+        self.key = online_gifs::configured_key(local_key);
+        // The server is preferred: no key needed and GIPHY never sees this PC.
+        // While its answer is pending, nothing goes to GIPHY directly either.
+        let backend = match &self.server {
+            Some(server) => Some(Backend::Server(server.clone())),
+            None if self.probing => None,
+            None => (!self.key.is_empty()).then(|| Backend::Giphy(self.key.clone())),
+        };
+        if self.backend != backend {
+            self.backend = backend;
             self.loader = None;
             self.clear_message_cache();
             self.invalidate();
@@ -255,9 +269,41 @@ impl GifBrowser {
 
     fn ensure(&mut self, local_key: &str, ctx: &egui::Context) {
         self.configure(local_key);
-        if self.loader.is_none() && !self.key.is_empty() {
-            self.loader = Some(Loader::new(self.key.clone(), ctx.clone()));
+        if self.loader.is_none() {
+            if let Some(backend) = &self.backend {
+                self.loader = Some(Loader::new(backend.clone(), ctx.clone()));
+            }
         }
+    }
+
+    /// `context` is the signed-in community (address, session token), if any.
+    fn set_context(&mut self, context: Option<(String, String)>, ctx: &egui::Context) {
+        self.context = context;
+        self.check_server(ctx, false);
+    }
+
+    /// Asks the server whether it offers GIF search, but only when `start`:
+    /// that is, when GIFs are actually shown, so idle frames stay offline.
+    fn check_server(&mut self, ctx: &egui::Context, start: bool) {
+        let Some((base, token)) = &self.context else {
+            self.probe = None;
+            self.server = None;
+            self.probing = false;
+            return;
+        };
+        if self.probe.as_ref().map(online_gifs::ServerProbe::base) != Some(base.as_str()) {
+            self.probe = Some(online_gifs::ServerProbe::new(base.clone()));
+        }
+        let offered = self.probe.as_mut().and_then(|probe| probe.poll(ctx, start));
+        self.probing = offered.is_none();
+        self.server = (offered == Some(true)).then(|| ServerGifs {
+            base: base.clone(),
+            token: token.clone(),
+        });
+    }
+
+    pub(super) fn uses_server(&self) -> bool {
+        matches!(self.backend, Some(Backend::Server(_)))
     }
 
     fn invalidate(&mut self) {
@@ -467,6 +513,17 @@ impl RelayApp {
     }
 
     pub(super) fn online_gifs_tick(&mut self, ctx: &egui::Context) {
+        let server = self
+            .command_origin()
+            .zip(self.session.as_ref())
+            .map(|(origin, session)| {
+                (
+                    origin.url.trim().trim_end_matches('/').to_owned(),
+                    session.token.clone(),
+                )
+            });
+        self.online_gifs.set_context(server, ctx);
+        self.online_gifs.configure(&self.prefs.giphy_api_key);
         self.online_gifs.connection.poll(&self.prefs.giphy_api_key);
         self.online_gifs.poll(ctx);
         let scope = self
@@ -510,6 +567,7 @@ impl RelayApp {
             self.defer_preferences();
         }
         self.online_gifs.connection.poll(&self.prefs.giphy_api_key);
+        self.online_gifs.check_server(ui.ctx(), true);
         let has_key = !online_gifs::configured_key(&self.prefs.giphy_api_key).is_empty();
         let checking = self.online_gifs.connection.state == online_gifs::ConnectionState::Checking;
         ui.horizontal_wrapped(|ui| {
@@ -558,15 +616,27 @@ impl RelayApp {
             "https://developers.giphy.com/dashboard/",
         );
         ui.add(egui::Label::new(RichText::new("Choose API in the developer dashboard, create a key for Relay, paste it above and test the connection. Your key is saved only on this PC. A key included in a Relay release works without this local setup.").color(c_muted())).wrap(true));
-        ui.add(egui::Label::new(RichText::new("Searches and previews connect directly to GIPHY. GIF links in chat use Relay's normal message encryption.").color(c_muted())).wrap(true));
+        if self.online_gifs.uses_server() {
+            ui.add(egui::Label::new(RichText::new("This community's server offers GIF search, so the app uses it here. No key is needed and GIPHY doesn't see your address. The key above is only used in communities that don't offer it.").color(c_good())).wrap(true));
+        }
+        ui.add(egui::Label::new(RichText::new("Without a server that offers GIF search, searches and previews connect directly to GIPHY. GIF links in chat use Relay's normal message encryption.").color(c_muted())).wrap(true));
     }
 
     pub(super) fn online_gif_picker(&mut self, ui: &mut egui::Ui) -> Option<String> {
+        self.online_gifs.check_server(ui.ctx(), true);
         self.online_gifs.ensure(&self.prefs.giphy_api_key, ui.ctx());
         let browser = &mut self.online_gifs;
         let mut chosen = None;
         ui.add_space(8.0);
-        if browser.key.is_empty() {
+        if browser.backend.is_none() && browser.probing {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Checking whether this server offers GIF search…");
+            });
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+            return None;
+        }
+        if browser.backend.is_none() {
             ui.label("Online GIF search hasn't been set up for this app yet.");
             ui.label(RichText::new("You can still send GIFs from your computer.").color(c_muted()));
             if ui.button("GIF setup").clicked() {
@@ -913,8 +983,15 @@ impl GifBrowser {
                 .context_menu(|ui| gif_link_menu(ui, content.trim()));
             return true;
         }
+        self.check_server(ui.ctx(), true);
         self.configure(&prefs.giphy_api_key);
-        if self.key.is_empty() {
+        if self.backend.is_none() && self.probing {
+            ui.spinner()
+                .interact(Sense::click())
+                .context_menu(|ui| gif_link_menu(ui, content.trim()));
+            return true;
+        }
+        if self.backend.is_none() {
             ui.hyperlink_to("Open GIF", content.trim())
                 .context_menu(|ui| gif_link_menu(ui, content.trim()));
             return true;
