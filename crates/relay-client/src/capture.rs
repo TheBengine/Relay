@@ -124,8 +124,9 @@ pub struct CaptureOptions {
     pub bitrate: VideoBitrate,
     #[serde(default)]
     pub priority: VideoPriority,
-    /// Screen shares only: also send a half-size copy (simulcast) for viewers
-    /// on slow connections. Needs the software encoder, so Automatic uses it.
+    /// Screen shares only: send one layered VP9 stream (SVC) so the server can
+    /// give viewers on slow connections a smaller layer. Needs the software
+    /// encoder, so Automatic uses it. Serialized name kept from the first draft.
     #[serde(default)]
     pub simulcast: bool,
 }

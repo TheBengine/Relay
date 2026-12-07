@@ -1765,7 +1765,7 @@ impl RelayApp {
             cfg!(feature = "native-rtc"),
         );
         controls::switch_row(ui,"default-app-audio","Share Application Audio","Include the selected window's process audio when screen sharing. You can change this in the share picker.",&mut self.prefs.screen_options.application_audio);
-        controls::switch_row(ui,"screen-simulcast","Help Viewers on Slow Connections","Also send a half-size copy of your screen. Viewers whose connection cannot keep up get the copy instead of a frozen picture, and everyone else keeps full quality. Uses the software encoder, which takes more processor time than hardware encoding. Restart sharing to apply.",&mut self.prefs.screen_options.simulcast);
+        controls::switch_row(ui,"screen-simulcast","Help Viewers on Slow Connections","Sends your screen as one layered VP9 stream. Viewers whose connection cannot keep up get a half-size or lower frame rate picture instead of a frozen one, and everyone else keeps full quality. Uses the software encoder, which takes more processor time than hardware encoding. Restart sharing to apply.",&mut self.prefs.screen_options.simulcast);
         controls::divider(ui);
         egui::CollapsingHeader::new("Advanced video encoding").id_source("video-encoding-options").show(ui, |ui| {
         controls::section_heading(

@@ -96,7 +96,7 @@ pub(super) fn delivered_line(delivery: Delivery) -> String {
     }
 }
 
-pub(super) const DELIVERED_HINT: &str = "Received: measured from frames decoded on this PC. Chosen: the sender's own setting, sent with their voice state. What arrives can be lower: their connection, their PC and yours decide. When their screen share sends a half-size copy too, the server switches you to it while your connection is weak.";
+pub(super) const DELIVERED_HINT: &str = "Received: measured from frames decoded on this PC. Chosen: the sender's own setting, sent with their voice state. What arrives can be lower: their connection, their PC and yours decide. When their screen share is layered, the server sends you the half-size or lower frame rate layer while your connection is weak.";
 
 /// The ceiling this PC chose for one source, as sent to the others.
 pub(super) fn chosen(options: &crate::capture::CaptureOptions) -> relay_protocol::ChosenVideo {
