@@ -3598,7 +3598,9 @@ fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Bu
 fn i420_preview(buffer: &I420Buffer) -> ColorImage {
     let (width, height) = (buffer.width(), buffer.height());
     let mut rgba = vec![0; width as usize * height as usize * 4];
-    buffer.to_argb(VideoFormatType::ABGR, &mut rgba, width * 4, width as i32, height as i32);
+    let (sy, su, sv) = buffer.strides();
+    let (y, u, v) = buffer.data();
+    yuv_helper::i420_to_abgr(y, sy, u, su, v, sv, &mut rgba, width * 4, width as i32, height as i32);
     ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
 }
 
