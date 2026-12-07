@@ -73,6 +73,7 @@ impl Locale {
     }
 
     /// Picks a catalog for a language tag such as `da-DK` or `en-US`.
+    #[cfg_attr(windows, allow(dead_code))]
     pub fn from_tag(tag: &str) -> Option<Locale> {
         let primary = tag
             .split(['-', '_', '.'])
