@@ -107,11 +107,7 @@ impl RelayApp {
         } else {
             None
         };
-        // The tiles already show who is speaking. The per-person strip only
-        // appears with a hint, when something needs looking at.
-        if hint.is_some() {
-            voice_room_ui::sound_check(ui, &rows, hint.as_deref());
-        }
+        voice_room_ui::sound_check(ui, &rows, hint.as_deref());
         let fixture = ui
             .ctx()
             .data(|d| d.get_temp::<bool>(egui::Id::new("capture-voice-relay-hint")))

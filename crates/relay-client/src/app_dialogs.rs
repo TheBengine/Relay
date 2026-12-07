@@ -1311,14 +1311,9 @@ impl RelayApp {
                     egui::Label::new(RichText::new(&message.content).color(c_muted())).wrap(true),
                 );
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("Delete").color(Color32::WHITE))
-                                .fill(Color32::from_rgb(177, 53, 65)),
-                        )
-                        .clicked()
-                    {
+                // Same order as every dialog: the action on the right.
+                button_row(ui, |ui| {
+                    if ui.add(danger("Delete")).clicked() {
                         self.send(Command::DeleteMessage(message.id.clone()));
                         self.delete_confirm = None;
                     }

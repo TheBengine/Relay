@@ -292,7 +292,7 @@ impl RelayApp {
                 ProtectionLevel::Protected => {
                     if !self.protection_ui.confirm_off {
                         ask_off = ui
-                            .add_enabled(!busy, secondary("Turn off end-to-end encryption…"))
+                            .add_enabled(!busy, egui::Button::new(RichText::new("Turn off end-to-end encryption…").color(c_bad())).frame(false))
                             .clicked();
                     } else {
                         egui::Frame::none().fill(c_panel()).stroke(Stroke::new(1.0_f32, c_bad())).rounding(8.0).inner_margin(Margin::same(16.0)).show(ui, |ui| {

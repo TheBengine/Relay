@@ -855,7 +855,7 @@ impl RelayApp {
                     if ui.add(secondary("Connect another community")).clicked() {
                         self.open_community_dialog();
                     }
-                    if ui.add(secondary("Sign out of this community")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Sign out of this community").color(c_bad())).frame(false)).clicked() {
                         self.save_preferences();
                         self.stop_media();
                         self.send(Command::Logout);

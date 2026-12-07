@@ -439,14 +439,21 @@ impl RelayApp {
                     (ctx.screen_rect().bottom() - self.server_menu_anchor.y - 16.0)
                         .max(100.0),
                 )
-                .vscroll(true)
+                .vscroll(false)
                 .frame(
                     egui::Frame::window(&ctx.style())
                         .fill(c_rail())
                         .rounding(8.0)
                         .inner_margin(Margin::same(8.0)),
                 )
-                .show(ctx, |ui| self.saved_server_context_menu(ui, &community));
+                .show(ctx, |ui| {
+                    // A visible scrollbar, so a cut-off last item reads as
+                    // "more below" rather than as the end of the menu.
+                    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| self.saved_server_context_menu(ui, &community));
+                });
             if let Some(menu) = menu {
                 let header = Rect::from_min_max(
                     self.server_menu_anchor - Vec2::new(12.0, 50.0),
@@ -475,7 +482,7 @@ impl RelayApp {
                     ui.label(format!("Remove {name} from this device?"));
                     ui.label("This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the server again later.");
                     ui.add_space(12.0);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    button_row(ui, |ui| {
                         confirm = ui.add(danger("Remove from this device")).clicked();
                         cancel = ui.add(secondary("Cancel")).clicked();
                     });

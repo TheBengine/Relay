@@ -3775,6 +3775,17 @@ fn danger(text: &str) -> egui::Button<'_> {
     .rounding(crate::appearance::RADIUS_MD)
     .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
+/// A row of dialog buttons, primary on the right. A plain right-to-left
+/// layout in a vertical Ui takes all the height that is left, which floats the
+/// buttons in empty space and pushes anything below them out of view.
+pub(super) fn button_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+        Layout::right_to_left(Align::Center),
+        add,
+    )
+    .inner
+}
 fn tab(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     ui.add(
         egui::Button::new(

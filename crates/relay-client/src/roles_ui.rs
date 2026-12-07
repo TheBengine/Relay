@@ -271,7 +271,10 @@ impl RelayApp {
             .cloned()
             .and_then(|data| serde_json::from_value::<Vec<AuditEntry>>(data).ok())
             .unwrap_or_default();
-        ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+            Layout::left_to_right(Align::Center),
+            |ui| {
             ui.label(
                 RichText::new(format!("{} recent actions", records.len())).color(c_muted()),
             );
@@ -280,7 +283,8 @@ impl RelayApp {
                     self.refresh_admin_data("audit", "/api/audit-log");
                 }
             });
-        });
+            },
+        );
         ui.add_space(crate::appearance::SPACE_2);
         if records.is_empty() {
             ui.add_space(crate::appearance::SPACE_4);
@@ -404,7 +408,16 @@ fn audit_sentence(actor: &str, action: &str, target: Option<&str>) -> String {
     };
     match (needs_target, target) {
         (true, Some(target)) => format!("{actor} {verb} {target}"),
-        (true, None) => format!("{actor} {verb} something that no longer exists"),
+        (true, None) => {
+            let gone = if action.starts_with("role.") {
+                "a deleted role"
+            } else if action.starts_with("member.") || action.starts_with("password.") {
+                "a former member"
+            } else {
+                "a deleted channel"
+            };
+            format!("{actor} {verb} {gone}")
+        }
         (false, _) => format!("{actor} {verb}"),
     }
 }
@@ -436,7 +449,7 @@ mod audit_tests {
         assert_eq!(audit_sentence("Alex", "role.deleted", None), "Alex deleted a role");
         assert_eq!(
             audit_sentence("Alex", "channel.updated", None),
-            "Alex edited something that no longer exists"
+            "Alex edited a deleted channel"
         );
         assert_eq!(audit_sentence("Mira", "future.thing_done", None), "Mira: future thing done");
     }

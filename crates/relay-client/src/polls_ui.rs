@@ -181,7 +181,7 @@ impl RelayApp {
                             can_vote,
                             egui::SelectableLabel::new(
                                 selected,
-                                format!("{option} · {} votes", counts[index].len()),
+                                format!("{option} · {}", plural(counts[index].len(), "vote")),
                             ),
                         )
                         .clicked()
@@ -203,7 +203,7 @@ impl RelayApp {
                             .show_percentage(),
                     );
                 }
-                ui.label(format!("{} voters", all.len()));
+                ui.label(plural(all.len(), "voter"));
             });
         true
     }
@@ -251,5 +251,14 @@ mod poll_tests {
         ))
         .is_some());
         assert!(PollContent::parse(&"x".repeat(8193)).is_none());
+    }
+}
+
+/// "1 vote", "2 votes".
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
     }
 }

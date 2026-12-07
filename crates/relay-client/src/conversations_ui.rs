@@ -1201,7 +1201,7 @@ impl RelayApp {
                             || (2..=*group_selection_range(&b).end() + 1)
                                 .contains(&self.admin_ui.conversation_edit_members.len()));
                     ui.add_space(crate::appearance::SPACE_4);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    button_row(ui, |ui| {
                         if ui.add_enabled(valid, primary("Save changes")).clicked() {
                             let mut body = json!({"name":self.admin_ui.conversation_edit_name});
                             if info.kind == "group" && !friends_group_invites_offered(&b) {
@@ -1241,7 +1241,7 @@ impl RelayApp {
                         ui.label(RichText::new(format!("Leave {}?", self.admin_ui.conversation_edit_name.trim())).strong());
                         ui.label(RichText::new("You won't see new messages unless someone adds you again.").color(c_muted()));
                         ui.add_space(crate::appearance::SPACE_2);
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        button_row(ui, |ui| {
                             if ui.add(danger("Leave group")).clicked() {
                                 ui.data_mut(|d| d.remove::<bool>(leave_confirm));
                                 self.admin_request(
@@ -1600,30 +1600,76 @@ impl RelayApp {
             .iter()
             .find(|s| s.channel_id == channel && s.user_id == b.user.id);
         let speaker = b.has_permission(PERMISSION_MEMBERS) || own.is_some_and(|s| s.speaker);
-        ui.label(if speaker {
-            "Stage · Speaker"
-        } else {
-            "Stage · Audience"
-        });
-        if !speaker
-            && ui
-                .button(if own.is_some_and(|s| s.raised) {
-                    "Lower Hand"
-                } else {
-                    "Request to Speak"
-                })
-                .clicked()
-        {
-            self.admin_request(
-                AdminMethod::Put,
-                format!("/api/stages/{channel}"),
-                json!({"user_id":b.user.id,"raised":!own.is_some_and(|s|s.raised)}),
-                "action:stage".into(),
-            );
-        }
-        if b.has_permission(PERMISSION_MEMBERS) {
-            ui.collapsing("Manage Stage Speakers",|ui|{for member in b.voice_members.iter().filter(|v|v.channel_id==channel&&v.user.id!=b.user.id){let state=b.stage_members.iter().find(|s|s.channel_id==channel&&s.user_id==member.user.id);ui.horizontal(|ui|{ui.label(format!("{}{}",profile_ui::display_name(&member.user),if state.is_some_and(|s|s.raised){" · Hand raised"}else{""}));if ui.button(if state.is_some_and(|s|s.speaker){"Move to Audience"}else{"Invite to Speak"}).clicked(){self.admin_request(AdminMethod::Put,format!("/api/stages/{channel}"),json!({"user_id":member.user.id,"speaker":!state.is_some_and(|s|s.speaker)}),"action:stage".into());}});}});
-        }
+        // Inset like the header and tiles, so the stage row lines up with them.
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(
+                crate::appearance::SPACE_4,
+                crate::appearance::SPACE_2,
+            ))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(if speaker {
+                            "Stage · You can speak"
+                        } else {
+                            "Stage · You're in the audience"
+                        })
+                        .color(c_muted()),
+                    );
+                    if !speaker
+                        && ui
+                            .add(secondary(if own.is_some_and(|s| s.raised) {
+                                "Lower hand"
+                            } else {
+                                "Request to speak"
+                            }))
+                            .clicked()
+                    {
+                        self.admin_request(
+                            AdminMethod::Put,
+                            format!("/api/stages/{channel}"),
+                            json!({"user_id":b.user.id,"raised":!own.is_some_and(|s|s.raised)}),
+                            "action:stage".into(),
+                        );
+                    }
+                });
+                if b.has_permission(PERMISSION_MEMBERS) {
+                    ui.collapsing("Manage speakers", |ui| {
+                        for member in b
+                            .voice_members
+                            .iter()
+                            .filter(|v| v.channel_id == channel && v.user.id != b.user.id)
+                        {
+                            let state = b
+                                .stage_members
+                                .iter()
+                                .find(|s| s.channel_id == channel && s.user_id == member.user.id);
+                            ui.horizontal(|ui| {
+                                ui.label(format!(
+                                    "{}{}",
+                                    profile_ui::display_name(&member.user),
+                                    if state.is_some_and(|s| s.raised) { " · Hand raised" } else { "" }
+                                ));
+                                if ui
+                                    .add(secondary(if state.is_some_and(|s| s.speaker) {
+                                        "Move to audience"
+                                    } else {
+                                        "Invite to speak"
+                                    }))
+                                    .clicked()
+                                {
+                                    self.admin_request(
+                                        AdminMethod::Put,
+                                        format!("/api/stages/{channel}"),
+                                        json!({"user_id":member.user.id,"speaker":!state.is_some_and(|s|s.speaker)}),
+                                        "action:stage".into(),
+                                    );
+                                }
+                            });
+                        }
+                    });
+                }
+            });
     }
     pub(super) fn stage_listener(&self) -> bool {
         let Some(b) = self.bootstrap.as_ref() else {
@@ -1711,13 +1757,30 @@ impl RelayApp {
                                     self.admin_ui.event_start.clear();
                                     self.admin_ui.event_end.clear();
                                 }
-                                if ui.button("Cancel Event").clicked() {
-                                    self.admin_request(
-                                        AdminMethod::Delete,
-                                        format!("/api/scheduled-events/{}", event.id),
-                                        Value::Null,
-                                        "action:event".into(),
-                                    );
+                                // Cancelling removes the event for everyone, so
+                                // it is red and asks once.
+                                let confirm_id = egui::Id::new(("cancel-event-confirm", &event.id));
+                                let confirming = ui.data(|d| d.get_temp::<bool>(confirm_id).unwrap_or(false));
+                                if !confirming {
+                                    if ui
+                                        .add(egui::Button::new(RichText::new("Cancel event…").color(c_bad())).frame(false))
+                                        .clicked()
+                                    {
+                                        ui.data_mut(|d| d.insert_temp(confirm_id, true));
+                                    }
+                                } else {
+                                    if ui.add(danger("Cancel event")).clicked() {
+                                        ui.data_mut(|d| d.remove::<bool>(confirm_id));
+                                        self.admin_request(
+                                            AdminMethod::Delete,
+                                            format!("/api/scheduled-events/{}", event.id),
+                                            Value::Null,
+                                            "action:event".into(),
+                                        );
+                                    }
+                                    if ui.add(secondary("Keep event")).clicked() {
+                                        ui.data_mut(|d| d.remove::<bool>(confirm_id));
+                                    }
                                 }
                             }
                         });

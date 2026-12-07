@@ -245,20 +245,25 @@ pub(super) fn connection_chooser(
             .inner_margin(Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(view.title).strong());
+                // Title and button share one row, so both cards fit in short
+                // windows (the second button was cut off at 650 points).
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(view.title).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add_enabled(view.enabled, secondary(view.button))
+                            .clicked()
+                        {
+                            pressed = Some(view.choice);
+                        }
+                    });
+                });
                 ui.add(egui::Label::new(RichText::new(view.about).color(c_muted())).wrap(true));
                 if let Some(reason) = view.unavailable {
                     ui.add(egui::Label::new(RichText::new(reason).color(c_muted())).wrap(true));
                 }
-                ui.add_space(4.0);
-                if ui
-                    .add_enabled(view.enabled, secondary(view.button))
-                    .clicked()
-                {
-                    pressed = Some(view.choice);
-                }
             });
-        ui.add_space(6.0);
+        ui.add_space(crate::appearance::SPACE_2);
     }
     if let Some(reason) = blocker {
         ui.add(egui::Label::new(RichText::new(reason).strong()).wrap(true));
@@ -940,10 +945,7 @@ pub(super) fn show_with_header_and_footer(
         ui.add_space(SPACE_4 / 2.0);
         ui.separator();
         ui.add_space(SPACE_4 / 2.0);
-        ui.with_layout(
-            egui::Layout::right_to_left(egui::Align::Center),
-            footer,
-        );
+        button_row(ui, footer);
     });
     close
 }
