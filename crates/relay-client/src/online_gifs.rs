@@ -400,6 +400,25 @@ fn media(client: &Client, url: &str, max: usize) -> Result<DecodedMedia, String>
     chat_media::inline_preview(&bytes(response, max)?)
 }
 
+/// Keeps a copy of a favorite GIF on this PC, so it still works if GIPHY drops it.
+pub fn save_copy(url: &str, path: &std::path::Path) -> Result<(), String> {
+    if !valid_media(url) {
+        return Err("GIPHY returned an invalid address.".into());
+    }
+    let client = client().map_err(|_| "The download could not start.".to_owned())?;
+    let response = client
+        .get(url)
+        .send()
+        .map_err(|_| "Could not download the GIF.".to_owned())?;
+    let data = bytes(response, 25 * 1024 * 1024)?;
+    if !matches!(image::guess_format(&data), Ok(image::ImageFormat::Gif | image::ImageFormat::WebP)) {
+        return Err("GIPHY did not return a GIF.".into());
+    }
+    let partial = path.with_extension("part");
+    std::fs::write(&partial, &data).map_err(|_| "The GIF could not be saved.".to_owned())?;
+    std::fs::rename(&partial, path).map_err(|_| "The GIF could not be saved.".to_owned())
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|ch| ch.is_ascii_alphanumeric())
 }

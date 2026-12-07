@@ -3,11 +3,13 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 33;
+pub const SCHEMA_VERSION: u32 = 34;
 /// Member timeouts, message reports with a kept copy, and recent confirmation.
 const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
 /// Passkeys (WebAuthn credentials) per account.
 const PASSKEY_SCHEMA: u32 = 33;
+/// Incoming webhooks (chat features).
+const WEBHOOK_SCHEMA: u32 = 34;
 const DEVICE_REVOCATION_SCHEMA: u32 = 31;
 pub const READ: u32 = 1;
 pub const SEND: u32 = 2;
@@ -230,6 +232,8 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
                 add_column(&tx, "sessions", "confirmed_until", "INTEGER NOT NULL DEFAULT 0")?;
             }
             PASSKEY_SCHEMA => crate::passkeys::migrate(&tx)?,
+            // Incoming webhooks for open communities; secrets are stored as digests.
+            WEBHOOK_SCHEMA => crate::webhooks::migrate(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(

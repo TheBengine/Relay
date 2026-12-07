@@ -6,6 +6,9 @@ pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
+mod chat_features;
+mod link_previews;
+mod webhooks;
 mod community;
 mod conversations;
 mod discord_bridge;
@@ -977,6 +980,34 @@ pub fn router(state: AppState) -> Router {
             get(server_settings::get_settings).patch(server_settings::save_settings),
         )
         .route("/api/system-events", get(server_settings::system_events))
+        .route(
+            "/api/settings/chat-features",
+            get(chat_features::get_settings)
+                .put(chat_features::put_settings)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/api/search", get(chat_features::search))
+        .route("/api/link-preview", get(link_previews::preview))
+        .route("/api/link-preview/image/{id}", get(link_previews::image))
+        .route(
+            "/api/webhooks",
+            get(webhooks::list).post(webhooks::create).layer(DefaultBodyLimit::max(4096)),
+        )
+        .route(
+            "/api/webhooks/{id}",
+            axum::routing::patch(webhooks::edit)
+                .delete(webhooks::remove)
+                .layer(DefaultBodyLimit::max(4096)),
+        )
+        .route("/api/webhooks/{id}/token", post(webhooks::replace_token))
+        .route(
+            "/api/hooks/{id}/{token}",
+            post(webhooks::execute).layer(DefaultBodyLimit::max(webhooks::BODY_BYTES)),
+        )
+        .route(
+            "/api/hooks/{id}/{token}/{format}",
+            post(webhooks::execute_format).layer(DefaultBodyLimit::max(webhooks::BODY_BYTES)),
+        )
         .route("/api/settings/uploads", get(upload_policy::get_policy).put(upload_policy::put_policy).layer(DefaultBodyLimit::max(32 * 1024)))
         .route("/api/hosting/voice-gateways", get(gateway_admission::list))
         .route(
@@ -1393,6 +1424,11 @@ async fn rate_limit(
     if !state.0.config.people
         && lan_pairing::is_redeem_route(request.uri().path(), request.method())
     {
+        return next.run(request).await;
+    }
+    // Incoming webhooks carry their own secret in the address and are limited per
+    // webhook by the handler. Exact POST routes, communities only.
+    if !state.0.config.people && webhooks::is_hook_route(request.uri().path(), request.method()) {
         return next.run(request).await;
     }
     // The host locator takes no bearer: a host's signature authenticates it and the
@@ -2074,8 +2110,19 @@ async fn bootstrap(
         },
         read_states: all_read_states(&db, &auth.user.id)?,
         latest_change_sequence: latest_change(&db)?,
+        chat_features: chat_features::current(&state, &db)?,
     };
     if !state.0.config.people { result.capabilities.push("host-locator-issuer-v1".into()); }
+    if !state.0.config.people {
+        for capability in [
+            relay_protocol::chat_features::LINK_PREVIEWS_CAPABILITY,
+            relay_protocol::chat_features::COMMUNITY_SEARCH_CAPABILITY,
+            relay_protocol::chat_features::WEBHOOKS_CAPABILITY,
+            relay_protocol::chat_features::JOIN_SOUNDS_CAPABILITY,
+        ] {
+            result.capabilities.push(capability.into());
+        }
+    }
     if !state.0.config.people {
         result
             .capabilities

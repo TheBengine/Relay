@@ -15,6 +15,7 @@ include!("interactions_ui.rs");
 include!("welcome_ui.rs");
 include!("discord_ui.rs");
 include!("upload_settings_ui.rs");
+include!("chat_features_admin_ui.rs");
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Section {
@@ -32,6 +33,7 @@ enum Section {
     Backups,
     Discord,
     Uploads,
+    ChatFeatures,
 }
 
 #[derive(Default)]
@@ -52,6 +54,7 @@ pub(super) struct ServerUi {
     section: Section,
     pub(super) hosting: super::host_ui::State,
     uploads: UploadSettings,
+    chat: ChatAdmin,
     channel: Option<Channel>,
     permissions: Vec<ChannelPermission>,
     permission_user: String,
@@ -177,6 +180,11 @@ impl ServerUi {
             (Section::Backups, "Backups & Restore", admin),
             (Section::Uploads, "Uploads", upload_policy_owner(bootstrap)),
             (
+                Section::ChatFeatures,
+                "Chat features & webhooks",
+                chat_features_visible(bootstrap),
+            ),
+            (
                 Section::Discord,
                 "Discord",
                 admin
@@ -219,6 +227,7 @@ impl ServerUi {
             "backups" => Section::Backups,
             "discord" => Section::Discord,
             "uploads" => Section::Uploads,
+            "chat-features" | "webhooks" => Section::ChatFeatures,
             _ => Section::Overview,
         };
     }
@@ -271,6 +280,7 @@ impl RelayApp {
             "settings-hosts" => Some(Section::Hosts),
             "settings-backups" => Some(Section::Backups),
             "settings-uploads" => Some(Section::Uploads),
+            "settings-chat-features" => Some(Section::ChatFeatures),
             "settings-expressions" => Some(Section::Expressions),
             "settings-audit" => Some(Section::Audit),
             "settings-reports" => Some(Section::Reports),
@@ -625,7 +635,7 @@ impl RelayApp {
         self.ensure_admin_data(key, path);
     }
     pub(super) fn handle_admin_result(&mut self, key: String, data: Value) {
-        if self.upload_settings_received(&key, &data) {
+        if self.upload_settings_received(&key, &data) || self.chat_features_received(&key, &data) {
             return;
         }
         if key == "action:people-request" {
@@ -948,6 +958,9 @@ impl RelayApp {
             Section::Backups if admin => self.backup_settings_ui(ui, &bootstrap),
             Section::Discord if admin => self.discord_settings_ui(ui, &bootstrap),
             Section::Uploads if upload_policy_owner(&bootstrap) => self.upload_settings_ui(ui, &bootstrap),
+            Section::ChatFeatures if chat_features_visible(&bootstrap) => {
+                self.chat_features_settings_ui(ui, &bootstrap)
+            }
             _ => {
                 self.admin_ui.section = Section::Overview;
             }

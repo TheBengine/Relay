@@ -1,5 +1,7 @@
 pub mod host_locator;
 pub mod channel_access;
+pub mod chat_features;
+pub mod voice_clip;
 use serde::{Deserialize, Serialize};
 pub mod direct_voice;
 pub mod game_activity;
@@ -578,6 +580,9 @@ pub struct Bootstrap {
     pub read_states: Vec<ReadState>,
     #[serde(default)]
     pub latest_change_sequence: u64,
+    /// Link previews and community-wide search, as the owner set them.
+    #[serde(default)]
+    pub chat_features: chat_features::ChatFeatures,
 }
 
 /// Optional operator-configured identity service. Never replaces local login.

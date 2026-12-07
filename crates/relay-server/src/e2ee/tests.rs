@@ -1560,6 +1560,7 @@ async fn older_backups_keep_revocations_for_present_and_missing_devices() {
         .unwrap()
         .execute_batch(
             "DROP TABLE crypto_device_revocations;
+             DROP TABLE webhooks;
              DELETE FROM schema_migrations WHERE version>=31;
              PRAGMA user_version=30;",
         )

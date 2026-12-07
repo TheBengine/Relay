@@ -853,6 +853,7 @@ impl RelayApp {
                                         .strong()
                                         .color(self.member_role_color(&message.author)),
                                 );
+                                super::host_chat_ui::webhook_badge(ui, &message.author);
                                 if !self.compact {
                                     ui.label(
                                         RichText::new(display_time(&message.created_at))
@@ -1099,9 +1100,20 @@ impl RelayApp {
                         if !gif_only {
                             let cards = ui.scope(|ui| super::link_embeds::render(ui, &message.content,
                                 self.revealed_spoiler_message.as_deref() == Some(message.id.as_str())));
-                            if cards.response.rect.is_positive() { media_click_regions.push(cards.response.rect); }
+                            if cards.response.rect.is_positive() {
+                                media_click_regions.push(cards.response.rect);
+                            } else {
+                                // No built-in card for this link: ask the host for a preview.
+                                let preview = ui.scope(|ui| self.host_link_preview_ui(ui, message));
+                                if preview.response.rect.is_positive() {
+                                    media_click_regions.push(preview.response.rect);
+                                }
+                            }
                         }
                         for attachment in &message.attachments {
+                            if self.voice_attachment_ui(ui, attachment) {
+                                continue;
+                            }
                             if image_viewer::is_image(attachment)
                                 && !self.chat_media_errors.contains_key(&attachment.id) { continue; }
                             ui.add_space(6.0);
