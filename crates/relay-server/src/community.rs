@@ -26,6 +26,8 @@ pub struct ServerConfig {
     pub allowed_hosts: Vec<String>,
     pub rtc: Option<crate::rtc::RtcConfig>,
     pub local_control_token: Option<String>,
+    /// Online GIF search through this server (RELAY_GIPHY_API_KEY).
+    pub gifs: Option<crate::gifs::GifProxy>,
 }
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -38,6 +40,7 @@ impl Default for ServerConfig {
             allowed_hosts: vec![],
             rtc: None,
             local_control_token: None,
+            gifs: None,
         }
     }
 }
@@ -1547,6 +1550,19 @@ pub async fn snapshot_backup(
     let Json(metadata) = create_backup(State(state.clone()), headers).await?;
     let id = metadata["id"].as_str().ok_or_else(missing)?;
     backup_response(backup_path(&state, id)?).await
+}
+/// Owner-only operations report: disk space, backup age, available update.
+pub async fn admin_health(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let auth = state.auth(&headers)?;
+    require_admin(&auth)?;
+    let data = state.0.data.clone();
+    let report = tokio::task::spawn_blocking(move || crate::ops_health::report(&data))
+        .await
+        .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Health report failed"))?;
+    Ok(Json(report))
 }
 pub async fn admin_metadata(
     State(state): State<AppState>,

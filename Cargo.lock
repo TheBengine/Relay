@@ -6728,6 +6728,7 @@ dependencies = [
  "chrono",
  "clap",
  "ed25519-dalek",
+ "fs2",
  "futures-util",
  "hmac 0.12.1",
  "hpke-rs",

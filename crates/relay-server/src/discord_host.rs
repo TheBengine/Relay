@@ -37,6 +37,8 @@ enum Loaded {
 }
 
 pub(super) struct Store {
+    // Read only by the Windows credential store.
+    #[cfg_attr(not(windows), allow(dead_code))]
     target: String,
     server_id: String,
     path_hash: String,
@@ -63,6 +65,7 @@ impl Store {
         let path = canonical.to_str().ok_or("Unsupported host storage path")?;
         #[cfg(windows)]
         let path = path.to_lowercase();
+        #[cfg_attr(not(windows), allow(clippy::needless_borrow))]
         let path_hash = token_hash(&path);
         let target = format!("Relay/discord-host/v1/{path_hash}/{server_id}");
         Ok(Self {
