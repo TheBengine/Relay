@@ -6665,6 +6665,7 @@ dependencies = [
  "winit",
  "wry",
  "zeroize",
+ "zip",
 ]
 
 [[package]]
@@ -6734,6 +6735,7 @@ dependencies = [
  "http-body-util",
  "image 0.25.10",
  "openidconnect",
+ "p256",
  "rand 0.8.8",
  "relay-crypto",
  "relay-protocol",
@@ -6755,6 +6757,7 @@ dependencies = [
  "uuid",
  "windows 0.58.0",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

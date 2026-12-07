@@ -1,10 +1,14 @@
 mod account_identity;
+mod account_safety;
 mod activity;
 pub mod auto_backup;
 pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
+mod chat_features;
+mod link_previews;
+mod webhooks;
 mod community;
 mod conversations;
 mod discord_bridge;
@@ -42,6 +46,7 @@ mod host_copy_secrets;
 mod credential_seal;
 mod hosting_measurements;
 mod password_reset;
+mod passkeys;
 mod upload_probe;
 mod takeover_failover;
 mod takeover_setup;
@@ -69,6 +74,7 @@ mod takeover_runtime;
 mod takeover_standby;
 mod takeover_transport;
 mod takeover_wal_vfs;
+mod timeouts;
 mod voice;
 mod voice_chat;
 mod voice_recovery;
@@ -241,6 +247,8 @@ struct ApiError {
     status: StatusCode,
     message: &'static str,
     cooldown: Option<Cooldown>,
+    /// A machine-readable reason for errors that are not cooldowns.
+    code: Option<&'static str>,
 }
 #[derive(Debug)]
 struct Cooldown {
@@ -255,6 +263,13 @@ impl ApiError {
             status,
             message,
             cooldown: None,
+            code: None,
+        }
+    }
+    fn coded(status: StatusCode, code: &'static str, message: &'static str) -> Self {
+        Self {
+            code: Some(code),
+            ..Self::new(status, message)
         }
     }
     fn cooldown(
@@ -271,6 +286,7 @@ impl ApiError {
                 retry_after_ms: retry_after_ms.max(1),
                 channel_id,
             }),
+            code: None,
         }
     }
 }
@@ -286,6 +302,7 @@ impl IntoResponse for ApiError {
         });
         let mut failure = ApiFailure {
             error: self.message.into(),
+            code: self.code.map(Into::into),
             ..Default::default()
         };
         let retry_seconds = cooldown
@@ -814,6 +831,15 @@ pub fn router(state: AppState) -> Router {
             get(authenticator::status).post(authenticator::change),
         )
         .route("/api/logout", post(logout))
+        .route("/api/account/confirm", post(account_safety::confirm))
+        .route("/api/account/export", get(account_safety::export))
+        .route("/api/passkeys", get(passkeys::list))
+        .route("/api/passkeys/register/options", post(passkeys::register_options))
+        .route("/api/passkeys/register", post(passkeys::register))
+        .route("/api/passkeys/confirm/options", post(passkeys::confirm_options))
+        .route("/api/passkeys/sign-in/options", post(passkeys::sign_in_options))
+        .route("/api/passkeys/{id}", delete(passkeys::remove))
+        .route("/api/login/passkey", post(passkeys::sign_in))
         .route("/api/invites", post(create_invite).get(list_invites))
         .route("/api/invites/{id}", delete(revoke_invite))
         .route("/api/bootstrap", get(bootstrap))
@@ -954,6 +980,34 @@ pub fn router(state: AppState) -> Router {
             get(server_settings::get_settings).patch(server_settings::save_settings),
         )
         .route("/api/system-events", get(server_settings::system_events))
+        .route(
+            "/api/settings/chat-features",
+            get(chat_features::get_settings)
+                .put(chat_features::put_settings)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/api/search", get(chat_features::search))
+        .route("/api/link-preview", get(link_previews::preview))
+        .route("/api/link-preview/image/{id}", get(link_previews::image))
+        .route(
+            "/api/webhooks",
+            get(webhooks::list).post(webhooks::create).layer(DefaultBodyLimit::max(4096)),
+        )
+        .route(
+            "/api/webhooks/{id}",
+            axum::routing::patch(webhooks::edit)
+                .delete(webhooks::remove)
+                .layer(DefaultBodyLimit::max(4096)),
+        )
+        .route("/api/webhooks/{id}/token", post(webhooks::replace_token))
+        .route(
+            "/api/hooks/{id}/{token}",
+            post(webhooks::execute).layer(DefaultBodyLimit::max(webhooks::BODY_BYTES)),
+        )
+        .route(
+            "/api/hooks/{id}/{token}/{format}",
+            post(webhooks::execute_format).layer(DefaultBodyLimit::max(webhooks::BODY_BYTES)),
+        )
         .route("/api/settings/uploads", get(upload_policy::get_policy).put(upload_policy::put_policy).layer(DefaultBodyLimit::max(32 * 1024)))
         .route("/api/hosting/voice-gateways", get(gateway_admission::list))
         .route(
@@ -1139,6 +1193,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/members", get(list_members))
         .route("/api/members/{id}", axum::routing::patch(edit_member))
+        .route(
+            "/api/members/{id}/timeout",
+            get(timeouts::get_timeout).put(timeouts::set_timeout).delete(timeouts::clear_timeout),
+        )
         .route("/api/history", get(history))
         .route("/api/changes", get(changes))
         .route("/api/read-state", get(read_states).patch(mark_read))
@@ -1368,6 +1426,11 @@ async fn rate_limit(
     {
         return next.run(request).await;
     }
+    // Incoming webhooks carry their own secret in the address and are limited per
+    // webhook by the handler. Exact POST routes, communities only.
+    if !state.0.config.people && webhooks::is_hook_route(request.uri().path(), request.method()) {
+        return next.run(request).await;
+    }
     // The host locator takes no bearer: a host's signature authenticates it and the
     // handler bounds each ingress before reading the body. Exact POST routes, Friends only.
     if state.0.config.people
@@ -1382,6 +1445,8 @@ async fn rate_limit(
             | "/api/health"
             | "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"
@@ -1428,6 +1493,8 @@ async fn rate_limit(
         path,
         "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"
@@ -2043,8 +2110,19 @@ async fn bootstrap(
         },
         read_states: all_read_states(&db, &auth.user.id)?,
         latest_change_sequence: latest_change(&db)?,
+        chat_features: chat_features::current(&state, &db)?,
     };
     if !state.0.config.people { result.capabilities.push("host-locator-issuer-v1".into()); }
+    if !state.0.config.people {
+        for capability in [
+            relay_protocol::chat_features::LINK_PREVIEWS_CAPABILITY,
+            relay_protocol::chat_features::COMMUNITY_SEARCH_CAPABILITY,
+            relay_protocol::chat_features::WEBHOOKS_CAPABILITY,
+            relay_protocol::chat_features::JOIN_SOUNDS_CAPABILITY,
+        ] {
+            result.capabilities.push(capability.into());
+        }
+    }
     if !state.0.config.people {
         result
             .capabilities
