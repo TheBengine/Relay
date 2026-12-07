@@ -844,7 +844,7 @@ impl RelayApp {
                     "Your connection to this server. These actions apply only to this community.",
                 );
                 ui.label(
-                    RichText::new(&self.login.url)
+                    RichText::new(self.shown_address(&self.login.url))
                         .size(font_size(13.0))
                         .color(c_muted()),
                 );

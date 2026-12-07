@@ -89,6 +89,8 @@ mod encryption_ui;
 mod entry_surface;
 #[path = "game_activity_ui.rs"]
 mod game_activity_ui;
+#[path = "desktop_extras_ui.rs"]
+mod desktop_extras_ui;
 #[path = "handover_ui.rs"]
 mod handover_ui;
 #[path = "help_ui.rs"]
@@ -300,6 +302,16 @@ struct Preferences {
     /// without encryption (W-01), one exact address each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unencrypted_ok: Vec<String>,
+    /// Interface language; follows Windows until the person picks one.
+    #[serde(default)]
+    language: crate::i18n::Language,
+    #[serde(default)]
+    spellcheck: crate::spellcheck::Settings,
+    #[serde(default)]
+    streamer: crate::streamer_mode::Settings,
+    /// Unread count on the taskbar button.
+    #[serde(default = "default_remember_drafts")]
+    taskbar_badge: bool,
 }
 
 fn default_remember_drafts() -> bool {
@@ -580,6 +592,10 @@ impl Default for Preferences {
             replica_copies: Vec::new(),
             game_activity: Default::default(),
             unencrypted_ok: Vec::new(),
+            language: Default::default(),
+            spellcheck: Default::default(),
+            streamer: Default::default(),
+            taskbar_badge: true,
         }
     }
 }
@@ -743,6 +759,8 @@ enum SettingsTab {
     Advanced,
     Server,
     Help,
+    Language,
+    StreamerMode,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum VoiceVideoTab {
@@ -762,6 +780,10 @@ struct DeviceInventory {
 pub struct RelayApp {
     #[cfg(windows)]
     tray: Option<crate::tray::Tray>,
+    #[cfg(windows)]
+    taskbar: Option<crate::taskbar_badge::Taskbar>,
+    spell: crate::spellcheck::Spellcheck,
+    streamer: crate::streamer_mode::State,
     exiting: bool,
     update_ui: crate::update_ui::Controller,
     data_location_ui: data_location_ui::Panel,
@@ -1195,6 +1217,12 @@ impl RelayApp {
             }
         });
         let username = value("--username").unwrap_or_else(|| prefs.username.clone());
+        match value("--language").as_deref() {
+            Some("da") => prefs.language = crate::i18n::Language::Danish,
+            Some("en") => prefs.language = crate::i18n::Language::English,
+            _ => {}
+        }
+        crate::i18n::set_language(prefs.language);
         let (mut media, mut media_error) = match MediaEngine::new() {
             Ok(m) => (Some(m), None),
             Err(e) => (None, Some(e)),
@@ -1256,6 +1284,14 @@ impl RelayApp {
             } else {
                 None
             },
+            #[cfg(windows)]
+            taskbar: if capture_path.is_none() {
+                crate::taskbar_badge::Taskbar::bind(cc)
+            } else {
+                None
+            },
+            spell: Default::default(),
+            streamer: Default::default(),
             exiting: false,
             update_ui: crate::update_ui::Controller::new(&cc.egui_ctx),
             data_location_ui: data_location_ui::Panel::default(),
@@ -1450,6 +1486,8 @@ impl RelayApp {
                 Some("events") => SettingsTab::Events,
                 Some("inbox" | "mentions") => SettingsTab::Mentions,
                 Some("encryption") => SettingsTab::Encryption,
+                Some("language" | "spellcheck") => SettingsTab::Language,
+                Some("streamer") => SettingsTab::StreamerMode,
                 _ => SettingsTab::Account,
             },
             voice_video_tab: match value("--settings").as_deref() {
@@ -2409,7 +2447,7 @@ impl RelayApp {
     fn sync_call_alert_preferences(&self) {
         self.call_alerts.configure(crate::call_alerts::Policy {
             notifications: self.prefs.notifications,
-            previews: self.prefs.notification_previews,
+            previews: self.notification_previews_shown(),
             deafened: self.deafened,
             disabled: self.exiting
                 || self.capture_path.is_some()

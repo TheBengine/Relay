@@ -67,6 +67,10 @@ mod embedded_network;
 mod emoji;
 mod firewall_check;
 mod game_activity;
+mod i18n;
+mod spellcheck;
+mod streamer_mode;
+mod taskbar_badge;
 mod gateway_control;
 mod gif_library;
 #[cfg(all(windows, feature = "native-rtc"))]
