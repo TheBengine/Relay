@@ -21,7 +21,7 @@ New servers select end-to-end encryption by default; existing servers keep their
 
 Check your microphone with **Listen to Myself** in Voice & Video, choose built-in or custom event sounds in **Sounds**, and inspect measured video upload in **Voice & Video > Debugging**.
 
-[Full comparison & sources](COMPARISON.md) · [Setup & updates](GUIDE.md) · [Privacy & security](SECURITY.md)
+[Full comparison & sources](COMPARISON.md) · [Setup & updates](GUIDE.md) · [Privacy & security](SECURITY.md) · [Run an always-on server](docs/operator/README.md)
 
 ## Get started
 

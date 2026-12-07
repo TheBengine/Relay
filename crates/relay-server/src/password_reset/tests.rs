@@ -15,10 +15,12 @@ fn redeem_body(user: &str, code: &str, password: &str) -> Value {
 #[tokio::test]
 async fn an_administrator_reset_code_works_once_for_one_member_and_ends_old_sessions() {
     let temp = tempfile::tempdir().unwrap();
-    let app = router(AppState::open(temp.path(), "Reset", 0).unwrap());
+    let state = AppState::open(temp.path(), "Reset", 0).unwrap();
+    let app = router(state.clone());
     let anna = signup(&app, "Anna", "").await;
     let bo = signup(&app, "Bo", &new_invite(&app, &anna).await).await;
     let clara = signup(&app, "Clara", &new_invite(&app, &anna).await).await;
+    crate::tests::confirm_sessions(&state);
     let issue = |token: String, user: String| {
         let app = app.clone();
         async move {
@@ -66,6 +68,7 @@ async fn expired_reset_codes_and_weak_passwords_are_refused() {
     let app = router(state.clone());
     let anna = signup(&app, "Anna", "").await;
     let bo = signup(&app, "Bo", &new_invite(&app, &anna).await).await;
+    crate::tests::confirm_sessions(&state);
     let (_, issued) = request(&app, "POST", &format!("/api/members/{}/password-reset", bo.user.id), Some(&anna.token), Value::Null).await;
     let reset = issued["code"].as_str().unwrap().to_string();
     assert_eq!(
@@ -88,6 +91,7 @@ async fn a_recovery_code_made_in_advance_brings_a_password_member_back_after_a_m
     let app = router(state.clone());
     let anna = signup(&app, "Anna", "").await;
     let bo = signup(&app, "Bo", &new_invite(&app, &anna).await).await;
+    crate::tests::confirm_sessions(&state);
     let (code, issued) = request(&app, "POST", "/api/password/recovery-code", Some(&bo.token), Value::Null).await;
     assert_eq!(code, StatusCode::OK, "{issued}");
     assert!(issued["expires"].is_null(), "recovery codes do not expire");

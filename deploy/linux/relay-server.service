@@ -1,0 +1,35 @@
+# Native (non-Docker) Relay host under systemd.
+# Install: copy relay-server to /usr/local/bin, create the owner once with
+#   sudo -u relay RELAY_ADMIN_PASSWORD=... relay-server --data /var/lib/relay --init-admin admin
+# then: sudo systemctl enable --now relay-server
+[Unit]
+Description=Relay community server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=relay
+Group=relay
+StateDirectory=relay
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/relay/relay.env
+ExecStart=/usr/local/bin/relay-server --data /var/lib/relay --bind 0.0.0.0 --auto-backup-hours 24 --auto-backup-keep 14
+Restart=on-failure
+RestartSec=5
+# Give the server time to close calls and the database cleanly.
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/relay
+
+[Install]
+WantedBy=multi-user.target

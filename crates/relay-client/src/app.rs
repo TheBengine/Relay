@@ -11,7 +11,7 @@ use crate::{
     conversation_state::{ConversationMemory, ScrollAnchor},
     gif_library::{GifLibrary, GifPreviews},
     media::{enumerate_audio_devices, MediaEngine},
-    network::{AdminMethod, Command, CommandOrigin, ConnectionStatus, Network, Target, Update},
+    network::{AdminMethod, Command, PasskeyAction, CommandOrigin, ConnectionStatus, Network, Target, Update},
     notifications::{Notification, NotificationClick, NotificationPolicy, Notifications},
     timeline::{self, RowHeights},
 };
@@ -52,6 +52,8 @@ mod app_update;
 mod audio_device_menu;
 #[path = "authenticator_ui.rs"]
 mod authenticator_ui;
+#[path = "confirm_ui.rs"]
+mod confirm_ui;
 #[path = "password_reset_ui.rs"]
 mod password_reset_ui;
 #[path = "call_switch_ui.rs"]
@@ -73,6 +75,8 @@ mod qa_commands;
 pub(crate) use qa_commands::picked_file as qa_picked_file;
 #[path = "link_embeds.rs"]
 mod link_embeds;
+#[path = "host_chat_ui.rs"]
+mod host_chat_ui;
 #[path = "connection_path_ui.rs"]
 mod connection_path_ui;
 #[path = "conversation_readiness_ui.rs"]
@@ -281,6 +285,12 @@ struct Preferences {
     giphy_favorites: Vec<String>,
     #[serde(default = "default_remember_drafts")]
     online_gif_previews: bool,
+    /// Show link previews made by a community's host when its owner turned them on.
+    #[serde(default = "default_remember_drafts")]
+    host_link_previews: bool,
+    /// Play the join sounds other members chose.
+    #[serde(default = "default_remember_drafts")]
+    join_sounds: bool,
     #[serde(default = "default_remember_drafts")]
     automatic_update_checks: bool,
     #[serde(default)]
@@ -585,6 +595,8 @@ impl Default for Preferences {
             giphy_api_key: String::new(),
             giphy_favorites: Vec::new(),
             online_gif_previews: true,
+            host_link_previews: true,
+            join_sounds: true,
             automatic_update_checks: true,
             appearance: AppearanceSettings::default(),
             connection: Default::default(),
@@ -702,6 +714,8 @@ enum TransferKind {
     Upload,
     Download(Attachment),
     Backup,
+    /// "Download my data" from the connected community.
+    DataExport,
 }
 
 #[derive(Clone)]
@@ -929,6 +943,7 @@ pub struct RelayApp {
     voice_retry: Option<crate::voice_ui_state::Retry>,
     private_calls: private_call_ui::State,
     authenticator_ui: authenticator_ui::State,
+    confirm_ui: confirm_ui::State,
     account_link_ui: account_link_ui::State,
     central_account: crate::central_account::Controller,
     service_health: crate::service_health::HealthLog,
@@ -1014,6 +1029,7 @@ pub struct RelayApp {
     gif_picker: bool,
     composer_anchor: Option<Rect>,
     online_gifs: online_gif_ui::GifBrowser,
+    host_chat: host_chat_ui::State,
     gif_upload_sends: HashMap<String, (CommandOrigin, Target)>,
     gif_favorites: bool,
     gif_query: String,
@@ -1231,6 +1247,7 @@ impl RelayApp {
         // this build lacks shows as Enhanced (with a note) and is not "unsaved".
         prefs.audio = prefs.audio.clone().normalized();
         let audio_applied = prefs.audio.clone();
+        let saved_media_root = prefs_path.with_file_name("saved-media");
         let sound_settings = sound_settings_ui::State::new(
             crate::sound_customization::library_root(&prefs_path),
             prefs.audio.event_sounds.clone(),
@@ -1444,6 +1461,7 @@ impl RelayApp {
             voice_retry: None,
             private_calls: private_call_ui::State::default(),
             authenticator_ui: authenticator_ui::State::default(),
+            confirm_ui: confirm_ui::State::default(),
             account_link_ui: account_link_ui::State::default(),
             central_account: crate::central_account::Controller::default(),
             service_health: crate::service_health::HealthLog::default(),
@@ -1546,6 +1564,7 @@ impl RelayApp {
             gif_picker: args.iter().any(|arg| arg == "--gif-picker"),
             composer_anchor: None,
             online_gifs: online_gif_ui::GifBrowser::default(),
+            host_chat: host_chat_ui::State::new(saved_media_root),
             gif_upload_sends: HashMap::new(),
             gif_favorites: false,
             gif_query: String::new(),
@@ -1713,6 +1732,7 @@ impl RelayApp {
     fn send(&mut self, command: Command) {
         if let Command::Auth { url, .. }
         | Command::ResetPassword { url, .. }
+        | Command::PasskeySignIn { url }
         | Command::Resume { url, .. } = &command
         {
             if !crate::cleartext::acknowledged(&self.prefs.unencrypted_ok, url) {
@@ -1728,6 +1748,7 @@ impl RelayApp {
             Command::Resume { url, .. } => Some(Some(url.clone())),
             Command::Auth { .. }
             | Command::ResetPassword { .. }
+            | Command::PasskeySignIn { .. }
             | Command::AccountLoginBegin { .. }
             | Command::AccountLoginFinish { .. }
             | Command::Logout
@@ -1809,6 +1830,28 @@ impl RelayApp {
             register: self.login.registering,
             request_id,
         });
+    }
+
+    /// "Sign in with a passkey" under the password fields, when Windows Hello works.
+    fn passkey_sign_in_button(&self, ui: &mut egui::Ui, add_community: bool) -> bool {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        if flow.registering || !crate::passkeys::available() {
+            return false;
+        }
+        ui.add_enabled(
+            !self.busy && !flow.url.trim().is_empty(),
+            secondary("Sign in with a passkey"),
+        )
+        .on_hover_text("Use Windows Hello instead of your password, if you added a passkey for this community.")
+        .clicked()
+    }
+
+    fn send_passkey_sign_in(&mut self, add_community: bool) {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        let url = flow.url.trim().to_owned();
+        self.error = None;
+        self.busy = true;
+        self.send(Command::PasskeySignIn { url });
     }
 
     /// Sends a reset or recovery code with a new password; the fields are cleared at once.
@@ -2232,6 +2275,33 @@ impl RelayApp {
         self.transfers_open = true;
     }
 
+    /// Save the server's archive of this account's data, with this PC's
+    /// readable protected messages added. Asks to confirm it's you if needed.
+    pub(super) fn export_account_data(&mut self, path: PathBuf) {
+        let operation_id = crate::network::operation_id();
+        self.uploads.insert(
+            operation_id.clone(),
+            UploadView {
+                target: None,
+                kind: TransferKind::DataExport,
+                path: path.clone(),
+                transferred: 0,
+                total: 0,
+                error: None,
+                cancelled: false,
+            },
+        );
+        if let Err(error) = self.network.send(Command::ExportAccount {
+            path,
+            operation_id: operation_id.clone(),
+        }) {
+            if let Some(transfer) = self.uploads.get_mut(&operation_id) {
+                transfer.error = Some(error);
+            }
+        }
+        self.transfers_open = true;
+    }
+
     fn retry_transfer(&mut self, id: &str) {
         if self.staged_uploads.owns_operation(id) {
             self.notice = Some(("Retry this file with Upload selected files in its conversation. Your reviewed file and text are kept.".into(), Instant::now()));
@@ -2248,6 +2318,7 @@ impl RelayApp {
                     self.start_download(attachment, transfer.path)
                 }
                 TransferKind::Backup => self.save_backup(transfer.path),
+                TransferKind::DataExport => self.export_account_data(transfer.path),
             }
         }
     }

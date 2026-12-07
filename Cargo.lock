@@ -6665,6 +6665,7 @@ dependencies = [
  "winit",
  "wry",
  "zeroize",
+ "zip",
 ]
 
 [[package]]
@@ -6727,12 +6728,14 @@ dependencies = [
  "chrono",
  "clap",
  "ed25519-dalek",
+ "fs2",
  "futures-util",
  "hmac 0.12.1",
  "hpke-rs",
  "http-body-util",
  "image 0.25.10",
  "openidconnect",
+ "p256",
  "rand 0.8.8",
  "relay-crypto",
  "relay-protocol",
@@ -6754,6 +6757,7 @@ dependencies = [
  "uuid",
  "windows 0.58.0",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

@@ -780,14 +780,15 @@ impl RelayApp {
                 );
             }
             if ui.button("Report").clicked() {
-                self.begin_report(user.clone(), String::new());
+                self.begin_report(user.clone(), String::new(), None);
             }
         });
     }
-    pub(super) fn begin_report(&mut self, user: User, evidence: String) {
+    pub(super) fn begin_report(&mut self, user: User, evidence: String, message_id: Option<String>) {
         self.profile_ui.card = None;
         self.profile_ui.card_request = None;
         self.admin_ui.report_target = Some(user);
+        self.admin_ui.report_message_id = message_id;
         self.admin_ui.report_reason.clear();
         self.admin_ui.report_evidence = evidence;
         self.admin_ui.share_report_evidence = false;
@@ -808,6 +809,12 @@ impl RelayApp {
                 "Report {} to this community's moderators",
                 profile_ui::display_name(&target)
             ));
+            if self.admin_ui.report_message_id.is_some() {
+                ui.label(
+                    RichText::new("The report points to this message. If it isn't encrypted, the server keeps a copy for moderators even if it's deleted later.")
+                        .color(c_muted()),
+                );
+            }
             ui.label("Reason");
             ui.add(
                 egui::TextEdit::multiline(&mut self.admin_ui.report_reason)
@@ -836,13 +843,18 @@ impl RelayApp {
                 )
                 .clicked()
             {
-                self.admin_request(AdminMethod::Post,"/api/reports".into(),json!({"reported_id":target.id,"reason":self.admin_ui.report_reason,"evidence":if self.admin_ui.share_report_evidence {self.admin_ui.report_evidence.clone()} else {String::new()},"share_evidence":self.admin_ui.share_report_evidence}),"action:report".into());
+                let mut body = json!({"reported_id":target.id,"reason":self.admin_ui.report_reason,"evidence":if self.admin_ui.share_report_evidence {self.admin_ui.report_evidence.clone()} else {String::new()},"share_evidence":self.admin_ui.share_report_evidence});
+                if let Some(message_id) = &self.admin_ui.report_message_id {
+                    body["message_id"] = json!(message_id);
+                }
+                self.admin_request(AdminMethod::Post, "/api/reports".into(), body, "action:report".into());
             }
         }) {
             open = false;
         }
         if !open {
             self.admin_ui.report_target = None;
+            self.admin_ui.report_message_id = None;
             self.admin_ui.report_evidence.clear();
         }
     }
