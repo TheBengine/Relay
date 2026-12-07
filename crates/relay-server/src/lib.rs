@@ -1,5 +1,6 @@
 mod account_identity;
 mod activity;
+pub mod auto_backup;
 mod assets;
 mod authenticator;
 mod chat_controls;
@@ -9,6 +10,8 @@ mod discord_bridge;
 mod discord_channel_status;
 mod discord_host;
 mod e2ee;
+mod gifs;
+pub use gifs::GifProxy;
 mod gateway_admission;
 mod group_invites;
 mod group_presence;
@@ -812,6 +815,9 @@ pub fn router(state: AppState) -> Router {
             "/api/account-link",
             get(account_identity::status).post(account_identity::change),
         )
+        .route("/api/gifs", get(gifs::browse))
+        .route("/api/gifs/media", get(gifs::media))
+        .route("/api/gifs/{id}", get(gifs::by_id))
         .route("/api/assets", get(assets::get_assets))
         .route(
             "/api/assets/{kind}/{name}",
@@ -1321,7 +1327,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         setup_required
     };
     Json(
-        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people}),
+        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"gif_proxy":state.0.config.gifs.is_some()}),
     )
 }
 

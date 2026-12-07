@@ -114,6 +114,13 @@ struct Options {
     /// Additional exact public DNS names (repeatable). IP literals work without this.
     #[arg(long)]
     allowed_host: Vec<String>,
+    /// Take a verified database snapshot every N hours into <data>/backups/auto.
+    /// Off when 0. Meant for always-on hosts.
+    #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=8760))]
+    auto_backup_hours: u32,
+    /// How many automatic snapshots to keep (oldest are removed first).
+    #[arg(long, default_value_t = 14, value_parser = clap::value_parser!(u32).range(1..=1000))]
+    auto_backup_keep: u32,
     #[arg(long)]
     backup: Option<PathBuf>,
     /// Snapshot an existing database without applying schema migrations.
@@ -217,6 +224,22 @@ fn managed_control_address(http_bind: IpAddr, port: u16) -> SocketAddr {
         http_bind
     };
     SocketAddr::new(control_ip, port)
+}
+/// SIGTERM from systemd, `docker stop` or Kubernetes: shut down the same
+/// graceful way as Ctrl+C. Windows has no SIGTERM; this then never resolves.
+async fn terminate_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+                return;
+            }
+            Err(error) => eprintln!("SIGTERM handler unavailable: {error}"),
+        }
+    }
+    std::future::pending::<()>().await
 }
 fn default_data() -> PathBuf {
     if let Some(data) = std::env::var_os("RELAY_SERVER_DATA_DIR") {
@@ -648,6 +671,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }),
             )
             .collect(),
+        gifs: relay_server::GifProxy::from_env(),
         ..Default::default()
     };
     let secret = prepared_control.take().map(|token| token.to_string()).unwrap_or_else(||
@@ -728,6 +752,18 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     if options.lan_pairing_only && !state.has_users()? {
         return Err("Initialize the administrator locally with --init-admin before opening the LAN pairing listener".into());
     }
+    let _auto_backup = (options.auto_backup_hours > 0).then(|| {
+        println!(
+            "Automatic backups every {} h, keeping {}",
+            options.auto_backup_hours, options.auto_backup_keep
+        );
+        relay_server::auto_backup::spawn(
+            state.clone(),
+            data.clone(),
+            std::time::Duration::from_secs(u64::from(options.auto_backup_hours) * 3600),
+            options.auto_backup_keep as usize,
+        )
+    });
     let http = match prepared_http.take() {
         Some(listener) => listener,
         None => tokio::net::TcpListener::bind(SocketAddr::new(options.bind, options.port)).await?,
@@ -863,7 +899,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     println!("Relay UDP listening on {udp_address}");
     let shutdown_state = state.clone();
     let shutdown = tokio::spawn(async move {
-        tokio::select! {_=tokio::signal::ctrl_c()=>{},_=shutdown_state.shutdown_requested()=>{}}
+        tokio::select! {_=tokio::signal::ctrl_c()=>{},_=terminate_signal()=>{},_=shutdown_state.shutdown_requested()=>{}}
         shutdown_state.request_shutdown();
     });
     let serving = match (tailscale_http, network_http, network_ingress_token) {

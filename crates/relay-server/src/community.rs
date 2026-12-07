@@ -22,6 +22,8 @@ pub struct ServerConfig {
     pub allowed_hosts: Vec<String>,
     pub rtc: Option<crate::rtc::RtcConfig>,
     pub local_control_token: Option<String>,
+    /// Online GIF search through this server (RELAY_GIPHY_API_KEY).
+    pub gifs: Option<crate::gifs::GifProxy>,
 }
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -34,6 +36,7 @@ impl Default for ServerConfig {
             allowed_hosts: vec![],
             rtc: None,
             local_control_token: None,
+            gifs: None,
         }
     }
 }
