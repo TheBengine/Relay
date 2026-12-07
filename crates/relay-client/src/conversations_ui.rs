@@ -1545,18 +1545,30 @@ impl RelayApp {
                 // Full-width rows; the whole row opens the post.
                 for (thread, child) in posts {
                     let draft = self.conversation_has_draft(&Target::Channel(child.id.clone()));
+                    let author = self
+                        .bootstrap
+                        .as_ref()
+                        .and_then(|b| b.members.iter().find(|u| u.id == thread.owner_id))
+                        .map(|u| profile_ui::display_name(u).to_owned());
                     // Reserved first so the hover fill sits under the text.
                     let hover_fill = ui.painter().add(egui::Shape::Noop);
                     let row = egui::Frame::none()
                         .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_3))
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
-                            ui.label(
-                                RichText::new(&child.name)
-                                    .strong()
-                                    .size(font_size(15.0)),
-                            );
-                            let mut details = Vec::new();
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(&child.name)
+                                        .strong()
+                                        .size(font_size(15.0)),
+                                );
+                                // A chevron says the row opens something.
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new("›").size(font_size(18.0)).color(c_muted()));
+                                });
+                            });
+                            let started = author.as_ref().map(|name| format!("Started by {name}"));
+                            let mut details: Vec<&str> = started.as_deref().into_iter().collect();
                             if thread.archived {
                                 details.push("Archived");
                             }

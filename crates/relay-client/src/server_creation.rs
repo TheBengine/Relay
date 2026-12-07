@@ -310,18 +310,32 @@ pub(super) fn route_step(
     }
 }
 
-/// The requirements as a short list, wherever Tailscale is explained.
+/// The requirements, folded under one line wherever Tailscale is explained,
+/// so the action is not buried under five bullets. The first requirement is
+/// the one that decides it, so it stays visible.
 pub(super) fn tailscale_requirements(ui: &mut egui::Ui) {
-    for line in TAILSCALE_REQUIREMENTS {
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("• {line}"))
-                    .size(font_size(TEXT_BODY))
-                    .color(c_muted()),
-            )
-            .wrap(true),
-        );
-    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(TAILSCALE_REQUIREMENTS[0])
+                .size(font_size(TEXT_BODY))
+                .color(c_muted()),
+        )
+        .wrap(true),
+    );
+    egui::CollapsingHeader::new("What everyone needs")
+        .default_open(false)
+        .show(ui, |ui| {
+            for line in &TAILSCALE_REQUIREMENTS[1..] {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("• {line}"))
+                            .size(font_size(TEXT_BODY))
+                            .color(c_muted()),
+                    )
+                    .wrap(true),
+                );
+            }
+        });
 }
 
 enum CardAction {

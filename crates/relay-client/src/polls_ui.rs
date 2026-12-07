@@ -197,11 +197,19 @@ impl RelayApp {
                         }
                         self.react_to_message(message, &format!("{POLL_VOTE_PREFIX}{index}"));
                     }
-                    ui.add(
-                        egui::ProgressBar::new(percent)
-                            .desired_width(ui.available_width().min(340.0))
-                            .show_percentage(),
-                    );
+                    // The percentage sits to the right of the bar: drawn on
+                    // the bar's left edge, "0%" read like a filled bar.
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::ProgressBar::new(percent)
+                                .desired_width((ui.available_width() - 48.0).clamp(80.0, 300.0))
+                                .desired_height(8.0)
+                                .fill(crate::appearance::accent_color(ui)),
+                        );
+                        ui.label(
+                            RichText::new(format!("{:.0}%", percent * 100.0)).color(c_muted()),
+                        );
+                    });
                 }
                 ui.label(plural(all.len(), "voter"));
             });

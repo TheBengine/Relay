@@ -1203,7 +1203,7 @@ impl RelayApp {
                     if !self.hosting_setup.existing_access && !account_free {
                         ui.add_enabled_ui(!self.busy && self.hosting_setup.pending_invitation_copy.is_none(), |ui| {
                                 if !ready {
-                                    ui.label("Open the page below, choose Relay → ⋯ → Share → Copy invite link → Copy share link, then paste the link here.");
+                                    ui.label("Open the page below, choose Relay, then the ••• menu, then Share → Copy invite link → Copy share link, then paste the link here.");
                                     if let Some(page) = self.hosting_setup.hosted_address.as_deref().and_then(sharing_page_url) {
                                         if ui.add(primary("Give access to a friend")).clicked() {
                                             ui.output_mut(|output| output.open_url = Some(egui::OpenUrl { url: page, new_tab: true }));

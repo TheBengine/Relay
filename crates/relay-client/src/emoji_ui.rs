@@ -188,7 +188,11 @@ impl RelayApp {
                     ui.label("No emoji found. Try another name.");
                 }
                 let columns = (ui.available_width() / 40.0).floor().max(1.0) as usize;
-                let grid_height = (body_height - ui.min_rect().height()).max(50.0);
+                // Whole rows only: a half-cut last row read like broken emoji.
+                let row_step = 38.0 + ui.spacing().item_spacing.y;
+                let grid_height = (((body_height - ui.min_rect().height()) / row_step).floor()
+                    * row_step)
+                    .max(row_step);
                 egui::ScrollArea::vertical()
                     .id_source((
                         "standard-emoji-grid",

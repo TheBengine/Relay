@@ -509,11 +509,16 @@ impl RelayApp {
             .bootstrap
             .as_ref()
             .map(|b| {
-                b.voice_members
+                let mut members = b
+                    .voice_members
                     .iter()
                     .filter(|m| m.channel_id == selected)
                     .cloned()
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                // The same order on every screen: the people you're talking
+                // to first, your own tile last (join order otherwise).
+                members.sort_by_key(|m| m.user.id == b.user.id);
+                members
             })
             .unwrap_or_default();
         let connection = voice_room_ui::RoomConnection {
