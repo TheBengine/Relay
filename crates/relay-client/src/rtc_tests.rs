@@ -1767,8 +1767,10 @@ fn simulcast_layers_measure_the_largest_layer_and_count_all_upload() {
 }
 
 #[test]
-fn only_software_screen_shares_add_a_half_size_simulcast_layer() {
-    let options = CaptureOptions { fps: 60, ..CaptureOptions::default() };
+fn only_opted_in_software_screen_shares_add_a_half_size_simulcast_layer() {
+    let options = CaptureOptions { fps: 60, simulcast: true, ..CaptureOptions::default() };
+    // Off unless the sharer asked for it.
+    assert!(screen_simulcast_layers(false, false, (1920, 1080), CaptureOptions { simulcast: false, ..options }).is_none());
     let layers = screen_simulcast_layers(false, false, (1920, 1080), options).unwrap();
     assert_eq!(layers.len(), 1);
     let low = &layers[0];

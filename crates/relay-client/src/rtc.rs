@@ -2859,7 +2859,10 @@ async fn start_publication(
     let force_software = capture_source.id == "relay-owned-concurrent-fixture";
     #[cfg(not(test))]
     let force_software = false;
-    let pipeline = if force_software {
+    // Simulcast needs WebRTC's own encoder; hardware H.264 arrives pre-encoded.
+    let simulcast_software =
+        !camera && options.simulcast && options.codec == VideoCodecPreference::Auto;
+    let pipeline = if force_software || simulcast_software {
         VideoPipeline::Software
     } else {
         match options.codec {
@@ -3441,7 +3444,8 @@ fn sent_video(
     )
 }
 
-/// Simulcast for screen shares from the software encoder. Next to the chosen
+/// Simulcast for screen shares from the software encoder, when the sharer
+/// turned on "Help Viewers on Slow Connections". Next to the chosen
 /// stream, the encoder also sends one copy at half the size and at most 15 fps.
 /// The LiveKit server then gives a viewer whose connection cannot carry the full
 /// stream that smaller copy, instead of freezing them, and everyone else keeps
@@ -3455,7 +3459,7 @@ fn screen_simulcast_layers(
     options: CaptureOptions,
 ) -> Option<Vec<VideoPreset>> {
     // The SDK adds a second layer only for sources at least 480 px on the long side.
-    if camera || hardware || width.max(height) < 480 {
+    if camera || hardware || !options.simulcast || width.max(height) < 480 {
         return None;
     }
     let fps = options.fps.clamp(1, SIMULCAST_LOW_MAX_FPS);

@@ -124,6 +124,10 @@ pub struct CaptureOptions {
     pub bitrate: VideoBitrate,
     #[serde(default)]
     pub priority: VideoPriority,
+    /// Screen shares only: also send a half-size copy (simulcast) for viewers
+    /// on slow connections. Needs the software encoder, so Automatic uses it.
+    #[serde(default)]
+    pub simulcast: bool,
 }
 
 fn default_adaptive_video() -> bool { true }
@@ -161,6 +165,7 @@ impl Default for CaptureOptions {
             adaptive_video: true,
             bitrate: VideoBitrate::Auto,
             priority: VideoPriority::Auto,
+            simulcast: false,
         }
     }
 }
