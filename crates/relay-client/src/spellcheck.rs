@@ -299,8 +299,8 @@ mod platform {
         core::{HSTRING, PWSTR},
         Win32::{
             Globalization::{
-                GetUserDefaultLocaleName, ISpellChecker, ISpellCheckerFactory,
-                SpellCheckerFactory,
+                GetUserDefaultLocaleName, IEnumSpellingError, ISpellChecker,
+                ISpellCheckerFactory, ISpellingError, SpellCheckerFactory,
             },
             System::Com::{
                 CoCreateInstance, CoInitializeEx, CoTaskMemFree, IEnumString,
@@ -311,6 +311,17 @@ mod platform {
 
     pub struct Engine {
         checkers: Vec<ISpellChecker>,
+    }
+
+    /// The next error, or None at the end (S_FALSE) or on failure.
+    fn next_error(errors: &IEnumSpellingError) -> Option<ISpellingError> {
+        let mut item = None;
+        let result = unsafe { errors.Next(&mut item) };
+        if result.is_ok() {
+            item
+        } else {
+            None
+        }
     }
 
     fn factory() -> Option<ISpellCheckerFactory> {
@@ -326,7 +337,7 @@ mod platform {
         loop {
             let mut item = [PWSTR::null()];
             let mut fetched = 0u32;
-            let result = unsafe { list.Next(&mut item, Some(&mut fetched)) };
+            let result = unsafe { list.Next(&mut item, Some(&mut fetched as *mut u32)) };
             if result.is_err() || fetched == 0 || item[0].is_null() {
                 break;
             }
@@ -385,7 +396,7 @@ mod platform {
                 let Ok(errors) = (unsafe { checker.ComprehensiveCheck(&wide) }) else {
                     return Vec::new();
                 };
-                while let Ok(error) = unsafe { errors.Next() } {
+                while let Some(error) = next_error(&errors) {
                     let (Ok(start), Ok(length)) = (unsafe { error.StartIndex() }, unsafe { error.Length() }) else {
                         break;
                     };
@@ -409,7 +420,7 @@ mod platform {
                 // Only languages that reject the word have useful suggestions.
                 let rejects = unsafe { checker.Check(&wide) }
                     .ok()
-                    .is_some_and(|errors| unsafe { errors.Next() }.is_ok());
+                    .is_some_and(|errors| next_error(&errors).is_some());
                 if rejects {
                     if let Ok(list) = unsafe { checker.Suggest(&wide) } {
                         out.extend(strings(list));

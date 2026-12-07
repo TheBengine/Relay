@@ -107,10 +107,10 @@ mod platform {
     use windows::{
         core::HSTRING,
         Win32::{
-            Foundation::HWND,
+            Foundation::{HANDLE, HWND},
             Graphics::Gdi::{
                 CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER,
-                BI_RGB, DIB_RGB_COLORS,
+                BI_RGB, DIB_RGB_COLORS, HDC,
             },
             System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
             UI::{
@@ -235,7 +235,15 @@ mod platform {
         };
         let mut bits = std::ptr::null_mut();
         unsafe {
-            let color = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+            let color = CreateDIBSection(
+                HDC::default(),
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                HANDLE::default(),
+                0,
+            )
+            .ok()?;
             if bits.is_null() {
                 let _ = DeleteObject(color);
                 return None;
