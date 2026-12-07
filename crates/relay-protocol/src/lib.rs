@@ -813,6 +813,12 @@ impl std::fmt::Debug for AuthRequest {
 }
 
 pub const AUTHENTICATOR_REQUIRED: &str = "Enter your authenticator code or a recovery code.";
+/// The server answers a risky action with this (code `confirmation_required`)
+/// until the session confirms the account again through `/api/account/confirm`.
+pub const CONFIRMATION_REQUIRED: &str = "Confirm it's you first: enter your password again.";
+/// Accounts that sign in only with a Relay account have no community password;
+/// they confirm by signing in again (a session less than 10 minutes old counts).
+pub const SIGN_IN_AGAIN_REQUIRED: &str = "For your safety, sign out and sign in again with your Relay account, then try this within 10 minutes.";
 pub const AUTHENTICATOR_INVALID: &str =
     "That authenticator or recovery code is not valid. Try a new code.";
 

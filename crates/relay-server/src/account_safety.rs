@@ -22,23 +22,41 @@ pub(super) fn confirmation_required() -> ApiError {
     ApiError::coded(
         StatusCode::FORBIDDEN,
         "confirmation_required",
-        "Confirm it's you first: enter your password again.",
+        CONFIRMATION_REQUIRED,
     )
 }
 
+/// Accounts without a community password count a fresh sign-in as confirmation.
+pub(super) const FRESH_SIGN_IN_SECONDS: u64 = 10 * 60;
+
 /// Succeeds while this session confirmed the account recently.
 pub(super) fn require_confirmation(db: &Connection, auth: &Auth) -> ApiResult<()> {
-    let until: Option<u64> = db
+    let row: Option<(u64, u64, bool)> = db
         .query_row(
-            "SELECT confirmed_until FROM sessions WHERE token_hash=?1 AND user_id=?2",
-            params![auth.token_hash, auth.user.id],
-            |r| r.get(0),
+            "SELECT s.confirmed_until,s.created_at,u.password_hash=?3 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?1 AND s.user_id=?2",
+            params![
+                auth.token_hash,
+                auth.user.id,
+                account_identity::login::ACCOUNT_ONLY
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    if until.is_some_and(|until| until > now()) {
-        Ok(())
-    } else {
-        Err(confirmation_required())
+    let current = now();
+    match row {
+        Some((until, _, _)) if until > current => Ok(()),
+        Some((_, created, true)) => {
+            if created > 0 && current.saturating_sub(created) < FRESH_SIGN_IN_SECONDS {
+                Ok(())
+            } else {
+                Err(ApiError::coded(
+                    StatusCode::FORBIDDEN,
+                    "sign_in_again",
+                    SIGN_IN_AGAIN_REQUIRED,
+                ))
+            }
+        }
+        _ => Err(confirmation_required()),
     }
 }
 

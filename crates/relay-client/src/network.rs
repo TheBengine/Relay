@@ -476,6 +476,11 @@ pub enum Command {
         path: PathBuf,
         operation_id: String,
     },
+    /// "Download my data" for the connected community account.
+    ExportAccount {
+        path: PathBuf,
+        operation_id: String,
+    },
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     RtcToken {
         channel_id: String,

@@ -1004,6 +1004,11 @@ impl RelayApp {
                         self.search_pending = None;
                         self.error = Some(error);
                     } else if let Some(key) = self.admin_requests.remove(&request_id) {
+                        if self.confirmation_answered(&key, Some(error.clone()))
+                            || self.admin_needs_confirmation(request_id, &key, &error)
+                        {
+                            continue;
+                        }
                         if key == "hosting" || key == "action:hosting" {
                             self.hosting_failed(&key, error);
                             continue;
@@ -1348,7 +1353,11 @@ impl RelayApp {
                     }
                 }
                 Update::AdminResult { request_id, data } => {
+                    self.confirm_ui.forget(request_id);
                     if let Some(key) = self.admin_requests.remove(&request_id) {
+                        if self.confirmation_answered(&key, None) {
+                            continue;
+                        }
                         self.handle_admin_result(key, data);
                     }
                 }
@@ -1372,10 +1381,14 @@ impl RelayApp {
                     errors,
                 } => self.apply_community_search(request_id, query, messages, remaining, errors),
                 Update::BackupSaved { operation_id, path } => {
-                    self.uploads.remove(&operation_id);
+                    let export = self
+                        .uploads
+                        .remove(&operation_id)
+                        .is_some_and(|t| matches!(t.kind, TransferKind::DataExport));
                     self.notice = Some((
                         format!(
-                            "Backup saved: {}",
+                            "{}: {}",
+                            if export { "Your data was saved" } else { "Backup saved" },
                             path.file_name().unwrap_or_default().to_string_lossy()
                         ),
                         Instant::now(),
@@ -1418,6 +1431,19 @@ impl RelayApp {
                     error,
                     cancelled,
                 } => {
+                    if error == relay_protocol::CONFIRMATION_REQUIRED
+                        && self
+                            .uploads
+                            .get(&operation_id)
+                            .is_some_and(|t| matches!(t.kind, TransferKind::DataExport))
+                    {
+                        if let Some(transfer) = self.uploads.remove(&operation_id) {
+                            self.ask_confirmation(confirm_ui::Retry::DataExport {
+                                path: transfer.path,
+                            });
+                        }
+                        continue;
+                    }
                     if let Some(transfer) = self.uploads.get_mut(&operation_id) {
                         transfer.error = Some(error);
                         transfer.cancelled = cancelled;

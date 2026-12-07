@@ -52,6 +52,8 @@ mod app_update;
 mod audio_device_menu;
 #[path = "authenticator_ui.rs"]
 mod authenticator_ui;
+#[path = "confirm_ui.rs"]
+mod confirm_ui;
 #[path = "password_reset_ui.rs"]
 mod password_reset_ui;
 #[path = "call_switch_ui.rs"]
@@ -686,6 +688,8 @@ enum TransferKind {
     Upload,
     Download(Attachment),
     Backup,
+    /// "Download my data" from the connected community.
+    DataExport,
 }
 
 #[derive(Clone)]
@@ -907,6 +911,7 @@ pub struct RelayApp {
     voice_retry: Option<crate::voice_ui_state::Retry>,
     private_calls: private_call_ui::State,
     authenticator_ui: authenticator_ui::State,
+    confirm_ui: confirm_ui::State,
     account_link_ui: account_link_ui::State,
     central_account: crate::central_account::Controller,
     service_health: crate::service_health::HealthLog,
@@ -1408,6 +1413,7 @@ impl RelayApp {
             voice_retry: None,
             private_calls: private_call_ui::State::default(),
             authenticator_ui: authenticator_ui::State::default(),
+            confirm_ui: confirm_ui::State::default(),
             account_link_ui: account_link_ui::State::default(),
             central_account: crate::central_account::Controller::default(),
             service_health: crate::service_health::HealthLog::default(),
@@ -2194,6 +2200,33 @@ impl RelayApp {
         self.transfers_open = true;
     }
 
+    /// Save the server's archive of this account's data, with this PC's
+    /// readable protected messages added. Asks to confirm it's you if needed.
+    pub(super) fn export_account_data(&mut self, path: PathBuf) {
+        let operation_id = crate::network::operation_id();
+        self.uploads.insert(
+            operation_id.clone(),
+            UploadView {
+                target: None,
+                kind: TransferKind::DataExport,
+                path: path.clone(),
+                transferred: 0,
+                total: 0,
+                error: None,
+                cancelled: false,
+            },
+        );
+        if let Err(error) = self.network.send(Command::ExportAccount {
+            path,
+            operation_id: operation_id.clone(),
+        }) {
+            if let Some(transfer) = self.uploads.get_mut(&operation_id) {
+                transfer.error = Some(error);
+            }
+        }
+        self.transfers_open = true;
+    }
+
     fn retry_transfer(&mut self, id: &str) {
         if self.staged_uploads.owns_operation(id) {
             self.notice = Some(("Retry this file with Upload selected files in its conversation. Your reviewed file and text are kept.".into(), Instant::now()));
@@ -2210,6 +2243,7 @@ impl RelayApp {
                     self.start_download(attachment, transfer.path)
                 }
                 TransferKind::Backup => self.save_backup(transfer.path),
+                TransferKind::DataExport => self.export_account_data(transfer.path),
             }
         }
     }

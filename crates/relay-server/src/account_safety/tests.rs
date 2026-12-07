@@ -344,3 +344,32 @@ async fn message_report_keeps_a_server_copy_after_the_message_is_deleted() {
         StatusCode::FORBIDDEN
     );
 }
+
+#[tokio::test]
+async fn relay_account_only_members_confirm_with_a_fresh_sign_in() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "account-only", 0).unwrap();
+    let app = router(state.clone());
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    lock(&state.0.db)
+        .execute(
+            "UPDATE users SET password_hash=?2 WHERE id=?1",
+            params![member.user.id, account_identity::login::ACCOUNT_ONLY],
+        )
+        .unwrap();
+    // A fresh session counts as confirmation.
+    assert_eq!(download(&app, &member.token).await.0, StatusCode::OK);
+    // An older one has to sign in again; there is no password to ask for.
+    lock(&state.0.db)
+        .execute(
+            "UPDATE sessions SET created_at=?2 WHERE user_id=?1",
+            params![member.user.id, now() - FRESH_SIGN_IN_SECONDS - 1],
+        )
+        .unwrap();
+    let (status, _, body) = download(&app, &member.token).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let failure: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(failure["code"], "sign_in_again");
+    assert_eq!(failure["error"], SIGN_IN_AGAIN_REQUIRED);
+}
