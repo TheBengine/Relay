@@ -1034,7 +1034,7 @@ impl RelayApp {
         let mut query = ui.data(|data| data.get_temp::<String>(query_id).unwrap_or_default());
         let response = ui.add(
             egui::TextEdit::singleline(&mut query)
-                .hint_text("Find a person")
+                .hint_text(crate::app::hint("Find a person"))
                 .char_limit(32)
                 .desired_width(260.0),
         );
@@ -1179,14 +1179,14 @@ impl RelayApp {
                         |ui: &mut egui::Ui| {
                             let output = egui::TextEdit::multiline(&mut self.draft)
                                 .id(editor_id)
-                                .hint_text(format!(
+                                .hint_text(crate::app::hint(format!(
                                     "Message {}{name}",
                                     if matches!(self.current, Some(Target::Direct(_))) {
                                         "@"
                                     } else {
                                         "#"
                                     }
-                                ))
+                                )))
                                 .frame(false)
                                 .font(FontId::proportional(font_size(15.0)))
                                 .desired_rows(1)

@@ -547,7 +547,7 @@ fn approval_code_input(
         [ui.available_width(), 64.0],
         egui::TextEdit::multiline(entered)
             .id(id)
-            .hint_text("Paste their security code or verification card here")
+            .hint_text(crate::app::hint("Paste their security code or verification card here"))
             .char_limit(4096)
             .font(egui::TextStyle::Monospace),
     );
@@ -1222,7 +1222,7 @@ impl RelayApp {
                 },
             }
             ui.add_sized([ui.available_width(),34.0],egui::TextEdit::singleline(&mut confirmation.entered)
-                .font(egui::TextStyle::Monospace).char_limit(256).hint_text("Exact confirmation text"));
+                .font(egui::TextStyle::Monospace).char_limit(256).hint_text(crate::app::hint("Exact confirmation text")));
             ui.horizontal_wrapped(|ui| {
                 submit=ui.add_enabled(confirmation.confirmed() && confirmation.pending.is_none(),
                     egui::Button::new(RichText::new(match &confirmation.action {RecoveryAction::Reset {..}=>"Reset Device",RecoveryAction::Revoke(_)=>"Revoke Device"}).color(c_bad()))).clicked();

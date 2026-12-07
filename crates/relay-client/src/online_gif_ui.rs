@@ -502,7 +502,7 @@ impl RelayApp {
                     .id_source("giphy-application-key")
                     .password(true)
                     .char_limit(256)
-                    .hint_text("Paste your API key here")
+                    .hint_text(crate::app::hint("Paste your API key here"))
                     .desired_width(ui.available_width().min(420.0)),
             )
             .changed()
@@ -590,7 +590,7 @@ impl RelayApp {
                 .add(
                     egui::TextEdit::singleline(&mut browser.query)
                         .char_limit(50)
-                        .hint_text("Search GIPHY")
+                        .hint_text(crate::app::hint("Search GIPHY"))
                         .desired_width(f32::INFINITY),
                 )
                 .changed()

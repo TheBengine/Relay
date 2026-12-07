@@ -76,7 +76,7 @@ impl RelayApp {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.question)
                     .char_limit(300)
-                    .hint_text("Ask a question")
+                    .hint_text(crate::app::hint("Ask a question"))
                     .desired_width(f32::INFINITY),
             );
             let mut remove = None;
@@ -86,7 +86,7 @@ impl RelayApp {
                         ui.add(
                             egui::TextEdit::singleline(option)
                                 .char_limit(100)
-                                .hint_text(format!("Answer {}", index + 1)),
+                                .hint_text(crate::app::hint(format!("Answer {}", index + 1))),
                         );
                         if ui.small_button("Remove").clicked() {
                             remove = Some(index);

@@ -1015,7 +1015,7 @@ impl RelayApp {
                 [ui.available_width(), 84.0],
                 egui::TextEdit::multiline(&mut draft.description)
                     .char_limit(300)
-                    .hint_text("What is your server about?"),
+                    .hint_text(crate::app::hint("What is your server about?")),
             );
             controls::description(
                 ui,
@@ -1257,7 +1257,7 @@ impl RelayApp {
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.admin_ui.category_name)
-                        .hint_text("New category"),
+                        .hint_text(crate::app::hint("New category")),
                 );
                 if ui
                     .add_enabled(
@@ -1298,7 +1298,7 @@ impl RelayApp {
                         ui.add(
                             egui::TextEdit::singleline(&mut edit.0)
                                 .desired_width(210.0)
-                                .hint_text("Category name"),
+                                .hint_text(crate::app::hint("Category name")),
                         );
                         ui.add(egui::DragValue::new(&mut edit.1).clamp_range(-1000..=1000))
                             .on_hover_text("Position · Smaller numbers appear first");

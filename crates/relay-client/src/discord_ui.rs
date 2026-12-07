@@ -153,7 +153,7 @@ impl RelayApp {
         ui.add_enabled_ui(!pending,|ui| {
             if value=="uncertain" {
                 controls::description(ui,"In Discord, enable Developer Mode and right-click this bot's status message → Copy Message ID. Relay checks the author and original creation nonce; it never searches other messages.");
-                ui.add(egui::TextEdit::singleline(&mut self.admin_ui.discord_message_id).char_limit(20).hint_text("Discord message ID"));
+                ui.add(egui::TextEdit::singleline(&mut self.admin_ui.discord_message_id).char_limit(20).hint_text(crate::app::hint("Discord message ID")));
                 if ui.add_enabled(relay_protocol::discord::snowflake(&self.admin_ui.discord_message_id).is_some(),secondary("Recover this status message")).clicked() {
                     action=Some(("/api/discord/status/recover",json!({"message_id":self.admin_ui.discord_message_id})));
                 }
@@ -251,14 +251,14 @@ impl RelayApp {
             });
             controls::description(ui, "Choose a public community room without special channel permissions. A room made private later stops sharing its count.");
             controls::nav_group(ui, "PUBLIC LABEL");
-            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.public_label).char_limit(80).hint_text("e.g. Let's play"));
+            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.public_label).char_limit(80).hint_text(crate::app::hint("e.g. Let's play")));
             controls::nav_group(ui, "HOW FRIENDS JOIN");
-            ui.add_sized([ui.available_width(), 96.0], egui::TextEdit::multiline(&mut draft.join_instructions).char_limit(700).hint_text("Open Relay, connect to … and ask … for an invitation."));
+            ui.add_sized([ui.available_width(), 96.0], egui::TextEdit::multiline(&mut draft.join_instructions).char_limit(700).hint_text(crate::app::hint("Open Relay, connect to … and ask … for an invitation.")));
             controls::description(ui, "Write instructions you are happy to share in Discord. No invitation, server address or key is added automatically. Do not include private invitations or encryption keys.");
             controls::nav_group(ui, "DISCORD APPLICATION ID");
-            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.application_id).char_limit(20).hint_text("Application ID from the Discord Developer Portal"));
+            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.application_id).char_limit(20).hint_text(crate::app::hint("Application ID from the Discord Developer Portal")));
             controls::nav_group(ui, "DISCORD SERVER ID");
-            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.guild_id).char_limit(20).hint_text("The Discord server where /relay will be available"));
+            ui.add_sized([ui.available_width(), 38.0], egui::TextEdit::singleline(&mut draft.guild_id).char_limit(20).hint_text(crate::app::hint("The Discord server where /relay will be available")));
             controls::description(ui, "Create a Discord app, allow installation to a server, then copy its Application ID from General Information. Save its bot token on the host above.");
             ui.hyperlink_to("Create or open your Discord app", "https://discord.com/developers/applications");
             controls::description(ui, "For the Server ID, enable Developer Mode in Discord, right-click your Discord server and choose Copy Server ID.");
@@ -266,7 +266,7 @@ impl RelayApp {
                 controls::divider(ui);
                 ui.checkbox(&mut draft.status_enabled,"Keep one call status message in a Discord channel");
                 let mut channel=draft.status_channel_id.clone().unwrap_or_default();
-                ui.add(egui::TextEdit::singleline(&mut channel).char_limit(20).hint_text("Discord text channel ID"));
+                ui.add(egui::TextEdit::singleline(&mut channel).char_limit(20).hint_text(crate::app::hint("Discord text channel ID")));
                 draft.status_channel_id=(!channel.trim().is_empty()).then(||channel.trim().to_owned());
                 controls::description(ui,"Requires sharing enabled above. Right-click your Discord text channel in Developer Mode → Copy Channel ID. Relay verifies that it belongs to this Discord server.");
                 controls::description(ui,"Off by default. Posts the public preview below once, then edits it only when the call changes, at most once every 15 seconds. No names, private rooms, automatic invitations or pings.");
@@ -414,7 +414,7 @@ fn discord_secret_input(
         .password(true)
         .char_limit(512)
         .desired_width(ui.available_width())
-        .hint_text("Paste bot token")
+        .hint_text(crate::app::hint("Paste bot token"))
         .show(ui);
     // Password masking does not disable egui's plaintext undo snapshots.
     // Keep cursor/selection, but never retain token history between frames.

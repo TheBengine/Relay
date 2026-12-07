@@ -41,7 +41,7 @@ impl RelayApp {
         ui.add_sized(
             [ui.available_width(), 34.0],
             egui::TextEdit::singleline(&mut self.admin_ui.friend_search)
-                .hint_text("Search friends or servers"),
+                .hint_text(crate::app::hint("Search friends or servers")),
         );
         let tab = self.admin_ui.friend_tab.min(3);
         let rows: Vec<_> = self

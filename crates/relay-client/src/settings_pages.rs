@@ -351,7 +351,7 @@ impl RelayApp {
                                 ui.add_sized(
                                     [ui.available_width(), 32.0],
                                     egui::TextEdit::singleline(&mut *search)
-                                        .hint_text("Search settings")
+                                        .hint_text(crate::app::hint("Search settings"))
                                         .margin(Vec2::new(8.0, 7.0)),
                                 );
                                 ui.add_space(16.0);

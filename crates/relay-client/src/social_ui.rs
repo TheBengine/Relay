@@ -325,11 +325,11 @@ impl RelayApp {
         let filter = ui.add_sized(
             [ui.available_width(), 34.0],
             egui::TextEdit::singleline(&mut self.admin_ui.inbox_filter)
-                .hint_text(if self.admin_ui.inbox_tab == 0 {
+                .hint_text(crate::app::hint(if self.admin_ui.inbox_tab == 0 {
                     "Filter conversations by name"
                 } else {
                     "Filter by conversation or author"
-                })
+                }))
                 .char_limit(100),
         );
         ui.ctx().accesskit_node_builder(filter.id, |builder| {
@@ -822,7 +822,7 @@ impl RelayApp {
                 egui::TextEdit::multiline(&mut self.admin_ui.report_evidence)
                     .char_limit(4000)
                     .desired_width(f32::INFINITY)
-                    .hint_text("Optional evidence — review before sharing"),
+                    .hint_text(crate::app::hint("Optional evidence — review before sharing")),
             );
             ui.label(
                 RichText::new("Only this report is shared. Other conversations remain encrypted.")
@@ -964,7 +964,7 @@ impl RelayApp {
                     "friend-list-search"
                 })
                 .interactive(!(adding && people && pending))
-                .hint_text(if adding {
+                .hint_text(crate::app::hint(if adding {
                     if people {
                         "Enter your friend’s exact @RelayName"
                     } else {
@@ -972,7 +972,7 @@ impl RelayApp {
                     }
                 } else {
                     "Search friends"
-                }),
+                })),
         );
         if adding && people {
             if search_field.changed() && !pending {
@@ -1189,7 +1189,7 @@ impl RelayApp {
         ui.add(
             egui::TextEdit::singleline(&mut draft.text)
                 .char_limit(128)
-                .hint_text("What's happening?")
+                .hint_text(crate::app::hint("What's happening?"))
                 .desired_width(f32::INFINITY),
         );
         let mut expiry = draft

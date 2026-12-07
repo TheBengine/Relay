@@ -418,7 +418,7 @@ impl RelayApp {
         if self.prefs.game_activity.share_join {
             ui.add(
                 egui::TextEdit::singleline(&mut self.game_ui.core.join_text)
-                    .hint_text("steam://joinlobby/<game>/<lobby>/<user>")
+                    .hint_text(crate::app::hint("steam://joinlobby/<game>/<lobby>/<user>"))
                     .char_limit(100)
                     .desired_width(f32::INFINITY),
             );

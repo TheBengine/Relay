@@ -1314,7 +1314,7 @@ impl RelayApp {
             ui.add_space(10.0);
             ui.label(RichText::new("Also offer these addresses").strong());
             ui.label(RichText::new("Friends try every address and use the fastest one that works. One address per line. Use https:// for anything on the internet.").color(c_muted()));
-            if ui.add(egui::TextEdit::multiline(&mut self.hosting_setup.offer_text).desired_rows(3).desired_width(f32::INFINITY).hint_text("https://chat.example.org")).changed() {
+            if ui.add(egui::TextEdit::multiline(&mut self.hosting_setup.offer_text).desired_rows(3).desired_width(f32::INFINITY).hint_text(crate::app::hint("https://chat.example.org"))).changed() {
                 match crate::route_choice::parse_offer_lines(&self.hosting_setup.offer_text) {
                     Ok(list) => {
                         self.hosting_setup.offer_error = None;

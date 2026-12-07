@@ -134,10 +134,10 @@ impl AppearanceSettings {
 
         let widgets = &mut visuals.widgets;
         widgets.noninteractive.bg_fill = colors.panel;
-        // egui draws field hints (and other "weak" text) halfway between the
-        // text color and this one. The panel color made Light hints 2.7:1, so
-        // pick the color whose midpoint with the text is the muted text color.
-        widgets.noninteractive.weak_bg_fill = fade_target(colors.text, colors.muted);
+        // Also egui's fade-out target for disabled widgets and modal
+        // backdrops, so it stays the panel. Field hints get the muted color
+        // from `app::hint` instead.
+        widgets.noninteractive.weak_bg_fill = colors.panel;
         widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colors.line);
         widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, colors.text);
         for widget in [
@@ -204,16 +204,6 @@ pub fn accent_color(ui: &egui::Ui) -> Color32 {
     ui.ctx()
         .data(|data| data.get_temp::<Color32>(egui::Id::new("relay-accent")))
         .unwrap_or_else(|| ui.visuals().selection.bg_fill)
-}
-
-/// The color that `tint_color_towards(text, it)` (an average) turns into `muted`.
-fn fade_target(text: Color32, muted: Color32) -> Color32 {
-    let channel = |t: u8, m: u8| (2 * i32::from(m) - i32::from(t)).clamp(0, 255) as u8;
-    Color32::from_rgb(
-        channel(text.r(), muted.r()),
-        channel(text.g(), muted.g()),
-        channel(text.b(), muted.b()),
-    )
 }
 
 pub fn muted_text_color(ui: &egui::Ui) -> Color32 {
@@ -460,6 +450,25 @@ mod tests {
             explicit.palette(Some(eframe::Theme::Light)),
             palette(Theme::Onyx)
         );
+    }
+
+    #[test]
+    fn disabled_widgets_and_backdrops_fade_toward_the_panel() {
+        // egui fades disabled widgets and everything behind a modal toward
+        // this color; anything lighter makes disabled controls stand out.
+        let ctx = egui::Context::default();
+        for theme in [Theme::Dark, Theme::Onyx, Theme::Ash, Theme::Light] {
+            let settings = AppearanceSettings {
+                theme,
+                ..Default::default()
+            };
+            settings.apply(&ctx, None);
+            assert_eq!(
+                ctx.style().visuals.fade_out_to_color(),
+                palette(theme).panel,
+                "{theme:?}"
+            );
+        }
     }
 
     #[test]

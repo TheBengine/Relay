@@ -166,7 +166,7 @@ fn group_members_picker(
                 [ui.available_width(), 32.0],
                 egui::TextEdit::singleline(search)
                     .id_source("group-member-search")
-                    .hint_text("Search friends by name")
+                    .hint_text(crate::app::hint("Search friends by name"))
                     .char_limit(100)
                     .desired_width(f32::INFINITY),
             );
@@ -1096,11 +1096,11 @@ impl RelayApp {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.admin_ui.conversation_name)
                         .char_limit(64)
-                        .hint_text(if self.admin_ui.conversation_kind == "group" {
+                        .hint_text(crate::app::hint(if self.admin_ui.conversation_kind == "group" {
                             "Game night, Study group…"
                         } else {
                             "Name"
-                        })
+                        }))
                         .desired_width(f32::INFINITY),
                 );
                 ui.add_space(crate::appearance::SPACE_3);
@@ -1794,13 +1794,13 @@ impl RelayApp {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.name)
                     .char_limit(100)
-                    .hint_text("Event name")
+                    .hint_text(crate::app::hint("Event name"))
                     .desired_width(f32::INFINITY),
             );
             ui.add(
                 egui::TextEdit::multiline(&mut draft.description)
                     .char_limit(1000)
-                    .hint_text("Description")
+                    .hint_text(crate::app::hint("Description"))
                     .desired_width(f32::INFINITY),
             );
             egui::ComboBox::from_id_source("event-channel")

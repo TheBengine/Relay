@@ -35,7 +35,7 @@ impl RelayApp {
         let data = crate::emoji::catalog();
         let search = ui.add(
             egui::TextEdit::singleline(&mut self.admin_ui.expression_query)
-                .hint_text("Search emoji or :shortcode:")
+                .hint_text(crate::app::hint("Search emoji or :shortcode:"))
                 .desired_width(f32::INFINITY),
         );
         if std::mem::take(&mut self.admin_ui.expression_focus) {

@@ -3787,6 +3787,11 @@ fn danger(text: &str) -> egui::Button<'_> {
     .rounding(crate::appearance::RADIUS_MD)
     .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
+/// Field hint text in the muted color. egui's own hint color sits halfway
+/// between the text and panel colors, which was 2.7:1 in the Light theme.
+pub(crate) fn hint(text: impl Into<egui::WidgetText>) -> egui::WidgetText {
+    text.into().color(c_muted())
+}
 /// A row of dialog buttons, primary on the right. A plain right-to-left
 /// layout in a vertical Ui takes all the height that is left, which floats the
 /// buttons in empty space and pushes anything below them out of view.

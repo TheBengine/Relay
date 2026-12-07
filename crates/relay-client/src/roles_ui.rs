@@ -70,7 +70,7 @@ impl RelayApp {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.admin_ui.custom_role_name)
                         .char_limit(64)
-                        .hint_text("New role name"),
+                        .hint_text(crate::app::hint("New role name")),
                 );
                 create = ui
                     .add_enabled(

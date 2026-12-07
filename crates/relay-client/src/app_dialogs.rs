@@ -1088,7 +1088,7 @@ impl RelayApp {
         });
         ui.add(
             egui::TextEdit::singleline(&mut self.gif_query)
-                .hint_text("Search your files")
+                .hint_text(crate::app::hint("Search your files"))
                 .desired_width(f32::INFINITY),
         );
         ui.label(
