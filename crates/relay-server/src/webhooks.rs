@@ -465,6 +465,20 @@ async fn execute_as(
     if !allow(&hook) {
         return Err(ApiError::cooldown("webhook_rate", "This webhook is posting too often", 10_000, None));
     }
+    // Only a caller holding this webhook's secret gets its body read.
+    {
+        let db = lock(&state.0.db);
+        let expected: Option<String> = db
+            .query_row("SELECT token_hash FROM webhooks WHERE id=?1", [&hook], |r| r.get(0))
+            .optional()?;
+        let expected = expected.unwrap_or_default();
+        let given = token_hash(&token);
+        if expected.is_empty() || !bool::from(subtle::ConstantTimeEq::ct_eq(given.as_bytes(), expected.as_bytes())) {
+            return Err(missing());
+        }
+    }
+    // Parsed into a plain JSON value (depth-limited by serde_json) and only
+    // read field by field below; no typed deserialization of caller data.
     let content = match format {
         "github" => {
             let event = headers
