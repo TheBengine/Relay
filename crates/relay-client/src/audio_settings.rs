@@ -313,15 +313,15 @@ pub struct AudioSettings {
     /// Push-to-talk keeps the microphone open this long after the key is
     /// released (0..=2000 ms), so the last word is not cut off.
     pub push_to_talk_release_ms: u32,
+    /// High-pass, expander, de-esser, EQ, compressor and limiter on the
+    /// microphone (`voice_chain`). Off in profiles saved before it existed.
+    pub voice_chain: crate::voice_chain::VoiceChainSettings,
     /// "Make everyone the same volume": level each person you hear toward
     /// the same loudness, before their own volume.
     pub level_voices: bool,
     /// "Clean up what I hear": remove noise from incoming voices (adds
     /// 67.5 ms to what you hear).
     pub clean_incoming: bool,
-    /// High-pass, expander, de-esser, EQ, compressor and limiter on the
-    /// microphone (`voice_chain`). Off in profiles saved before it existed.
-    pub voice_chain: crate::voice_chain::VoiceChainSettings,
 }
 
 impl Default for AudioSettings {
