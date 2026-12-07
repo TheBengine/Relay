@@ -10,8 +10,8 @@ parser.add_argument('--test-binary',type=pathlib.Path,required=True)
 parser.add_argument('--version',default=tomllib.loads((package/'Cargo.toml').read_text())['workspace']['package']['version'])
 parser.add_argument('--only',help='Comma-separated capture cases for a follow-up review')
 parser.add_argument('--variants-only',action='store_true',help='Review only non-default scale/theme variants')
-parser.add_argument('--jobs',type=int,default=6,help='Capture windows open at once (after the first sign-in)')
-parser.add_argument('--settle-ms',type=int,default=300,help='Minimum time before a capture once the view is ready')
+parser.add_argument('--jobs',type=int,default=1,help='Capture windows open at once. Windows of one account share its encryption keys, which only one process may hold, so more than 1 gives undecryptable shots')
+parser.add_argument('--settle-ms',type=int,default=1000,help='Minimum time before a capture once the view is ready')
 parser.add_argument('--slow-settle-ms',type=int,default=1500,help='The same for voice, stream, GIF and crop views')
 parser.add_argument('--output-dir',type=pathlib.Path,help='Optional separate review directory; historical release captures remain untouched')
 args=parser.parse_args()
@@ -154,10 +154,22 @@ try:
         finally:
             if child.poll() is None: child.terminate()
             child.wait(timeout=10)
+    def capture_with_retry(*job):
+        # Retry a shot once if the window never became ready, instead of
+        # throwing away the whole run.
+        try: capture(*job)
+        except AssertionError as error:
+            print('Retrying after:',error,flush=True)
+            suffix='' if job[3]==1.0 and job[4]=='dark' else f'-{job[4]}-{int(job[3]*100)}pct'
+            config=fixture/(job[0]+'-'+job[2]+suffix)
+            if config.exists(): os.rename(config,str(config)+'-try1')
+            image=capture_dir/f'discord-layout-{version}-{job[0]}-{job[2]}{suffix}.png'
+            if image.exists(): image.unlink()
+            capture(*job)
     def run(jobs):
         if not jobs: return
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            for future in [pool.submit(capture,*j) for j in jobs]: future.result()
+            for future in [pool.submit(capture_with_retry,*j) for j in jobs]: future.result()
     stateful=('voice','voice-text','stream','stream-focus','stream-fullscreen','call-active','sound-check','formatted-text')
     batch=[]
     run_started=time.monotonic()
