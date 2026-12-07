@@ -1496,31 +1496,92 @@ impl RelayApp {
         let Some(b) = self.bootstrap.clone() else {
             return;
         };
-        crate::settings_ui::section_heading(ui, "Posts", "Open a discussion or create a new post.");
+        let can_post = b
+            .channels
+            .iter()
+            .any(|c| c.id == channel && c.can_send);
+        let posts: Vec<_> = b
+            .conversations
+            .iter()
+            .filter(|c| c.kind == "thread" && c.parent_id.as_deref() == Some(channel))
+            .filter_map(|thread| {
+                b.channels
+                    .iter()
+                    .find(|c| c.id == thread.channel_id)
+                    .map(|child| (thread.clone(), child.clone()))
+            })
+            .collect();
+        // A top bar with the page's one action, inset like the messages. The
+        // only way to start a post used to be the header's "+".
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_3))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(match posts.len() {
+                            1 => "1 post".to_owned(),
+                            n => format!("{n} posts"),
+                        })
+                        .color(c_muted()),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if can_post && ui.add(primary("New post")).clicked() {
+                            self.open_conversation_create("thread", Some(channel.to_owned()));
+                        }
+                    });
+                });
+            });
+        if posts.is_empty() {
+            ui.add_space(32.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new("No posts yet").strong().size(font_size(16.0)));
+                ui.label(RichText::new("Start the first discussion.").color(c_muted()));
+            });
+            return;
+        }
         egui::ScrollArea::vertical()
             .id_source("forum-posts")
             .show(ui, |ui| {
-                for thread in b
-                    .conversations
-                    .iter()
-                    .filter(|c| c.kind == "thread" && c.parent_id.as_deref() == Some(channel))
-                {
-                    if let Some(child) = b.channels.iter().find(|c| c.id == thread.channel_id) {
-                        egui::Frame::none()
-                            .fill(c_card())
-                            .rounding(8.0)
-                            .inner_margin(Margin::same(16.0))
-                            .show(ui, |ui| {
-                                ui.label(RichText::new(&child.name).strong());
-                                if thread.archived {
-                                    ui.label("Archived");
-                                }
-                                if ui.button("Open Discussion").clicked() {
-                                    self.select(Target::Channel(child.id.clone()));
-                                }
-                            });
-                        ui.add_space(8.0);
+                // Full-width rows; the whole row opens the post.
+                for (thread, child) in posts {
+                    let draft = self.conversation_has_draft(&Target::Channel(child.id.clone()));
+                    // Reserved first so the hover fill sits under the text.
+                    let hover_fill = ui.painter().add(egui::Shape::Noop);
+                    let row = egui::Frame::none()
+                        .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_3))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.label(
+                                RichText::new(&child.name)
+                                    .strong()
+                                    .size(font_size(15.0)),
+                            );
+                            let mut details = Vec::new();
+                            if thread.archived {
+                                details.push("Archived");
+                            }
+                            if draft {
+                                details.push("Draft");
+                            }
+                            if !details.is_empty() {
+                                ui.label(RichText::new(details.join(" · ")).color(c_muted()));
+                            }
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if row.hovered() {
+                        ui.painter().set(
+                            hover_fill,
+                            egui::Shape::rect_filled(row.rect, crate::appearance::RADIUS_LG, c_hover()),
+                        );
                     }
+                    row.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, format!("Open {}", child.name))
+                    });
+                    if row.clicked() {
+                        self.select(Target::Channel(child.id.clone()));
+                    }
+                    ui.separator();
                 }
             });
     }
