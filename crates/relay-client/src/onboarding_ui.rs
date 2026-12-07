@@ -546,6 +546,9 @@ impl RelayApp {
         if password_reset_ui::reset_section(ui, &mut self.login, self.busy) {
             self.send_password_reset(false);
         }
+        if self.passkey_sign_in_button(ui, false) {
+            self.send_passkey_sign_in(false);
+        }
         if self.login.registering {
             ui.label(
                 RichText::new("Use at least 10 characters.")
@@ -761,6 +764,11 @@ impl RelayApp {
             authenticator_ui::sign_in_field(ui, &mut self.add_community, self.error.as_deref());
         if password_reset_ui::reset_section(ui, &mut self.add_community, self.busy) {
             self.send_password_reset(true);
+        }
+        if (!require_check || self.add_community.setup.verified_for(&self.add_community.url))
+            && self.passkey_sign_in_button(ui, true)
+        {
+            self.send_passkey_sign_in(true);
         }
         if self.add_community.registering {
             ui.label(

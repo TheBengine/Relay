@@ -24,6 +24,7 @@ mod arrival_delay;
 #[cfg(feature = "native-rtc")]
 mod adaptive_video;
 mod app;
+mod passkeys;
 mod appearance;
 #[cfg(feature = "native-rtc")]
 mod application_audio;

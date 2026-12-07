@@ -1,5 +1,8 @@
 mod account_identity;
+mod account_safety;
 mod activity;
+pub mod auto_backup;
+pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
@@ -12,6 +15,8 @@ mod discord_bridge;
 mod discord_channel_status;
 mod discord_host;
 mod e2ee;
+mod gifs;
+pub use gifs::GifProxy;
 mod gateway_admission;
 mod group_invites;
 mod group_presence;
@@ -41,6 +46,7 @@ mod host_copy_secrets;
 mod credential_seal;
 mod hosting_measurements;
 mod password_reset;
+mod passkeys;
 mod upload_probe;
 mod takeover_failover;
 mod takeover_setup;
@@ -68,6 +74,7 @@ mod takeover_runtime;
 mod takeover_standby;
 mod takeover_transport;
 mod takeover_wal_vfs;
+mod timeouts;
 mod voice;
 mod voice_chat;
 mod voice_recovery;
@@ -240,6 +247,8 @@ struct ApiError {
     status: StatusCode,
     message: &'static str,
     cooldown: Option<Cooldown>,
+    /// A machine-readable reason for errors that are not cooldowns.
+    code: Option<&'static str>,
 }
 #[derive(Debug)]
 struct Cooldown {
@@ -254,6 +263,13 @@ impl ApiError {
             status,
             message,
             cooldown: None,
+            code: None,
+        }
+    }
+    fn coded(status: StatusCode, code: &'static str, message: &'static str) -> Self {
+        Self {
+            code: Some(code),
+            ..Self::new(status, message)
         }
     }
     fn cooldown(
@@ -270,6 +286,7 @@ impl ApiError {
                 retry_after_ms: retry_after_ms.max(1),
                 channel_id,
             }),
+            code: None,
         }
     }
 }
@@ -285,6 +302,7 @@ impl IntoResponse for ApiError {
         });
         let mut failure = ApiFailure {
             error: self.message.into(),
+            code: self.code.map(Into::into),
             ..Default::default()
         };
         let retry_seconds = cooldown
@@ -468,6 +486,11 @@ impl AppState {
                     .join("backups")
                     .join(format!("pre-migration-{}.sqlite3", id())),
             )?;
+            if let Err(error) =
+                ops_health::prune_pre_migration(data, ops_health::KEEP_PRE_MIGRATION)
+            {
+                eprintln!("Could not remove older pre-migration backups: {error}");
+            }
         }
         migrate_database(&mut connection)?;
         let authority = match existing_authority {
@@ -808,6 +831,15 @@ pub fn router(state: AppState) -> Router {
             get(authenticator::status).post(authenticator::change),
         )
         .route("/api/logout", post(logout))
+        .route("/api/account/confirm", post(account_safety::confirm))
+        .route("/api/account/export", get(account_safety::export))
+        .route("/api/passkeys", get(passkeys::list))
+        .route("/api/passkeys/register/options", post(passkeys::register_options))
+        .route("/api/passkeys/register", post(passkeys::register))
+        .route("/api/passkeys/confirm/options", post(passkeys::confirm_options))
+        .route("/api/passkeys/sign-in/options", post(passkeys::sign_in_options))
+        .route("/api/passkeys/{id}", delete(passkeys::remove))
+        .route("/api/login/passkey", post(passkeys::sign_in))
         .route("/api/invites", post(create_invite).get(list_invites))
         .route("/api/invites/{id}", delete(revoke_invite))
         .route("/api/bootstrap", get(bootstrap))
@@ -815,6 +847,9 @@ pub fn router(state: AppState) -> Router {
             "/api/account-link",
             get(account_identity::status).post(account_identity::change),
         )
+        .route("/api/gifs", get(gifs::browse))
+        .route("/api/gifs/media", get(gifs::media))
+        .route("/api/gifs/{id}", get(gifs::by_id))
         .route("/api/assets", get(assets::get_assets))
         .route(
             "/api/assets/{kind}/{name}",
@@ -1158,6 +1193,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/members", get(list_members))
         .route("/api/members/{id}", axum::routing::patch(edit_member))
+        .route(
+            "/api/members/{id}/timeout",
+            get(timeouts::get_timeout).put(timeouts::set_timeout).delete(timeouts::clear_timeout),
+        )
         .route("/api/history", get(history))
         .route("/api/changes", get(changes))
         .route("/api/read-state", get(read_states).patch(mark_read))
@@ -1175,6 +1214,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/storage", get(storage))
         .route("/api/admin/metadata", get(admin_metadata))
+        .route("/api/admin/health", get(admin_health))
         .route("/api/admin/shutdown", post(admin_shutdown))
         .route("/api/local/shutdown", post(local_shutdown))
         .route("/api/admin/backup", get(snapshot_backup))
@@ -1352,7 +1392,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         setup_required
     };
     Json(
-        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people}),
+        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"gif_proxy":state.0.config.gifs.is_some()}),
     )
 }
 
@@ -1405,6 +1445,8 @@ async fn rate_limit(
             | "/api/health"
             | "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"
@@ -1451,6 +1493,8 @@ async fn rate_limit(
         path,
         "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"

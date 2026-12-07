@@ -487,6 +487,22 @@ pub enum Command {
         path: PathBuf,
         operation_id: String,
     },
+    /// "Download my data" for the connected community account.
+    ExportAccount {
+        path: PathBuf,
+        operation_id: String,
+    },
+    /// Windows Hello passkey steps for the connected account. The answer comes
+    /// back as `AdminResult` or `RequestFailed` with this request id.
+    Passkey {
+        origin: CommandOrigin,
+        action: PasskeyAction,
+        request_id: u64,
+    },
+    /// Sign in to a community with a passkey instead of a password.
+    PasskeySignIn {
+        url: String,
+    },
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     RtcToken {
         channel_id: String,
@@ -528,6 +544,14 @@ pub enum ReplicaTokenOutcome {
     Revoked {
         remote: bool,
     },
+}
+
+#[derive(Clone, Debug)]
+pub enum PasskeyAction {
+    /// Create a passkey with this name and register it.
+    Register { name: String },
+    /// Confirm it's you with a passkey (instead of the password).
+    Confirm,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2351,6 +2375,7 @@ impl Worker {
             | Command::FetchUserProfile { request_id, .. }
             | Command::SaveProfile { request_id, .. }
             | Command::Admin { request_id, .. }
+            | Command::Passkey { request_id, .. }
             | Command::ReplicaToken { request_id, .. }
             | Command::DiscordHost { request_id, .. }
             | Command::MentionInbox { request_id, .. }
@@ -2939,6 +2964,31 @@ impl Worker {
                             "code": code.as_str(),
                             "new_password": new_password.as_str(),
                         }))
+                        .send()
+                        .map_err(network_error)?,
+                )?;
+                self.adopt_session_checked(url, None, session, None, None, authority)?;
+            }
+            Command::PasskeySignIn { url } => {
+                let url = crate::community::normalize_url(&url)?;
+                // The same route proof as a password sign-in, before anything is signed.
+                let authority = self.confirm_login_authority(&url, None, None)?;
+                let options: serde_json::Value = parse(
+                    self.http
+                        .post(crate::embedded_network::endpoint(&format!(
+                            "{url}/api/passkeys/sign-in/options"
+                        )))
+                        .json(&serde_json::Value::Null)
+                        .send()
+                        .map_err(network_error)?,
+                )?;
+                let assertion = crate::passkeys::get(&options)?;
+                let session: Session = parse(
+                    self.http
+                        .post(crate::embedded_network::endpoint(&format!(
+                            "{url}/api/login/passkey"
+                        )))
+                        .json(&assertion)
                         .send()
                         .map_err(network_error)?,
                 )?;

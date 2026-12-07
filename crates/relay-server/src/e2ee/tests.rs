@@ -1585,6 +1585,7 @@ async fn older_backups_keep_revocations_for_present_and_missing_devices() {
         );
     }
 
+    crate::tests::confirm_sessions(&state);
     let (code, body) = request(
         &app,
         "POST",

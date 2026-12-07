@@ -108,6 +108,7 @@ pub(super) fn direct(path: &FsPath) -> std::io::Result<()> {
     for part in path.ancestors() {
         match fs::symlink_metadata(part) {
             Ok(info) => {
+                #[cfg_attr(not(windows), allow(unused_mut))]
                 let mut redirected = info.file_type().is_symlink();
                 #[cfg(windows)]
                 {
