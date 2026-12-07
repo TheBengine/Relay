@@ -2855,7 +2855,7 @@ async fn start_publication(
     #[cfg(not(test))]
     let force_software = false;
     // Layers need WebRTC's own encoder; hardware H.264 arrives pre-encoded.
-    let svc_software = !camera && options.simulcast && options.codec == VideoCodecPreference::Auto;
+    let svc_software = !camera && options.layered_screen && options.codec == VideoCodecPreference::Auto;
     let pipeline = if force_software || svc_software {
         VideoPipeline::Software
     } else {
@@ -3411,7 +3411,7 @@ fn sent_video(
 /// Cameras stay single-layer. Hardware H.264 arrives already encoded and has
 /// no layers. `None` means a normal single-layer stream.
 fn screen_svc_mode(camera: bool, hardware: bool, options: CaptureOptions) -> Option<String> {
-    (!camera && !hardware && options.simulcast).then(|| SCREEN_SVC_MODE.to_owned())
+    (!camera && !hardware && options.layered_screen).then(|| SCREEN_SVC_MODE.to_owned())
 }
 const SCREEN_SVC_MODE: &str = "L2T3_KEY";
 

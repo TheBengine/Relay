@@ -126,9 +126,9 @@ pub struct CaptureOptions {
     pub priority: VideoPriority,
     /// Screen shares only: send one layered VP9 stream (SVC) so the server can
     /// give viewers on slow connections a smaller layer. Needs the software
-    /// encoder, so Automatic uses it. Serialized name kept from the first draft.
+    /// encoder, so Automatic uses it.
     #[serde(default)]
-    pub simulcast: bool,
+    pub layered_screen: bool,
 }
 
 fn default_adaptive_video() -> bool { true }
@@ -166,7 +166,7 @@ impl Default for CaptureOptions {
             adaptive_video: true,
             bitrate: VideoBitrate::Auto,
             priority: VideoPriority::Auto,
-            simulcast: false,
+            layered_screen: false,
         }
     }
 }

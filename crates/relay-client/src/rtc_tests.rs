@@ -1740,8 +1740,8 @@ fn adaptive_video_measurements_require_a_live_unambiguous_video_sender() {
 
 #[test]
 fn only_opted_in_software_screen_shares_use_layered_vp9() {
-    let on = CaptureOptions { simulcast: true, ..CaptureOptions::default() };
-    let off = CaptureOptions { simulcast: false, ..on };
+    let on = CaptureOptions { layered_screen: true, ..CaptureOptions::default() };
+    let off = CaptureOptions { layered_screen: false, ..on };
     let svc = screen_svc_mode(false, false, on);
     assert_eq!(svc.as_deref(), Some("L2T3_KEY"));
     assert_eq!(publish_codec(false, &svc), VideoCodec::VP9);
