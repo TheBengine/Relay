@@ -60,7 +60,7 @@ const MAX_STREAMS: usize = 16;
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 #[path = "rtc_handover.rs"]
 pub(crate) mod handover_probe;
-const RTC_ENDED: &str = "Video connection closed. Choose Connect Video to reconnect, then select your camera or screen again.";
+const RTC_ENDED: &str = "Video connection closed. Choose Connect video to reconnect, then select your camera or screen again.";
 const RTC_RECOVERY_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_SOURCE_GENERATION: u64 = u64::MAX >> 2;
 
@@ -370,7 +370,7 @@ impl RtcSession {
     pub fn is_reconnecting(&self) -> bool {
         !self.stop.load(Ordering::Acquire) && self.reconnecting.load(Ordering::Acquire)
     }
-    /// Release terminal sessions so an explicit Connect Video can obtain a new
+    /// Release terminal sessions so an explicit Connect video can obtain a new
     /// ticket. Neither a finished worker nor a stopped protected session can
     /// restart its previous sources. In-flight/active sessions are kept.
     pub fn discard_ended(slot: &mut Option<Self>) -> bool {
@@ -1071,7 +1071,7 @@ async fn worker(
             },
             _=wait_for_controller_maintenance(&mut tick,local_work,recovery_since)=>{
                 if recovery_expired(recovery_since,Instant::now()) {
-                    terminal_error=Some("Video could not reconnect within 30 seconds. Choose Connect Video to try again, then select your camera or screen.".into());
+                    terminal_error=Some("Video could not reconnect within 30 seconds. Choose Connect video to try again, then select your camera or screen.".into());
                     break;
                 }
                 refresh_remote_video_visibility(state,&mut last_video_visible,&remote_video,&mut receivers).await;

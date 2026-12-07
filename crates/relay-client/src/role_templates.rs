@@ -1,7 +1,7 @@
 //! Role presets and a plain preview for the existing Roles editor.
 //!
 //! This adds no roles system. A preset only edits the permission bits of the
-//! unsaved draft the editor already holds; the normal Save Changes button still
+//! unsaved draft the editor already holds; the normal Save changes button still
 //! sends the existing `PUT /api/roles/{id}` request, and the server still decides
 //! what the person may grant. The preview shows which draft permissions would
 //! change and which the actor is not allowed to grant (the same per-permission
@@ -229,7 +229,7 @@ pub(super) fn section(
                 }
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Apply changes only the unsaved draft below. Nothing is sent until you press Save Changes.")
+                        RichText::new("Apply changes only the unsaved draft below. Nothing is sent until you press Save changes.")
                             .size(font_size(TEXT_CAPTION))
                             .color(c_muted()),
                     )

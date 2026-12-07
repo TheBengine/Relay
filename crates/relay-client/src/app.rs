@@ -1046,7 +1046,7 @@ pub struct RelayApp {
     pending_link: Option<String>,
     channel_name: String,
     channel_topic: String,
-    /// Create Channel's chosen type: text, voice, forum, announcement or stage.
+    /// Create channel's chosen type: text, voice, forum, announcement or stage.
     channel_kind: &'static str,
     invite_dialog: Option<crate::invitation::Invitation>,
     invite_address: String,

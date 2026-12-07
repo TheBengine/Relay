@@ -750,7 +750,7 @@ impl RelayApp {
                                 editor.preview_rx = None;
                             }
                         });
-                        controls::description(ui, "PNG, JPEG, WebP, BMP or ICO. Your picture changes when you choose Save Changes.");
+                        controls::description(ui, "PNG, JPEG, WebP, BMP or ICO. Your picture changes when you choose Save changes.");
                         ui.add_space(16.0);
                         egui::CollapsingHeader::new("Choose a built-in avatar").show(ui, |ui| {
                             if let Some((texture, bytes)) = gallery.avatars(ui) {
@@ -784,7 +784,7 @@ impl RelayApp {
                                     remove_banner = true;
                                 }
                             });
-                            controls::description(ui, "Save Image in the crop preview updates your banner. Profile colors use Save Changes below.");
+                            controls::description(ui, "Save image in the crop preview updates your banner. Profile colors use Save changes below.");
                             ui.add_space(16.0);
                             egui::CollapsingHeader::new("Choose a built-in banner").show(ui, |ui| {
                                 preset_banner = gallery.banners(ui);
@@ -872,7 +872,7 @@ impl RelayApp {
                                 controls::description(ui, "Update this server to adjust effect speed and amount.");
                             }
                         }
-                        controls::description(ui, if reduced_motion { "Reduced Motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save Changes to share it." });
+                        controls::description(ui, if reduced_motion { "Reduced Motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save changes to share it." });
                         if !expanded_effects {
                             controls::description(ui, "More effects are available after this server is updated.");
                         }

@@ -54,7 +54,7 @@ impl RelayApp {
                     width: frame.size[0], height: frame.size[1],
                     bytes: std::borrow::Cow::Owned(pixels),
                 })
-            }).map_err(|_| "Could not copy the image. Try Save Image instead.".to_owned());
+            }).map_err(|_| "Could not copy the image. Try Save image instead.".to_owned());
             let _ = tx.send(result);
             wake.request_repaint();
         });
@@ -62,7 +62,7 @@ impl RelayApp {
             self.image_copy.pending = Some(rx);
             self.image_copy.status = Some("Copying image…".into());
         } else {
-            self.image_copy.status = Some("Could not start copying. Try Save Image instead.".into());
+            self.image_copy.status = Some("Could not start copying. Try Save image instead.".into());
         }
     }
 
@@ -72,7 +72,7 @@ impl RelayApp {
             Ok(Ok(())) => "Image copied.".into(),
             Ok(Err(error)) => error,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => "Image copying stopped. Try Save Image instead.".into(),
+            Err(mpsc::TryRecvError::Disconnected) => "Image copying stopped. Try Save image instead.".into(),
         };
         self.image_copy.pending = None;
         self.image_copy.status = Some(text.clone());
@@ -81,7 +81,7 @@ impl RelayApp {
 
     pub(super) fn image_actions(&mut self, ui: &mut egui::Ui, attachment: &Attachment) {
         if ui.add_enabled(self.image_copy.pending.is_none(), egui::Button::new("Copy Image"))
-            .on_hover_text("Copy the displayed image; Save Image keeps the original file.").clicked() {
+            .on_hover_text("Copy the displayed image; Save image keeps the original file.").clicked() {
             self.copy_preview_image(ui.ctx(), &attachment.id);
             ui.close_menu();
         }

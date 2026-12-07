@@ -47,15 +47,15 @@ impl Problem {
         match self {
             Self::SignIn => &[
                 "Check which account you are using. Your Relay account and an account on one community are separate and have their own passwords.",
-                "Open Account to see whether you are signed in to your Relay account.",
+                "Open account to see whether you are signed in to your Relay account.",
                 "If a code is requested, enter your authenticator's 6-digit code or one of your saved recovery codes.",
                 "Password, authenticator and recovery codes for a Relay account are changed at the Relay account service. Once you are signed in, Account has a link to it. This guide cannot reset or bypass a sign-in.",
             ],
             Self::Device => &[
                 "Sign in on the new device. It gets its own encryption identity; your old device's keys do not move over.",
                 "To let people confirm it is you, open Encryption, expand Your security code, and send your code or verification card through a contact you already trust.",
-                "Anyone who verified your old device must check the new code and choose Approve Device or Accept new code. Until then, their protected conversations and calls with you wait. Everyone else continues without a step.",
-                "Lost a device? On another device you still have, open Encryption, expand Advanced and choose Revoke This Device under Your registered devices.",
+                "Anyone who verified your old device must check the new code and choose Approve device or Accept new code. Until then, their protected conversations and calls with you wait. Everyone else continues without a step.",
+                "Lost a device? On another device you still have, open Encryption, expand Advanced and choose Revoke this device under Your registered devices.",
             ],
             Self::History => &[
                 "Still have a PC that can read your messages? On the new PC open Encryption > Backup and recovery > This is my new PC. Enter its transfer code on the original PC and choose Approve and send history, then Receive history on the new PC.",
@@ -282,7 +282,7 @@ mod tests {
             }
             assert!(text.len() < 400, "too long to scan: {text}");
         }
-        // Reset This Encryption Device is not offered as a recovery.
+        // Reset this encryption device is not offered as a recovery.
         assert!(!all_text()
             .iter()
             .any(|t| t.contains("Reset this encryption device")));

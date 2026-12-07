@@ -3,7 +3,7 @@
 //! became `pub(super)`.
 use super::*;
 
-/// Create Channel's types: kind, name, and one line about what it is for.
+/// Create channel's types: kind, name, and one line about what it is for.
 const CHANNEL_TYPES: [(&str, &str, &str); 5] = [
     ("text", "Text", "Messages, images, GIFs and links"),
     (

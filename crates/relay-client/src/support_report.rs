@@ -866,7 +866,7 @@ pub(super) fn shared_sources(
         .sum()
 }
 
-/// Draws the rows. Returns true when an Open Account button was clicked.
+/// Draws the rows. Returns true when an Open account button was clicked.
 pub(super) fn status_content(ui: &mut egui::Ui, rows: &[StatusRow; 4]) -> bool {
     crate::settings_ui::divider(ui);
     crate::settings_ui::section_heading(ui, "Connection status", STATUS_NOTE);
@@ -1813,7 +1813,7 @@ mod tests {
                 "rendering alone never acts"
             );
         }
-        // Find the one Open Account button by clicking down the page.
+        // Find the one Open account button by clicking down the page.
         let mut hit = false;
         let mut y = 20.0;
         while y < 700.0 && !hit {
@@ -1833,7 +1833,7 @@ mod tests {
             drawn(&ctx, &rows, Vec::new());
             y += 6.0;
         }
-        assert!(hit, "the Open Account button is on the page and clickable");
+        assert!(hit, "the Open account button is on the page and clickable");
     }
 
     #[test]

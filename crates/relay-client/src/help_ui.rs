@@ -96,7 +96,7 @@ fn topics(viewer: HelpViewer) -> [Topic; 4] {
             vec![
                 "Open Encryption and choose Verify next to the person to see their devices.",
                 "Get their security code or verification card through a contact you already trust, and paste it.",
-                "When it matches their device, choose Approve Device.",
+                "When it matches their device, choose Approve device.",
             ]
         } else {
             vec![
@@ -104,7 +104,7 @@ fn topics(viewer: HelpViewer) -> [Topic; 4] {
                 "After you sign in, Encryption shows the devices to confirm.",
             ]
         },
-        more: "Verify only opens the person's devices; nothing is approved until you choose Approve Device, and a name alone does not prove who someone is. When someone gets a new device, check the new security code with them again. An earlier approval does not cover a replacement device.",
+        more: "Verify only opens the person's devices; nothing is approved until you choose Approve device, and a name alone does not prove who someone is. When someone gets a new device, check the new security code with them again. An earlier approval does not cover a replacement device.",
         action: viewer.signed_in.then_some(HelpAction::OpenEncryption),
     };
     let shortcuts = Topic {
@@ -282,13 +282,13 @@ mod tests {
         assert!(topics(MEMBER)[1].steps[1].contains(HelpAction::JoinFriends.label()));
         assert!(topics(SIGNED_OUT)[0].steps[0].contains("Create a server"));
         assert!(topics(MEMBER)[0].steps[1].contains("Ask the host"));
-        // Approval finishes with Approve Device; Verify only opens the devices.
+        // Approval finishes with Approve device; Verify only opens the devices.
         let encryption = &topics(MEMBER)[2];
         assert!(encryption.steps.last().unwrap().contains("Approve device"));
         assert!(encryption.steps.iter().any(|step| step.contains("trust")));
         assert!(encryption
             .more
-            .contains("nothing is approved until you choose Approve Device"));
+            .contains("nothing is approved until you choose Approve device"));
         // A server created with encryption off sends text and calls without end-to-end
         // protection, so the signed-out promise names where encryption applies.
         assert!(topics(SIGNED_OUT)[2].steps[0].contains("servers with encryption on"));

@@ -1097,9 +1097,9 @@ impl RelayApp {
                 "No matches. Try another name."
             } else {
                 match tab {
-                    0 => "No friends online. Choose All to see your friends, or Add Friend to find someone.",
-                    1 if people => "No friends yet. Choose Add Friend and enter their exact Relay name.",
-                    1 => "No friends yet. Choose Add Friend to find people on this server.",
+                    0 => "No friends online. Choose All to see your friends, or Add friend to find someone.",
+                    1 if people => "No friends yet. Choose Add friend and enter their exact Relay name.",
+                    1 => "No friends yet. Choose Add friend to find people on this server.",
                     2 => "No pending friend requests.",
                     3 => "You have not blocked anyone.",
                     _ => "No new people to add on this server.",
@@ -1401,7 +1401,7 @@ impl RelayApp {
     pub(super) fn reports_ui(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::section_heading(ui, "Reports", "Review reports submitted by members of this server.");
         // This cache is cleared on community/account changes. Do not restart
-        // a failed request every frame; Refresh Reports explicitly retries.
+        // a failed request every frame; Refresh reports explicitly retries.
         if let std::collections::hash_map::Entry::Vacant(entry) = self.admin_data.entry("reports-load-started".into()) {
             entry.insert(Value::Bool(true));
             self.ensure_admin_data("reports", "/api/reports");
@@ -1423,7 +1423,7 @@ impl RelayApp {
             } else if reports.is_some() {
                 crate::settings_ui::description(ui, "No reports have been submitted on this server.");
             } else {
-                crate::settings_ui::description(ui, "Reports are unavailable. Choose Refresh Reports to try again.");
+                crate::settings_ui::description(ui, "Reports are unavailable. Choose Refresh reports to try again.");
             }
         }
         for report in reports.unwrap_or_default() {
@@ -1468,7 +1468,7 @@ mod friends_flow_tests {
         assert_eq!(friend_search_query(state.friend_input(false)), "alex");
         assert_eq!(state.friend_input(true), "@Morgan");
         // Opening Pending/All after a request clears only the list filter;
-        // returning to Add Friend retains the name for correction or retry.
+        // returning to Add friend retains the name for correction or retry.
         state.friend_search.clear();
         assert!(state.friend_input(false).is_empty());
         assert_eq!(state.friend_input(true), "@Morgan");

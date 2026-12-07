@@ -69,7 +69,7 @@ fn voice_delay_counter(
         controls::description(
             ui,
             &format!(
-                "Preview · applied budget: {}. Save Changes applies your choices.",
+                "Preview · applied budget: {}. Save changes applies your choices.",
                 applied.voice_delay_budget_for_output(period_ms).label()
             ),
         );
@@ -545,7 +545,7 @@ impl RelayApp {
                         if self.settings_tab == SettingsTab::VoiceVideo
                             && self.voice_video_tab == VoiceVideoTab::Voice
                         {
-                            // Pinned under the page (above Save Changes) so it stays in
+                            // Pinned under the page (above Save changes) so it stays in
                             // view while settings scroll, without pushing the title down.
                             egui::TopBottomPanel::bottom("settings-voice-delay-counter")
                                 .show_separator_line(false)
@@ -984,7 +984,7 @@ impl RelayApp {
             controls::description(ui, if in_call {
                 "Leave the current call to test here."
             } else {
-                "Use headphones to avoid feedback. Changes you make below are heard immediately; Save Changes applies them to calls."
+                "Use headphones to avoid feedback. Changes you make below are heard immediately; Save changes applies them to calls."
             });
             return;
         }
@@ -1168,7 +1168,7 @@ impl RelayApp {
                 );
                 controls::description(ui, "Attack fades your voice in when the gate opens. Hold keeps it open through short pauses. Release fades it out instead of cutting it off. You hear changes immediately.");
             });
-        // Heard live in a running call; Save Changes keeps it, Reset or closing restores.
+        // Heard live in a running call; Save changes keeps it, Reset or closing restores.
         if self.voice_channel.is_some() {
             if let Some(media) = &self.media {
                 media.preview_gate(&self.prefs.audio);
@@ -1200,7 +1200,7 @@ impl RelayApp {
         egui::CollapsingHeader::new("Compare voice models")
             .default_open(choice.is_some_and(|model| model != NoiseModel::RECOMMENDED))
             .show(ui, |ui| {
-                controls::description(ui, "Use Listen to Myself above to compare. Changes are heard live; Save Changes keeps your choice for calls. Enhanced remains the recommended default.");
+                controls::description(ui, "Use Listen to Myself above to compare. Changes are heard live; Save changes keeps your choice for calls. Enhanced remains the recommended default.");
                 egui::ComboBox::from_id_source("voice-model-comparison")
                     .width(ui.available_width().min(320.0))
                     .selected_text(choice.map_or("None", NoiseModel::label))
@@ -1476,7 +1476,7 @@ impl RelayApp {
                     .suffix(" ms"),
             );
         }
-        controls::description(ui,"Automatic is the default for new profiles. It starts at 10 ms and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay. Save Changes applies your choice.");
+        controls::description(ui,"Automatic is the default for new profiles. It starts at 10 ms and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay. Save changes applies your choice.");
         controls::nav_group(ui, "AUDIO PER PACKET");
         let mut packet_samples = self.prefs.audio.packet_samples();
         egui::ComboBox::from_id_source("settings-voice-packet-duration")
@@ -1495,7 +1495,7 @@ impl RelayApp {
                 }
             });
         self.prefs.audio.set_packet_samples(packet_samples);
-        controls::description(ui, "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time. Save Changes applies your choice.");
+        controls::description(ui, "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time. Save changes applies your choice.");
         {
             use crate::audio_settings::LossRecovery;
             controls::nav_group(ui, "HELP OTHERS HEAR ME THROUGH BRIEF NETWORK LOSSES");
@@ -1518,7 +1518,7 @@ impl RelayApp {
         });
         ui.add_space(12.0);
         egui::CollapsingHeader::new("In-game voice tools").id_source("voice-gaming-settings").open((capture_expansion.as_deref() == Some("voice-gaming-settings")).then_some(true)).show(ui, |ui| {
-        controls::description(ui, "Choose an overlay, quieter background apps, whispers or priority speakers. Each option applies with Save Changes.");
+        controls::description(ui, "Choose an overlay, quieter background apps, whispers or priority speakers. Each option applies with Save changes.");
         ui.checkbox(
             &mut self.prefs.audio.overlay_enabled,
             "Show speaking overlay",
@@ -1576,7 +1576,7 @@ impl RelayApp {
                 .data_mut(|d| d.remove::<bool>(egui::Id::new("scroll-direct-voice")));
         }
         controls::description(ui, "Direct voice currently supports rooms with two people. Relay checks both participants and compares connection times; larger rooms, whispers and unavailable direct routes use the server.");
-        ui.checkbox(&mut self.prefs.audio.local_voice_gateways, "Allow approved local voice gateways").on_hover_text("You can change this during a call. Save Changes applies it immediately; the call also has an Enable/Stop control. Nothing is used until Relay has measured a complete working voice path through the gateway.");
+        ui.checkbox(&mut self.prefs.audio.local_voice_gateways, "Allow approved local voice gateways").on_hover_text("You can change this during a call. Save changes applies it immediately; the call also has an Enable/Stop control. Nothing is used until Relay has measured a complete working voice path through the gateway.");
         controls::description(ui, "Advanced. In a community, helpers need the accepted Voice gateway role under Hosts. In a private Friends call, either joined participant can volunteer by enabling this option; no server role is granted. Only people in that exact live call can use its gateway. Relay measures the full voice path before using it and falls back to the normal route if it fails. Relay's built-in private connection uses a separate gateway route, keeping your own call untouched. Other per-person tunnels keep their normal route. Voice stays encrypted as usual. Video uses a separate path.");
         ui.checkbox(
             &mut self.prefs.audio.voice_qos,
@@ -1591,7 +1591,7 @@ impl RelayApp {
         });
         controls::description(
             ui,
-            "Save Changes applies your voice settings. Live connection details and manual tuning are under Troubleshooting.",
+            "Save changes applies your voice settings. Live connection details and manual tuning are under Troubleshooting.",
         );
         controls::divider(ui);
         controls::section_heading(
