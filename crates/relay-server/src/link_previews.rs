@@ -525,7 +525,7 @@ pub(super) async fn preview(
                 .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Link previews are unavailable"))?;
             let result = tokio::time::timeout(Duration::from_secs(15), build_preview(url))
                 .await
-                .unwrap_or_else(|_| Err("The site took too long"));
+                .unwrap_or(Err("The site took too long"));
             let mut cache = lock(cache());
             if cache.pages.len() >= MAX_PAGES {
                 let oldest = cache.pages.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| k.clone());

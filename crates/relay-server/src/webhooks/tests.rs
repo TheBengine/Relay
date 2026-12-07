@@ -49,7 +49,7 @@ async fn webhooks_post_into_open_channels_only_with_their_secret() {
     let path = made["path"].as_str().unwrap().to_owned();
     let id = made["webhook"]["id"].as_str().unwrap().to_owned();
     assert!(path.starts_with("/api/hooks/"));
-    assert_eq!(made["token"].as_str().unwrap().len() >= 32, true);
+    assert!(made["token"].as_str().unwrap().len() >= 32);
 
     // Plain JSON, no session.
     let (status, posted) = hook(&f.app, &format!("{path}?wait=true"), &[], r#"{"content":"Site is down"}"#).await;
