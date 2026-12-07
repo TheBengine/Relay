@@ -1026,6 +1026,12 @@ pub struct RelayApp {
     pub(crate) qa_input: crate::qa_automation::Pending,
     native_render_probe: Option<crate::native_render_probe::Probe>,
     capture_requested: bool,
+    /// Frames in a row on which the capture was ready; one frame of readiness
+    /// can still be mid-layout.
+    capture_ready_frames: u8,
+    /// Minimum time before a capture. `RELAY_CAPTURE_SETTLE_MS` lowers it for
+    /// fast fixture runs; the default keeps the old 3 seconds.
+    capture_settle: Duration,
     capture_icons: bool,
     capture_authenticated: bool,
     /// Display-only: a capture shows the own-server sharing steps for the fixture.
@@ -1549,6 +1555,12 @@ impl RelayApp {
                     }
                 }),
             capture_requested: false,
+            capture_ready_frames: 0,
+            capture_settle: std::env::var("RELAY_CAPTURE_SETTLE_MS")
+                .ok()
+                .and_then(|ms| ms.parse::<u64>().ok())
+                .map(|ms| Duration::from_millis(ms.min(30_000)))
+                .unwrap_or(Duration::from_secs(3)),
             capture_icons: capture_path.is_some()
                 && value("--capture-panel").as_deref() == Some("call-icons"),
             capture_authenticated: args.iter().any(|arg| arg == "--capture-authenticated"),
