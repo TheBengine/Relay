@@ -1,0 +1,12 @@
+# Keep the Docker build context to what deploy/linux/Dockerfile copies.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!crates/
+!vendor/
+!assets/security/
+!deploy/linux/
+!LICENSE
+!THIRD_PARTY_NOTICES.txt
+**/target/

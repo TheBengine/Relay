@@ -1,0 +1,31 @@
+#!/bin/sh
+# Starts relay-server in a container. On the first start it creates the
+# community owner from RELAY_ADMIN_USER / RELAY_ADMIN_PASSWORD, because the
+# server refuses to listen on a public interface without one.
+set -eu
+DATA="${RELAY_DATA:-/data}"
+
+owner_ready() {
+    relay-server --data "$DATA" --public-hosting-status 2>/dev/null \
+        | grep -q '"owner_initialized":true'
+}
+
+if ! owner_ready; then
+    if [ -z "${RELAY_ADMIN_USER:-}" ] || [ -z "${RELAY_ADMIN_PASSWORD:-}" ]; then
+        echo "First start: set RELAY_ADMIN_USER and RELAY_ADMIN_PASSWORD to create the community owner." >&2
+        exit 64
+    fi
+    relay-server --data "$DATA" --name "${RELAY_NAME:-Relay House}" --init-admin "$RELAY_ADMIN_USER"
+fi
+# Do not leave the owner password in the server's environment.
+unset RELAY_ADMIN_PASSWORD
+
+set -- --data "$DATA" --bind 0.0.0.0 \
+    --name "${RELAY_NAME:-Relay House}" \
+    --auto-backup-hours "${RELAY_AUTO_BACKUP_HOURS:-24}" \
+    --auto-backup-keep "${RELAY_AUTO_BACKUP_KEEP:-14}" \
+    "$@"
+if [ -n "${RELAY_TRUSTED_PROXY:-}" ]; then
+    set -- "$@" --trusted-proxy "$RELAY_TRUSTED_PROXY"
+fi
+exec relay-server "$@"

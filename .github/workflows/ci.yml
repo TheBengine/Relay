@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  server-linux:
+    name: Server tests and clippy (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned so a new Rust release can't turn new lints into CI failures
+      # overnight. Bump it on purpose, together with the Dockerfile.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: server
+      - name: Clippy
+        run: cargo clippy --locked -p relay-server --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked -p relay-server
+
+  docker:
+    name: Docker image (Linux host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/linux/Dockerfile
+          tags: relay-server:ci
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start and wait for healthy
+        run: |
+          docker run -d --name relay -p 4580:4580 \
+            -e RELAY_ADMIN_USER=owner -e RELAY_ADMIN_PASSWORD='ci-only-long-password-4815!' \
+            relay-server:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' relay)
+            [ "$status" = healthy ] && break
+            sleep 3
+          done
+          docker logs relay
+          test "$(docker inspect -f '{{.State.Health.Status}}' relay)" = healthy
+          curl -fsS http://127.0.0.1:4580/api/health
+          docker exec relay relay-server --data /data --health-report || true
+      - name: Graceful stop
+        run: |
+          docker stop -t 30 relay
+          test "$(docker inspect -f '{{.State.ExitCode}}' relay)" = 0
+
+  client-windows:
+    name: Client build and tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: client
+      - name: Cache prepared WebRTC SDK
+        uses: actions/cache@v4
+        with:
+          path: work
+          key: webrtc-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+      - name: Prepare WebRTC SDK
+        shell: pwsh
+        run: |
+          $sdk = & .\scripts\prepare-webrtc.ps1 -PassThru
+          "LK_CUSTOM_WEBRTC=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Client unit tests
+        shell: pwsh
+        run: |
+          # Some tests need an isolated profile and work folder that share one
+          # parent task folder (see OwnedSignInVault in network_tests.rs).
+          $task = Join-Path $env:RUNNER_TEMP 'relay-task'
+          $env:RELAY_PROFILE_DIR = Join-Path $task 'profile'
+          $env:RELAY_TEST_WORK_ROOT = Join-Path $task 'work'
+          New-Item -ItemType Directory -Force -Path $env:RELAY_PROFILE_DIR, $env:RELAY_TEST_WORK_ROOT | Out-Null
+          cargo test --locked -p relay-client
