@@ -1739,6 +1739,62 @@ fn adaptive_video_measurements_require_a_live_unambiguous_video_sender() {
 }
 
 #[test]
+fn simulcast_layers_measure_the_largest_layer_and_count_all_upload() {
+    let layer = |id: &str, rid: &str, width: u32, height: u32, bytes: u64, reason: &str| {
+        serde_json::from_value::<RtcStats>(json!({"type":"outbound-rtp","id":id,"timestamp":1000,"kind":"video",
+            "active":true,"rid":rid,"framesEncoded":60,"bytesSent":bytes,"frameWidth":width,"frameHeight":height,
+            "qualityLimitationReason":reason}))
+        .unwrap()
+    };
+    let full = layer("out-f", "f", 1920, 1080, 400_000, "bandwidth");
+    let half = layer("out-h", "h", 960, 540, 100_000, "none");
+    let sample = video_sample(&[half.clone(), full.clone()]).unwrap();
+    assert_eq!((sample.width, sample.height), (1920, 1080));
+    assert_eq!(sample.bytes_sent, 500_000);
+    assert_eq!(sample.encoded, 60);
+    assert!(matches!(sample.pressure, VideoPressure::Bandwidth));
+    // Order of reports does not change the sender identity.
+    assert_eq!(video_sample(&[full.clone(), half.clone()]).unwrap().id, sample.id);
+    // A layer that drops out makes a different sender, so no rate spans the change.
+    assert_ne!(video_sample(std::slice::from_ref(&full)).unwrap().id, sample.id);
+    // Missing or repeated RIDs and two equally large layers stay unmeasured.
+    let unnamed = layer("out-x", "", 960, 540, 100_000, "none");
+    assert!(video_sample(&[full.clone(), unnamed]).is_none());
+    let repeated = layer("out-h2", "f", 960, 540, 100_000, "none");
+    assert!(video_sample(&[full.clone(), repeated]).is_none());
+    let twin = layer("out-q", "q", 1920, 1080, 100_000, "none");
+    assert!(video_sample(&[full, twin]).is_none());
+}
+
+#[test]
+fn only_software_screen_shares_add_a_half_size_simulcast_layer() {
+    let options = CaptureOptions { fps: 60, ..CaptureOptions::default() };
+    let layers = screen_simulcast_layers(false, false, (1920, 1080), options).unwrap();
+    assert_eq!(layers.len(), 1);
+    let low = &layers[0];
+    assert_eq!((low.width, low.height), (960, 540));
+    assert_eq!(low.encoding.max_framerate, 15.0);
+    assert!((SIMULCAST_LOW_MIN_BITRATE..=SIMULCAST_LOW_MAX_BITRATE).contains(&low.encoding.max_bitrate));
+    // Odd halves stay even for 4:2:0 encoders.
+    let odd = screen_simulcast_layers(false, false, (1366, 770), options).unwrap();
+    assert_eq!((odd[0].width, odd[0].height), (682, 384));
+    // Low frame rates are not raised.
+    let slow = CaptureOptions { fps: 10, ..options };
+    assert_eq!(screen_simulcast_layers(false, false, (1280, 720), slow).unwrap()[0].encoding.max_framerate, 10.0);
+    // Cameras, hardware H.264 and tiny sources stay single-stream.
+    assert!(screen_simulcast_layers(true, false, (1920, 1080), options).is_none());
+    assert!(screen_simulcast_layers(false, true, (1920, 1080), options).is_none());
+    assert!(screen_simulcast_layers(false, false, (478, 270), options).is_none());
+    // The bitrate floor and ceiling hold at both ends of the manual choices.
+    for bitrate in [crate::capture::VideoBitrate::Mbps1, crate::capture::VideoBitrate::Mbps32] {
+        let rate = screen_simulcast_layers(false, false, (3840, 2160), CaptureOptions { bitrate, ..options }).unwrap()[0]
+            .encoding
+            .max_bitrate;
+        assert!((SIMULCAST_LOW_MIN_BITRATE..=SIMULCAST_LOW_MAX_BITRATE).contains(&rate), "{rate}");
+    }
+}
+
+#[test]
 fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
     let report = json!({"type":"outbound-rtp","id":"owned-4k-outbound","timestamp":1000,"kind":"video", "active":true,
         "framesEncoded":50,"bytesSent":50000,"frameWidth":3840,"frameHeight":2160,

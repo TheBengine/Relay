@@ -34,7 +34,7 @@ use livekit::webrtc::{
 use livekit::{
     options::{
         DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoderBackend,
-        VideoEncoding,
+        VideoEncoding, VideoPreset,
     },
     prelude::*,
 };
@@ -1816,6 +1816,7 @@ fn begin_video_rebind(
     let previous_sid = current.sid.clone();
     let previous_native_id = previous_track.rtc_track().id();
     let options = current.options;
+    let simulcast_layers = screen_simulcast_layers(camera, hardware, dimensions, options);
     if software_fallback {
         current.pipeline = VideoPipeline::Software;
     }
@@ -1879,7 +1880,8 @@ fn begin_video_rebind(
                                 max_framerate: f64::from(options.fps),
                             }),
                             degradation_preference: degradation(options),
-                            simulcast: false,
+                            simulcast: simulcast_layers.is_some(),
+                            simulcast_layers,
                             ..Default::default()
                         },
                     ),
@@ -2722,6 +2724,8 @@ async fn recover_software_publication_inner(
     );
     track.rtc_track().set_enabled(false);
     let participant = room.local_participant();
+    let simulcast_layers =
+        screen_simulcast_layers(camera, false, (width, height), current.options);
     let publishing = participant.publish_track(
         LocalTrack::Video(track.clone()),
         TrackPublishOptions {
@@ -2737,7 +2741,8 @@ async fn recover_software_publication_inner(
                 max_framerate: f64::from(current.options.fps),
             }),
             degradation_preference: degradation(current.options),
-            simulcast: false,
+            simulcast: simulcast_layers.is_some(),
+            simulcast_layers,
             ..Default::default()
         },
     );
@@ -2911,6 +2916,7 @@ async fn start_publication(
             TrackSource::Screenshare
         },
     )?;
+    let simulcast_layers = screen_simulcast_layers(camera, hardware, (width, height), options);
     let publication = tokio::time::timeout(
         Duration::from_secs(8),
         room.local_participant().publish_track(
@@ -2936,7 +2942,8 @@ async fn start_publication(
                     max_framerate: options.fps as f64,
                 }),
                 degradation_preference: degradation(options),
-                simulcast: false,
+                simulcast: simulcast_layers.is_some(),
+                simulcast_layers,
                 ..Default::default()
             },
         ),
@@ -3321,51 +3328,84 @@ struct VideoSample {
     height: u32,
 }
 
+/// One sample for the published video track. With simulcast the track has
+/// one outbound stream per layer: pressure, size and frame count come from the
+/// largest layer (what the best-connected viewers get), and upload counts all
+/// layers. Layers must carry distinct RIDs; anything else stays unmeasured.
 fn video_sample(stats: &[livekit::webrtc::stats::RtcStats]) -> Option<VideoSample> {
     use livekit::webrtc::stats::{QualityLimitationReason, RtcStats};
-    let mut samples = stats.iter().filter_map(|stats| {
-        let RtcStats::OutboundRtp(outbound) = stats else {
-            return None;
-        };
-        let data = &outbound.outbound;
-        if outbound.stream.kind != "video"
-            || outbound.rtc.id.is_empty()
-            || outbound.rtc.timestamp <= 0
-            || !data.active
-            || data.frames_encoded == 0
-            || outbound.sent.bytes_sent == 0
-            || rgba_bytes(data.frame_width, data.frame_height).is_none()
-        {
-            return None;
-        }
-        let pressure = match data.quality_limitation_reason {
-            QualityLimitationReason::Bandwidth => VideoPressure::Bandwidth,
-            QualityLimitationReason::Cpu => VideoPressure::Cpu,
-            QualityLimitationReason::None
-                if data
-                    .quality_limitation_durations
-                    .get("none")
-                    .is_some_and(|duration| duration.is_finite() && *duration >= 0.0) =>
+    let layers: Vec<(String, VideoSample)> = stats
+        .iter()
+        .filter_map(|stats| {
+            let RtcStats::OutboundRtp(outbound) = stats else {
+                return None;
+            };
+            let data = &outbound.outbound;
+            if outbound.stream.kind != "video"
+                || outbound.rtc.id.is_empty()
+                || outbound.rtc.timestamp <= 0
+                || !data.active
+                || data.frames_encoded == 0
+                || outbound.sent.bytes_sent == 0
+                || rgba_bytes(data.frame_width, data.frame_height).is_none()
             {
-                VideoPressure::Healthy
+                return None;
             }
-            _ => VideoPressure::Unknown,
-        };
-        Some(VideoSample {
-            id: outbound.rtc.id.clone(),
-            timestamp: outbound.rtc.timestamp,
-            encoded: data.frames_encoded,
-            bytes_sent: outbound.sent.bytes_sent,
-            pressure,
-            width: data.frame_width,
-            height: data.frame_height,
+            let pressure = match data.quality_limitation_reason {
+                QualityLimitationReason::Bandwidth => VideoPressure::Bandwidth,
+                QualityLimitationReason::Cpu => VideoPressure::Cpu,
+                QualityLimitationReason::None
+                    if data
+                        .quality_limitation_durations
+                        .get("none")
+                        .is_some_and(|duration| duration.is_finite() && *duration >= 0.0) =>
+                {
+                    VideoPressure::Healthy
+                }
+                _ => VideoPressure::Unknown,
+            };
+            Some((
+                data.rid.clone(),
+                VideoSample {
+                    id: outbound.rtc.id.clone(),
+                    timestamp: outbound.rtc.timestamp,
+                    encoded: data.frames_encoded,
+                    bytes_sent: outbound.sent.bytes_sent,
+                    pressure,
+                    width: data.frame_width,
+                    height: data.frame_height,
+                },
+            ))
         })
-    });
-    let sample = samples.next()?;
-    if samples.next().is_some() {
+        .collect();
+    match layers.len() {
+        0 => return None,
+        1 => return layers.into_iter().next().map(|(_, sample)| sample),
+        _ => {}
+    }
+    // No guess across multiple senders: simulcast layers name themselves.
+    let mut rids: Vec<&str> = layers.iter().map(|(rid, _)| rid.as_str()).collect();
+    rids.sort_unstable();
+    if rids.first().is_none_or(|rid| rid.is_empty()) || rids.windows(2).any(|w| w[0] == w[1]) {
         return None;
-    } // No guess across multiple senders/layers.
-    Some(sample)
+    }
+    let area = |sample: &VideoSample| u64::from(sample.width) * u64::from(sample.height);
+    let largest = layers.iter().map(|(_, sample)| area(sample)).max()?;
+    let mut top = layers.iter().filter(|(_, sample)| area(sample) == largest);
+    let (_, top_sample) = top.next()?;
+    if top.next().is_some() {
+        return None;
+    }
+    let mut ids: Vec<&str> = layers.iter().map(|(_, sample)| sample.id.as_str()).collect();
+    ids.sort_unstable();
+    Some(VideoSample {
+        // A changed set of active layers is a new sender for rate purposes.
+        id: ids.join("+"),
+        bytes_sent: layers
+            .iter()
+            .try_fold(0u64, |sum, (_, sample)| sum.checked_add(sample.bytes_sent))?,
+        ..top_sample.clone()
+    })
 }
 
 // RTC timestamp units are not documented by this vendored binding. Use monotonic
@@ -3400,6 +3440,39 @@ fn sent_video(
         current.pressure,
     )
 }
+
+/// Simulcast for screen shares from the software encoder. Next to the chosen
+/// stream, the encoder also sends one copy at half the size and at most 15 fps.
+/// The LiveKit server then gives a viewer whose connection cannot carry the full
+/// stream that smaller copy, instead of freezing them, and everyone else keeps
+/// the full one. Cameras stay single-stream. Hardware H.264 hands WebRTC one
+/// finished stream, so it cannot add a layer and stays single-stream too.
+/// `None` means publish without simulcast.
+fn screen_simulcast_layers(
+    camera: bool,
+    hardware: bool,
+    (width, height): (u32, u32),
+    options: CaptureOptions,
+) -> Option<Vec<VideoPreset>> {
+    // The SDK adds a second layer only for sources at least 480 px on the long side.
+    if camera || hardware || width.max(height) < 480 {
+        return None;
+    }
+    let fps = options.fps.clamp(1, SIMULCAST_LOW_MAX_FPS);
+    let bitrate = (u64::from(options.target_bitrate_for(width, height, options.fps)) / 4)
+        .clamp(SIMULCAST_LOW_MIN_BITRATE, SIMULCAST_LOW_MAX_BITRATE);
+    // Only the ratio to the full size matters: the SDK turns it into
+    // "scale down by 2", which still holds when adaptation resizes the input.
+    Some(vec![VideoPreset::new(
+        (width / 2).max(2) & !1,
+        (height / 2).max(2) & !1,
+        bitrate,
+        f64::from(fps),
+    )])
+}
+const SIMULCAST_LOW_MAX_FPS: u32 = 15;
+const SIMULCAST_LOW_MIN_BITRATE: u64 = 300_000;
+const SIMULCAST_LOW_MAX_BITRATE: u64 = 1_200_000;
 
 /// Auto keeps the SDK's per-source default (smooth camera, sharp screen).
 fn degradation(options: CaptureOptions) -> Option<DegradationPreference> {
