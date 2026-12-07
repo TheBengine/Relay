@@ -911,7 +911,39 @@ pub(super) fn show_with_header(
     let mut close = false;
     window.title_bar(false).vscroll(false).show(ctx, |ui| {
         close = profile_ui::dialog_header_ui::dialog_header(ui, title);
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical().show(ui, body);
+    });
+    close
+}
+
+/// Like `show_with_header`, with the action buttons pinned under the body.
+/// The body scrolls (with a visible scrollbar) when the window is short, so
+/// the primary button never leaves the screen. `footer` lays out right to left:
+/// add the primary action first.
+pub(super) fn show_with_header_and_footer(
+    ctx: &egui::Context,
+    window: egui::Window<'_>,
+    title: &str,
+    body: impl FnOnce(&mut egui::Ui),
+    footer: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    use crate::appearance::{CONTROL_HEIGHT, SPACE_4};
+    let mut close = false;
+    window.title_bar(false).vscroll(false).show(ctx, |ui| {
+        close = profile_ui::dialog_header_ui::dialog_header(ui, title);
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        let footer_height = CONTROL_HEIGHT + SPACE_4 + 1.0;
+        egui::ScrollArea::vertical()
+            .max_height((ui.available_height() - footer_height).max(CONTROL_HEIGHT))
+            .show(ui, body);
+        ui.add_space(SPACE_4 / 2.0);
+        ui.separator();
+        ui.add_space(SPACE_4 / 2.0);
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            footer,
+        );
     });
     close
 }

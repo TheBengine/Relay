@@ -1398,7 +1398,8 @@ impl RelayApp {
                 // Room for every type, the name and the buttons without scrolling.
                 .default_height(640.0);
             // The shared header (title, Close, Escape) stays above the scrolling body.
-            if host_setup_ui::show_with_header(ctx, window, "Create Channel", |ui| {
+            let can_create = !self.channel_name.trim().is_empty();
+            if host_setup_ui::show_with_header_and_footer(ctx, window, "Create Channel", |ui| {
                 ui.label(
                     RichText::new("CHANNEL TYPE")
                         .size(font_size(crate::appearance::TEXT_CAPTION))
@@ -1419,16 +1420,11 @@ impl RelayApp {
                 if self.channel_kind == "text" {
                     field(ui, "TOPIC (OPTIONAL)", &mut self.channel_topic, false);
                 }
-                ui.add_space(18.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    create = ui
-                        .add_enabled(
-                            !self.channel_name.trim().is_empty(),
-                            primary("Create Channel"),
-                        )
-                        .clicked();
-                    cancel = ui.add(secondary("Cancel")).clicked();
-                });
+            }, |ui| {
+                create = ui
+                    .add_enabled(can_create, primary("Create Channel"))
+                    .clicked();
+                cancel = ui.add(secondary("Cancel")).clicked();
             }) {
                 open = false;
                 // Closing never creates the channel.
