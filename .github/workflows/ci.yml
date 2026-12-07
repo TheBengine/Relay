@@ -97,4 +97,12 @@ jobs:
           $sdk = & .\scripts\prepare-webrtc.ps1 -PassThru
           "LK_CUSTOM_WEBRTC=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Client unit tests
-        run: cargo test --locked -p relay-client
+        shell: pwsh
+        run: |
+          # Some tests need an isolated profile and work folder that share one
+          # parent task folder (see OwnedSignInVault in network_tests.rs).
+          $task = Join-Path $env:RUNNER_TEMP 'relay-task'
+          $env:RELAY_PROFILE_DIR = Join-Path $task 'profile'
+          $env:RELAY_TEST_WORK_ROOT = Join-Path $task 'work'
+          New-Item -ItemType Directory -Force -Path $env:RELAY_PROFILE_DIR, $env:RELAY_TEST_WORK_ROOT | Out-Null
+          cargo test --locked -p relay-client
