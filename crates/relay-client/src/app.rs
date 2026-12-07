@@ -1650,6 +1650,8 @@ impl RelayApp {
         if capture_path.is_some() {
             crate::network::CAPTURE_SESSION_ALLOWED
                 .store(true, std::sync::atomic::Ordering::Release);
+            #[cfg(windows)]
+            cloak_capture_window(cc);
         }
         // Smoke runs can supply credentials through the environment; passwords are never saved.
         if let Ok(password) = std::env::var("RELAY_TEST_PASSWORD") {
@@ -4880,5 +4882,34 @@ fn legacy_audio_settings() -> AudioSettings {
     AudioSettings {
         adaptive_jitter: false,
         ..Default::default()
+    }
+}
+
+/// Keep `--capture` windows off the desktop. eframe shows every window after
+/// its first frame, whatever the viewport asked for, so screenshot runs put
+/// windows on the screen of whoever is using the PC. A cloaked window still
+/// renders (the capture reads its own frame) but DWM never composites it to
+/// the desktop or the taskbar.
+#[cfg(windows)]
+fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::{BOOL, HWND},
+        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+    };
+    let Ok(handle) = cc.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let cloak = BOOL::from(true);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(handle.hwnd.get() as *mut _),
+            DWMWA_CLOAK,
+            (&cloak as *const BOOL).cast(),
+            std::mem::size_of::<BOOL>() as u32,
+        );
     }
 }
