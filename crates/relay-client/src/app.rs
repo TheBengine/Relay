@@ -971,7 +971,8 @@ pub struct RelayApp {
     /// The first-time "Set up your sound" dialog, while open.
     audio_setup: Option<crate::audio_setup::AudioSetup>,
     /// When the first-time offer's conditions started to hold.
-    audio_setup_offer_at: Option<Instant>,
+    /// The voice room to join once the first-time sound setup closes.
+    audio_setup_join_after: Option<String>,
     /// In-call microphone silence while sending is allowed.
     mic_silence: crate::voice_problem::SilenceTimer,
 
@@ -1485,7 +1486,7 @@ impl RelayApp {
             pending_device_change: Default::default(),
             pending_after_error: Default::default(),
             audio_setup: None,
-            audio_setup_offer_at: None,
+            audio_setup_join_after: None,
             mic_silence: Default::default(),
 
             joining_voice: None,
@@ -2838,6 +2839,10 @@ impl RelayApp {
         // an Open call or stopping an existing call.
         if self.call_needs_open_consent() {
             self.select(Target::Channel(channel));
+            return;
+        }
+        // The first voice join offers sound setup first, then joins.
+        if self.offer_audio_setup_before_join(&channel) {
             return;
         }
         if !crate::voice_ui_state::should_join(
