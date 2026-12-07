@@ -779,6 +779,7 @@ impl RelayApp {
                                                         .retain(|id| id != &gif.id);
                                                 } else if self.prefs.giphy_favorites.len() < 50 {
                                                     self.prefs.giphy_favorites.push(gif.id.clone());
+                                                    self.keep_giphy_copy(&gif.id, &gif.animated);
                                                 }
                                                 preferences_changed = true;
                                             }

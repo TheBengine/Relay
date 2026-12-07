@@ -73,6 +73,8 @@ mod qa_commands;
 pub(crate) use qa_commands::picked_file as qa_picked_file;
 #[path = "link_embeds.rs"]
 mod link_embeds;
+#[path = "host_chat_ui.rs"]
+mod host_chat_ui;
 #[path = "connection_path_ui.rs"]
 mod connection_path_ui;
 #[path = "conversation_readiness_ui.rs"]
@@ -279,6 +281,12 @@ struct Preferences {
     giphy_favorites: Vec<String>,
     #[serde(default = "default_remember_drafts")]
     online_gif_previews: bool,
+    /// Show link previews made by a community's host when its owner turned them on.
+    #[serde(default = "default_remember_drafts")]
+    host_link_previews: bool,
+    /// Play the join sounds other members chose.
+    #[serde(default = "default_remember_drafts")]
+    join_sounds: bool,
     #[serde(default = "default_remember_drafts")]
     automatic_update_checks: bool,
     #[serde(default)]
@@ -573,6 +581,8 @@ impl Default for Preferences {
             giphy_api_key: String::new(),
             giphy_favorites: Vec::new(),
             online_gif_previews: true,
+            host_link_previews: true,
+            join_sounds: true,
             automatic_update_checks: true,
             appearance: AppearanceSettings::default(),
             connection: Default::default(),
@@ -992,6 +1002,7 @@ pub struct RelayApp {
     gif_picker: bool,
     composer_anchor: Option<Rect>,
     online_gifs: online_gif_ui::GifBrowser,
+    host_chat: host_chat_ui::State,
     gif_upload_sends: HashMap<String, (CommandOrigin, Target)>,
     gif_favorites: bool,
     gif_query: String,
@@ -1203,6 +1214,7 @@ impl RelayApp {
         // this build lacks shows as Enhanced (with a note) and is not "unsaved".
         prefs.audio = prefs.audio.clone().normalized();
         let audio_applied = prefs.audio.clone();
+        let saved_media_root = prefs_path.with_file_name("saved-media");
         let sound_settings = sound_settings_ui::State::new(
             crate::sound_customization::library_root(&prefs_path),
             prefs.audio.event_sounds.clone(),
@@ -1508,6 +1520,7 @@ impl RelayApp {
             gif_picker: args.iter().any(|arg| arg == "--gif-picker"),
             composer_anchor: None,
             online_gifs: online_gif_ui::GifBrowser::default(),
+            host_chat: host_chat_ui::State::new(saved_media_root),
             gif_upload_sends: HashMap::new(),
             gif_favorites: false,
             gif_query: String::new(),

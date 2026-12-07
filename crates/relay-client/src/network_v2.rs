@@ -967,6 +967,16 @@ impl Worker {
                 }
             }
             Command::Typing { target, typing } => self.send_typing(target, typing)?,
+            Command::LinkPreview { origin, link } => {
+                if let Err(error) = self.link_preview(&origin, link.clone()) {
+                    self.emit(Update::LinkPreview { url: origin.url.clone(), link, result: Err(error) });
+                }
+            }
+            Command::FetchJoinSound { origin, user_id, version } => {
+                if let Err(error) = self.fetch_join_sound(&origin, user_id.clone(), version) {
+                    self.emit(Update::JoinSoundFetched { url: origin.url.clone(), user_id, version, result: Err(error) });
+                }
+            }
             Command::FetchPins {
                 channel_id,
                 request_id,
@@ -1755,6 +1765,7 @@ impl Worker {
                     return Err("Enter a search of up to 300 characters or choose a filter.".into());
                 }
                 let bootstrap: Bootstrap = self.get("/api/bootstrap")?;
+                let first_page = remaining.is_none();
                 let available: HashSet<_> = bootstrap
                     .read_states
                     .iter()
@@ -1802,6 +1813,26 @@ impl Worker {
                 let needle = query.to_lowercase();
                 let mut messages = Vec::new();
                 let mut errors = Vec::new();
+                // Communities that turned on fast search answer channel
+                // searches from the host's index; only direct messages are
+                // then scanned here. Any failure falls back to the scan.
+                if first_page
+                    && !query.is_empty()
+                    && filters.peer_id.is_none()
+                    && bootstrap.chat_features.community_search()
+                {
+                    if let Ok(found) = self.host_search(&query, &filters) {
+                        for (target, message) in found {
+                            if available.contains(&target)
+                                && !bootstrap.social.blocked.contains(&message.author.id)
+                                && filters.matches(&target, &message, "")
+                            {
+                                messages.push((target, message));
+                            }
+                        }
+                        queue.retain(|(target, _)| matches!(target, Target::Direct(_)));
+                    }
+                }
                 for _ in 0..10 {
                     let Some((target, before)) = queue.pop_front() else {
                         break;
@@ -1895,6 +1926,48 @@ impl Worker {
             _ => return Err("Unsupported network operation.".into()),
         }
         Ok(())
+    }
+
+    /// Up to four pages from the host's message index (open communities that
+    /// turned on fast search). Plain text only: protected messages are never indexed.
+    fn host_search(
+        &mut self,
+        query: &str,
+        filters: &crate::search_filters::SearchFilters,
+    ) -> Result<Vec<(Target, Message)>, String> {
+        use crate::search_filters::ContentKind;
+        let has_file = !matches!(filters.content, ContentKind::Any | ContentKind::Link);
+        let mut found = Vec::new();
+        let mut before: Option<u64> = None;
+        for _ in 0..4 {
+            let mut request = self
+                .request(reqwest::Method::GET, "/api/search")?
+                .query(&[("q", query), ("limit", "50")]);
+            if let Some(channel) = &filters.channel_id {
+                request = request.query(&[("channel_id", channel)]);
+            }
+            if let Some(author) = &filters.author_id {
+                request = request.query(&[("author_id", author)]);
+            }
+            if has_file {
+                request = request.query(&[("has_file", "true")]);
+            }
+            if let Some(before) = before {
+                request = request.query(&[("before", before)]);
+            }
+            let page: relay_protocol::chat_features::SearchPage =
+                read_json(checked(request.send().map_err(network_error)?)?, 8 * 1024 * 1024)?;
+            for message in page.messages {
+                if let Some(channel) = message.channel_id.clone() {
+                    found.push((Target::Channel(channel), message));
+                }
+            }
+            match page.next_before.filter(|next| Some(*next) != before) {
+                Some(next) => before = Some(next),
+                None => break,
+            }
+        }
+        Ok(found)
     }
 
     fn search_scan_page(
@@ -2589,6 +2662,9 @@ impl Worker {
                             Ok(image::ImageFormat::Jpeg) => "image/jpeg",
                             Ok(image::ImageFormat::Gif) => "image/gif",
                             Ok(image::ImageFormat::WebP) => "image/webp",
+                            _ if relay_protocol::voice_clip::VoiceClip::decode(&plain).is_ok() => {
+                                relay_protocol::voice_clip::MIME
+                            }
                             _ => "application/octet-stream",
                         }
                         .to_owned();

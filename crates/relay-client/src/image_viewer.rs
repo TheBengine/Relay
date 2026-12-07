@@ -89,6 +89,11 @@ impl RelayApp {
             self.save_image(attachment);
             ui.close_menu();
         }
+        if ui.button("Save to my media")
+            .on_hover_text("Keep a copy on this PC; favorite GIFs also show in the GIF picker.").clicked() {
+            self.save_to_my_media(attachment);
+            ui.close_menu();
+        }
     }
 
     pub(super) fn media_preview_dialog(&mut self, ctx: &egui::Context) {

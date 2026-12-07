@@ -2244,6 +2244,8 @@ impl RelayApp {
             self.settings_tab = SettingsTab::Sounds;
         }
         controls::divider(ui);
+        self.join_sound_settings_ui(ui);
+        controls::divider(ui);
         self.notification_scopes_ui(ui);
     }
 
@@ -2338,6 +2340,17 @@ impl RelayApp {
             self.defer_preferences();
         }
         self.online_gif_setup(ui);
+        controls::section_heading(
+            ui,
+            "Link Previews",
+            "Communities that turn this on fetch a title and picture for links, so your PC never contacts the site.",
+        );
+        if ui
+            .checkbox(&mut self.prefs.host_link_previews, "Show link previews from communities")
+            .changed()
+        {
+            self.defer_preferences();
+        }
         });
         controls::divider(ui);
         ui.collapsing("Storage on this PC", |ui| self.data_location_ui.show(ui));

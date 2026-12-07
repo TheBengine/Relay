@@ -594,7 +594,12 @@ impl RelayApp {
                         if let (Some(previous), Some(channel)) =
                             (&self.bootstrap, &self.voice_channel)
                         {
-                            if let Some(cue) = crate::sound_cues::room_change(previous, &b, channel)
+                            let joined = crate::sound_cues::joined_members(previous, &b, channel);
+                            let cue = crate::sound_cues::room_change(previous, &b, channel);
+                            let own_sound = !joined.is_empty()
+                                && matches!(cue, Some(AudioCue::Join))
+                                && self.play_join_sound(&b, &joined);
+                            if let Some(cue) = cue.filter(|_| !own_sound)
                             {
                                 if let Some(media) = &mut self.media {
                                     let _ = media.play_tone(cue);
@@ -1394,6 +1399,9 @@ impl RelayApp {
                     }
                 }
                 Update::DownloadFinished { operation_id, path } => {
+                    if self.host_chat_download_finished(&operation_id, &path) {
+                        continue;
+                    }
                     self.uploads.remove(&operation_id);
                     self.notice = Some((
                         format!(
@@ -1408,6 +1416,9 @@ impl RelayApp {
                     error,
                     cancelled,
                 } => {
+                    if self.host_chat_download_failed(&operation_id, &error) {
+                        continue;
+                    }
                     if let Some(transfer) = self.uploads.get_mut(&operation_id) {
                         transfer.error = Some(error);
                         transfer.cancelled = cancelled;
@@ -1710,6 +1721,12 @@ impl RelayApp {
                     {
                         self.request_pins();
                     }
+                }
+                Update::LinkPreview { url, link, result } => {
+                    self.link_preview_received(url, link, result);
+                }
+                Update::JoinSoundFetched { url, user_id, version, result } => {
+                    self.join_sound_received(url, user_id, version, result);
                 }
                 Update::Typing { url, target, state } => {
                     if url == self.login.url && self.current.as_ref() == Some(&target) {
@@ -2328,6 +2345,7 @@ impl RelayApp {
         if let Some(error) = self.media.as_mut().and_then(MediaEngine::take_sound_error) {
             self.error = Some(format!("Sound effect: {error}"));
         }
+        self.host_chat_frame();
         if self.audio_connecting && self.voice_connected() {
             self.audio_connecting = false;
             if let Some(media) = &mut self.media {

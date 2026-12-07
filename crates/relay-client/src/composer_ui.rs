@@ -1089,6 +1089,7 @@ impl RelayApp {
         cooling_down: bool,
     ) -> bool {
         self.staged_files_ui(ui);
+        self.voice_recording_ui(ui);
         let editor_id = egui::Id::new(("composer-editor", self.current.clone()));
         self.composer_format_keys(ui, editor_id);
         self.composer_emoji_keys(ui, editor_id);
@@ -1113,6 +1114,10 @@ impl RelayApp {
                                     self.start_upload(target, path);
                                 }
                             }
+                            ui.close_menu();
+                        }
+                        if ui.button("Record a voice message").clicked() {
+                            self.start_voice_message();
                             ui.close_menu();
                         }
                         if ui.button("Create Poll").clicked() {
