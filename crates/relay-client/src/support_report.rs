@@ -894,7 +894,7 @@ pub(super) fn status_content(ui: &mut egui::Ui, rows: &[StatusRow; 4]) -> bool {
             for line in &row.live {
                 ui.add(small(line.clone()));
             }
-            if row.open_account && ui.add(secondary("Open Account")).clicked() {
+            if row.open_account && ui.add(secondary("Open account")).clicked() {
                 open = true;
             }
             ui.add_space(8.0);

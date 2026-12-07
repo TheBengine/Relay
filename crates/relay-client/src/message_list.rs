@@ -1366,7 +1366,7 @@ impl RelayApp {
             .session
             .as_ref()
             .is_some_and(|s| s.user.id != message.author.id)
-            && ui.button("Report Message").clicked()
+            && ui.button("Report message").clicked()
         {
             self.begin_report(
                 message.author.clone(),

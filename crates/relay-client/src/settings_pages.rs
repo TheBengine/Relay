@@ -511,7 +511,7 @@ impl RelayApp {
                                             self.prefs.audio = self.audio_applied.clone();
                                             self.save_preferences();
                                         }
-                                        if ui.add(primary("Save Changes")).clicked() {
+                                        if ui.add(primary("Save changes")).clicked() {
                                             self.apply_audio_settings();
                                         }
                                     });
@@ -735,7 +735,7 @@ impl RelayApp {
                     });
             });
         ui.add_space(20.0);
-        if ui.add(secondary("Edit Profile")).clicked() {
+        if ui.add(secondary("Edit profile")).clicked() {
             self.settings_tab = SettingsTab::Profiles;
         }
         self.account_settings_ui(ui);
@@ -769,7 +769,7 @@ impl RelayApp {
         );
         ui.collapsing("Clear drafts and unsent messages on this PC", |ui| {
         controls::description(ui, "This affects all your communities on this PC. Messages already delivered are kept.");
-        if ui.add(secondary("Clear Saved Drafts")).clicked() {
+        if ui.add(secondary("Clear saved drafts")).clicked() {
             self.prefs.conversations.clear_drafts();
             self.drafts = DraftStore::default();
             self.scoped_drafts.clear();
@@ -886,7 +886,7 @@ impl RelayApp {
                 });
             ui.add_space(12.0);
         }
-        if ui.add(primary("Add a Community")).clicked() {
+        if ui.add(primary("Add a community")).clicked() {
             self.open_community_dialog();
         }
         controls::divider(ui);
@@ -1311,7 +1311,7 @@ impl RelayApp {
             .small_button(if self.inventory_rx.is_some() {
                 "Finding devices…"
             } else {
-                "Refresh Devices"
+                "Refresh devices"
             })
             .clicked()
         {
@@ -1722,14 +1722,14 @@ impl RelayApp {
                         ui.add_space(8.0);
                         if cfg!(feature = "native-rtc")
                             && ui
-                                .add_enabled(self.camera_source.is_some(), primary("Test Video"))
+                                .add_enabled(self.camera_source.is_some(), primary("Test video"))
                                 .clicked()
                         {
                             toggle = true;
                         }
                     });
                 });
-        } else if ui.add(secondary("Stop Video")).clicked() {
+        } else if ui.add(secondary("Stop video")).clicked() {
             toggle = true;
         }
         #[cfg(feature = "native-rtc")]
@@ -1799,7 +1799,7 @@ impl RelayApp {
         );
         controls::description(ui,"Automatic tries hardware H.264 and can fall back to software VP8. Target frame rates depend on your device and connection. Restart sharing to apply changes.");
         });
-        if ui.small_button("Refresh Cameras and Screens").clicked() {
+        if ui.small_button("Refresh cameras and screens").clicked() {
             self.refresh_devices();
         }
         for warning in &self.inventory.warnings {
@@ -1966,7 +1966,7 @@ impl RelayApp {
         });
         controls::divider(ui);
         if ui
-            .add(secondary("Reset Voice and Video Settings"))
+            .add(secondary("Reset voice and video settings"))
             .clicked()
         {
             self.prefs.audio = AudioSettings::default();
@@ -2378,7 +2378,7 @@ impl RelayApp {
             "Local Preferences",
             "Appearance, saved community addresses and optional drafts stay on this PC.",
         );
-        if ui.add(secondary("Reset Appearance Settings")).clicked() {
+        if ui.add(secondary("Reset appearance settings")).clicked() {
             self.prefs.appearance = AppearanceSettings::default();
             self.ui_scale = 1.0;
             self.compact = false;
@@ -2413,7 +2413,7 @@ impl RelayApp {
         controls::divider(ui);
         });
         controls::divider(ui);
-        if ui.add(secondary("Open Server Settings")).clicked() {
+        if ui.add(secondary("Open server settings")).clicked() {
             self.settings_tab = SettingsTab::Server;
         }
     }
@@ -2598,7 +2598,7 @@ mod tests {
                                     .wrap(true),
                                 );
                             }
-                            let action = ui.button("Refresh Cameras and Screens").rect;
+                            let action = ui.button("Refresh cameras and screens").rect;
                             ui.add_space(32.0);
                             action
                         });

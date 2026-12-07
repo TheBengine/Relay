@@ -1150,7 +1150,7 @@ async fn actual_controller_signal_outage_deadline_and_retry_cancel() {
         "No actual retry reached the blocked signal proxy"
     );
     let explanation = publisher.take_error().unwrap();
-    assert!(explanation.contains("within 30 seconds") && explanation.contains("Connect Video"));
+    assert!(explanation.contains("within 30 seconds") && explanation.contains("Connect video"));
     assert!(!publisher.is_active() && !publisher.is_reconnecting() && !publisher.is_sharing(false));
     assert!(publisher.source_diagnostics(false).is_none());
     assert!(

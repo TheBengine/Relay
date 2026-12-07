@@ -3907,6 +3907,11 @@ fn danger(text: &str) -> egui::Button<'_> {
 pub(crate) fn hint(text: impl Into<egui::WidgetText>) -> egui::WidgetText {
     text.into().color(c_muted())
 }
+/// A destructive action that opens a confirmation: red text, no fill. The
+/// confirmation itself uses [`danger`].
+pub(super) fn danger_link(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).color(c_bad())).frame(false)
+}
 /// A row of dialog buttons, primary on the right. A plain right-to-left
 /// layout in a vertical Ui takes all the height that is left, which floats the
 /// buttons in empty space and pushes anything below them out of view.

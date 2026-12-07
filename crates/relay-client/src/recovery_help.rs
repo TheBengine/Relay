@@ -26,7 +26,7 @@ pub(super) enum Action {
 impl Action {
     fn label(self) -> &'static str {
         match self {
-            Self::OpenAccount => "Open Account",
+            Self::OpenAccount => "Open account",
             Self::OpenEncryption => "Open Encryption",
         }
     }
@@ -228,9 +228,9 @@ mod tests {
         // Every quoted name below must be drawn by the file that owns it.
         for name in [
             "Your security code",
-            "Approve Device",
+            "Approve device",
             "Accept new code",
-            "Revoke This Device",
+            "Revoke this device",
             "Your registered devices",
             "\"Advanced\"",
             "Backup and recovery",
@@ -245,9 +245,9 @@ mod tests {
         let device = Problem::Device.steps().join(" ");
         for name in [
             "Your security code",
-            "Approve Device",
+            "Approve device",
             "Accept new code",
-            "Revoke This Device",
+            "Revoke this device",
             "Your registered devices",
             "Advanced",
         ] {
@@ -257,7 +257,7 @@ mod tests {
         assert!(history.contains("Backup and recovery"));
         assert!(Problem::SignIn.steps().join(" ").contains("6-digit code"));
         // The extra pages the buttons open are the real settings tabs.
-        assert_eq!(Action::OpenAccount.label(), "Open Account");
+        assert_eq!(Action::OpenAccount.label(), "Open account");
         assert_eq!(Action::OpenEncryption.label(), "Open Encryption");
     }
 
@@ -285,7 +285,7 @@ mod tests {
         // Reset This Encryption Device is not offered as a recovery.
         assert!(!all_text()
             .iter()
-            .any(|t| t.contains("Reset This Encryption Device")));
+            .any(|t| t.contains("Reset this encryption device")));
         // A backup is described honestly: it reads saved messages only.
         assert!(Problem::History
             .steps()

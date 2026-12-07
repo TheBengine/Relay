@@ -339,7 +339,7 @@ impl RelayApp {
         if let Some(link) = &self.account_link_ui.linked {
             ui.label(RichText::new(format!("Linked as @{}", link.handle)).strong());
             if !self.account_link_ui.editing
-                && ui.add(secondary("Remove community link…")).clicked()
+                && ui.add(danger_link("Remove community link…")).clicked()
             {
                 self.account_link_ui.editing = true;
             }

@@ -571,7 +571,7 @@ fn approval_code_input(
 fn approve_device_button(ui: &mut egui::Ui, enabled: bool, field: egui::Id) -> egui::Response {
     let response = ui
         .push_id(field.with("approve-device"), |ui| {
-            ui.add_enabled(enabled, primary("Approve Device"))
+            ui.add_enabled(enabled, primary("Approve device"))
         })
         .inner;
     // egui 0.27 omits this disabled state from the accessibility node.
@@ -765,7 +765,7 @@ impl RelayApp {
                     if matches!(summary, EncryptionSummary::NeedsReview { .. }) {
                         review_people = ui.add(primary("Review changes")).clicked();
                     }
-                    if ui.add(secondary("Refresh Devices")).clicked() {
+                    if ui.add(secondary("Refresh devices")).clicked() {
                         self.send(Command::CryptoRefresh);
                     }
                     if matches!(summary, EncryptionSummary::NeedsReview { .. } | EncryptionSummary::Protected { .. }) {
@@ -873,7 +873,7 @@ impl RelayApp {
                             safety_open = Some((identity.clone(), person.name.to_owned()));
                         }
                         if peer.verified {
-                            if ui.add_enabled(approval.pending.is_none(), secondary("Remove Verified mark")).clicked() {
+                            if ui.add_enabled(approval.pending.is_none(), secondary("Remove verified mark")).clicked() {
                                 approval.pending = Some(Instant::now());
                                 unverify = Some(identity.clone());
                             }
@@ -920,13 +920,13 @@ impl RelayApp {
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(
                         fingerprint_matches(&status.own_fingerprint, &status.own_fingerprint),
-                        secondary("Copy My Security Code"),
+                        secondary("Copy my security code"),
                     ).clicked() {
                         ui.output_mut(|output| output.copied_text = status.own_fingerprint.clone());
                     }
                     if ui.add_enabled(
                         !community.is_empty() && fingerprint_matches(&status.own_fingerprint, &status.own_fingerprint),
-                        secondary("Copy Verification Card"),
+                        secondary("Copy verification card"),
                     ).clicked() {
                         let card = VerificationCard {
                             relay_device_check: 1,
@@ -972,7 +972,7 @@ impl RelayApp {
                     ui.label(RichText::new(if current { "This Device" } else { "Another Device on Your Account" }).strong());
                     controls::description(ui, &format!("Device ID: {}", device.device_id));
                     fingerprint_label(ui, &device.fingerprint);
-                    if !current && ui.add(secondary("Revoke This Device")).clicked() {
+                    if !current && ui.add(secondary("Revoke this device")).clicked() {
                         self.open_encryption_recovery(RecoveryAction::Revoke(DeviceIdentity::from(device)));
                     }
                     ui.add_space(10.0);
@@ -992,7 +992,7 @@ impl RelayApp {
                     });
                 controls::divider(ui);
                 controls::description(ui, "Resetting creates a new device identity. It does not recover old encrypted messages; keep your existing device keys.");
-                if ui.add(secondary("Reset This Encryption Device")).clicked() {
+                if ui.add(secondary("Reset this encryption device")).clicked() {
                     self.open_encryption_recovery(RecoveryAction::Reset {
                         device_id: status.own_device_id.clone(),
                         fingerprint: status.own_fingerprint.clone(),

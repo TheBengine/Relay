@@ -284,7 +284,7 @@ mod tests {
         assert!(topics(MEMBER)[0].steps[1].contains("Ask the host"));
         // Approval finishes with Approve Device; Verify only opens the devices.
         let encryption = &topics(MEMBER)[2];
-        assert!(encryption.steps.last().unwrap().contains("Approve Device"));
+        assert!(encryption.steps.last().unwrap().contains("Approve device"));
         assert!(encryption.steps.iter().any(|step| step.contains("trust")));
         assert!(encryption
             .more

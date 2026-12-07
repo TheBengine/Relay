@@ -85,7 +85,7 @@ impl RelayApp {
             self.copy_preview_image(ui.ctx(), &attachment.id);
             ui.close_menu();
         }
-        if ui.button("Save Image").clicked() {
+        if ui.button("Save image").clicked() {
             self.save_image(attachment);
             ui.close_menu();
         }
@@ -165,7 +165,7 @@ impl RelayApp {
                     response.context_menu(|ui| {
                         if attachment.is_some() {
                             copy = ui.add_enabled(self.image_copy.pending.is_none(), egui::Button::new("Copy Image")).clicked();
-                            save = ui.button("Save Image").clicked();
+                            save = ui.button("Save image").clicked();
                             if copy || save { ui.close_menu(); }
                         }
                     });

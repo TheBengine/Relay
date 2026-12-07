@@ -611,7 +611,7 @@ impl RelayApp {
                             if ui.button("Refresh").clicked() {
                                 self.refresh_admin_data(&key, "/api/system-events");
                             }
-                            if ui.button("Open Channel").clicked() {
+                            if ui.button("Open channel").clicked() {
                                 self.select(Target::Channel(channel.id.clone()));
                                 self.admin_ui.system_open = false;
                             }
@@ -776,7 +776,7 @@ impl RelayApp {
                                             ))
                                             .strong(),
                                         );
-                                        if ui.button("Jump to Message").clicked() {
+                                        if ui.button("Jump to message").clicked() {
                                             self.select(target.clone());
                                             self.reveal_message(message.id.clone());
                                             self.admin_ui.search_open = false;
@@ -793,7 +793,7 @@ impl RelayApp {
                             }
                             if !self.admin_ui.search_remaining.is_empty()
                                 && ui
-                                    .add_enabled(!pending, secondary("Search More History"))
+                                    .add_enabled(!pending, secondary("Search more history"))
                                     .clicked()
                             {
                                 self.load_community_search(false);

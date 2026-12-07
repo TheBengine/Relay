@@ -76,7 +76,7 @@ impl RelayApp {
                     .add_enabled(
                         !self.admin_ui.custom_role_name.trim().is_empty()
                             && member_rank(bootstrap, &bootstrap.user.id) > 1,
-                        primary("Create Role"),
+                        primary("Create role"),
                     )
                     .clicked();
             });
@@ -131,14 +131,14 @@ impl RelayApp {
                         if ui.add_enabled(bootstrap.has_permission(bit),egui::Checkbox::new(&mut enabled,label)).changed(){if enabled {draft.permissions|=bit;}else{draft.permissions&=!bit;}}
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add_enabled(draft!=&role && draft.valid(),primary("Save Changes")).clicked(){save=Some(draft.clone());}
+                        if ui.add_enabled(draft!=&role && draft.valid(),primary("Save changes")).clicked(){save=Some(draft.clone());}
                         if ui.add_enabled(draft!=&role,secondary("Reset")).clicked(){*draft=role.clone();}
-                        if ui.add(secondary("Delete Role")).clicked(){self.admin_ui.role_delete=Some(role.id.clone());}
+                        if ui.add(secondary("Delete role")).clicked(){self.admin_ui.role_delete=Some(role.id.clone());}
                     });
                     if self.admin_ui.role_delete.as_ref()==Some(&role.id) {
                         ui.label(RichText::new("Delete this role and its assignments? Channel overrides for it will also be removed.").color(c_bad()));
                         ui.horizontal_wrapped(|ui| {
-                            remove=ui.add(danger("Confirm Delete")).clicked();
+                            remove=ui.add(danger("Confirm delete")).clicked();
                             if ui.add(secondary("Cancel")).clicked(){self.admin_ui.role_delete=None;}
                         });
                     }
@@ -161,7 +161,7 @@ impl RelayApp {
                 );
             }
         }
-        if ui.add(secondary("Refresh Roles")).clicked() {
+        if ui.add(secondary("Refresh roles")).clicked() {
             self.refresh_admin_data("roles", "/api/roles");
         }
         crate::settings_ui::divider(ui);
@@ -236,7 +236,7 @@ impl RelayApp {
                 if ui
                     .add_enabled(
                         targetable && !pending && *draft != baseline,
-                        primary("Save Roles"),
+                        primary("Save roles"),
                     )
                     .clicked()
                 {

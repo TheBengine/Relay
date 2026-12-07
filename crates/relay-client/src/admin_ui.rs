@@ -1078,7 +1078,7 @@ impl RelayApp {
                         if ui
                             .add_enabled(
                                 admin && !pending && draft.valid(),
-                                primary("Save Changes"),
+                                primary("Save changes"),
                             )
                             .clicked()
                         {
@@ -1262,7 +1262,7 @@ impl RelayApp {
                     "I want to delete this channel and its messages",
                 );
                 if ui
-                    .add_enabled(self.admin_ui.delete_channel, secondary("Delete channel"))
+                    .add_enabled(self.admin_ui.delete_channel, danger("Delete channel"))
                     .clicked()
                 {
                     self.admin_request(

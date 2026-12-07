@@ -363,7 +363,7 @@ impl RelayApp {
                     ui.spinner();
                     ui.label("Updating saved logins…");
                 }
-                if ui.add(secondary("Sign out of Relay")).clicked() { self.sign_out_relay(); }
+                if ui.add(danger_link("Sign out of Relay")).clicked() { self.sign_out_relay(); }
             });
             ctx.request_repaint_after(Duration::from_millis(100));
             return true;

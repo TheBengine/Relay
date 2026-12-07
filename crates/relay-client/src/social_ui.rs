@@ -403,7 +403,7 @@ impl RelayApp {
                                 ui.label(context).on_hover_text(&label);
                                 ui.horizontal(|ui| {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if ui.button("Jump to Message").clicked() {
+                                        if ui.button("Jump to message").clicked() {
                                             self.select(target.clone());
                                             self.reveal_message(message.id.clone());
                                             self.settings_open = false;
@@ -445,7 +445,7 @@ impl RelayApp {
                 }
                 if !self.admin_ui.inbox_remaining.is_empty()
                     && ui
-                        .add_enabled(!pending, secondary("Load More History"))
+                        .add_enabled(!pending, secondary("Load more history"))
                         .clicked()
                 {
                     self.load_mention_inbox(false);
@@ -462,7 +462,7 @@ impl RelayApp {
                         for error in &self.admin_ui.inbox_errors {
                             ui.label(error);
                         }
-                        if ui.button("Review Encryption").clicked() {
+                        if ui.button("Review encryption").clicked() {
                             self.settings_tab = SettingsTab::Encryption;
                         }
                     });
@@ -747,7 +747,7 @@ impl RelayApp {
         } else if social.outgoing.contains(&user.id) {
             ("Cancel Request", AdminMethod::Delete)
         } else {
-            ("Add Friend", AdminMethod::Post)
+            ("Add friend", AdminMethod::Post)
         };
         if ui
             .add_enabled(self.social_actions_available(), secondary(label))
@@ -849,7 +849,7 @@ impl RelayApp {
             if ui
                 .add_enabled(
                     !pending && !self.admin_ui.report_reason.trim().is_empty(),
-                    primary("Submit Report"),
+                    primary("Submit report"),
                 )
                 .clicked()
             {
@@ -1254,7 +1254,7 @@ impl RelayApp {
         let submitted = draft.clone();
         let dirty = submitted != own;
         ui.horizontal(|ui| {
-            if ui.add_enabled(dirty, primary("Save Status")).clicked() {
+            if ui.add_enabled(dirty, primary("Save status")).clicked() {
                 self.admin_request(
                     AdminMethod::Put,
                     "/api/presence".into(),
@@ -1411,7 +1411,7 @@ impl RelayApp {
             .get("reports")
             .cloned()
             .and_then(|v| serde_json::from_value::<Vec<UserReport>>(v).ok());
-        if ui.button("Refresh Reports").clicked() {
+        if ui.button("Refresh reports").clicked() {
             self.refresh_admin_data("reports", "/api/reports");
         }
         if reports.as_ref().is_none_or(Vec::is_empty) {
@@ -1442,7 +1442,7 @@ impl RelayApp {
                             ui.label(&report.evidence);
                         });
                     }
-                    if !report.resolved && ui.button("Mark Resolved").clicked() {
+                    if !report.resolved && ui.button("Mark resolved").clicked() {
                         self.admin_request(
                             AdminMethod::Put,
                             format!("/api/reports/{}", report.id),

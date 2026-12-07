@@ -279,7 +279,7 @@ impl RelayApp {
             });
             ui.add_space(10.0);
         }
-        if ui.add(secondary("Reset All Sounds")).clicked() {
+        if ui.add(secondary("Reset all sounds")).clicked() {
             self.sound_settings.discard_import(None);
             self.prefs.audio.event_sounds = Default::default();
             self.prefs.audio.sounds_enabled = true;

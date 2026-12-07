@@ -246,7 +246,7 @@ impl RelayApp {
                 .bootstrap
                 .as_ref()
                 .is_some_and(|b| b.capabilities.iter().any(|cap| cap == "native-rtc-v1"))
-            && ui.add(secondary("Connect Video")).clicked()
+            && ui.add(secondary("Connect video")).clicked()
         {
             self.request_video_connection();
         }
@@ -445,9 +445,9 @@ impl RelayApp {
                         .ctx()
                         .input(|input| input.viewport().fullscreen.unwrap_or(false));
                     let (tool, label) = if fullscreen {
-                        (BarTool::ExitFullScreen, "Exit Full Screen")
+                        (BarTool::ExitFullScreen, "Exit full screen")
                     } else {
-                        (BarTool::FullScreen, "Full Screen")
+                        (BarTool::FullScreen, "Full screen")
                     };
                     if voice_room_ui::bar_tool(ui, tool, label).clicked() {
                         ui.ctx()
@@ -737,7 +737,7 @@ impl RelayApp {
                         self.open_profile(member.user.clone());
                     }
                     response.on_hover_text(display).context_menu(|ui| {
-                        if ui.button("View Profile").clicked() {
+                        if ui.button("View profile").clicked() {
                             self.open_profile(member.user.clone());
                             ui.close_menu();
                         }

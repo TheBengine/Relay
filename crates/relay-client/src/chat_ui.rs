@@ -342,7 +342,7 @@ impl RelayApp {
                             .color(c_muted()),
                         );
                         ui.horizontal_wrapped(|ui| {
-                            if ui.add(secondary("Jump to Message")).clicked() {
+                            if ui.add(secondary("Jump to message")).clicked() {
                                 self.reveal_message(pin.message.id.clone());
                                 self.pins.open = false;
                             }
