@@ -1,4 +1,5 @@
 mod account_identity;
+mod account_safety;
 mod activity;
 mod assets;
 mod authenticator;
@@ -65,6 +66,7 @@ mod takeover_runtime;
 mod takeover_standby;
 mod takeover_transport;
 mod takeover_wal_vfs;
+mod timeouts;
 mod voice;
 mod voice_chat;
 mod voice_recovery;
@@ -237,6 +239,8 @@ struct ApiError {
     status: StatusCode,
     message: &'static str,
     cooldown: Option<Cooldown>,
+    /// A machine-readable reason for errors that are not cooldowns.
+    code: Option<&'static str>,
 }
 #[derive(Debug)]
 struct Cooldown {
@@ -251,6 +255,13 @@ impl ApiError {
             status,
             message,
             cooldown: None,
+            code: None,
+        }
+    }
+    fn coded(status: StatusCode, code: &'static str, message: &'static str) -> Self {
+        Self {
+            code: Some(code),
+            ..Self::new(status, message)
         }
     }
     fn cooldown(
@@ -267,6 +278,7 @@ impl ApiError {
                 retry_after_ms: retry_after_ms.max(1),
                 channel_id,
             }),
+            code: None,
         }
     }
 }
@@ -282,6 +294,7 @@ impl IntoResponse for ApiError {
         });
         let mut failure = ApiFailure {
             error: self.message.into(),
+            code: self.code.map(Into::into),
             ..Default::default()
         };
         let retry_seconds = cooldown
@@ -805,6 +818,8 @@ pub fn router(state: AppState) -> Router {
             get(authenticator::status).post(authenticator::change),
         )
         .route("/api/logout", post(logout))
+        .route("/api/account/confirm", post(account_safety::confirm))
+        .route("/api/account/export", get(account_safety::export))
         .route("/api/invites", post(create_invite).get(list_invites))
         .route("/api/invites/{id}", delete(revoke_invite))
         .route("/api/bootstrap", get(bootstrap))
@@ -1127,6 +1142,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/members", get(list_members))
         .route("/api/members/{id}", axum::routing::patch(edit_member))
+        .route(
+            "/api/members/{id}/timeout",
+            get(timeouts::get_timeout).put(timeouts::set_timeout).delete(timeouts::clear_timeout),
+        )
         .route("/api/history", get(history))
         .route("/api/changes", get(changes))
         .route("/api/read-state", get(read_states).patch(mark_read))

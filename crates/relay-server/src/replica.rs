@@ -401,6 +401,7 @@ pub(crate) const TABLES: &[Table] = &[
     whole("group_invitations", Withheld),
     whole("host_locator_records", Withheld),
     whole("user_reports", Withheld),
+    whole("member_timeouts", Withheld),
     whole("audit_log", Withheld),
     whole("crypto_device_revocations", Withheld),
     whole("crypto_key_packages", Withheld),

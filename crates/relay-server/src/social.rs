@@ -314,22 +314,57 @@ pub(super) async fn set_presence(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReportInput {
+    /// Optional when `message_id` is given: the message's author is used.
+    #[serde(default)]
     reported_id: String,
     reason: String,
     #[serde(default)]
     evidence: String,
     share_evidence: bool,
+    /// Report one message. The server keeps its own copy at report time.
+    #[serde(default)]
+    message_id: Option<String>,
+}
+/// What the server keeps about a reported message.
+struct ReportedMessage {
+    id: String,
+    channel_id: Option<String>,
+    author_id: String,
+    created_at: String,
+    copy: String,
+}
+fn reported_message(db: &Connection, message_id: &str, reporter: &str) -> ApiResult<ReportedMessage> {
+    // The reporter must be able to read the message today.
+    let (channel_id, _, author_id) = message_access(db, message_id, reporter)?;
+    let (content, created_at): (String, String) = db.query_row(
+        "SELECT content,created_at FROM messages WHERE id=?1",
+        [message_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    // The server can't read protected messages; it keeps no ciphertext either.
+    let copy = if e2ee::is_encrypted_content(&content) {
+        String::new()
+    } else {
+        content
+    };
+    Ok(ReportedMessage {
+        id: message_id.to_owned(),
+        channel_id,
+        author_id,
+        created_at,
+        copy,
+    })
 }
 pub(super) async fn report(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(input): Json<ReportInput>,
+    Json(mut input): Json<ReportInput>,
 ) -> ApiResult<Json<Value>> {
     let auth = state.auth(&headers)?;
-    if input.reported_id == auth.user.id
-        || input.reason.trim().is_empty()
+    if input.reason.trim().is_empty()
         || input.reason.chars().count() > 1000
         || input.evidence.len() > 16384
+        || input.message_id.as_ref().is_some_and(|id| id.is_empty() || id.len() > 128)
         || (!input.share_evidence && !input.evidence.is_empty())
     {
         return Err(bad(
@@ -337,7 +372,34 @@ pub(super) async fn report(
         ));
     }
     let db = lock(&state.0.db);
+    let message = match &input.message_id {
+        Some(id) => Some(reported_message(&db, id, &auth.user.id)?),
+        None => None,
+    };
+    if let Some(message) = &message {
+        if input.reported_id.is_empty() {
+            input.reported_id = message.author_id.clone();
+        } else if input.reported_id != message.author_id {
+            return Err(bad("The reported member must be the message's author"));
+        }
+    }
+    if input.reported_id.is_empty() || input.reported_id == auth.user.id {
+        return Err(bad("Choose someone else to report"));
+    }
     active_user(&db, &input.reported_id)?;
+    if let Some(message) = &message {
+        // Reporting the same message twice keeps the first report.
+        if let Some(existing) = db
+            .query_row(
+                "SELECT id FROM user_reports WHERE reporter_id=?1 AND message_id=?2",
+                params![auth.user.id, message.id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            return Ok(Json(serde_json::json!({"id":existing})));
+        }
+    }
     let count: u32 = db.query_row(
         "SELECT COUNT(*) FROM user_reports WHERE reporter_id=?1 AND created_at>?2",
         params![
@@ -353,7 +415,21 @@ pub(super) async fn report(
         return Err(bad("You can submit up to 20 reports per day"));
     }
     let report_id = id();
-    db.execute("INSERT INTO user_reports(id,reporter_id,reported_id,reason,evidence,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![report_id,auth.user.id,input.reported_id,input.reason.trim(),input.evidence,chrono::Utc::now().to_rfc3339()])?;
+    db.execute(
+        "INSERT INTO user_reports(id,reporter_id,reported_id,reason,evidence,created_at,message_id,channel_id,message_created_at,message_copy) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        params![
+            report_id,
+            auth.user.id,
+            input.reported_id,
+            input.reason.trim(),
+            input.evidence,
+            chrono::Utc::now().to_rfc3339(),
+            message.as_ref().map(|m| &m.id),
+            message.as_ref().and_then(|m| m.channel_id.as_ref()),
+            message.as_ref().map(|m| &m.created_at),
+            message.as_ref().map(|m| m.copy.as_str()).unwrap_or(""),
+        ],
+    )?;
     Ok(Json(serde_json::json!({"id":report_id})))
 }
 pub(super) async fn reports(
@@ -363,7 +439,7 @@ pub(super) async fn reports(
     let auth = state.auth(&headers)?;
     let db = lock(&state.0.db);
     roles::require(&db, &auth.user.id, PERMISSION_MEMBERS)?;
-    let mut q=db.prepare("SELECT id,reporter_id,reported_id,reason,evidence,created_at,resolved FROM user_reports ORDER BY created_at DESC LIMIT 200")?;
+    let mut q=db.prepare("SELECT id,reporter_id,reported_id,reason,evidence,created_at,resolved,message_id,channel_id,message_created_at,message_copy FROM user_reports ORDER BY created_at DESC LIMIT 200")?;
     let result = q
         .query_map([], |r| {
             Ok(UserReport {
@@ -374,6 +450,10 @@ pub(super) async fn reports(
                 evidence: r.get(4)?,
                 created_at: r.get(5)?,
                 resolved: r.get(6)?,
+                message_id: r.get(7)?,
+                channel_id: r.get(8)?,
+                message_created_at: r.get(9)?,
+                message_copy: r.get(10)?,
             })
         })?
         .collect::<Result<_, _>>()?;
