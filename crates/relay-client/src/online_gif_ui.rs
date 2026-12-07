@@ -642,6 +642,7 @@ impl RelayApp {
             });
         }
         let mut preferences_changed = false;
+        let mut keep_copy = None;
         giphy_attribution(ui);
         egui::ScrollArea::vertical()
             .id_source("online-gif-results")
@@ -779,7 +780,7 @@ impl RelayApp {
                                                         .retain(|id| id != &gif.id);
                                                 } else if self.prefs.giphy_favorites.len() < 50 {
                                                     self.prefs.giphy_favorites.push(gif.id.clone());
-                                                    self.keep_giphy_copy(&gif.id, &gif.animated);
+                                                    keep_copy = Some((gif.id.clone(), gif.animated.clone()));
                                                 }
                                                 preferences_changed = true;
                                             }
@@ -813,6 +814,9 @@ impl RelayApp {
                 browser.invalidate();
             }
         });
+        if let Some((id, url)) = keep_copy {
+            self.keep_giphy_copy(&id, &url);
+        }
         if preferences_changed {
             self.defer_preferences();
         }

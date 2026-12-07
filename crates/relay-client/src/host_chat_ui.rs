@@ -9,6 +9,7 @@ use super::*;
 use crate::voice_clips;
 use relay_protocol::chat_features::{LinkPreview, WEBHOOK_ROLE};
 use relay_protocol::voice_clip::VoiceClip;
+use std::path::Path;
 use std::sync::mpsc;
 
 const MAX_PREVIEWS: usize = 300;
