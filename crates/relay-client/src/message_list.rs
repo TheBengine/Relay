@@ -1353,7 +1353,11 @@ impl RelayApp {
             .is_some_and(|s| s.user.id != message.author.id)
             && ui.button("Report Message").clicked()
         {
-            self.begin_report(message.author.clone(), message.content.clone());
+            self.begin_report(
+                message.author.clone(),
+                message.content.clone(),
+                Some(message.id.clone()),
+            );
             ui.close_menu();
         }
         if self

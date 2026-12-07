@@ -3,7 +3,11 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 31;
+pub const SCHEMA_VERSION: u32 = 33;
+/// Member timeouts, message reports with a kept copy, and recent confirmation.
+const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
+/// Passkeys (WebAuthn credentials) per account.
+const PASSKEY_SCHEMA: u32 = 33;
 const DEVICE_REVOCATION_SCHEMA: u32 = 31;
 pub const READ: u32 = 1;
 pub const SEND: u32 = 2;
@@ -217,6 +221,15 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
                 "CREATE TABLE crypto_device_revocations(device_id TEXT PRIMARY KEY NOT NULL,user_id TEXT NOT NULL);
                  INSERT INTO crypto_device_revocations SELECT device_id,user_id FROM crypto_devices WHERE active=0;",
             )?,
+            ACCOUNT_SAFETY_SCHEMA => {
+                crate::timeouts::migrate(&tx)?;
+                add_column(&tx, "user_reports", "message_id", "TEXT")?;
+                add_column(&tx, "user_reports", "channel_id", "TEXT")?;
+                add_column(&tx, "user_reports", "message_created_at", "TEXT")?;
+                add_column(&tx, "user_reports", "message_copy", "TEXT NOT NULL DEFAULT ''")?;
+                add_column(&tx, "sessions", "confirmed_until", "INTEGER NOT NULL DEFAULT 0")?;
+            }
+            PASSKEY_SCHEMA => crate::passkeys::migrate(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(
@@ -291,6 +304,7 @@ pub fn channel_access(
     }
     let facts = access_facts(db, channel_id, user_id)?;
     if relay_protocol::channel_access::resolve(&facts).allows(permission) {
+        crate::timeouts::check(db, user_id, permission)?;
         Ok(())
     } else {
         Err(forbidden())
@@ -925,8 +939,8 @@ pub async fn list_members(
     let auth = state.auth(&headers)?;
     require_moderator(&auth)?;
     let db = lock(&state.0.db);
-    let mut query=db.prepare("SELECT u.id,u.username,u.role,m.status FROM users u JOIN membership m ON m.user_id=u.id ORDER BY u.username COLLATE NOCASE")?;
-    let rows=query.query_map([],|r|Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"username":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?})))?.collect::<Result<Vec<_>,_>>()?;
+    let mut query=db.prepare("SELECT u.id,u.username,u.role,m.status,t.until_ms FROM users u JOIN membership m ON m.user_id=u.id LEFT JOIN member_timeouts t ON t.user_id=u.id AND t.until_ms>?1 ORDER BY u.username COLLATE NOCASE")?;
+    let rows=query.query_map([now_ms()],|r|Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"username":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?,"timeout_until_ms":r.get::<_,Option<u64>>(4)?})))?.collect::<Result<Vec<_>,_>>()?;
     Ok(Json(serde_json::json!(rows)))
 }
 #[derive(Deserialize)]
@@ -1743,6 +1757,7 @@ pub async fn restore_backup(
 ) -> ApiResult<Json<serde_json::Value>> {
     let auth = state.auth(&headers)?;
     require_admin(&auth)?;
+    crate::account_safety::require_confirmation(&lock(&state.0.db), &auth)?;
     let source = backup_path(&state, &input.backup_id)?;
     {
         let mut db = lock(&state.0.db);

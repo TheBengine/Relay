@@ -1005,6 +1005,7 @@ impl RelayApp {
                             TransferKind::Upload => "Uploading",
                             TransferKind::Download(_) => "Downloading",
                             TransferKind::Backup => "Saving backup",
+                            TransferKind::DataExport => "Downloading your data",
                         };
                         ui.label(RichText::new(format!("{kind} · {name}")).strong());
                         if total > 0 {
@@ -1273,6 +1274,7 @@ impl RelayApp {
         self.compact_members_dialog(ctx);
         self.profile_card(ctx);
         self.social_dialogs(ctx);
+        self.confirmation_dialog(ctx);
         self.conversation_dialogs(ctx);
         self.poll_dialog(ctx);
         self.crop_image_dialog(ctx);
