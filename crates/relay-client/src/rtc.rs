@@ -26,7 +26,8 @@ use livekit::webrtc::{
 use livekit::webrtc::{
     native::yuv_helper,
     prelude::{
-        I420Buffer, RtcVideoSource, VideoFormatType, VideoFrame, VideoResolution, VideoRotation,
+        I420Buffer, RtcVideoSource, VideoBuffer, VideoFormatType, VideoFrame, VideoResolution,
+        VideoRotation,
     },
     video_source::native::NativeVideoSource,
     video_stream::native::NativeVideoStream,
@@ -3535,6 +3536,73 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
     }
 }
 
+/// The size a frame is sent at: inside the profile's bound with the aspect
+/// ratio kept (rounded as `image` resizes), never enlarged, even for 4:2:0.
+fn profile_dimensions(width: u32, height: u32, profile: VideoProfile) -> (u32, u32) {
+    let (max_width, max_height) = profile.quality.dimensions();
+    let (width, height) = if width <= max_width && height <= max_height {
+        (width, height)
+    } else {
+        let ratio = f64::min(
+            f64::from(max_width) / f64::from(width),
+            f64::from(max_height) / f64::from(height),
+        );
+        (
+            ((f64::from(width) * ratio).round() as u32).max(1),
+            ((f64::from(height) * ratio).round() as u32).max(1),
+        )
+    };
+    (width & !1, height & !1)
+}
+
+/// Capture to encoder input in libyuv only: RGBA to I420 at capture size (an
+/// odd edge pixel dropped), then a SIMD scale when the profile is smaller.
+/// This replaces a per-frame CPU resize of RGBA in the `image` crate, which
+/// took tens of milliseconds for large screens and delayed every frame.
+fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Buffer, String> {
+    if frame.width < 2
+        || frame.height < 2
+        || !valid_video_dimensions(frame.width, frame.height)
+        || frame.rgba.len() != frame.width as usize * frame.height as usize * 4
+        || frame.timestamp_us < 0
+    {
+        return Err("Invalid raw RTC frame".into());
+    }
+    let (crop_width, crop_height) = (frame.width & !1, frame.height & !1);
+    let (width, height) = profile_dimensions(frame.width, frame.height, profile);
+    if rtc_rgba_bytes(crop_width, crop_height).is_none() || rtc_rgba_bytes(width, height).is_none() {
+        return Err("Invalid resized RTC frame".into());
+    }
+    let mut buffer = I420Buffer::new(crop_width, crop_height);
+    let (sy, su, sv) = buffer.strides();
+    let (y, u, v) = buffer.data_mut();
+    yuv_helper::abgr_to_i420(
+        &frame.rgba,
+        frame.width * 4,
+        y,
+        sy,
+        u,
+        su,
+        v,
+        sv,
+        crop_width as i32,
+        crop_height as i32,
+    );
+    if (width, height) == (crop_width, crop_height) {
+        return Ok(buffer);
+    }
+    Ok(buffer.scale(width as i32, height as i32))
+}
+
+/// The local preview shows what is sent, built from the encoder input.
+fn i420_preview(buffer: &I420Buffer) -> ColorImage {
+    let (width, height) = (buffer.width(), buffer.height());
+    let mut rgba = vec![0; width as usize * height as usize * 4];
+    buffer.to_argb(VideoFormatType::ABGR, &mut rgba, width * 4, width as i32, height as i32);
+    ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
+}
+
+#[cfg(test)]
 fn resize_for_profile(
     frame: RawCaptureFrame,
     profile: VideoProfile,
@@ -3612,14 +3680,18 @@ fn pump_video(
     let conversion = state.video_conversion.try_lock().ok();
     let frame = frame.filter(|_| conversion.is_some());
     if let Some(frame) = frame {
-        let frame = resize_for_profile(frame, profile)?;
+        let timestamp_us = frame.timestamp_us;
+        let buffer = profile_i420(&frame, profile)?;
+        drop(frame);
+        let preview = (state.video_visible.load(Ordering::Acquire)
+            && current_source(state, camera, publication.generation))
+        .then(|| i420_preview(&buffer));
         match &mut publication.pipeline {
             VideoPipeline::Software => {
-                let buffer = rgba_to_i420(&frame)?;
                 if current_source(state, camera, publication.generation) {
                     publication.source.capture_frame(&VideoFrame {
                         rotation: VideoRotation::VideoRotation0,
-                        timestamp_us: frame.timestamp_us,
+                        timestamp_us,
                         frame_metadata: None,
                         buffer,
                     });
@@ -3627,9 +3699,9 @@ fn pump_video(
             }
             #[cfg(target_os = "windows")]
             VideoPipeline::Hardware(encoder) => {
-                let width = frame.width;
-                let height = frame.height;
-                if rtc_rgba_bytes(width, height) != Some(frame.rgba.len()) {
+                let width = buffer.width();
+                let height = buffer.height();
+                if rtc_rgba_bytes(width, height).is_none() {
                     return Err("Invalid hardware capture frame".into());
                 }
                 let bitrate = hardware_video_bitrate(
@@ -3651,9 +3723,15 @@ fn pump_video(
                 encoder.set_bitrate(u64::from(bitrate));
                 let mut nv12 = vec![0; width as usize * height as usize * 3 / 2];
                 let (y, uv) = nv12.split_at_mut(width as usize * height as usize);
-                yuv_helper::abgr_to_nv12(
-                    &frame.rgba,
-                    frame.width * 4,
+                let (sy, su, sv) = buffer.strides();
+                let (src_y, src_u, src_v) = buffer.data();
+                yuv_helper::i420_to_nv12(
+                    src_y,
+                    sy,
+                    src_u,
+                    su,
+                    src_v,
+                    sv,
                     y,
                     width,
                     uv,
@@ -3662,17 +3740,15 @@ fn pump_video(
                     height as i32,
                 );
                 if current_source(state, camera, publication.generation) {
-                    encoder.submit_nv12(nv12, frame.timestamp_us)?;
+                    encoder.submit_nv12(nv12, timestamp_us)?;
                 }
             }
         }
-        if state.video_visible.load(Ordering::Acquire)
-            && current_source(state, camera, publication.generation)
-        {
-            let image = Arc::new(ColorImage::from_rgba_unmultiplied(
-                [frame.width as usize, frame.height as usize],
-                &frame.rgba,
-            ));
+        if let Some(image) = preview.filter(|_| {
+            state.video_visible.load(Ordering::Acquire)
+                && current_source(state, camera, publication.generation)
+        }) {
+            let image = Arc::new(image);
             if let Ok(mut cache) = state.frames.lock() {
                 if current_source(state, camera, publication.generation) {
                     let kind = if camera { "camera" } else { "screen" };
@@ -3682,7 +3758,7 @@ fn pump_video(
                             user_id: identity.into(),
                             kind: kind.into(),
                             image,
-                            timestamp_us: frame.timestamp_us,
+                            timestamp_us,
                         },
                     );
                 }
@@ -3730,6 +3806,7 @@ fn pump_video(
     }
     Ok(())
 }
+#[cfg(test)]
 fn rgba_to_i420(frame: &RawCaptureFrame) -> Result<I420Buffer, String> {
     if rtc_rgba_bytes(frame.width, frame.height) != Some(frame.rgba.len()) || frame.timestamp_us < 0
     {

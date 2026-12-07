@@ -346,8 +346,10 @@ impl FrameSink {
             Self::Jpeg(_) => jpeg_frame(kind, generation, image, options).map(CapturedFrame::Jpeg),
             #[cfg(feature = "native-rtc")]
             Self::Raw(_) => {
+                // The RTC pump scales in libyuv to the quality (and adaptive)
+                // bound; only frames past the 4K ceiling are resized here.
                 let (w, h) = options.quality.dimensions();
-                let image = if image.width() > w || image.height() > h {
+                let image = if !valid_video_dimensions(image.width(), image.height()) {
                     image.resize(w, h, FilterType::Triangle)
                 } else {
                     image
