@@ -137,7 +137,7 @@ try:
             image=capture_dir/name
             assert not image.exists(), 'Use a fresh capture filename or deliberately archive the previous review first'
             config=fixture/(label+'-'+size+suffix);config.mkdir()
-            (config/'preferences.json').write_text(json.dumps({'server':api.base,'username':'Alex','ui_scale':scale,'appearance':{'font_scale':scale,'theme':theme}}),encoding='utf-8')
+            (config/'preferences.json').write_text(json.dumps({'server':api.base,'username':'Alex','ui_scale':scale,'appearance':{'font_scale':scale,'theme':theme},'audio_setup_offered':True}),encoding='utf-8')
             env=os.environ.copy();env.update(RELAY_CONFIG_DIR=str(config),RELAY_CRYPTO_DIR=str(crypto),RELAY_TEST_PASSWORD=password,RELAY_CAPTURE_IMAGE=str(image_fixture))
             signed_out=label=='login' or label.startswith('join-')
             if signed_out: env.pop('RELAY_TEST_PASSWORD',None)

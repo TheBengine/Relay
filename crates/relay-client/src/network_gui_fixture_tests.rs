@@ -305,6 +305,9 @@ fn manifest() -> Manifest {
 #[ignore = "requires RELAY_GUI_CRYPTO_SEED_MANIFEST; owned synthetic GUI data only"]
 fn actual_server_gui_crypto_seed() {
     let manifest = manifest();
+    // Release GUI processes reopen this state, so it must reach the real
+    // Windows vault; every other test keeps credentials in memory.
+    crate::e2ee::protected::test_vault::keep_whole_process_in_real_vault();
     let mut workers: Vec<_> = manifest
         .users
         .iter()
