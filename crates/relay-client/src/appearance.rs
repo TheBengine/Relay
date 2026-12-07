@@ -27,7 +27,7 @@ pub const RADIUS_LG: f32 = 8.0;
 pub const RADIUS_XL: f32 = 12.0;
 
 /// One height for every text button, primary or not, so rows of buttons align.
-pub const CONTROL_HEIGHT: f32 = 34.0;
+pub const CONTROL_HEIGHT: f32 = 36.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +99,7 @@ impl AppearanceSettings {
         let colors = self.palette(system_theme);
         ctx.data_mut(|data| {
             data.insert_temp(egui::Id::new("relay-muted-text"), colors.muted);
+            data.insert_temp(egui::Id::new("relay-accent"), colors.accent);
         });
         let mut style = (*ctx.style()).clone();
         style.visuals = if colors.dark_mode {
@@ -107,7 +108,10 @@ impl AppearanceSettings {
             egui::Visuals::light()
         };
         let visuals = &mut style.visuals;
-        visuals.override_text_color = Some(colors.text);
+        // Every widget state's text is `colors.text` through its fg_stroke, so
+        // no override is needed. An override would also paint field hints in
+        // full text color, making placeholders look like typed values.
+        visuals.override_text_color = None;
         visuals.panel_fill = colors.bg;
         visuals.window_fill = colors.panel;
         visuals.extreme_bg_color = colors.rail;
@@ -165,7 +169,7 @@ impl AppearanceSettings {
         for (kind, base) in [
             (TextStyle::Heading, 22.0),
             (TextStyle::Body, TEXT_BODY),
-            (TextStyle::Button, 12.0),
+            (TextStyle::Button, 13.0),
             (TextStyle::Small, TEXT_CAPTION),
             (TextStyle::Monospace, 13.0),
         ] {
@@ -191,6 +195,14 @@ fn bounded(value: f32, fallback: f32, low: f32, high: f32) -> f32 {
 
 /// Use the palette's opaque secondary text rather than egui's alpha-faded weak
 /// text. Unconfigured contexts retain egui's ordinary weak-text fallback.
+/// The theme accent for selected states (switch on, selected tab and radio).
+/// Links and focus rings keep `hyperlink_color`, which is readable as text.
+pub fn accent_color(ui: &egui::Ui) -> Color32 {
+    ui.ctx()
+        .data(|data| data.get_temp::<Color32>(egui::Id::new("relay-accent")))
+        .unwrap_or_else(|| ui.visuals().selection.bg_fill)
+}
+
 pub fn muted_text_color(ui: &egui::Ui) -> Color32 {
     ui.ctx()
         .data(|data| data.get_temp::<Color32>(egui::Id::new("relay-muted-text")))
