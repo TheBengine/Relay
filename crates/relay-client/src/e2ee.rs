@@ -2617,9 +2617,19 @@ pub(crate) mod protected {
         fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
             mutex.lock().unwrap_or_else(PoisonError::into_inner)
         }
-        /// True unless a test opted this target into the real vault.
+        static WHOLE_PROCESS: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+
+        /// True unless a test opted this target, or the whole process, into the real vault.
         pub(crate) fn in_memory(target: &str) -> bool {
-            !lock(&REAL).contains(target)
+            !WHOLE_PROCESS.load(std::sync::atomic::Ordering::Acquire)
+                && !lock(&REAL).contains(target)
+        }
+        /// For the owned GUI seed only, which runs alone in its own process:
+        /// the release client it seeds for must find the same anti-rollback
+        /// markers in Windows Credential Manager, so they stay there.
+        pub(crate) fn keep_whole_process_in_real_vault() {
+            WHOLE_PROCESS.store(true, std::sync::atomic::Ordering::Release);
         }
         pub(crate) fn read(target: &str) -> Option<Vec<u8>> {
             lock(&STORED).get(target).cloned()

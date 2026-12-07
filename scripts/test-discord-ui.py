@@ -10,6 +10,9 @@ parser.add_argument('--test-binary',type=pathlib.Path,required=True)
 parser.add_argument('--version',default=tomllib.loads((package/'Cargo.toml').read_text())['workspace']['package']['version'])
 parser.add_argument('--only',help='Comma-separated capture cases for a follow-up review')
 parser.add_argument('--variants-only',action='store_true',help='Review only non-default scale/theme variants')
+parser.add_argument('--jobs',type=int,default=1,help='Capture windows open at once. Windows of one account share its encryption keys, which only one process may hold, so more than 1 gives undecryptable shots')
+parser.add_argument('--settle-ms',type=int,default=1000,help='Minimum time before a capture once the view is ready')
+parser.add_argument('--slow-settle-ms',type=int,default=1500,help='The same for voice, stream, GIF and crop views')
 parser.add_argument('--output-dir',type=pathlib.Path,help='Optional separate review directory; historical release captures remain untouched')
 args=parser.parse_args()
 version=args.version
@@ -109,14 +112,71 @@ try:
     cases += [(name,['--channel','planning' if name=='system-notices' else 'general','--capture-panel',name]) for name in ('welcome','system-notices','community-search')]
     if args.only: cases=[case for case in cases if case[0] in args.only.split(',')]
     assert cases
-    last_capture_started=0.0
+    # Speed (7 Dec): about 0.3 s per screenshot on average. Each signed-in
+    # capture used to sign in again, and the server allows 15 sign-ins a
+    # minute per address, so captures were paced 5 s apart. Now every window
+    # adopts Alex's fixture session (RELAY_CAPTURE_SESSION, honoured only in
+    # --capture runs), so windows make no sign-in and the limiter is untouched.
+    # The client captures once its view is ready instead of after a fixed 3 s,
+    # and cases that share the same server state run in parallel windows.
+    import concurrent.futures, threading
+    api_lock=threading.Lock();record_lock=threading.Lock()
+    slow=('voice','voice-text','stream','stream-focus','stream-fullscreen','call-active','sound-check','gif-library','crop')
+    def locked_call(*a,**k):
+        with api_lock: return api.call(*a,**k)
+    def capture(label,options,size,scale,theme):
+        suffix='' if scale==1.0 and theme=='dark' else f'-{theme}-{int(scale*100)}pct'
+        name=f'discord-layout-{version}-{label}-{size}{suffix}.png'
+        image=capture_dir/name
+        assert not image.exists(), 'Use a fresh capture filename or deliberately archive the previous review first'
+        config=fixture/(label+'-'+size+suffix);config.mkdir()
+        signed_out=label=='login' or label.startswith('join-')
+        prefs={'server':api.base,'username':'Alex','ui_scale':scale,'appearance':{'font_scale':scale,'theme':theme},'audio_setup_offered':True}
+        (config/'preferences.json').write_text(json.dumps(prefs),encoding='utf-8')
+        env=os.environ.copy();env.update(RELAY_CONFIG_DIR=str(config),RELAY_CRYPTO_DIR=str(crypto),RELAY_TEST_PASSWORD=password,RELAY_CAPTURE_IMAGE=str(image_fixture))
+        env['RELAY_CAPTURE_SETTLE_MS']=str(args.slow_settle_ms if label in slow else args.settle_ms)
+        if signed_out: env.pop('RELAY_TEST_PASSWORD',None)
+        else: env['RELAY_CAPTURE_SESSION']=json.dumps({'token':users[0]['token'],'user':users[0]['user']})
+        for user in users[1:]: locked_call('GET','/api/bootstrap',user['token'])
+        auth_options=[] if signed_out else ['--capture-authenticated']
+        started=time.monotonic()
+        child=subprocess.Popen([str(client),'--server',api.base,'--username','Alex','--size',size,'--capture',str(image),*auth_options,'--reduced-motion','--theme',theme,*options],env=env,cwd=package,stdout=log,stderr=log,startupinfo=startup)
+        try:
+            deadline=time.monotonic()+20
+            while (not image.exists() or image.stat().st_size<=1000) and child.poll() is None and time.monotonic()<deadline: time.sleep(.05)
+            assert image.is_file() and image.stat().st_size>1000, f'Screenshot {name} failed; inspect owned commands.log'
+            # The client writes the PNG in one call; wait until its size is stable.
+            size_seen=-1
+            while image.stat().st_size!=size_seen: size_seen=image.stat().st_size;time.sleep(.05)
+            with record_lock:
+                record['screenshots'].append({'file':name,'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'size':size,'ui_scale':scale,'font_scale':scale,'theme':theme,'visual_review':'pending','seconds':round(time.monotonic()-started,2),'session':'signed-out' if signed_out else 'fixture-session'})
+            print('Captured',name,f'{time.monotonic()-started:.2f}s',flush=True)
+        finally:
+            if child.poll() is None: child.terminate()
+            child.wait(timeout=10)
+    def capture_with_retry(*job):
+        # Retry a shot once if the window never became ready, instead of
+        # throwing away the whole run.
+        try: capture(*job)
+        except AssertionError as error:
+            print('Retrying after:',error,flush=True)
+            suffix='' if job[3]==1.0 and job[4]=='dark' else f'-{job[4]}-{int(job[3]*100)}pct'
+            config=fixture/(job[0]+'-'+job[2]+suffix)
+            if config.exists(): os.rename(config,str(config)+'-try1')
+            image=capture_dir/f'discord-layout-{version}-{job[0]}-{job[2]}{suffix}.png'
+            if image.exists(): image.unlink()
+            capture(*job)
+    def run(jobs):
+        if not jobs: return
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for future in [pool.submit(capture_with_retry,*j) for j in jobs]: future.result()
+    stateful=('voice','voice-text','stream','stream-focus','stream-fullscreen','call-active','sound-check','formatted-text')
+    batch=[]
+    run_started=time.monotonic()
     # Presence fixtures are logical HTTP membership only; no physical devices.
     for user in users[1:]: api.call('POST','/api/voice/join',user['token'],{'channel_id':voice})
     api.call('POST','/api/voice/state',users[2]['token'],{'muted':True,'deafened':False,'sharing':False,'camera':False},expected=204)
     for label,options in cases:
-        if label=='voice' or label=='voice-text' or label.startswith('stream'):
-            for user in users[1:]: api.call('POST','/api/voice/join',user['token'],{'channel_id':voice})
-            api.call('POST','/api/voice/state',users[2]['token'],{'muted':True,'deafened':False,'sharing':False,'camera':False},expected=204)
         dimensions=[('1320x850',1.0,'dark'),('940x650',1.0,'dark')]
         if label=='text': dimensions += [('1320x850',1.0,'ash'),('1320x850',1.0,'onyx')]
         if label in ('roles','voice-text','group-dm','poll','crop','thread','welcome','system-notices','community-search','profiles-bottom','encryption','encryption-bottom','latency','automatic-latency','video-settings','debug-settings'):
@@ -124,42 +184,27 @@ try:
         if label in ('friends','events','poll','expressions','welcome','system-notices','community-search','profiles-bottom','encryption','encryption-bottom','latency','automatic-latency','video-settings','debug-settings'):
             dimensions += [('940x650',1.0,'light')]
         if args.variants_only: dimensions=[entry for entry in dimensions if entry[1]!=1.0 or entry[2]!='dark']
-        for size,scale,theme in dimensions:
-            # Keep the display-only call state consistent with bootstrap polling.
-            # This creates logical HTTP membership only; the client capture path
-            # never starts a voice transport, microphone, camera or capture device.
-            if label in ('call-active','sound-check'):
-                for user in users:
-                    api.call('POST','/api/voice/join',user['token'],{'channel_id':voice})
-                api.call('POST','/api/voice/state',users[0]['token'],{'muted':True,'deafened':True,'sharing':False,'camera':False},expected=204)
-            suffix='' if scale==1.0 and theme=='dark' else f'-{theme}-{int(scale*100)}pct'
-            name=f'discord-layout-{version}-{label}-{size}{suffix}.png'
-            image=capture_dir/name
-            assert not image.exists(), 'Use a fresh capture filename or deliberately archive the previous review first'
-            config=fixture/(label+'-'+size+suffix);config.mkdir()
-            (config/'preferences.json').write_text(json.dumps({'server':api.base,'username':'Alex','ui_scale':scale,'appearance':{'font_scale':scale,'theme':theme}}),encoding='utf-8')
-            env=os.environ.copy();env.update(RELAY_CONFIG_DIR=str(config),RELAY_CRYPTO_DIR=str(crypto),RELAY_TEST_PASSWORD=password,RELAY_CAPTURE_IMAGE=str(image_fixture))
-            signed_out=label=='login' or label.startswith('join-')
-            if signed_out: env.pop('RELAY_TEST_PASSWORD',None)
-            # The production auth limiter permits 15 attempts/minute per IP.
-            # Pace intentional captures instead of weakening or bypassing it.
-            time.sleep(max(0.0,5.0-(time.monotonic()-last_capture_started)))
-            last_capture_started=time.monotonic()
-            for user in users[1:]: api.call('GET','/api/bootstrap',user['token'])
-            auth_options=[] if signed_out else ['--capture-authenticated']
-            child=subprocess.Popen([str(client),'--server',api.base,'--username','Alex','--size',size,'--capture',str(image),*auth_options,'--reduced-motion','--theme',theme,*options],env=env,cwd=package,stdout=log,stderr=log,startupinfo=startup)
-            try:
-                deadline=time.monotonic()+20
-                while (not image.exists() or image.stat().st_size<=1000) and child.poll() is None and time.monotonic()<deadline: time.sleep(.1)
-                assert image.is_file() and image.stat().st_size>1000, 'Screenshot failed; inspect owned commands.log'
-                time.sleep(.5)
-                record['screenshots'].append({'file':name,'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'size':size,'ui_scale':scale,'font_scale':scale,'theme':theme,'visual_review':'pending'})
-                print('Captured',name,flush=True)
-            finally:
-                if child.poll() is None: child.terminate()
-                child.wait(timeout=10)
+        jobs=[(label,options,size,scale,theme) for size,scale,theme in dimensions]
+        if label not in stateful:
+            batch+=jobs;continue
+        run(batch);batch=[]
+        if label=='voice' or label=='voice-text' or label.startswith('stream'):
+            for user in users[1:]: api.call('POST','/api/voice/join',user['token'],{'channel_id':voice})
+            api.call('POST','/api/voice/state',users[2]['token'],{'muted':True,'deafened':False,'sharing':False,'camera':False},expected=204)
+        # Keep the display-only call state consistent with bootstrap polling.
+        # This creates logical HTTP membership only; the client capture path
+        # never starts a voice transport, microphone, camera or capture device.
+        if label in ('call-active','sound-check'):
+            for user in users:
+                api.call('POST','/api/voice/join',user['token'],{'channel_id':voice})
+            api.call('POST','/api/voice/state',users[0]['token'],{'muted':True,'deafened':True,'sharing':False,'camera':False},expected=204)
+        run(jobs)
         if label in ('call-active','sound-check'):
             api.call('POST','/api/voice/leave',users[0]['token'],expected=204)
+    run(batch)
+    total=time.monotonic()-run_started
+    record['capture_seconds']=round(total,1)
+    print(f"Captured {len(record['screenshots'])} screenshots in {total:.1f}s ({total/max(1,len(record['screenshots'])):.2f}s each)",flush=True)
     assert api.call('GET','/api/bootstrap',admin)['server_id']==bootstrap['server_id']
     if any(label=='formatted-text' for label,_ in cases):
         stored=api.call('GET','/api/messages?channel_id='+channels['general'],admin)

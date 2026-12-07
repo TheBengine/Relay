@@ -61,7 +61,7 @@ pub(crate) fn divider(ui: &mut egui::Ui) {
 }
 
 pub(crate) fn nav_group(ui: &mut egui::Ui, label: &str) {
-    ui.add_space(16.0);
+    ui.add_space(crate::appearance::SPACE_2);
     ui.label(
         RichText::new(label.to_uppercase())
             .size(text_size(ui, TEXT_CAPTION))
@@ -142,7 +142,7 @@ pub(crate) fn top_tab(ui: &mut egui::Ui, id: impl Hash, label: &str, selected: b
                 Pos2::new(rect.right() - 12.0, rect.bottom()),
             ),
             Rounding::same(1.5),
-            ui.visuals().hyperlink_color,
+            crate::appearance::accent_color(ui),
         );
     }
     focus_ring(ui, &response, 4.0);
@@ -241,7 +241,7 @@ pub(crate) fn switch_row(
     let fill = enabled_color(
         ui,
         if *value {
-            ui.visuals().hyperlink_color
+            crate::appearance::accent_color(ui)
         } else {
             crate::appearance::muted_text_color(ui).gamma_multiply(0.6)
         },
@@ -307,7 +307,7 @@ pub(crate) fn radio_value<T: PartialEq>(
     ui.painter()
         .rect_filled(response.rect, Rounding::same(4.0), enabled_color(ui, fill));
     let ring = if selected {
-        visuals.hyperlink_color
+        crate::appearance::accent_color(ui)
     } else {
         crate::appearance::muted_text_color(ui)
     };

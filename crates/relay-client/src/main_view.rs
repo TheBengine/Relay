@@ -354,7 +354,8 @@ impl RelayApp {
                                     )
                                     .truncate(true),
                                 );
-                                if !topic.is_empty() && ui.available_width() > 480.0 {
+                                // The topic truncates, so it only needs room for a few words.
+                                if !topic.is_empty() && ui.available_width() > 160.0 {
                                     ui.separator();
                                     ui.add(
                                         egui::Label::new(

@@ -1008,7 +1008,8 @@ pub struct RelayApp {
     /// The first-time "Set up your sound" dialog, while open.
     audio_setup: Option<crate::audio_setup::AudioSetup>,
     /// When the first-time offer's conditions started to hold.
-    audio_setup_offer_at: Option<Instant>,
+    /// The voice room to join once the first-time sound setup closes.
+    audio_setup_join_after: Option<String>,
     /// In-call microphone silence while sending is allowed.
     mic_silence: crate::voice_problem::SilenceTimer,
 
@@ -1063,6 +1064,12 @@ pub struct RelayApp {
     pub(crate) qa_input: crate::qa_automation::Pending,
     native_render_probe: Option<crate::native_render_probe::Probe>,
     capture_requested: bool,
+    /// Frames in a row on which the capture was ready; one frame of readiness
+    /// can still be mid-layout.
+    capture_ready_frames: u8,
+    /// Minimum time before a capture. `RELAY_CAPTURE_SETTLE_MS` lowers it for
+    /// fast fixture runs; the default keeps the old 3 seconds.
+    capture_settle: Duration,
     capture_icons: bool,
     capture_authenticated: bool,
     /// Display-only: a capture shows the own-server sharing steps for the fixture.
@@ -1541,7 +1548,7 @@ impl RelayApp {
             pending_device_change: Default::default(),
             pending_after_error: Default::default(),
             audio_setup: None,
-            audio_setup_offer_at: None,
+            audio_setup_join_after: None,
             mic_silence: Default::default(),
 
             joining_voice: None,
@@ -1605,6 +1612,12 @@ impl RelayApp {
                     }
                 }),
             capture_requested: false,
+            capture_ready_frames: 0,
+            capture_settle: std::env::var("RELAY_CAPTURE_SETTLE_MS")
+                .ok()
+                .and_then(|ms| ms.parse::<u64>().ok())
+                .map(|ms| Duration::from_millis(ms.min(30_000)))
+                .unwrap_or(Duration::from_secs(3)),
             capture_icons: capture_path.is_some()
                 && value("--capture-panel").as_deref() == Some("call-icons"),
             capture_authenticated: args.iter().any(|arg| arg == "--capture-authenticated"),
@@ -1690,6 +1703,12 @@ impl RelayApp {
         }
         if capture_path.is_none() {
             app.central_account.resume(cc.egui_ctx.clone(), app.prefs.stay_signed_in);
+        }
+        if capture_path.is_some() {
+            crate::network::CAPTURE_SESSION_ALLOWED
+                .store(true, std::sync::atomic::Ordering::Release);
+            #[cfg(windows)]
+            cloak_capture_window(cc);
         }
         // Smoke runs can supply credentials through the environment; passwords are never saved.
         if let Ok(password) = std::env::var("RELAY_TEST_PASSWORD") {
@@ -2949,6 +2968,10 @@ impl RelayApp {
             self.select(Target::Channel(channel));
             return;
         }
+        // The first voice join offers sound setup first, then joins.
+        if self.offer_audio_setup_before_join(&channel) {
+            return;
+        }
         if !crate::voice_ui_state::should_join(
             self.voice_channel.as_deref(),
             self.joining_voice.as_deref(),
@@ -3856,15 +3879,44 @@ fn primary(text: &str) -> egui::Button<'_> {
             .strong(),
     )
     .fill(c_accent())
-    .rounding(4.0)
-    .min_size(Vec2::new(90.0, 34.0))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
+/// Fill and hover come from the shared widget style (`AppearanceSettings::apply`),
+/// so it shows on cards and reacts to the pointer like every other button.
 fn secondary(text: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(text).color(c_text()))
-        .fill(c_card())
         .stroke(Stroke::NONE)
-        .rounding(4.0)
-        .min_size(Vec2::new(70.0, 32.0))
+        .rounding(crate::appearance::RADIUS_MD)
+        .min_size(Vec2::new(70.0, crate::appearance::CONTROL_HEIGHT))
+}
+/// The confirming button of an action that deletes or cannot be undone.
+fn danger(text: &str) -> egui::Button<'_> {
+    egui::Button::new(
+        RichText::new(text)
+            .color(Color32::WHITE)
+            .family(egui::FontFamily::Name("Relay Semibold".into()))
+            .strong(),
+    )
+    .fill(UI_PALETTE.with(|palette| palette.get().danger))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
+}
+/// Field hint text in the muted color. egui's own hint color sits halfway
+/// between the text and panel colors, which was 2.7:1 in the Light theme.
+pub(crate) fn hint(text: impl Into<egui::WidgetText>) -> egui::WidgetText {
+    text.into().color(c_muted())
+}
+/// A row of dialog buttons, primary on the right. A plain right-to-left
+/// layout in a vertical Ui takes all the height that is left, which floats the
+/// buttons in empty space and pushes anything below them out of view.
+pub(super) fn button_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+        Layout::right_to_left(Align::Center),
+        add,
+    )
+    .inner
 }
 fn tab(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     ui.add(
@@ -4124,7 +4176,16 @@ fn user_row(
         )
     });
     if selected || response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 5.0, c_card());
+        // Selected uses the same fill as a selected channel; hover stays lighter.
+        ui.painter().rect_filled(
+            rect,
+            6.0,
+            if selected {
+                UI_PALETTE.with(|palette| palette.get().selection)
+            } else {
+                c_card()
+            },
+        );
     }
     profile_ui::paint_user_avatar(
         ui,
@@ -4173,8 +4234,9 @@ fn sidebar_draft_marker(ui: &egui::Ui, rect: Rect, unread: bool, draft: bool) ->
             Pos2::new(right, rect.center().y),
             Align2::RIGHT_CENTER,
             "Draft",
-            FontId::proportional(font_size(11.0)),
-            c_accent(),
+            // Muted: accent in the sidebar means unread, a draft is not news.
+            FontId::proportional(font_size(crate::appearance::TEXT_CAPTION)),
+            c_muted(),
         );
     marker.left() - 8.0
 }
@@ -4929,5 +4991,34 @@ fn legacy_audio_settings() -> AudioSettings {
     AudioSettings {
         adaptive_jitter: false,
         ..Default::default()
+    }
+}
+
+/// Keep `--capture` windows off the desktop. eframe shows every window after
+/// its first frame, whatever the viewport asked for, so screenshot runs put
+/// windows on the screen of whoever is using the PC. A cloaked window still
+/// renders (the capture reads its own frame) but DWM never composites it to
+/// the desktop or the taskbar.
+#[cfg(windows)]
+fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::{BOOL, HWND},
+        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+    };
+    let Ok(handle) = cc.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let cloak = BOOL::from(true);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(handle.hwnd.get() as *mut _),
+            DWMWA_CLOAK,
+            (&cloak as *const BOOL).cast(),
+            std::mem::size_of::<BOOL>() as u32,
+        );
     }
 }

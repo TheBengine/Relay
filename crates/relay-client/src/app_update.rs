@@ -2781,14 +2781,14 @@ impl eframe::App for RelayApp {
         self.finish_frame(ctx);
         if self.capture_path.is_some() && !self.capture_requested {
             ctx.request_repaint_after(
-                Duration::from_secs(3)
+                self.capture_settle
                     .saturating_sub(self.start.elapsed())
-                    .max(Duration::from_millis(100)),
+                    .clamp(Duration::from_millis(16), Duration::from_millis(100)),
             );
         }
-        if self.capture_path.is_some()
+        let capture_ready = self.capture_path.is_some()
             && !self.capture_requested
-            && self.start.elapsed() > Duration::from_secs(3)
+            && self.start.elapsed() > self.capture_settle
             && self.pending_sends.is_empty()
             && !self.community_assets_pending()
             && (!self.capture_authenticated
@@ -2797,8 +2797,15 @@ impl eframe::App for RelayApp {
                     && !self.admin_requests.values().any(|key| {
                         key == "community-search" || key.starts_with("system-notices:")
                     })
-                    && (self.messages_ready || self.current_name().2)))
-        {
+                    && (self.messages_ready || self.current_name().2)));
+        // Capture once the view has been ready for three frames in a row, so a
+        // layout that settles over a frame or two is not caught half-way.
+        self.capture_ready_frames = if capture_ready {
+            self.capture_ready_frames.saturating_add(1)
+        } else {
+            0
+        };
+        if capture_ready && self.capture_ready_frames >= 3 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
             self.capture_requested = true;
         }

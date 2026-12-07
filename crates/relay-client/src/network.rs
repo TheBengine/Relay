@@ -2932,15 +2932,18 @@ impl Worker {
                 } else {
                     "/api/login"
                 };
-                let session: Session = parse(
-                    self.http
-                        .post(crate::embedded_network::endpoint(&format!(
-                            "{url}{endpoint}"
-                        )))
-                        .json(&request)
-                        .send()
-                        .map_err(network_error)?,
-                )?;
+                let session: Session = match capture_session(register) {
+                    Some(session) => session,
+                    None => parse(
+                        self.http
+                            .post(crate::embedded_network::endpoint(&format!(
+                                "{url}{endpoint}"
+                            )))
+                            .json(&request)
+                            .send()
+                            .map_err(network_error)?,
+                    )?,
+                };
                 self.adopt_session_checked(url, expected_server_id, session, None, None, authority)?;
             }
             Command::ResetPassword {
@@ -5205,3 +5208,18 @@ mod shutdown;
 pub(crate) use shutdown::Poll as ShutdownPoll;
 #[path = "network_snapshots.rs"]
 mod snapshots;
+
+/// Set by the app only for a `--capture` run (owned screenshot fixture).
+pub(crate) static CAPTURE_SESSION_ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// A screenshot run can hand every capture window the same fixture session
+/// (`RELAY_CAPTURE_SESSION`, the server's login response), so 190 windows do
+/// not make 190 sign-ins against the server's per-address limit. Ignored
+/// outside `--capture` runs and for registration.
+fn capture_session(register: bool) -> Option<Session> {
+    if register || !CAPTURE_SESSION_ALLOWED.load(Ordering::Acquire) {
+        return None;
+    }
+    let json = std::env::var("RELAY_CAPTURE_SESSION").ok()?;
+    serde_json::from_str(&json).ok()
+}

@@ -81,7 +81,7 @@ pub(super) fn protection_reads(level: ProtectionLevel) -> &'static str {
 
 pub(super) fn route_title(route: Choice) -> &'static str {
     match route {
-        Choice::Iroh => "Without accounts (iroh)",
+        Choice::Iroh => "Without extra accounts",
         Choice::Tailscale => "With Tailscale",
     }
 }
@@ -107,7 +107,7 @@ pub(super) fn route_note(route: Choice) -> Option<&'static str> {
 
 fn route_summary(route: Choice) -> &'static str {
     match route {
-        Choice::Iroh => "connecting without accounts (iroh)",
+        Choice::Iroh => "connecting without extra accounts",
         Choice::Tailscale => "connecting with Tailscale",
     }
 }
@@ -310,18 +310,32 @@ pub(super) fn route_step(
     }
 }
 
-/// The requirements as a short list, wherever Tailscale is explained.
+/// The requirements, folded under one line wherever Tailscale is explained,
+/// so the action is not buried under five bullets. The first requirement is
+/// the one that decides it, so it stays visible.
 pub(super) fn tailscale_requirements(ui: &mut egui::Ui) {
-    for line in TAILSCALE_REQUIREMENTS {
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("• {line}"))
-                    .size(font_size(TEXT_BODY))
-                    .color(c_muted()),
-            )
-            .wrap(true),
-        );
-    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(TAILSCALE_REQUIREMENTS[0])
+                .size(font_size(TEXT_BODY))
+                .color(c_muted()),
+        )
+        .wrap(true),
+    );
+    egui::CollapsingHeader::new("What everyone needs")
+        .default_open(false)
+        .show(ui, |ui| {
+            for line in &TAILSCALE_REQUIREMENTS[1..] {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("• {line}"))
+                            .size(font_size(TEXT_BODY))
+                            .color(c_muted()),
+                    )
+                    .wrap(true),
+                );
+            }
+        });
 }
 
 enum CardAction {
@@ -1134,7 +1148,7 @@ mod tests {
             assert!(!note.contains(absolute), "{absolute}");
         }
         assert!(route_note(Choice::Tailscale).is_none());
-        assert_eq!(route_title(Choice::Iroh), "Without accounts (iroh)");
+        assert_eq!(route_title(Choice::Iroh), "Without extra accounts");
     }
 
     #[test]
