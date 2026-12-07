@@ -62,6 +62,13 @@ impl GifLibrary {
         }
         entries
     }
+    /// Remembers a file kept in the saved media folder and marks it a favorite.
+    pub fn save_favorite(&mut self, path: PathBuf) {
+        self.remember(path.clone());
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.path == path) {
+            entry.favorite = true;
+        }
+    }
     pub fn toggle_favorite(&mut self, path: &PathBuf) {
         if let Some(entry) = self.entries.iter_mut().find(|entry| &entry.path == path) {
             entry.favorite = !entry.favorite;

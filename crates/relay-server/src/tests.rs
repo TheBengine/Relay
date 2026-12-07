@@ -47,7 +47,9 @@ pub(super) fn discard_private_call_schema(db: &Connection) {
         DROP TRIGGER IF EXISTS private_call_permission_delete;DROP TRIGGER IF EXISTS private_call_unfriend;
         DROP TRIGGER IF EXISTS private_call_block;
         DROP TABLE IF EXISTS private_call_recovery;
-        DROP TABLE IF EXISTS crypto_device_revocations;").unwrap();
+        DROP TABLE IF EXISTS crypto_device_revocations;
+        DROP TABLE IF EXISTS member_timeouts;
+        DROP TABLE IF EXISTS passkeys;").unwrap();
 }
 
 #[tokio::test]
@@ -210,6 +212,13 @@ pub(super) async fn signup(app: &Router, name: &str, invite: &str) -> Session {
     .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     serde_json::from_value(value).unwrap()
+}
+/// Mark every current session as recently confirmed, for tests of actions
+/// that ask "confirm it's you" first.
+pub(crate) fn confirm_sessions(state: &AppState) {
+    lock(&state.0.db)
+        .execute("UPDATE sessions SET confirmed_until=?1", [now() + 300])
+        .unwrap();
 }
 pub(super) async fn new_invite(app: &Router, admin: &Session) -> String {
     let (status, value) = request(
@@ -1339,6 +1348,7 @@ async fn backups_stream_attachment_data_restore_safely_and_revoke_sessions() {
         serde_json::json!({"channel_id":channel,"content":"after snapshot"}),
     )
     .await;
+    crate::tests::confirm_sessions(&state);
     let (status, _) = request(
         &app,
         "POST",
@@ -1349,6 +1359,7 @@ async fn backups_stream_attachment_data_restore_safely_and_revoke_sessions() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(get_message(&lock(&state.0.db), &late.id).is_ok());
+    crate::tests::confirm_sessions(&state);
     let (status, value) = request(
         &app,
         "POST",

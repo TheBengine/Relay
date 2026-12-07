@@ -119,8 +119,10 @@ impl State {
 
     unsafe fn menu(&self, wparam: WPARAM) {
         let Ok(menu) = CreatePopupMenu() else { return };
-        let populated = AppendMenuW(menu, MF_STRING, OPEN, w!("Open Relay"))
-            .and_then(|_| AppendMenuW(menu, MF_STRING, QUIT, w!("Quit Relay")));
+        let open = windows::core::HSTRING::from(crate::i18n::tr("tray-open"));
+        let quit = windows::core::HSTRING::from(crate::i18n::tr("tray-quit"));
+        let populated = AppendMenuW(menu, MF_STRING, OPEN, &open)
+            .and_then(|_| AppendMenuW(menu, MF_STRING, QUIT, &quit));
         if populated.is_ok() {
             // Version 4 packs signed screen coordinates in wParam.
             let mut point = POINT {

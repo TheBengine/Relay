@@ -508,6 +508,11 @@ impl RelayApp {
             }
             ui.add_space(8.0);
             ui.collapsing("Advanced", |ui| {
+                if self.streamer_active() && self.prefs.streamer.hide_addresses {
+                    // The copy button above still works; only the text is hidden.
+                    ui.label(RichText::new(crate::i18n::tr("streamer-address-hidden")).color(c_muted()));
+                    return;
+                }
                 field(
                     ui,
                     "ADDRESS YOUR FRIENDS CAN REACH",

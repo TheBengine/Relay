@@ -46,6 +46,7 @@ const SECRET_TABLES: &[&str] = &[
     "identity_login_challenges",
     "replica_tokens",
     "sessions",
+    "webhooks",
 ];
 
 fn exists(db: &Connection, table: &str) -> rusqlite::Result<bool> {
