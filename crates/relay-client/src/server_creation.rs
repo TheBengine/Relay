@@ -81,7 +81,7 @@ pub(super) fn protection_reads(level: ProtectionLevel) -> &'static str {
 
 pub(super) fn route_title(route: Choice) -> &'static str {
     match route {
-        Choice::Iroh => "Without accounts (iroh)",
+        Choice::Iroh => "Without extra accounts",
         Choice::Tailscale => "With Tailscale",
     }
 }
@@ -107,7 +107,7 @@ pub(super) fn route_note(route: Choice) -> Option<&'static str> {
 
 fn route_summary(route: Choice) -> &'static str {
     match route {
-        Choice::Iroh => "connecting without accounts (iroh)",
+        Choice::Iroh => "connecting without extra accounts",
         Choice::Tailscale => "connecting with Tailscale",
     }
 }
@@ -1134,7 +1134,7 @@ mod tests {
             assert!(!note.contains(absolute), "{absolute}");
         }
         assert!(route_note(Choice::Tailscale).is_none());
-        assert_eq!(route_title(Choice::Iroh), "Without accounts (iroh)");
+        assert_eq!(route_title(Choice::Iroh), "Without extra accounts");
     }
 
     #[test]

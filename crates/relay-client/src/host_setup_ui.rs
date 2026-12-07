@@ -105,7 +105,7 @@ impl Sharing {
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Tailscale => "With Tailscale",
-            Self::Iroh => "Without accounts (iroh)",
+            Self::Iroh => "Without extra accounts",
             Self::Both => "Tailscale and without accounts",
         }
     }
@@ -203,12 +203,12 @@ pub(super) fn connection_choices(
     [
         ChoiceView {
             choice: Choice::Iroh,
-            title: "Without accounts (iroh)",
+            title: "Without extra accounts",
             about: "Chat, voice, video and screen sharing. No extra network account.",
             button: if iroh_in_use {
                 "In use"
             } else {
-                "Use without accounts"
+                "Use without extra accounts"
             },
             enabled: !iroh_in_use && iroh_available && blocker.is_none(),
             unavailable: (!iroh_available && !iroh_in_use)
@@ -1970,7 +1970,7 @@ mod tests {
     fn both_ways_are_always_offered_with_the_current_one_marked() {
         let tailscale = views(Sharing::Tailscale, true, None);
         assert_eq!(tailscale[0].choice, Choice::Iroh);
-        assert_eq!(tailscale[0].title, "Without accounts (iroh)");
+        assert_eq!(tailscale[0].title, "Without extra accounts");
         assert!(tailscale[0].enabled, "a Tailscale server can move to iroh");
         assert_eq!(tailscale[1].choice, Choice::Tailscale);
         assert_eq!(tailscale[1].button, "In use");

@@ -38,21 +38,21 @@ impl ConnectionMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::PreferIroh => "iroh first (recommended)",
+            Self::PreferIroh => "Account-free first (recommended)",
             Self::Automatic => "Automatic (fastest available)",
             Self::Tailscale => "Tailscale",
             Self::Direct => "Direct address",
-            Self::Iroh => "iroh only",
+            Self::Iroh => "Account-free only",
         }
     }
 
     pub fn explanation(self) -> &'static str {
         match self {
-            Self::PreferIroh => "Use iroh when your friend's invitation offers it and it works. Otherwise use an offered direct address. Tailscale is a separate choice.",
-            Self::Automatic => "Use the fastest working route offered by the invitation. If no direct or iroh route works, fall back to Tailscale, which needs a separate sign-in.",
+            Self::PreferIroh => "Use the account-free connection (iroh) when your friend's invitation offers it and it works. Otherwise use an offered direct address. Tailscale is a separate choice.",
+            Self::Automatic => "Use the fastest working route offered by the invitation. If no direct or account-free route works, fall back to Tailscale, which needs a separate sign-in.",
             Self::Tailscale => "Needs a free Tailscale account for you and your friend. Works almost everywhere.",
             Self::Direct => "The fastest when it works: your friend's address on the home network or the internet. It needs your friend's router to allow it.",
-            Self::Iroh => "Use only iroh. The invitation must include an iroh connection, and this copy of Relay must support it. No fallback to another connection.",
+            Self::Iroh => "Use only the account-free connection (iroh). The invitation must include it, and this copy of Relay must support it. No fallback to another connection.",
         }
     }
 }
@@ -507,7 +507,7 @@ pub fn decide_for_login(
             format!("Using your home network ({} ms)", ms.round() as u32)
         }
         (RouteKind::Iroh, Some(ms)) => {
-            format!("Using iroh · connected in {} ms", ms.round() as u32)
+            format!("Connected without extra accounts ({} ms)", ms.round() as u32)
         }
         (kind, Some(ms)) => format!("Using {} ({} ms)", kind.phrase(), ms.round() as u32),
         (kind, None) => format!("Using {}", kind.phrase()),
