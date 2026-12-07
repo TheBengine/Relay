@@ -473,7 +473,11 @@ impl RelayApp {
         let rows = inbox_unread_rows(bootstrap, &self.admin_ui.inbox_filter);
         let marking = self.admin_ui.inbox_read_queue.pending.is_some();
         let can_mark = self.connection_status == ConnectionStatus::Connected && !marking;
-        ui.horizontal_wrapped(|ui| {
+        // Count left, action right, on one centred line.
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+            Layout::left_to_right(Align::Center),
+            |ui| {
             ui.label(
                 RichText::new(format!(
                     "{} unread {}",
@@ -488,6 +492,7 @@ impl RelayApp {
                 .color(c_muted()),
             );
             let filtered = !self.admin_ui.inbox_filter.trim().is_empty();
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui
                 .add_enabled(
                     can_mark && !rows.is_empty(),
@@ -509,7 +514,9 @@ impl RelayApp {
             if marking {
                 ui.spinner().on_hover_text("Saving read status");
             }
-        });
+            });
+            },
+        );
         let list_height = ui.available_height().max(0.0);
         egui::ScrollArea::vertical()
             .id_source("inbox-unread-results")
@@ -531,26 +538,17 @@ impl RelayApp {
                             .inner_margin(Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
-                                let label = crate::settings_ui::single_line(
-                                    ui,
-                                    &row.label,
-                                    14.0,
-                                    c_text(),
-                                    ui.available_width(),
-                                );
-                                ui.label(label).on_hover_text(&row.label);
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui.add(secondary("View Unreads")).clicked() {
-                                        self.select_at(row.target.clone(), true);
-                                        self.settings_open = false;
-                                    }
-                                    if ui
-                                        .add_enabled(can_mark, secondary("Mark as Read"))
-                                        .clicked()
-                                    {
-                                        self.begin_inbox_read(vec![row.target.clone()]);
-                                    }
-                                    ui.label(format!("{} unread", row.unread));
+                                // Name and counts on top, actions below on the right.
+                                ui.horizontal(|ui| {
+                                    let label = crate::settings_ui::single_line(
+                                        ui,
+                                        &row.label,
+                                        14.0,
+                                        c_text(),
+                                        (ui.available_width() - 160.0).max(80.0),
+                                    );
+                                    ui.label(label).on_hover_text(&row.label);
+                                    ui.label(RichText::new(format!("{} unread", row.unread)).color(c_muted()));
                                     if row.mentions > 0 {
                                         ui.label(
                                             RichText::new(format!(
@@ -564,6 +562,18 @@ impl RelayApp {
                                             ))
                                             .color(c_accent()),
                                         );
+                                    }
+                                });
+                                button_row(ui, |ui| {
+                                    if ui.add(secondary("View unread")).clicked() {
+                                        self.select_at(row.target.clone(), true);
+                                        self.settings_open = false;
+                                    }
+                                    if ui
+                                        .add_enabled(can_mark, secondary("Mark as read"))
+                                        .clicked()
+                                    {
+                                        self.begin_inbox_read(vec![row.target.clone()]);
                                     }
                                 });
                             });
@@ -923,7 +933,6 @@ impl RelayApp {
                 (1, "All"),
                 (2, "Pending"),
                 (3, "Blocked"),
-                (4, "Add Friend"),
             ] {
                 if crate::settings_ui::top_tab(
                     ui,
@@ -935,6 +944,14 @@ impl RelayApp {
                 {
                     self.admin_ui.friend_tab = value;
                 }
+            }
+            // Adding a friend is an action, not a list, so it is a button.
+            if self.admin_ui.friend_tab == 4 {
+                if crate::settings_ui::top_tab(ui, ("friends-tab", 4), "Add friend", true).clicked() {
+                    self.admin_ui.friend_tab = 4;
+                }
+            } else if ui.add(primary("Add friend")).clicked() {
+                self.admin_ui.friend_tab = 4;
             }
             let refreshing = self.admin_requests.values().any(|key| key == "social");
             if ui
@@ -1105,8 +1122,11 @@ impl RelayApp {
         for member in rows.into_iter().take(100) {
             ui.push_id(&member.id, |ui| {
                 let (identity_width, action_width) = friend_row_widths(ui);
+                // Fixed columns, so every row's buttons line up whatever the
+                // length of the name or status.
                 ui.horizontal_wrapped(|ui| {
                     ui.allocate_ui_with_layout(Vec2::new(identity_width, 0.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_width(identity_width);
                     self.user_avatar(ui, &member, 36.0, false);
                     ui.vertical(|ui| {
                         let name = profile_ui::display_name(&member);
@@ -1127,6 +1147,7 @@ impl RelayApp {
                     });
                     });
                     ui.allocate_ui_with_layout(Vec2::new(action_width, 0.0), Layout::right_to_left(Align::Center), |ui| {
+                        ui.set_width(action_width);
                         ui.menu_button("•••", |ui| {
                             self.social_buttons(ui, &member);
                         });
