@@ -1,0 +1,13 @@
+.doc{width:100%;max-width:760px;padding:40px;border:1px solid #353442;border-radius:22px;background:#1b1c23;box-shadow:0 24px 80px #0004}
+.doc h1{font-size:clamp(30px,5vw,38px)}
+.doc h2{font-size:20px;font-weight:650;margin:30px 0 8px;letter-spacing:-.3px}
+.doc p,.doc li{color:#c5c6d1;font-size:15px}
+.doc ul{padding-left:20px}
+.doc a{color:#c4befa;text-decoration:underline}
+.doc pre{background:#121318;border:1px solid #464655;border-radius:8px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.doc code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;color:#e1e1ec}
+.guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none}
+.guides a{display:block;min-height:44px;padding:12px 14px;border:1px solid #40414f;border-radius:9px;background:#282932;color:#f5f5fb;text-decoration:none}
+.guides a:hover{background:#33343f}
+.guides span{display:block;font-size:13px;color:#b2b4c4}
+@media(max-width:520px){.doc{padding:28px 22px;border-radius:18px}}

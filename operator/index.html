@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Run an always-on Relay server on a Raspberry Pi, a NAS or a VPS: install, back up, update and check its health.">
+  <title>Run a Relay server · Relay</title>
+  <link rel="icon" type="image/svg+xml" href="../relay.svg">
+  <link rel="stylesheet" href="../style.css?v=20261025-english-landing">
+  <link rel="stylesheet" href="./operator.css?v=20261207">
+</head>
+<body>
+  <header><a class="brand" href="../" aria-label="Relay home"><img src="../relay.svg" width="36" height="36" alt="">Relay</a><a class="quiet" href="https://github.com/TheBengine/Relay" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></header>
+  <main>
+    <article class="doc">
+      <div class="badge"><span></span>For server owners</div>
+      <h1>Keep your community online</h1>
+      <p>Run Relay's server on a machine that is always on, so your community stays up when your own PC is off. If you can copy commands into a terminal, you can do this.</p>
+
+      <h2>Quick start</h2>
+      <p>On a 64-bit Linux machine with Docker:</p>
+<pre><code>git clone https://github.com/TheBengine/Relay.git
+cd Relay/deploy/linux
+cp .env.example .env
+nano .env                       # community name, owner account
+docker compose up -d --build
+docker compose ps               # wait until it says "healthy"</code></pre>
+      <p>Open <strong>4580/tcp</strong> and <strong>4581/udp</strong> to the machine, then join from the Relay app with <code>http://&lt;address&gt;:4580</code>.</p>
+
+      <h2>What you get</h2>
+      <ul>
+        <li>A health check, and automatic restarts if the server stops.</li>
+        <li>A verified database snapshot every 24 hours, keeping the last 14.</li>
+        <li>A snapshot before every database upgrade, keeping the last 3.</li>
+        <li>One update command that rolls back by itself if the new version fails.</li>
+      </ul>
+
+      <h2>Guides</h2>
+      <ul class="guides">
+        <li><a href="https://github.com/TheBengine/Relay/blob/main/docs/operator/where-to-host.md" rel="noreferrer">Where to host<span>Raspberry Pi, NAS or VPS</span></a></li>
+        <li><a href="https://github.com/TheBengine/Relay/blob/main/docs/operator/install.md" rel="noreferrer">Install<span>Docker, HTTPS or systemd</span></a></li>
+        <li><a href="https://github.com/TheBengine/Relay/blob/main/docs/operator/backups.md" rel="noreferrer">Backups and restore<span>Snapshots and off-machine copies</span></a></li>
+        <li><a href="https://github.com/TheBengine/Relay/blob/main/docs/operator/updates.md" rel="noreferrer">Updates<span>Back up, update, roll back</span></a></li>
+        <li><a href="https://github.com/TheBengine/Relay/blob/main/docs/operator/monitoring.md" rel="noreferrer">Health and what to watch<span>Warnings and alerts</span></a></li>
+      </ul>
+
+      <h2>What you still own</h2>
+      <p>You keep the machine powered, online and patched, and you keep at least one copy of your backups somewhere other than that machine.</p>
+    </article>
+  </main>
+  <footer>Relay <span aria-hidden="true">·</span> Together, on your terms.</footer>
+</body>
+</html>
