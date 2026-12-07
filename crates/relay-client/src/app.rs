@@ -546,7 +546,7 @@ impl Default for Preferences {
             ui_scale: 1.0,
             compact: false,
             close_to_tray: true,
-            audio: AudioSettings::default(),
+            audio: AudioSettings::new_profile(),
             ptt_key: default_ptt_key(),
             screen_options: CaptureOptions::default(),
             camera_options: CaptureOptions::default(),

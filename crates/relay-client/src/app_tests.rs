@@ -1283,3 +1283,13 @@ fn older_profile_without_audio_keeps_manual_timing_while_new_profiles_are_automa
     assert!(!old.audio.adaptive_jitter);
     assert!(Preferences::default().audio.adaptive_jitter);
 }
+
+#[test]
+fn first_start_uses_the_natural_voice_chain_but_older_preferences_do_not() {
+    use crate::voice_chain::VoiceChainPreset;
+    assert_eq!(Preferences::default().audio.voice_chain.preset, VoiceChainPreset::Natural);
+    let mut legacy = serde_json::to_value(Preferences::default()).unwrap();
+    legacy["audio"].as_object_mut().unwrap().remove("voice_chain");
+    let migrated: Preferences = serde_json::from_value(legacy).unwrap();
+    assert_eq!(migrated.audio.voice_chain.preset, VoiceChainPreset::Off);
+}

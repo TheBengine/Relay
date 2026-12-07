@@ -441,6 +441,17 @@ impl LocalVolumeIssue {
 }
 
 impl AudioSettings {
+    /// A brand-new profile starts with the Natural voice chain. Profiles saved
+    /// before the chain existed keep `Default` (chain off), so nobody's sound
+    /// changes without them choosing it.
+    pub fn new_profile() -> Self {
+        let mut settings = Self::default();
+        settings
+            .voice_chain
+            .apply_preset(crate::voice_chain::VoiceChainPreset::Natural);
+        settings
+    }
+
     pub fn automatic_sensitivity(&self) -> bool {
         self.automatic_sensitivity
             .unwrap_or(self.activation_threshold == 0.02)
@@ -834,6 +845,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn new_profiles_start_natural_and_saved_profiles_keep_their_sound() {
+        use crate::voice_chain::VoiceChainPreset;
+        assert_eq!(super::AudioSettings::new_profile().voice_chain.preset, VoiceChainPreset::Natural);
+        assert_eq!(super::AudioSettings::default().voice_chain.preset, VoiceChainPreset::Off);
+        // A profile saved before the voice chain existed has no field for it.
+        let saved: super::AudioSettings = serde_json::from_str(r#"{"microphone_gain":1.0}"#).unwrap();
+        assert_eq!(saved.voice_chain.preset, VoiceChainPreset::Off);
+        assert!(!saved.voice_chain.active());
+    }
     #[test]
     fn older_manual_sensitivity_is_kept_and_factory_sensitivity_becomes_automatic() {
         let factory: super::AudioSettings =
