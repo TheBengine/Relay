@@ -349,7 +349,10 @@ impl FrameSink {
                 // The RTC pump scales in libyuv to the quality (and adaptive)
                 // bound; only frames past the 4K ceiling are resized here.
                 let (w, h) = options.quality.dimensions();
-                let image = if !valid_video_dimensions(image.width(), image.height()) {
+                let image = if image.width() > 0
+                    && image.height() > 0
+                    && !valid_video_dimensions(image.width(), image.height())
+                {
                     image.resize(w, h, FilterType::Triangle)
                 } else {
                     image
