@@ -1280,7 +1280,9 @@ impl RelayApp {
                                 .find(|saved| saved.url == url)
                                 .map(|saved| saved.name.as_str())
                                 .unwrap_or("Relay");
-                            let title = if guard.is_some() && !self.prefs.notification_previews {
+                            let title = if (guard.is_some() && !self.notification_previews_shown())
+                                || self.notification_names_hidden()
+                            {
                                 "New Relay message".into()
                             } else {
                                 format!(
@@ -1290,7 +1292,7 @@ impl RelayApp {
                             };
                             let body = encryption_ui::notification_body(
                                 message,
-                                self.prefs.notification_previews,
+                                self.notification_previews_shown(),
                             );
                             match self.notifications.show(Notification {
                                 title,
@@ -2525,6 +2527,7 @@ impl eframe::App for RelayApp {
         self.handover_tick();
         self.lan_pairing_tick();
         self.game_activity_tick(ctx);
+        self.desktop_extras_tick(ctx);
         self.central_account_tick(ctx);
         self.account_login_tick(ctx);
         self.account_link_tick(ctx);

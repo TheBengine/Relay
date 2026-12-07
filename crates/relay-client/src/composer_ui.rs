@@ -1108,7 +1108,7 @@ impl RelayApp {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.menu_button("+", |ui| {
-                        if ui.button("Select a file to review").clicked() {
+                        if ui.button(crate::i18n::tr("composer-add-file")).clicked() {
                             if let Some(target) = self.current.clone() {
                                 if let Some(path) = crate::file_pick::pick(rfd::FileDialog::new()) {
                                     self.start_upload(target, path);
@@ -1120,36 +1120,36 @@ impl RelayApp {
                             self.start_voice_message();
                             ui.close_menu();
                         }
-                        if ui.button("Create Poll").clicked() {
+                        if ui.button(crate::i18n::tr("composer-create-poll")).clicked() {
                             self.open_poll();
                             ui.close_menu();
                         }
-                        if ui.button("Mention someone").clicked() {
+                        if ui.button(crate::i18n::tr("composer-mention")).clicked() {
                             ui.data_mut(|data| {
                                 data.insert_temp(egui::Id::new("manual-mention-editor"), editor_id);
                                 data.insert_temp(editor_id.with("mention-menu-focus"), true);
                             });
                             ui.close_menu();
                         }
-                        ui.menu_button("Text formatting", |ui| self.formatting_menu(ui, editor_id));
+                        ui.menu_button(crate::i18n::tr("composer-formatting"), |ui| self.formatting_menu(ui, editor_id));
                         if !expanded {
                             ui.separator();
-                            if ui.button("GIF favorites & recent files").clicked() {
+                            if ui.button(crate::i18n::tr("composer-gifs-menu")).clicked() {
                                 self.open_gif_picker();
                                 ui.close_menu();
                             }
-                            if ui.button("Stickers").clicked() {
+                            if ui.button(crate::i18n::tr("composer-stickers")).clicked() {
                                 self.open_sticker_picker();
                                 ui.close_menu();
                             }
                         }
-                        if !show_emoji && ui.button("Emoji").clicked() {
+                        if !show_emoji && ui.button(crate::i18n::tr("composer-emoji")).clicked() {
                             self.open_expression_picker();
                             ui.close_menu();
                         }
                     })
                     .response
-                    .on_hover_text("Add files, polls, mentions and expressions");
+                    .on_hover_text(crate::i18n::tr("composer-plus-tooltip"));
                     // All trailing controls have fixed widths. Reserve them before the editor.
                     let trailing =
                         if expanded {
@@ -1164,6 +1164,12 @@ impl RelayApp {
                         (self.draft.lines().count().clamp(1, 5) as f32 * font_size(21.0)).max(32.0);
                     let editor_inline = std::cell::RefCell::new(crate::emoji::Inline::default());
                     let custom = self.inline_community_emoji(&self.draft.clone(), true);
+                    let misspelt = self
+                        .spell
+                        .errors(&self.prefs.spellcheck, &self.draft)
+                        .to_vec();
+                    let spelling_color = c_bad();
+                    let checked_text = self.draft.clone();
                     let mut layouter = |ui: &egui::Ui, text: &str, width: f32| {
                         let (job, inline) = if custom.is_empty() {
                             crate::emoji::editor_job(text, font_size(15.0), c_text(), width)
@@ -1177,20 +1183,32 @@ impl RelayApp {
                             )
                         };
                         *editor_inline.borrow_mut() = inline;
+                        let mut job = job;
+                        // Marks belong to the checked text only; mid-edit text waits a frame.
+                        if text == checked_text {
+                            crate::spellcheck::underline(&mut job, &misspelt, spelling_color);
+                        }
                         ui.fonts(|fonts| fonts.layout_job(job))
                     };
+                    let editor_galley = std::cell::RefCell::new(None);
                     let editor = ui.add_sized(
                         [(ui.available_width() - reserved).max(1.0), height],
                         |ui: &mut egui::Ui| {
                             let output = egui::TextEdit::multiline(&mut self.draft)
                                 .id(editor_id)
-                                .hint_text(format!(
-                                    "Message {}{name}",
-                                    if matches!(self.current, Some(Target::Direct(_))) {
-                                        "@"
-                                    } else {
-                                        "#"
-                                    }
+                                .hint_text(crate::i18n::trf(
+                                    "composer-hint",
+                                    &[(
+                                        "target",
+                                        &format!(
+                                            "{}{name}",
+                                            if matches!(self.current, Some(Target::Direct(_))) {
+                                                "@"
+                                            } else {
+                                                "#"
+                                            }
+                                        ),
+                                    )],
                                 ))
                                 .frame(false)
                                 .font(FontId::proportional(font_size(15.0)))
@@ -1205,9 +1223,45 @@ impl RelayApp {
                                 output.galley_pos,
                                 output.text_clip_rect,
                             );
+                            *editor_galley.borrow_mut() =
+                                Some((output.galley.clone(), output.galley_pos));
                             output.response
                         },
                     );
+                    if let Some((range, word)) = editor
+                        .secondary_clicked()
+                        .then(|| editor.interact_pointer_pos())
+                        .flatten()
+                        .zip(editor_galley.borrow().clone())
+                        .and_then(|(pointer, (galley, origin))| {
+                            let index = galley.cursor_from_pos(pointer - origin).ccursor.index;
+                            let at = crate::spellcheck::char_to_byte(&self.draft, index);
+                            let range = self.spell.error_at(at)?;
+                            Some((range.clone(), self.draft[range].to_owned()))
+                        })
+                    {
+                        let suggestions = self.spell.suggestions(&word);
+                        self.spell.menu = Some(crate::spellcheck::Menu {
+                            range,
+                            word,
+                            suggestions,
+                        });
+                    } else if editor.secondary_clicked() {
+                        self.spell.menu = None;
+                    }
+                    if self.spell.menu.is_some() {
+                        let mut replacement = None;
+                        editor.context_menu(|ui| {
+                            replacement = crate::spellcheck::menu_ui(ui, &mut self.spell);
+                        });
+                        if let Some((range, text)) = replacement {
+                            // The draft may have changed since the menu opened.
+                            if self.draft.get(range.clone()).is_some() {
+                                self.draft.replace_range(range, &text);
+                                self.defer_preferences();
+                            }
+                        }
+                    }
                     if editor.changed() {
                         self.defer_preferences();
                         if let Some(target) = self.current.clone() {
@@ -1227,16 +1281,16 @@ impl RelayApp {
                                 .fill(Color32::TRANSPARENT)
                                 .stroke(Stroke::NONE),
                             )
-                            .on_hover_text("GIF favorites and recent files")
+                            .on_hover_text(crate::i18n::tr("composer-gifs-tooltip"))
                             .clicked()
                         {
                             self.open_gif_picker();
                         }
-                        if icon_button(ui, Icon::Sticker, false, "Stickers").clicked() {
+                        if icon_button(ui, Icon::Sticker, false, crate::i18n::tr("composer-stickers")).clicked() {
                             self.open_sticker_picker();
                         }
                     }
-                    if show_emoji && icon_button(ui, Icon::Smile, false, "Emoji").clicked() {
+                    if show_emoji && icon_button(ui, Icon::Smile, false, crate::i18n::tr("composer-emoji")).clicked() {
                         self.open_expression_picker();
                     }
                     let ready = !pending
@@ -1245,7 +1299,7 @@ impl RelayApp {
                         && (!self.draft.trim().is_empty() || !self.attachments.is_empty());
                     if pending {
                         ui.add_sized([30.0, 30.0], egui::Spinner::new())
-                            .on_hover_text("Sending message…");
+                            .on_hover_text(crate::i18n::tr("composer-sending"));
                     } else if self.prefs.appearance.show_send_button {
                         submit |= ui
                             .add_enabled_ui(ready, |ui| {
@@ -1253,7 +1307,7 @@ impl RelayApp {
                                     ui,
                                     Icon::Send,
                                     false,
-                                    "Send · Enter (Shift+Enter for a new line)",
+                                    crate::i18n::tr("composer-send"),
                                 )
                                 .clicked()
                             })
