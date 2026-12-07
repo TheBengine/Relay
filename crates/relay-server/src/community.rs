@@ -1537,6 +1537,19 @@ pub async fn snapshot_backup(
     let id = metadata["id"].as_str().ok_or_else(missing)?;
     backup_response(backup_path(&state, id)?).await
 }
+/// Owner-only operations report: disk space, backup age, available update.
+pub async fn admin_health(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let auth = state.auth(&headers)?;
+    require_admin(&auth)?;
+    let data = state.0.data.clone();
+    let report = tokio::task::spawn_blocking(move || crate::ops_health::report(&data))
+        .await
+        .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Health report failed"))?;
+    Ok(Json(report))
+}
 pub async fn admin_metadata(
     State(state): State<AppState>,
     headers: HeaderMap,

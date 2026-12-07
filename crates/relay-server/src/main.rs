@@ -147,6 +147,10 @@ struct Options {
         ]
     )]
     public_hosting_status: bool,
+    /// Print the operations report for --data (disk space, backup age, update)
+    /// as JSON and exit 1 when something needs attention. Safe while the server runs.
+    #[arg(long)]
+    health_report: bool,
     /// Inspect public installation state without opening server data or a runtime.
     #[arg(long)]
     installation_status: bool,
@@ -613,6 +617,11 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
                 .into());
         }
     }
+    if options.health_report {
+        let report = relay_server::ops_health::report(&data);
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        std::process::exit(if report["ok"].as_bool() == Some(true) { 0 } else { 1 });
+    }
     if options.status || options.stop {
         return control(&data, options.stop).await;
     }
@@ -743,6 +752,9 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     if options.takeover_protection {
         state.enable_takeover_protection();
     }
+    let _update_check = std::env::var("RELAY_UPDATE_CHECK")
+        .is_ok_and(|v| v == "1")
+        .then(|| relay_server::ops_health::spawn_update_check(data.clone()));
     if !options.people
         && requires_admin_initialization(options.bind, udp_bind)
         && !state.has_users()?
@@ -751,6 +763,13 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if options.lan_pairing_only && !state.has_users()? {
         return Err("Initialize the administrator locally with --init-admin before opening the LAN pairing listener".into());
+    }
+    if let Err(error) = relay_server::ops_health::record_schedule(
+        &data,
+        options.auto_backup_hours,
+        options.auto_backup_keep,
+    ) {
+        eprintln!("Could not record the backup schedule: {error}");
     }
     let _auto_backup = (options.auto_backup_hours > 0).then(|| {
         println!(

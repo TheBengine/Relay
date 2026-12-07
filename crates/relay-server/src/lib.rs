@@ -1,6 +1,7 @@
 mod account_identity;
 mod activity;
 pub mod auto_backup;
+pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
@@ -468,6 +469,11 @@ impl AppState {
                     .join("backups")
                     .join(format!("pre-migration-{}.sqlite3", id())),
             )?;
+            if let Err(error) =
+                ops_health::prune_pre_migration(data, ops_health::KEEP_PRE_MIGRATION)
+            {
+                eprintln!("Could not remove older pre-migration backups: {error}");
+            }
         }
         migrate_database(&mut connection)?;
         let authority = match existing_authority {
@@ -1150,6 +1156,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/storage", get(storage))
         .route("/api/admin/metadata", get(admin_metadata))
+        .route("/api/admin/health", get(admin_health))
         .route("/api/admin/shutdown", post(admin_shutdown))
         .route("/api/local/shutdown", post(local_shutdown))
         .route("/api/admin/backup", get(snapshot_backup))
