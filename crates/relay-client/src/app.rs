@@ -11,7 +11,7 @@ use crate::{
     conversation_state::{ConversationMemory, ScrollAnchor},
     gif_library::{GifLibrary, GifPreviews},
     media::{enumerate_audio_devices, MediaEngine},
-    network::{AdminMethod, Command, CommandOrigin, ConnectionStatus, Network, Target, Update},
+    network::{AdminMethod, Command, PasskeyAction, CommandOrigin, ConnectionStatus, Network, Target, Update},
     notifications::{Notification, NotificationClick, NotificationPolicy, Notifications},
     timeline::{self, RowHeights},
 };
@@ -1681,6 +1681,7 @@ impl RelayApp {
     fn send(&mut self, command: Command) {
         if let Command::Auth { url, .. }
         | Command::ResetPassword { url, .. }
+        | Command::PasskeySignIn { url }
         | Command::Resume { url, .. } = &command
         {
             if !crate::cleartext::acknowledged(&self.prefs.unencrypted_ok, url) {
@@ -1696,6 +1697,7 @@ impl RelayApp {
             Command::Resume { url, .. } => Some(Some(url.clone())),
             Command::Auth { .. }
             | Command::ResetPassword { .. }
+            | Command::PasskeySignIn { .. }
             | Command::AccountLoginBegin { .. }
             | Command::AccountLoginFinish { .. }
             | Command::Logout
@@ -1777,6 +1779,28 @@ impl RelayApp {
             register: self.login.registering,
             request_id,
         });
+    }
+
+    /// "Sign in with a passkey" under the password fields, when Windows Hello works.
+    fn passkey_sign_in_button(&self, ui: &mut egui::Ui, add_community: bool) -> bool {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        if flow.registering || !crate::passkeys::available() {
+            return false;
+        }
+        ui.add_enabled(
+            !self.busy && !flow.url.trim().is_empty(),
+            secondary("Sign in with a passkey"),
+        )
+        .on_hover_text("Use Windows Hello instead of your password, if you added a passkey for this community.")
+        .clicked()
+    }
+
+    fn send_passkey_sign_in(&mut self, add_community: bool) {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        let url = flow.url.trim().to_owned();
+        self.error = None;
+        self.busy = true;
+        self.send(Command::PasskeySignIn { url });
     }
 
     /// Sends a reset or recovery code with a new password; the fields are cleared at once.

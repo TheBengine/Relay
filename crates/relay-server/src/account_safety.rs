@@ -84,7 +84,11 @@ fn clear_failures(user: &str) {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfirmInput {
+    #[serde(default)]
     password: Zeroizing<String>,
+    /// A passkey signature instead of the password (and code).
+    #[serde(default)]
+    passkey: Option<passkeys::Assertion>,
     /// Authenticator or recovery code; required when the account has one.
     #[serde(default)]
     second_factor: Zeroizing<String>,
@@ -103,6 +107,22 @@ pub(super) async fn confirm(
             FAILURE_WINDOW_SECONDS * 1000,
             None,
         ));
+    }
+    if let Some(assertion) = &input.passkey {
+        let until = now().saturating_add(CONFIRM_SECONDS);
+        let mut db = lock(&state.0.db);
+        let tx = db.transaction()?;
+        if let Err(error) = passkeys::confirm_with(&tx, &auth, assertion) {
+            record_failure(&auth.user.id);
+            return Err(error);
+        }
+        tx.execute(
+            "UPDATE sessions SET confirmed_until=?2 WHERE token_hash=?1",
+            params![auth.token_hash, until],
+        )?;
+        tx.commit()?;
+        clear_failures(&auth.user.id);
+        return Ok(Json(json!({ "confirmed_until": until })));
     }
     let checked = async {
         let hash = authenticator::reauthenticate(&state, &auth.user.id, &input.password).await?;

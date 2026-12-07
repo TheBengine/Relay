@@ -48,7 +48,8 @@ pub(super) fn discard_private_call_schema(db: &Connection) {
         DROP TRIGGER IF EXISTS private_call_block;
         DROP TABLE IF EXISTS private_call_recovery;
         DROP TABLE IF EXISTS crypto_device_revocations;
-        DROP TABLE IF EXISTS member_timeouts;").unwrap();
+        DROP TABLE IF EXISTS member_timeouts;
+        DROP TABLE IF EXISTS passkeys;").unwrap();
 }
 
 #[tokio::test]

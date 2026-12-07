@@ -1006,6 +1006,7 @@ impl RelayApp {
                     } else if let Some(key) = self.admin_requests.remove(&request_id) {
                         if self.confirmation_answered(&key, Some(error.clone()))
                             || self.admin_needs_confirmation(request_id, &key, &error)
+                            || self.passkey_needs_confirmation(&key, &error)
                         {
                             continue;
                         }
@@ -1356,6 +1357,10 @@ impl RelayApp {
                     self.confirm_ui.forget(request_id);
                     if let Some(key) = self.admin_requests.remove(&request_id) {
                         if self.confirmation_answered(&key, None) {
+                            continue;
+                        }
+                        if key.starts_with("passkey:") {
+                            self.passkey_answered(&key);
                             continue;
                         }
                         self.handle_admin_result(key, data);

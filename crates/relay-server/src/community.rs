@@ -3,9 +3,11 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 32;
+pub const SCHEMA_VERSION: u32 = 33;
 /// Member timeouts, message reports with a kept copy, and recent confirmation.
 const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
+/// Passkeys (WebAuthn credentials) per account.
+const PASSKEY_SCHEMA: u32 = 33;
 const DEVICE_REVOCATION_SCHEMA: u32 = 31;
 pub const READ: u32 = 1;
 pub const SEND: u32 = 2;
@@ -224,6 +226,7 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
                 add_column(&tx, "user_reports", "message_copy", "TEXT NOT NULL DEFAULT ''")?;
                 add_column(&tx, "sessions", "confirmed_until", "INTEGER NOT NULL DEFAULT 0")?;
             }
+            PASSKEY_SCHEMA => crate::passkeys::migrate(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(

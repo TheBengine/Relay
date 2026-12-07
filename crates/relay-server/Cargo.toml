@@ -40,6 +40,8 @@ futures-util = "0.3"
 socket2 = { version = "=0.6.5", features = ["all"] }
 tempfile = "3"
 zip = { version = "0.6", default-features = false, features = ["deflate"] }
+# Passkey (WebAuthn ES256) signature checks; already in the lock file.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Threading"] }

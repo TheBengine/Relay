@@ -91,6 +91,8 @@ pub(super) struct ServerUi {
     report_target: Option<User>,
     /// Set when reporting one message: the server keeps its own copy.
     report_message_id: Option<String>,
+    /// Name for the next passkey, kept until Windows Hello finishes.
+    passkey_name: String,
     report_reason: String,
     report_evidence: String,
     share_report_evidence: bool,
@@ -1617,9 +1619,93 @@ impl RelayApp {
         }
     }
 
+    /// A passkey step finished: refresh the list and say what happened.
+    pub(super) fn passkey_answered(&mut self, key: &str) {
+        if key == "passkey:register" {
+            self.admin_ui.passkey_name.clear();
+            self.notice = Some(("Passkey added. You can now sign in with Windows Hello.".into(), Instant::now()));
+        }
+        self.refresh_admin_data("passkeys", "/api/passkeys");
+    }
+
+    /// Adding a passkey asks to confirm it's you first, then tries again.
+    pub(super) fn passkey_needs_confirmation(&mut self, key: &str, error: &str) -> bool {
+        if key != "passkey:register" || error != relay_protocol::CONFIRMATION_REQUIRED {
+            return false;
+        }
+        let name = self.admin_ui.passkey_name.trim().to_owned();
+        self.ask_confirmation(confirm_ui::Retry::PasskeyRegister { name });
+        true
+    }
+
+    fn passkey_settings_ui(&mut self, ui: &mut egui::Ui) {
+        settings_heading(
+            ui,
+            "Passkeys",
+            "Sign in and confirm it's you with Windows Hello (PIN, face or fingerprint) instead of your password.",
+        );
+        self.ensure_admin_data("passkeys", "/api/passkeys");
+        let passkeys = self
+            .admin_data
+            .get("passkeys")
+            .and_then(|v| v["passkeys"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        for passkey in &passkeys {
+            let Some(id) = passkey["id"].as_str() else {
+                continue;
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(passkey["name"].as_str().unwrap_or("Passkey")).strong());
+                ui.label(
+                    RichText::new(match passkey["last_used_at"].as_str() {
+                        Some(_) => format!("added {} · last used {}", date_value(&passkey["created_at"]), date_value(&passkey["last_used_at"])),
+                        None => format!("added {}", date_value(&passkey["created_at"])),
+                    })
+                    .color(c_muted()),
+                );
+                if ui.small_button("Remove").clicked() {
+                    self.admin_request(
+                        AdminMethod::Delete,
+                        format!("/api/passkeys/{id}"),
+                        Value::Null,
+                        "passkey:remove".into(),
+                    );
+                }
+            });
+        }
+        if !crate::passkeys::available() {
+            crate::settings_ui::description(ui, "Windows Hello isn't available on this PC.");
+            return;
+        }
+        let pending = self.admin_requests.values().any(|key| key == "passkey:register");
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.admin_ui.passkey_name)
+                    .char_limit(64)
+                    .hint_text("Name, like \"Desk PC\"")
+                    .desired_width(180.0),
+            );
+            if ui
+                .add_enabled(
+                    !pending && !self.admin_ui.passkey_name.trim().is_empty() && passkeys.len() < 10,
+                    secondary("Add a passkey"),
+                )
+                .clicked()
+            {
+                let name = self.admin_ui.passkey_name.trim().to_owned();
+                self.passkey_request(PasskeyAction::Register { name }, "passkey:register");
+            }
+            if pending {
+                ui.label(RichText::new("Waiting for Windows Hello…").color(c_muted()));
+            }
+        });
+    }
+
     pub(super) fn account_settings_ui(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::section_heading(ui, "Security on this server", "These settings apply to your community login, not your shared Relay account.");
         self.authenticator_settings(ui);
+        self.passkey_settings_ui(ui);
         self.ensure_admin_data("sessions", "/api/sessions");
         settings_heading(
             ui,

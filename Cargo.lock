@@ -6734,6 +6734,7 @@ dependencies = [
  "http-body-util",
  "image 0.25.10",
  "openidconnect",
+ "p256",
  "rand 0.8.8",
  "relay-crypto",
  "relay-protocol",

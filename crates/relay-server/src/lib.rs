@@ -39,6 +39,7 @@ mod host_copy_secrets;
 mod credential_seal;
 mod hosting_measurements;
 mod password_reset;
+mod passkeys;
 mod upload_probe;
 mod takeover_failover;
 mod takeover_setup;
@@ -820,6 +821,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/logout", post(logout))
         .route("/api/account/confirm", post(account_safety::confirm))
         .route("/api/account/export", get(account_safety::export))
+        .route("/api/passkeys", get(passkeys::list))
+        .route("/api/passkeys/register/options", post(passkeys::register_options))
+        .route("/api/passkeys/register", post(passkeys::register))
+        .route("/api/passkeys/confirm/options", post(passkeys::confirm_options))
+        .route("/api/passkeys/sign-in/options", post(passkeys::sign_in_options))
+        .route("/api/passkeys/{id}", delete(passkeys::remove))
+        .route("/api/login/passkey", post(passkeys::sign_in))
         .route("/api/invites", post(create_invite).get(list_invites))
         .route("/api/invites/{id}", delete(revoke_invite))
         .route("/api/bootstrap", get(bootstrap))
@@ -1388,6 +1396,8 @@ async fn rate_limit(
             | "/api/health"
             | "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"
@@ -1434,6 +1444,8 @@ async fn rate_limit(
         path,
         "/api/register"
             | "/api/login"
+            | "/api/login/passkey"
+            | "/api/passkeys/sign-in/options"
             | "/api/password/reset"
             | "/api/account-login"
             | "/api/account-login/challenge"

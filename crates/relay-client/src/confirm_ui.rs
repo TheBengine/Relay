@@ -10,10 +10,15 @@ use zeroize::{Zeroize, Zeroizing};
 /// Requests the server may refuse until the account is confirmed. Only these
 /// are remembered for a retry, so no other request body is kept in memory.
 pub(super) fn gated(method: AdminMethod, path: &str) -> bool {
-    matches!(method, AdminMethod::Post)
-        && (path == "/api/password/recovery-code"
-            || path == "/api/admin/restore"
-            || (path.starts_with("/api/members/") && path.ends_with("/password-reset")))
+    match method {
+        AdminMethod::Post => {
+            path == "/api/password/recovery-code"
+                || path == "/api/admin/restore"
+                || (path.starts_with("/api/members/") && path.ends_with("/password-reset"))
+        }
+        AdminMethod::Delete => path.starts_with("/api/passkeys/"),
+        _ => false,
+    }
 }
 
 /// The action to repeat once the account is confirmed.
@@ -26,6 +31,9 @@ pub(super) enum Retry {
     },
     DataExport {
         path: std::path::PathBuf,
+    },
+    PasskeyRegister {
+        name: String,
     },
 }
 
@@ -124,9 +132,42 @@ impl RelayApp {
                 key,
             }) => self.admin_request(method, path, body, key),
             Some(Retry::DataExport { path }) => self.export_account_data(path),
+            Some(Retry::PasskeyRegister { name }) => {
+                self.passkey_request(PasskeyAction::Register { name }, "passkey:register");
+            }
             None => {}
         }
         true
+    }
+
+    /// Sends a Windows Hello step; its answer arrives like an admin request's.
+    pub(super) fn passkey_request(&mut self, action: PasskeyAction, key: &str) -> bool {
+        let Some(origin) = self.command_origin() else {
+            self.error = Some("Connect to a community first.".into());
+            return false;
+        };
+        let request_id = self.next_request();
+        if let Err(error) = self.network.send(Command::Passkey {
+            origin,
+            action,
+            request_id,
+        }) {
+            self.error = Some(error);
+            return false;
+        }
+        self.admin_requests.insert(request_id, key.to_owned());
+        true
+    }
+
+    fn confirm_with_passkey(&mut self) {
+        if self.confirm_ui.pending.is_some() {
+            return;
+        }
+        let key = format!("confirm:passkey:{}", self.next_request());
+        self.confirm_ui.error = None;
+        if self.passkey_request(PasskeyAction::Confirm, &key) {
+            self.confirm_ui.pending = Some(key);
+        }
     }
 
     fn submit_confirmation(&mut self) {
@@ -159,6 +200,8 @@ impl RelayApp {
         }
         let what = match &self.confirm_ui.retry {
             Some(Retry::DataExport { .. }) => "download your data",
+            Some(Retry::PasskeyRegister { .. }) => "add a passkey",
+            Some(Retry::Admin { path, .. }) if path.starts_with("/api/passkeys/") => "remove a passkey",
             Some(Retry::Admin { path, .. }) if path == "/api/admin/restore" => "restore this backup",
             Some(Retry::Admin { path, .. }) if path.ends_with("/password-reset") => {
                 "create a password reset code"
@@ -167,6 +210,7 @@ impl RelayApp {
         };
         let mut open = true;
         let mut submit = false;
+        let mut use_passkey = false;
         let window = desktop_ui::dialog(ctx, "Confirm it's you")
             .id(egui::Id::new("confirm-account"))
             .open(&mut open)
@@ -197,6 +241,14 @@ impl RelayApp {
             if ui.add_enabled(ready, primary("Confirm")).clicked() || (ready && entered) {
                 submit = true;
             }
+            if crate::passkeys::available()
+                && ui
+                    .add_enabled(self.confirm_ui.pending.is_none(), secondary("Use a passkey instead"))
+                    .on_hover_text("Windows Hello checks your PIN, face or fingerprint.")
+                    .clicked()
+            {
+                use_passkey = true;
+            }
             if self.confirm_ui.pending.is_some() {
                 ui.label(RichText::new("Checking…").color(c_muted()));
             }
@@ -205,6 +257,9 @@ impl RelayApp {
         }
         if submit {
             self.submit_confirmation();
+        }
+        if use_passkey {
+            self.confirm_with_passkey();
         }
         if !open {
             self.confirm_ui.close();

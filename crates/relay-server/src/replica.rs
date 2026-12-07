@@ -402,6 +402,8 @@ pub(crate) const TABLES: &[Table] = &[
     whole("host_locator_records", Withheld),
     whole("user_reports", Withheld),
     whole("member_timeouts", Withheld),
+    // Public keys only, but tied to the account's sign-in; not promoted.
+    whole("passkeys", Withheld),
     whole("audit_log", Withheld),
     whole("crypto_device_revocations", Withheld),
     whole("crypto_key_packages", Withheld),

@@ -1681,6 +1681,15 @@ impl Worker {
                 self.emit(Update::AdminResult { request_id, data });
                 self.refresh();
             }
+            Command::Passkey {
+                origin,
+                action,
+                request_id,
+            } => {
+                self.command_connection(&origin)?;
+                let data = self.passkey(action)?;
+                self.emit(Update::AdminResult { request_id, data });
+            }
             Command::ReplicaToken {
                 origin,
                 action,
@@ -3161,6 +3170,36 @@ impl Worker {
             return Err(format!("Cannot start download: {error}"));
         }
         Ok(())
+    }
+
+    fn passkey_post(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let response = checked(
+            self.request(reqwest::Method::POST, path)?
+                .json(body)
+                .send()
+                .map_err(network_error)?,
+        )?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        read_json(response, 64 * 1024)
+    }
+
+    /// Windows Hello waits for the person here; other commands wait too.
+    fn passkey(&mut self, action: PasskeyAction) -> Result<serde_json::Value, String> {
+        match action {
+            PasskeyAction::Register { name } => {
+                let options = self.passkey_post("/api/passkeys/register/options", &serde_json::Value::Null)?;
+                let mut body = crate::passkeys::create(&options)?;
+                body["name"] = serde_json::json!(name);
+                self.passkey_post("/api/passkeys/register", &body)
+            }
+            PasskeyAction::Confirm => {
+                let options = self.passkey_post("/api/passkeys/confirm/options", &serde_json::Value::Null)?;
+                let assertion = crate::passkeys::get(&options)?;
+                self.passkey_post("/api/account/confirm", &serde_json::json!({ "passkey": assertion }))
+            }
+        }
     }
 
     fn start_backup(&mut self, path: PathBuf, operation_id: String) -> Result<(), String> {
