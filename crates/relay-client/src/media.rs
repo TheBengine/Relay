@@ -171,8 +171,37 @@ pub(crate) struct AudioControls {
     level_voices: AtomicBool,
     /// "Clean up what I hear": dpdfnet2 on the mixed incoming audio.
     clean_incoming: AtomicBool,
+    /// The voice chain's settings. The capture thread only looks when the
+    /// revision changes, and never waits for the lock.
+    voice_chain: Mutex<crate::voice_chain::VoiceChainSettings>,
+    voice_chain_revision: AtomicU64,
+    /// Expander, de-esser, compressor, limiter reduction (dB, f32 bits).
+    voice_chain_meters: [AtomicU32; 4],
 }
 impl AudioControls {
+    /// How much each voice chain stage turned the last block down, in dB.
+    pub(crate) fn voice_chain_meters(&self) -> crate::voice_chain::ChainMeters {
+        let [expander, de_esser, compressor, limiter] =
+            self.voice_chain_meters.each_ref().map(|value| f32::from_bits(value.load(Ordering::Relaxed)));
+        crate::voice_chain::ChainMeters {
+            expander_db: expander,
+            de_esser_db: de_esser,
+            compressor_db: compressor,
+            limiter_db: limiter,
+        }
+    }
+
+    /// Like gate ramps, the chain changes no privacy boundary: it is retuned
+    /// on the next block and keeps its filter state.
+    fn set_voice_chain(&self, settings: crate::voice_chain::VoiceChainSettings) {
+        if let Ok(mut chain) = self.voice_chain.lock() {
+            if *chain != settings {
+                *chain = settings;
+                self.voice_chain_revision.fetch_add(1, Ordering::Release);
+            }
+        }
+    }
+
     fn set_voice_connection(&self, address: &str, private: bool) {
         self.private_network.store(private, Ordering::Release);
         self.automatic_tcp
@@ -262,6 +291,9 @@ impl AudioControls {
             application_audio: ApplicationAudioSink::default(),
             level_voices: AtomicBool::new(settings.level_voices),
             clean_incoming: AtomicBool::new(settings.clean_incoming),
+            voice_chain: Mutex::new(settings.voice_chain),
+            voice_chain_revision: AtomicU64::new(1),
+            voice_chain_meters: Default::default(),
         }
     }
     fn apply(&self, settings: &AudioSettings) {
@@ -393,6 +425,7 @@ impl AudioControls {
         // What you hear; neither touches the microphone.
         self.level_voices.store(settings.level_voices, Ordering::Relaxed);
         self.clean_incoming.store(settings.clean_incoming, Ordering::Relaxed);
+        self.set_voice_chain(settings.voice_chain);
         if settings.clean_incoming {
             crate::dpdfnet::request(crate::dpdfnet::Variant::Two);
         }
@@ -1342,7 +1375,7 @@ impl MediaEngine {
         }
         Status::Idle
     }
-    /// Gate threshold, sensitivity mode and ramps of an unsaved draft, heard in
+    /// Gate threshold, sensitivity mode, ramps and voice chain of an unsaved draft, heard in
     /// the running call on the next block. None of them is a privacy boundary,
     /// so no history is discarded; Reset or closing Settings writes them back.
     pub(crate) fn preview_gate(&self, settings: &AudioSettings) {
@@ -1364,6 +1397,14 @@ impl MediaEngine {
         controls
             .release_ms
             .store(settings.activation_release_ms, Ordering::Relaxed);
+        controls.set_voice_chain(settings.voice_chain);
+    }
+    /// The voice chain's live reduction, from the microphone test or the call.
+    pub(crate) fn voice_chain_meters(&self) -> Option<crate::voice_chain::ChainMeters> {
+        if let Some(preview) = self.preview.as_ref().filter(|_| self.is_microphone_test_active()) {
+            return Some(preview.controls.voice_chain_meters());
+        }
+        self.is_active().then(|| self.shared.controls.voice_chain_meters())
     }
     pub fn stop_microphone_test(&mut self) {
         self.preview.take();
@@ -3423,6 +3464,8 @@ pub(crate) struct MicrophoneProcessor {
     noise_samples: usize,
     automatic_gain: f32,
     sonora_gain: Option<crate::audio_gain::SonoraGain>,
+    chain: crate::voice_chain::VoiceChain,
+    chain_revision: u64,
     silero: Option<crate::silero_vad::ShadowDetector>,
     speech_output_gain: f32,
     speech_power: f32,
@@ -3459,6 +3502,8 @@ impl MicrophoneProcessor {
             noise_samples: 0,
             automatic_gain: 1.0,
             sonora_gain: None,
+            chain: crate::voice_chain::VoiceChain::new(Default::default()),
+            chain_revision: 0,
             silero: None,
             speech_output_gain: 1.0,
             speech_power: 0.0,
@@ -3512,6 +3557,7 @@ impl MicrophoneProcessor {
             self.kept = Default::default();
             self.automatic_gain = 1.0;
             self.sonora_gain = None;
+            self.chain.reset();
             self.silero = None;
             controls.silero_meter.record(crate::silero_vad::Reading::Idle);
             self.speech_output_gain = 1.0;
@@ -3561,6 +3607,15 @@ impl MicrophoneProcessor {
                 0.0
             };
         }
+        let revision = controls.voice_chain_revision.load(Ordering::Acquire);
+        if revision != self.chain_revision {
+            if let Ok(settings) = controls.voice_chain.try_lock() {
+                self.chain.update(*settings);
+                self.chain_revision = revision;
+            }
+        }
+        // Rumble only confuses the noise model and the level detectors.
+        self.chain.process_early(input);
         #[cfg(feature = "native-rtc")]
         let mut detected = None;
         #[cfg(not(feature = "native-rtc"))]
@@ -3821,6 +3876,23 @@ impl MicrophoneProcessor {
             self.speech_output_gain = 1.0;
             self.speech_power = 0.0;
             self.speech_hold = 0;
+        }
+        // After the level is set, before the gate: expander, de-esser, EQ,
+        // compressor and limiter. The gate still decides on the level above.
+        if self.chain.settings().active() {
+            self.chain.process_late(input);
+            for sample in input.iter_mut() {
+                *sample = sample.clamp(-0.95, 0.95);
+            }
+            let meters = self.chain.meters();
+            for (to, from) in controls.voice_chain_meters.iter().zip([
+                meters.expander_db,
+                meters.de_esser_db,
+                meters.compressor_db,
+                meters.limiter_db,
+            ]) {
+                to.store(from.to_bits(), Ordering::Relaxed);
+            }
         }
         let automatic = controls.automatic_sensitivity.load(Ordering::Relaxed);
         if mode == TransmissionMode::PushToTalk as u32 {
@@ -7994,6 +8066,45 @@ mod tests {
             !processor.process(&mut [0.005; 480], &controls),
             "an explicit manual threshold remains respected"
         );
+    }
+    #[test]
+    fn voice_chain_is_off_by_default_and_its_limiter_holds_the_ceiling_without_delay() {
+        use crate::voice_chain::VoiceChainPreset;
+        let tone = |amplitude: f32, block: usize| -> [f32; 480] {
+            std::array::from_fn(|i| ((block * 480 + i) as f32 * 0.0573).sin() * amplitude)
+        };
+        let base = AudioSettings {
+            microphone_gain: 1.0,
+            noise_suppression: false,
+            automatic_microphone_volume: false,
+            transmission: TransmissionMode::Continuous,
+            ..Default::default()
+        };
+        // Off: exactly what Relay sent before.
+        let controls = AudioControls::new(&base);
+        let mut processor = MicrophoneProcessor::new();
+        let mut block = tone(0.5, 0);
+        assert!(processor.process(&mut block, &controls));
+        assert_eq!(block, tone(0.5, 0));
+        // Gaming, switched on mid-stream like a settings change in a call.
+        let mut chain = base.clone();
+        chain.voice_chain.apply_preset(VoiceChainPreset::Gaming);
+        controls.apply(&chain);
+        let ceiling = 10f32.powf(-1.0 / 20.0) + 1e-6;
+        for index in 1..50 {
+            let mut loud = tone(1.0, index);
+            assert!(processor.process(&mut loud, &controls));
+            assert!(loud.iter().all(|s| s.is_finite() && s.abs() <= ceiling));
+        }
+        assert!(controls.voice_chain_meters().limiter_db > 0.0 || controls.voice_chain_meters().compressor_db > 0.0);
+        // An impulse comes out in the same sample: the chain has no lookahead.
+        let controls = AudioControls::new(&chain);
+        let mut processor = MicrophoneProcessor::new();
+        let mut impulse = [0.0; 480];
+        impulse[100] = 0.2;
+        processor.process(&mut impulse, &controls);
+        assert!(impulse[..100].iter().all(|s| s.abs() < 0.05));
+        assert!(impulse[100].abs() > 0.05);
     }
     #[test]
     fn automatic_microphone_volume_boosts_quiet_audio_and_limits_loud_peaks() {

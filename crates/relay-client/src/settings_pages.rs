@@ -894,6 +894,7 @@ impl RelayApp {
         ui.horizontal(|ui| {
             for (page, label) in [
                 (VoiceVideoTab::Voice, "Voice"),
+                (VoiceVideoTab::VoiceChain, "Voice chain"),
                 (VoiceVideoTab::Video, "Video"),
                 (VoiceVideoTab::Debugging, "Troubleshooting"),
             ] {
@@ -928,12 +929,13 @@ impl RelayApp {
                         .map(|t| t.period_ms),
                 );
             }
+            VoiceVideoTab::VoiceChain => self.voice_chain_page(ui),
             VoiceVideoTab::Video => self.video_page(ui),
             VoiceVideoTab::Debugging => self.debug_page(ui),
         }
     }
 
-    fn microphone_preview_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn microphone_preview_ui(&mut self, ui: &mut egui::Ui) {
         use crate::self_listen as listen;
         controls::section_heading(ui, "Listen to Myself", "Hear your microphone through the same processing as a call, on your selected output device.");
         let in_call = self.voice_channel.is_some() || self.joining_voice.is_some();

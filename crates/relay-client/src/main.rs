@@ -142,6 +142,7 @@ mod update_ui;
 mod url_protocol;
 mod voice_connection;
 mod voice_jitter;
+mod voice_chain;
 mod voice_limiter;
 mod receive_level;
 mod voice_output;

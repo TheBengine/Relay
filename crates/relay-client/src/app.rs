@@ -146,6 +146,8 @@ mod server_creation;
 mod server_menu;
 #[path = "settings_pages.rs"]
 mod settings_pages;
+#[path = "voice_chain_ui.rs"]
+mod voice_chain_ui;
 #[path = "audio_setup_ui.rs"]
 mod audio_setup_ui;
 #[path = "data_location_ui.rs"]
@@ -748,6 +750,7 @@ enum SettingsTab {
 enum VoiceVideoTab {
     #[default]
     Voice,
+    VoiceChain,
     Video,
     Debugging,
 }
@@ -1454,6 +1457,7 @@ impl RelayApp {
             },
             voice_video_tab: match value("--settings").as_deref() {
                 Some("video") => VoiceVideoTab::Video,
+                Some("voice-chain") => VoiceVideoTab::VoiceChain,
                 Some("debug") => VoiceVideoTab::Debugging,
                 _ => VoiceVideoTab::Voice,
             },

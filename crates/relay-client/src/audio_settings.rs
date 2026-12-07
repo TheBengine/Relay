@@ -319,6 +319,9 @@ pub struct AudioSettings {
     /// "Clean up what I hear": remove noise from incoming voices (adds
     /// 67.5 ms to what you hear).
     pub clean_incoming: bool,
+    /// High-pass, expander, de-esser, EQ, compressor and limiter on the
+    /// microphone (`voice_chain`). Off in profiles saved before it existed.
+    pub voice_chain: crate::voice_chain::VoiceChainSettings,
 }
 
 impl Default for AudioSettings {
@@ -370,6 +373,7 @@ impl Default for AudioSettings {
             push_to_talk_release_ms: 200,
             level_voices: true,
             clean_incoming: false,
+            voice_chain: Default::default(),
         }
     }
 }
@@ -612,6 +616,7 @@ impl AudioSettings {
         self.push_to_talk_release_ms = self
             .push_to_talk_release_ms
             .min(crate::voice_gate::MAX_PTT_RELEASE_MS);
+        self.voice_chain = self.voice_chain.normalized();
         if !self.noise_model.is_built_in() {
             self.removed_noise_model = Some(self.noise_model);
             self.noise_model = NoiseModel::Enhanced;
