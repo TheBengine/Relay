@@ -276,7 +276,8 @@ pub fn palette(theme: Theme) -> Palette {
             control: rgb(36, 38, 44),
             control_hover: rgb(47, 50, 57),
             danger: rgb(218, 55, 60),
-            selection: rgb(41, 43, 48),
+            // A clear step above hover: in Onyx the two were hard to tell apart.
+            selection: rgb(50, 53, 60),
             hover_message: rgb(15, 16, 19),
             mention_message: rgb(38, 31, 20),
         },

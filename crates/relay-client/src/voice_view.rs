@@ -107,7 +107,11 @@ impl RelayApp {
         } else {
             None
         };
-        voice_room_ui::sound_check(ui, &rows, hint.as_deref());
+        // The tiles already show who is speaking. The per-person strip only
+        // appears with a hint, when something needs looking at.
+        if hint.is_some() {
+            voice_room_ui::sound_check(ui, &rows, hint.as_deref());
+        }
         let fixture = ui
             .ctx()
             .data(|d| d.get_temp::<bool>(egui::Id::new("capture-voice-relay-hint")))
@@ -470,6 +474,12 @@ impl RelayApp {
     }
 
     pub(super) fn voice_view(&mut self, ui: &mut egui::Ui, name: &str, selected: &str) {
+        // The stage fill goes under everything below the channel header. It
+        // used to cover the whole panel after the fact, hiding the header (the
+        // view had no visible channel name) and the stage's speaker controls.
+        let stage = ui.available_rect_before_wrap();
+        ui.painter()
+            .rect_filled(stage, 0.0, voice_room_ui::stage_fill());
         self.stage_controls(ui, selected);
         let selected = selected.to_owned();
         let joined = self.voice_channel.as_ref() == Some(&selected);
@@ -485,9 +495,6 @@ impl RelayApp {
         let call = self.call_state();
         let ready = joined && call.ready;
         let needs_consent = self.call_needs_open_consent();
-        // Discord's call view sits on a black stage; the bar shares it.
-        ui.painter()
-            .rect_filled(ui.max_rect(), 0.0, voice_room_ui::stage_fill());
         if joined {
             egui::TopBottomPanel::bottom("voice-controls")
                 .frame(

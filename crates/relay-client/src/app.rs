@@ -4033,7 +4033,16 @@ fn user_row(
         )
     });
     if selected || response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 5.0, c_card());
+        // Selected uses the same fill as a selected channel; hover stays lighter.
+        ui.painter().rect_filled(
+            rect,
+            6.0,
+            if selected {
+                UI_PALETTE.with(|palette| palette.get().selection)
+            } else {
+                c_card()
+            },
+        );
     }
     profile_ui::paint_user_avatar(
         ui,
@@ -4082,8 +4091,9 @@ fn sidebar_draft_marker(ui: &egui::Ui, rect: Rect, unread: bool, draft: bool) ->
             Pos2::new(right, rect.center().y),
             Align2::RIGHT_CENTER,
             "Draft",
-            FontId::proportional(font_size(11.0)),
-            c_accent(),
+            // Muted: accent in the sidebar means unread, a draft is not news.
+            FontId::proportional(font_size(crate::appearance::TEXT_CAPTION)),
+            c_muted(),
         );
     marker.left() - 8.0
 }
