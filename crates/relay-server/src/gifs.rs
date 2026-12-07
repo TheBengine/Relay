@@ -68,16 +68,50 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// GIPHY's media hosts. A media address is only fetched on one of these.
+const MEDIA_HOSTS: [&str; 7] = [
+    "media.giphy.com",
+    "media0.giphy.com",
+    "media1.giphy.com",
+    "media2.giphy.com",
+    "media3.giphy.com",
+    "media4.giphy.com",
+    "i.giphy.com",
+];
+
+/// Rebuild a GIPHY media address from checked parts: one of `MEDIA_HOSTS`,
+/// https, no credentials, port or query, and a `/media/...` path of plain
+/// segments. The request never uses the caller's string itself.
+pub(crate) fn media_target(value: &str) -> Option<String> {
+    let url = url::Url::parse(value).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return None;
+    }
+    let given = url.host_str()?;
+    let host = MEDIA_HOSTS.iter().find(|known| **known == given)?;
+    let segments: Vec<&str> = url.path_segments()?.collect();
+    if !(3..=4).contains(&segments.len()) || segments[0] != "media" {
+        return None;
+    }
+    let plain = |segment: &&str| {
+        (1..=200).contains(&segment.len())
+            && !segment.starts_with('.')
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    if !segments.iter().all(plain) {
+        return None;
+    }
+    Some(format!("https://{host}/{}", segments.join("/")))
+}
+
 pub(crate) fn valid_media(value: &str) -> bool {
-    url::Url::parse(value).is_ok_and(|url| {
-        url.scheme() == "https"
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.port().is_none()
-            && url
-                .host_str()
-                .is_some_and(|host| host.ends_with(".giphy.com"))
-    })
+    media_target(value).is_some()
 }
 
 /// One GIF reduced to the fields the app reads, or None if anything is off.
@@ -231,10 +265,10 @@ pub async fn media(
     Query(query): Query<MediaQuery>,
 ) -> ApiResult<Response> {
     let proxy = proxy(&state, &headers)?;
-    if !allowed_media(&proxy, &query.url) {
-        return Err(bad("Invalid GIF address"));
-    }
-    let response = client().get(&query.url).send().await.map_err(|_| upstream())?;
+    let target = media_target(&query.url)
+        .or_else(|| test_media(&proxy, &query.url).then(|| query.url.clone()))
+        .ok_or_else(|| bad("Invalid GIF address"))?;
+    let response = client().get(target).send().await.map_err(|_| upstream())?;
     if response.status().as_u16() == 404 {
         return Err(missing());
     }
@@ -321,10 +355,17 @@ mod tests {
     fn media_addresses_must_be_https_giphy() {
         assert!(valid_media("https://media3.giphy.com/media/x/200w.gif"));
         assert!(!valid_media("http://media3.giphy.com/media/x/200w.gif"));
-        assert!(!valid_media("https://giphy.com.evil.example/x.gif"));
+        assert!(!valid_media("https://giphy.com.evil.example/media/x/200w.gif"));
         assert!(!valid_media("https://user@media3.giphy.com/x.gif"));
         assert!(!valid_media("https://media3.giphy.com:8443/x.gif"));
         assert!(!valid_media("file:///etc/passwd"));
+        assert!(!valid_media("https://evil.giphy.com/media/x/200w.gif"));
+        assert!(!valid_media("https://media3.giphy.com/admin/x/200w.gif"));
+        assert!(!valid_media("https://media3.giphy.com/media/../x/200w.gif"));
+        assert_eq!(
+            media_target("https://media2.giphy.com/media/v1.Y2lk/abc123/200w.gif?cid=1&ct=g").as_deref(),
+            Some("https://media2.giphy.com/media/v1.Y2lk/abc123/200w.gif")
+        );
     }
 
     /// A loopback stand-in for GIPHY that records the query strings it saw.
