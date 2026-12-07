@@ -138,7 +138,7 @@ impl RelayApp {
                     if self.admin_ui.role_delete.as_ref()==Some(&role.id) {
                         ui.label(RichText::new("Delete this role and its assignments? Channel overrides for it will also be removed.").color(c_bad()));
                         ui.horizontal_wrapped(|ui| {
-                            remove=ui.add(secondary("Confirm Delete")).clicked();
+                            remove=ui.add(danger("Confirm Delete")).clicked();
                             if ui.add(secondary("Cancel")).clicked(){self.admin_ui.role_delete=None;}
                         });
                     }

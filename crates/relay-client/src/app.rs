@@ -3747,15 +3747,28 @@ fn primary(text: &str) -> egui::Button<'_> {
             .strong(),
     )
     .fill(c_accent())
-    .rounding(4.0)
-    .min_size(Vec2::new(90.0, 34.0))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
+/// Fill and hover come from the shared widget style (`AppearanceSettings::apply`),
+/// so it shows on cards and reacts to the pointer like every other button.
 fn secondary(text: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(text).color(c_text()))
-        .fill(c_card())
         .stroke(Stroke::NONE)
-        .rounding(4.0)
-        .min_size(Vec2::new(70.0, 32.0))
+        .rounding(crate::appearance::RADIUS_MD)
+        .min_size(Vec2::new(70.0, crate::appearance::CONTROL_HEIGHT))
+}
+/// The confirming button of an action that deletes or cannot be undone.
+fn danger(text: &str) -> egui::Button<'_> {
+    egui::Button::new(
+        RichText::new(text)
+            .color(Color32::WHITE)
+            .family(egui::FontFamily::Name("Relay Semibold".into()))
+            .strong(),
+    )
+    .fill(UI_PALETTE.with(|palette| palette.get().danger))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
 fn tab(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     ui.add(

@@ -15,6 +15,20 @@ pub const TEXT_BODY: f32 = 14.0;
 pub const TEXT_HEADING: f32 = 18.0;
 pub const TEXT_TITLE: f32 = 24.0;
 
+/// Spacing scale in logical points: a 4-point grid. New layout code picks from
+/// these instead of ad-hoc numbers so gaps line up across screens.
+pub const SPACE_2: f32 = 8.0;
+pub const SPACE_3: f32 = 12.0;
+pub const SPACE_4: f32 = 16.0;
+
+/// Corner radii: controls (buttons, fields), cards and menus, dialogs.
+pub const RADIUS_MD: f32 = 6.0;
+pub const RADIUS_LG: f32 = 8.0;
+pub const RADIUS_XL: f32 = 12.0;
+
+/// One height for every text button, primary or not, so rows of buttons align.
+pub const CONTROL_HEIGHT: f32 = 34.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -108,8 +122,8 @@ impl AppearanceSettings {
         };
         visuals.error_fg_color = colors.bad;
         visuals.window_stroke = Stroke::new(1.0_f32, colors.line);
-        visuals.window_rounding = Rounding::same(15.0);
-        visuals.menu_rounding = Rounding::same(8.0);
+        visuals.window_rounding = Rounding::same(RADIUS_XL);
+        visuals.menu_rounding = Rounding::same(RADIUS_LG);
         visuals.selection.bg_fill = colors.selection;
         visuals.selection.stroke = Stroke::new(1.0_f32, colors.text);
         visuals.text_cursor = Stroke::new(1.5_f32, colors.accent);
@@ -129,17 +143,23 @@ impl AppearanceSettings {
             widget.weak_bg_fill = colors.card;
             widget.bg_stroke = Stroke::new(1.0_f32, colors.line);
             widget.fg_stroke = Stroke::new(1.0_f32, colors.text);
-            widget.rounding = Rounding::same(7.0);
+            widget.rounding = Rounding::same(RADIUS_MD);
         }
         widgets.hovered.bg_fill = colors.hover;
         widgets.hovered.weak_bg_fill = colors.hover;
+        // Plain buttons use the weak fill. `control` stays visible on cards and
+        // panels alike, and hovering lifts it a step instead of darkening it.
+        widgets.inactive.weak_bg_fill = colors.control;
+        widgets.hovered.weak_bg_fill = colors.control_hover;
         for widget in [&mut widgets.active, &mut widgets.open] {
             widget.bg_fill = colors.selection;
             widget.weak_bg_fill = colors.selection;
             widget.bg_stroke = Stroke::new(1.0_f32, colors.accent);
         }
         style.spacing.item_spacing = Vec2::new(8.0, 4.0);
-        style.spacing.button_padding = Vec2::new(12.0, 8.0);
+        style.spacing.button_padding = Vec2::new(SPACE_3, SPACE_2);
+        // egui's default 6-point dialog padding reads cramped next to 16.
+        style.spacing.window_margin = egui::Margin::same(SPACE_4);
         // Assign absolute bases every time, preventing repeated Apply from
         // accumulating scale. Keep any additional app-defined text styles.
         for (kind, base) in [
@@ -192,6 +212,11 @@ pub struct Palette {
     pub bad: Color32,
     pub good: Color32,
     pub hover: Color32,
+    /// Fill of secondary buttons; a step lighter than `card` so they show on it.
+    pub control: Color32,
+    pub control_hover: Color32,
+    /// Fill of destructive buttons; white text on it stays above 4.5:1.
+    pub danger: Color32,
     pub selection: Color32,
     pub hover_message: Color32,
     pub mention_message: Color32,
@@ -215,6 +240,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(44, 46, 51),
+            control: rgb(52, 54, 61),
+            control_hover: rgb(62, 65, 73),
+            danger: rgb(218, 55, 60),
             selection: rgb(53, 55, 60),
             hover_message: rgb(31, 32, 36),
             mention_message: rgb(52, 43, 27),
@@ -233,6 +261,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(29, 31, 35),
+            control: rgb(36, 38, 44),
+            control_hover: rgb(47, 50, 57),
+            danger: rgb(218, 55, 60),
             selection: rgb(41, 43, 48),
             hover_message: rgb(15, 16, 19),
             mention_message: rgb(38, 31, 20),
@@ -251,6 +282,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(67, 70, 78),
+            control: rgb(74, 77, 86),
+            control_hover: rgb(86, 90, 100),
+            danger: rgb(218, 55, 60),
             selection: rgb(67, 70, 78),
             hover_message: rgb(55, 57, 63),
             mention_message: rgb(67, 57, 39),
@@ -269,6 +303,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(184, 35, 65),
             good: rgb(18, 124, 75),
             hover: rgb(221, 225, 232),
+            control: rgb(222, 225, 231),
+            control_hover: rgb(209, 213, 221),
+            danger: rgb(184, 35, 65),
             selection: rgb(220, 212, 249),
             hover_message: rgb(245, 246, 249),
             mention_message: rgb(255, 246, 221),
@@ -467,10 +504,20 @@ mod tests {
                 (p.muted, p.panel),
                 (p.accent_text, p.accent),
                 (p.text, p.selection),
+                (p.text, p.control),
+                (p.text, p.control_hover),
+                (Color32::WHITE, p.danger),
             ] {
                 assert!(
                     contrast(foreground, background) >= 4.5,
                     "Insufficient contrast in {theme:?}"
+                );
+            }
+            // Secondary buttons must stand apart from the cards they sit on.
+            for surface in [p.card, p.panel, p.bg] {
+                assert!(
+                    contrast(p.control, surface) >= 1.1,
+                    "Secondary buttons blend into the surface in {theme:?}"
                 );
             }
         }
