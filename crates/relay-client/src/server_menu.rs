@@ -433,7 +433,12 @@ impl RelayApp {
                 .default_height(820.0)
                 .min_width(248.0)
                 .max_width(248.0)
-                .max_height((ctx.screen_rect().height() - 64.0).max(100.0))
+                // Fit below the anchor: the menu scrolls instead of running off
+                // the window (17 items do not fit at 650 points).
+                .max_height(
+                    (ctx.screen_rect().bottom() - self.server_menu_anchor.y - 16.0)
+                        .max(100.0),
+                )
                 .vscroll(true)
                 .frame(
                     egui::Frame::window(&ctx.style())
@@ -470,9 +475,9 @@ impl RelayApp {
                     ui.label(format!("Remove {name} from this device?"));
                     ui.label("This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the server again later.");
                     ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        cancel = ui.button("Cancel").clicked();
-                        confirm = ui.add(secondary("Remove from this device")).clicked();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        confirm = ui.add(danger("Remove from this device")).clicked();
+                        cancel = ui.add(secondary("Cancel")).clicked();
                     });
                 });
             if confirm {
