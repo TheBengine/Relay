@@ -132,6 +132,7 @@ def main():
     cert, key = certificate(root)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(cert, key)
     trust = ssl.create_default_context(cafile=str(cert))
+    tls.minimum_version = trust.minimum_version = ssl.TLSVersion.TLSv1_2
     upstream_requests = []
 
     class Signal(http.server.BaseHTTPRequestHandler):
