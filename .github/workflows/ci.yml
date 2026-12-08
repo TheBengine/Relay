@@ -16,6 +16,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  no-console:
+    name: No console windows (Windows guard)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Fails if a change could make Relay, its helpers, scripts or installer
+      # open a terminal window on a member's PC. See scripts/check-no-console.py.
+      - run: python3 scripts/test-check-no-console.py
+      - run: python3 scripts/check-no-console.py
+
   server-linux:
     name: Server tests and clippy (Linux)
     runs-on: ubuntu-latest
