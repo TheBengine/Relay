@@ -1,17 +1,25 @@
-name: Feature suggestion
-description: Suggest an improvement to Relay.
+name: Feature idea
+description: Suggest something that would make Relay better.
+labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: Please search existing issues first. If someone already asked for it, add a 👍 there instead.
   - type: textarea
     id: problem
     attributes:
       label: What are you trying to do?
-      description: Describe the user need or inconvenience.
+      description: The need or annoyance behind the idea. "When I ... I want to ... but ..."
     validations:
       required: true
   - type: textarea
     id: suggestion
     attributes:
-      label: Suggested improvement
-      description: Explain the behavior you would like, with an example if useful.
+      label: Your idea
+      description: How you'd like it to work. Mockups and examples from other apps help.
     validations:
       required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other ways you've tried or considered
