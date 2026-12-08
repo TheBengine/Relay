@@ -89,7 +89,15 @@ def git(pages, *args, capture=False):
     return result.stdout if capture else None
 
 
-def download(url, destination, expected_sha256, expected_bytes):
+def committed(pages, path):
+    """Exact committed bytes. The working tree may hold CRLF copies
+    (core.autocrlf=true), which never match freshly signed LF metadata."""
+    relative = path.relative_to(pages).as_posix()
+    return subprocess.run(['git', '-C', str(pages), 'show', f'HEAD:{relative}'], check=True,
+                          timeout=300, capture_output=True).stdout
+
+
+def download(url,destination, expected_sha256, expected_bytes):
     request = urllib.request.Request(url, headers={'User-Agent': 'Relay-Metadata-Refresh'})
     digest, count = hashlib.sha256(), 0
     with urllib.request.urlopen(request, timeout=120) as response, destination.open('xb') as output:
@@ -130,7 +138,7 @@ def refresh(args):
         print(json.dumps({'status': 'fresh', 'expires': earliest.isoformat()}))
         return 0
 
-    live_release = live_release_path.read_bytes()
+    live_release = committed(pages, live_release_path)
     release = json.loads(live_release)
     require(release['channel'] == args.channel, 'Live release.json is for another channel.')
     tag = release_tag(json.loads((pages / '.github/large-targets.json').read_text()), args.channel, release)
@@ -160,7 +168,7 @@ def refresh(args):
         for name in names:
             if name != 'root.json' and name not in ROLE_FILES:
                 live = metadata_dir / name
-                require(live.exists() and live.read_bytes() == (repository / 'metadata' / name).read_bytes(),
+                require(live.exists() and committed(pages, live) == (repository / 'metadata' / name).read_bytes(),
                         f'Publisher root {name} differs from the live site; rotate roots manually.')
         for name in names:
             shutil.copyfile(repository / 'metadata' / name, metadata_dir / name)
