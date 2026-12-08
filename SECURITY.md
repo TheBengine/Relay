@@ -4,7 +4,7 @@
 
 **Protected communities:** content is encrypted on participant devices. Approved devices hold the keys; the Relay community server forwards encrypted content. Participants can still save or share what they receive.
 
-**Open communities:** the community server can read messages, files and calls that participants agree to send without end-to-end protection. The change is announced, and each participant must explicitly accept it. Switching to open mode again requires fresh acceptance. New servers select E2EE off by default. You can enable end-to-end encryption during creation. HTTPS and Tailscale still encrypt their connections; private Friends conversations keep their own protection.
+**Open communities:** the community server can read messages, files and calls that participants agree to send without end-to-end protection. The change is announced, and each participant must explicitly accept it. Switching to open mode again requires fresh acceptance. New servers have end-to-end encryption on by default. You can turn it off during creation. HTTPS and Tailscale still encrypt their connections; private Friends conversations keep their own protection.
 
 ## What does an invitation prove?
 
@@ -34,7 +34,18 @@ Relay's integration has not had an independent security review. SHA-256 checksum
 
 ## Report a vulnerability
 
-Please use GitHub's **Security → Report a vulnerability** for a private report
-when that option is available. If it is unavailable, open an issue asking for a
-private contact route without publishing exploit details or sensitive data.
-Never post credentials, profile databases, recovery codes or private keys.
+Please report vulnerabilities privately through
+[GitHub's private vulnerability reporting](https://github.com/TheBengine/Relay/security/advisories/new)
+(**Security → Report a vulnerability**). Do not open a public issue for a
+security problem.
+
+Include the Relay version, what an attacker can do, and the steps to reproduce
+it. Never post credentials, profile databases, recovery codes or private keys,
+and use test accounts. You'll get a reply as soon as the maintainer can look at
+it. Fixes ship in a new preview, and the advisory is published once people have
+had a chance to update.
+
+## Supported versions
+
+Relay is in preview. Only the newest preview release and `main` get security
+fixes. Update to the latest preview before reporting.

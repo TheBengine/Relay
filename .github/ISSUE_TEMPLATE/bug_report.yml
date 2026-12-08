@@ -1,27 +1,78 @@
 name: Bug report
-description: Report a reproducible problem in Relay.
+description: Something in Relay doesn't work as expected.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        For vulnerabilities, use Security → Report a vulnerability.
-        Remove passwords, tokens, invitations, private messages and account details.
-  - type: input
-    id: version
+        Thanks for taking the time to report this.
+        **Security problem?** Don't post it here. [Report it privately](https://github.com/TheBengine/Relay/security/advisories/new).
+        Remove passwords, tokens, invitations, private messages and account details from everything you paste.
+  - type: textarea
+    id: what
     attributes:
-      label: Relay version or build
-      placeholder: Include the build identity if available.
+      label: What happened?
+      description: What did you expect, and what happened instead?
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
-      description: What did you do, what happened, and what did you expect?
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
     validations:
       required: true
-  - type: textarea
-    id: environment
+  - type: dropdown
+    id: area
     attributes:
-      label: Relevant setup
-      description: Windows version, connection mode, and relevant devices. For calls, explain both directions and voice activity versus push to talk. Do not post private addresses or identifiers.
+      label: Area
+      options:
+        - Chat and messages
+        - Voice calls
+        - Camera or screen sharing
+        - Friends and private messages
+        - Invitations and connecting
+        - Hosting a server from the app
+        - Always-on Linux server (Docker or systemd)
+        - Encryption and devices
+        - Settings and profiles
+        - Install and updates
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Relay version
+      description: Shown under the logo on the sign-in screen. Include the build identity if there is one.
+      placeholder: 0.10.0-preview.20261121.2
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How are you connected?
+      options:
+        - Same network (LAN)
+        - Tailscale
+        - Direct address or HTTPS
+        - Account-free invitation (iroh)
+        - Not sure
+  - type: textarea
+    id: setup
+    attributes:
+      label: Anything else about your setup
+      description: Audio devices, GPU, server host, and for calls both directions and voice activity versus push to talk. Don't post private addresses.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Drag files in here. Check them for personal data first.
