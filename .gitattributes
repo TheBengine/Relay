@@ -4,3 +4,6 @@ components/livekit/recipe.json text eol=lf
 # SHA-256 and the compiled update policy then refuses to load.
 crates/relay-updater/publisher/*.json -text
 deploy/windows/*.ps1 text eol=crlf
+# build.rs checks this script's SHA-256 against the prepared SDK marker, which
+# Windows checkouts (CI included) record with CRLF line endings.
+scripts/prepare-webrtc.ps1 text eol=crlf
