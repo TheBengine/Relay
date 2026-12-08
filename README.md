@@ -34,7 +34,9 @@ no Electron and no subscription.
 > signed, so Windows SmartScreen may warn you the first time. See
 > [current limits](#current-limits) before you move a whole group over.
 
-<!-- SCREENSHOT: hero -->
+<p align="center">
+  <img src="assets/screenshots/hero.png" alt="Relay's main window: a text channel with replies, reactions, a mention and a pinned message, next to the channel list and member list" width="900">
+</p>
 
 ## Why Relay
 
@@ -104,7 +106,26 @@ Some of these features are in `main` and ship with the next preview. The
 [release notes](https://github.com/TheBengine/Relay/releases) say what each
 preview contains.
 
-<!-- SCREENSHOT: gallery -->
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screenshots/chat.png" alt="Chat with formatting and a code block"><br><sub>Rich text, code blocks and spoilers</sub></td>
+<td width="50%"><img src="assets/screenshots/voice.png" alt="A voice channel with participant tiles"><br><sub>Voice channels</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/screen-share.png" alt="A live screen share in focus view"><br><sub>Screen sharing up to 4K / 60 FPS</sub></td>
+<td width="50%"><img src="assets/screenshots/friends.png" alt="The Friends page with online friends and call buttons"><br><sub>Friends, private messages and calls</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/poll.png" alt="A poll with result bars"><br><sub>Polls, threads and forums</sub></td>
+<td width="50%"><img src="assets/screenshots/server-settings.png" alt="Server settings overview"><br><sub>Server settings, roles and permissions</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/encryption.png" alt="Encryption settings showing verified devices"><br><sub>End-to-end encryption with device verification</sub></td>
+<td width="50%"><img src="assets/screenshots/invite.png" alt="The Invite someone dialog"><br><sub>Invite friends with one link</sub></td>
+</tr>
+</table>
 
 ## Get started
 
