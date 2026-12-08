@@ -98,15 +98,15 @@ impl RelayApp {
 
         let meters = self.media.as_ref().and_then(MediaEngine::voice_chain_meters);
         let live = meters.is_some();
-        ui.add_space(16.0);
+        ui.add_space(crate::appearance::SPACE_4);
         controls::nav_group(ui, "STAGES");
         if !live {
             controls::description(ui, "Start Listen to Myself or join a call to see each stage working.");
         }
-        ui.add_space(8.0);
+        ui.add_space(crate::appearance::SPACE_2);
         for stage in Stage::ALL {
             stage_card(ui, stage, chain, meters.as_ref());
-            ui.add_space(8.0);
+            ui.add_space(crate::appearance::SPACE_2);
         }
 
         *chain = chain.normalized();
@@ -126,8 +126,8 @@ impl RelayApp {
 fn stage_card(ui: &mut egui::Ui, stage: Stage, s: &mut VoiceChainSettings, meters: Option<&ChainMeters>) {
     egui::Frame::none()
         .fill(ui.visuals().faint_bg_color)
-        .rounding(8.0)
-        .inner_margin(Margin::symmetric(12.0, 4.0))
+        .rounding(crate::appearance::RADIUS_LG)
+        .inner_margin(Margin::symmetric(crate::appearance::SPACE_3, 4.0))
         .show(ui, |ui| {
             controls::switch_row(ui, ("voice-chain-stage", stage.title()), stage.title(), stage.body(), stage.enabled(s));
             if !*stage.enabled(s) {
@@ -195,7 +195,7 @@ fn reduction_meter(ui: &mut egui::Ui, db: f32) {
 fn response_curve(ui: &mut egui::Ui, s: &VoiceChainSettings, stage: Stage) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 72.0), Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, ui.visuals().extreme_bg_color);
+    painter.rect_filled(rect, crate::appearance::RADIUS_MD, ui.visuals().extreme_bg_color);
     let range_db = 15.0;
     let y = |db: f32| rect.center().y - (db.clamp(-range_db, range_db) / range_db) * (rect.height() / 2.0 - 4.0);
     painter.line_segment([Pos2::new(rect.left(), y(0.0)), Pos2::new(rect.right(), y(0.0))], Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color));
