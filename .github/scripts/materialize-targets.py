@@ -8,7 +8,8 @@ import hashlib, json, re, urllib.request
 
 def validate(row):
     assert set(row) == {'tag', 'path', 'sha256', 'bytes'}
-    assert re.fullmatch(r'v[0-9.]+-preview\.[0-9.]+', row['tag'])
+    # Dated previews before 1.0.0; semantic version tags (v1.0.0, v1.1.0-rc.1) after.
+    assert re.fullmatch(r'v[0-9.]+-preview\.[0-9.]+|v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?', row['tag'])
     assert re.fullmatch(r'updates/beta/targets/windows-x64/beta/Relay-[0-9.]+-[0-9]+-Setup\.exe', row['path'])
     assert re.fullmatch(r'[0-9a-f]{64}', row['sha256'])
     assert type(row['bytes']) is int and 0 < row['bytes'] <= 512 * 1024 * 1024
