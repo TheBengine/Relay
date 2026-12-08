@@ -214,6 +214,10 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 };
+                // On Windows an accepted socket inherits the listener's
+                // non-blocking mode, so a read could fail with WouldBlock
+                // before the request arrived.
+                socket.set_nonblocking(false).unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(1)))
                     .unwrap();

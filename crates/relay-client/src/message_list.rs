@@ -1219,10 +1219,13 @@ impl RelayApp {
         } else if self.message_hover.as_ref() == Some(&message.id) {
             self.message_hover = None;
         }
-        let mentioned = self
-            .session
-            .as_ref()
-            .is_some_and(|session| message.mentions.contains(&session.user.id));
+        // Your own message never flags you, even when it mentions everyone
+        // or a role you have.
+        let mentioned = !owner
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|session| message.mentions.contains(&session.user.id));
         if hovered || mentioned {
             ui.painter().set(
                 background,
@@ -1363,7 +1366,7 @@ impl RelayApp {
             .session
             .as_ref()
             .is_some_and(|s| s.user.id != message.author.id)
-            && ui.button("Report Message").clicked()
+            && ui.button("Report message").clicked()
         {
             self.begin_report(
                 message.author.clone(),

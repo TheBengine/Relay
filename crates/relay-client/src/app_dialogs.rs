@@ -3,7 +3,7 @@
 //! became `pub(super)`.
 use super::*;
 
-/// Create Channel's types: kind, name, and one line about what it is for.
+/// Create channel's types: kind, name, and one line about what it is for.
 const CHANNEL_TYPES: [(&str, &str, &str); 5] = [
     ("text", "Text", "Messages, images, GIFs and links"),
     (
@@ -418,8 +418,8 @@ impl RelayApp {
                                     ))
                                     .strong(),
                                 );
-                                back = ui.add(secondary("Exit Full Screen")).clicked();
-                                close = ui.add(secondary("Close Stream")).clicked();
+                                back = ui.add(secondary("Exit full screen")).clicked();
+                                close = ui.add(secondary("Close stream")).clicked();
                             });
                             let size = tile.texture.size_vec2();
                             let scale = (ui.available_width() / size.x)
@@ -464,14 +464,14 @@ impl RelayApp {
                 .min((ctx.screen_rect().height() - 150.0).max(100.0) / dimensions.y);
             ui.add(egui::Image::new((tile.texture.id(), dimensions * scale)).rounding(8.0));
             ui.horizontal(|ui| {
-                if ui.add(secondary("Full Screen")).clicked() {
+                if ui.add(secondary("Full screen")).clicked() {
                     self.stream_restore_fullscreen =
                         ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                     self.stream_fullscreen = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
                 }
                 if ui
-                    .add(secondary("Pop Out"))
+                    .add(secondary("Pop out"))
                     .on_hover_text("Open this stream in its own window you can move and resize")
                     .clicked()
                 {
@@ -1387,7 +1387,7 @@ impl RelayApp {
             let mut open = true;
             let mut create = false;
             let mut cancel = false;
-            let window = desktop_ui::dialog(ctx, "Create Channel")
+            let window = desktop_ui::dialog(ctx, "Create channel")
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -1396,7 +1396,7 @@ impl RelayApp {
                 .default_height(640.0);
             // The shared header (title, Close, Escape) stays above the scrolling body.
             let can_create = !self.channel_name.trim().is_empty();
-            if host_setup_ui::show_with_header_and_footer(ctx, window, "Create Channel", |ui| {
+            if host_setup_ui::show_with_header_and_footer(ctx, window, "Create channel", |ui| {
                 ui.label(
                     RichText::new("CHANNEL TYPE")
                         .size(font_size(crate::appearance::TEXT_CAPTION))
@@ -1419,7 +1419,7 @@ impl RelayApp {
                 }
             }, |ui| {
                 create = ui
-                    .add_enabled(can_create, primary("Create Channel"))
+                    .add_enabled(can_create, primary("Create channel"))
                     .clicked();
                 cancel = ui.add(secondary("Cancel")).clicked();
             }) {

@@ -22,6 +22,16 @@ pub(super) struct State {
     editing: bool,
 }
 
+/// The server refused the sign-in until an authenticator code is given.
+pub(super) fn required(error: Option<&str>) -> bool {
+    error.is_some_and(|error| {
+        matches!(
+            error,
+            relay_protocol::AUTHENTICATOR_REQUIRED | relay_protocol::AUTHENTICATOR_INVALID
+        )
+    })
+}
+
 pub(super) fn sign_in_field(
     ui: &mut egui::Ui,
     flow: &mut crate::connection_setup::JoinFlow,
@@ -35,14 +45,9 @@ pub(super) fn sign_in_field(
     if flow.registering {
         return false;
     }
-    let required = error.is_some_and(|error| {
-        matches!(
-            error,
-            relay_protocol::AUTHENTICATOR_REQUIRED | relay_protocol::AUTHENTICATOR_INVALID
-        )
-    });
+    let required = required(error);
     let mut enter = false;
-    egui::CollapsingHeader::new("Authenticator or recovery code")
+    egui::CollapsingHeader::new("Use an authenticator code")
         .id_source(("sign-in-factor", &flow.url, &flow.username, required))
         .default_open(required)
         .show(ui, |ui| {

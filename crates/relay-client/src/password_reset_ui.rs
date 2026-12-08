@@ -9,7 +9,7 @@ pub(super) fn reset_section(ui: &mut egui::Ui, flow: &mut crate::connection_setu
         return false;
     }
     let mut send = false;
-    egui::CollapsingHeader::new("Use a reset or recovery code")
+    egui::CollapsingHeader::new("Forgot your password?")
         .id_source(("password-reset", &flow.url))
         .show(ui, |ui| {
             ui.label(

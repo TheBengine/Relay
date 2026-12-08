@@ -1000,7 +1000,7 @@ pub struct RelayApp {
     /// Windows camera arrival/removal; None when registration failed.
     camera_watch: Option<crate::camera_watch::CameraWatch>,
     cameras_rx: Option<Receiver<Result<Vec<CaptureSource>, String>>>,
-    /// Voice & Video was open last frame: entering it lists the cameras again.
+    /// Voice & video was open last frame: entering it lists the cameras again.
     cameras_page_seen: bool,
     /// Changes waiting for a fresh audio device list.
     device_change: crate::device_follow::Change,
@@ -1049,7 +1049,7 @@ pub struct RelayApp {
     pending_link: Option<String>,
     channel_name: String,
     channel_topic: String,
-    /// Create Channel's chosen type: text, voice, forum, announcement or stage.
+    /// Create channel's chosen type: text, voice, forum, announcement or stage.
     channel_kind: &'static str,
     invite_dialog: Option<crate::invitation::Invitation>,
     invite_address: String,
@@ -3794,7 +3794,7 @@ impl Drop for RelayApp {
         let (_, empty) = mpsc::sync_channel(1);
         let pending = std::mem::replace(&mut self.capture_rx, empty);
         std::thread::spawn(move || drop(pending));
-        // Closing the window is not the account's explicit Log Out action.
+        // Closing the window is not the account's explicit Log out action.
         // Network's bounded shutdown preserves remembered logins and key files.
         self.network.finish_drop();
         crate::embedded_network::shutdown();
@@ -3911,6 +3911,11 @@ fn danger(text: &str) -> egui::Button<'_> {
 pub(crate) fn hint(text: impl Into<egui::WidgetText>) -> egui::WidgetText {
     text.into().color(c_muted())
 }
+/// A destructive action that opens a confirmation: red text, no fill. The
+/// confirmation itself uses [`danger`].
+pub(super) fn danger_link(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).color(c_bad())).frame(false)
+}
 /// A row of dialog buttons, primary on the right. A plain right-to-left
 /// layout in a vertical Ui takes all the height that is left, which floats the
 /// buttons in empty space and pushes anything below them out of view.
@@ -4000,12 +4005,44 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool) -> 
     } else {
         Vec2::new(10.0, 8.0)
     };
-    let mut response = ui.add_sized(
-        [ui.available_width(), height],
-        egui::TextEdit::singleline(value)
-            .password(password)
-            .margin(padding),
-    );
+    let placeholder = match label {
+        "INVITATION" => Some("Paste the link or code here"),
+        _ => None,
+    };
+    let mut response = if password {
+        // A Show/Hide toggle beside the field, so a typo can be checked
+        // before signing in. Only the visibility is remembered, per field.
+        let shown_id = ui.id().with((label, "password-shown"));
+        let mut shown = ui.data(|d| d.get_temp::<bool>(shown_id)).unwrap_or(false);
+        let response = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let toggle = 64.0;
+                let response = ui.add_sized(
+                    [(ui.available_width() - toggle - 12.0).max(40.0), height],
+                    egui::TextEdit::singleline(value)
+                        .password(!shown)
+                        .margin(padding),
+                );
+                if ui
+                    .add_sized([toggle, height], secondary(if shown { "Hide" } else { "Show" }))
+                    .on_hover_text(if shown { "Hide the password" } else { "Show the password" })
+                    .clicked()
+                {
+                    shown = !shown;
+                }
+                response
+            })
+            .inner;
+        ui.data_mut(|d| d.insert_temp(shown_id, shown));
+        response
+    } else {
+        let mut edit = egui::TextEdit::singleline(value).password(false).margin(padding);
+        if let Some(placeholder) = placeholder {
+            edit = edit.hint_text(hint(placeholder));
+        }
+        ui.add_sized([ui.available_width(), height], edit)
+    };
     crate::accessible_input::apply(ui, &mut response, value, 16 * 1024);
     if let Some(help) = help.filter(|_| response.has_focus()) {
         ui.add_space(4.0);

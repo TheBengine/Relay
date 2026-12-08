@@ -389,7 +389,7 @@ impl RelayApp {
                                         RichText::new(&error).size(font_size(12.0)).color(c_bad()),
                                     );
                                     if self.encryption_ui.status.status == error
-                                        && ui.small_button("Set Up Private Chat").clicked()
+                                        && ui.small_button("Set up private chat").clicked()
                                     {
                                         self.settings_tab = SettingsTab::Encryption;
                                         self.settings_open = true;

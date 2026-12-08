@@ -66,13 +66,13 @@ impl RelayApp {
         };
         let mut open = true;
         let mut create = false;
-        let window = desktop_ui::dialog(ctx, "Create Poll")
+        let window = desktop_ui::dialog(ctx, "Create poll")
             .id(egui::Id::new("create-poll"))
             .open(&mut open)
             .collapsible(false)
             .default_width(420.0);
         // The shared header (title, Close, Escape) stays above the scrolling body.
-        if host_setup_ui::show_with_header(ctx, window, "Create Poll", |ui| {
+        if host_setup_ui::show_with_header(ctx, window, "Create poll", |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.question)
                     .char_limit(300)
@@ -99,7 +99,7 @@ impl RelayApp {
                     draft.options.remove(index);
                 }
             }
-            if draft.options.len() < 10 && ui.button("Add Answer").clicked() {
+            if draft.options.len() < 10 && ui.button("Add answer").clicked() {
                 draft.options.push(String::new());
             }
             ui.checkbox(&mut draft.multiple, "Allow multiple answers");
@@ -110,7 +110,7 @@ impl RelayApp {
             create = ui
                 .add_enabled(
                     draft.valid() && self.pending_sends.is_empty(),
-                    primary("Create Poll"),
+                    primary("Create poll"),
                 )
                 .clicked();
         }) {

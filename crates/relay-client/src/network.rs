@@ -3421,7 +3421,7 @@ impl Worker {
                     return Err("Check your own Tailscale connection before hosting.".into());
                 }
                 if self.local_server_ready() {
-                    return Err("Stop the local server in Server Settings before switching to Tailscale hosting. Your community data is kept.".into());
+                    return Err("Stop the local server in Server settings before switching to Tailscale hosting. Your community data is kept.".into());
                 }
                 let package = server
                     .parent()
@@ -4066,7 +4066,7 @@ impl Worker {
             || runtime["server_id"].as_str() != Some(identity.server_id.as_str())
             || runtime["instance_id"].as_str() != Some(identity.instance_id.as_str())
         {
-            return Err("Stop this server in Server Settings before switching its private connection. The existing community is kept.".into());
+            return Err("Stop this server in Server settings before switching its private connection. The existing community is kept.".into());
         }
         let port = runtime["network_peer_port"]
             .as_u64()

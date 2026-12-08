@@ -29,6 +29,8 @@ fn friend_search_query(value: &str) -> String {
 
 /// Reserve an action column on wide lists; on narrow lists each part gets a
 /// whole row, letting horizontal_wrapped move the actions below the identity.
+const FRIEND_ROW_HEIGHT: f32 = 48.0;
+
 fn friend_row_widths(ui: &egui::Ui) -> (f32, f32) {
     let width = ui.available_width().max(1.0);
     let scale = font_size(14.0) / 14.0;
@@ -403,7 +405,7 @@ impl RelayApp {
                                 ui.label(context).on_hover_text(&label);
                                 ui.horizontal(|ui| {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if ui.button("Jump to Message").clicked() {
+                                        if ui.button("Jump to message").clicked() {
                                             self.select(target.clone());
                                             self.reveal_message(message.id.clone());
                                             self.settings_open = false;
@@ -445,7 +447,7 @@ impl RelayApp {
                 }
                 if !self.admin_ui.inbox_remaining.is_empty()
                     && ui
-                        .add_enabled(!pending, secondary("Load More History"))
+                        .add_enabled(!pending, secondary("Load more history"))
                         .clicked()
                 {
                     self.load_mention_inbox(false);
@@ -462,7 +464,7 @@ impl RelayApp {
                         for error in &self.admin_ui.inbox_errors {
                             ui.label(error);
                         }
-                        if ui.button("Review Encryption").clicked() {
+                        if ui.button("Review encryption").clicked() {
                             self.settings_tab = SettingsTab::Encryption;
                         }
                     });
@@ -473,7 +475,11 @@ impl RelayApp {
         let rows = inbox_unread_rows(bootstrap, &self.admin_ui.inbox_filter);
         let marking = self.admin_ui.inbox_read_queue.pending.is_some();
         let can_mark = self.connection_status == ConnectionStatus::Connected && !marking;
-        ui.horizontal_wrapped(|ui| {
+        // Count left, action right, on one centred line.
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+            Layout::left_to_right(Align::Center),
+            |ui| {
             ui.label(
                 RichText::new(format!(
                     "{} unread {}",
@@ -488,6 +494,7 @@ impl RelayApp {
                 .color(c_muted()),
             );
             let filtered = !self.admin_ui.inbox_filter.trim().is_empty();
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui
                 .add_enabled(
                     can_mark && !rows.is_empty(),
@@ -509,7 +516,9 @@ impl RelayApp {
             if marking {
                 ui.spinner().on_hover_text("Saving read status");
             }
-        });
+            });
+            },
+        );
         let list_height = ui.available_height().max(0.0);
         egui::ScrollArea::vertical()
             .id_source("inbox-unread-results")
@@ -531,26 +540,20 @@ impl RelayApp {
                             .inner_margin(Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
-                                let label = crate::settings_ui::single_line(
-                                    ui,
-                                    &row.label,
-                                    14.0,
-                                    c_text(),
-                                    ui.available_width(),
-                                );
-                                ui.label(label).on_hover_text(&row.label);
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui.add(secondary("View Unreads")).clicked() {
-                                        self.select_at(row.target.clone(), true);
-                                        self.settings_open = false;
-                                    }
-                                    if ui
-                                        .add_enabled(can_mark, secondary("Mark as Read"))
-                                        .clicked()
-                                    {
-                                        self.begin_inbox_read(vec![row.target.clone()]);
-                                    }
-                                    ui.label(format!("{} unread", row.unread));
+                                // One line: name and counts on the left, actions on the right.
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+                                    Layout::left_to_right(Align::Center),
+                                    |ui| {
+                                    let label = crate::settings_ui::single_line(
+                                        ui,
+                                        &row.label,
+                                        14.0,
+                                        c_text(),
+                                        (ui.available_width() - 360.0).max(80.0),
+                                    );
+                                    ui.label(label).on_hover_text(&row.label);
+                                    ui.label(RichText::new(format!("{} unread", row.unread)).color(c_muted()));
                                     if row.mentions > 0 {
                                         ui.label(
                                             RichText::new(format!(
@@ -565,6 +568,18 @@ impl RelayApp {
                                             .color(c_accent()),
                                         );
                                     }
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if ui
+                                            .add_enabled(can_mark, secondary("Mark as read"))
+                                            .clicked()
+                                        {
+                                            self.begin_inbox_read(vec![row.target.clone()]);
+                                        }
+                                        if ui.add(secondary("View unread")).clicked() {
+                                            self.select_at(row.target.clone(), true);
+                                            self.settings_open = false;
+                                        }
+                                    });
                                 });
                             });
                         ui.add_space(8.0);
@@ -737,7 +752,7 @@ impl RelayApp {
         } else if social.outgoing.contains(&user.id) {
             ("Cancel Request", AdminMethod::Delete)
         } else {
-            ("Add Friend", AdminMethod::Post)
+            ("Add friend", AdminMethod::Post)
         };
         if ui
             .add_enabled(self.social_actions_available(), secondary(label))
@@ -839,7 +854,7 @@ impl RelayApp {
             if ui
                 .add_enabled(
                     !pending && !self.admin_ui.report_reason.trim().is_empty(),
-                    primary("Submit Report"),
+                    primary("Submit report"),
                 )
                 .clicked()
             {
@@ -923,7 +938,6 @@ impl RelayApp {
                 (1, "All"),
                 (2, "Pending"),
                 (3, "Blocked"),
-                (4, "Add Friend"),
             ] {
                 if crate::settings_ui::top_tab(
                     ui,
@@ -935,6 +949,14 @@ impl RelayApp {
                 {
                     self.admin_ui.friend_tab = value;
                 }
+            }
+            // Adding a friend is an action, not a list, so it is a button.
+            if self.admin_ui.friend_tab == 4 {
+                if crate::settings_ui::top_tab(ui, ("friends-tab", 4), "Add friend", true).clicked() {
+                    self.admin_ui.friend_tab = 4;
+                }
+            } else if ui.add(primary("Add friend")).clicked() {
+                self.admin_ui.friend_tab = 4;
             }
             let refreshing = self.admin_requests.values().any(|key| key == "social");
             if ui
@@ -1080,9 +1102,9 @@ impl RelayApp {
                 "No matches. Try another name."
             } else {
                 match tab {
-                    0 => "No friends online. Choose All to see your friends, or Add Friend to find someone.",
-                    1 if people => "No friends yet. Choose Add Friend and enter their exact Relay name.",
-                    1 => "No friends yet. Choose Add Friend to find people on this server.",
+                    0 => "No friends online. Choose All to see your friends, or Add friend to find someone.",
+                    1 if people => "No friends yet. Choose Add friend and enter their exact Relay name.",
+                    1 => "No friends yet. Choose Add friend to find people on this server.",
                     2 => "No pending friend requests.",
                     3 => "You have not blocked anyone.",
                     _ => "No new people to add on this server.",
@@ -1098,15 +1120,16 @@ impl RelayApp {
                 .color(c_muted()),
             );
         }
-        if tab <= 1 && !rows.is_empty() {
-            ui.add(egui::Label::new(RichText::new(if b.capabilities.iter().any(|cap| cap == "private-calls-v1") { "Call a friend here. They choose whether to accept; incoming calls never open your microphone." } else { "Private voice opens a room. Both people join it themselves; update this server to ring a friend." }).color(c_muted())).wrap(true));
-            ui.add_space(8.0);
-        }
         for member in rows.into_iter().take(100) {
             ui.push_id(&member.id, |ui| {
                 let (identity_width, action_width) = friend_row_widths(ui);
+                // Fixed columns, so every row's buttons line up whatever the
+                // length of the name or status.
                 ui.horizontal_wrapped(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(identity_width, 0.0), Layout::left_to_right(Align::Center), |ui| {
+                    // One row height for both columns, so the buttons sit on
+                    // the name's centre line instead of its top edge.
+                    ui.allocate_ui_with_layout(Vec2::new(identity_width, FRIEND_ROW_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_width(identity_width);
                     self.user_avatar(ui, &member, 36.0, false);
                     ui.vertical(|ui| {
                         let name = profile_ui::display_name(&member);
@@ -1126,16 +1149,22 @@ impl RelayApp {
                         }
                     });
                     });
-                    ui.allocate_ui_with_layout(Vec2::new(action_width, 0.0), Layout::right_to_left(Align::Center), |ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(action_width, FRIEND_ROW_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
+                        ui.set_width(action_width);
                         ui.menu_button("•••", |ui| {
                             self.social_buttons(ui, &member);
                         });
                         if tab <= 1 && icon_button(ui, Icon::Chat, false, "Message").clicked() {
                             self.select(Target::Direct(member.id.clone()));
                         }
-                        if tab <= 1 && ui.add_enabled(connected, secondary(if b.capabilities.iter().any(|cap| cap == "private-calls-v1") { "Call" } else { "Private voice" }))
-                            .on_hover_text("Call this friend, or open the private room on an older server.")
-                            .clicked() {
+                        let rings = b.capabilities.iter().any(|cap| cap == "private-calls-v1");
+                        if tab <= 1 && ui.add_enabled_ui(connected, |ui| {
+                            icon_button(ui, Icon::Phone, false, if rings {
+                                "Call. They choose whether to accept; a call never opens their microphone."
+                            } else {
+                                "Private voice: opens a room you both join. Update this server to ring a friend."
+                            }).clicked()
+                        }).inner {
                             self.start_friend_call(&member.id);
                         }
                         if (tab >= 2) && tab != 3 {
@@ -1233,7 +1262,7 @@ impl RelayApp {
         let submitted = draft.clone();
         let dirty = submitted != own;
         ui.horizontal(|ui| {
-            if ui.add_enabled(dirty, primary("Save Status")).clicked() {
+            if ui.add_enabled(dirty, primary("Save status")).clicked() {
                 self.admin_request(
                     AdminMethod::Put,
                     "/api/presence".into(),
@@ -1380,7 +1409,7 @@ impl RelayApp {
     pub(super) fn reports_ui(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::section_heading(ui, "Reports", "Review reports submitted by members of this server.");
         // This cache is cleared on community/account changes. Do not restart
-        // a failed request every frame; Refresh Reports explicitly retries.
+        // a failed request every frame; Refresh reports explicitly retries.
         if let std::collections::hash_map::Entry::Vacant(entry) = self.admin_data.entry("reports-load-started".into()) {
             entry.insert(Value::Bool(true));
             self.ensure_admin_data("reports", "/api/reports");
@@ -1390,7 +1419,7 @@ impl RelayApp {
             .get("reports")
             .cloned()
             .and_then(|v| serde_json::from_value::<Vec<UserReport>>(v).ok());
-        if ui.button("Refresh Reports").clicked() {
+        if ui.button("Refresh reports").clicked() {
             self.refresh_admin_data("reports", "/api/reports");
         }
         if reports.as_ref().is_none_or(Vec::is_empty) {
@@ -1402,7 +1431,7 @@ impl RelayApp {
             } else if reports.is_some() {
                 crate::settings_ui::description(ui, "No reports have been submitted on this server.");
             } else {
-                crate::settings_ui::description(ui, "Reports are unavailable. Choose Refresh Reports to try again.");
+                crate::settings_ui::description(ui, "Reports are unavailable. Choose Refresh reports to try again.");
             }
         }
         for report in reports.unwrap_or_default() {
@@ -1421,7 +1450,7 @@ impl RelayApp {
                             ui.label(&report.evidence);
                         });
                     }
-                    if !report.resolved && ui.button("Mark Resolved").clicked() {
+                    if !report.resolved && ui.button("Mark resolved").clicked() {
                         self.admin_request(
                             AdminMethod::Put,
                             format!("/api/reports/{}", report.id),
@@ -1447,7 +1476,7 @@ mod friends_flow_tests {
         assert_eq!(friend_search_query(state.friend_input(false)), "alex");
         assert_eq!(state.friend_input(true), "@Morgan");
         // Opening Pending/All after a request clears only the list filter;
-        // returning to Add Friend retains the name for correction or retry.
+        // returning to Add friend retains the name for correction or retry.
         state.friend_search.clear();
         assert!(state.friend_input(false).is_empty());
         assert_eq!(state.friend_input(true), "@Morgan");

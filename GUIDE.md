@@ -23,7 +23,7 @@ For a new PC, open Encryption > Backup and recovery to request history from a PC
 ## Get started
 
 1. **Sign in or create a Relay account.** No invitation is needed. Sign-in opens inside the app, with a browser option available.
-2. **Choose Friends, or create/join a server.** Friends lets you message and call without sharing a community. End-to-end encryption off is the recommended default for new servers. You can choose protected mode during creation; existing servers keep their settings.
+2. **Choose Friends, or create/join a server.** Friends lets you message and call without sharing a community. End-to-end encryption is on by default for new servers. You can turn it off during creation; existing servers keep their settings.
 3. **Invite your friends.** Open **Invite friends**, choose a reachable connection and copy the invitation, then send the link. Your friend signs in with their Relay account and joins your server.
 
 With an HTTPS invitation and Relay installed, your friend chooses **Open Relay** in the browser. Already have a `relay://` invitation? The [invitation page](https://thebengine.github.io/Relay/) can turn it into a clickable link. Pasting the original invitation in **Join friends** remains available.

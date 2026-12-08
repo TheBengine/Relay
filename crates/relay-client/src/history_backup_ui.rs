@@ -109,11 +109,11 @@ impl RelayApp {
             export = ui
                 .add_enabled(
                     available && can_export && valid && history.password == history.repeat,
-                    primary("Create History Backup"),
+                    primary("Create history backup"),
                 )
                 .clicked();
             open = ui
-                .add_enabled(available && valid, secondary("Open History Backup"))
+                .add_enabled(available && valid, secondary("Open history backup"))
                 .clicked();
             if !available {
                 ui.spinner();
@@ -176,7 +176,7 @@ impl RelayApp {
                 ),
             );
         });
-        let close = ui.add(secondary("Close Saved History")).clicked();
+        let close = ui.add(secondary("Close saved history")).clicked();
         ui.add_sized(
             [ui.available_width(), 34.0],
             egui::TextEdit::singleline(&mut history.query)
@@ -232,7 +232,7 @@ impl RelayApp {
         }
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(start > 0, secondary("Previous Saved Messages"))
+                .add_enabled(start > 0, secondary("Previous saved messages"))
                 .clicked()
             {
                 history.page = history.page.saturating_sub(1);
@@ -250,7 +250,7 @@ impl RelayApp {
             if ui
                 .add_enabled(
                     end < history.matches.len(),
-                    secondary("Next Saved Messages"),
+                    secondary("Next saved messages"),
                 )
                 .clicked()
             {

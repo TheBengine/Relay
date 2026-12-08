@@ -1,8 +1,8 @@
 # Portable history backups
 
-In **User Settings → Encryption → History Backup**, enter a separate long passphrase twice and choose **Create History Backup**. Select a new filename. Relay exports already decrypted, delivered history from this account and community; an archive failure cancels the export. Existing files are preserved.
+In **User Settings → Encryption → History Backup**, enter a separate long passphrase twice and choose **Create history backup**. Select a new filename. Relay exports already decrypted, delivered history from this account and community; an archive failure cancels the export. Existing files are preserved.
 
-On another PC, choose **Open History Backup** and enter that backup's passphrase. You can view it while signed out. When signed in, its account and community must match. The saved-history viewer is separate from live chat; its contents establish no new device or message trust. It shows saved versions and attachment descriptions. Actual attached file bytes must still be available separately.
+On another PC, choose **Open history backup** and enter that backup's passphrase. You can view it while signed out. When signed in, its account and community must match. The saved-history viewer is separate from live chat; its contents establish no new device or message trust. It shows saved versions and attachment descriptions. Actual attached file bytes must still be available separately.
 
 A new PC creates a new sending device. Compare and approve its security code normally. A history backup contains no device signing key, MLS checkpoint/ratchet, approvals, pending sends, live media key or session credential. Opening an old backup cannot restore those objects or remove current replay history. Old attachment file keys remain inside the encrypted historical envelopes; they do not grant access to new files or messages.
 

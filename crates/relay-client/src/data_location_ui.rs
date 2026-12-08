@@ -1,6 +1,6 @@
 //! Settings → Advanced → Data location. Moves happen at the next start;
 //! this panel only checks a folder, schedules, cancels and confirms.
-use super::{c_bad, c_good, danger, primary, secondary};
+use super::{c_bad, c_good, danger, danger_link, primary, secondary};
 use crate::data_location::{self as location, Bootstrap, Place};
 use crate::settings_ui as controls;
 use eframe::egui::{self, RichText};
@@ -191,7 +191,7 @@ impl Panel {
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(!busy, secondary("Delete old copy…"))
+                    .add_enabled(!busy, danger_link("Delete old copy…"))
                     .clicked()
                 {
                     self.confirm_delete = true;

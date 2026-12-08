@@ -184,7 +184,7 @@ impl RelayApp {
             &mut self.prefs.audio.sound_volume,
             0.0..=1.0,
         );
-        controls::description(ui, "Preview listens to your unsaved choices through your selected output device. Save Changes applies them everywhere in Relay.");
+        controls::description(ui, "Preview listens to your unsaved choices through your selected output device. Save changes applies them everywhere in Relay.");
         controls::description(ui, "Choose a built-in sound or import your own WAV file, up to 5 seconds and 10 MB. Imported sounds are copied into Relay, so moving the original file is fine.");
         if self.sound_settings.loading {
             controls::description(ui, "Loading your saved sounds…");
@@ -279,7 +279,7 @@ impl RelayApp {
             });
             ui.add_space(10.0);
         }
-        if ui.add(secondary("Reset All Sounds")).clicked() {
+        if ui.add(secondary("Reset all sounds")).clicked() {
             self.sound_settings.discard_import(None);
             self.prefs.audio.event_sounds = Default::default();
             self.prefs.audio.sounds_enabled = true;
@@ -329,7 +329,7 @@ mod tests {
     fn delayed_import_cannot_restore_discarded_or_replaced_choices() {
         let mut imports = ImportGuard::default();
         let first = imports.start(AudioCue::Message).unwrap();
-        imports.discard(None); // Settings Reset or Reset All Sounds.
+        imports.discard(None); // Settings Reset or Reset all sounds.
         assert!(
             imports.start(AudioCue::Join).is_none(),
             "only one native chooser may be open"
