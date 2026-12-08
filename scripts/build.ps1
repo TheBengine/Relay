@@ -102,6 +102,16 @@ try {
     if (Test-Path -LiteralPath (Join-Path $dist 'livekit-server.exe')) { $manifestNames += 'livekit-server.exe' }
     & (Join-Path $PSScriptRoot 'write-binary-manifest.ps1') -PackageRoot $publicationStage -SourceRoot $packageRoot -BinaryNames $manifestNames
     & (Join-Path $PSScriptRoot 'build-launcher.ps1') -OutputPath (Join-Path $publicationStage 'Relay.exe') | Out-Null
+    if(-not $DebugBuild){
+        # Programs a member opens must be Windows GUI programs (subsystem 2):
+        # a console program would open a terminal window next to Relay.
+        foreach($guiProgram in @('Relay.exe','dist\relay.exe')){
+            $image=[IO.File]::ReadAllBytes((Join-Path $publicationStage $guiProgram))
+            $header=[BitConverter]::ToInt32($image,0x3C)
+            $subsystem=[BitConverter]::ToUInt16($image,$header+24+68)
+            if($subsystem -ne 2){throw "$guiProgram would open a console window (PE subsystem $subsystem, expected 2)."}
+        }
+    }
     $publicationNames=@('Relay.exe','dist\manifest.json')+@($manifestNames | ForEach-Object {'dist\'+$_})
     if(-not $WithoutNativeRtc){$publicationNames+=@('docs\LICENSE-libwebrtc.md','docs\LICENSE-livekit.txt')}
     $publication = @($publicationNames | ForEach-Object {@{Source=(Join-Path $publicationStage $_);Target=(Join-Path $OutputDirectory $_)}})
