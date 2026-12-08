@@ -45,6 +45,17 @@ impl Worker {
             progress: Arc::new(Mutex::new(None)),
         }
     }
+    /// Startup housekeeping on its own short-lived thread, so hashing an old
+    /// installer before deleting it never stalls the window. Failures are
+    /// harmless: the next check prunes again.
+    pub fn tidy_in_background(&self) {
+        let engine = self.engine.clone();
+        let _ = thread::Builder::new()
+            .name("relay-update-tidy".into())
+            .spawn(move || {
+                let _ = engine.tidy();
+            });
+    }
     pub fn running(&self) -> bool {
         self.job.is_some()
     }

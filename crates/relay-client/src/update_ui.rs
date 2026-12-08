@@ -102,9 +102,13 @@ impl Controller {
         let Ok(engine) = engine else {
             return Self::inactive(State::Unavailable);
         };
+        let worker = Worker::new(engine);
+        // Drop the installer of the build now running, even when automatic
+        // checks are off; the first check is 30 s away, so they don't collide.
+        worker.tidy_in_background();
         Self {
             state: State::Idle,
-            worker: Some(Worker::new(engine)),
+            worker: Some(worker),
             retry_at: None,
             #[cfg(windows)]
             install: None,

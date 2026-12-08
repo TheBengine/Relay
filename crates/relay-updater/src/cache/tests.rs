@@ -276,3 +276,78 @@ fn foreign_malformed_traversing_or_hardlinked_receipt_ledger_is_refused_and_pres
         }
     }
 }
+
+#[test]
+fn installed_or_older_installers_are_pruned_and_newer_ones_kept() {
+    let root = directory();
+    let mut cache = open(root.path());
+    let mut release = fixture_release();
+    release.sequence = "20261011000000".into();
+    let newer = complete(&mut cache, release, b"newer");
+    cache.prune_installed("20261010000000").unwrap();
+    assert_eq!(
+        fs::read(&newer).unwrap(),
+        b"newer",
+        "a pending update is kept"
+    );
+    cache.prune_installed("20261011000000").unwrap();
+    assert!(
+        !newer.exists(),
+        "the installed build's installer is removed"
+    );
+    assert!(cache.ledger.files.is_empty());
+    let reopened = open(root.path());
+    assert!(reopened.ledger.files.is_empty(), "the removal was saved");
+    assert!(cache.prune_installed("not-a-sequence").is_err());
+}
+#[test]
+fn changed_installed_installer_is_preserved_by_pruning() {
+    let root = directory();
+    let mut cache = open(root.path());
+    let installer = complete(&mut cache, fixture_release(), b"original");
+    fs::write(&installer, b"changed!").unwrap();
+    assert!(cache.prune_installed("20261010000000").is_err());
+    assert_eq!(fs::read(installer).unwrap(), b"changed!");
+}
+#[test]
+fn leftovers_of_interrupted_runs_are_swept_but_lookalikes_survive() {
+    let root = directory();
+    drop(open(root.path()));
+    let part = root.path().join("download-Ab3dE9.part");
+    let journal = root.path().join("journal-x1Y2z3.tmp");
+    fs::write(&part, b"").unwrap();
+    fs::write(&journal, b"{}").unwrap();
+    let keep = [
+        "download-unknown.part",
+        "download-.part",
+        "journal-abc.tmp",
+        "download-Ab3dE9.part.txt",
+        "my-download-Ab3dE9.part",
+    ];
+    for name in keep {
+        fs::write(root.path().join(name), b"keep").unwrap();
+    }
+    let big = root.path().join("journal-BIG123.tmp");
+    fs::write(&big, vec![0; 64 * 1024 + 1]).unwrap();
+    let folder = root.path().join("download-Dir123.part");
+    fs::create_dir(&folder).unwrap();
+    drop(open(root.path()));
+    assert!(!part.exists());
+    assert!(!journal.exists());
+    for name in keep {
+        assert_eq!(fs::read(root.path().join(name)).unwrap(), b"keep", "{name}");
+    }
+    assert!(big.exists(), "oversized lookalikes are preserved");
+    assert!(folder.is_dir(), "directories are preserved");
+}
+#[test]
+fn an_active_intent_blocks_the_leftover_sweep() {
+    let root = directory();
+    let cache = open(root.path());
+    let part = root.path().join("download-Ab3dE9.part");
+    fs::write(&part, b"").unwrap();
+    // A preserved, unrecognized intent means another tool is involved: touch nothing.
+    fs::write(cache.journal(), b"{half").unwrap();
+    assert!(Cache::open(root.path().into(), &"a".repeat(64)).is_err());
+    assert!(part.exists());
+}

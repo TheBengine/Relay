@@ -292,6 +292,29 @@ impl Engine {
             directory,
         })
     }
+    /// Offline housekeeping for startup: removes the installer of the running
+    /// (or an older) build and leftovers of interrupted runs. Never creates the
+    /// update folder and never touches the network. Returns quietly when a
+    /// check or download already holds the folder.
+    pub fn tidy(&self) -> Result<()> {
+        storage::guard(&self.directory)?;
+        if !self.directory.join("publisher.json").is_file() {
+            return Ok(());
+        }
+        let store = match Store::open(&self.directory, &self.publisher.identity) {
+            Ok(store) => store,
+            Err(error) if error.contains("already running") => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        self.prune(&store)
+    }
+    fn prune(&self, store: &Store) -> Result<()> {
+        let Some(downloads) = store.existing_downloads()? else {
+            return Ok(());
+        };
+        cache::Cache::open(downloads, &self.publisher.identity)?
+            .prune_installed(&self.installed.sequence)
+    }
     pub async fn check(&self) -> Result<Check> {
         let transport = HttpTransport::new(&self.publisher)?;
         self.check_with(transport).await
@@ -419,6 +442,8 @@ impl Engine {
         .map_err(|_| "Release information timed out.")??;
         let current = release.sequence == self.installed.sequence;
         store.commit(candidate, &release)?;
+        // Housekeeping only: a locked or changed installer is kept for later.
+        let _ = self.prune(&store);
         Ok(if current {
             Check::Current
         } else {
@@ -466,6 +491,7 @@ impl Engine {
         let target = TargetName::new(&release.installer_target).map_err(|e| e.to_string())?;
         let downloads = store.downloads()?;
         let mut cache = cache::Cache::open(downloads.clone(), &self.publisher.identity)?;
+        let _ = cache.prune_installed(&self.installed.sequence);
         let destination = downloads.join(format!(
             "Relay-{}-{}-Setup.exe",
             release.version, release.sequence

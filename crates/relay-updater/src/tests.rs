@@ -336,6 +336,47 @@ async fn valid_signatures_stage_complete_bytes_and_revalidate_before_handoff() {
     assert!(ready.revalidate().unwrap_err().contains("changed"));
 }
 #[tokio::test]
+async fn the_updated_build_removes_its_own_installer_and_interrupted_leftovers() {
+    let fixture = Fixture::new();
+    let dir = directory();
+    // A fresh folder is never created or claimed by startup housekeeping.
+    let fresh = dir.path().join("never-used");
+    fixture.engine(&fresh).tidy().unwrap();
+    assert!(!fresh.exists());
+    let engine = fixture.engine(dir.path());
+    engine.check_with(fixture.memory.clone()).await.unwrap();
+    let ready = engine
+        .download_with(&fixture.release, fixture.memory.clone())
+        .await
+        .unwrap();
+    let head_tmp = dir.path().join("head-Ab3dE9.tmp");
+    std::fs::write(&head_tmp, b"{").unwrap();
+    let unknown = dir.path().join("downloads").join("keep-user-file");
+    std::fs::write(&unknown, b"keep").unwrap();
+    // The old build keeps the pending installer.
+    engine.tidy().unwrap();
+    assert!(ready.path().exists());
+    // After the update the new build runs and tidies at startup.
+    let updated = Engine::new(
+        fixture.publisher(),
+        InstalledRelease {
+            version: fixture.release.version.clone(),
+            sequence: fixture.release.sequence.clone(),
+        },
+        dir.path().into(),
+    )
+    .unwrap();
+    updated.tidy().unwrap();
+    assert!(!ready.path().exists());
+    assert!(!head_tmp.exists());
+    assert_eq!(std::fs::read(unknown).unwrap(), b"keep");
+    // An update check still works afterwards and reports the build as current.
+    assert_eq!(
+        updated.check_with(fixture.memory.clone()).await.unwrap(),
+        Check::Current
+    );
+}
+#[tokio::test]
 async fn corrupt_signature_and_wrong_signer_do_not_commit_a_release() {
     for mode in ["modified", "wrong-key"] {
         let fixture = Fixture::new();
