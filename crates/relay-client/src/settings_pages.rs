@@ -2412,6 +2412,10 @@ impl RelayApp {
             "https://github.com/jdecked/twemoji",
         );
         controls::description(ui, "Twemoji by Twitter and contributors / jdecked. Artwork resized and packed for Relay. Unicode 17 data; emoji shortcodes by iamcal/emoji-data (MIT).");
+        ui.hyperlink_to(
+            "Relay source code: GNU AGPL v3 (AGPL-3.0-or-later)",
+            "https://github.com/TheBengine/Relay",
+        );
         controls::description(ui, self.shown_address(&self.login.url));
         controls::divider(ui);
         });

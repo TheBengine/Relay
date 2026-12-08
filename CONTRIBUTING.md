@@ -21,15 +21,16 @@ database. Report security vulnerabilities privately using [SECURITY.md](SECURITY
 Discuss substantial features in an issue before implementing them. Keep a pull
 request focused, explain the user-visible behavior, and include the relevant
 checks and remaining limitations. The maintainer decides what enters official
-Relay releases. A public fork is not permission to offer a competing product;
-read [LICENSING.md](LICENSING.md) and [LICENSE](LICENSE).
+Relay releases. Forks are welcome under the AGPL; read
+[LICENSING.md](LICENSING.md) and [LICENSE](LICENSE).
 
 By intentionally submitting original code for inclusion in Relay, you agree that
-your contribution may be used, modified and distributed under the project's
-PolyForm Perimeter 1.0.0 terms. You retain your copyright. Submit only work you
-have authority to license; identify third-party material and its original terms.
-This is an inbound licensing statement, not a copyright assignment or permission
-to relicense your contribution under arbitrary future terms.
+your contribution is licensed under the GNU Affero General Public License,
+version 3 or (at your option) any later version (AGPL-3.0-or-later). You retain
+your copyright. Submit only work you have authority to license; identify
+third-party material and its original terms. Code taken from another AGPL
+project, such as Fluxer, must keep its copyright notices and say where it came
+from. This is an inbound licensing statement, not a copyright assignment.
 
 Keep existing attribution. Do not add dependencies with incompatible terms or
 change security/privacy behavior without describing the impact. Clearly label

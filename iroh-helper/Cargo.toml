@@ -3,7 +3,7 @@ name = "relay-iroh"
 version = "0.10.0"
 edition = "2021"
 publish = false
-license = "PolyForm-Perimeter-1.0.0"
+license = "AGPL-3.0-or-later"
 description = "Relay's account-free route: carries chat and voice over iroh. A separate helper, like relay-network."
 
 # Its own workspace and lockfile: the main Relay build and its pinned

@@ -2,7 +2,7 @@
 name = "relay-audio-models"
 version = "0.1.0"
 edition = "2021"
-license = "PolyForm-Perimeter-1.0.0"
+license = "AGPL-3.0-or-later"
 [features]
 # The comparison-only models: DeepFilterNet 3 (standard and low latency) and
 # GTCRN, about 45 MB embedded. Off in releases (docs/audio-gtcrn-eval-20261106.md);
