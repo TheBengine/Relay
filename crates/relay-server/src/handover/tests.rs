@@ -508,6 +508,7 @@ async fn restore_intent_must_be_durable_before_either_restore_entry_changes_data
     fs::create_dir(&journal).unwrap();
     assert!(state.restore_from(&backup).is_err());
     assert_eq!(state.server_id().unwrap(), original_id);
+    crate::tests::confirm_sessions(&state);
     let (code, _) = request(
         &app,
         "POST",

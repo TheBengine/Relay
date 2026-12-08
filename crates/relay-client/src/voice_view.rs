@@ -470,6 +470,12 @@ impl RelayApp {
     }
 
     pub(super) fn voice_view(&mut self, ui: &mut egui::Ui, name: &str, selected: &str) {
+        // The stage fill goes under everything below the channel header. It
+        // used to cover the whole panel after the fact, hiding the header (the
+        // view had no visible channel name) and the stage's speaker controls.
+        let stage = ui.available_rect_before_wrap();
+        ui.painter()
+            .rect_filled(stage, 0.0, voice_room_ui::stage_fill());
         self.stage_controls(ui, selected);
         let selected = selected.to_owned();
         let joined = self.voice_channel.as_ref() == Some(&selected);
@@ -485,9 +491,6 @@ impl RelayApp {
         let call = self.call_state();
         let ready = joined && call.ready;
         let needs_consent = self.call_needs_open_consent();
-        // Discord's call view sits on a black stage; the bar shares it.
-        ui.painter()
-            .rect_filled(ui.max_rect(), 0.0, voice_room_ui::stage_fill());
         if joined {
             egui::TopBottomPanel::bottom("voice-controls")
                 .frame(
@@ -506,11 +509,16 @@ impl RelayApp {
             .bootstrap
             .as_ref()
             .map(|b| {
-                b.voice_members
+                let mut members = b
+                    .voice_members
                     .iter()
                     .filter(|m| m.channel_id == selected)
                     .cloned()
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                // The same order on every screen: the people you're talking
+                // to first, your own tile last (join order otherwise).
+                members.sort_by_key(|m| m.user.id == b.user.id);
+                members
             })
             .unwrap_or_default();
         let connection = voice_room_ui::RoomConnection {

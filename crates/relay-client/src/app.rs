@@ -11,7 +11,7 @@ use crate::{
     conversation_state::{ConversationMemory, ScrollAnchor},
     gif_library::{GifLibrary, GifPreviews},
     media::{enumerate_audio_devices, MediaEngine},
-    network::{AdminMethod, Command, CommandOrigin, ConnectionStatus, Network, Target, Update},
+    network::{AdminMethod, Command, PasskeyAction, CommandOrigin, ConnectionStatus, Network, Target, Update},
     notifications::{Notification, NotificationClick, NotificationPolicy, Notifications},
     timeline::{self, RowHeights},
 };
@@ -52,6 +52,8 @@ mod app_update;
 mod audio_device_menu;
 #[path = "authenticator_ui.rs"]
 mod authenticator_ui;
+#[path = "confirm_ui.rs"]
+mod confirm_ui;
 #[path = "password_reset_ui.rs"]
 mod password_reset_ui;
 #[path = "call_switch_ui.rs"]
@@ -73,6 +75,8 @@ mod qa_commands;
 pub(crate) use qa_commands::picked_file as qa_picked_file;
 #[path = "link_embeds.rs"]
 mod link_embeds;
+#[path = "host_chat_ui.rs"]
+mod host_chat_ui;
 #[path = "connection_path_ui.rs"]
 mod connection_path_ui;
 #[path = "conversation_readiness_ui.rs"]
@@ -89,6 +93,8 @@ mod encryption_ui;
 mod entry_surface;
 #[path = "game_activity_ui.rs"]
 mod game_activity_ui;
+#[path = "desktop_extras_ui.rs"]
+mod desktop_extras_ui;
 #[path = "handover_ui.rs"]
 mod handover_ui;
 #[path = "help_ui.rs"]
@@ -281,6 +287,12 @@ struct Preferences {
     giphy_favorites: Vec<String>,
     #[serde(default = "default_remember_drafts")]
     online_gif_previews: bool,
+    /// Show link previews made by a community's host when its owner turned them on.
+    #[serde(default = "default_remember_drafts")]
+    host_link_previews: bool,
+    /// Play the join sounds other members chose.
+    #[serde(default = "default_remember_drafts")]
+    join_sounds: bool,
     #[serde(default = "default_remember_drafts")]
     automatic_update_checks: bool,
     #[serde(default)]
@@ -302,6 +314,16 @@ struct Preferences {
     /// without encryption (W-01), one exact address each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unencrypted_ok: Vec<String>,
+    /// Interface language; follows Windows until the person picks one.
+    #[serde(default)]
+    language: crate::i18n::Language,
+    #[serde(default)]
+    spellcheck: crate::spellcheck::Settings,
+    #[serde(default)]
+    streamer: crate::streamer_mode::Settings,
+    /// Unread count on the taskbar button.
+    #[serde(default = "default_remember_drafts")]
+    taskbar_badge: bool,
 }
 
 fn default_remember_drafts() -> bool {
@@ -575,6 +597,8 @@ impl Default for Preferences {
             giphy_api_key: String::new(),
             giphy_favorites: Vec::new(),
             online_gif_previews: true,
+            host_link_previews: true,
+            join_sounds: true,
             automatic_update_checks: true,
             appearance: AppearanceSettings::default(),
             connection: Default::default(),
@@ -582,6 +606,10 @@ impl Default for Preferences {
             replica_copies: Vec::new(),
             game_activity: Default::default(),
             unencrypted_ok: Vec::new(),
+            language: Default::default(),
+            spellcheck: Default::default(),
+            streamer: Default::default(),
+            taskbar_badge: true,
         }
     }
 }
@@ -688,6 +716,8 @@ enum TransferKind {
     Upload,
     Download(Attachment),
     Backup,
+    /// "Download my data" from the connected community.
+    DataExport,
 }
 
 #[derive(Clone)]
@@ -745,6 +775,8 @@ enum SettingsTab {
     Advanced,
     Server,
     Help,
+    Language,
+    StreamerMode,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum VoiceVideoTab {
@@ -765,6 +797,10 @@ struct DeviceInventory {
 pub struct RelayApp {
     #[cfg(windows)]
     tray: Option<crate::tray::Tray>,
+    #[cfg(windows)]
+    taskbar: Option<crate::taskbar_badge::Taskbar>,
+    spell: crate::spellcheck::Spellcheck,
+    streamer: crate::streamer_mode::State,
     exiting: bool,
     update_ui: crate::update_ui::Controller,
     data_location_ui: data_location_ui::Panel,
@@ -910,6 +946,7 @@ pub struct RelayApp {
     voice_retry: Option<crate::voice_ui_state::Retry>,
     private_calls: private_call_ui::State,
     authenticator_ui: authenticator_ui::State,
+    confirm_ui: confirm_ui::State,
     account_link_ui: account_link_ui::State,
     central_account: crate::central_account::Controller,
     service_health: crate::service_health::HealthLog,
@@ -974,7 +1011,8 @@ pub struct RelayApp {
     /// The first-time "Set up your sound" dialog, while open.
     audio_setup: Option<crate::audio_setup::AudioSetup>,
     /// When the first-time offer's conditions started to hold.
-    audio_setup_offer_at: Option<Instant>,
+    /// The voice room to join once the first-time sound setup closes.
+    audio_setup_join_after: Option<String>,
     /// In-call microphone silence while sending is allowed.
     mic_silence: crate::voice_problem::SilenceTimer,
 
@@ -995,6 +1033,7 @@ pub struct RelayApp {
     gif_picker: bool,
     composer_anchor: Option<Rect>,
     online_gifs: online_gif_ui::GifBrowser,
+    host_chat: host_chat_ui::State,
     gif_upload_sends: HashMap<String, (CommandOrigin, Target)>,
     gif_favorites: bool,
     gif_query: String,
@@ -1028,6 +1067,12 @@ pub struct RelayApp {
     pub(crate) qa_input: crate::qa_automation::Pending,
     native_render_probe: Option<crate::native_render_probe::Probe>,
     capture_requested: bool,
+    /// Frames in a row on which the capture was ready; one frame of readiness
+    /// can still be mid-layout.
+    capture_ready_frames: u8,
+    /// Minimum time before a capture. `RELAY_CAPTURE_SETTLE_MS` lowers it for
+    /// fast fixture runs; the default keeps the old 3 seconds.
+    capture_settle: Duration,
     capture_icons: bool,
     capture_authenticated: bool,
     /// Display-only: a capture shows the own-server sharing steps for the fixture.
@@ -1198,6 +1243,12 @@ impl RelayApp {
             }
         });
         let username = value("--username").unwrap_or_else(|| prefs.username.clone());
+        match value("--language").as_deref() {
+            Some("da") => prefs.language = crate::i18n::Language::Danish,
+            Some("en") => prefs.language = crate::i18n::Language::English,
+            _ => {}
+        }
+        crate::i18n::set_language(prefs.language);
         let (mut media, mut media_error) = match MediaEngine::new() {
             Ok(m) => (Some(m), None),
             Err(e) => (None, Some(e)),
@@ -1206,6 +1257,7 @@ impl RelayApp {
         // this build lacks shows as Enhanced (with a note) and is not "unsaved".
         prefs.audio = prefs.audio.clone().normalized();
         let audio_applied = prefs.audio.clone();
+        let saved_media_root = prefs_path.with_file_name("saved-media");
         let sound_settings = sound_settings_ui::State::new(
             crate::sound_customization::library_root(&prefs_path),
             prefs.audio.event_sounds.clone(),
@@ -1259,6 +1311,14 @@ impl RelayApp {
             } else {
                 None
             },
+            #[cfg(windows)]
+            taskbar: if capture_path.is_none() {
+                crate::taskbar_badge::Taskbar::bind(cc)
+            } else {
+                None
+            },
+            spell: Default::default(),
+            streamer: Default::default(),
             exiting: false,
             update_ui: crate::update_ui::Controller::new(&cc.egui_ctx),
             data_location_ui: data_location_ui::Panel::default(),
@@ -1411,6 +1471,7 @@ impl RelayApp {
             voice_retry: None,
             private_calls: private_call_ui::State::default(),
             authenticator_ui: authenticator_ui::State::default(),
+            confirm_ui: confirm_ui::State::default(),
             account_link_ui: account_link_ui::State::default(),
             central_account: crate::central_account::Controller::default(),
             service_health: crate::service_health::HealthLog::default(),
@@ -1453,6 +1514,8 @@ impl RelayApp {
                 Some("events") => SettingsTab::Events,
                 Some("inbox" | "mentions") => SettingsTab::Mentions,
                 Some("encryption") => SettingsTab::Encryption,
+                Some("language" | "spellcheck") => SettingsTab::Language,
+                Some("streamer") => SettingsTab::StreamerMode,
                 _ => SettingsTab::Account,
             },
             voice_video_tab: match value("--settings").as_deref() {
@@ -1489,7 +1552,7 @@ impl RelayApp {
             pending_device_change: Default::default(),
             pending_after_error: Default::default(),
             audio_setup: None,
-            audio_setup_offer_at: None,
+            audio_setup_join_after: None,
             mic_silence: Default::default(),
 
             joining_voice: None,
@@ -1512,6 +1575,7 @@ impl RelayApp {
             gif_picker: args.iter().any(|arg| arg == "--gif-picker"),
             composer_anchor: None,
             online_gifs: online_gif_ui::GifBrowser::default(),
+            host_chat: host_chat_ui::State::new(saved_media_root),
             gif_upload_sends: HashMap::new(),
             gif_favorites: false,
             gif_query: String::new(),
@@ -1552,6 +1616,12 @@ impl RelayApp {
                     }
                 }),
             capture_requested: false,
+            capture_ready_frames: 0,
+            capture_settle: std::env::var("RELAY_CAPTURE_SETTLE_MS")
+                .ok()
+                .and_then(|ms| ms.parse::<u64>().ok())
+                .map(|ms| Duration::from_millis(ms.min(30_000)))
+                .unwrap_or(Duration::from_secs(3)),
             capture_icons: capture_path.is_some()
                 && value("--capture-panel").as_deref() == Some("call-icons"),
             capture_authenticated: args.iter().any(|arg| arg == "--capture-authenticated"),
@@ -1638,6 +1708,12 @@ impl RelayApp {
         if capture_path.is_none() {
             app.central_account.resume(cc.egui_ctx.clone(), app.prefs.stay_signed_in);
         }
+        if capture_path.is_some() {
+            crate::network::CAPTURE_SESSION_ALLOWED
+                .store(true, std::sync::atomic::Ordering::Release);
+            #[cfg(windows)]
+            cloak_capture_window(cc);
+        }
         // Smoke runs can supply credentials through the environment; passwords are never saved.
         if let Ok(password) = std::env::var("RELAY_TEST_PASSWORD") {
             if !app.login.username.is_empty() {
@@ -1679,6 +1755,7 @@ impl RelayApp {
     fn send(&mut self, command: Command) {
         if let Command::Auth { url, .. }
         | Command::ResetPassword { url, .. }
+        | Command::PasskeySignIn { url }
         | Command::Resume { url, .. } = &command
         {
             if !crate::cleartext::acknowledged(&self.prefs.unencrypted_ok, url) {
@@ -1694,6 +1771,7 @@ impl RelayApp {
             Command::Resume { url, .. } => Some(Some(url.clone())),
             Command::Auth { .. }
             | Command::ResetPassword { .. }
+            | Command::PasskeySignIn { .. }
             | Command::AccountLoginBegin { .. }
             | Command::AccountLoginFinish { .. }
             | Command::Logout
@@ -1775,6 +1853,28 @@ impl RelayApp {
             register: self.login.registering,
             request_id,
         });
+    }
+
+    /// "Sign in with a passkey" under the password fields, when Windows Hello works.
+    fn passkey_sign_in_button(&self, ui: &mut egui::Ui, add_community: bool) -> bool {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        if flow.registering || !crate::passkeys::available() {
+            return false;
+        }
+        ui.add_enabled(
+            !self.busy && !flow.url.trim().is_empty(),
+            secondary("Sign in with a passkey"),
+        )
+        .on_hover_text("Use Windows Hello instead of your password, if you added a passkey for this community.")
+        .clicked()
+    }
+
+    fn send_passkey_sign_in(&mut self, add_community: bool) {
+        let flow = if add_community { &self.add_community } else { &self.login };
+        let url = flow.url.trim().to_owned();
+        self.error = None;
+        self.busy = true;
+        self.send(Command::PasskeySignIn { url });
     }
 
     /// Sends a reset or recovery code with a new password; the fields are cleared at once.
@@ -2198,6 +2298,33 @@ impl RelayApp {
         self.transfers_open = true;
     }
 
+    /// Save the server's archive of this account's data, with this PC's
+    /// readable protected messages added. Asks to confirm it's you if needed.
+    pub(super) fn export_account_data(&mut self, path: PathBuf) {
+        let operation_id = crate::network::operation_id();
+        self.uploads.insert(
+            operation_id.clone(),
+            UploadView {
+                target: None,
+                kind: TransferKind::DataExport,
+                path: path.clone(),
+                transferred: 0,
+                total: 0,
+                error: None,
+                cancelled: false,
+            },
+        );
+        if let Err(error) = self.network.send(Command::ExportAccount {
+            path,
+            operation_id: operation_id.clone(),
+        }) {
+            if let Some(transfer) = self.uploads.get_mut(&operation_id) {
+                transfer.error = Some(error);
+            }
+        }
+        self.transfers_open = true;
+    }
+
     fn retry_transfer(&mut self, id: &str) {
         if self.staged_uploads.owns_operation(id) {
             self.notice = Some(("Retry this file with Upload selected files in its conversation. Your reviewed file and text are kept.".into(), Instant::now()));
@@ -2214,6 +2341,7 @@ impl RelayApp {
                     self.start_download(attachment, transfer.path)
                 }
                 TransferKind::Backup => self.save_backup(transfer.path),
+                TransferKind::DataExport => self.export_account_data(transfer.path),
             }
         }
     }
@@ -2413,7 +2541,7 @@ impl RelayApp {
     fn sync_call_alert_preferences(&self) {
         self.call_alerts.configure(crate::call_alerts::Policy {
             notifications: self.prefs.notifications,
-            previews: self.prefs.notification_previews,
+            previews: self.notification_previews_shown(),
             deafened: self.deafened,
             disabled: self.exiting
                 || self.capture_path.is_some()
@@ -2842,6 +2970,10 @@ impl RelayApp {
         // an Open call or stopping an existing call.
         if self.call_needs_open_consent() {
             self.select(Target::Channel(channel));
+            return;
+        }
+        // The first voice join offers sound setup first, then joins.
+        if self.offer_audio_setup_before_join(&channel) {
             return;
         }
         if !crate::voice_ui_state::should_join(
@@ -3751,15 +3883,44 @@ fn primary(text: &str) -> egui::Button<'_> {
             .strong(),
     )
     .fill(c_accent())
-    .rounding(4.0)
-    .min_size(Vec2::new(90.0, 34.0))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
 }
+/// Fill and hover come from the shared widget style (`AppearanceSettings::apply`),
+/// so it shows on cards and reacts to the pointer like every other button.
 fn secondary(text: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(text).color(c_text()))
-        .fill(c_card())
         .stroke(Stroke::NONE)
-        .rounding(4.0)
-        .min_size(Vec2::new(70.0, 32.0))
+        .rounding(crate::appearance::RADIUS_MD)
+        .min_size(Vec2::new(70.0, crate::appearance::CONTROL_HEIGHT))
+}
+/// The confirming button of an action that deletes or cannot be undone.
+fn danger(text: &str) -> egui::Button<'_> {
+    egui::Button::new(
+        RichText::new(text)
+            .color(Color32::WHITE)
+            .family(egui::FontFamily::Name("Relay Semibold".into()))
+            .strong(),
+    )
+    .fill(UI_PALETTE.with(|palette| palette.get().danger))
+    .rounding(crate::appearance::RADIUS_MD)
+    .min_size(Vec2::new(90.0, crate::appearance::CONTROL_HEIGHT))
+}
+/// Field hint text in the muted color. egui's own hint color sits halfway
+/// between the text and panel colors, which was 2.7:1 in the Light theme.
+pub(crate) fn hint(text: impl Into<egui::WidgetText>) -> egui::WidgetText {
+    text.into().color(c_muted())
+}
+/// A row of dialog buttons, primary on the right. A plain right-to-left
+/// layout in a vertical Ui takes all the height that is left, which floats the
+/// buttons in empty space and pushes anything below them out of view.
+pub(super) fn button_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+        Layout::right_to_left(Align::Center),
+        add,
+    )
+    .inner
 }
 fn tab(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     ui.add(
@@ -4019,7 +4180,16 @@ fn user_row(
         )
     });
     if selected || response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 5.0, c_card());
+        // Selected uses the same fill as a selected channel; hover stays lighter.
+        ui.painter().rect_filled(
+            rect,
+            6.0,
+            if selected {
+                UI_PALETTE.with(|palette| palette.get().selection)
+            } else {
+                c_card()
+            },
+        );
     }
     profile_ui::paint_user_avatar(
         ui,
@@ -4068,8 +4238,9 @@ fn sidebar_draft_marker(ui: &egui::Ui, rect: Rect, unread: bool, draft: bool) ->
             Pos2::new(right, rect.center().y),
             Align2::RIGHT_CENTER,
             "Draft",
-            FontId::proportional(font_size(11.0)),
-            c_accent(),
+            // Muted: accent in the sidebar means unread, a draft is not news.
+            FontId::proportional(font_size(crate::appearance::TEXT_CAPTION)),
+            c_muted(),
         );
     marker.left() - 8.0
 }
@@ -4813,7 +4984,7 @@ mod tests;
 #[path = "background_alert_native_fixture.rs"]
 mod background_alert_native_fixture;
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, windows, feature = "native-rtc"))]
 #[path = "idle_navigation_native_fixture.rs"]
 mod idle_navigation_native_fixture;
 
@@ -4824,5 +4995,34 @@ fn legacy_audio_settings() -> AudioSettings {
     AudioSettings {
         adaptive_jitter: false,
         ..Default::default()
+    }
+}
+
+/// Keep `--capture` windows off the desktop. eframe shows every window after
+/// its first frame, whatever the viewport asked for, so screenshot runs put
+/// windows on the screen of whoever is using the PC. A cloaked window still
+/// renders (the capture reads its own frame) but DWM never composites it to
+/// the desktop or the taskbar.
+#[cfg(windows)]
+fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::{BOOL, HWND},
+        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+    };
+    let Ok(handle) = cc.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let cloak = BOOL::from(true);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(handle.hwnd.get() as *mut _),
+            DWMWA_CLOAK,
+            (&cloak as *const BOOL).cast(),
+            std::mem::size_of::<BOOL>() as u32,
+        );
     }
 }

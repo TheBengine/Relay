@@ -76,7 +76,7 @@ impl RelayApp {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.question)
                     .char_limit(300)
-                    .hint_text("Ask a question")
+                    .hint_text(crate::app::hint("Ask a question"))
                     .desired_width(f32::INFINITY),
             );
             let mut remove = None;
@@ -86,7 +86,7 @@ impl RelayApp {
                         ui.add(
                             egui::TextEdit::singleline(option)
                                 .char_limit(100)
-                                .hint_text(format!("Answer {}", index + 1)),
+                                .hint_text(crate::app::hint(format!("Answer {}", index + 1))),
                         );
                         if ui.small_button("Remove").clicked() {
                             remove = Some(index);
@@ -181,7 +181,7 @@ impl RelayApp {
                             can_vote,
                             egui::SelectableLabel::new(
                                 selected,
-                                format!("{option} · {} votes", counts[index].len()),
+                                format!("{option} · {}", plural(counts[index].len(), "vote")),
                             ),
                         )
                         .clicked()
@@ -197,13 +197,21 @@ impl RelayApp {
                         }
                         self.react_to_message(message, &format!("{POLL_VOTE_PREFIX}{index}"));
                     }
-                    ui.add(
-                        egui::ProgressBar::new(percent)
-                            .desired_width(ui.available_width().min(340.0))
-                            .show_percentage(),
-                    );
+                    // The percentage sits to the right of the bar: drawn on
+                    // the bar's left edge, "0%" read like a filled bar.
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::ProgressBar::new(percent)
+                                .desired_width((ui.available_width() - 48.0).clamp(80.0, 300.0))
+                                .desired_height(8.0)
+                                .fill(crate::appearance::accent_color(ui)),
+                        );
+                        ui.label(
+                            RichText::new(format!("{:.0}%", percent * 100.0)).color(c_muted()),
+                        );
+                    });
                 }
-                ui.label(format!("{} voters", all.len()));
+                ui.label(plural(all.len(), "voter"));
             });
         true
     }
@@ -251,5 +259,14 @@ mod poll_tests {
         ))
         .is_some());
         assert!(PollContent::parse(&"x".repeat(8193)).is_none());
+    }
+}
+
+/// "1 vote", "2 votes".
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
     }
 }

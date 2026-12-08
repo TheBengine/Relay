@@ -195,7 +195,7 @@ impl RelayApp {
                         [(ui.available_width() - 76.0).max(1.0), 30.0],
                         egui::TextEdit::singleline(&mut self.search)
                             .id(egui::Id::new("history-search"))
-                            .hint_text("Search this conversation")
+                            .hint_text(crate::app::hint("Search this conversation"))
                             .margin(Vec2::new(7.0, 5.0)),
                     );
                     if response.changed() {

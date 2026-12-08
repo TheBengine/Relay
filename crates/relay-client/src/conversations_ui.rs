@@ -166,7 +166,7 @@ fn group_members_picker(
                 [ui.available_width(), 32.0],
                 egui::TextEdit::singleline(search)
                     .id_source("group-member-search")
-                    .hint_text("Search friends by name")
+                    .hint_text(crate::app::hint("Search friends by name"))
                     .char_limit(100)
                     .desired_width(f32::INFINITY),
             );
@@ -1058,29 +1058,52 @@ impl RelayApp {
             let mut open = true;
             let mut create = false;
             let mut cancel = false;
-            let window = desktop_ui::dialog(ctx, "Create Conversation")
+            // One title that names what is being made; it used to read
+            // "Create Conversation" over a second, different sub-title.
+            let title = match self.admin_ui.conversation_kind.as_str() {
+                "group" => "New group",
+                "thread" => "New thread or post",
+                "forum" => "New forum channel",
+                "announcement" => "New announcement channel",
+                "stage" => "New stage channel",
+                _ => "New conversation",
+            };
+            let window = desktop_ui::dialog(ctx, title)
                 .id(egui::Id::new("create-conversation"))
                 .open(&mut open)
-                .default_width(420.0)
+                .default_width(440.0)
                 .collapsible(false);
-            // The shared header (title, Close, Escape) stays above the scrolling body.
-            if host_setup_ui::show_with_header(ctx, window, "Create Conversation", |ui| {
-                ui.label(match self.admin_ui.conversation_kind.as_str() {
-                    "group" if self.people_group_invites() => "New group: invite friends",
-                    "group" if self.in_people() => "New group of friends",
-                    "group" => "New private group",
-                    "thread" => "New Thread / Forum Post",
-                    "forum" => "New Forum Channel",
-                    "announcement" => "New Announcement Channel",
-                    "stage" => "New Stage Channel",
-                    _ => "New Conversation",
-                });
+            let valid = !self.admin_ui.conversation_name.trim().is_empty()
+                && (self.admin_ui.conversation_kind != "group"
+                    || group_selection_range(&b)
+                        .contains(&self.admin_ui.conversation_members.len()));
+            let pending = self
+                .admin_requests
+                .values()
+                .any(|v| v == "action:conversation:create");
+            let confirm_label = if friends_group_invites_offered(&b) {
+                "Send invitations"
+            } else if self.admin_ui.conversation_kind == "group" {
+                "Create group"
+            } else {
+                "Create"
+            };
+            if host_setup_ui::show_with_header_and_footer(ctx, window, title, |ui| {
+                field_label(
+                    ui,
+                    if self.admin_ui.conversation_kind == "group" { "GROUP NAME" } else { "NAME" },
+                );
                 ui.add(
                     egui::TextEdit::singleline(&mut self.admin_ui.conversation_name)
                         .char_limit(64)
-                        .hint_text("Name")
+                        .hint_text(crate::app::hint(if self.admin_ui.conversation_kind == "group" {
+                            "Game night, Study group…"
+                        } else {
+                            "Name"
+                        }))
                         .desired_width(f32::INFINITY),
                 );
+                ui.add_space(crate::appearance::SPACE_3);
                 if self.admin_ui.conversation_kind == "group" {
                     group_members_picker(
                         ui,
@@ -1099,27 +1122,11 @@ impl RelayApp {
                         "Messages and calls use this conversation's own end-to-end encrypted group."
                     }
                 }).color(c_muted()));
-                let valid = !self.admin_ui.conversation_name.trim().is_empty()
-                    && (self.admin_ui.conversation_kind != "group"
-                        || group_selection_range(&b)
-                            .contains(&self.admin_ui.conversation_members.len()));
-                let pending = self
-                    .admin_requests
-                    .values()
-                    .any(|v| v == "action:conversation:create");
-                ui.horizontal(|ui| {
-                    cancel = ui.add_enabled(!pending, secondary("Cancel")).clicked();
-                    create = ui
-                        .add_enabled(
-                            valid && !pending,
-                            primary(if friends_group_invites_offered(&b) {
-                                "Send invitations"
-                            } else {
-                                "Create"
-                            }),
-                        )
-                        .clicked();
-                });
+            }, |ui| {
+                create = ui
+                    .add_enabled(valid && !pending, primary(confirm_label))
+                    .clicked();
+                cancel = ui.add_enabled(!pending, secondary("Cancel")).clicked();
             }) {
                 open = false;
                 // Closing never creates the conversation.
@@ -1141,16 +1148,19 @@ impl RelayApp {
                 return;
             };
             let mut open = true;
-            let window = desktop_ui::dialog(ctx, "Conversation Settings")
+            let title = settings_title(&info.kind);
+            let window = desktop_ui::dialog(ctx, title)
                 .id(egui::Id::new("conversation-settings"))
                 .open(&mut open)
-                .default_width(420.0)
+                .default_width(440.0)
                 .collapsible(false);
+            let leave_confirm = egui::Id::new(("leave-group-confirm", &channel));
             // The shared header (title, Close, Escape) stays above the scrolling body.
-            if host_setup_ui::show_with_header(ctx, window, "Conversation Settings", |ui| {
+            if host_setup_ui::show_with_header(ctx, window, title, |ui| {
                 let can_edit = info.owner_id == b.user.id
                     || (info.kind != "group" && b.has_permission(PERMISSION_CHANNELS));
                 ui.add_enabled_ui(can_edit, |ui| {
+                    field_label(ui, if info.kind == "group" { "GROUP NAME" } else { "NAME" });
                     ui.add(
                         egui::TextEdit::singleline(&mut self.admin_ui.conversation_edit_name)
                             .char_limit(64)
@@ -1190,8 +1200,9 @@ impl RelayApp {
                             || friends_group_invites_offered(&b)
                             || (2..=*group_selection_range(&b).end() + 1)
                                 .contains(&self.admin_ui.conversation_edit_members.len()));
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(valid, primary("Save Changes")).clicked() {
+                    ui.add_space(crate::appearance::SPACE_4);
+                    button_row(ui, |ui| {
+                        if ui.add_enabled(valid, primary("Save changes")).clicked() {
                             let mut body = json!({"name":self.admin_ui.conversation_edit_name});
                             if info.kind == "group" && !friends_group_invites_offered(&b) {
                                 body["member_ids"] = json!(self.admin_ui.conversation_edit_members);
@@ -1203,7 +1214,7 @@ impl RelayApp {
                                 "action:conversation:edit".into(),
                             );
                         }
-                        if ui.button("Reset").clicked() {
+                        if ui.add(secondary("Reset")).clicked() {
                             self.admin_ui.conversation_edit_name = b
                                 .channels
                                 .iter()
@@ -1214,18 +1225,43 @@ impl RelayApp {
                         }
                     });
                 });
-                if info.kind == "group" && ui.button("Leave Group").clicked() {
-                    self.admin_request(
-                        AdminMethod::Delete,
-                        format!("/api/conversations/{channel}"),
-                        Value::Null,
-                        "action:conversation:edit".into(),
-                    );
+                // Leaving is set apart at the bottom, in red, and asks first.
+                if info.kind == "group" {
+                    ui.add_space(crate::appearance::SPACE_4);
+                    ui.separator();
+                    let confirming = ui.data(|d| d.get_temp::<bool>(leave_confirm).unwrap_or(false));
+                    if !confirming {
+                        if ui
+                            .add(egui::Button::new(RichText::new("Leave group…").color(c_bad())).frame(false))
+                            .clicked()
+                        {
+                            ui.data_mut(|d| d.insert_temp(leave_confirm, true));
+                        }
+                    } else {
+                        ui.label(RichText::new(format!("Leave {}?", self.admin_ui.conversation_edit_name.trim())).strong());
+                        ui.label(RichText::new("You won't see new messages unless someone adds you again.").color(c_muted()));
+                        ui.add_space(crate::appearance::SPACE_2);
+                        button_row(ui, |ui| {
+                            if ui.add(danger("Leave group")).clicked() {
+                                ui.data_mut(|d| d.remove::<bool>(leave_confirm));
+                                self.admin_request(
+                                    AdminMethod::Delete,
+                                    format!("/api/conversations/{channel}"),
+                                    Value::Null,
+                                    "action:conversation:edit".into(),
+                                );
+                            }
+                            if ui.add(secondary("Cancel")).clicked() {
+                                ui.data_mut(|d| d.remove::<bool>(leave_confirm));
+                            }
+                        });
+                    }
                 }
             }) {
                 open = false;
             }
             if !open {
+                ctx.data_mut(|d| d.remove::<bool>(leave_confirm));
                 self.admin_ui.conversation_edit = None;
             }
         }
@@ -1256,7 +1292,14 @@ impl RelayApp {
             return;
         };
         let info = self.conversation_info(&channel).cloned();
-        ui.horizontal_wrapped(|ui| {
+        if info.as_ref().is_none_or(|info| !matches!(info.kind.as_str(), "group" | "thread")) {
+            return;
+        }
+        // The same 16-point inset as the header and the messages; it used to
+        // sit flush against the sidebar.
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_2))
+            .show(ui, |ui| ui.horizontal_wrapped(|ui| {
             if let Some(info) = &info {
                 if info.kind == "group" {
                     let waiting = if friends_group_invites_offered(&b) && info.owner_id == b.user.id
@@ -1277,14 +1320,14 @@ impl RelayApp {
                     if let Some(call) = b.conversations.iter().find(|c| {
                         c.kind == "group_voice" && c.parent_id.as_deref() == Some(&channel)
                     }) {
-                        if ui.button("Join private voice").clicked() {
+                        if ui.add(secondary("Join call")).clicked() {
                             self.select(Target::Channel(call.channel_id.clone()));
                             self.join_voice(call.channel_id.clone());
                         }
                     }
                 }
                 if matches!(info.kind.as_str(), "group" | "thread")
-                    && ui.button("Conversation Settings").clicked()
+                    && ui.add(secondary(settings_title(&info.kind))).clicked()
                 {
                     self.open_conversation_settings(&channel);
                 }
@@ -1293,13 +1336,20 @@ impl RelayApp {
                         ui.label("Archived · Read Only");
                     }
                     if let Some(parent) = &info.parent_id {
-                        if ui.button("Back to Channel").clicked() {
+                        // Says where "back" goes: the parent channel by name.
+                        let parent_name = b
+                            .channels
+                            .iter()
+                            .find(|c| c.id == *parent)
+                            .map(|c| format!("← #{}", c.name))
+                            .unwrap_or_else(|| "← Back to channel".into());
+                        if ui.add(secondary(&parent_name)).clicked() {
                             self.select(Target::Channel(parent.clone()));
                         }
                     }
                 }
             }
-        });
+        }));
     }
     pub(super) fn threads_navigation(&mut self, ui: &mut egui::Ui) {
         let Some(b) = self.bootstrap.clone() else {
@@ -1446,31 +1496,104 @@ impl RelayApp {
         let Some(b) = self.bootstrap.clone() else {
             return;
         };
-        crate::settings_ui::section_heading(ui, "Posts", "Open a discussion or create a new post.");
+        let can_post = b
+            .channels
+            .iter()
+            .any(|c| c.id == channel && c.can_send);
+        let posts: Vec<_> = b
+            .conversations
+            .iter()
+            .filter(|c| c.kind == "thread" && c.parent_id.as_deref() == Some(channel))
+            .filter_map(|thread| {
+                b.channels
+                    .iter()
+                    .find(|c| c.id == thread.channel_id)
+                    .map(|child| (thread.clone(), child.clone()))
+            })
+            .collect();
+        // A top bar with the page's one action, inset like the messages. The
+        // only way to start a post used to be the header's "+".
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_3))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(match posts.len() {
+                            1 => "1 post".to_owned(),
+                            n => format!("{n} posts"),
+                        })
+                        .color(c_muted()),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if can_post && ui.add(primary("New post")).clicked() {
+                            self.open_conversation_create("thread", Some(channel.to_owned()));
+                        }
+                    });
+                });
+            });
+        if posts.is_empty() {
+            ui.add_space(32.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new("No posts yet").strong().size(font_size(16.0)));
+                ui.label(RichText::new("Start the first discussion.").color(c_muted()));
+            });
+            return;
+        }
         egui::ScrollArea::vertical()
             .id_source("forum-posts")
             .show(ui, |ui| {
-                for thread in b
-                    .conversations
-                    .iter()
-                    .filter(|c| c.kind == "thread" && c.parent_id.as_deref() == Some(channel))
-                {
-                    if let Some(child) = b.channels.iter().find(|c| c.id == thread.channel_id) {
-                        egui::Frame::none()
-                            .fill(c_card())
-                            .rounding(8.0)
-                            .inner_margin(Margin::same(16.0))
-                            .show(ui, |ui| {
-                                ui.label(RichText::new(&child.name).strong());
-                                if thread.archived {
-                                    ui.label("Archived");
-                                }
-                                if ui.button("Open Discussion").clicked() {
-                                    self.select(Target::Channel(child.id.clone()));
-                                }
+                // Full-width rows; the whole row opens the post.
+                for (thread, child) in posts {
+                    let draft = self.conversation_has_draft(&Target::Channel(child.id.clone()));
+                    let author = self
+                        .bootstrap
+                        .as_ref()
+                        .and_then(|b| b.members.iter().find(|u| u.id == thread.owner_id))
+                        .map(|u| profile_ui::display_name(u).to_owned());
+                    // Reserved first so the hover fill sits under the text.
+                    let hover_fill = ui.painter().add(egui::Shape::Noop);
+                    let row = egui::Frame::none()
+                        .inner_margin(Margin::symmetric(crate::appearance::SPACE_4, crate::appearance::SPACE_3))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(&child.name)
+                                        .strong()
+                                        .size(font_size(15.0)),
+                                );
+                                // A chevron says the row opens something.
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new("›").size(font_size(18.0)).color(c_muted()));
+                                });
                             });
-                        ui.add_space(8.0);
+                            let started = author.as_ref().map(|name| format!("Started by {name}"));
+                            let mut details: Vec<&str> = started.as_deref().into_iter().collect();
+                            if thread.archived {
+                                details.push("Archived");
+                            }
+                            if draft {
+                                details.push("Draft");
+                            }
+                            if !details.is_empty() {
+                                ui.label(RichText::new(details.join(" · ")).color(c_muted()));
+                            }
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if row.hovered() {
+                        ui.painter().set(
+                            hover_fill,
+                            egui::Shape::rect_filled(row.rect, crate::appearance::RADIUS_LG, c_hover()),
+                        );
                     }
+                    row.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, format!("Open {}", child.name))
+                    });
+                    if row.clicked() {
+                        self.select(Target::Channel(child.id.clone()));
+                    }
+                    ui.separator();
                 }
             });
     }
@@ -1489,30 +1612,76 @@ impl RelayApp {
             .iter()
             .find(|s| s.channel_id == channel && s.user_id == b.user.id);
         let speaker = b.has_permission(PERMISSION_MEMBERS) || own.is_some_and(|s| s.speaker);
-        ui.label(if speaker {
-            "Stage · Speaker"
-        } else {
-            "Stage · Audience"
-        });
-        if !speaker
-            && ui
-                .button(if own.is_some_and(|s| s.raised) {
-                    "Lower Hand"
-                } else {
-                    "Request to Speak"
-                })
-                .clicked()
-        {
-            self.admin_request(
-                AdminMethod::Put,
-                format!("/api/stages/{channel}"),
-                json!({"user_id":b.user.id,"raised":!own.is_some_and(|s|s.raised)}),
-                "action:stage".into(),
-            );
-        }
-        if b.has_permission(PERMISSION_MEMBERS) {
-            ui.collapsing("Manage Stage Speakers",|ui|{for member in b.voice_members.iter().filter(|v|v.channel_id==channel&&v.user.id!=b.user.id){let state=b.stage_members.iter().find(|s|s.channel_id==channel&&s.user_id==member.user.id);ui.horizontal(|ui|{ui.label(format!("{}{}",profile_ui::display_name(&member.user),if state.is_some_and(|s|s.raised){" · Hand raised"}else{""}));if ui.button(if state.is_some_and(|s|s.speaker){"Move to Audience"}else{"Invite to Speak"}).clicked(){self.admin_request(AdminMethod::Put,format!("/api/stages/{channel}"),json!({"user_id":member.user.id,"speaker":!state.is_some_and(|s|s.speaker)}),"action:stage".into());}});}});
-        }
+        // Inset like the header and tiles, so the stage row lines up with them.
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(
+                crate::appearance::SPACE_4,
+                crate::appearance::SPACE_2,
+            ))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(if speaker {
+                            "Stage · You can speak"
+                        } else {
+                            "Stage · You're in the audience"
+                        })
+                        .color(c_muted()),
+                    );
+                    if !speaker
+                        && ui
+                            .add(secondary(if own.is_some_and(|s| s.raised) {
+                                "Lower hand"
+                            } else {
+                                "Request to speak"
+                            }))
+                            .clicked()
+                    {
+                        self.admin_request(
+                            AdminMethod::Put,
+                            format!("/api/stages/{channel}"),
+                            json!({"user_id":b.user.id,"raised":!own.is_some_and(|s|s.raised)}),
+                            "action:stage".into(),
+                        );
+                    }
+                });
+                if b.has_permission(PERMISSION_MEMBERS) {
+                    ui.collapsing("Manage speakers", |ui| {
+                        for member in b
+                            .voice_members
+                            .iter()
+                            .filter(|v| v.channel_id == channel && v.user.id != b.user.id)
+                        {
+                            let state = b
+                                .stage_members
+                                .iter()
+                                .find(|s| s.channel_id == channel && s.user_id == member.user.id);
+                            ui.horizontal(|ui| {
+                                ui.label(format!(
+                                    "{}{}",
+                                    profile_ui::display_name(&member.user),
+                                    if state.is_some_and(|s| s.raised) { " · Hand raised" } else { "" }
+                                ));
+                                if ui
+                                    .add(secondary(if state.is_some_and(|s| s.speaker) {
+                                        "Move to audience"
+                                    } else {
+                                        "Invite to speak"
+                                    }))
+                                    .clicked()
+                                {
+                                    self.admin_request(
+                                        AdminMethod::Put,
+                                        format!("/api/stages/{channel}"),
+                                        json!({"user_id":member.user.id,"speaker":!state.is_some_and(|s|s.speaker)}),
+                                        "action:stage".into(),
+                                    );
+                                }
+                            });
+                        }
+                    });
+                }
+            });
     }
     pub(super) fn stage_listener(&self) -> bool {
         let Some(b) = self.bootstrap.as_ref() else {
@@ -1600,13 +1769,30 @@ impl RelayApp {
                                     self.admin_ui.event_start.clear();
                                     self.admin_ui.event_end.clear();
                                 }
-                                if ui.button("Cancel Event").clicked() {
-                                    self.admin_request(
-                                        AdminMethod::Delete,
-                                        format!("/api/scheduled-events/{}", event.id),
-                                        Value::Null,
-                                        "action:event".into(),
-                                    );
+                                // Cancelling removes the event for everyone, so
+                                // it is red and asks once.
+                                let confirm_id = egui::Id::new(("cancel-event-confirm", &event.id));
+                                let confirming = ui.data(|d| d.get_temp::<bool>(confirm_id).unwrap_or(false));
+                                if !confirming {
+                                    if ui
+                                        .add(egui::Button::new(RichText::new("Cancel event…").color(c_bad())).frame(false))
+                                        .clicked()
+                                    {
+                                        ui.data_mut(|d| d.insert_temp(confirm_id, true));
+                                    }
+                                } else {
+                                    if ui.add(danger("Cancel event")).clicked() {
+                                        ui.data_mut(|d| d.remove::<bool>(confirm_id));
+                                        self.admin_request(
+                                            AdminMethod::Delete,
+                                            format!("/api/scheduled-events/{}", event.id),
+                                            Value::Null,
+                                            "action:event".into(),
+                                        );
+                                    }
+                                    if ui.add(secondary("Keep event")).clicked() {
+                                        ui.data_mut(|d| d.remove::<bool>(confirm_id));
+                                    }
                                 }
                             }
                         });
@@ -1620,13 +1806,13 @@ impl RelayApp {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.name)
                     .char_limit(100)
-                    .hint_text("Event name")
+                    .hint_text(crate::app::hint("Event name"))
                     .desired_width(f32::INFINITY),
             );
             ui.add(
                 egui::TextEdit::multiline(&mut draft.description)
                     .char_limit(1000)
-                    .hint_text("Description")
+                    .hint_text(crate::app::hint("Description"))
                     .desired_width(f32::INFINITY),
             );
             egui::ComboBox::from_id_source("event-channel")
@@ -1713,4 +1899,26 @@ impl RelayApp {
             });
         }
     }
+}
+
+/// "Group settings" or "Thread settings": one name for the dialog and the
+/// button that opens it (both said "Conversation Settings").
+fn settings_title(kind: &str) -> &'static str {
+    match kind {
+        "group" => "Group settings",
+        "thread" => "Thread settings",
+        _ => "Settings",
+    }
+}
+
+/// A small semibold caption above a field, like the other forms.
+fn field_label(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(font_size(crate::appearance::TEXT_CAPTION))
+            .color(c_muted())
+            .family(egui::FontFamily::Name("Relay Semibold".into()))
+            .strong(),
+    );
+    ui.add_space(crate::appearance::SPACE_2 / 2.0);
 }

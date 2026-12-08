@@ -182,24 +182,27 @@ fn page_scroll(id: impl std::hash::Hash, capture_bottom: bool) -> egui::ScrollAr
 
 impl SettingsTab {
     fn label(self) -> &'static str {
+        use crate::i18n::tr;
         match self {
-            Self::Account => "My Account",
-            Self::Profiles => "Profiles",
-            Self::Friends => "Friends & Status",
-            Self::Events => "Events",
-            Self::Mentions => "Inbox",
-            Self::Encryption => "Encryption",
-            Self::Privacy => "Privacy & Safety",
-            Self::Connections => "Connections",
-            Self::VoiceVideo => "Voice & Video",
-            Self::Appearance => "Appearance",
-            Self::Accessibility => "Accessibility",
-            Self::Notifications => "Notifications",
-            Self::Sounds => "Sounds",
-            Self::Keybinds => "Keybinds",
-            Self::Advanced => "Advanced",
-            Self::Server => "Server Settings",
-            Self::Help => "Help",
+            Self::Account => tr("settings-nav-account"),
+            Self::Profiles => tr("settings-nav-profiles"),
+            Self::Friends => tr("settings-nav-friends"),
+            Self::Events => tr("settings-nav-events"),
+            Self::Mentions => tr("settings-nav-inbox"),
+            Self::Encryption => tr("settings-nav-encryption"),
+            Self::Privacy => tr("settings-nav-privacy"),
+            Self::Connections => tr("settings-nav-connections"),
+            Self::VoiceVideo => tr("settings-nav-voice-video"),
+            Self::Appearance => tr("settings-nav-appearance"),
+            Self::Accessibility => tr("settings-nav-accessibility"),
+            Self::Notifications => tr("settings-nav-notifications"),
+            Self::Sounds => tr("settings-nav-sounds"),
+            Self::Keybinds => tr("settings-nav-keybinds"),
+            Self::Advanced => tr("settings-nav-advanced"),
+            Self::Server => tr("settings-nav-server"),
+            Self::Help => tr("settings-nav-help"),
+            Self::Language => tr("settings-nav-language"),
+            Self::StreamerMode => tr("settings-nav-streamer"),
         }
     }
     fn matches(self, query: &str) -> bool {
@@ -221,8 +224,14 @@ impl SettingsTab {
             Self::Advanced => "advanced updates download automatic startup windows storage data location folder drive move preferences reset version connection close quit window tray background hidden icons lan party profile low latency gif giphy offline licenses",
             Self::Server => "server community roles channels permissions members invitations backups hosting access check effective",
             Self::Help => "help start invite join friends encryption verify devices keyboard shortcuts status connection health live check support report diagnostics recovery missing history new device",
+            Self::Language => "language languages translation danish dansk english sprog spellcheck spelling stavekontrol dictionary ordbog",
+            Self::StreamerMode => "streamer streaming stream mode obs twitch hide privacy addresses invitations notifications",
         };
-        query.split_whitespace().all(|word| words.contains(word))
+        // Searching in the interface language finds the page by its own name too.
+        let label = self.label().to_lowercase();
+        query
+            .split_whitespace()
+            .all(|word| words.contains(word) || label.contains(word))
     }
 }
 
@@ -351,7 +360,7 @@ impl RelayApp {
                                 ui.add_sized(
                                     [ui.available_width(), 32.0],
                                     egui::TextEdit::singleline(&mut *search)
-                                        .hint_text("Search settings")
+                                        .hint_text(crate::app::hint(crate::i18n::tr("settings-search")))
                                         .margin(Vec2::new(8.0, 7.0)),
                                 );
                                 ui.add_space(16.0);
@@ -368,7 +377,7 @@ impl RelayApp {
                                             if controls::nav_item(
                                                 ui,
                                                 "return-user-settings",
-                                                "User Settings",
+                                                crate::i18n::tr("settings-back-to-user"),
                                                 false,
                                             )
                                             .clicked()
@@ -378,7 +387,7 @@ impl RelayApp {
                                         } else {
                                             for (heading, pages) in [
                                                 (
-                                                    "USER SETTINGS",
+                                                    crate::i18n::tr("settings-group-user"),
                                                     &[
                                                         SettingsTab::Account,
                                                         SettingsTab::Profiles,
@@ -388,19 +397,21 @@ impl RelayApp {
                                                     ][..],
                                                 ),
                                                 (
-                                                    "APP SETTINGS",
+                                                    crate::i18n::tr("settings-group-app"),
                                                     &[
                                                         SettingsTab::VoiceVideo,
                                                         SettingsTab::Notifications,
                                                         SettingsTab::Sounds,
                                                         SettingsTab::Keybinds,
                                                         SettingsTab::Appearance,
+                                                        SettingsTab::Language,
                                                         SettingsTab::Accessibility,
+                                                        SettingsTab::StreamerMode,
                                                         SettingsTab::Advanced,
                                                         SettingsTab::Help,
                                                     ][..],
                                                 ),
-                                                ("COMMUNITY", &[SettingsTab::Server][..]),
+                                                (crate::i18n::tr("settings-group-community"), &[SettingsTab::Server][..]),
                                             ] {
                                                 let visible: Vec<_> = pages
                                                     .iter()
@@ -440,7 +451,7 @@ impl RelayApp {
                                             && controls::nav_item(
                                                 ui,
                                                 "settings-log-out",
-                                                "Log Out",
+                                                crate::i18n::tr("settings-log-out"),
                                                 false,
                                             )
                                             .clicked()
@@ -458,7 +469,7 @@ impl RelayApp {
                                             ui,
                                             &crate::build_metadata::current().label(),
                                         );
-                                        controls::description(ui, "Free · Self-hosted · Native");
+                                        controls::description(ui, crate::i18n::tr("settings-tagline"));
                                     });
                             });
                     });
@@ -585,6 +596,8 @@ impl RelayApp {
                                 SettingsTab::Keybinds => self.keybinds_page(ui),
                                 SettingsTab::Advanced => self.advanced_page(ui),
                                 SettingsTab::Help => self.help_page(ui),
+                                SettingsTab::Language => self.language_page(ui),
+                                SettingsTab::StreamerMode => self.streamer_page(ui),
                                 SettingsTab::Server => {
                                     self.server_settings_ui(ui);
                                 }
@@ -602,7 +615,7 @@ impl RelayApp {
                 ui.allocate_ui_at_rect(close_rect, |ui| {
                     ui.set_clip_rect(rect);
                     ui.vertical_centered(|ui| {
-                        if icon_button_sized(ui, 32.0, Icon::Close, false, "Close settings · Esc").clicked() {
+                        if icon_button_sized(ui, 32.0, Icon::Close, false, crate::i18n::tr("settings-close")).clicked() {
                             self.close_settings();
                         }
                         ui.add(egui::Label::new(RichText::new("ESC").size(11.0).color(c_muted())).wrap(false));
@@ -1966,11 +1979,11 @@ impl RelayApp {
     }
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
-        controls::page_heading(ui, "Appearance", "Make Relay feel like home.");
+        controls::page_heading(ui, crate::i18n::tr("appearance-title"), crate::i18n::tr("appearance-intro"));
         controls::section_heading(
             ui,
-            "Theme",
-            "Choose the background and contrast you prefer.",
+            crate::i18n::tr("appearance-theme"),
+            crate::i18n::tr("appearance-theme-body"),
         );
         let columns = ((ui.available_width() + 8.0) / 106.0)
             .floor()
@@ -1982,11 +1995,11 @@ impl RelayApp {
             .spacing(Vec2::new(8.0, 8.0))
             .show(ui, |ui| {
                 for (index, (theme, label)) in [
-                    (Theme::Dark, "Dark"),
-                    (Theme::Onyx, "Onyx"),
-                    (Theme::Ash, "Ash"),
-                    (Theme::Light, "Light"),
-                    (Theme::System, "System"),
+                    (Theme::Dark, crate::i18n::tr("theme-dark")),
+                    (Theme::Onyx, crate::i18n::tr("theme-onyx")),
+                    (Theme::Ash, crate::i18n::tr("theme-ash")),
+                    (Theme::Light, crate::i18n::tr("theme-light")),
+                    (Theme::System, crate::i18n::tr("theme-system")),
                 ]
                 .into_iter()
                 .enumerate()
@@ -2043,7 +2056,7 @@ impl RelayApp {
                                 if ui
                                     .selectable_label(selected, label)
                                     .on_hover_text(if theme == Theme::System {
-                                        "Sync with your computer's light or dark theme"
+                                        crate::i18n::tr("theme-system-tooltip")
                                     } else {
                                         label
                                     })
@@ -2061,30 +2074,30 @@ impl RelayApp {
         controls::divider(ui);
         controls::section_heading(
             ui,
-            "Message Display",
-            "Choose how much room conversations use.",
+            crate::i18n::tr("appearance-display"),
+            crate::i18n::tr("appearance-display-body"),
         );
         controls::radio_value(
             ui,
             "density-cozy",
             &mut self.compact,
             false,
-            "Cozy",
-            "Show avatars and comfortable message groups.",
+            crate::i18n::tr("density-cozy"),
+            crate::i18n::tr("density-cozy-body"),
         );
         controls::radio_value(
             ui,
             "density-compact",
             &mut self.compact,
             true,
-            "Compact",
-            "Fit more messages into less space.",
+            crate::i18n::tr("density-compact"),
+            crate::i18n::tr("density-compact-body"),
         );
         controls::slider_f32(
             ui,
             "font-scale",
-            "Chat Font Scaling",
-            "Change text size independently of interface zoom.",
+            crate::i18n::tr("font-scale"),
+            crate::i18n::tr("font-scale-body"),
             &mut self.prefs.appearance.font_scale,
             0.85..=1.4,
             "×",
@@ -2092,8 +2105,8 @@ impl RelayApp {
         controls::slider_f32(
             ui,
             "message-spacing",
-            "Space Between Message Groups",
-            "Leave more or less room between groups.",
+            crate::i18n::tr("message-spacing"),
+            crate::i18n::tr("message-spacing-body"),
             &mut self.prefs.appearance.message_spacing,
             0.0..=24.0,
             " px",
@@ -2101,8 +2114,8 @@ impl RelayApp {
         controls::slider_f32(
             ui,
             "interface-zoom",
-            "Zoom Level",
-            "Scale the whole interface, including sidebars and controls.",
+            crate::i18n::tr("zoom-level"),
+            crate::i18n::tr("zoom-level-body"),
             &mut self.ui_scale,
             0.85..=1.4,
             "×",
@@ -2110,8 +2123,8 @@ impl RelayApp {
         controls::divider(ui);
         controls::section_heading(
             ui,
-            "Preview",
-            "These preferences also apply to your conversations.",
+            crate::i18n::tr("appearance-preview"),
+            crate::i18n::tr("appearance-preview-body"),
         );
         egui::Frame::none()
             .fill(c_panel())
@@ -2126,51 +2139,51 @@ impl RelayApp {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Mira").strong());
                             ui.label(
-                                RichText::new("Today at 8:00 PM")
+                                RichText::new(crate::i18n::tr("preview-time"))
                                     .size(font_size(11.0))
                                     .color(c_muted()),
                             );
                         });
                         ui.label(
-                            RichText::new("Hey! Ready to jump into voice?").size(font_size(15.0)),
+                            RichText::new(crate::i18n::tr("preview-message-one")).size(font_size(15.0)),
                         );
                         ui.add_space(self.prefs.appearance.message_spacing);
                         ui.label(RichText::new("Alex").strong());
                         ui.label(
-                            RichText::new("Absolutely. See you in the Lounge.")
+                            RichText::new(crate::i18n::tr("preview-message-two"))
                                 .size(font_size(15.0)),
                         );
                     });
                 });
             });
         controls::divider(ui);
-        controls::section_heading(ui, "Chat Box", "Choose the help you see while writing.");
+        controls::section_heading(ui, crate::i18n::tr("chatbox-heading"), crate::i18n::tr("chatbox-body"));
         controls::switch_row(
             ui,
             "convert-emoji-shortcodes",
-            "Convert :names: to emoji",
-            "Turn names such as :sob: and server emoji names into emoji when sending or saving an edit.",
+            crate::i18n::tr("emoji-convert"),
+            crate::i18n::tr("emoji-convert-body"),
             &mut self.prefs.appearance.convert_emoji_shortcodes,
         );
         controls::switch_row(
             ui,
             "emoji-suggestions",
-            "Show emoji suggestions",
-            "Show choices while typing :names. Tab or Enter inserts the selected choice.",
+            crate::i18n::tr("emoji-suggest"),
+            crate::i18n::tr("emoji-suggest-body"),
             &mut self.prefs.appearance.emoji_suggestions,
         );
         controls::switch_row(
             ui,
             "mention-suggestions",
-            "Show mention suggestions",
-            "Show people while typing @names. Tab or Enter inserts the selected person.",
+            crate::i18n::tr("mention-suggest"),
+            crate::i18n::tr("mention-suggest-body"),
             &mut self.prefs.appearance.mention_suggestions,
         );
         controls::switch_row(
             ui,
             "show-send-button",
-            "Show send button",
-            "Enter still sends a message. Shift+Enter starts a new line.",
+            crate::i18n::tr("send-button"),
+            crate::i18n::tr("send-button-body"),
             &mut self.prefs.appearance.show_send_button,
         );
     }
@@ -2178,73 +2191,76 @@ impl RelayApp {
     fn accessibility_page(&mut self, ui: &mut egui::Ui) {
         controls::page_heading(
             ui,
-            "Accessibility",
-            "Make text and motion comfortable for you.",
+            crate::i18n::tr("a11y-heading"),
+            crate::i18n::tr("a11y-body"),
         );
         controls::switch_row(
             ui,
             "reduced-motion",
-            "Enable Reduced Motion",
-            "Pause GIF animations and profile effects throughout Relay.",
+            crate::i18n::tr("reduced-motion"),
+            crate::i18n::tr("reduced-motion-body"),
             &mut self.prefs.reduced_motion,
         );
         controls::switch_row(
             ui,
             "gif-autoplay",
-            "Automatically Play GIFs",
-            "Animate GIFs in messages and expanded previews. Reduced Motion takes priority.",
+            crate::i18n::tr("gif-autoplay"),
+            crate::i18n::tr("gif-autoplay-body"),
             &mut self.prefs.appearance.gif_autoplay,
         );
         controls::divider(ui);
         controls::slider_f32(
             ui,
             "accessible-font-scale",
-            "Text Size",
-            "Increase text size without enlarging every control.",
+            crate::i18n::tr("text-size"),
+            crate::i18n::tr("text-size-body"),
             &mut self.prefs.appearance.font_scale,
             0.85..=1.4,
             "×",
         );
-        controls::section_heading(ui,"Keyboard Navigation","Use Tab and Shift+Tab to move between controls. Press Space or Enter to activate focused controls.");
-        if ui.add(secondary("View Keybinds")).clicked() {
+        controls::section_heading(ui,crate::i18n::tr("keyboard-nav"),crate::i18n::tr("keyboard-nav-body"));
+        if ui.add(secondary(crate::i18n::tr("view-keybinds"))).clicked() {
             self.settings_tab = SettingsTab::Keybinds;
         }
     }
 
     fn notifications_page(&mut self, ui: &mut egui::Ui) {
-        controls::page_heading(ui, "Notifications", "Choose what gets your attention.");
+        controls::page_heading(ui, crate::i18n::tr("notif-title"), crate::i18n::tr("notif-intro"));
         controls::switch_row(
             ui,
             "desktop-notifications",
-            "Enable Desktop Notifications",
-            "Show notifications for messages arriving while Relay is in the background.",
+            crate::i18n::tr("notif-desktop"),
+            crate::i18n::tr("notif-desktop-body"),
             &mut self.prefs.notifications,
         );
         ui.add_enabled_ui(self.prefs.notifications, |ui| {
             controls::switch_row(
                 ui,
                 "mention-notifications",
-                "Only Mentions and Direct Messages",
-                "Keep notifications focused on messages for you.",
+                crate::i18n::tr("notif-mentions"),
+                crate::i18n::tr("notif-mentions-body"),
                 &mut self.prefs.mentions_only,
             );
             controls::switch_row(
                 ui,
                 "notification-previews",
-                "Show Message Previews",
-                "Include message text in Windows notifications. Anyone who can see those notifications can read the preview; leave this off for private notifications.",
+                crate::i18n::tr("notif-previews"),
+                crate::i18n::tr("notif-previews-body"),
                 &mut self.prefs.notification_previews,
             );
         });
+        self.taskbar_badge_setting(ui);
         controls::divider(ui);
         controls::section_heading(
             ui,
-            "Sounds",
-            "Customize message, call and voice channel sounds together.",
+            crate::i18n::tr("notif-sounds"),
+            crate::i18n::tr("notif-sounds-body"),
         );
-        if ui.add(secondary("Customize Sounds")).clicked() {
+        if ui.add(secondary(crate::i18n::tr("notif-customize-sounds"))).clicked() {
             self.settings_tab = SettingsTab::Sounds;
         }
+        controls::divider(ui);
+        self.join_sound_settings_ui(ui);
         controls::divider(ui);
         self.notification_scopes_ui(ui);
     }
@@ -2340,6 +2356,17 @@ impl RelayApp {
             self.defer_preferences();
         }
         self.online_gif_setup(ui);
+        controls::section_heading(
+            ui,
+            "Link Previews",
+            "Communities that turn this on fetch a title and picture for links, so your PC never contacts the site.",
+        );
+        if ui
+            .checkbox(&mut self.prefs.host_link_previews, "Show link previews from communities")
+            .changed()
+        {
+            self.defer_preferences();
+        }
         });
         controls::divider(ui);
         ui.collapsing("Storage on this PC", |ui| self.data_location_ui.show(ui));
@@ -2384,7 +2411,7 @@ impl RelayApp {
             "https://github.com/jdecked/twemoji",
         );
         controls::description(ui, "Twemoji by Twitter and contributors / jdecked. Artwork resized and packed for Relay. Unicode 17 data; emoji shortcodes by iamcal/emoji-data (MIT).");
-        controls::description(ui, &self.login.url);
+        controls::description(ui, self.shown_address(&self.login.url));
         controls::divider(ui);
         });
         controls::divider(ui);

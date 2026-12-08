@@ -21,14 +21,14 @@ pub(super) fn reset_section(ui: &mut egui::Ui, flow: &mut crate::connection_setu
                 egui::TextEdit::singleline(&mut flow.reset_code)
                     .password(true)
                     .char_limit(64)
-                    .hint_text("Reset or recovery code")
+                    .hint_text(crate::app::hint("Reset or recovery code"))
                     .desired_width(f32::INFINITY),
             );
             ui.add(
                 egui::TextEdit::singleline(&mut flow.new_password)
                     .password(true)
                     .char_limit(256)
-                    .hint_text("New password, at least 10 characters")
+                    .hint_text(crate::app::hint("New password, at least 10 characters"))
                     .desired_width(f32::INFINITY),
             );
             send = ui

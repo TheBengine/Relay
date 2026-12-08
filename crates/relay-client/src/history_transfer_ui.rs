@@ -84,7 +84,7 @@ impl RelayApp {
             } else {
                 ui.add_space(8.0);
                 ui.label("On the original PC: paste the code from your new PC");
-                ui.add(egui::TextEdit::singleline(&mut *transfer.entered).password(true).char_limit(128).desired_width(ui.available_width()).hint_text("Transfer code from your new PC"));
+                ui.add(egui::TextEdit::singleline(&mut *transfer.entered).password(true).char_limit(128).desired_width(ui.available_width()).hint_text(crate::app::hint("Transfer code from your new PC")));
                 send=ui.add_enabled(Code::parse(&transfer.entered).is_ok(),primary("Approve and send history")).clicked();
             }
         });

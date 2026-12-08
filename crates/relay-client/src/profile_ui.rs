@@ -731,7 +731,7 @@ impl RelayApp {
                             [ui.available_width(), 38.0],
                             egui::TextEdit::singleline(&mut editor.draft.display_name)
                                 .char_limit(32)
-                                .hint_text(&user.username),
+                                .hint_text(crate::app::hint(&user.username)),
                         );
                         controls::description(ui, "Leave empty to use your username.");
                     }
@@ -797,7 +797,7 @@ impl RelayApp {
                             [ui.available_width(), 38.0],
                             egui::TextEdit::singleline(&mut editor.draft.appearance.pronouns)
                                 .char_limit(32)
-                                .hint_text("Add your pronouns"),
+                                .hint_text(crate::app::hint("Add your pronouns")),
                         );
                     }
                     if extended && section == ProfileSection::Colors {
@@ -883,7 +883,7 @@ impl RelayApp {
                             [ui.available_width(), 110.0],
                             egui::TextEdit::multiline(&mut editor.draft.bio)
                                 .char_limit(190)
-                                .hint_text("Tell people a little about yourself")
+                                .hint_text(crate::app::hint("Tell people a little about yourself"))
                                 .desired_rows(4),
                         );
                         controls::description(

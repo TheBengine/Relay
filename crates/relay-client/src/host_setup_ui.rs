@@ -105,7 +105,7 @@ impl Sharing {
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Tailscale => "With Tailscale",
-            Self::Iroh => "Without accounts (iroh)",
+            Self::Iroh => "Without extra accounts",
             Self::Both => "Tailscale and without accounts",
         }
     }
@@ -203,12 +203,12 @@ pub(super) fn connection_choices(
     [
         ChoiceView {
             choice: Choice::Iroh,
-            title: "Without accounts (iroh)",
+            title: "Without extra accounts",
             about: "Chat, voice, video and screen sharing. No extra network account.",
             button: if iroh_in_use {
                 "In use"
             } else {
-                "Use without accounts"
+                "Use without extra accounts"
             },
             enabled: !iroh_in_use && iroh_available && blocker.is_none(),
             unavailable: (!iroh_available && !iroh_in_use)
@@ -245,20 +245,25 @@ pub(super) fn connection_chooser(
             .inner_margin(Margin::same(12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(view.title).strong());
+                // Title and button share one row, so both cards fit in short
+                // windows (the second button was cut off at 650 points).
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(view.title).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add_enabled(view.enabled, secondary(view.button))
+                            .clicked()
+                        {
+                            pressed = Some(view.choice);
+                        }
+                    });
+                });
                 ui.add(egui::Label::new(RichText::new(view.about).color(c_muted())).wrap(true));
                 if let Some(reason) = view.unavailable {
                     ui.add(egui::Label::new(RichText::new(reason).color(c_muted())).wrap(true));
                 }
-                ui.add_space(4.0);
-                if ui
-                    .add_enabled(view.enabled, secondary(view.button))
-                    .clicked()
-                {
-                    pressed = Some(view.choice);
-                }
             });
-        ui.add_space(6.0);
+        ui.add_space(crate::appearance::SPACE_2);
     }
     if let Some(reason) = blocker {
         ui.add(egui::Label::new(RichText::new(reason).strong()).wrap(true));
@@ -911,7 +916,36 @@ pub(super) fn show_with_header(
     let mut close = false;
     window.title_bar(false).vscroll(false).show(ctx, |ui| {
         close = profile_ui::dialog_header_ui::dialog_header(ui, title);
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical().show(ui, body);
+    });
+    close
+}
+
+/// Like `show_with_header`, with the action buttons pinned under the body.
+/// The body scrolls (with a visible scrollbar) when the window is short, so
+/// the primary button never leaves the screen. `footer` lays out right to left:
+/// add the primary action first.
+pub(super) fn show_with_header_and_footer(
+    ctx: &egui::Context,
+    window: egui::Window<'_>,
+    title: &str,
+    body: impl FnOnce(&mut egui::Ui),
+    footer: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    use crate::appearance::{CONTROL_HEIGHT, SPACE_4};
+    let mut close = false;
+    window.title_bar(false).vscroll(false).show(ctx, |ui| {
+        close = profile_ui::dialog_header_ui::dialog_header(ui, title);
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        let footer_height = CONTROL_HEIGHT + SPACE_4 + 1.0;
+        egui::ScrollArea::vertical()
+            .max_height((ui.available_height() - footer_height).max(CONTROL_HEIGHT))
+            .show(ui, body);
+        ui.add_space(SPACE_4 / 2.0);
+        ui.separator();
+        ui.add_space(SPACE_4 / 2.0);
+        button_row(ui, footer);
     });
     close
 }
@@ -1169,7 +1203,7 @@ impl RelayApp {
                     if !self.hosting_setup.existing_access && !account_free {
                         ui.add_enabled_ui(!self.busy && self.hosting_setup.pending_invitation_copy.is_none(), |ui| {
                                 if !ready {
-                                    ui.label("Open the page below, choose Relay → ⋯ → Share → Copy invite link → Copy share link, then paste the link here.");
+                                    ui.label("Open the page below, choose Relay, then the ••• menu, then Share → Copy invite link → Copy share link, then paste the link here.");
                                     if let Some(page) = self.hosting_setup.hosted_address.as_deref().and_then(sharing_page_url) {
                                         if ui.add(primary("Give access to a friend")).clicked() {
                                             ui.output_mut(|output| output.open_url = Some(egui::OpenUrl { url: page, new_tab: true }));
@@ -1280,7 +1314,7 @@ impl RelayApp {
             ui.add_space(10.0);
             ui.label(RichText::new("Also offer these addresses").strong());
             ui.label(RichText::new("Friends try every address and use the fastest one that works. One address per line. Use https:// for anything on the internet.").color(c_muted()));
-            if ui.add(egui::TextEdit::multiline(&mut self.hosting_setup.offer_text).desired_rows(3).desired_width(f32::INFINITY).hint_text("https://chat.example.org")).changed() {
+            if ui.add(egui::TextEdit::multiline(&mut self.hosting_setup.offer_text).desired_rows(3).desired_width(f32::INFINITY).hint_text(crate::app::hint("https://chat.example.org"))).changed() {
                 match crate::route_choice::parse_offer_lines(&self.hosting_setup.offer_text) {
                     Ok(list) => {
                         self.hosting_setup.offer_error = None;
@@ -1938,7 +1972,7 @@ mod tests {
     fn both_ways_are_always_offered_with_the_current_one_marked() {
         let tailscale = views(Sharing::Tailscale, true, None);
         assert_eq!(tailscale[0].choice, Choice::Iroh);
-        assert_eq!(tailscale[0].title, "Without accounts (iroh)");
+        assert_eq!(tailscale[0].title, "Without extra accounts");
         assert!(tailscale[0].enabled, "a Tailscale server can move to iroh");
         assert_eq!(tailscale[1].choice, Choice::Tailscale);
         assert_eq!(tailscale[1].button, "In use");

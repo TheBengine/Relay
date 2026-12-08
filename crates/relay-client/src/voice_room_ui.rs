@@ -19,15 +19,15 @@ pub(super) struct RoomConnection {
 /// before joining, Join Voice under the tiles says it.
 pub(super) fn room_status(state: RoomConnection) -> Option<&'static str> {
     if state.reconnecting {
-        Some("Reconnecting voice… Your mute and deafen settings are preserved. You can disconnect below.")
+        Some("Reconnecting voice… Your mute and deafen settings are kept.")
     } else if state.encryption_paused {
         Some("Voice is paused. Check the call message below.")
     } else if !state.joined || state.connected {
         None
     } else if state.media_ready {
-        Some("Connecting voice… You can disconnect below.")
+        Some("Connecting voice…")
     } else {
-        Some("Opening your audio devices… You can cancel below.")
+        Some("Opening your audio devices…")
     }
 }
 
@@ -1393,9 +1393,11 @@ fn dark_theme() -> bool {
 }
 
 /// The call stage behind the tiles and the call bar: black, as Discord's call view.
+/// The theme's deepest surface rather than pure black: black read as a
+/// broken video and made the call view look like a different app.
 pub(super) fn stage_fill() -> Color32 {
     if dark_theme() {
-        Color32::BLACK
+        c_rail()
     } else {
         c_bg()
     }
@@ -1403,11 +1405,7 @@ pub(super) fn stage_fill() -> Color32 {
 
 /// A person's tile on the stage: one step up from the stage.
 pub(super) fn tile_fill() -> Color32 {
-    if dark_theme() {
-        Color32::from_rgb(36, 37, 41)
-    } else {
-        c_card()
-    }
+    c_card()
 }
 
 /// Text drawn straight on the stage.

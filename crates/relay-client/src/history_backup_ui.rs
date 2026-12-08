@@ -89,7 +89,7 @@ impl RelayApp {
                 egui::TextEdit::singleline(&mut *history.password)
                     .password(true)
                     .char_limit(1024)
-                    .hint_text("At least 12 characters · use a long, unique passphrase"),
+                    .hint_text(crate::app::hint("At least 12 characters · use a long, unique passphrase")),
             );
             if can_export {
                 ui.label("Repeat passphrase to create a backup");
@@ -98,7 +98,7 @@ impl RelayApp {
                     egui::TextEdit::singleline(&mut *history.repeat)
                         .password(true)
                         .char_limit(1024)
-                        .hint_text("Type the same passphrase again"),
+                        .hint_text(crate::app::hint("Type the same passphrase again")),
                 );
             }
         });
@@ -181,7 +181,7 @@ impl RelayApp {
             [ui.available_width(), 34.0],
             egui::TextEdit::singleline(&mut history.query)
                 .char_limit(256)
-                .hint_text("Search saved text, conversation or author"),
+                .hint_text(crate::app::hint("Search saved text, conversation or author")),
         );
         if history.indexed_query.as_ref() != Some(&history.query) {
             let query = history.query.to_lowercase();

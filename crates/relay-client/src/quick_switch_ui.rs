@@ -160,7 +160,7 @@ fn picker(
     let input = ui.add(
         egui::TextEdit::singleline(query)
             .id(input_id)
-            .hint_text("Where would you like to go?")
+            .hint_text(crate::app::hint("Where would you like to go?"))
             .font(FontId::proportional(font_size(18.0)))
             .margin(Vec2::new(12.0, 10.0))
             .desired_width(f32::INFINITY),
