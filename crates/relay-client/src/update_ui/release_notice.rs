@@ -151,13 +151,22 @@ fn installed(version_text: &str, sequence: &str) -> Result<Version, String> {
         .ok_or_else(|| "This build has no comparable release identity.".into())
 }
 
+/// Release tags are `vMAJOR.MINOR.PATCH` (semantic versioning, from 1.0.0 on).
+/// A prerelease may also be tagged `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N`. Tags from
+/// before 1.0.0 (`v0.10.0-preview.YYYYMMDD.N`) are still read. Ordering never
+/// relies on the tag: the release body's build identifier decides.
 fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
     if tag.len() > 80 {
         return None;
     }
     let tag = tag.strip_prefix('v')?;
-    if prerelease {
-        let (base, preview) = tag.split_once("-preview.")?;
+    let Some((base, suffix)) = tag.split_once('-') else {
+        return version(tag);
+    };
+    if !prerelease {
+        return None;
+    }
+    if let Some(preview) = suffix.strip_prefix("preview.") {
         let (date, revision) = preview.split_once('.')?;
         if date.len() != 8
             || !date.bytes().all(|byte| byte.is_ascii_digit())
@@ -166,10 +175,13 @@ fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
         {
             return None;
         }
-        version(base)
-    } else {
-        version(tag)
+        return version(base);
     }
+    let (label, revision) = suffix.split_once('.')?;
+    if !matches!(label, "alpha" | "beta" | "rc") || number(revision)? == 0 {
+        return None;
+    }
+    version(base)
 }
 
 fn build_sequence(body: &str) -> Option<&str> {
@@ -308,6 +320,43 @@ mod tests {
                 .tag,
             "v0.10.1"
         );
+    }
+
+    #[test]
+    fn semantic_version_tags_are_read_and_preview_dates_still_work() {
+        assert_eq!(tag_version("v1.0.0", false), Some([1, 0, 0]));
+        assert_eq!(tag_version("v1.0.0", true), Some([1, 0, 0]));
+        assert_eq!(tag_version("v1.1.0-beta.2", true), Some([1, 1, 0]));
+        assert_eq!(tag_version("v1.1.0-rc.1", true), Some([1, 1, 0]));
+        assert_eq!(
+            tag_version("v0.10.0-preview.20261121.2", true),
+            Some([0, 10, 0])
+        );
+        // A suffix is only allowed on a GitHub prerelease.
+        assert_eq!(tag_version("v1.1.0-beta.2", false), None);
+        assert_eq!(tag_version("v0.10.0-preview.20261121.2", false), None);
+        for tag in [
+            "v1.0.0-beta.0",
+            "v1.0.0-beta",
+            "v1.0.0-nightly.1",
+            "v1.0.0-beta.01",
+            "v1.0.0-beta.1.2",
+            "1.0.0",
+        ] {
+            assert_eq!(tag_version(tag, true), None, "{tag}");
+        }
+    }
+
+    #[test]
+    fn version_one_is_offered_to_a_preview_install() {
+        let one = release("v1.0.0", "20261208120000", false);
+        let old = release("v0.10.0-preview.20261121.2", "20261121195000", true);
+        let result = select(vec![old.clone(), one.clone()], false).unwrap();
+        assert_eq!(
+            (result.tag.as_str(), result.version.as_str()),
+            ("v1.0.0", "1.0.0")
+        );
+        assert_eq!(select(vec![old, one], true).unwrap().tag, "v1.0.0");
     }
 
     #[test]

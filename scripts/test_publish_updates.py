@@ -70,6 +70,15 @@ class PublisherTests(unittest.TestCase):
             with self.assertRaises(publisher.PublisherError):
                 publisher.validate_release({**self.release, 'installer_bytes': value}, None)
 
+    def test_semantic_version_one_follows_the_last_preview(self):
+        # docs/versioning.md: 1.0.0 replaces 0.10.0 previews; 0.10.0 < 1.0.0 numerically.
+        one = {**self.release, 'version': '1.0.0', 'sequence': '20261208120000',
+               'installer_target': 'windows-x64/beta/Relay-1.0.0-20261208120000-Setup.exe'}
+        publisher.validate_release(one, self.release)
+        publisher.validate_release({**one, 'version': '1.0.1', 'sequence': '20261215120000'}, one)
+        with self.assertRaises(publisher.PublisherError):
+            publisher.validate_release(self.release, one)
+
     def test_expiration_and_canonical_subset_fail_closed(self):
         with self.assertRaises(publisher.PublisherError):
             publisher.prepare_metadata(self.root, self.online, self.release, 1, self.now + dt.timedelta(days=300))

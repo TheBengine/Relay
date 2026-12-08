@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TheBengine/Relay/releases"><img src="https://img.shields.io/github/v/release/TheBengine/Relay?include_prereleases&label=preview&color=5865f2" alt="Latest preview"></a>
+  <a href="https://github.com/TheBengine/Relay/releases"><img src="https://img.shields.io/github/v/release/TheBengine/Relay?label=release&color=5865f2" alt="Latest release"></a>
   <a href="https://github.com/TheBengine/Relay/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/TheBengine/Relay/ci.yml?branch=main&label=CI" alt="CI status"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/built%20with-Rust-b7410e" alt="Built with Rust">
@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/TheBengine/Relay/releases/latest/download/Relay-Setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Portable.zip">Portable version</a>
+  <a href="https://github.com/TheBengine/Relay/releases/latest/download/Relay-Portable.zip">Portable version</a>
   &nbsp;·&nbsp;
   <a href="docs/operator/README.md">Host a server</a>
   &nbsp;·&nbsp;
@@ -102,9 +102,9 @@ no Electron and no subscription.
 </tr>
 </table>
 
-Some of these features are in `main` and ship with the next preview. The
+Some of these features are in `main` and ship with the next release. The
 [release notes](https://github.com/TheBengine/Relay/releases) say what each
-preview contains.
+release contains.
 
 ## Screenshots
 
@@ -129,7 +129,7 @@ preview contains.
 
 ## Get started
 
-1. **Download and install** [Relay-Setup.exe](https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Setup.exe).
+1. **Download and install** [Relay-Setup.exe](https://github.com/TheBengine/Relay/releases/latest/download/Relay-Setup.exe).
 2. **Create a Relay account.** You don't need an invitation.
 3. **Open Friends** to message and call people, or **create a server** for your group.
 4. **Invite your friends.** Open **Invite friends**, copy the invitation and send it.

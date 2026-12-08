@@ -42,10 +42,11 @@ security problem.
 Include the Relay version, what an attacker can do, and the steps to reproduce
 it. Never post credentials, profile databases, recovery codes or private keys,
 and use test accounts. You'll get a reply as soon as the maintainer can look at
-it. Fixes ship in a new preview, and the advisory is published once people have
+it. Fixes ship in a new release, and the advisory is published once people have
 had a chance to update.
 
 ## Supported versions
 
-Relay is in preview. Only the newest preview release and `main` get security
-fixes. Update to the latest preview before reporting.
+Only the newest release and `main` get security fixes. Update to the latest
+release before reporting. Relay uses [semantic versioning](docs/versioning.md),
+so a security fix normally ships as a new patch version, such as 1.0.1.

@@ -1,0 +1,58 @@
+# Versioning
+
+From 1.0.0 on, Relay uses [semantic versioning](https://semver.org/):
+`MAJOR.MINOR.PATCH`.
+
+| Change | Example | When |
+| --- | --- | --- |
+| Patch | 1.0.0 → 1.0.1 | Bug and security fixes only. |
+| Minor | 1.0.1 → 1.1.0 | New features that keep existing profiles, servers and invites working. |
+| Major | 1.4.2 → 2.0.0 | A change that breaks compatibility, such as a client that can no longer talk to an older server. |
+
+The version is set in one place: `version` under `[workspace.package]` in the
+root `Cargo.toml`. Every crate inherits it, and the installer, the update
+metadata, the sign-in screen, Settings, `Relay.exe --build-info` and the
+server's health report (`relay-server --health-report`) all read it from there.
+`scripts/build-windows-installer.py` refuses an installer whose version differs from the source's `Cargo.toml`.
+
+The date is no longer part of the version. Before 1.0.0, releases were tagged
+`v0.10.0-preview.YYYYMMDD.N` and the sign-in screen showed `Relay 0.10.0 · 21 Nov
+2026`; now it shows `Relay 1.0.0`.
+
+## Build identifier
+
+Each build still has a 14-digit UTC build identifier (`RELAY_BUILD_SEQUENCE`,
+for example `20261208120000`). It is not a version and people don't need to read
+it. The updater uses it as rollback protection: an update is accepted only if
+its version is the same or higher **and** its build identifier is later than the
+installed one. It appears in Settings under build details and as the `Build:`
+line in the release notes, which the GitHub release check reads.
+
+## Releasing a version
+
+1. Raise `version` in the root `Cargo.toml` and run `cargo metadata` so
+   `Cargo.lock` follows. Commit that on `main`.
+2. Build, sign and stage the update as described in
+   [publisher-setup.md](publisher-setup.md). The installer is named
+   `Relay-<version>-<build identifier>-Setup.exe`.
+3. Tag the release `v<version>`, for example `v1.0.1`. A test build that goes
+   out ahead of a release may be tagged `v1.1.0-beta.1` or `v1.1.0-rc.1` and
+   marked as a prerelease on GitHub. Any other suffix is ignored by the client's
+   release check.
+4. Publish a full release (not a prerelease) as GitHub's *Latest* release.
+   The download links in the README and GUIDE point at
+   `releases/latest/download/...`, which GitHub serves only from the newest full
+   release.
+
+## Moving from the 0.10.0 previews
+
+Installed 0.10.0 previews accept 1.0.0 through the signed update feed, because
+1.0.0 is numerically higher than 0.10.0 and its build identifier is later
+(tested in `crates/relay-updater/src/tests.rs`,
+`preview_install_upgrades_to_semantic_version_one`). The previews' GitHub release
+check reads a plain `v1.0.0` tag on a full release, but ignores a prerelease
+whose tag has no `-preview.` date, so publish 1.0.0 as a full release.
+
+The existing installs follow the beta update channel. Publish 1.0.0 to the beta
+channel so they receive it. The stable channel needs an Authenticode-signed
+installer; see [stabil-kanal-og-signering.md](stabil-kanal-og-signering.md).

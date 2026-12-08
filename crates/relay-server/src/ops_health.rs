@@ -226,6 +226,7 @@ mod tests {
     fn versions_compare_by_number_not_text() {
         assert_eq!(version_triplet("v0.10.0-preview.20261121.2"), Some((0, 10, 0)));
         assert!(version_triplet("0.11.0") > version_triplet("0.10.0"));
+        assert!(version_triplet("v1.0.0") > version_triplet("v0.10.0-preview.20261121.2"));
         assert_eq!(version_triplet("nightly"), None);
         let releases = serde_json::json!([
             {"tag_name": "v0.9.0"},
