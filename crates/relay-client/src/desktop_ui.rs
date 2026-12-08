@@ -409,6 +409,8 @@ pub(super) fn dialog<'a>(
         .max_width((usable.width() - 24.0).max(1.0))
         .min_height(0.0)
         .max_height((usable.height() - 64.0).max(80.0))
+        // Dialogs size to their content; a resize grip only adds clutter.
+        .resizable(false)
         .vscroll(true)
 }
 

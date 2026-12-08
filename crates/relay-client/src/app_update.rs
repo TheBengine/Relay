@@ -594,7 +594,12 @@ impl RelayApp {
                         if let (Some(previous), Some(channel)) =
                             (&self.bootstrap, &self.voice_channel)
                         {
-                            if let Some(cue) = crate::sound_cues::room_change(previous, &b, channel)
+                            let joined = crate::sound_cues::joined_members(previous, &b, channel);
+                            let cue = crate::sound_cues::room_change(previous, &b, channel);
+                            let own_sound = !joined.is_empty()
+                                && matches!(cue, Some(AudioCue::Join))
+                                && self.play_join_sound(&b, &joined);
+                            if let Some(cue) = cue.filter(|_| !own_sound)
                             {
                                 if let Some(media) = &mut self.media {
                                     let _ = media.play_tone(cue);
@@ -1004,6 +1009,12 @@ impl RelayApp {
                         self.search_pending = None;
                         self.error = Some(error);
                     } else if let Some(key) = self.admin_requests.remove(&request_id) {
+                        if self.confirmation_answered(&key, Some(error.clone()))
+                            || self.admin_needs_confirmation(request_id, &key, &error)
+                            || self.passkey_needs_confirmation(&key, &error)
+                        {
+                            continue;
+                        }
                         if key == "hosting" || key == "action:hosting" {
                             self.hosting_failed(&key, error);
                             continue;
@@ -1269,7 +1280,9 @@ impl RelayApp {
                                 .find(|saved| saved.url == url)
                                 .map(|saved| saved.name.as_str())
                                 .unwrap_or("Relay");
-                            let title = if guard.is_some() && !self.prefs.notification_previews {
+                            let title = if (guard.is_some() && !self.notification_previews_shown())
+                                || self.notification_names_hidden()
+                            {
                                 "New Relay message".into()
                             } else {
                                 format!(
@@ -1279,7 +1292,7 @@ impl RelayApp {
                             };
                             let body = encryption_ui::notification_body(
                                 message,
-                                self.prefs.notification_previews,
+                                self.notification_previews_shown(),
                             );
                             match self.notifications.show(Notification {
                                 title,
@@ -1348,7 +1361,15 @@ impl RelayApp {
                     }
                 }
                 Update::AdminResult { request_id, data } => {
+                    self.confirm_ui.forget(request_id);
                     if let Some(key) = self.admin_requests.remove(&request_id) {
+                        if self.confirmation_answered(&key, None) {
+                            continue;
+                        }
+                        if key.starts_with("passkey:") {
+                            self.passkey_answered(&key);
+                            continue;
+                        }
                         self.handle_admin_result(key, data);
                     }
                 }
@@ -1372,10 +1393,14 @@ impl RelayApp {
                     errors,
                 } => self.apply_community_search(request_id, query, messages, remaining, errors),
                 Update::BackupSaved { operation_id, path } => {
-                    self.uploads.remove(&operation_id);
+                    let export = self
+                        .uploads
+                        .remove(&operation_id)
+                        .is_some_and(|t| matches!(t.kind, TransferKind::DataExport));
                     self.notice = Some((
                         format!(
-                            "Backup saved: {}",
+                            "{}: {}",
+                            if export { "Your data was saved" } else { "Backup saved" },
                             path.file_name().unwrap_or_default().to_string_lossy()
                         ),
                         Instant::now(),
@@ -1394,6 +1419,9 @@ impl RelayApp {
                     }
                 }
                 Update::DownloadFinished { operation_id, path } => {
+                    if self.host_chat_download_finished(&operation_id, &path) {
+                        continue;
+                    }
                     self.uploads.remove(&operation_id);
                     self.notice = Some((
                         format!(
@@ -1408,6 +1436,9 @@ impl RelayApp {
                     error,
                     cancelled,
                 } => {
+                    if self.host_chat_download_failed(&operation_id, &error) {
+                        continue;
+                    }
                     if let Some(transfer) = self.uploads.get_mut(&operation_id) {
                         transfer.error = Some(error);
                         transfer.cancelled = cancelled;
@@ -1418,6 +1449,19 @@ impl RelayApp {
                     error,
                     cancelled,
                 } => {
+                    if error == relay_protocol::CONFIRMATION_REQUIRED
+                        && self
+                            .uploads
+                            .get(&operation_id)
+                            .is_some_and(|t| matches!(t.kind, TransferKind::DataExport))
+                    {
+                        if let Some(transfer) = self.uploads.remove(&operation_id) {
+                            self.ask_confirmation(confirm_ui::Retry::DataExport {
+                                path: transfer.path,
+                            });
+                        }
+                        continue;
+                    }
                     if let Some(transfer) = self.uploads.get_mut(&operation_id) {
                         transfer.error = Some(error);
                         transfer.cancelled = cancelled;
@@ -1710,6 +1754,12 @@ impl RelayApp {
                     {
                         self.request_pins();
                     }
+                }
+                Update::LinkPreview { url, link, result } => {
+                    self.link_preview_received(url, link, result);
+                }
+                Update::JoinSoundFetched { url, user_id, version, result } => {
+                    self.join_sound_received(url, user_id, version, result);
                 }
                 Update::Typing { url, target, state } => {
                     if url == self.login.url && self.current.as_ref() == Some(&target) {
@@ -2328,6 +2378,7 @@ impl RelayApp {
         if let Some(error) = self.media.as_mut().and_then(MediaEngine::take_sound_error) {
             self.error = Some(format!("Sound effect: {error}"));
         }
+        self.host_chat_frame();
         if self.audio_connecting && self.voice_connected() {
             self.audio_connecting = false;
             if let Some(media) = &mut self.media {
@@ -2476,6 +2527,7 @@ impl eframe::App for RelayApp {
         self.handover_tick();
         self.lan_pairing_tick();
         self.game_activity_tick(ctx);
+        self.desktop_extras_tick(ctx);
         self.central_account_tick(ctx);
         self.account_login_tick(ctx);
         self.account_link_tick(ctx);
@@ -2729,14 +2781,14 @@ impl eframe::App for RelayApp {
         self.finish_frame(ctx);
         if self.capture_path.is_some() && !self.capture_requested {
             ctx.request_repaint_after(
-                Duration::from_secs(3)
+                self.capture_settle
                     .saturating_sub(self.start.elapsed())
-                    .max(Duration::from_millis(100)),
+                    .clamp(Duration::from_millis(16), Duration::from_millis(100)),
             );
         }
-        if self.capture_path.is_some()
+        let capture_ready = self.capture_path.is_some()
             && !self.capture_requested
-            && self.start.elapsed() > Duration::from_secs(3)
+            && self.start.elapsed() > self.capture_settle
             && self.pending_sends.is_empty()
             && !self.community_assets_pending()
             && (!self.capture_authenticated
@@ -2745,8 +2797,15 @@ impl eframe::App for RelayApp {
                     && !self.admin_requests.values().any(|key| {
                         key == "community-search" || key.starts_with("system-notices:")
                     })
-                    && (self.messages_ready || self.current_name().2)))
-        {
+                    && (self.messages_ready || self.current_name().2)));
+        // Capture once the view has been ready for three frames in a row, so a
+        // layout that settles over a frame or two is not caught half-way.
+        self.capture_ready_frames = if capture_ready {
+            self.capture_ready_frames.saturating_add(1)
+        } else {
+            0
+        };
+        if capture_ready && self.capture_ready_frames >= 3 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
             self.capture_requested = true;
         }

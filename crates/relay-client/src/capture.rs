@@ -244,7 +244,7 @@ pub struct CaptureDiagnostics {
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     pub outbound_sample_at: Option<Instant>,
     /// What the encoder actually sent recently, from the same RTC samples.
-    #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
+    #[cfg(feature = "native-rtc")]
     pub sent: Option<crate::adaptive_video::SentVideo>,
     /// The options the live publication started with, to compare `sent` against.
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]

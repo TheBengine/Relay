@@ -15,6 +15,7 @@ include!("interactions_ui.rs");
 include!("welcome_ui.rs");
 include!("discord_ui.rs");
 include!("upload_settings_ui.rs");
+include!("chat_features_admin_ui.rs");
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Section {
@@ -32,6 +33,7 @@ enum Section {
     Backups,
     Discord,
     Uploads,
+    ChatFeatures,
 }
 
 #[derive(Default)]
@@ -52,6 +54,7 @@ pub(super) struct ServerUi {
     section: Section,
     pub(super) hosting: super::host_ui::State,
     uploads: UploadSettings,
+    chat: ChatAdmin,
     channel: Option<Channel>,
     permissions: Vec<ChannelPermission>,
     permission_user: String,
@@ -89,6 +92,10 @@ pub(super) struct ServerUi {
     friend_request_feedback: Option<(bool, String)>,
     pub(super) friend_all_servers: bool,
     report_target: Option<User>,
+    /// Set when reporting one message: the server keeps its own copy.
+    report_message_id: Option<String>,
+    /// Name for the next passkey, kept until Windows Hello finishes.
+    passkey_name: String,
     report_reason: String,
     report_evidence: String,
     share_report_evidence: bool,
@@ -173,6 +180,11 @@ impl ServerUi {
             (Section::Backups, "Backups & Restore", admin),
             (Section::Uploads, "Uploads", upload_policy_owner(bootstrap)),
             (
+                Section::ChatFeatures,
+                "Chat features & webhooks",
+                chat_features_visible(bootstrap),
+            ),
+            (
                 Section::Discord,
                 "Discord",
                 admin
@@ -215,6 +227,7 @@ impl ServerUi {
             "backups" => Section::Backups,
             "discord" => Section::Discord,
             "uploads" => Section::Uploads,
+            "chat-features" | "webhooks" => Section::ChatFeatures,
             _ => Section::Overview,
         };
     }
@@ -236,6 +249,7 @@ impl RelayApp {
         self.admin_ui.expression_picker = false;
         self.admin_ui.expression_reaction = None;
         self.admin_ui.report_target = None;
+        self.admin_ui.report_message_id = None;
         self.admin_ui.report_evidence.clear();
         self.admin_ui.share_report_evidence = false;
         self.admin_ui.poll_draft = None;
@@ -266,6 +280,7 @@ impl RelayApp {
             "settings-hosts" => Some(Section::Hosts),
             "settings-backups" => Some(Section::Backups),
             "settings-uploads" => Some(Section::Uploads),
+            "settings-chat-features" => Some(Section::ChatFeatures),
             "settings-expressions" => Some(Section::Expressions),
             "settings-audit" => Some(Section::Audit),
             "settings-reports" => Some(Section::Reports),
@@ -594,6 +609,7 @@ impl RelayApp {
             return;
         };
         let request_id = self.next_request();
+        self.confirm_ui.remember(request_id, method, &path, &body);
         if let Err(error) = self.network.send(Command::Admin {
             origin,
             method,
@@ -601,6 +617,7 @@ impl RelayApp {
             body,
             request_id,
         }) {
+            self.confirm_ui.forget(request_id);
             self.error = Some(error);
         } else {
             self.admin_requests.insert(request_id, key);
@@ -618,7 +635,7 @@ impl RelayApp {
         self.ensure_admin_data(key, path);
     }
     pub(super) fn handle_admin_result(&mut self, key: String, data: Value) {
-        if self.upload_settings_received(&key, &data) {
+        if self.upload_settings_received(&key, &data) || self.chat_features_received(&key, &data) {
             return;
         }
         if key == "action:people-request" {
@@ -768,6 +785,7 @@ impl RelayApp {
                 "event" => self.admin_ui.event_draft = None,
                 "report" => {
                     self.admin_ui.report_target = None;
+                    self.admin_ui.report_message_id = None;
                     self.admin_ui.report_reason.clear();
                     self.admin_ui.report_evidence.clear();
                     self.admin_ui.share_report_evidence = false;
@@ -844,7 +862,7 @@ impl RelayApp {
                     "Your connection to this server. These actions apply only to this community.",
                 );
                 ui.label(
-                    RichText::new(&self.login.url)
+                    RichText::new(self.shown_address(&self.login.url))
                         .size(font_size(13.0))
                         .color(c_muted()),
                 );
@@ -855,7 +873,7 @@ impl RelayApp {
                     if ui.add(secondary("Connect another community")).clicked() {
                         self.open_community_dialog();
                     }
-                    if ui.add(secondary("Sign out of this community")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Sign out of this community").color(c_bad())).frame(false)).clicked() {
                         self.save_preferences();
                         self.stop_media();
                         self.send(Command::Logout);
@@ -940,6 +958,9 @@ impl RelayApp {
             Section::Backups if admin => self.backup_settings_ui(ui, &bootstrap),
             Section::Discord if admin => self.discord_settings_ui(ui, &bootstrap),
             Section::Uploads if upload_policy_owner(&bootstrap) => self.upload_settings_ui(ui, &bootstrap),
+            Section::ChatFeatures if chat_features_visible(&bootstrap) => {
+                self.chat_features_settings_ui(ui, &bootstrap)
+            }
             _ => {
                 self.admin_ui.section = Section::Overview;
             }
@@ -1015,7 +1036,7 @@ impl RelayApp {
                 [ui.available_width(), 84.0],
                 egui::TextEdit::multiline(&mut draft.description)
                     .char_limit(300)
-                    .hint_text("What is your server about?"),
+                    .hint_text(crate::app::hint("What is your server about?")),
             );
             controls::description(
                 ui,
@@ -1257,7 +1278,7 @@ impl RelayApp {
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.admin_ui.category_name)
-                        .hint_text("New category"),
+                        .hint_text(crate::app::hint("New category")),
                 );
                 if ui
                     .add_enabled(
@@ -1298,7 +1319,7 @@ impl RelayApp {
                         ui.add(
                             egui::TextEdit::singleline(&mut edit.0)
                                 .desired_width(210.0)
-                                .hint_text("Category name"),
+                                .hint_text(crate::app::hint("Category name")),
                         );
                         ui.add(egui::DragValue::new(&mut edit.1).clamp_range(-1000..=1000))
                             .on_hover_text("Position · Smaller numbers appear first");
@@ -1435,6 +1456,47 @@ impl RelayApp {
                         self.admin_ui.member_confirm =
                             Some((id.into(), name.into(), "removed".into()));
                     }
+                    let timeout_left = member["timeout_until_ms"]
+                        .as_u64()
+                        .map(|until| until.saturating_sub(unix_ms()))
+                        .filter(|left| *left > 0);
+                    // Admins and moderators can't be timed out; the server checks this too.
+                    let can_time_out = !banned
+                        && !removed
+                        && id != bootstrap.user.id
+                        && role == "member";
+                    if let Some(left) = timeout_left {
+                        ui.label(
+                            RichText::new(format!("Timed out · {} left", timeout_remaining(left)))
+                                .color(c_bad()),
+                        );
+                        if ui.add(secondary("Lift timeout")).clicked() {
+                            self.admin_request(
+                                AdminMethod::Delete,
+                                format!("/api/members/{id}/timeout"),
+                                Value::Null,
+                                "action:members".into(),
+                            );
+                        }
+                    } else if can_time_out {
+                        ui.menu_button("Time out", |ui| {
+                            ui.label(
+                                RichText::new("They can still read, but can't post, react or join voice.")
+                                    .color(c_muted()),
+                            );
+                            for (label, minutes) in TIMEOUT_CHOICES {
+                                if ui.button(*label).clicked() {
+                                    self.admin_request(
+                                        AdminMethod::Put,
+                                        format!("/api/members/{id}/timeout"),
+                                        json!({ "minutes": minutes }),
+                                        "action:members".into(),
+                                    );
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    }
                     if banned {
                         ui.label(RichText::new("Banned").color(c_bad()));
                     } else if removed {
@@ -1570,9 +1632,93 @@ impl RelayApp {
         }
     }
 
+    /// A passkey step finished: refresh the list and say what happened.
+    pub(super) fn passkey_answered(&mut self, key: &str) {
+        if key == "passkey:register" {
+            self.admin_ui.passkey_name.clear();
+            self.notice = Some(("Passkey added. You can now sign in with Windows Hello.".into(), Instant::now()));
+        }
+        self.refresh_admin_data("passkeys", "/api/passkeys");
+    }
+
+    /// Adding a passkey asks to confirm it's you first, then tries again.
+    pub(super) fn passkey_needs_confirmation(&mut self, key: &str, error: &str) -> bool {
+        if key != "passkey:register" || error != relay_protocol::CONFIRMATION_REQUIRED {
+            return false;
+        }
+        let name = self.admin_ui.passkey_name.trim().to_owned();
+        self.ask_confirmation(confirm_ui::Retry::PasskeyRegister { name });
+        true
+    }
+
+    fn passkey_settings_ui(&mut self, ui: &mut egui::Ui) {
+        settings_heading(
+            ui,
+            "Passkeys",
+            "Sign in and confirm it's you with Windows Hello (PIN, face or fingerprint) instead of your password.",
+        );
+        self.ensure_admin_data("passkeys", "/api/passkeys");
+        let passkeys = self
+            .admin_data
+            .get("passkeys")
+            .and_then(|v| v["passkeys"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        for passkey in &passkeys {
+            let Some(id) = passkey["id"].as_str() else {
+                continue;
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(passkey["name"].as_str().unwrap_or("Passkey")).strong());
+                ui.label(
+                    RichText::new(match passkey["last_used_at"].as_str() {
+                        Some(_) => format!("added {} · last used {}", date_value(&passkey["created_at"]), date_value(&passkey["last_used_at"])),
+                        None => format!("added {}", date_value(&passkey["created_at"])),
+                    })
+                    .color(c_muted()),
+                );
+                if ui.small_button("Remove").clicked() {
+                    self.admin_request(
+                        AdminMethod::Delete,
+                        format!("/api/passkeys/{id}"),
+                        Value::Null,
+                        "passkey:remove".into(),
+                    );
+                }
+            });
+        }
+        if !crate::passkeys::available() {
+            crate::settings_ui::description(ui, "Windows Hello isn't available on this PC.");
+            return;
+        }
+        let pending = self.admin_requests.values().any(|key| key == "passkey:register");
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.admin_ui.passkey_name)
+                    .char_limit(64)
+                    .hint_text("Name, like \"Desk PC\"")
+                    .desired_width(180.0),
+            );
+            if ui
+                .add_enabled(
+                    !pending && !self.admin_ui.passkey_name.trim().is_empty() && passkeys.len() < 10,
+                    secondary("Add a passkey"),
+                )
+                .clicked()
+            {
+                let name = self.admin_ui.passkey_name.trim().to_owned();
+                self.passkey_request(PasskeyAction::Register { name }, "passkey:register");
+            }
+            if pending {
+                ui.label(RichText::new("Waiting for Windows Hello…").color(c_muted()));
+            }
+        });
+    }
+
     pub(super) fn account_settings_ui(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::section_heading(ui, "Security on this server", "These settings apply to your community login, not your shared Relay account.");
         self.authenticator_settings(ui);
+        self.passkey_settings_ui(ui);
         self.ensure_admin_data("sessions", "/api/sessions");
         settings_heading(
             ui,
@@ -1628,6 +1774,26 @@ impl RelayApp {
                         }
                     },
                 );
+            }
+        }
+        settings_heading(
+            ui,
+            "Download my data",
+            "A ZIP of what this community's server keeps about you: your profile, messages, files, friends and reports.",
+        );
+        crate::settings_ui::description(ui, "The server can't read protected messages, so the app adds the readable copies stored on this PC. You'll be asked to confirm it's you.");
+        if ui.add(secondary("Download my data")).clicked() {
+            let name = self
+                .session
+                .as_ref()
+                .map(|s| s.user.username.clone())
+                .unwrap_or_default();
+            if let Some(path) = rfd::FileDialog::new()
+                .set_file_name(format!("relay-data-{name}.zip"))
+                .add_filter("ZIP archive", &["zip"])
+                .save_file()
+            {
+                self.export_account_data(path);
             }
         }
         if self
@@ -1864,4 +2030,44 @@ fn issued_code_ui(ui: &mut egui::Ui, data: &std::collections::HashMap<String, Va
         }
     });
     ui.label(RichText::new(advice).size(font_size(TEXT_CAPTION)).color(c_muted()));
+}
+
+/// Timeout lengths offered in Members, in minutes (the server allows up to 28 days).
+const TIMEOUT_CHOICES: &[(&str, u64)] = &[
+    ("10 minutes", 10),
+    ("1 hour", 60),
+    ("1 day", 24 * 60),
+    ("1 week", 7 * 24 * 60),
+];
+
+/// "42 min", "5 h", "3 days": rounded up so a running timeout never shows 0.
+fn timeout_remaining(left_ms: u64) -> String {
+    let minutes = left_ms.div_ceil(60_000);
+    if minutes < 60 {
+        format!("{minutes} min")
+    } else if minutes < 48 * 60 {
+        format!("{} h", minutes.div_ceil(60))
+    } else {
+        format!("{} days", minutes.div_ceil(24 * 60))
+    }
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::timeout_remaining;
+
+    #[test]
+    fn remaining_time_rounds_up_and_picks_a_readable_unit() {
+        assert_eq!(timeout_remaining(1), "1 min");
+        assert_eq!(timeout_remaining(59 * 60_000), "59 min");
+        assert_eq!(timeout_remaining(61 * 60_000), "2 h");
+        assert_eq!(timeout_remaining(3 * 24 * 3_600_000), "3 days");
+    }
 }

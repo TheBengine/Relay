@@ -4,30 +4,27 @@ use crate::audio_setup::{AudioSetup, Heard, PreviewAction, Step};
 use crate::self_listen as listen;
 use crate::settings_ui as controls;
 
-/// The offer waits for other first sign-in dialogs to settle.
-const OFFER_SETTLE: Duration = Duration::from_secs(3);
-
 impl RelayApp {
-    /// Offered once after the first sign-in; always available from Voice settings.
-    fn offer_audio_setup(&mut self) {
-        let quiet = self.audio_setup.is_none()
-            && !self.prefs.audio_setup_offered
-            && self.session.is_some()
-            && self.media.is_some()
-            && self.voice_channel.is_none()
-            && self.joining_voice.is_none()
-            && !self.modal_open();
-        if !quiet {
-            self.audio_setup_offer_at = None;
-            return;
+    /// Offered once, where it is needed: the first time someone joins a voice
+    /// room, before the call takes the devices. It used to open by itself 3 s
+    /// after the first sign-in, on top of whatever the person was doing.
+    /// Always available from Voice settings. Returns true when the join waits
+    /// for the setup to close.
+    pub(super) fn offer_audio_setup_before_join(&mut self, channel: &str) -> bool {
+        if self.prefs.audio_setup_offered
+            || self.audio_setup.is_some()
+            || self.media.is_none()
+            || self.voice_channel.is_some()
+            || self.joining_voice.is_some()
+            || self.capture_path.is_some()
+        {
+            return false;
         }
-        let since = *self.audio_setup_offer_at.get_or_insert_with(Instant::now);
-        if since.elapsed() >= OFFER_SETTLE {
-            self.audio_setup_offer_at = None;
-            self.prefs.audio_setup_offered = true;
-            self.defer_preferences();
-            self.open_audio_setup();
-        }
+        self.prefs.audio_setup_offered = true;
+        self.defer_preferences();
+        self.audio_setup_join_after = Some(channel.to_owned());
+        self.open_audio_setup();
+        true
     }
 
     /// Starts from the saved sound settings; unsaved Settings edits come back
@@ -97,7 +94,6 @@ impl RelayApp {
     }
 
     pub(super) fn audio_setup_dialog(&mut self, ctx: &egui::Context) {
-        self.offer_audio_setup();
         self.audio_setup_tick();
         let Some(mut setup) = self.audio_setup.take() else { return };
         let mut open = true;
@@ -160,6 +156,11 @@ impl RelayApp {
         } else {
             self.audio_setup = Some(setup);
             ctx.request_repaint_after(Duration::from_millis(50));
+            return;
+        }
+        // Finished or put off: the join that offered the setup goes ahead.
+        if let Some(channel) = self.audio_setup_join_after.take() {
+            self.join_voice(channel);
         }
     }
 

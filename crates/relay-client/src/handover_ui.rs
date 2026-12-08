@@ -248,7 +248,7 @@ impl RelayApp {
                     if ui.add(secondary("Prepare private setup code")).clicked(){action=Some(Action::SetupPrivate);}
                 }
                 ui.label("Or use an existing HTTPS address for the new host");
-                ui.add(egui::TextEdit::singleline(&mut self.handover.target_url).hint_text("https://…").char_limit(2048));
+                ui.add(egui::TextEdit::singleline(&mut self.handover.target_url).hint_text(crate::app::hint("https://…")).char_limit(2048));
                 if ui.add_enabled(!self.handover.target_url.trim().is_empty(),secondary("Prepare this PC")).clicked(){action=Some(Action::Setup{target_url:self.handover.target_url.trim().to_owned()});}
                 if admin {
                     ui.separator();

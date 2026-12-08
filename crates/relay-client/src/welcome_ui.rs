@@ -693,7 +693,7 @@ impl RelayApp {
                         let edit = ui.add(
                             egui::TextEdit::singleline(&mut self.admin_ui.search_query)
                                 .char_limit(300)
-                                .hint_text("Search messages or file names")
+                                .hint_text(crate::app::hint("Search messages or file names"))
                                 .desired_width((ui.available_width() - 100.0).max(100.0)),
                         );
                         if std::mem::take(&mut self.admin_ui.search_focus) {

@@ -119,6 +119,40 @@ fn provider_key_change_clears_pending_state_and_stops_old_workers() {
     workers_stopped(exits);
 }
 
+#[test]
+fn community_server_search_is_preferred_and_a_pending_check_sends_nothing_to_giphy() {
+    let ctx = egui::Context::default();
+    let base = "http://127.0.0.1:9";
+    let mut browser = GifBrowser::default();
+    browser.set_context(Some((base.into(), "session-fixture".into())), &ctx);
+    browser.configure("fixture-key-not-sent");
+    assert!(browser.probing && browser.backend.is_none());
+
+    browser.probe = Some(online_gifs::ServerProbe::answered(base, true));
+    browser.check_server(&ctx, false);
+    browser.configure("fixture-key-not-sent");
+    assert!(browser.uses_server());
+    browser.ensure("fixture-key-not-sent", &ctx);
+    assert!(browser.loader.is_some());
+
+    // A server without GIF search falls back to the key, and drops old workers.
+    let exits = worker_exit_probe(&mut browser);
+    browser.probe = Some(online_gifs::ServerProbe::answered(base, false));
+    browser.check_server(&ctx, false);
+    browser.configure("fixture-key-not-sent");
+    assert!(matches!(browser.backend, Some(Backend::Giphy(_))));
+    assert!(browser.loader.is_none());
+    workers_stopped(exits);
+
+    browser.set_context(None, &ctx);
+    browser.configure("");
+    assert!(!browser.probing);
+    assert_eq!(
+        browser.backend.is_some(),
+        !online_gifs::configured_key("").is_empty()
+    );
+}
+
 const LINK: &str = "https://giphy.com/gifs/fixture55";
 
 fn pointer(pos: Pos2, button: egui::PointerButton) -> Vec<egui::Event> {

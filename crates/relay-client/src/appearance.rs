@@ -15,6 +15,20 @@ pub const TEXT_BODY: f32 = 14.0;
 pub const TEXT_HEADING: f32 = 18.0;
 pub const TEXT_TITLE: f32 = 24.0;
 
+/// Spacing scale in logical points: a 4-point grid. New layout code picks from
+/// these instead of ad-hoc numbers so gaps line up across screens.
+pub const SPACE_2: f32 = 8.0;
+pub const SPACE_3: f32 = 12.0;
+pub const SPACE_4: f32 = 16.0;
+
+/// Corner radii: controls (buttons, fields), cards and menus, dialogs.
+pub const RADIUS_MD: f32 = 6.0;
+pub const RADIUS_LG: f32 = 8.0;
+pub const RADIUS_XL: f32 = 12.0;
+
+/// One height for every text button, primary or not, so rows of buttons align.
+pub const CONTROL_HEIGHT: f32 = 36.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -85,6 +99,7 @@ impl AppearanceSettings {
         let colors = self.palette(system_theme);
         ctx.data_mut(|data| {
             data.insert_temp(egui::Id::new("relay-muted-text"), colors.muted);
+            data.insert_temp(egui::Id::new("relay-accent"), colors.accent);
         });
         let mut style = (*ctx.style()).clone();
         style.visuals = if colors.dark_mode {
@@ -93,7 +108,10 @@ impl AppearanceSettings {
             egui::Visuals::light()
         };
         let visuals = &mut style.visuals;
-        visuals.override_text_color = Some(colors.text);
+        // Every widget state's text is `colors.text` through its fg_stroke, so
+        // no override is needed. An override would also paint field hints in
+        // full text color, making placeholders look like typed values.
+        visuals.override_text_color = None;
         visuals.panel_fill = colors.bg;
         visuals.window_fill = colors.panel;
         visuals.extreme_bg_color = colors.rail;
@@ -108,14 +126,17 @@ impl AppearanceSettings {
         };
         visuals.error_fg_color = colors.bad;
         visuals.window_stroke = Stroke::new(1.0_f32, colors.line);
-        visuals.window_rounding = Rounding::same(15.0);
-        visuals.menu_rounding = Rounding::same(8.0);
+        visuals.window_rounding = Rounding::same(RADIUS_XL);
+        visuals.menu_rounding = Rounding::same(RADIUS_LG);
         visuals.selection.bg_fill = colors.selection;
         visuals.selection.stroke = Stroke::new(1.0_f32, colors.text);
         visuals.text_cursor = Stroke::new(1.5_f32, colors.accent);
 
         let widgets = &mut visuals.widgets;
         widgets.noninteractive.bg_fill = colors.panel;
+        // Also egui's fade-out target for disabled widgets and modal
+        // backdrops, so it stays the panel. Field hints get the muted color
+        // from `app::hint` instead.
         widgets.noninteractive.weak_bg_fill = colors.panel;
         widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colors.line);
         widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, colors.text);
@@ -129,23 +150,29 @@ impl AppearanceSettings {
             widget.weak_bg_fill = colors.card;
             widget.bg_stroke = Stroke::new(1.0_f32, colors.line);
             widget.fg_stroke = Stroke::new(1.0_f32, colors.text);
-            widget.rounding = Rounding::same(7.0);
+            widget.rounding = Rounding::same(RADIUS_MD);
         }
         widgets.hovered.bg_fill = colors.hover;
         widgets.hovered.weak_bg_fill = colors.hover;
+        // Plain buttons use the weak fill. `control` stays visible on cards and
+        // panels alike, and hovering lifts it a step instead of darkening it.
+        widgets.inactive.weak_bg_fill = colors.control;
+        widgets.hovered.weak_bg_fill = colors.control_hover;
         for widget in [&mut widgets.active, &mut widgets.open] {
             widget.bg_fill = colors.selection;
             widget.weak_bg_fill = colors.selection;
             widget.bg_stroke = Stroke::new(1.0_f32, colors.accent);
         }
         style.spacing.item_spacing = Vec2::new(8.0, 4.0);
-        style.spacing.button_padding = Vec2::new(12.0, 8.0);
+        style.spacing.button_padding = Vec2::new(SPACE_3, SPACE_2);
+        // egui's default 6-point dialog padding reads cramped next to 16.
+        style.spacing.window_margin = egui::Margin::same(SPACE_4);
         // Assign absolute bases every time, preventing repeated Apply from
         // accumulating scale. Keep any additional app-defined text styles.
         for (kind, base) in [
             (TextStyle::Heading, 22.0),
             (TextStyle::Body, TEXT_BODY),
-            (TextStyle::Button, 12.0),
+            (TextStyle::Button, 13.0),
             (TextStyle::Small, TEXT_CAPTION),
             (TextStyle::Monospace, 13.0),
         ] {
@@ -171,6 +198,14 @@ fn bounded(value: f32, fallback: f32, low: f32, high: f32) -> f32 {
 
 /// Use the palette's opaque secondary text rather than egui's alpha-faded weak
 /// text. Unconfigured contexts retain egui's ordinary weak-text fallback.
+/// The theme accent for selected states (switch on, selected tab and radio).
+/// Links and focus rings keep `hyperlink_color`, which is readable as text.
+pub fn accent_color(ui: &egui::Ui) -> Color32 {
+    ui.ctx()
+        .data(|data| data.get_temp::<Color32>(egui::Id::new("relay-accent")))
+        .unwrap_or_else(|| ui.visuals().selection.bg_fill)
+}
+
 pub fn muted_text_color(ui: &egui::Ui) -> Color32 {
     ui.ctx()
         .data(|data| data.get_temp::<Color32>(egui::Id::new("relay-muted-text")))
@@ -192,6 +227,11 @@ pub struct Palette {
     pub bad: Color32,
     pub good: Color32,
     pub hover: Color32,
+    /// Fill of secondary buttons; a step lighter than `card` so they show on it.
+    pub control: Color32,
+    pub control_hover: Color32,
+    /// Fill of destructive buttons; white text on it stays above 4.5:1.
+    pub danger: Color32,
     pub selection: Color32,
     pub hover_message: Color32,
     pub mention_message: Color32,
@@ -215,6 +255,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(44, 46, 51),
+            control: rgb(52, 54, 61),
+            control_hover: rgb(62, 65, 73),
+            danger: rgb(218, 55, 60),
             selection: rgb(53, 55, 60),
             hover_message: rgb(31, 32, 36),
             mention_message: rgb(52, 43, 27),
@@ -233,7 +276,11 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(29, 31, 35),
-            selection: rgb(41, 43, 48),
+            control: rgb(36, 38, 44),
+            control_hover: rgb(47, 50, 57),
+            danger: rgb(218, 55, 60),
+            // A clear step above hover: in Onyx the two were hard to tell apart.
+            selection: rgb(50, 53, 60),
             hover_message: rgb(15, 16, 19),
             mention_message: rgb(38, 31, 20),
         },
@@ -251,6 +298,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
             hover: rgb(67, 70, 78),
+            control: rgb(74, 77, 86),
+            control_hover: rgb(86, 90, 100),
+            danger: rgb(218, 55, 60),
             selection: rgb(67, 70, 78),
             hover_message: rgb(55, 57, 63),
             mention_message: rgb(67, 57, 39),
@@ -269,6 +319,9 @@ pub fn palette(theme: Theme) -> Palette {
             bad: rgb(184, 35, 65),
             good: rgb(18, 124, 75),
             hover: rgb(221, 225, 232),
+            control: rgb(222, 225, 231),
+            control_hover: rgb(209, 213, 221),
+            danger: rgb(184, 35, 65),
             selection: rgb(220, 212, 249),
             hover_message: rgb(245, 246, 249),
             mention_message: rgb(255, 246, 221),
@@ -400,6 +453,25 @@ mod tests {
     }
 
     #[test]
+    fn disabled_widgets_and_backdrops_fade_toward_the_panel() {
+        // egui fades disabled widgets and everything behind a modal toward
+        // this color; anything lighter makes disabled controls stand out.
+        let ctx = egui::Context::default();
+        for theme in [Theme::Dark, Theme::Onyx, Theme::Ash, Theme::Light] {
+            let settings = AppearanceSettings {
+                theme,
+                ..Default::default()
+            };
+            settings.apply(&ctx, None);
+            assert_eq!(
+                ctx.style().visuals.fade_out_to_color(),
+                palette(theme).panel,
+                "{theme:?}"
+            );
+        }
+    }
+
+    #[test]
     fn applying_repeatedly_does_not_compound_fonts_or_change_zoom() {
         let ctx = egui::Context::default();
         ctx.set_zoom_factor(1.25);
@@ -467,10 +539,20 @@ mod tests {
                 (p.muted, p.panel),
                 (p.accent_text, p.accent),
                 (p.text, p.selection),
+                (p.text, p.control),
+                (p.text, p.control_hover),
+                (Color32::WHITE, p.danger),
             ] {
                 assert!(
                     contrast(foreground, background) >= 4.5,
                     "Insufficient contrast in {theme:?}"
+                );
+            }
+            // Secondary buttons must stand apart from the cards they sit on.
+            for surface in [p.card, p.panel, p.bg] {
+                assert!(
+                    contrast(p.control, surface) >= 1.1,
+                    "Secondary buttons blend into the surface in {theme:?}"
                 );
             }
         }

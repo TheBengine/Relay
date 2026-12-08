@@ -50,7 +50,7 @@ pub(super) fn sign_in_field(
                 egui::TextEdit::singleline(&mut flow.second_factor)
                     .password(true)
                     .char_limit(64)
-                    .hint_text("6-digit code or recovery code")
+                    .hint_text(crate::app::hint("6-digit code or recovery code"))
                     .desired_width(f32::INFINITY),
             );
             crate::accessible_input::apply(ui, &mut field, &mut flow.second_factor, 64);

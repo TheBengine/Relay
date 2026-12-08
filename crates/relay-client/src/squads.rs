@@ -371,7 +371,7 @@ impl RelayApp {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.squads.new_name)
-                            .hint_text("New squad name")
+                            .hint_text(crate::app::hint("New squad name"))
                             .char_limit(MAX_NAME),
                     );
                     if ui.add(secondary("Create")).clicked() {

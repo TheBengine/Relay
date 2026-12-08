@@ -709,7 +709,7 @@ impl RelayApp {
         ui.add(
             egui::TextEdit::singleline(&mut self.admin_ui.expression_name)
                 .char_limit(32)
-                .hint_text("Image name: letters, numbers and underscore"),
+                .hint_text(crate::app::hint("Image name: letters, numbers and underscore")),
         );
         let valid = (2..=32).contains(&self.admin_ui.expression_name.len())
             && self
@@ -870,7 +870,7 @@ impl RelayApp {
                         } else {
                             let search = ui.add(
                                 egui::TextEdit::singleline(&mut self.admin_ui.expression_query)
-                                    .hint_text("Search stickers")
+                                    .hint_text(crate::app::hint("Search stickers"))
                                     .desired_width(f32::INFINITY),
                             );
                             if std::mem::take(&mut self.admin_ui.expression_focus) {

@@ -79,7 +79,9 @@ impl RelayApp {
                 let Some(b) = self.bootstrap.clone() else {
                     return;
                 };
-                if self.selected_nav {
+                // A short window keeps its height for channels: the banner only
+                // shows where at least 720 points are available.
+                if self.selected_nav && ctx.screen_rect().height() >= 720.0 {
                     if let Some(texture) = self.asset_texture("server_banner", "community") {
                         egui::TopBottomPanel::top("server-image-banner")
                             .exact_height(96.0)
@@ -147,13 +149,50 @@ impl RelayApp {
                 egui::TopBottomPanel::top("conversation-finder")
                     .frame(egui::Frame::none().inner_margin(Margin::symmetric(10.0, 6.0)))
                     .show_inside(ui, |ui| {
-                        if ui
-                            .add_sized(
-                                [ui.available_width(), 28.0],
-                                secondary("Find a conversation · Ctrl+K"),
+                        // Drawn like a search field, with the shortcut as a quiet
+                        // hint on the right, so it stays one line at any text size.
+                        let (rect, finder) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 30.0),
+                            Sense::click(),
+                        );
+                        finder.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                "Find a conversation (Ctrl+K)",
                             )
-                            .clicked()
-                        {
+                        });
+                        ui.painter().rect_filled(
+                            rect,
+                            crate::appearance::RADIUS_MD,
+                            if finder.hovered() { c_hover() } else { c_rail() },
+                        );
+                        let hint = ui.painter().text(
+                            rect.right_center() - Vec2::new(10.0, 0.0),
+                            Align2::RIGHT_CENTER,
+                            "Ctrl K",
+                            FontId::proportional(font_size(11.0)),
+                            c_muted(),
+                        );
+                        let label = ui.painter().layout_no_wrap(
+                            "Find a conversation".into(),
+                            FontId::proportional(font_size(13.0)),
+                            c_muted(),
+                        );
+                        if label.size().x + 30.0 < rect.width() - hint.width() {
+                            ui.painter().galley(
+                                Pos2::new(rect.left() + 10.0, rect.center().y - label.size().y / 2.0),
+                                label,
+                                c_muted(),
+                            );
+                        }
+                        if finder.has_focus() {
+                            ui.painter().rect_stroke(
+                                rect,
+                                crate::appearance::RADIUS_MD,
+                                Stroke::new(2.0_f32, ui.visuals().hyperlink_color),
+                            );
+                        }
+                        if finder.clicked() {
                             self.quick_switch = true;
                             self.quick_query.clear();
                             self.quick_selection = quick_switch_ui::Selection::default();

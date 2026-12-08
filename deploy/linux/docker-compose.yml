@@ -1,0 +1,51 @@
+# Always-on Relay host. Copy .env.example to .env, fill it in, then:
+#   docker compose up -d --build                 # plain HTTP on port 4580
+#   docker compose --profile https up -d --build # HTTPS through Caddy on 443
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/linux/Dockerfile
+    image: relay-server:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      # Caddy's fixed address below; only used with the https profile.
+      RELAY_TRUSTED_PROXY: ${RELAY_TRUSTED_PROXY:-172.30.0.10}
+    ports:
+      - "${RELAY_HTTP_PORT:-4580}:4580/tcp"
+      - "4581:4581/udp"
+    volumes:
+      - relay-data:/data
+    networks:
+      relay:
+        ipv4_address: 172.30.0.20
+
+  caddy:
+    profiles: [https]
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [relay]
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?set RELAY_DOMAIN in .env for the https profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      relay:
+        ipv4_address: 172.30.0.10
+
+volumes:
+  relay-data:
+  caddy-data:
+
+networks:
+  relay:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
