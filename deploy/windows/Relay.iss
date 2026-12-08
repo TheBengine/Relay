@@ -64,6 +64,10 @@ Name: "danish"; MessagesFile: "compiler:Languages\Danish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
+[InstallDelete]
+; Known Relay programs that an older release installed but this one does not ship.
+#include Stage + "\generated-install-delete.iss"
+
 [Files]
 #include Stage + "\generated-files.iss"
 

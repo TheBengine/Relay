@@ -361,7 +361,46 @@ impl Store {
             _lock: lock,
         };
         store.clean_orphans()?;
+        store.sweep_temporary_files();
         Ok(store)
+    }
+    /// An interrupted pointer or journal write leaves its `head-*.tmp` or
+    /// `journal-*.tmp` behind. Under the engine lock nothing else writes them,
+    /// so small regular files with exactly those names are removed.
+    fn sweep_temporary_files(&self) {
+        let Ok(entries) = fs::read_dir(&self.directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !crate::cache::temporary_name(name, "head-", ".tmp")
+                && !crate::cache::temporary_name(name, "journal-", ".tmp")
+            {
+                continue;
+            }
+            if guard(&path).is_err() {
+                continue;
+            }
+            if fs::symlink_metadata(&path)
+                .is_ok_and(|info| info.is_file() && info.len() <= 64 * 1024)
+            {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+    /// The installer cache folder, if a download ever created it.
+    pub fn existing_downloads(&self) -> Result<Option<PathBuf>> {
+        let path = self.directory.join("downloads");
+        guard(&path)?;
+        if path.is_dir() {
+            tree(&path)?;
+            Ok(Some(path))
+        } else {
+            Ok(None)
+        }
     }
     pub fn head(&self) -> Option<&Head> {
         self.head.as_ref()
@@ -371,6 +410,14 @@ impl Store {
             .prefix("metadata-")
             .tempdir_in(&self.directory)
             .map_err(|e| e.to_string())?;
+        // Write the ownership marker first: a generation interrupted while
+        // copying metadata is then still recognized and cleaned up later.
+        fs::write(
+            candidate.path().join("generation-owner.json"),
+            serde_json::to_vec(&serde_json::json!({"schema":1,"publisher":self.publisher}))
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
         if let Some(head) = &self.head {
             for name in head.metadata.keys() {
                 let path = candidate.path().join(name);
@@ -385,12 +432,6 @@ impl Store {
                 .map_err(|e| e.to_string())?;
             }
         }
-        fs::write(
-            candidate.path().join("generation-owner.json"),
-            serde_json::to_vec(&serde_json::json!({"schema":1,"publisher":self.publisher}))
-                .map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
         Ok(candidate)
     }
     pub fn downloads(&self) -> Result<PathBuf> {

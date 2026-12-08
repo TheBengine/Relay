@@ -102,8 +102,60 @@ impl Cache {
             limit: MAX_CACHE,
         };
         cache.recover()?;
+        cache.sweep_leftovers()?;
         cache.inventory()?;
         Ok(cache)
+    }
+    /// Removes temporary files that only an interrupted earlier run of this
+    /// cache can have made: an unjournaled `download-*.part` (killed between
+    /// creating it and writing its intent) and `journal-*.tmp` files from an
+    /// interrupted receipt write. Runs under the engine lock, after recovery,
+    /// so no live download or journal write can own them. Anything else,
+    /// including a hard link or a file over its size limit, is preserved.
+    fn sweep_leftovers(&self) -> Result<()> {
+        if self.journal().exists() {
+            return Ok(());
+        }
+        let mut leftovers = vec![];
+        for entry in fs::read_dir(&self.directory).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            storage::guard(&path)?;
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let limit = if temporary_name(name, "download-", ".part") {
+                MAX_INSTALLER
+            } else if temporary_name(name, "journal-", ".tmp") {
+                64 * 1024
+            } else {
+                continue;
+            };
+            let Ok(info) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if info.is_file() && info.len() <= limit {
+                leftovers.push(path);
+            }
+        }
+        for path in leftovers {
+            storage::guard(&path)?;
+            let _ = fs::remove_file(path);
+        }
+        Ok(())
+    }
+    /// Deletes cached installers for this build or older ones. Once a release
+    /// is installed its ~100 MB installer has no further use here; the public
+    /// release page keeps every installer for a manual repair.
+    pub fn prune_installed(&mut self, installed_sequence: &str) -> Result<()> {
+        sequence(installed_sequence)?;
+        let names: Vec<_> = self
+            .ledger
+            .files
+            .values()
+            .filter(|receipt| receipt.sequence.as_str() <= installed_sequence)
+            .map(|receipt| receipt.name.clone())
+            .collect();
+        self.remove(&names)
     }
     fn journal(&self) -> PathBuf {
         self.directory.join("download-intent.json")
@@ -335,6 +387,14 @@ impl Cache {
         Ok(())
     }
 }
+/// Matches exactly the names `tempfile` gives this crate's own temporary
+/// files: a fixed prefix and suffix around its 6-character random token.
+pub(super) fn temporary_name(name: &str, prefix: &str, suffix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix(suffix))
+        .is_some_and(|token| token.len() == 6 && token.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 pub(super) struct Staging {
     temporary: Option<tempfile::NamedTempFile>,
     journal: PathBuf,

@@ -49,8 +49,9 @@ APP_ID = '3bed570c-afb7-4f36-8a88-8c6f1772d6af'
 BASE = 'https://thebengine.github.io/Relay/updates/'
 ROLES = ('targets', 'snapshot', 'timestamp')
 MAX_JSON = 2 * 1024 * 1024
-# A directly hosted Pages Git blob must also fit GitHub's ordinary file limit.
-MAX_INSTALLER = 100 * 1024 * 1024 - 1
+# Installers over GitHub's 100 MiB blob limit are served from release assets
+# (gh-pages .github/large-targets.json); the app accepts up to 512 MiB.
+MAX_INSTALLER = 512 * 1024 * 1024
 HEX = re.compile(r'[0-9a-f]{64}')
 
 
@@ -290,7 +291,7 @@ def validate_release(release, previous):
     require(len(release['notes'].encode('utf-8')) <= 4096, 'Update notes exceed 4096 bytes.')
     require(type(release['installer_bytes']) is int and 0 < release['installer_bytes'] <= MAX_INSTALLER
             and isinstance(release['installer_sha256'], str) and HEX.fullmatch(release['installer_sha256']),
-            'Installer size/hash is invalid or exceeds direct Pages hosting limits.')
+            'Installer size/hash is invalid or exceeds the 512 MiB update limit.')
     if previous is not None:
         require(sequence >= previous['sequence'] and version(release['version']) >= version(previous['version']),
                 'A previous publisher build cannot be replaced with an older release.')

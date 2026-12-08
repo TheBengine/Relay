@@ -1,5 +1,8 @@
 """Build a local Inno Setup installer from an explicit, hash-checked release.
 
+Needs Inno Setup 7 (Relay.iss uses SetupArchitecture=x64); pass its ISCC.exe as
+--compiler. Make the payload with scripts/assemble-windows-payload.py.
+
 The default output is unsigned. Explicit signing options use the selected
 current-user certificate to sign staged executables, the generated uninstaller
 and the completed installer.
@@ -619,6 +622,14 @@ def main():
         "  if InstallationHash(AddBackslash(Path) + 'relay-installation.ini') <> " + pascal(marker_hash) + " then begin Error := 'The installed ownership record could not be verified. Run the Relay installer again.'; Result := False; exit; end;",
     ])
     direct_path(stage / 'generated-files.iss').write_text('\n'.join(generated) + '\n', encoding='utf-8-sig')
+    # An upgrade must not leave a program from an older release that this one
+    # no longer ships (e.g. relay-iroh.exe): the new client could still run it.
+    shipped = {name.casefold() for name in files}
+    stale = sorted(name for name in BINARY_NAMES | DISTRIBUTION_BINARIES | OPTIONAL_BINARIES
+                   if name.casefold() not in shipped)
+    direct_path(stage / 'generated-install-delete.iss').write_text(
+        ''.join('Type: files; Name: "{app}\\' + name.replace('/', '\\') + '"\n' for name in stale),
+        encoding='utf-8-sig')
     direct_path(stage / 'generated-validation.iss').write_text('\n'.join(validation) + '\n', encoding='utf-8-sig')
     direct_path(stage / 'generated-path-validation.iss').write_text('\n'.join(path_validation) + '\n', encoding='utf-8-sig')
     direct_path(stage / 'generated-final-validation.iss').write_text('\n'.join(final_validation) + '\n', encoding='utf-8-sig')

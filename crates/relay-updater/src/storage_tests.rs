@@ -221,8 +221,10 @@ async fn actual_download_process_interruption_recovers_and_cannot_roll_back_obse
         assert_eq!(fs::read(ready.path()).unwrap(), fixture.installer);
         assert_eq!(fs::read(unknown).unwrap(), b"keep");
         assert!(!downloads.join("download-intent.json").exists());
+        // An unjournaled partial from an interruption right after creation is
+        // Relay's own leftover: it is swept instead of kept forever.
         for path in orphan_names {
-            assert_eq!(path.exists(), point == "download-created");
+            assert!(!path.exists(), "{point}: leftover partial was kept");
         }
         if matches!(point, "download-published" | "download-receipted") {
             assert!(!fixture
@@ -233,7 +235,7 @@ async fn actual_download_process_interruption_recovers_and_cannot_roll_back_obse
                 .iter()
                 .any(|p| p == &format!("/targets/{}", fixture.release.installer_target)));
         }
-        fs::write(base.join("proof.json"),serde_json::to_vec(&json!({"checkpoint":point,"child_exit":77,"newer_metadata_retained":true,"signed_rollback_refused":true,"verified_restart_download":true,"unreceipted_zero_partial_preserved":point=="download-created","installer_executed":false})).unwrap()).unwrap();
+        fs::write(base.join("proof.json"),serde_json::to_vec(&json!({"checkpoint":point,"child_exit":77,"newer_metadata_retained":true,"signed_rollback_refused":true,"verified_restart_download":true,"unreceipted_zero_partial_removed":true,"installer_executed":false})).unwrap()).unwrap();
     }
 }
 #[test]
