@@ -34,12 +34,13 @@ If the browser does not open the app, copy the invitation from the page and past
 ## Source and contributions
 
 Relay's client, server, connection helpers and reviewed dependency patches are
-now available in this repository under **PolyForm Perimeter 1.0.0**.
-You can inspect the code and contribute fixes. Using the covered code to offer a
-competing product is excluded, including free competing products. This is
-**source available**, rather than OSI open source.
+free and open source under the **GNU Affero General Public License v3**
+(AGPL-3.0-or-later), the same license Fluxer uses. You may use, study, change,
+share and host Relay. If you distribute a changed version, or let people use a
+changed version over a network, you must offer them its source under the same
+license.
 
-[License and earlier MIT rights](LICENSING.md) · [Contribute](CONTRIBUTING.md) ·
+[License details and earlier rights](LICENSING.md) · [Contribute](CONTRIBUTING.md) ·
 [Build from source](docs/building.md)
 
 The latest preview includes the matching application source. Hardware, WAN latency

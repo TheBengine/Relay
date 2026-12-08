@@ -93,6 +93,15 @@ the US or Canada. An individual EU publisher must not be assumed eligible for
 that route. No account, subscription, certificate or private signing key was
 created, and no purchase was made by this preparation.
 
+### License change to AGPL-3.0-or-later — 8 December 2026
+
+The owner chose to relicense Relay-authored code from PolyForm Perimeter 1.0.0
+to the GNU AGPL v3 or later, the license Fluxer uses. LICENSE, LICENSING.md,
+CONTRIBUTING.md, README.md, GUIDE.md, docs/building.md, Cargo metadata, the
+dependency license list and the notice generator now say AGPL-3.0-or-later.
+The Perimeter section below is kept as history; it no longer describes the
+current license.
+
 ### Selected direction: public source under PolyForm Perimeter — 23 October 2026
 
 Published and read back: [public commit d813bdf](https://github.com/TheBengine/Relay/commit/d813bdfd67fbdb258405d157c48026c695a38e00).

@@ -1,25 +1,29 @@
 # Relay licensing
 
-Relay-authored code in this source publication is offered under the
-[PolyForm Perimeter License 1.0.0](LICENSE). TheBengine maintains Relay.
+Copyright (C) 2026 TheBengine and Relay contributors.
+
+Relay-authored code in this repository is free software: you can redistribute
+it and/or modify it under the terms of the
+[GNU Affero General Public License](LICENSE) as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (SPDX: `AGPL-3.0-or-later`). This is the same license Fluxer uses.
+
+Relay is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
 ## What this means
 
-You may inspect the code, use Relay, and make changes for purposes permitted by
-the license. You may report bugs, propose features, and submit contributions.
-Ordinary use includes running Relay to communicate with friends or using it
-internally, rather than providing a competing product to others.
+- Anyone may use, study, change, share and host Relay, including commercially.
+- If you distribute Relay or a changed version (for example an installer or a
+  fork), you must provide the complete corresponding source under the AGPL.
+- If you run a **changed** Relay server or app and let other people use it over
+  a network, you must offer those users the source of your changed version
+  (AGPL section 13). Running unmodified Relay only requires pointing people to
+  this repository.
+- Keep copyright and license notices intact, and mark your changes.
 
-The license excludes using the covered software to provide a competing product
-to others. Competition can include a free app or a hosted service; changing the
-name, interface, platform, or programming language is not an automatic exception.
-The complete license governs the scope of this restriction.
-
-This is **source-available software**, not OSI open source. The distinction
-matters: open source licenses permit competing derived products. This license
-does not give ownership of an idea, protocol, or independently written software,
-and it does not provide a technical copying barrier. Enforcement depends on
-rights in the actual code and the circumstances of a use.
+The official source is <https://github.com/TheBengine/Relay>.
 
 ## Third-party code and assets
 
@@ -33,30 +37,22 @@ The root license does not replace third-party terms. In particular:
   assets, and the native license files in `docs/` before redistributing a build.
   MPL-covered components retain their source-availability obligations.
 
-Do not infer that the noncompetition condition restricts independently licensed
-third-party material. Preserve its notices and comply with its actual terms.
+Code adapted from other AGPL-3.0 projects, such as Fluxer, keeps its original
+copyright notices and names its source in the file or commit that adds it.
 
-## Previous MIT permissions
+## Earlier licenses
 
-Relay previously carried an MIT license. That text is preserved in
-[`LICENSES/MIT.txt`](LICENSES/MIT.txt) for prior grants and notice generation.
-It is not offered here as an alternative license for all future Relay changes.
-Existing recipients' valid MIT permissions are not withdrawn by this change.
-An older version or material legitimately obtained under MIT may consequently
-remain usable under MIT, including for competing products. This publication
-does not claim that every line of Relay is exclusively protected by Perimeter.
+Relay was earlier published under MIT and then under the PolyForm Perimeter
+License 1.0.0. Copies received under those terms keep the rights they were
+given. The MIT text is preserved in [`LICENSES/MIT.txt`](LICENSES/MIT.txt) for
+prior grants and notice generation. From this change on, Relay-authored code is
+offered under AGPL-3.0-or-later.
 
-New licensing terms cannot change third-party ownership or retroactively remove
-rights already granted. The original private development history and operational
-records are not part of this public source snapshot.
-
-## Contributions and commercial permissions
+## Contributions
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting code. Contributors
-retain their copyright; sending a patch does not transfer ownership to
-TheBengine. No blanket relicensing agreement or future commercial dual license
-is implied. Separate permissions require agreement from the relevant rights
-holders.
+retain their copyright and license their contributions under
+AGPL-3.0-or-later.
 
-Free use and public source do not establish eligibility for free OSS signing.
-Published installers may remain unsigned; check each release's actual status.
+Free use and public source do not by themselves make a build signed. Published
+installers may remain unsigned; check each release's actual status.

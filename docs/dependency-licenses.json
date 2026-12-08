@@ -2006,27 +2006,27 @@
       {
         "name": "relay-client",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "relay-crypto",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "relay-protocol",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "relay-server",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "relay-updater",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "reqwest",
@@ -4128,7 +4128,7 @@
       {
         "name": "relay-iroh",
         "version": "0.10.0",
-        "license": "PolyForm-Perimeter-1.0.0"
+        "license": "AGPL-3.0-or-later"
       },
       {
         "name": "reqwest",
