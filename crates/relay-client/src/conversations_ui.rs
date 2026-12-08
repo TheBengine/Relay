@@ -1721,7 +1721,7 @@ impl RelayApp {
         let Some(b) = self.bootstrap.clone() else {
             return;
         };
-        if b.has_permission(PERMISSION_CHANNELS) && ui.button("Create Event").clicked() {
+        if b.has_permission(PERMISSION_CHANNELS) && ui.button("Create event").clicked() {
             self.start_server_event();
         }
         for event in &b.scheduled_events {
@@ -1759,7 +1759,7 @@ impl RelayApp {
                                     "action:event:interest".into(),
                                 );
                             }
-                            if ui.button("Open Channel").clicked() {
+                            if ui.button("Open channel").clicked() {
                                 self.select(Target::Channel(event.channel_id.clone()));
                                 self.settings_open = false;
                             }
@@ -1882,7 +1882,7 @@ impl RelayApp {
                             && dates_valid
                             && submitted.starts_at > unix_time()
                             && submitted.ends_at > submitted.starts_at,
-                        primary("Save Event"),
+                        primary("Save event"),
                     )
                     .clicked()
                 {

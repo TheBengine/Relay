@@ -88,7 +88,7 @@ impl RelayApp {
             let call = !self.settings_open;
             self.cancel_audio_setup(setup);
             if call {
-                self.notice = Some(("Sound setup closed because a call started. Nothing was changed; run it again from Settings › Voice & Video.".into(), Instant::now()));
+                self.notice = Some(("Sound setup closed because a call started. Nothing was changed; run it again from Settings › Voice & video.".into(), Instant::now()));
             }
         }
     }
@@ -127,7 +127,7 @@ impl RelayApp {
                         later = true;
                     }
                 });
-                controls::description(ui, "Nothing you hear here is sent or recorded. Later keeps your saved settings; run this again from Settings › Voice & Video.");
+                controls::description(ui, "Nothing you hear here is sent or recorded. Later keeps your saved settings; run this again from Settings › Voice & video.");
             });
         open &= !later;
         if self.prefs.audio != audio_before {
@@ -147,7 +147,7 @@ impl RelayApp {
                 if unconfirmed.is_empty() {
                     "Sound is set up. Your choices are saved for calls.".into()
                 } else {
-                    format!("Sound settings saved. Not confirmed: {}. You can test again in Settings › Voice & Video.", unconfirmed.join(" and "))
+                    format!("Sound settings saved. Not confirmed: {}. You can test again in Settings › Voice & video.", unconfirmed.join(" and "))
                 },
                 Instant::now(),
             ));

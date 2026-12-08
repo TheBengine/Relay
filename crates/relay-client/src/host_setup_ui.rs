@@ -155,8 +155,13 @@ pub(super) fn sharing_status(sharing: Option<Sharing>) -> (&'static str, bool) {
 }
 
 pub(super) fn local_invitation_notice(ui: &mut egui::Ui) {
-    ui.label(RichText::new("Local network invitation").strong());
-    ui.label("Same network or configured VPN only. For friends in other homes, enable internet sharing on the computer hosting this server.");
+    routing_ui::status_card(ui, |ui| {
+        ui.label(RichText::new("Works only on your network").strong());
+        ui.add(egui::Label::new(
+            RichText::new("Friends must be on the same Wi-Fi or VPN. For friends in other homes, turn on internet sharing on the PC that hosts this server.")
+                .color(c_muted()),
+        ).wrap(true));
+    });
     ui.add_space(8.0);
 }
 
@@ -1300,7 +1305,7 @@ impl RelayApp {
                             let local = self.session.is_none() || crate::local_host::is_local_url(&self.login.url);
                             let available = local && !self.busy && self.voice_channel.is_none() && self.joining_voice.is_none() && self.pending_sends.is_empty();
                             if ui.add_enabled(available, primary("Start this community with Tailscale")).clicked() { self.start_tailscale_host(address); }
-                            ui.label(RichText::new("Create the owner locally first. Stop this server in Server Settings before changing its sharing mode; the existing community and keys are kept.").color(c_muted()));
+                            ui.label(RichText::new("Create the owner locally first. Stop this server in Server settings before changing its sharing mode; the existing community and keys are kept.").color(c_muted()));
                         }
                     }
                 }

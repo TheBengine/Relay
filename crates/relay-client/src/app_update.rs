@@ -2354,7 +2354,7 @@ impl RelayApp {
                 &failure.attempted,
                 &failure.restored,
             );
-            self.error = Some(format!("Could not switch audio devices. The previous devices are still in use; choose another input/output in Voice & Video. Details: {}", failure.error));
+            self.error = Some(format!("Could not switch audio devices. The previous devices are still in use; choose another input/output in Voice & video. Details: {}", failure.error));
             self.save_preferences();
             }
         }

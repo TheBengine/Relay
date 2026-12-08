@@ -21,7 +21,7 @@ impl RelayApp {
                     LoginEntry::Welcome => self.welcome_choices(ui),
                     LoginEntry::Join => self.join_friend_form(ui),
                     LoginEntry::Account => {
-                        if ui.add_enabled(!self.busy, secondary("← Back")).clicked() {
+                        if ui.add_enabled_ui(!self.busy, |ui| entry_surface::text_action(ui, "← Back")).inner.clicked() {
                             self.hosting_setup.entry = LoginEntry::Welcome;
                             self.account_start.home = self.central_account.account.is_some();
                             self.account_start.pending = None;
@@ -39,7 +39,7 @@ impl RelayApp {
                         }
                     }
                     LoginEntry::Advanced => {
-                        if ui.add_enabled(!self.busy, secondary("← Back")).clicked() {
+                        if ui.add_enabled_ui(!self.busy, |ui| entry_surface::text_action(ui, "← Back")).inner.clicked() {
                             self.hosting_setup.entry = LoginEntry::Welcome;
                             self.account_start.home = self.central_account.account.is_some();
                             self.account_start.pending = None;
@@ -62,8 +62,12 @@ impl RelayApp {
             ui.add_space(24.0);
             ui.separator();
             ui.add_space(14.0);
+            // The footer speaks to whoever is on this screen: a friend joining
+            // or signing in, or the person hosting.
+            let hosting = self.hosting_setup.new_host
+                || matches!(self.hosting_setup.entry, LoginEntry::Welcome);
             ui.label(
-                RichText::new(if self.hosting_setup.entry == LoginEntry::Join {
+                RichText::new(if !hosting {
                     "Your friend hosts the server. You just connect."
                 } else {
                     "Your server, on your PC. Keep Relay open while friends use it."
@@ -202,7 +206,8 @@ impl RelayApp {
     }
 
     fn join_friend_form(&mut self, ui: &mut egui::Ui) {
-        if ui.add_enabled(!self.busy, secondary("← Back")).clicked() {
+        // While connecting, the card's own Cancel is the way back.
+        if self.login.setup.routing.is_none() && ui.add_enabled_ui(!self.busy, |ui| entry_surface::text_action(ui, "← Back")).inner.clicked() {
             self.hosting_setup.entry = LoginEntry::Welcome;
             self.account_start.home = self.central_account.account.is_some();
             self.account_start.pending = None;
@@ -211,7 +216,7 @@ impl RelayApp {
             return;
         }
         ui.add_space(16.0);
-        ui.heading("Join your friends");
+        ui.heading("Join friends");
         self.join_steps(ui, FlowKind::Login);
         if !self.friend_invitation_entry(ui, FlowKind::Login) {
             return;
@@ -235,7 +240,12 @@ impl RelayApp {
             setup.invitation.is_some() && setup.verified_for(address),
         );
         ui.add_space(4.0);
-        host_setup_ui::step_line(ui, &["Invitation", "Connect", "Account"], step);
+        // Signed in to a Relay account, there is no account step to show.
+        if self.central_account.account.is_some() {
+            host_setup_ui::step_line(ui, &["Invitation", "Connect"], step.min(2));
+        } else {
+            host_setup_ui::step_line(ui, &["Invitation", "Connect", "Account"], step);
+        }
         ui.add_space(10.0);
     }
 
@@ -262,13 +272,15 @@ impl RelayApp {
             }
             ui.label("Paste the invitation your friend sent you.");
             field(ui, "INVITATION", &mut state.invitation_text, false);
+            ui.add_space(4.0);
             ui.label(
                 RichText::new("Relay checks the connection before you sign in.").color(c_muted()),
             );
+            ui.add_space(12.0);
             if ui
                 .add_enabled(
                     !self.busy && !state.invitation_text.trim().is_empty(),
-                    primary("Join server"),
+                    primary("Join server").min_size(Vec2::new(ui.available_width(), 44.0)),
                 )
                 .clicked()
             {
@@ -458,28 +470,34 @@ impl RelayApp {
                     .find(|c| c.url == self.login.url)
                     .map(|c| c.name.as_str())
             });
-        ui.heading(if shared_account && self.hosting_setup.new_host {
-            "Create your server"
+        // One heading that names the place, one quiet line that says whose
+        // account this is. "Welcome back" greeted people who had never been here.
+        let heading = if shared_account && self.hosting_setup.new_host {
+            "Create your server".to_owned()
         } else if shared_account {
-            "Open this server"
+            server_name.map_or("Open this server".to_owned(), |name| format!("Open {name}"))
         } else if self.login.registering {
-            "Create your account"
+            server_name.map_or("Create your account".to_owned(), |name| format!("Join {name}"))
         } else {
-            "Welcome back"
-        });
-        if let Some(name) = server_name {
-            ui.label(format!("For {name}"));
-        }
+            server_name.map_or("Sign in".to_owned(), |name| format!("Sign in to {name}"))
+        };
+        ui.heading(heading);
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(if shared_account {
+                "Use your Relay account to continue."
+            } else if self.hosting_setup.new_host {
+                "This account manages your server."
+            } else if self.login.registering {
+                "Choose a username and password for this server."
+            } else {
+                "Use the username and password you made on this server."
+            })
+            .color(c_muted()),
+        );
         if let Some(note) = &self.login.setup.route_note {
             ui.label(RichText::new(format!("Connected · {note}")).color(c_good()));
         }
-        ui.label(if shared_account {
-            "Use your Relay account to continue."
-        } else if self.hosting_setup.new_host {
-            "This account manages your server."
-        } else {
-            "Your account belongs to this server."
-        });
         if self.hosting_setup.new_host && self.login.registering {
             ui.add_space(12.0);
             if !self.hosting_setup.creation_confirmed {
@@ -541,14 +559,11 @@ impl RelayApp {
             account_feedback_ui::AccountField::Password,
             &mut self.login.password,
         );
-        let factor_enter =
-            authenticator_ui::sign_in_field(ui, &mut self.login, self.error.as_deref());
-        if password_reset_ui::reset_section(ui, &mut self.login, self.busy) {
-            self.send_password_reset(false);
-        }
-        if self.passkey_sign_in_button(ui, false) {
-            self.send_passkey_sign_in(false);
-        }
+        // When the server asks for an authenticator code, the field is part of
+        // the form; otherwise it waits under "Other ways to sign in".
+        let factor_required = authenticator_ui::required(self.error.as_deref());
+        let mut factor_enter = factor_required
+            && authenticator_ui::sign_in_field(ui, &mut self.login, self.error.as_deref());
         if self.login.registering {
             ui.label(
                 RichText::new("Use at least 10 characters.")
@@ -556,6 +571,7 @@ impl RelayApp {
                     .color(c_muted()),
             );
         }
+        ui.add_space(4.0);
         if ui
             .checkbox(&mut self.prefs.remember_session, "Keep me signed in")
             .changed()
@@ -570,32 +586,63 @@ impl RelayApp {
         } else {
             "Sign in"
         };
-        if ui
+        let submit = ui
             .add_enabled(
                 !self.busy,
-                primary(label).min_size(Vec2::new(ui.available_width(), 42.0)),
+                primary(label).min_size(Vec2::new(ui.available_width(), 44.0)),
             )
-            .clicked()
+            .clicked();
+        if !self.login.registering {
+            ui.add_space(8.0);
+            let mut passkey = false;
+            let mut reset = false;
+            egui::CollapsingHeader::new("Other ways to sign in")
+                .id_source(("other-sign-in", &self.login.url))
+                .show(ui, |ui| {
+                    passkey = self.passkey_sign_in_button(ui, false);
+                    if !factor_required {
+                        factor_enter |= authenticator_ui::sign_in_field(
+                            ui,
+                            &mut self.login,
+                            self.error.as_deref(),
+                        );
+                    }
+                    reset = password_reset_ui::reset_section(ui, &mut self.login, self.busy);
+                });
+            if passkey {
+                self.send_passkey_sign_in(false);
+            }
+            if reset {
+                self.send_password_reset(false);
+            }
+        }
+        if submit
             || (!self.busy
                 && (password.lost_focus() || factor_enter)
                 && ui.input(|i| i.key_pressed(egui::Key::Enter)))
         {
             self.authenticate();
         }
-        if ui
-            .add_enabled(
-                !self.busy,
-                secondary(if self.login.registering {
-                    "I already have an account"
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if self.login.registering {
+                    "Already have an account here?"
                 } else {
-                    "Create an account instead"
-                }),
-            )
-            .clicked()
-        {
-            self.login.registering = !self.login.registering;
-            self.error = None;
-        }
+                    "New to this server?"
+                })
+                .color(c_muted()),
+            );
+            if ui.add_enabled_ui(!self.busy, |ui| {
+                entry_surface::text_action(
+                    ui,
+                    if self.login.registering { "Sign in" } else { "Create an account" },
+                )
+            }).inner.clicked() {
+                self.login.registering = !self.login.registering;
+                self.error = None;
+            }
+        });
         if self.hosting_setup.entry == LoginEntry::Account && !self.hosting_setup.new_host {
             ui.collapsing("Use a different server", |ui| {
                 self.setup_controls(ui, FlowKind::Login);
@@ -647,7 +694,7 @@ impl RelayApp {
                     if ui
                         .add_enabled(
                             !self.busy,
-                            primary("Create a server")
+                            secondary("Create a server")
                                 .min_size(Vec2::new(ui.available_width(), 40.0)),
                         )
                         .clicked()
@@ -725,15 +772,25 @@ impl RelayApp {
         if self.add_community.username.is_empty() && !self.prefs.profile_name.is_empty() {
             self.add_community.username = self.prefs.profile_name.clone();
         }
-        ui.heading(if self.add_community.registering {
-            "Create your account"
-        } else {
-            "Welcome back"
+        let server_name = match &self.add_community.setup.result {
+            Some(Ok(server)) => Some(server.server_name.clone()),
+            _ => None,
+        };
+        ui.heading(match (&server_name, self.add_community.registering) {
+            (Some(name), true) => format!("Join {name}"),
+            (Some(name), false) => format!("Sign in to {name}"),
+            (None, true) => "Create your account".to_owned(),
+            (None, false) => "Sign in".to_owned(),
         });
-        if let Some(Ok(server)) = &self.add_community.setup.result {
-            ui.label(format!("For {}", server.server_name));
-        }
-        ui.label("Use your own account for this server.");
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(if self.add_community.registering {
+                "Choose a username and password for this server."
+            } else {
+                "Use the username and password you made on this server."
+            })
+            .color(c_muted()),
+        );
         ui.add_space(8.0);
         account_feedback_ui::form_status(
             ui,
@@ -760,16 +817,9 @@ impl RelayApp {
             account_feedback_ui::AccountField::Password,
             &mut self.add_community.password,
         );
-        let factor_enter =
-            authenticator_ui::sign_in_field(ui, &mut self.add_community, self.error.as_deref());
-        if password_reset_ui::reset_section(ui, &mut self.add_community, self.busy) {
-            self.send_password_reset(true);
-        }
-        if (!require_check || self.add_community.setup.verified_for(&self.add_community.url))
-            && self.passkey_sign_in_button(ui, true)
-        {
-            self.send_passkey_sign_in(true);
-        }
+        let factor_required = authenticator_ui::required(self.error.as_deref());
+        let mut factor_enter = factor_required
+            && authenticator_ui::sign_in_field(ui, &mut self.add_community, self.error.as_deref());
         if self.add_community.registering {
             ui.label(
                 RichText::new("Use at least 10 characters.")
@@ -814,6 +864,31 @@ impl RelayApp {
                 .min_size(Vec2::new(ui.available_width(), 42.0)),
             )
             .clicked();
+        if !self.add_community.registering {
+            ui.add_space(8.0);
+            let mut passkey = false;
+            let mut reset = false;
+            let checked = !require_check || self.add_community.setup.verified_for(&self.add_community.url);
+            egui::CollapsingHeader::new("Other ways to sign in")
+                .id_source(("other-sign-in", &self.add_community.url))
+                .show(ui, |ui| {
+                    passkey = checked && self.passkey_sign_in_button(ui, true);
+                    if !factor_required {
+                        factor_enter |= authenticator_ui::sign_in_field(
+                            ui,
+                            &mut self.add_community,
+                            self.error.as_deref(),
+                        );
+                    }
+                    reset = password_reset_ui::reset_section(ui, &mut self.add_community, self.busy);
+                });
+            if passkey {
+                self.send_passkey_sign_in(true);
+            }
+            if reset {
+                self.send_password_reset(true);
+            }
+        }
         let enter = (password.lost_focus() || factor_enter)
             && ui.input(|input| input.key_pressed(egui::Key::Enter));
         if can_connect && (clicked || enter) {
@@ -857,20 +932,26 @@ impl RelayApp {
                 Err(error) => self.error = Some(error),
             }
         }
-        if ui
-            .add_enabled(
-                !self.busy,
-                secondary(if self.add_community.registering {
-                    "I already have an account"
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if self.add_community.registering {
+                    "Already have an account here?"
                 } else {
-                    "Create an account instead"
-                }),
-            )
-            .clicked()
-        {
-            self.add_community.registering = !self.add_community.registering;
-            self.error = None;
-        }
+                    "New to this server?"
+                })
+                .color(c_muted()),
+            );
+            if ui.add_enabled_ui(!self.busy, |ui| {
+                entry_surface::text_action(
+                    ui,
+                    if self.add_community.registering { "Sign in" } else { "Create an account" },
+                )
+            }).inner.clicked() {
+                self.add_community.registering = !self.add_community.registering;
+                self.error = None;
+            }
+        });
     }
 }
 

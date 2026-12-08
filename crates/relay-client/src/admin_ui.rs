@@ -151,7 +151,7 @@ impl ServerUi {
             (Section::Overview, "Overview", true),
             (
                 Section::Channels,
-                "Channels & Permissions",
+                "Channels & permissions",
                 bootstrap.has_permission(PERMISSION_CHANNELS),
             ),
             (
@@ -159,12 +159,12 @@ impl ServerUi {
                 "Roles",
                 bootstrap.has_permission(PERMISSION_ROLES),
             ),
-            (Section::Members, "Members & Moderation", staff),
-            (Section::Audit, "Audit Log", staff),
+            (Section::Members, "Members & moderation", staff),
+            (Section::Audit, "Audit log", staff),
             (Section::Reports, "Reports", staff),
             (
                 Section::Expressions,
-                "Emoji & Stickers",
+                "Emoji & stickers",
                 bootstrap.has_permission(PERMISSION_CHANNELS),
             ),
             (
@@ -177,7 +177,7 @@ impl ServerUi {
                 "Hosts",
                 bootstrap.capabilities.iter().any(|c| c == "hosting-v1"),
             ),
-            (Section::Backups, "Backups & Restore", admin),
+            (Section::Backups, "Backups & restore", admin),
             (Section::Uploads, "Uploads", upload_policy_owner(bootstrap)),
             (
                 Section::ChatFeatures,
@@ -852,7 +852,7 @@ impl RelayApp {
         };
         let admin = bootstrap.has_permission(PERMISSION_ADMIN);
         let moderator = bootstrap.has_permission(PERMISSION_MEMBERS);
-        crate::settings_ui::page_heading(ui, "Server Settings", &bootstrap.server_name);
+        crate::settings_ui::page_heading(ui, "Server settings", &bootstrap.server_name);
         match self.admin_ui.section {
             Section::Overview => {
                 self.server_presentation_ui(ui, &bootstrap);
@@ -1078,7 +1078,7 @@ impl RelayApp {
                         if ui
                             .add_enabled(
                                 admin && !pending && draft.valid(),
-                                primary("Save Changes"),
+                                primary("Save changes"),
                             )
                             .clicked()
                         {
@@ -1262,7 +1262,7 @@ impl RelayApp {
                     "I want to delete this channel and its messages",
                 );
                 if ui
-                    .add_enabled(self.admin_ui.delete_channel, secondary("Delete channel"))
+                    .add_enabled(self.admin_ui.delete_channel, danger("Delete channel"))
                     .clicked()
                 {
                     self.admin_request(
@@ -1380,132 +1380,147 @@ impl RelayApp {
                 let role = member["role"].as_str().unwrap_or("member");
                 let banned = member["status"].as_str() == Some("banned");
                 let removed = member["status"].as_str() == Some("removed");
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_sized(
-                        [140.0, 28.0],
-                        egui::Label::new(RichText::new(name).strong()).truncate(true),
-                    );
-                    if bootstrap.user.role == "admin" {
-                        let selected = self
-                            .admin_ui
-                            .role_edits
-                            .entry(id.into())
-                            .or_insert_with(|| role.into());
-                        egui::ComboBox::from_id_source(("member-role", id))
-                            .selected_text(selected.as_str())
-                            .show_ui(ui, |ui| {
-                                for role in ["member", "moderator", "admin"] {
-                                    ui.selectable_value(selected, role.into(), role);
-                                }
-                            });
-                        let value = selected.clone();
-                        if ui
-                            .add_enabled(value != role, secondary("Save role"))
-                            .clicked()
-                        {
-                            self.admin_request(
-                                AdminMethod::Patch,
-                                format!("/api/members/{id}"),
-                                json!({"role":value}),
-                                "action:members".into(),
-                            );
-                        }
-                    } else {
-                        ui.label(role);
-                    }
-                    if bootstrap.user.role == "admin"
-                        && id != bootstrap.user.id
-                        && role != "admin"
-                        && ui
-                            .add(secondary("Create password reset code"))
-                            .on_hover_text("A one-time code, valid 24 hours, that lets this member set a new community password.")
-                            .clicked()
-                    {
-                        self.admin_data.remove("issued-code");
-                        self.admin_request(
-                            AdminMethod::Post,
-                            format!("/api/members/{id}/password-reset"),
-                            Value::Null,
-                            "action:reset-code".into(),
+                let timeout_left = member["timeout_until_ms"]
+                    .as_u64()
+                    .map(|until| until.saturating_sub(unix_ms()))
+                    .filter(|left| *left > 0);
+                // Admins and moderators can't be timed out; the server checks this too.
+                let can_time_out =
+                    !banned && !removed && id != bootstrap.user.id && role == "member";
+                let can_moderate = id != bootstrap.user.id
+                    && (bootstrap.user.role == "admin" || role == "member");
+                let can_reset = bootstrap.user.role == "admin" && id != bootstrap.user.id && role != "admin";
+                // One row per person: name and status on the left, role and a
+                // ⋯ menu on the right. The actions that can't be used for this
+                // person (for example on yourself) are not shown at all.
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add_sized(
+                            [180.0, crate::appearance::CONTROL_HEIGHT],
+                            egui::Label::new(RichText::new(name).strong()).truncate(true),
                         );
-                    }
-                    if ui
-                        .add_enabled(
-                            id != bootstrap.user.id
-                                && (bootstrap.user.role == "admin" || role == "member"),
-                            secondary(if banned { "Restore access" } else { "Ban" }),
-                        )
-                        .clicked()
-                    {
-                        self.admin_ui.member_confirm = Some((
-                            id.into(),
-                            name.into(),
-                            if banned { "active" } else { "banned" }.into(),
-                        ));
-                    }
-                    if !banned
-                        && !removed
-                        && ui
-                            .add_enabled(
-                                id != bootstrap.user.id
-                                    && (bootstrap.user.role == "admin" || role == "member"),
-                                secondary("Kick"),
-                            )
-                            .clicked()
-                    {
-                        self.admin_ui.member_confirm =
-                            Some((id.into(), name.into(), "removed".into()));
-                    }
-                    let timeout_left = member["timeout_until_ms"]
-                        .as_u64()
-                        .map(|until| until.saturating_sub(unix_ms()))
-                        .filter(|left| *left > 0);
-                    // Admins and moderators can't be timed out; the server checks this too.
-                    let can_time_out = !banned
-                        && !removed
-                        && id != bootstrap.user.id
-                        && role == "member";
-                    if let Some(left) = timeout_left {
-                        ui.label(
-                            RichText::new(format!("Timed out · {} left", timeout_remaining(left)))
-                                .color(c_bad()),
-                        );
-                        if ui.add(secondary("Lift timeout")).clicked() {
-                            self.admin_request(
-                                AdminMethod::Delete,
-                                format!("/api/members/{id}/timeout"),
-                                Value::Null,
-                                "action:members".into(),
-                            );
-                        }
-                    } else if can_time_out {
-                        ui.menu_button("Time out", |ui| {
+                        if banned {
+                            ui.label(RichText::new("Banned").color(c_bad()));
+                        } else if removed {
+                            ui.label(RichText::new("Removed · can rejoin with an invite").color(c_muted()));
+                        } else if let Some(left) = timeout_left {
                             ui.label(
-                                RichText::new("They can still read, but can't post, react or join voice.")
-                                    .color(c_muted()),
+                                RichText::new(format!("Timed out · {} left", timeout_remaining(left)))
+                                    .color(c_bad()),
                             );
-                            for (label, minutes) in TIMEOUT_CHOICES {
-                                if ui.button(*label).clicked() {
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let has_actions = can_reset || can_moderate || timeout_left.is_some();
+                            if has_actions {
+                                ui.menu_button("•••", |ui| {
+                                    if can_reset
+                                        && ui
+                                            .button("Create password reset code")
+                                            .on_hover_text("A one-time code, valid 24 hours, that lets this member set a new community password.")
+                                            .clicked()
+                                    {
+                                        self.admin_data.remove("issued-code");
+                                        self.admin_request(
+                                            AdminMethod::Post,
+                                            format!("/api/members/{id}/password-reset"),
+                                            Value::Null,
+                                            "action:reset-code".into(),
+                                        );
+                                        ui.close_menu();
+                                    }
+                                    if timeout_left.is_some() {
+                                        if ui.button("Lift timeout").clicked() {
+                                            self.admin_request(
+                                                AdminMethod::Delete,
+                                                format!("/api/members/{id}/timeout"),
+                                                Value::Null,
+                                                "action:members".into(),
+                                            );
+                                            ui.close_menu();
+                                        }
+                                    } else if can_time_out {
+                                        ui.menu_button("Time out", |ui| {
+                                            ui.label(
+                                                RichText::new("They can still read, but can't post, react or join voice.")
+                                                    .color(c_muted()),
+                                            );
+                                            for (label, minutes) in TIMEOUT_CHOICES {
+                                                if ui.button(*label).clicked() {
+                                                    self.admin_request(
+                                                        AdminMethod::Put,
+                                                        format!("/api/members/{id}/timeout"),
+                                                        json!({ "minutes": minutes }),
+                                                        "action:members".into(),
+                                                    );
+                                                    ui.close_menu();
+                                                }
+                                            }
+                                        });
+                                    }
+                                    if can_moderate {
+                                        ui.separator();
+                                        if banned {
+                                            if ui.button("Restore access…").clicked() {
+                                                self.admin_ui.member_confirm =
+                                                    Some((id.into(), name.into(), "active".into()));
+                                                ui.close_menu();
+                                            }
+                                        } else {
+                                            if !removed
+                                                && ui
+                                                    .button(RichText::new("Kick…").color(c_bad()))
+                                                    .clicked()
+                                            {
+                                                self.admin_ui.member_confirm =
+                                                    Some((id.into(), name.into(), "removed".into()));
+                                                ui.close_menu();
+                                            }
+                                            if ui.button(RichText::new("Ban…").color(c_bad())).clicked() {
+                                                self.admin_ui.member_confirm =
+                                                    Some((id.into(), name.into(), "banned".into()));
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text(format!("Actions for {name}"));
+                            }
+                            if bootstrap.user.role == "admin" && id != bootstrap.user.id {
+                                let selected = self
+                                    .admin_ui
+                                    .role_edits
+                                    .entry(id.into())
+                                    .or_insert_with(|| role.into());
+                                let value = selected.clone();
+                                // Save appears only once the role was changed.
+                                if value != role && ui.add(primary("Save role")).clicked() {
                                     self.admin_request(
-                                        AdminMethod::Put,
-                                        format!("/api/members/{id}/timeout"),
-                                        json!({ "minutes": minutes }),
+                                        AdminMethod::Patch,
+                                        format!("/api/members/{id}"),
+                                        json!({"role":value}),
                                         "action:members".into(),
                                     );
-                                    ui.close_menu();
                                 }
+                                let selected = self.admin_ui.role_edits.get_mut(id).unwrap();
+                                egui::ComboBox::from_id_source(("member-role", id))
+                                    .selected_text(role_label(selected))
+                                    .width(130.0)
+                                    .show_ui(ui, |ui| {
+                                        for role in ["member", "moderator", "admin"] {
+                                            ui.selectable_value(selected, role.into(), role_label(role));
+                                        }
+                                    });
+                            } else {
+                                ui.label(RichText::new(role_label(role)).color(c_muted()));
                             }
                         });
-                    }
-                    if banned {
-                        ui.label(RichText::new("Banned").color(c_bad()));
-                    } else if removed {
-                        ui.label(
-                            RichText::new("Removed · Can rejoin with an invite").color(c_muted()),
-                        );
-                    }
-                });
+                    },
+                );
                 self.member_custom_roles_ui(ui, bootstrap, id, name);
+                ui.separator();
             }
         } else {
             ui.label("Loading members…");
@@ -1545,7 +1560,7 @@ impl RelayApp {
             });
         }
         issued_code_ui(ui, &self.admin_data, "reset-code", "Give this code to the member privately. It works once, within 24 hours, and replaces their community password.");
-        if ui.small_button("Refresh members").clicked() {
+        if ui.add(secondary("Refresh members")).clicked() {
             self.refresh_admin_data("members", "/api/members");
         }
         if bootstrap.has_permission(PERMISSION_CHANNELS) {
@@ -2069,5 +2084,15 @@ mod timeout_tests {
         assert_eq!(timeout_remaining(59 * 60_000), "59 min");
         assert_eq!(timeout_remaining(61 * 60_000), "2 h");
         assert_eq!(timeout_remaining(3 * 24 * 3_600_000), "3 days");
+    }
+}
+
+/// "Moderator" rather than the API's "moderator".
+fn role_label(role: &str) -> &str {
+    match role {
+        "admin" => "Admin",
+        "moderator" => "Moderator",
+        "member" => "Member",
+        other => other,
     }
 }

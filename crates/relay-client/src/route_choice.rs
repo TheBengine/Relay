@@ -198,7 +198,7 @@ fn allowed(candidate: &Candidate, prefs: &ConnectionPrefs) -> bool {
     safety(candidate) != Safety::PlainOverInternet || prefs.allow_plain_public_login
 }
 
-pub const PLAIN_PUBLIC_MESSAGE: &str = "The only address which answers sends your password without encryption over the internet. Ask your friend for an https address or Tailscale, or allow it in Settings → Connections.";
+pub const PLAIN_PUBLIC_MESSAGE: &str = "Your friend's server only answers without encryption, so your password would cross the internet unprotected. Ask your friend for a new invitation with a secure address.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Plan {

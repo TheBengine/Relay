@@ -612,7 +612,7 @@ mod tests {
                         column = ui.max_rect();
                         nav_group(ui, "User settings");
                         for label in [
-                            "Voice & Video",
+                            "Voice & video",
                             "Encryption",
                             "Keyboard shortcuts and accessibility",
                         ] {
@@ -631,7 +631,7 @@ mod tests {
                 egui::CentralPanel::default().show(context, |ui| {
                     page_heading(
                         ui,
-                        "Voice & Video",
+                        "Voice & video",
                         "Choose the microphone and speakers Relay uses for calls.",
                     );
                     let top = ui.cursor().top();

@@ -934,7 +934,7 @@ impl Worker {
                 .is_some_and(|crypto| &crypto.device.identity().device_id == device_id)
             {
                 return Err(
-                    "Use Reset This Encryption Device to replace the device in use.".into(),
+                    "Use Reset this encryption device to replace the device in use.".into(),
                 );
             }
             super::extended::path_id(device_id)?;

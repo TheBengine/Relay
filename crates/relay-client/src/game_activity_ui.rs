@@ -1,4 +1,4 @@
-//! Opt-in game activity: the control in Privacy & Safety, the "Playing" line
+//! Opt-in game activity: the control in Privacy & safety, the "Playing" line
 //! friends see, and the confirmed Join step.
 //!
 //! Nothing here runs unless the person turned the switch on. A Join button
@@ -333,7 +333,7 @@ impl RelayApp {
         }
     }
 
-    /// The setting, in Privacy & Safety.
+    /// The setting, in Privacy & safety.
     pub(super) fn game_activity_settings(&mut self, ui: &mut egui::Ui) {
         controls::section_heading(
             ui,

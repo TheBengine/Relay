@@ -76,7 +76,7 @@ impl RelayApp {
                     .add_enabled(
                         !self.admin_ui.custom_role_name.trim().is_empty()
                             && member_rank(bootstrap, &bootstrap.user.id) > 1,
-                        primary("Create Role"),
+                        primary("Create role"),
                     )
                     .clicked();
             });
@@ -131,14 +131,14 @@ impl RelayApp {
                         if ui.add_enabled(bootstrap.has_permission(bit),egui::Checkbox::new(&mut enabled,label)).changed(){if enabled {draft.permissions|=bit;}else{draft.permissions&=!bit;}}
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add_enabled(draft!=&role && draft.valid(),primary("Save Changes")).clicked(){save=Some(draft.clone());}
+                        if ui.add_enabled(draft!=&role && draft.valid(),primary("Save changes")).clicked(){save=Some(draft.clone());}
                         if ui.add_enabled(draft!=&role,secondary("Reset")).clicked(){*draft=role.clone();}
-                        if ui.add(secondary("Delete Role")).clicked(){self.admin_ui.role_delete=Some(role.id.clone());}
+                        if ui.add(secondary("Delete role")).clicked(){self.admin_ui.role_delete=Some(role.id.clone());}
                     });
                     if self.admin_ui.role_delete.as_ref()==Some(&role.id) {
                         ui.label(RichText::new("Delete this role and its assignments? Channel overrides for it will also be removed.").color(c_bad()));
                         ui.horizontal_wrapped(|ui| {
-                            remove=ui.add(danger("Confirm Delete")).clicked();
+                            remove=ui.add(danger("Confirm delete")).clicked();
                             if ui.add(secondary("Cancel")).clicked(){self.admin_ui.role_delete=None;}
                         });
                     }
@@ -161,7 +161,7 @@ impl RelayApp {
                 );
             }
         }
-        if ui.add(secondary("Refresh Roles")).clicked() {
+        if ui.add(secondary("Refresh roles")).clicked() {
             self.refresh_admin_data("roles", "/api/roles");
         }
         crate::settings_ui::divider(ui);
@@ -177,7 +177,7 @@ impl RelayApp {
         user_id: &str,
         name: &str,
     ) {
-        if !bootstrap.has_permission(PERMISSION_ROLES) {
+        if !bootstrap.has_permission(PERMISSION_ROLES) || bootstrap.roles.is_empty() {
             return;
         }
         let baseline = bootstrap
@@ -205,7 +205,23 @@ impl RelayApp {
             .or_insert_with(|| baseline.clone());
         let mut save = None;
         ui.push_id(("member-custom-roles", user_id), |ui| {
-            ui.collapsing(format!("Roles for {name}"), |ui| {
+            // A short line under the person: their custom roles at a glance,
+            // the checkboxes only when opened.
+            let assigned: Vec<&str> = bootstrap
+                .roles
+                .iter()
+                .filter(|role| baseline.contains(&role.id))
+                .map(|role| role.name.as_str())
+                .collect();
+            let title = if assigned.is_empty() {
+                "Custom roles: none".to_owned()
+            } else {
+                format!("Custom roles: {}", assigned.join(", "))
+            };
+            let _ = name;
+            egui::CollapsingHeader::new(RichText::new(title).color(c_muted()))
+                .id_source(("member-custom-roles-open", user_id))
+                .show(ui, |ui| {
                 for role in &bootstrap.roles {
                     let mut assigned = draft.contains(&role.id);
                     if ui
@@ -236,7 +252,7 @@ impl RelayApp {
                 if ui
                     .add_enabled(
                         targetable && !pending && *draft != baseline,
-                        primary("Save Roles"),
+                        primary("Save roles"),
                     )
                     .clicked()
                 {
@@ -263,7 +279,7 @@ impl RelayApp {
         }
     }
     fn audit_log_ui(&mut self, ui: &mut egui::Ui, bootstrap: &Bootstrap) {
-        crate::settings_ui::page_heading(ui,"Audit Log","Recent role, member and server administration. Conversation content is not recorded here.");
+        crate::settings_ui::page_heading(ui,"Audit log","Recent role, member and server administration. Conversation content is not recorded here.");
         self.ensure_admin_data("audit", "/api/audit-log");
         let records = self
             .admin_data

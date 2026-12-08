@@ -66,7 +66,7 @@ fn crop_controls(ui: &mut egui::Ui, picker: &mut ImagePicker, pending: bool) -> 
                 ui.add(egui::Slider::new(&mut picker.y, 0.0..=1.0).text("Vertical position"));
             });
             ui.horizontal(|ui| {
-                if ui.button("Reset Crop").clicked() {
+                if ui.button("Reset crop").clicked() {
                     picker.zoom = 1.0;
                     picker.x = 0.5;
                     picker.y = 0.5;
@@ -75,7 +75,7 @@ fn crop_controls(ui: &mut egui::Ui, picker: &mut ImagePicker, pending: bool) -> 
                     .add(primary(if picker.kind == "avatar" {
                         "Apply"
                     } else {
-                        "Save Image"
+                        "Save image"
                     }))
                     .clicked();
             });
@@ -683,7 +683,7 @@ impl RelayApp {
                         if ui.button("Upload / Crop").clicked() {
                             self.choose_crop_image(kind, &name);
                         }
-                        if ui.button("Remove Image").clicked() {
+                        if ui.button("Remove image").clicked() {
                             self.admin_request(
                                 AdminMethod::Delete,
                                 format!("/api/assets/{kind}/{name}"),
@@ -700,7 +700,7 @@ impl RelayApp {
     pub(super) fn expressions_settings(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::page_heading(
             ui,
-            "Emoji & Stickers",
+            "Emoji & stickers",
             "Static community images, available to your members.",
         );
         let Some(b) = self.bootstrap.clone() else {

@@ -324,13 +324,13 @@ impl RelayApp {
             );
         }
         ui.separator();
-        if item(ui, "Server Settings", ready, false) {
+        if item(ui, "Server settings", ready, false) {
             action = Some(Action::Settings);
         }
         if item(ui, "Edit server profile", ready, false) {
             action = Some(Action::Profile);
         }
-        if item(ui, "Privacy & Safety", ready, false) {
+        if item(ui, "Privacy & safety", ready, false) {
             action = Some(Action::Privacy);
         }
         if manage {

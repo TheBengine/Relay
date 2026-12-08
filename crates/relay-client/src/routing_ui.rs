@@ -18,6 +18,20 @@ pub(super) fn status_card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
         });
 }
 
+/// The same box for a stop that needs attention: a red edge and a faint red
+/// tint, so the warning does not rely on red text alone.
+pub(super) fn warning_card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::none()
+        .fill(c_bad().gamma_multiply(0.08))
+        .stroke(Stroke::new(1.0_f32, c_bad().gamma_multiply(0.6)))
+        .rounding(8.0)
+        .inner_margin(Margin::same(14.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            body(ui);
+        });
+}
+
 use crate::{
     connection_setup::FlowKind,
     invitation::Invitation,
@@ -43,7 +57,7 @@ fn refused_actions(ui: &mut egui::Ui, overridable: bool, enabled: bool) -> Optio
                 action = Some(RefusedAction::AnotherInvitation);
             }
             if ui
-                .add_enabled(enabled, secondary("Use it anyway"))
+                .add_enabled(enabled, danger_link("Use it anyway"))
                 .clicked()
             {
                 action = Some(RefusedAction::AllowOnce);
@@ -227,17 +241,25 @@ impl RelayApp {
                 }
                 None => {
                     ui.add_space(8.0);
+                    let waited = job.waited();
                     status_card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(RichText::new("Finding the fastest connection…").strong());
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.add(egui::Spinner::new().size(18.0));
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new("Connecting to your friend's server…").strong());
+                                // Each step says what is happening, so a slow
+                                // answer never looks like a frozen window.
+                                let detail = if waited > std::time::Duration::from_secs(10) {
+                                    "This is taking longer than usual. Your friend's PC may be off or Relay closed there. You can cancel and try again later."
+                                } else if waited > std::time::Duration::from_secs(2) {
+                                    "Trying each way your friend offered and picking the fastest."
+                                } else {
+                                    "This usually takes a few seconds."
+                                };
+                                ui.add(egui::Label::new(RichText::new(detail).color(c_muted())).wrap(true));
+                            });
                         });
-                        if job.waited() > std::time::Duration::from_secs(2) {
-                            ui.label(
-                                RichText::new("Relay tries every way your friend offered.")
-                                    .color(c_muted()),
-                            );
-                        }
                     });
                     ui.add_space(12.0);
                     let cancel = ui.add(secondary("Cancel")).clicked();
@@ -251,10 +273,10 @@ impl RelayApp {
         }
         if let Some(refused) = self.join_flow_mut(kind).setup.refused.take() {
             ui.add_space(8.0);
-            status_card(ui, |ui| {
+            warning_card(ui, |ui| {
                 ui.label(
                     RichText::new(if refused.overridable {
-                        "This connection is not encrypted"
+                        "This connection isn't secure"
                     } else {
                         "Relay could not connect"
                     })
@@ -264,11 +286,11 @@ impl RelayApp {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(&refused.message).wrap(true));
                 if refused.overridable {
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.add(
                         egui::Label::new(
                             RichText::new(
-                                "Use it only on a network you trust, or if your friend has no safer address.",
+                                "Only continue if you trust the network you are on, for example your own home.",
                             )
                             .color(c_muted()),
                         )

@@ -379,7 +379,7 @@ impl Default for AudioSettings {
 }
 
 /// A call shortcut commits only its explicit choice. Other editor fields remain
-/// pending until Save Changes, including capture mode and selected devices.
+/// pending until Save changes, including capture mode and selected devices.
 pub(crate) fn quick_audio_change(
     applied: &AudioSettings,
     edited: &mut AudioSettings,

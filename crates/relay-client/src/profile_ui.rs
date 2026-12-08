@@ -379,7 +379,7 @@ impl RelayApp {
                             ui.label(&own.text);
                         }
                         ui.add_space(10.0);
-                        if menu_row(ui, "Edit Profile", None).clicked() {
+                        if menu_row(ui, "Edit profile", None).clicked() {
                             self.settings_tab = SettingsTab::Profiles;
                             self.settings_open = true;
                             close = true;
@@ -505,7 +505,7 @@ impl RelayApp {
                             self.settings_open = true;
                             close = true;
                         }
-                        if menu_row(ui, "Add a Community", None).clicked() {
+                        if menu_row(ui, "Add a community", None).clicked() {
                             self.open_community_dialog();
                             close = true;
                         }
@@ -743,14 +743,14 @@ impl RelayApp {
                             controls::description(ui, "Choose and save a picture here to use it everywhere. Removing it also removes it from your other servers. Servers need the latest Relay update.");
                         }
                         ui.horizontal_wrapped(|ui| {
-                            if ui.add(primary("Change Avatar")).clicked() { crop_avatar = true; }
-                            if ui.add_enabled(user.profile.avatar_url.is_some() || editor.draft.avatar != ProfileAvatarChange::Keep, secondary("Remove Avatar")).clicked() {
+                            if ui.add(primary("Change avatar")).clicked() { crop_avatar = true; }
+                            if ui.add_enabled(user.profile.avatar_url.is_some() || editor.draft.avatar != ProfileAvatarChange::Keep, secondary("Remove avatar")).clicked() {
                                 editor.draft.avatar = ProfileAvatarChange::Remove;
                                 editor.preview = None;
                                 editor.preview_rx = None;
                             }
                         });
-                        controls::description(ui, "PNG, JPEG, WebP, BMP or ICO. Your picture changes when you choose Save Changes.");
+                        controls::description(ui, "PNG, JPEG, WebP, BMP or ICO. Your picture changes when you choose Save changes.");
                         ui.add_space(16.0);
                         egui::CollapsingHeader::new("Choose a built-in avatar").show(ui, |ui| {
                             if let Some((texture, bytes)) = gallery.avatars(ui) {
@@ -771,20 +771,20 @@ impl RelayApp {
                         if assets {
                             controls::section_heading(ui, "Banner image", "Choose a picture for the top of your profile.");
                             ui.horizontal_wrapped(|ui| {
-                                if ui.add(secondary("Change Banner")).clicked() {
+                                if ui.add(secondary("Change banner")).clicked() {
                                     crop_banner = true;
                                 }
                                 if ui
                                     .add_enabled(
                                         banner_texture.is_some(),
-                                        secondary("Remove Banner"),
+                                        secondary("Remove banner"),
                                     )
                                     .clicked()
                                 {
                                     remove_banner = true;
                                 }
                             });
-                            controls::description(ui, "Save Image in the crop preview updates your banner. Profile colors use Save Changes below.");
+                            controls::description(ui, "Save image in the crop preview updates your banner. Profile colors use Save changes below.");
                             ui.add_space(16.0);
                             egui::CollapsingHeader::new("Choose a built-in banner").show(ui, |ui| {
                                 preset_banner = gallery.banners(ui);
@@ -872,7 +872,7 @@ impl RelayApp {
                                 controls::description(ui, "Update this server to adjust effect speed and amount.");
                             }
                         }
-                        controls::description(ui, if reduced_motion { "Reduced Motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save Changes to share it." });
+                        controls::description(ui, if reduced_motion { "Reduced motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save changes to share it." });
                         if !expanded_effects {
                             controls::description(ui, "More effects are available after this server is updated.");
                         }
@@ -944,7 +944,7 @@ impl RelayApp {
                                     && editor.dirty()
                                     && editor.valid()
                                     && editor.preview_rx.is_none(),
-                                primary("Save Changes"),
+                                primary("Save changes"),
                             )
                             .clicked()
                         {
@@ -1053,7 +1053,7 @@ impl RelayApp {
                         open_after_message = true;
                     }
                     if self.session.as_ref().is_some_and(|s| s.user.id == user.id)
-                        && ui.add(secondary("Edit Profile")).clicked()
+                        && ui.add(secondary("Edit profile")).clicked()
                     {
                         edit_profile = true;
                     }
@@ -1740,7 +1740,7 @@ mod tests {
                                 result.message = ui.add(secondary("Message")).rect;
                                 ui.add_space(8.0);
                                 ui.horizontal_wrapped(|ui| {
-                                    let _ = ui.button("Add Friend");
+                                    let _ = ui.button("Add friend");
                                     let button = ui.button("Block");
                                     result.block = button.rect;
                                     result.block_id = Some(button.id);

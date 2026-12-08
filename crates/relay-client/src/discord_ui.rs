@@ -294,7 +294,7 @@ impl RelayApp {
                     *draft = baseline.clone();
                 }
                 if ui
-                    .add_enabled(!pending && draft.valid(), primary("Save Changes"))
+                    .add_enabled(!pending && draft.valid(), primary("Save changes"))
                     .clicked()
                 {
                     save = true;

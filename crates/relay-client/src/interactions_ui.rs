@@ -40,7 +40,7 @@ impl RelayApp {
         };
         let chat_target = channel_chat_target(channel, &b.channels);
         response.context_menu(|ui| {
-            if ui.button("Open Channel").clicked() {
+            if ui.button("Open channel").clicked() {
                 self.select(Target::Channel(channel.id.clone()));
                 ui.close_menu();
             }
@@ -57,14 +57,14 @@ impl RelayApp {
                     .iter()
                     .find(|c| c.voice_parent_id.as_ref() == Some(&channel.id))
                 {
-                    if ui.button("Open Text Chat").clicked() {
+                    if ui.button("Open text chat").clicked() {
                         self.select(Target::Channel(chat.id.clone()));
                         ui.close_menu();
                     }
                 }
             }
             if let Some(target) = chat_target.as_ref() {
-                if ui.button("Mark as Read").clicked() {
+                if ui.button("Mark as read").clicked() {
                     // The server bounds this explicit request to the latest message.
                     // Its refreshed read state supplies the actual sequence; never
                     // put this sentinel into the client's automatic-read cache.
@@ -102,7 +102,7 @@ impl RelayApp {
                         }
                     }
                     if before.muted_until > unix_time() {
-                        if ui.button("Unmute Channel").clicked() {
+                        if ui.button("Unmute channel").clicked() {
                             self.prefs
                                 .notification_policies
                                 .entry(key.clone())
@@ -135,7 +135,7 @@ impl RelayApp {
                     }
                 });
             }
-            if channel.kind == "text" && channel.can_send && ui.button("Create Thread").clicked() {
+            if channel.kind == "text" && channel.can_send && ui.button("Create thread").clicked() {
                 self.open_conversation_create("thread", Some(channel.id.clone()));
                 ui.close_menu();
             }
@@ -264,7 +264,7 @@ impl RelayApp {
                 }
             }
             response.context_menu(|ui| {
-                if ui.button("Move Category to Bottom").clicked() {
+                if ui.button("Move category to bottom").clicked() {
                     self.admin_request(
                         AdminMethod::Put,
                         format!("/api/categories/{id}/move"),
@@ -273,7 +273,7 @@ impl RelayApp {
                     );
                     ui.close_menu();
                 }
-                if ui.button("Edit Category").clicked() {
+                if ui.button("Edit category").clicked() {
                     self.admin_ui.section = Section::Channels;
                     self.settings_tab = SettingsTab::Server;
                     self.settings_open = true;
@@ -289,7 +289,7 @@ impl RelayApp {
         response: &egui::Response,
     ) {
         response.context_menu(|ui| {
-            if ui.button("View Profile").clicked() {
+            if ui.button("View profile").clicked() {
                 self.open_profile(user.clone());
                 ui.close_menu();
             }
@@ -309,7 +309,7 @@ impl RelayApp {
                 .bootstrap
                 .as_ref()
                 .is_some_and(|b| b.has_permission(PERMISSION_MEMBERS))
-                && ui.button("Manage Member").clicked()
+                && ui.button("Manage member").clicked()
             {
                 self.admin_ui.section = Section::Members;
                 self.settings_tab = SettingsTab::Server;
@@ -325,15 +325,15 @@ impl RelayApp {
         response: &egui::Response,
     ) {
         response.context_menu(|ui| {
-            if ui.button("View Larger").clicked() {
+            if ui.button("View larger").clicked() {
                 self.stream_preview = Some(key.into());
                 ui.close_menu();
             }
-            if ui.button("Pop Out").clicked() {
+            if ui.button("Pop out").clicked() {
                 self.stream_popout = Some(key.into());
                 ui.close_menu();
             }
-            if ui.button("Full Screen").clicked() {
+            if ui.button("Full screen").clicked() {
                 self.stream_restore_fullscreen =
                     ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
                 self.stream_preview = Some(key.into());
