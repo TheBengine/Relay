@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TheBengine/Relay/releases/latest/download/Relay-Setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/TheBengine/Relay/releases/latest/download/Relay-Portable.zip">Portable version</a>
+  <a href="https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Portable.zip">Portable version</a>
   &nbsp;·&nbsp;
   <a href="docs/operator/README.md">Host a server</a>
   &nbsp;·&nbsp;
@@ -108,7 +108,7 @@ preview contains.
 
 ## Get started
 
-1. **Download and install** [Relay-Setup.exe](https://github.com/TheBengine/Relay/releases/latest/download/Relay-Setup.exe).
+1. **Download and install** [Relay-Setup.exe](https://github.com/TheBengine/Relay/releases/download/v0.10.0-preview.20261121.2/Relay-Setup.exe).
 2. **Create a Relay account.** You don't need an invitation.
 3. **Open Friends** to message and call people, or **create a server** for your group.
 4. **Invite your friends.** Open **Invite friends**, copy the invitation and send it.
