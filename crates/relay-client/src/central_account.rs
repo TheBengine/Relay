@@ -209,13 +209,25 @@ impl SyncHttpClient for Transport {
             return Err(fail());
         }
         let (parts, body) = request.into_parts();
-        let response = self
-            .client
-            .request(parts.method, url)
-            .headers(parts.headers)
-            .body(body)
-            .send()
-            .map_err(|error| account_transport_error(&error))?;
+        let send = |client: &reqwest::blocking::Client| {
+            client
+                .request(parts.method.clone(), url.clone())
+                .headers(parts.headers.clone())
+                .body(body.clone())
+                .send()
+        };
+        let response = match send(&self.client) {
+            Ok(response) => response,
+            // A stale tailnet answer for the public service name: retry once
+            // against its public addresses (see account_dns_fallback).
+            Err(error) if error.is_connect() && !self.cancelled.load(Ordering::Acquire) => {
+                match crate::account_dns_fallback::retry_client(&url, account_http_settings) {
+                    Some(client) => send(&client).map_err(|error| account_transport_error(&error))?,
+                    None => return Err(account_transport_error(&error)),
+                }
+            }
+            Err(error) => return Err(account_transport_error(&error)),
+        };
         if response.status().is_redirection()
             || response
                 .content_length()
@@ -919,16 +931,22 @@ fn revoke(provider: &Provider, saved: &SavedSession) {
         .send();
 }
 
+fn account_http_settings(
+    builder: reqwest::blocking::ClientBuilder,
+) -> reqwest::blocking::ClientBuilder {
+    builder
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
+}
+
 fn account_client(
     provider: &Provider,
     cancel: &Arc<AtomicBool>,
 ) -> Result<(AccountClient, Transport)> {
     let http = Transport {
-        client: reqwest::blocking::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(10))
+        client: account_http_settings(reqwest::blocking::Client::builder())
             .build()
             .map_err(|_| "The Relay account connection could not start.")?,
         provider: provider.clone(),

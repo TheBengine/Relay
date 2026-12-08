@@ -49,6 +49,7 @@ mod voice_problem;
 mod voice_quality;
 mod call_alerts;
 mod capture;
+mod account_dns_fallback;
 mod central_account;
 mod cleartext;
 mod chat_features;
