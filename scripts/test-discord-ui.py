@@ -13,6 +13,7 @@ parser.add_argument('--variants-only',action='store_true',help='Review only non-
 parser.add_argument('--jobs',type=int,default=1,help='Capture windows open at once. Windows of one account share its encryption keys, which only one process may hold, so more than 1 gives undecryptable shots')
 parser.add_argument('--settle-ms',type=int,default=1000,help='Minimum time before a capture once the view is ready')
 parser.add_argument('--slow-settle-ms',type=int,default=1500,help='The same for voice, stream, GIF and crop views')
+parser.add_argument('--language',default='en',choices=['en','da'],help='App language for every capture, so shots never mix the PC\'s language with English')
 parser.add_argument('--output-dir',type=pathlib.Path,help='Optional separate review directory; historical release captures remain untouched')
 args=parser.parse_args()
 version=args.version
@@ -140,7 +141,7 @@ try:
         for user in users[1:]: locked_call('GET','/api/bootstrap',user['token'])
         auth_options=[] if signed_out else ['--capture-authenticated']
         started=time.monotonic()
-        child=subprocess.Popen([str(client),'--server',api.base,'--username','Alex','--size',size,'--capture',str(image),*auth_options,'--reduced-motion','--theme',theme,*options],env=env,cwd=package,stdout=log,stderr=log,startupinfo=startup)
+        child=subprocess.Popen([str(client),'--server',api.base,'--username','Alex','--size',size,'--capture',str(image),*auth_options,'--reduced-motion','--language',args.language,'--theme',theme,*options],env=env,cwd=package,stdout=log,stderr=log,startupinfo=startup)
         try:
             deadline=time.monotonic()+20
             while (not image.exists() or image.stat().st_size<=1000) and child.poll() is None and time.monotonic()<deadline: time.sleep(.05)

@@ -1414,7 +1414,7 @@ impl RelayApp {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let has_actions = can_reset || can_moderate || timeout_left.is_some();
                             if has_actions {
-                                ui.menu_button(RichText::new("⋯").size(font_size(18.0)), |ui| {
+                                ui.menu_button("•••", |ui| {
                                     if can_reset
                                         && ui
                                             .button("Create password reset code")
@@ -1560,7 +1560,7 @@ impl RelayApp {
             });
         }
         issued_code_ui(ui, &self.admin_data, "reset-code", "Give this code to the member privately. It works once, within 24 hours, and replaces their community password.");
-        if ui.small_button("Refresh members").clicked() {
+        if ui.add(secondary("Refresh members")).clicked() {
             self.refresh_admin_data("members", "/api/members");
         }
         if bootstrap.has_permission(PERMISSION_CHANNELS) {

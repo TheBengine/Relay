@@ -177,7 +177,7 @@ impl RelayApp {
         user_id: &str,
         name: &str,
     ) {
-        if !bootstrap.has_permission(PERMISSION_ROLES) {
+        if !bootstrap.has_permission(PERMISSION_ROLES) || bootstrap.roles.is_empty() {
             return;
         }
         let baseline = bootstrap
@@ -205,7 +205,23 @@ impl RelayApp {
             .or_insert_with(|| baseline.clone());
         let mut save = None;
         ui.push_id(("member-custom-roles", user_id), |ui| {
-            ui.collapsing(format!("Roles for {name}"), |ui| {
+            // A short line under the person: their custom roles at a glance,
+            // the checkboxes only when opened.
+            let assigned: Vec<&str> = bootstrap
+                .roles
+                .iter()
+                .filter(|role| baseline.contains(&role.id))
+                .map(|role| role.name.as_str())
+                .collect();
+            let title = if assigned.is_empty() {
+                "Custom roles: none".to_owned()
+            } else {
+                format!("Custom roles: {}", assigned.join(", "))
+            };
+            let _ = name;
+            egui::CollapsingHeader::new(RichText::new(title).color(c_muted()))
+                .id_source(("member-custom-roles-open", user_id))
+                .show(ui, |ui| {
                 for role in &bootstrap.roles {
                     let mut assigned = draft.contains(&role.id);
                     if ui

@@ -29,6 +29,8 @@ fn friend_search_query(value: &str) -> String {
 
 /// Reserve an action column on wide lists; on narrow lists each part gets a
 /// whole row, letting horizontal_wrapped move the actions below the identity.
+const FRIEND_ROW_HEIGHT: f32 = 48.0;
+
 fn friend_row_widths(ui: &egui::Ui) -> (f32, f32) {
     let width = ui.available_width().max(1.0);
     let scale = font_size(14.0) / 14.0;
@@ -538,14 +540,17 @@ impl RelayApp {
                             .inner_margin(Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
-                                // Name and counts on top, actions below on the right.
-                                ui.horizontal(|ui| {
+                                // One line: name and counts on the left, actions on the right.
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(ui.available_width(), crate::appearance::CONTROL_HEIGHT),
+                                    Layout::left_to_right(Align::Center),
+                                    |ui| {
                                     let label = crate::settings_ui::single_line(
                                         ui,
                                         &row.label,
                                         14.0,
                                         c_text(),
-                                        (ui.available_width() - 160.0).max(80.0),
+                                        (ui.available_width() - 360.0).max(80.0),
                                     );
                                     ui.label(label).on_hover_text(&row.label);
                                     ui.label(RichText::new(format!("{} unread", row.unread)).color(c_muted()));
@@ -563,18 +568,18 @@ impl RelayApp {
                                             .color(c_accent()),
                                         );
                                     }
-                                });
-                                button_row(ui, |ui| {
-                                    if ui.add(secondary("View unread")).clicked() {
-                                        self.select_at(row.target.clone(), true);
-                                        self.settings_open = false;
-                                    }
-                                    if ui
-                                        .add_enabled(can_mark, secondary("Mark as read"))
-                                        .clicked()
-                                    {
-                                        self.begin_inbox_read(vec![row.target.clone()]);
-                                    }
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if ui
+                                            .add_enabled(can_mark, secondary("Mark as read"))
+                                            .clicked()
+                                        {
+                                            self.begin_inbox_read(vec![row.target.clone()]);
+                                        }
+                                        if ui.add(primary("View unread")).clicked() {
+                                            self.select_at(row.target.clone(), true);
+                                            self.settings_open = false;
+                                        }
+                                    });
                                 });
                             });
                         ui.add_space(8.0);
@@ -1115,17 +1120,15 @@ impl RelayApp {
                 .color(c_muted()),
             );
         }
-        if tab <= 1 && !rows.is_empty() {
-            ui.add(egui::Label::new(RichText::new(if b.capabilities.iter().any(|cap| cap == "private-calls-v1") { "Call a friend here. They choose whether to accept; incoming calls never open your microphone." } else { "Private voice opens a room. Both people join it themselves; update this server to ring a friend." }).color(c_muted())).wrap(true));
-            ui.add_space(8.0);
-        }
         for member in rows.into_iter().take(100) {
             ui.push_id(&member.id, |ui| {
                 let (identity_width, action_width) = friend_row_widths(ui);
                 // Fixed columns, so every row's buttons line up whatever the
                 // length of the name or status.
                 ui.horizontal_wrapped(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(identity_width, 0.0), Layout::left_to_right(Align::Center), |ui| {
+                    // One row height for both columns, so the buttons sit on
+                    // the name's centre line instead of its top edge.
+                    ui.allocate_ui_with_layout(Vec2::new(identity_width, FRIEND_ROW_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
                     ui.set_width(identity_width);
                     self.user_avatar(ui, &member, 36.0, false);
                     ui.vertical(|ui| {
@@ -1146,7 +1149,7 @@ impl RelayApp {
                         }
                     });
                     });
-                    ui.allocate_ui_with_layout(Vec2::new(action_width, 0.0), Layout::right_to_left(Align::Center), |ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(action_width, FRIEND_ROW_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
                         ui.set_width(action_width);
                         ui.menu_button("•••", |ui| {
                             self.social_buttons(ui, &member);
@@ -1154,9 +1157,14 @@ impl RelayApp {
                         if tab <= 1 && icon_button(ui, Icon::Chat, false, "Message").clicked() {
                             self.select(Target::Direct(member.id.clone()));
                         }
-                        if tab <= 1 && ui.add_enabled(connected, secondary(if b.capabilities.iter().any(|cap| cap == "private-calls-v1") { "Call" } else { "Private voice" }))
-                            .on_hover_text("Call this friend, or open the private room on an older server.")
-                            .clicked() {
+                        let rings = b.capabilities.iter().any(|cap| cap == "private-calls-v1");
+                        if tab <= 1 && ui.add_enabled_ui(connected, |ui| {
+                            icon_button(ui, Icon::Phone, false, if rings {
+                                "Call. They choose whether to accept; a call never opens their microphone."
+                            } else {
+                                "Private voice: opens a room you both join. Update this server to ring a friend."
+                            }).clicked()
+                        }).inner {
                             self.start_friend_call(&member.id);
                         }
                         if (tab >= 2) && tab != 3 {
