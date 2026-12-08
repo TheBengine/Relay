@@ -3653,7 +3653,7 @@ impl SavedDownload {
             .open(temporary)
             .map_err(|_| failed())?;
         let mut zip = zip::ZipWriter::new_append(file).map_err(|_| failed())?;
-        let options = zip::write::FileOptions::default()
+        let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("protected-messages-from-this-pc.json", options)
             .map_err(|_| failed())?;
@@ -4109,7 +4109,7 @@ mod saved_download_tests {
         let path = dir.path().join("data.zip.partial");
         {
             let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
-            zip.start_file("README.txt", zip::write::FileOptions::default()).unwrap();
+            zip.start_file("README.txt", zip::write::SimpleFileOptions::default()).unwrap();
             std::io::Write::write_all(&mut zip, b"from the server").unwrap();
             zip.finish().unwrap();
         }

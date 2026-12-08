@@ -243,7 +243,7 @@ struct Export {
 impl Export {
     fn add(&mut self, name: &str, bytes: &[u8]) -> ApiResult<()> {
         let options =
-            zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         self.zip.start_file(name, options).map_err(|_| failed())?;
         self.zip.write_all(bytes).map_err(|_| failed())
     }
