@@ -997,7 +997,7 @@ pub struct RelayApp {
     /// Windows camera arrival/removal; None when registration failed.
     camera_watch: Option<crate::camera_watch::CameraWatch>,
     cameras_rx: Option<Receiver<Result<Vec<CaptureSource>, String>>>,
-    /// Voice & Video was open last frame: entering it lists the cameras again.
+    /// Voice & video was open last frame: entering it lists the cameras again.
     cameras_page_seen: bool,
     /// Changes waiting for a fresh audio device list.
     device_change: crate::device_follow::Change,
@@ -3790,7 +3790,7 @@ impl Drop for RelayApp {
         let (_, empty) = mpsc::sync_channel(1);
         let pending = std::mem::replace(&mut self.capture_rx, empty);
         std::thread::spawn(move || drop(pending));
-        // Closing the window is not the account's explicit Log Out action.
+        // Closing the window is not the account's explicit Log out action.
         // Network's bounded shutdown preserves remembered logins and key files.
         self.network.finish_drop();
         crate::embedded_network::shutdown();
@@ -4015,7 +4015,7 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool) -> 
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let toggle = 64.0;
                 let response = ui.add_sized(
-                    [(ui.available_width() - toggle - 6.0).max(40.0), height],
+                    [(ui.available_width() - toggle - 12.0).max(40.0), height],
                     egui::TextEdit::singleline(value)
                         .password(!shown)
                         .margin(padding),

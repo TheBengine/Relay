@@ -669,7 +669,7 @@ impl RelayApp {
     fn account_page(&mut self, ui: &mut egui::Ui) {
         controls::page_heading(
             ui,
-            "My Account",
+            "My account",
             "Manage your Relay account and your access to this community.",
         );
         self.central_account_settings(ui);
@@ -742,7 +742,7 @@ impl RelayApp {
     }
 
     fn privacy_page(&mut self, ui: &mut egui::Ui) {
-        controls::page_heading(ui, "Privacy & Safety", "Control what this PC remembers.");
+        controls::page_heading(ui, "Privacy & safety", "Control what this PC remembers.");
         if let Some(error) = &self.preferences_storage_error {
             ui.add(egui::Label::new(RichText::new(error).color(c_bad())).wrap(true));
             controls::description(ui, "Your existing preferences file was preserved. If it cannot be unlocked, settings stay in memory for this session; restore the original file and restart Relay.");
@@ -901,7 +901,7 @@ impl RelayApp {
     fn voice_video_page(&mut self, ui: &mut egui::Ui) {
         controls::page_heading(
             ui,
-            "Voice & Video",
+            "Voice & video",
             "Make sure you sound and look your best.",
         );
         ui.horizontal(|ui| {

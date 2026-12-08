@@ -62,8 +62,12 @@ impl RelayApp {
             ui.add_space(24.0);
             ui.separator();
             ui.add_space(14.0);
+            // The footer speaks to whoever is on this screen: a friend joining
+            // or signing in, or the person hosting.
+            let hosting = self.hosting_setup.new_host
+                || matches!(self.hosting_setup.entry, LoginEntry::Welcome);
             ui.label(
-                RichText::new(if self.hosting_setup.entry == LoginEntry::Join {
+                RichText::new(if !hosting {
                     "Your friend hosts the server. You just connect."
                 } else {
                     "Your server, on your PC. Keep Relay open while friends use it."

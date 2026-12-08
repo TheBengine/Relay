@@ -149,7 +149,7 @@ impl RelayApp {
                                 {
                                     self.refresh_devices();
                                 }
-                                if ui.button("Voice & Video settings").clicked() {
+                                if ui.button("Voice & video settings").clicked() {
                                     self.settings_tab = SettingsTab::VoiceVideo;
                                     self.voice_video_tab = VoiceVideoTab::Voice;
                                     self.settings_open = true;

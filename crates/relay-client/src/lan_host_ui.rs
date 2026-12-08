@@ -1,5 +1,5 @@
 //! The "Find on my local network" switch for a server this PC hosts, in
-//! Server Settings next to Hosting status.
+//! Server settings next to Hosting status.
 //!
 //! The switch only saves the host's choice. It never restarts a running
 //! server: the choice is applied by the next start, and the page says so. What

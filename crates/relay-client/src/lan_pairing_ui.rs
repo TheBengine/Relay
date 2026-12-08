@@ -94,7 +94,7 @@ impl RelayApp {
                 if ui.add(secondary("Revoke code")).clicked(){revoke=true;}
             }else if self.lan_pairing_host.request.is_some(){ui.label("Creating local code...");}
             else if ui.add_enabled(!self.busy,secondary("Create local code")).clicked(){create=true;}
-            ui.label(RichText::new("On the host, enable Find on my local network in Server Settings and restart the server to apply it. Also enable Relay's built-in private sharing, or use HTTPS. Login and server protection work as usual.").color(c_muted()));
+            ui.label(RichText::new("On the host, enable Find on my local network in Server settings and restart the server to apply it. Also enable Relay's built-in private sharing, or use HTTPS. Login and server protection work as usual.").color(c_muted()));
             if let Some(error)=&self.lan_pairing_host.error{ui.label(RichText::new(error).color(c_bad()));}
         });
         if revoke {

@@ -575,7 +575,7 @@ impl RelayApp {
                                         {
                                             self.begin_inbox_read(vec![row.target.clone()]);
                                         }
-                                        if ui.add(primary("View unread")).clicked() {
+                                        if ui.add(secondary("View unread")).clicked() {
                                             self.select_at(row.target.clone(), true);
                                             self.settings_open = false;
                                         }

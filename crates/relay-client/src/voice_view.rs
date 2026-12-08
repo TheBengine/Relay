@@ -137,7 +137,7 @@ impl RelayApp {
                 private,
             )
         {
-            crate::settings_ui::description(ui, "Your voice goes through a relay server. In a two-person call, both of you can enable 'Use a direct connection when faster' in Voice & Video. It may reduce delay and shares your network address with the other person.");
+            crate::settings_ui::description(ui, "Your voice goes through a relay server. In a two-person call, both of you can enable 'Use a direct connection when faster' in Voice & video. It may reduce delay and shares your network address with the other person.");
             if ui.small_button("Open setting").clicked() {
                 self.settings_open = true;
                 self.settings_tab = SettingsTab::VoiceVideo;
@@ -330,7 +330,7 @@ impl RelayApp {
 
     /// Discord's call bar: camera, screen, microphone and deafen (each audio
     /// button with its device menu), the red Disconnect, and at the right end
-    /// the layout, full screen and Voice & Video settings.
+    /// the layout, full screen and Voice & video settings.
     fn call_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -434,7 +434,7 @@ impl RelayApp {
             if show_tools {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    if voice_room_ui::bar_tool(ui, BarTool::Settings, "Voice & Video Settings")
+                    if voice_room_ui::bar_tool(ui, BarTool::Settings, "Voice & video settings")
                         .clicked()
                     {
                         self.settings_open = true;

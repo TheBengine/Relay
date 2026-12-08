@@ -465,7 +465,7 @@ fn audio_device(
             .find(|device| device.name().ok().as_ref() == Some(name))
             .ok_or_else(|| {
                 format!(
-                    "Selected {} is unavailable: {name}. Reconnect it or choose another in Voice & Video.",
+                    "Selected {} is unavailable: {name}. Reconnect it or choose another in Voice & video.",
                     if input {
                         "microphone"
                     } else {
@@ -2307,7 +2307,7 @@ impl NativeAudio {
                         }
                         Ok(DeviceReopen::Retained { settings: Box::new(previous), error })
                     }
-                    Err(restore) if current() => Err(format!("Could not switch audio devices or reopen the previous selection. Choose an available input/output in Voice & Video and retry the call. Details: {error}; {restore}")),
+                    Err(restore) if current() => Err(format!("Could not switch audio devices or reopen the previous selection. Choose an available input/output in Voice & video and retry the call. Details: {error}; {restore}")),
                     Err(_) => Ok(DeviceReopen::Superseded),
                 }
             }
@@ -2606,7 +2606,7 @@ fn record_device_error(
         return;
     }
     let message = format!(
-        "{} stopped. Reconnect it or choose an {} in Voice & Video, then try again. Details: {detail}",
+        "{} stopped. Reconnect it or choose an {} in Voice & video, then try again. Details: {detail}",
         if input { "Microphone" } else { "Audio output" },
         if input { "input" } else { "output" },
     );
@@ -7157,7 +7157,7 @@ mod tests {
             } else {
                 "Audio output stopped."
             }));
-            assert!(error.contains("Voice & Video") && error.contains("device disconnected"));
+            assert!(error.contains("Voice & video") && error.contains("device disconnected"));
             assert!(!error.contains("late teardown"));
             assert_eq!(
                 engine.settings, applied,

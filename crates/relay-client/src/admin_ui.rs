@@ -852,7 +852,7 @@ impl RelayApp {
         };
         let admin = bootstrap.has_permission(PERMISSION_ADMIN);
         let moderator = bootstrap.has_permission(PERMISSION_MEMBERS);
-        crate::settings_ui::page_heading(ui, "Server Settings", &bootstrap.server_name);
+        crate::settings_ui::page_heading(ui, "Server settings", &bootstrap.server_name);
         match self.admin_ui.section {
             Section::Overview => {
                 self.server_presentation_ui(ui, &bootstrap);

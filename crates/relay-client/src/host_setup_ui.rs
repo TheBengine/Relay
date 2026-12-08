@@ -1305,7 +1305,7 @@ impl RelayApp {
                             let local = self.session.is_none() || crate::local_host::is_local_url(&self.login.url);
                             let available = local && !self.busy && self.voice_channel.is_none() && self.joining_voice.is_none() && self.pending_sends.is_empty();
                             if ui.add_enabled(available, primary("Start this community with Tailscale")).clicked() { self.start_tailscale_host(address); }
-                            ui.label(RichText::new("Create the owner locally first. Stop this server in Server Settings before changing its sharing mode; the existing community and keys are kept.").color(c_muted()));
+                            ui.label(RichText::new("Create the owner locally first. Stop this server in Server settings before changing its sharing mode; the existing community and keys are kept.").color(c_muted()));
                         }
                     }
                 }

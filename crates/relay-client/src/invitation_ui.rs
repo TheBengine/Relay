@@ -514,11 +514,6 @@ impl RelayApp {
                 ui.label(RichText::new(error).size(font_size(12.0)).color(c_bad()));
             }
             ui.add_space(6.0);
-            ui.label(
-                RichText::new("Each person keeps their own encryption keys.")
-                    .size(font_size(TEXT_CAPTION))
-                    .color(c_muted()),
-            );
             if crate::local_host::is_local_url(&self.login.url)
                 && ui
                     .add(secondary("Invite friends from outside your home"))
