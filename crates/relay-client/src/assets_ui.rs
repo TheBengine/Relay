@@ -700,7 +700,7 @@ impl RelayApp {
     pub(super) fn expressions_settings(&mut self, ui: &mut egui::Ui) {
         crate::settings_ui::page_heading(
             ui,
-            "Emoji & Stickers",
+            "Emoji & stickers",
             "Static community images, available to your members.",
         );
         let Some(b) = self.bootstrap.clone() else {

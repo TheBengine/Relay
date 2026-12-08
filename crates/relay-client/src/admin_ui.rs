@@ -151,7 +151,7 @@ impl ServerUi {
             (Section::Overview, "Overview", true),
             (
                 Section::Channels,
-                "Channels & Permissions",
+                "Channels & permissions",
                 bootstrap.has_permission(PERMISSION_CHANNELS),
             ),
             (
@@ -159,12 +159,12 @@ impl ServerUi {
                 "Roles",
                 bootstrap.has_permission(PERMISSION_ROLES),
             ),
-            (Section::Members, "Members & Moderation", staff),
-            (Section::Audit, "Audit Log", staff),
+            (Section::Members, "Members & moderation", staff),
+            (Section::Audit, "Audit log", staff),
             (Section::Reports, "Reports", staff),
             (
                 Section::Expressions,
-                "Emoji & Stickers",
+                "Emoji & stickers",
                 bootstrap.has_permission(PERMISSION_CHANNELS),
             ),
             (
@@ -177,7 +177,7 @@ impl ServerUi {
                 "Hosts",
                 bootstrap.capabilities.iter().any(|c| c == "hosting-v1"),
             ),
-            (Section::Backups, "Backups & Restore", admin),
+            (Section::Backups, "Backups & restore", admin),
             (Section::Uploads, "Uploads", upload_policy_owner(bootstrap)),
             (
                 Section::ChatFeatures,

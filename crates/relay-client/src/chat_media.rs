@@ -687,7 +687,7 @@ mod tests {
         image.texture_internal(&ctx, true, true, false, at(7100));
         assert_eq!(
             image.texture_frame, 0,
-            "Reduced Motion overrides manual Play"
+            "Reduced motion overrides manual Play"
         );
         assert_eq!(image.position, Duration::from_millis(80));
         image.texture_internal(&ctx, false, false, false, at(9000));

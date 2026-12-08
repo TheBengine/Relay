@@ -249,7 +249,7 @@ impl RelayApp {
                             } else if call.connected {
                                 ("Voice Connected", c_good())
                             } else {
-                                ("Connecting Voice…", voice_room_ui::AMBER)
+                                ("Connecting voice…", voice_room_ui::AMBER)
                             };
                             // Light theme: a darker amber keeps AA contrast on the light panel.
                             let tone = if tone == voice_room_ui::AMBER && c_card().r() > 128 {

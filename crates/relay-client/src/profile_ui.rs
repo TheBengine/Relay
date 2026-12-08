@@ -872,7 +872,7 @@ impl RelayApp {
                                 controls::description(ui, "Update this server to adjust effect speed and amount.");
                             }
                         }
-                        controls::description(ui, if reduced_motion { "Reduced Motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save changes to share it." });
+                        controls::description(ui, if reduced_motion { "Reduced motion is on: effects stay still. You can change this in Accessibility." } else { "Your choice is shown on the profile card. Save changes to share it." });
                         if !expanded_effects {
                             controls::description(ui, "More effects are available after this server is updated.");
                         }

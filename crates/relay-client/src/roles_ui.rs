@@ -279,7 +279,7 @@ impl RelayApp {
         }
     }
     fn audit_log_ui(&mut self, ui: &mut egui::Ui, bootstrap: &Bootstrap) {
-        crate::settings_ui::page_heading(ui,"Audit Log","Recent role, member and server administration. Conversation content is not recorded here.");
+        crate::settings_ui::page_heading(ui,"Audit log","Recent role, member and server administration. Conversation content is not recorded here.");
         self.ensure_admin_data("audit", "/api/audit-log");
         let records = self
             .admin_data
