@@ -1,0 +1,55 @@
+<#
+.SYNOPSIS
+Registers a weekly Windows task that keeps Relay's signed update metadata fresh.
+
+.DESCRIPTION
+Runs scripts\refresh-update-metadata.py once a week and at logon, as the current
+user (the publisher store is DPAPI-protected for this user on this PC). The
+script does nothing until less than 14 days remain, then re-signs the live
+release's metadata and pushes only those JSON files to gh-pages.
+
+The task runs only while this user is signed in (DPAPI needs the user's logon),
+and catches up after a missed run. Output is appended to refresh.log in -Work,
+which is trimmed to its last 200 lines on each run.
+
+Remove it with: Unregister-ScheduledTask -TaskName 'Relay update metadata refresh'
+#>
+param(
+    [Parameter(Mandatory)] [string] $Store,
+    [Parameter(Mandatory)] [string] $Work,
+    [Parameter(Mandatory)] [string] $Pages,
+    [string] $Python = (Get-Command python -ErrorAction Stop).Source,
+    [ValidateSet('beta', 'stable')] [string] $Channel = 'beta'
+)
+$ErrorActionPreference = 'Stop'
+$script = Join-Path $PSScriptRoot 'refresh-update-metadata.py'
+foreach ($path in @($Store, $Pages, $script)) {
+    if (-not (Test-Path -LiteralPath $path)) { throw "Missing: $path" }
+}
+New-Item -ItemType Directory -Force -Path $Work | Out-Null
+$log = Join-Path $Work 'refresh.log'
+
+# One small wrapper so the log stays bounded instead of growing forever.
+$runner = Join-Path $Work 'run-refresh.ps1'
+@"
+`$ErrorActionPreference = 'Continue'
+`$log = '$log'
+"--- `$(Get-Date -Format o)" | Add-Content -LiteralPath `$log
+& '$Python' '$script' --store '$Store' --work '$Work' --pages '$Pages' --channel $Channel --push *>&1 |
+    Add-Content -LiteralPath `$log
+`$lines = Get-Content -LiteralPath `$log -Tail 200
+Set-Content -LiteralPath `$log -Value `$lines
+"@ | Set-Content -LiteralPath $runner -Encoding UTF8
+
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runner`""
+$triggers = @(
+    (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 18:00),
+    (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME")
+)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName 'Relay update metadata refresh' -Action $action -Trigger $triggers `
+    -Settings $settings -Principal $principal -Force | Out-Null
+"Registered 'Relay update metadata refresh' (weekly Monday 18:00 and at logon). Log: $log"
