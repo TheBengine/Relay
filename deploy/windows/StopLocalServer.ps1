@@ -1,0 +1,137 @@
+<#
+Stops this installation's own local Relay server before Setup replaces its files.
+
+Setup runs this from {tmp} after verifying its hash, with a verified copy of the
+new relay-server.exe as -StopBinary (so the installed binary is never locked by
+the stop request). Only servers started from this installation's relay.exe or
+dist\relay-server.exe are considered, and only when the process, its
+server-runtime.json and managed-instance.json all agree on pid, executable,
+data folder, server id and instance id. The stop is the server's own graceful
+`--stop`; no process is ever killed. Exit 0 = nothing left running.
+
+Dot-source with -FunctionsOnly to load the functions without acting
+(scripts\test-installer-server-stop.ps1 does this).
+#>
+[CmdletBinding()]
+param(
+    [string]$InstallDirectory,
+    [string]$StopBinary,
+    [switch]$FunctionsOnly
+)
+$ErrorActionPreference = 'Stop'
+
+function Get-SetupDirectPath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { throw 'A path is required.' }
+    if ($Path.StartsWith('\\')) { throw 'Network and device paths are refused.' }
+    $full = [IO.Path]::GetFullPath($Path)
+    $root = [IO.Path]::GetPathRoot($full)
+    if ($root -notmatch '^[A-Za-z]:\\$') { throw 'Use a direct local drive path.' }
+    if ((New-Object IO.DriveInfo $root).DriveType -ne [IO.DriveType]::Fixed) {
+        throw 'Mapped, network and removable drives are refused.'
+    }
+    $cursor = $full
+    while ($cursor -and $cursor.Length -gt $root.Length) {
+        if (Test-Path -LiteralPath $cursor) {
+            $item = Get-Item -LiteralPath $cursor -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw 'Redirected paths (links or junctions) are refused.'
+            }
+        }
+        $cursor = [IO.Path]::GetDirectoryName($cursor)
+    }
+    return $full
+}
+
+function Get-SetupComparablePath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    $value = $Path
+    if ($value.StartsWith('\\?\')) { $value = $value.Substring(4) }
+    return [IO.Path]::GetFullPath($value).TrimEnd('\').ToLowerInvariant()
+}
+
+# The single --data argument of a server command line: --data "x", --data x or --data="x".
+function Get-SetupServerData([string]$CommandLine) {
+    $pattern = '(?:^|\s)--data(?:=|\s+)(?:"([^"]*)"|(\S+))'
+    $found = [regex]::Matches([string]$CommandLine, $pattern)
+    if ($found.Count -ne 1) { throw 'The server command line must name exactly one data folder.' }
+    $match = $found[0]
+    $value = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+    if ([string]::IsNullOrWhiteSpace($value)) { throw 'The server data folder is empty.' }
+    return $value
+}
+
+function Test-SetupServerIdentity($Process, $Runtime, $Managed, [string]$Data) {
+    $exe = Get-SetupComparablePath $Process.ExecutablePath
+    $dataPath = Get-SetupComparablePath $Data
+    foreach ($record in @($Runtime, $Managed)) {
+        if ($null -eq $record) { throw 'A server record is missing.' }
+        if ([int64]$record.pid -ne [int64]$Process.ProcessId) { throw 'The server record names another process.' }
+        if ((Get-SetupComparablePath ([string]$record.exe)) -ne $exe) { throw 'The server record names another executable.' }
+        if ((Get-SetupComparablePath ([string]$record.data)) -ne $dataPath) { throw 'The server record names another data folder.' }
+    }
+    foreach ($field in @('server_id', 'instance_id')) {
+        $a = [string]$Runtime.$field; $b = [string]$Managed.$field
+        if ([string]::IsNullOrWhiteSpace($a) -or $a -ne $b) { throw "The server records disagree about $field." }
+    }
+    return $true
+}
+
+function Read-SetupServerRecord([string]$Path) {
+    $path = Get-SetupDirectPath $Path
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'A server record is missing.' }
+    if ((Get-Item -LiteralPath $path).Length -gt 64KB) { throw 'A server record is too large.' }
+    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+
+# Plans only for servers started from this installation's own binaries.
+function Get-SetupServerPlans([string]$InstallDirectory, $Processes) {
+    $install = Get-SetupDirectPath $InstallDirectory
+    $owned = @(
+        (Get-SetupComparablePath (Join-Path $install 'relay-server.exe')),
+        (Get-SetupComparablePath (Join-Path $install 'dist\relay-server.exe'))
+    )
+    foreach ($process in @($Processes)) {
+        if ($null -eq $process -or -not $process.ExecutablePath) { continue }
+        if ($owned -notcontains (Get-SetupComparablePath $process.ExecutablePath)) { continue }
+        $data = Get-SetupDirectPath (Get-SetupServerData $process.CommandLine)
+        $runtime = Read-SetupServerRecord (Join-Path $data 'server-runtime.json')
+        $managed = Read-SetupServerRecord (Join-Path $data 'managed-instance.json')
+        $null = Test-SetupServerIdentity $process $runtime $managed $data
+        [pscustomobject]@{ Process = $process; Data = $data }
+    }
+}
+
+function Stop-SetupServers([string]$InstallDirectory, [string]$StopBinary) {
+    $binary = Get-SetupDirectPath $StopBinary
+    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The stop helper is missing.' }
+    $processes = @(Get-CimInstance Win32_Process -Filter "Name='relay-server.exe'")
+    $plans = @(Get-SetupServerPlans $InstallDirectory $processes)
+    foreach ($plan in $plans) {
+        & $binary --data $plan.Data --stop | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Graceful stop failed. No process was killed.' }
+    }
+    foreach ($plan in $plans) {
+        $id = [int]$plan.Process.ProcessId
+        $deadline = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $deadline) {
+            $running = Get-Process -Id $id -ErrorAction SilentlyContinue
+            $record = Test-Path -LiteralPath (Join-Path $plan.Data 'server-runtime.json')
+            if (-not $running -and -not $record) { break }
+            Start-Sleep -Milliseconds 200
+        }
+        if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
+            throw 'Shutdown was requested but the server is still closing. No process was killed.'
+        }
+    }
+    return $plans.Count
+}
+
+if ($FunctionsOnly) { return }
+try {
+    $count = Stop-SetupServers $InstallDirectory $StopBinary
+    Write-Output "Stopped $count local Relay server(s)."
+    exit 0
+} catch {
+    Write-Error $_.Exception.Message -ErrorAction Continue
+    exit 1
+}

@@ -1,2 +1,6 @@
 components/livekit/*.patch -text -whitespace
 components/livekit/recipe.json text eol=lf
+# Hash-pinned trust inputs: a CRLF checkout (core.autocrlf=true) changes their
+# SHA-256 and the compiled update policy then refuses to load.
+crates/relay-updater/publisher/*.json -text
+deploy/windows/*.ps1 text eol=crlf
