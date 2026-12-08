@@ -41,8 +41,10 @@ $runner = Join-Path $Work 'run-refresh.ps1'
 Set-Content -LiteralPath `$log -Value `$lines
 "@ | Set-Content -LiteralPath $runner -Encoding UTF8
 
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runner`""
+# conhost --headless gives powershell, python and git a console that is never
+# shown; powershell -WindowStyle Hidden still flashes a window first.
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' `
+    -Argument "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$runner`""
 $triggers = @(
     (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 18:00),
     (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME")
