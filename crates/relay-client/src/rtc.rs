@@ -26,7 +26,8 @@ use livekit::webrtc::{
 use livekit::webrtc::{
     native::yuv_helper,
     prelude::{
-        I420Buffer, RtcVideoSource, VideoFormatType, VideoFrame, VideoResolution, VideoRotation,
+        I420Buffer, RtcVideoSource, VideoBuffer, VideoFormatType, VideoFrame, VideoResolution,
+        VideoRotation,
     },
     video_source::native::NativeVideoSource,
     video_stream::native::NativeVideoStream,
@@ -1816,6 +1817,7 @@ fn begin_video_rebind(
     let previous_sid = current.sid.clone();
     let previous_native_id = previous_track.rtc_track().id();
     let options = current.options;
+    let svc = screen_svc_mode(camera, hardware, options);
     if software_fallback {
         current.pipeline = VideoPipeline::Software;
     }
@@ -1864,11 +1866,7 @@ fn begin_video_rebind(
                         LocalTrack::Video(track.clone()),
                         TrackPublishOptions {
                             source: expected_source,
-                            video_codec: if hardware {
-                                VideoCodec::H264
-                            } else {
-                                VideoCodec::VP8
-                            },
+                            video_codec: publish_codec(hardware, &svc),
                             video_encoder: if hardware {
                                 VideoEncoderBackend::PreEncoded
                             } else {
@@ -1880,6 +1878,7 @@ fn begin_video_rebind(
                             }),
                             degradation_preference: degradation(options),
                             simulcast: false,
+                            scalability_mode: svc,
                             ..Default::default()
                         },
                     ),
@@ -2722,6 +2721,7 @@ async fn recover_software_publication_inner(
     );
     track.rtc_track().set_enabled(false);
     let participant = room.local_participant();
+    let svc = screen_svc_mode(camera, false, current.options);
     let publishing = participant.publish_track(
         LocalTrack::Video(track.clone()),
         TrackPublishOptions {
@@ -2730,7 +2730,7 @@ async fn recover_software_publication_inner(
             } else {
                 TrackSource::Screenshare
             },
-            video_codec: VideoCodec::VP8,
+            video_codec: publish_codec(false, &svc),
             video_encoder: VideoEncoderBackend::Software,
             video_encoding: Some(VideoEncoding {
                 max_bitrate: u64::from(current.options.target_bitrate()),
@@ -2738,6 +2738,7 @@ async fn recover_software_publication_inner(
             }),
             degradation_preference: degradation(current.options),
             simulcast: false,
+            scalability_mode: svc,
             ..Default::default()
         },
     );
@@ -2854,7 +2855,9 @@ async fn start_publication(
     let force_software = capture_source.id == "relay-owned-concurrent-fixture";
     #[cfg(not(test))]
     let force_software = false;
-    let pipeline = if force_software {
+    // Layers need WebRTC's own encoder; hardware H.264 arrives pre-encoded.
+    let svc_software = !camera && options.layered_screen && options.codec == VideoCodecPreference::Auto;
+    let pipeline = if force_software || svc_software {
         VideoPipeline::Software
     } else {
         match options.codec {
@@ -2911,6 +2914,7 @@ async fn start_publication(
             TrackSource::Screenshare
         },
     )?;
+    let svc = screen_svc_mode(camera, hardware, options);
     let publication = tokio::time::timeout(
         Duration::from_secs(8),
         room.local_participant().publish_track(
@@ -2921,11 +2925,7 @@ async fn start_publication(
                 } else {
                     TrackSource::Screenshare
                 },
-                video_codec: if hardware {
-                    VideoCodec::H264
-                } else {
-                    VideoCodec::VP8
-                },
+                video_codec: publish_codec(hardware, &svc),
                 video_encoder: if hardware {
                     VideoEncoderBackend::PreEncoded
                 } else {
@@ -2937,6 +2937,7 @@ async fn start_publication(
                 }),
                 degradation_preference: degradation(options),
                 simulcast: false,
+                scalability_mode: svc,
                 ..Default::default()
             },
         ),
@@ -3401,6 +3402,31 @@ fn sent_video(
     )
 }
 
+/// Layered screen shares (SVC), when the sharer turned on "Help Viewers on
+/// Slow Connections". The VP9 encoder sends one stream holding a full-size and
+/// a half-size picture, each at three frame rates. The LiveKit server forwards
+/// each viewer only the layers their connection carries, so a slow viewer gets
+/// the small or slower picture instead of a frozen one, nothing is encoded
+/// twice and the server never re-encodes. Frame encryption is unchanged: the
+/// server reads layer markers from the RTP headers, not from the picture.
+/// Cameras stay single-layer. Hardware H.264 arrives already encoded and has
+/// no layers. `None` means a normal single-layer stream.
+fn screen_svc_mode(camera: bool, hardware: bool, options: CaptureOptions) -> Option<String> {
+    (!camera && !hardware && options.layered_screen).then(|| SCREEN_SVC_MODE.to_owned())
+}
+const SCREEN_SVC_MODE: &str = "L2T3_KEY";
+
+/// The codec for a publication: SVC needs VP9, hardware sends H.264.
+fn publish_codec(hardware: bool, svc: &Option<String>) -> VideoCodec {
+    if hardware {
+        VideoCodec::H264
+    } else if svc.is_some() {
+        VideoCodec::VP9
+    } else {
+        VideoCodec::VP8
+    }
+}
+
 /// Auto keeps the SDK's per-source default (smooth camera, sharp screen).
 fn degradation(options: CaptureOptions) -> Option<DegradationPreference> {
     match options.priority {
@@ -3510,6 +3536,75 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
     }
 }
 
+/// The size a frame is sent at: inside the profile's bound with the aspect
+/// ratio kept (rounded as `image` resizes), never enlarged, even for 4:2:0.
+fn profile_dimensions(width: u32, height: u32, profile: VideoProfile) -> (u32, u32) {
+    let (max_width, max_height) = profile.quality.dimensions();
+    let (width, height) = if width <= max_width && height <= max_height {
+        (width, height)
+    } else {
+        let ratio = f64::min(
+            f64::from(max_width) / f64::from(width),
+            f64::from(max_height) / f64::from(height),
+        );
+        (
+            ((f64::from(width) * ratio).round() as u32).max(1),
+            ((f64::from(height) * ratio).round() as u32).max(1),
+        )
+    };
+    (width & !1, height & !1)
+}
+
+/// Capture to encoder input in libyuv only: RGBA to I420 at capture size (an
+/// odd edge pixel dropped), then a SIMD scale when the profile is smaller.
+/// This replaces a per-frame CPU resize of RGBA in the `image` crate, which
+/// took tens of milliseconds for large screens and delayed every frame.
+fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Buffer, String> {
+    if frame.width < 2
+        || frame.height < 2
+        || !valid_video_dimensions(frame.width, frame.height)
+        || frame.rgba.len() != frame.width as usize * frame.height as usize * 4
+        || frame.timestamp_us < 0
+    {
+        return Err("Invalid raw RTC frame".into());
+    }
+    let (crop_width, crop_height) = (frame.width & !1, frame.height & !1);
+    let (width, height) = profile_dimensions(frame.width, frame.height, profile);
+    if rtc_rgba_bytes(crop_width, crop_height).is_none() || rtc_rgba_bytes(width, height).is_none() {
+        return Err("Invalid resized RTC frame".into());
+    }
+    let mut buffer = I420Buffer::new(crop_width, crop_height);
+    let (sy, su, sv) = buffer.strides();
+    let (y, u, v) = buffer.data_mut();
+    yuv_helper::abgr_to_i420(
+        &frame.rgba,
+        frame.width * 4,
+        y,
+        sy,
+        u,
+        su,
+        v,
+        sv,
+        crop_width as i32,
+        crop_height as i32,
+    );
+    if (width, height) == (crop_width, crop_height) {
+        return Ok(buffer);
+    }
+    Ok(buffer.scale(width as i32, height as i32))
+}
+
+/// The local preview shows what is sent, built from the encoder input.
+fn i420_preview(buffer: &I420Buffer) -> ColorImage {
+    let (width, height) = (buffer.width(), buffer.height());
+    let mut rgba = vec![0; width as usize * height as usize * 4];
+    let (sy, su, sv) = buffer.strides();
+    let (y, u, v) = buffer.data();
+    yuv_helper::i420_to_abgr(y, sy, u, su, v, sv, &mut rgba, width * 4, width as i32, height as i32);
+    ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
+}
+
+#[cfg(test)]
 fn resize_for_profile(
     frame: RawCaptureFrame,
     profile: VideoProfile,
@@ -3587,14 +3682,18 @@ fn pump_video(
     let conversion = state.video_conversion.try_lock().ok();
     let frame = frame.filter(|_| conversion.is_some());
     if let Some(frame) = frame {
-        let frame = resize_for_profile(frame, profile)?;
+        let timestamp_us = frame.timestamp_us;
+        let buffer = profile_i420(&frame, profile)?;
+        drop(frame);
+        let preview = (state.video_visible.load(Ordering::Acquire)
+            && current_source(state, camera, publication.generation))
+        .then(|| i420_preview(&buffer));
         match &mut publication.pipeline {
             VideoPipeline::Software => {
-                let buffer = rgba_to_i420(&frame)?;
                 if current_source(state, camera, publication.generation) {
                     publication.source.capture_frame(&VideoFrame {
                         rotation: VideoRotation::VideoRotation0,
-                        timestamp_us: frame.timestamp_us,
+                        timestamp_us,
                         frame_metadata: None,
                         buffer,
                     });
@@ -3602,9 +3701,9 @@ fn pump_video(
             }
             #[cfg(target_os = "windows")]
             VideoPipeline::Hardware(encoder) => {
-                let width = frame.width;
-                let height = frame.height;
-                if rtc_rgba_bytes(width, height) != Some(frame.rgba.len()) {
+                let width = buffer.width();
+                let height = buffer.height();
+                if rtc_rgba_bytes(width, height).is_none() {
                     return Err("Invalid hardware capture frame".into());
                 }
                 let bitrate = hardware_video_bitrate(
@@ -3626,9 +3725,15 @@ fn pump_video(
                 encoder.set_bitrate(u64::from(bitrate));
                 let mut nv12 = vec![0; width as usize * height as usize * 3 / 2];
                 let (y, uv) = nv12.split_at_mut(width as usize * height as usize);
-                yuv_helper::abgr_to_nv12(
-                    &frame.rgba,
-                    frame.width * 4,
+                let (sy, su, sv) = buffer.strides();
+                let (src_y, src_u, src_v) = buffer.data();
+                yuv_helper::i420_to_nv12(
+                    src_y,
+                    sy,
+                    src_u,
+                    su,
+                    src_v,
+                    sv,
                     y,
                     width,
                     uv,
@@ -3637,17 +3742,15 @@ fn pump_video(
                     height as i32,
                 );
                 if current_source(state, camera, publication.generation) {
-                    encoder.submit_nv12(nv12, frame.timestamp_us)?;
+                    encoder.submit_nv12(nv12, timestamp_us)?;
                 }
             }
         }
-        if state.video_visible.load(Ordering::Acquire)
-            && current_source(state, camera, publication.generation)
-        {
-            let image = Arc::new(ColorImage::from_rgba_unmultiplied(
-                [frame.width as usize, frame.height as usize],
-                &frame.rgba,
-            ));
+        if let Some(image) = preview.filter(|_| {
+            state.video_visible.load(Ordering::Acquire)
+                && current_source(state, camera, publication.generation)
+        }) {
+            let image = Arc::new(image);
             if let Ok(mut cache) = state.frames.lock() {
                 if current_source(state, camera, publication.generation) {
                     let kind = if camera { "camera" } else { "screen" };
@@ -3657,7 +3760,7 @@ fn pump_video(
                             user_id: identity.into(),
                             kind: kind.into(),
                             image,
-                            timestamp_us: frame.timestamp_us,
+                            timestamp_us,
                         },
                     );
                 }
@@ -3705,6 +3808,7 @@ fn pump_video(
     }
     Ok(())
 }
+#[cfg(test)]
 fn rgba_to_i420(frame: &RawCaptureFrame) -> Result<I420Buffer, String> {
     if rtc_rgba_bytes(frame.width, frame.height) != Some(frame.rgba.len()) || frame.timestamp_us < 0
     {

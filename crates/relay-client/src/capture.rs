@@ -124,6 +124,11 @@ pub struct CaptureOptions {
     pub bitrate: VideoBitrate,
     #[serde(default)]
     pub priority: VideoPriority,
+    /// Screen shares only: send one layered VP9 stream (SVC) so the server can
+    /// give viewers on slow connections a smaller layer. Needs the software
+    /// encoder, so Automatic uses it.
+    #[serde(default)]
+    pub layered_screen: bool,
 }
 
 fn default_adaptive_video() -> bool { true }
@@ -161,6 +166,7 @@ impl Default for CaptureOptions {
             adaptive_video: true,
             bitrate: VideoBitrate::Auto,
             priority: VideoPriority::Auto,
+            layered_screen: false,
         }
     }
 }
@@ -340,8 +346,13 @@ impl FrameSink {
             Self::Jpeg(_) => jpeg_frame(kind, generation, image, options).map(CapturedFrame::Jpeg),
             #[cfg(feature = "native-rtc")]
             Self::Raw(_) => {
+                // The RTC pump scales in libyuv to the quality (and adaptive)
+                // bound; only frames past the 4K ceiling are resized here.
                 let (w, h) = options.quality.dimensions();
-                let image = if image.width() > w || image.height() > h {
+                let image = if image.width() > 0
+                    && image.height() > 0
+                    && !valid_video_dimensions(image.width(), image.height())
+                {
                     image.resize(w, h, FilterType::Triangle)
                 } else {
                     image
