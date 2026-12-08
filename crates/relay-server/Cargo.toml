@@ -39,7 +39,7 @@ tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
 socket2 = { version = "=0.6.5", features = ["all"] }
 tempfile = "3"
-zip = { version = "0.6", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 # Passkey (WebAuthn ES256) signature checks; already in the lock file.
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 fs2 = "0.4"

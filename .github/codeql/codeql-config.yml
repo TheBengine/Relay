@@ -1,0 +1,20 @@
+# CodeQL advanced setup config. Replaces GitHub's default setup, which can't
+# take a config file. See .github/workflows/codeql.yml.
+name: Relay CodeQL config
+
+# Test-only code: fixed keys, nonces and fixture passwords are expected here.
+paths-ignore:
+  - "**/tests.rs"
+  - "**/*_tests.rs"
+  - "**/tests/**"
+  - "scripts/test-*.py"
+  - "vendor/**"
+
+query-filters:
+  # Relay never hard-codes production keys: every key, salt and nonce comes
+  # from OsRng. This rule only matched test fixtures inside #[cfg(test)]
+  # modules, `[0; N]` buffers that OsRng fills on the next line, and
+  # boolean `is_password` arguments in the UI (173 false positives, Dec 2026).
+  # Turned off with Benjamin's OK, 8 Dec 2026.
+  - exclude:
+      id: rust/hard-coded-cryptographic-value
