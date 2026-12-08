@@ -413,7 +413,7 @@ impl RelayApp {
             let width = ui.available_width();
             if gate {
                 let invitation_waiting = invitation_form || self.external_invitation.is_pending();
-                ui.heading(if invitation_waiting { "Sign in to join your friends" } else { "Welcome back" });
+                ui.heading(if invitation_waiting { "Sign in to join your friends" } else { "Sign in to Relay" });
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new(if invitation_waiting {
@@ -445,8 +445,6 @@ impl RelayApp {
                             self.central_account.disconnect();
                         }
                     } else {
-                        ui.label(RichText::new("Sign in to your Relay account.").color(c_muted()));
-                        ui.add_space(16.0);
                         if ui.add_sized([width, 44.0], primary("Sign in")).clicked() {
                             #[cfg(windows)]
                             if let Some(surface) = &mut self.account_webview {
@@ -912,7 +910,7 @@ impl RelayApp {
             return false;
         };
         if other {
-            ui.heading("Join your friends");
+            ui.heading("Join friends");
         }
         ui.label(format!(
             "Continue as @{}. No new server password needed.",

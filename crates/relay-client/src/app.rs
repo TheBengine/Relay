@@ -4001,12 +4001,44 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool) -> 
     } else {
         Vec2::new(10.0, 8.0)
     };
-    let mut response = ui.add_sized(
-        [ui.available_width(), height],
-        egui::TextEdit::singleline(value)
-            .password(password)
-            .margin(padding),
-    );
+    let placeholder = match label {
+        "INVITATION" => Some("Paste the link or code here"),
+        _ => None,
+    };
+    let mut response = if password {
+        // A Show/Hide toggle beside the field, so a typo can be checked
+        // before signing in. Only the visibility is remembered, per field.
+        let shown_id = ui.id().with((label, "password-shown"));
+        let mut shown = ui.data(|d| d.get_temp::<bool>(shown_id)).unwrap_or(false);
+        let response = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let toggle = 64.0;
+                let response = ui.add_sized(
+                    [(ui.available_width() - toggle - 6.0).max(40.0), height],
+                    egui::TextEdit::singleline(value)
+                        .password(!shown)
+                        .margin(padding),
+                );
+                if ui
+                    .add_sized([toggle, height], secondary(if shown { "Hide" } else { "Show" }))
+                    .on_hover_text(if shown { "Hide the password" } else { "Show the password" })
+                    .clicked()
+                {
+                    shown = !shown;
+                }
+                response
+            })
+            .inner;
+        ui.data_mut(|d| d.insert_temp(shown_id, shown));
+        response
+    } else {
+        let mut edit = egui::TextEdit::singleline(value).password(false).margin(padding);
+        if let Some(placeholder) = placeholder {
+            edit = edit.hint_text(hint(placeholder));
+        }
+        ui.add_sized([ui.available_width(), height], edit)
+    };
     crate::accessible_input::apply(ui, &mut response, value, 16 * 1024);
     if let Some(help) = help.filter(|_| response.has_focus()) {
         ui.add_space(4.0);

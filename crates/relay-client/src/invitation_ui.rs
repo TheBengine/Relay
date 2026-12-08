@@ -433,7 +433,7 @@ impl RelayApp {
             .default_width(400.0);
         // The shared header (title, Close, Escape) stays above the scrolling body.
         if host_setup_ui::show_with_header(ctx, window, "Invite someone", |ui| {
-            ui.label("Send this link to your friend in any chat. They click it, then choose Open Relay in their browser. They can also paste it into Join a server in the app.");
+            ui.label(RichText::new("Send this link to a friend in any chat. Opening it brings them straight into Relay.").color(c_muted()));
             ui.add_space(12.0);
             let offer = self.prefs.connection.offer.clone();
             let final_invitation = Invitation::new(
@@ -469,20 +469,41 @@ impl RelayApp {
             if copied {
                 ctx.request_repaint_after(Duration::from_secs(5));
             }
-            if ui
-                .add_enabled(
-                    link.is_ok(),
-                    primary(if copied {
-                        "Copied — ready to send"
-                    } else if local_only {
-                        "Copy local invitation"
+            // The link itself is visible, with Copy beside it, so people see
+            // what they are sending. Streamer mode hides only the text.
+            let hide = self.streamer_active() && self.prefs.streamer.hide_addresses;
+            let mut copy = false;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let button = 92.0;
+                let mut shown = match &link {
+                    Ok(_) if hide => "•••••••••••••••••••••".to_owned(),
+                    Ok(link) => link.clone(),
+                    Err(_) => String::new(),
+                };
+                ui.add_sized(
+                    [(ui.available_width() - button - 8.0).max(80.0), crate::appearance::CONTROL_HEIGHT],
+                    egui::TextEdit::singleline(&mut shown)
+                        .interactive(link.is_ok() && !hide)
+                        .margin(Vec2::new(10.0, 8.0)),
+                );
+                copy = ui
+                    .add_enabled(
+                        link.is_ok(),
+                        primary(if copied { "Copied" } else { "Copy" })
+                            .min_size(Vec2::new(button, crate::appearance::CONTROL_HEIGHT)),
+                    )
+                    .on_hover_text(if local_only {
+                        "Copy the local invitation"
                     } else {
-                        "Copy invitation"
+                        "Copy the invitation link"
                     })
-                    .min_size(Vec2::new(ui.available_width(), 40.0)),
-                )
-                .clicked()
-            {
+                    .clicked();
+            });
+            if copied {
+                ui.label(RichText::new("Copied. Paste it to your friend.").color(c_good()));
+            }
+            if copy {
                 if let Ok(link) = &link {
                     ui.output_mut(|output| output.copied_text = link.clone());
                     ctx.data_mut(|data| data.insert_temp(copied_id, Instant::now()));

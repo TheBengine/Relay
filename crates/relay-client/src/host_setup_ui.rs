@@ -155,8 +155,13 @@ pub(super) fn sharing_status(sharing: Option<Sharing>) -> (&'static str, bool) {
 }
 
 pub(super) fn local_invitation_notice(ui: &mut egui::Ui) {
-    ui.label(RichText::new("Local network invitation").strong());
-    ui.label("Same network or configured VPN only. For friends in other homes, enable internet sharing on the computer hosting this server.");
+    routing_ui::status_card(ui, |ui| {
+        ui.label(RichText::new("Works only on your network").strong());
+        ui.add(egui::Label::new(
+            RichText::new("Friends must be on the same Wi-Fi or VPN. For friends in other homes, turn on internet sharing on the PC that hosts this server.")
+                .color(c_muted()),
+        ).wrap(true));
+    });
     ui.add_space(8.0);
 }
 
