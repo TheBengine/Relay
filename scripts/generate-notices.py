@@ -104,7 +104,7 @@ def main():
     blocks = ["Relay third-party notices\n\n"
               "Collected from source packages in the Windows dependency graph.\n"
               "Libraries retain the licenses and copyright notices below.\n"
-              "Relay-authored code is source available under PolyForm Perimeter 1.0.0; see LICENSE and LICENSING.md.\n"
+              "Relay-authored code is licensed under AGPL-3.0-or-later; see LICENSE and LICENSING.md.\n"
               "Native WebRTC binary licenses: docs/LICENSE-libwebrtc.md.\n"
               "Bundled LiveKit server license: docs/LICENSE-livekit.txt.\n"]
     missing = []

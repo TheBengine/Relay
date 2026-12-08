@@ -2,7 +2,7 @@ Relay third-party notices
 
 Collected from source packages in the Windows dependency graph.
 Libraries retain the licenses and copyright notices below.
-Relay-authored code is source available under PolyForm Perimeter 1.0.0; see LICENSE and LICENSING.md.
+Relay-authored code is licensed under AGPL-3.0-or-later; see LICENSE and LICENSING.md.
 Native WebRTC binary licenses: docs/LICENSE-libwebrtc.md.
 Bundled LiveKit server license: docs/LICENSE-livekit.txt.
 

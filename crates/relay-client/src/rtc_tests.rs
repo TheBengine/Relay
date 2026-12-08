@@ -1739,6 +1739,52 @@ fn adaptive_video_measurements_require_a_live_unambiguous_video_sender() {
 }
 
 #[test]
+fn only_opted_in_software_screen_shares_use_layered_vp9() {
+    let on = CaptureOptions { layered_screen: true, ..CaptureOptions::default() };
+    let off = CaptureOptions { layered_screen: false, ..on };
+    let svc = screen_svc_mode(false, false, on);
+    assert_eq!(svc.as_deref(), Some("L2T3_KEY"));
+    assert_eq!(publish_codec(false, &svc), VideoCodec::VP9);
+    // The livekit SDK reads two spatial layers from the mode and tells the server.
+    assert_eq!(livekit::options::spatial_layers_from_scalability_mode(SCREEN_SVC_MODE), 2);
+    // Off by default, never for cameras, never for pre-encoded hardware H.264.
+    assert!(screen_svc_mode(false, false, CaptureOptions::default()).is_none());
+    assert!(screen_svc_mode(false, false, off).is_none());
+    assert!(screen_svc_mode(true, false, on).is_none());
+    assert!(screen_svc_mode(false, true, on).is_none());
+    assert_eq!(publish_codec(true, &None), VideoCodec::H264);
+    assert_eq!(publish_codec(false, &None), VideoCodec::VP8);
+}
+
+#[test]
+fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
+    use crate::capture::CaptureQuality::*;
+    use livekit::webrtc::prelude::VideoBuffer;
+    let raw = |width: u32, height: u32| RawCaptureFrame {
+        width,
+        height,
+        rgba: [200, 30, 60, 255].repeat(width as usize * height as usize),
+        timestamp_us: 7,
+    };
+    let at = |quality| VideoProfile { quality, fps: 30 };
+    for (width, height) in [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (1366, 768), (17, 9), (320, 180), (1080, 1920), (853, 479)] {
+        for quality in [P480, P720, P1080, P1440, P2160, Source] {
+            let old = resize_for_profile(raw(width, height), at(quality)).unwrap();
+            let new = profile_i420(&raw(width, height), at(quality)).unwrap();
+            assert_eq!((new.width(), new.height()), (old.width, old.height), "{width}x{height} {quality:?}");
+            assert!(new.data().0.iter().any(|value| *value > 20));
+            let preview = i420_preview(&new);
+            assert_eq!(preview.size, [old.width as usize, old.height as usize]);
+        }
+    }
+    let mut short = raw(64, 64);
+    short.rgba.truncate(16);
+    assert!(profile_i420(&short, at(P720)).is_err());
+    assert!(profile_i420(&raw(1, 1), at(P720)).is_err());
+    assert!(profile_i420(&RawCaptureFrame { timestamp_us: -1, ..raw(64, 64) }, at(P720)).is_err());
+}
+
+#[test]
 fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
     let report = json!({"type":"outbound-rtp","id":"owned-4k-outbound","timestamp":1000,"kind":"video", "active":true,
         "framesEncoded":50,"bytesSent":50000,"frameWidth":3840,"frameHeight":2160,

@@ -907,6 +907,7 @@ impl RelayApp {
         ui.horizontal(|ui| {
             for (page, label) in [
                 (VoiceVideoTab::Voice, "Voice"),
+                (VoiceVideoTab::VoiceChain, "Voice chain"),
                 (VoiceVideoTab::Video, "Video"),
                 (VoiceVideoTab::Debugging, "Troubleshooting"),
             ] {
@@ -941,12 +942,13 @@ impl RelayApp {
                         .map(|t| t.period_ms),
                 );
             }
+            VoiceVideoTab::VoiceChain => self.voice_chain_page(ui),
             VoiceVideoTab::Video => self.video_page(ui),
             VoiceVideoTab::Debugging => self.debug_page(ui),
         }
     }
 
-    fn microphone_preview_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn microphone_preview_ui(&mut self, ui: &mut egui::Ui) {
         use crate::self_listen as listen;
         controls::section_heading(ui, "Listen to Myself", "Hear your microphone through the same processing as a call, on your selected output device.");
         let in_call = self.voice_channel.is_some() || self.joining_voice.is_some();
@@ -1778,6 +1780,7 @@ impl RelayApp {
             cfg!(feature = "native-rtc"),
         );
         controls::switch_row(ui,"default-app-audio","Share Application Audio","Include the selected window's process audio when screen sharing. You can change this in the share picker.",&mut self.prefs.screen_options.application_audio);
+        controls::switch_row(ui,"screen-layered","Help Viewers on Slow Connections","Sends your screen as one layered VP9 stream. Viewers whose connection cannot keep up get a half-size or lower frame rate picture instead of a frozen one, and everyone else keeps full quality. Uses the software encoder, which takes more processor time than hardware encoding. Restart sharing to apply.",&mut self.prefs.screen_options.layered_screen);
         controls::divider(ui);
         egui::CollapsingHeader::new("Advanced video encoding").id_source("video-encoding-options").show(ui, |ui| {
         controls::section_heading(
@@ -2409,6 +2412,10 @@ impl RelayApp {
             "https://github.com/jdecked/twemoji",
         );
         controls::description(ui, "Twemoji by Twitter and contributors / jdecked. Artwork resized and packed for Relay. Unicode 17 data; emoji shortcodes by iamcal/emoji-data (MIT).");
+        ui.hyperlink_to(
+            "Relay source code: GNU AGPL v3 (AGPL-3.0-or-later)",
+            "https://github.com/TheBengine/Relay",
+        );
         controls::description(ui, self.shown_address(&self.login.url));
         controls::divider(ui);
         });

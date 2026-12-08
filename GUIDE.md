@@ -70,4 +70,4 @@ The installer preserves accounts, settings, device keys and server data. Uninsta
 
 ---
 
-This repository contains Relay's application source, presentation and build guidance. Relay-authored code is **source available under PolyForm Perimeter 1.0.0**; read [the licensing scope](LICENSING.md), including third-party terms and previous MIT rights. Relay is independent of Discord. Online GIF search uses GIPHY.
+This repository contains Relay's application source, presentation and build guidance. Relay-authored code is **free and open source under the GNU AGPL v3** (AGPL-3.0-or-later); read [the licensing scope](LICENSING.md), including third-party terms and earlier license rights. Relay is independent of Discord. Online GIF search uses GIPHY.
