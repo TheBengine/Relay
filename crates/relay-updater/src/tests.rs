@@ -1267,3 +1267,30 @@ fn panicked_operation_returns_an_error_wakes_once_and_releases_the_worker() {
 
 #[path = "https_tests.rs"]
 mod https;
+// docs/versioning.md: Relay moved from 0.10.0 preview builds to semantic
+// versioning at 1.0.0. An installed preview build must be offered 1.0.0, and a
+// later 1.0.1 must not be refused after it.
+#[tokio::test]
+async fn preview_install_upgrades_to_semantic_version_one() {
+    let mut fixture = Fixture::new();
+    for (metadata_version, version, sequence) in [
+        (2, "1.0.0", "20261208120000"),
+        (3, "1.0.1", "20261215120000"),
+    ] {
+        fixture.release.version = version.into();
+        fixture.release.sequence = sequence.into();
+        fixture.release.installer_target =
+            format!("windows-x64/stable/Relay-{version}-{sequence}-Setup.exe");
+        fixture.publish(metadata_version);
+        let dir = directory();
+        match fixture
+            .engine(dir.path())
+            .check_with(fixture.memory.clone())
+            .await
+            .unwrap()
+        {
+            Check::Available(release) => assert_eq!(release.version, version),
+            _ => panic!("{version} was not offered to an installed 0.10.0 preview"),
+        }
+    }
+}

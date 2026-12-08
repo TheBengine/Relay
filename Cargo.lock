@@ -6606,7 +6606,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "relay-audio-models"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cc",
  "ndarray",
@@ -6617,7 +6617,7 @@ dependencies = [
 
 [[package]]
 name = "relay-client"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "argon2",
@@ -6679,7 +6679,7 @@ dependencies = [
 
 [[package]]
 name = "relay-crypto"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "chacha20poly1305",
  "openmls",
@@ -6719,7 +6719,7 @@ dependencies = [
 
 [[package]]
 name = "relay-protocol"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6728,7 +6728,7 @@ dependencies = [
 
 [[package]]
 name = "relay-server"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "argon2",
  "axum",
@@ -6771,7 +6771,7 @@ dependencies = [
 
 [[package]]
 name = "relay-updater"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",

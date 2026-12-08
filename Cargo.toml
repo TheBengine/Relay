@@ -13,7 +13,7 @@ libwebrtc = { path = "vendor/libwebrtc-0.3.50" }
 webrtc-sys = { path = "vendor/webrtc-sys-0.3.47" }
 
 [workspace.package]
-version = "0.10.0"
+version = "1.0.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 

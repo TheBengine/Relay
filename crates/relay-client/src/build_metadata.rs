@@ -22,8 +22,10 @@ impl BuildMetadata {
         format!("{}-{}", self.stamp.sequence, &self.source_sha256[..12])
     }
 
+    /// The version people see. Relay uses semantic versioning (1.0.0, 1.0.1,
+    /// 1.1.0, ...); the build date and identifier stay in `details`.
     pub fn label(&self) -> String {
-        format!("Relay {} · {}", self.version, self.stamp.display)
+        format!("Relay {}", self.version)
     }
 
     pub fn json(&self) -> serde_json::Value {
@@ -131,6 +133,7 @@ mod tests {
         assert_eq!(json["built_at"], "2026-10-15T23:59:59Z");
         assert_eq!(json["git_dirty"], true);
         assert_eq!(json["source_sha256"].as_str().unwrap().len(), 64);
+        assert_eq!(info.label(), "Relay 0.10.0");
         assert!(!info.label().contains("dirty"));
         assert!(!info.label().contains(info.git_revision));
     }
