@@ -2840,7 +2840,8 @@ mod catch_up_tests {
 /// is not sent, as with Voice Activity), then a new sentence starts with a
 /// 10 ms speech-start history, sent as the capture worker sends it, over a steady
 /// 5 ms network with real Opus at 96 kbit/s. Writes `<name>-history.wav`
-/// (today) and `<name>-catch-up.wav` next to it. Compare them blind.
+/// (today) and `<name>-catch-up.wav` next to it. Compare them blind. Without
+/// the variable it uses two synthetic talkers in the temp folder instead.
 #[cfg(test)]
 mod catch_up_listening {
     use super::*;
@@ -2945,18 +2946,35 @@ mod catch_up_listening {
     #[test]
     #[ignore = "Writes listening-test files from RELAY_LISTEN_WAV; run by hand"]
     fn write_catch_up_listening_files() {
-        let Ok(path) = std::env::var("RELAY_LISTEN_WAV") else {
-            println!("Set RELAY_LISTEN_WAV to a 48 kHz, 16-bit WAV recording of speech.");
-            return;
+        // Without a recording, the bench's synthetic low and high talkers.
+        let sources: Vec<(std::path::PathBuf, Vec<f32>)> = match std::env::var("RELAY_LISTEN_WAV") {
+            Ok(path) => {
+                let path = std::path::PathBuf::from(path);
+                let source = read_wav(&path);
+                vec![(path, source)]
+            }
+            Err(_) => {
+                let folder = std::env::temp_dir().join("relay-catch-up-listening");
+                std::fs::create_dir_all(&folder).unwrap();
+                [("synthetic-low", (95.0, 135.0)), ("synthetic-high", (180.0, 250.0))]
+                    .into_iter()
+                    .map(|(name, f0)| {
+                        let source = crate::voice_test_signals::talker(30.0, f0, 13, 0.3);
+                        let path = folder.join(format!("{name}.wav"));
+                        write_wav(&path, &source);
+                        (path, source)
+                    })
+                    .collect()
+            }
         };
-        let path = std::path::PathBuf::from(path);
-        let source = read_wav(&path);
-        let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-        for (catch_up, name) in [(false, "history"), (true, "catch-up")] {
-            let (played, removed) = play(&source, catch_up);
-            let out = path.with_file_name(format!("{stem}-{name}.wav"));
-            write_wav(&out, &played);
-            println!("{}: {:.1} ms of voiced speech left out in total", out.display(), removed as f64 / 48.0);
+        for (path, source) in sources {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            for (catch_up, name) in [(false, "history"), (true, "catch-up")] {
+                let (played, removed) = play(&source, catch_up);
+                let out = path.with_file_name(format!("{stem}-{name}.wav"));
+                write_wav(&out, &played);
+                println!("{}: {:.1} ms of voiced speech left out in total", out.display(), removed as f64 / 48.0);
+            }
         }
     }
 }
