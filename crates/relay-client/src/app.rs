@@ -4155,6 +4155,17 @@ impl ChannelGlyph {
         }
     }
 }
+/// The mark before a conversation's name in the header: its own icon for a
+/// group, thread, forum, announcement or stage, and `None` for the plain `#`
+/// of a text channel.
+fn header_mark(conversation_kind: Option<&str>) -> Option<Icon> {
+    match conversation_kind {
+        Some("group") | Some("stage") => Some(Icon::Users),
+        Some("thread") | Some("forum") => Some(Icon::Chat),
+        Some("announcement") => Some(Icon::Megaphone),
+        _ => None,
+    }
+}
 fn channel_row(
     ui: &mut egui::Ui,
     name: &str,
@@ -4291,6 +4302,9 @@ fn channel_row_glyph(
 fn channel_tooltip_identity(server_id: &str, channel_id: &str) -> egui::Id {
     egui::Id::new(("channel-row-tooltip", server_id, channel_id))
 }
+/// How far the rows of the direct-message list sit in from the sidebar's
+/// edges, matching the channel rows of a server.
+const SIDEBAR_ROW_INSET: f32 = 10.0;
 fn user_row(
     ui: &mut egui::Ui,
     user: &User,
@@ -4316,7 +4330,7 @@ fn user_row(
     if selected || response.hovered() || response.has_focus() {
         // Selected uses the same fill as a selected channel; hover stays lighter.
         ui.painter().rect_filled(
-            rect,
+            rect.shrink2(Vec2::new(0.0, 1.0)),
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
@@ -4408,7 +4422,7 @@ fn group_row(
     });
     if selected || response.hovered() || response.has_focus() {
         ui.painter().rect_filled(
-            rect,
+            rect.shrink2(Vec2::new(0.0, 1.0)),
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)

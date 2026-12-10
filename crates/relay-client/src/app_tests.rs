@@ -1420,3 +1420,14 @@ fn group_row_fits_both_lines_at_every_text_size_and_keeps_the_unread_badge_clear
         assert!(draft.right() < badge.left(), "Draft covers the unread count at {scale}");
     }
 }
+
+#[test]
+fn header_shows_a_hash_only_for_plain_text_channels() {
+    assert!(header_mark(None).is_none());
+    assert!(header_mark(Some("text")).is_none());
+    assert!(matches!(header_mark(Some("group")), Some(Icon::Users)));
+    assert!(matches!(header_mark(Some("stage")), Some(Icon::Users)));
+    assert!(matches!(header_mark(Some("thread")), Some(Icon::Chat)));
+    assert!(matches!(header_mark(Some("forum")), Some(Icon::Chat)));
+    assert!(matches!(header_mark(Some("announcement")), Some(Icon::Megaphone)));
+}

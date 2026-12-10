@@ -1304,7 +1304,15 @@ fn profile_preview(
                     }
                     status(ui);
                     if !compact {
-                        controls::divider(ui);
+                        // A closer rule than the settings pages use: the card is
+                        // one block, and 40 points on each side split it in two.
+                        ui.add_space(crate::appearance::SPACE_3);
+                        let (_, rule) = ui.allocate_space(Vec2::new(ui.available_width(), 1.0));
+                        ui.painter().line_segment(
+                            [rule.left_top(), rule.right_top()],
+                            Stroke::new(1.0_f32, c_line()),
+                        );
+                        ui.add_space(4.0);
                         controls::nav_group(ui, "ABOUT ME");
                     } else {
                         ui.add_space(8.0);

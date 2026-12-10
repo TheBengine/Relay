@@ -341,9 +341,24 @@ impl RelayApp {
                                 } else if matches!(self.current, Some(Target::Direct(_))) {
                                     icon(ui, Icon::Chat, 22.0, c_muted());
                                 } else {
-                                    ui.label(
-                                        RichText::new("#").size(font_size(25.0)).color(c_muted()),
-                                    );
+                                    // Groups, threads, forums and announcements show
+                                    // their own mark, like their rows in the list.
+                                    let kind = match &self.current {
+                                        Some(Target::Channel(id)) => {
+                                            self.conversation_info(id).map(|info| info.kind.as_str())
+                                        }
+                                        _ => None,
+                                    };
+                                    match header_mark(kind) {
+                                        Some(mark) => icon(ui, mark, 22.0, c_muted()),
+                                        None => {
+                                            ui.label(
+                                                RichText::new("#")
+                                                    .size(font_size(25.0))
+                                                    .color(c_muted()),
+                                            );
+                                        }
+                                    }
                                 }
                                 ui.add(
                                     egui::Label::new(

@@ -1372,34 +1372,38 @@ impl RelayApp {
             }
         }
         ui.add_space(12.0);
-        // The same header as a server's channel categories.
-        ui.horizontal(|ui| {
-            ui.add_space(14.0);
-            ui.label(
-                RichText::new("DIRECT MESSAGES")
-                    .size(font_size(TEXT_CAPTION))
-                    .family(egui::FontFamily::Name("Relay Semibold".into()))
-                    .strong()
-                    .color(c_muted()),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if (!self.in_people() || self.people_groups())
-                    && icon_button(
-                        ui,
-                        Icon::Plus,
-                        false,
-                        if self.in_people() {
-                            "New group of friends"
-                        } else {
-                            "New group message"
-                        },
-                    )
-                    .clicked()
-                {
-                    self.open_conversation_create("group", None);
-                }
-            });
-        });
+        // The same caption as a server's channel sections, on one fixed row
+        // so the "+" sits level with it and lines up with the rows below.
+        let font = semibold(ui, font_size(TEXT_CAPTION));
+        let (_, header) =
+            ui.allocate_space(Vec2::new(ui.available_width(), section_header_height(ui)));
+        ui.painter().with_clip_rect(header.intersect(ui.clip_rect())).text(
+            Pos2::new(header.left() + 18.0, header.center().y),
+            Align2::LEFT_CENTER,
+            "DIRECT MESSAGES",
+            font,
+            c_muted(),
+        );
+        if (!self.in_people() || self.people_groups())
+            && icon_button_at(
+                ui,
+                Rect::from_center_size(
+                    Pos2::new(header.right() - 21.0, header.center().y),
+                    Vec2::splat(22.0),
+                ),
+                ui.make_persistent_id("direct-messages-new-group"),
+                Icon::Plus,
+                if self.in_people() {
+                    "New group of friends"
+                } else {
+                    "New group message"
+                },
+            )
+            .clicked()
+        {
+            self.open_conversation_create("group", None);
+        }
+        ui.add_space(2.0);
         if friends_group_invites_offered(&b) && !b.group_invitations.is_empty() {
             let count = b.group_invitations.len();
             if ui
@@ -1414,31 +1418,36 @@ impl RelayApp {
         }
         let people = self.in_people();
         let friends_groups = people && self.people_groups();
-        for group in b.conversations.iter().filter(|c| {
-            c.kind == "group" && (!people || (friends_groups && is_friends_group(&b, c)))
-        }) {
-            if let Some(channel) = b.channels.iter().find(|c| c.id == group.channel_id) {
-                // The ordinary unread count of the conversation, shown in words as well.
-                let (unread, mentions) = self
-                    .read_state(&Target::Channel(channel.id.clone()))
-                    .map(|read| (read.unread_count, read.mention_count))
-                    .unwrap_or_default();
-                let target = Target::Channel(channel.id.clone());
-                let clicked = group_row(
-                    ui,
-                    &channel.name,
-                    group.member_ids.len(),
-                    self.current.as_ref() == Some(&target),
-                    unread,
-                    mentions,
-                    self.conversation_has_draft(&target),
-                )
-                .clicked();
-                if clicked {
-                    self.select(Target::Channel(channel.id.clone()));
+        // Inset like the channel rows of a server.
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(SIDEBAR_ROW_INSET, 0.0))
+            .show(ui, |ui| {
+                for group in b.conversations.iter().filter(|c| {
+                    c.kind == "group" && (!people || (friends_groups && is_friends_group(&b, c)))
+                }) {
+                    if let Some(channel) = b.channels.iter().find(|c| c.id == group.channel_id) {
+                        // The ordinary unread count of the conversation, shown in words as well.
+                        let (unread, mentions) = self
+                            .read_state(&Target::Channel(channel.id.clone()))
+                            .map(|read| (read.unread_count, read.mention_count))
+                            .unwrap_or_default();
+                        let target = Target::Channel(channel.id.clone());
+                        let clicked = group_row(
+                            ui,
+                            &channel.name,
+                            group.member_ids.len(),
+                            self.current.as_ref() == Some(&target),
+                            unread,
+                            mentions,
+                            self.conversation_has_draft(&target),
+                        )
+                        .clicked();
+                        if clicked {
+                            self.select(Target::Channel(channel.id.clone()));
+                        }
+                    }
                 }
-            }
-        }
+            });
     }
     pub(super) fn forum_view(&mut self, ui: &mut egui::Ui, channel: &str) {
         let Some(b) = self.bootstrap.clone() else {

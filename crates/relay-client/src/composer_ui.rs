@@ -1303,6 +1303,18 @@ impl RelayApp {
                         ui.fonts(|fonts| fonts.layout_job(job))
                     };
                     let editor_galley = std::cell::RefCell::new(None);
+                    let hint_prefix = match &self.current {
+                        Some(Target::Direct(_)) => "@",
+                        // A group is named like a person, not a channel.
+                        Some(Target::Channel(id))
+                            if self
+                                .conversation_info(id)
+                                .is_some_and(|info| info.kind == "group") =>
+                        {
+                            ""
+                        }
+                        _ => "#",
+                    };
                     let editor = ui.add_sized(
                         [(ui.available_width() - reserved).max(1.0), height],
                         |ui: &mut egui::Ui| {
@@ -1312,14 +1324,7 @@ impl RelayApp {
                                     "composer-hint",
                                     &[(
                                         "target",
-                                        &format!(
-                                            "{}{name}",
-                                            if matches!(self.current, Some(Target::Direct(_))) {
-                                                "@"
-                                            } else {
-                                                "#"
-                                            }
-                                        ),
+                                        &format!("{hint_prefix}{name}"),
                                     )],
                                 )))
                                 .frame(false)

@@ -979,28 +979,32 @@ impl RelayApp {
                                     .position(|target| target == &Target::Direct(member.id.clone()))
                                     .unwrap_or(usize::MAX)
                             });
-                            for member in people {
-                                let (unread, mentions) = self
-                                    .read_state(&Target::Direct(member.id.clone()))
-                                    .map(|read| (read.unread_count, read.mention_count))
-                                    .unwrap_or_default();
-                                let texture = self.avatar_texture(member);
-                                let response = user_row(
-                                    ui,
-                                    member,
-                                    self.current.as_ref()
-                                        == Some(&Target::Direct(member.id.clone())),
-                                    unread,
-                                    mentions,
-                                    self.conversation_has_draft(&Target::Direct(member.id.clone())),
-                                    texture.as_ref(),
-                                );
-                                self.paint_presence_badge(ui, &member.id, &response);
-                                self.user_interactions(ui, member, &response);
-                                if response.clicked() {
-                                    self.select(Target::Direct(member.id.clone()));
-                                }
-                            }
+                            egui::Frame::none()
+                                .inner_margin(Margin::symmetric(SIDEBAR_ROW_INSET, 0.0))
+                                .show(ui, |ui| {
+                                    for member in people {
+                                        let (unread, mentions) = self
+                                            .read_state(&Target::Direct(member.id.clone()))
+                                            .map(|read| (read.unread_count, read.mention_count))
+                                            .unwrap_or_default();
+                                        let texture = self.avatar_texture(member);
+                                        let response = user_row(
+                                            ui,
+                                            member,
+                                            self.current.as_ref()
+                                                == Some(&Target::Direct(member.id.clone())),
+                                            unread,
+                                            mentions,
+                                            self.conversation_has_draft(&Target::Direct(member.id.clone())),
+                                            texture.as_ref(),
+                                        );
+                                        self.paint_presence_badge(ui, &member.id, &response);
+                                        self.user_interactions(ui, member, &response);
+                                        if response.clicked() {
+                                            self.select(Target::Direct(member.id.clone()));
+                                        }
+                                    }
+                                });
                             if b.members.len() <= 1 {
                                 ui.add_space(10.0);
                                 ui.label(
