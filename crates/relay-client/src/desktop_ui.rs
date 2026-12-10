@@ -655,6 +655,11 @@ pub(super) fn menu_item_submenu<R>(
             .inner
         })
         .inner;
+    // Inside a pop-up menu egui turns the button into its own submenu row,
+    // which already ends in an arrow.
+    if ui.layer_id().order == egui::Order::Foreground {
+        return response;
+    }
     let lit = response.hovered() || response.has_focus() || response.is_pointer_button_down_on();
     let stroke = Stroke::new(1.5_f32, if lit { Color32::WHITE } else { c_muted() });
     let tip = Pos2::new(response.rect.right() - 14.0, response.rect.center().y);

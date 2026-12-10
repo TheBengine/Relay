@@ -372,6 +372,8 @@ impl RelayApp {
                             banner.as_ref(),
                             self.prefs.reduced_motion,
                             true,
+                            None,
+                            |_| {},
                         );
                         let own = self.own_presence();
                         if !own.text.is_empty() {
@@ -914,6 +916,8 @@ impl RelayApp {
                     banner_texture.as_ref(),
                     reduced_motion,
                     false,
+                    None,
+                    |_| {},
                 );
                 ui.add_space(12.0);
                 controls::description(ui, if shared_avatar {
@@ -1063,6 +1067,7 @@ impl RelayApp {
                 }
                 let texture = self.avatar_texture(&user);
                 let banner = self.asset_texture("profile_banner", &user.id);
+                let presence = self.presence_color(&user.id);
                 profile_preview(
                     ui,
                     &user,
@@ -1070,9 +1075,13 @@ impl RelayApp {
                     banner.as_ref(),
                     self.prefs.reduced_motion,
                     false,
+                    Some(presence),
+                    |ui| {
+                        ui.add_space(4.0);
+                        self.presence_label(ui, &user.id);
+                    },
                 );
                 ui.add_space(10.0);
-                self.presence_label(ui, &user.id);
                 self.linked_account_label(ui, &user.id);
                 self.role_badges(ui, &user.id);
                 if self
@@ -1221,6 +1230,9 @@ fn profile_card_layout(ui: &mut egui::Ui, mut content: impl FnMut(&mut egui::Ui,
     });
 }
 
+/// The profile as others see it. `presence` paints a status dot on the avatar,
+/// and `status` adds lines under the name (status text, activity), so both
+/// sit where Discord puts them instead of below the card.
 fn profile_preview(
     ui: &mut egui::Ui,
     user: &User,
@@ -1228,6 +1240,8 @@ fn profile_preview(
     banner_texture: Option<&egui::TextureHandle>,
     reduced_motion: bool,
     compact: bool,
+    presence: Option<Color32>,
+    status: impl FnOnce(&mut egui::Ui),
 ) {
     egui::Frame::none()
         .fill(c_card())
@@ -1262,6 +1276,12 @@ fn profile_preview(
                     let (avatar, _) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
                     ui.painter().circle_filled(avatar.center(), 36.0, c_card());
                     paint_user_avatar(ui, avatar, user, texture, false);
+                    if let Some(color) = presence {
+                        // On the avatar's lower right, ringed by the card.
+                        let dot = avatar.center() + Vec2::splat(avatar.width() * 0.5 * 0.7071);
+                        ui.painter().circle_filled(dot, 10.0, c_card());
+                        ui.painter().circle_filled(dot, 6.5, color);
+                    }
                     ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
@@ -1282,6 +1302,7 @@ fn profile_preview(
                     if !compact && !user.profile.appearance.pronouns.is_empty() {
                         controls::description(ui, &user.profile.appearance.pronouns);
                     }
+                    status(ui);
                     if !compact {
                         controls::divider(ui);
                         controls::nav_group(ui, "ABOUT ME");
@@ -1307,10 +1328,29 @@ fn profile_preview(
                             .wrap(true),
                         );
                         controls::nav_group(ui, "SERVER ROLE");
-                        ui.label(
-                            RichText::new(&user.role)
-                                .color(profile_color(user.profile.appearance.accent)),
-                        );
+                        // A pill with a colour dot, like a role in Discord.
+                        egui::Frame::none()
+                            .fill(c_panel())
+                            .stroke(Stroke::new(1.0_f32, c_line()))
+                            .rounding(crate::appearance::RADIUS_LG)
+                            .inner_margin(Margin::symmetric(8.0, 3.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    let (dot, _) =
+                                        ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                                    ui.painter().circle_filled(
+                                        dot.center(),
+                                        5.0,
+                                        profile_color(user.profile.appearance.accent),
+                                    );
+                                    ui.label(
+                                        RichText::new(&user.role)
+                                            .size(font_size(TEXT_CAPTION))
+                                            .color(c_text()),
+                                    );
+                                });
+                            });
                     }
                 });
         });
@@ -1751,7 +1791,7 @@ mod tests {
                             } else {
                                 result.body = ui.clip_rect();
                                 result.body_top = ui.cursor().top();
-                                profile_preview(ui, profile, None, None, true, false);
+                                profile_preview(ui, profile, None, None, true, false, None, |_| {});
                                 for _ in 0..8 {
                                     result.last_metadata = ui.label("More profile metadata").rect;
                                 }

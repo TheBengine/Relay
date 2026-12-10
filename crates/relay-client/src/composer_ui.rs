@@ -152,6 +152,24 @@ pub(super) fn mentioned_users(input: &str, members: &[User]) -> Vec<String> {
         .collect()
 }
 
+/// The composer's attach mark: a filled circle with a plus cut out of it,
+/// brighter while pointed at or focused.
+fn paint_attach_mark(ui: &egui::Ui, button: &egui::Response) {
+    let center = button.rect.center();
+    let lit = button.hovered() || button.has_focus();
+    ui.painter()
+        .circle_filled(center, 11.0, if lit { c_text() } else { c_muted() });
+    let ink = Stroke::new(2.0_f32, c_card());
+    ui.painter()
+        .line_segment([center - Vec2::new(5.0, 0.0), center + Vec2::new(5.0, 0.0)], ink);
+    ui.painter()
+        .line_segment([center - Vec2::new(0.0, 5.0), center + Vec2::new(0.0, 5.0)], ink);
+    if button.has_focus() {
+        ui.painter()
+            .circle_stroke(center, 14.0, Stroke::new(1.5_f32, c_accent()));
+    }
+}
+
 /// What a highlighted reference in a message points at, by id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Reference {
@@ -1181,7 +1199,25 @@ impl RelayApp {
                 let show_emoji = ui.available_width() >= 300.0;
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.menu_button("+", |ui| {
+                    // Discord's attach button: a round mark inside the field.
+                    // The menu button itself is invisible; the mark is painted
+                    // on top of it, so the menu keeps egui's own behaviour.
+                    let plain = ui.style().clone();
+                    {
+                        let widgets = &mut ui.style_mut().visuals.widgets;
+                        for state in [
+                            &mut widgets.inactive,
+                            &mut widgets.hovered,
+                            &mut widgets.active,
+                            &mut widgets.open,
+                        ] {
+                            state.weak_bg_fill = Color32::TRANSPARENT;
+                            state.bg_fill = Color32::TRANSPARENT;
+                            state.bg_stroke = Stroke::NONE;
+                            state.expansion = 0.0;
+                        }
+                    }
+                    let plus = ui.menu_button(RichText::new("+").color(Color32::TRANSPARENT), |ui| {
                         if ui.button(crate::i18n::tr("composer-add-file")).clicked() {
                             if let Some(target) = self.current.clone() {
                                 if let Some(path) = crate::file_pick::pick(rfd::FileDialog::new()) {
@@ -1224,6 +1260,8 @@ impl RelayApp {
                     })
                     .response
                     .on_hover_text(crate::i18n::tr("composer-plus-tooltip"));
+                    ui.set_style(plain);
+                    paint_attach_mark(ui, &plus);
                     // All trailing controls have fixed widths. Reserve them before the editor.
                     let trailing =
                         if expanded {

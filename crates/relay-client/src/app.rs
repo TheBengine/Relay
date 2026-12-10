@@ -4360,6 +4360,105 @@ fn user_row(
     }
     response.on_hover_text(&user.username)
 }
+/// What a group row says to a screen reader: its name, size and what is new.
+fn group_row_label(name: &str, members: usize, unread: u64, mentions: u64, draft: bool) -> String {
+    let mut label = format!(
+        "{name}, {members} member{}",
+        if members == 1 { "" } else { "s" }
+    );
+    if draft {
+        label.push_str(", draft");
+    }
+    if mentions > 0 {
+        label.push_str(&format!(", {mentions} mention{}", if mentions == 1 { "" } else { "s" }));
+    } else if unread > 0 {
+        label.push_str(&format!(", {unread} new"));
+    }
+    label
+}
+/// A group conversation in the direct-message list: laid out like `user_row`,
+/// with a round group mark and the member count on a second line, as Discord
+/// lists its group messages.
+fn group_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    members: usize,
+    selected: bool,
+    unread: u64,
+    mentions: u64,
+    draft: bool,
+) -> egui::Response {
+    let name_font = FontId::proportional(font_size(14.0));
+    let count_font = FontId::proportional(font_size(11.0));
+    let (name_height, count_height) =
+        ui.fonts(|fonts| (fonts.row_height(&name_font), fonts.row_height(&count_font)));
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(
+            ui.available_width(),
+            (name_height + count_height + 6.0).max(40.0),
+        ),
+        Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            selected,
+            group_row_label(name, members, unread, mentions, draft),
+        )
+    });
+    if selected || response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(
+            rect,
+            6.0,
+            if selected {
+                UI_PALETTE.with(|palette| palette.get().selection)
+            } else {
+                c_card()
+            },
+        );
+    }
+    let mark = Rect::from_center_size(
+        Pos2::new(rect.left() + 21.0, rect.center().y),
+        Vec2::splat(28.0),
+    );
+    ui.painter().circle_filled(mark.center(), 14.0, c_accent());
+    draw_icon(ui.painter(), mark.shrink(7.0), Icon::Users, Color32::WHITE);
+    let name_right = sidebar_draft_marker(ui, rect, unread > 0, draft).max(rect.left() + 44.0);
+    let top = rect.center().y - (name_height + count_height) / 2.0;
+    row_name(
+        ui,
+        name,
+        Rect::from_min_max(
+            Pos2::new(rect.left() + 44.0, top),
+            Pos2::new(name_right, top + name_height),
+        ),
+        14.0,
+        if selected || unread > 0 {
+            c_text()
+        } else {
+            c_muted()
+        },
+    );
+    row_name(
+        ui,
+        &format!("{members} member{}", if members == 1 { "" } else { "s" }),
+        Rect::from_min_max(
+            Pos2::new(rect.left() + 44.0, top + name_height),
+            Pos2::new(name_right, top + name_height + count_height),
+        ),
+        11.0,
+        c_muted(),
+    );
+    if unread > 0 {
+        unread_badge(
+            ui,
+            Pos2::new(rect.right() - 20.0, rect.center().y),
+            if mentions > 0 { mentions } else { unread },
+            mentions > 0,
+        );
+    }
+    response.on_hover_text(name)
+}
 fn sidebar_draft_marker(ui: &egui::Ui, rect: Rect, unread: bool, draft: bool) -> f32 {
     let right = rect.right() - if unread { 42.0 } else { 8.0 };
     if !draft {

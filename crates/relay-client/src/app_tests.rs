@@ -1350,3 +1350,73 @@ fn message_references_stay_readable_in_every_theme() {
     }
     UI_PALETTE.with(|palette| palette.set(previous));
 }
+
+#[test]
+fn group_rows_read_out_their_size_and_what_is_new() {
+    assert_eq!(group_row_label("Squad", 3, 0, 0, false), "Squad, 3 members");
+    assert_eq!(group_row_label("Duo", 1, 0, 0, true), "Duo, 1 member, draft");
+    assert_eq!(group_row_label("Squad", 3, 4, 0, false), "Squad, 3 members, 4 new");
+    // Mentions are the more important news and replace the plain count.
+    assert_eq!(
+        group_row_label("Squad", 3, 4, 1, true),
+        "Squad, 3 members, draft, 1 mention"
+    );
+    assert_eq!(group_row_label("Squad", 3, 9, 2, false), "Squad, 3 members, 2 mentions");
+}
+
+#[test]
+fn group_row_fits_both_lines_at_every_text_size_and_keeps_the_unread_badge_clear() {
+    for scale in [1.0, 1.4] {
+        let ctx = egui::Context::default();
+        let old_scale = UI_FONT_SCALE.with(|value| value.replace(scale));
+        let mut row = Rect::NOTHING;
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 300.0))),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::SidePanel::left("group-row-test")
+                    .exact_width(240.0)
+                    .show(ctx, |ui| {
+                        row = group_row(ui, "Game Night Squad", 3, false, 120, 0, true).rect;
+                    });
+            },
+        );
+        UI_FONT_SCALE.with(|value| value.set(old_scale));
+        fn texts(shape: &egui::Shape, found: &mut Vec<(String, Rect)>) {
+            match shape {
+                egui::Shape::Text(text) => found.push((
+                    text.galley.job.text.clone(),
+                    Rect::from_min_size(text.pos, text.galley.size()),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for shape in &output.shapes {
+            texts(&shape.shape, &mut found);
+        }
+        let of = |label: &str| {
+            found
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| panic!("{label} missing at scale {scale}"))
+                .1
+        };
+        let (name, count, badge, draft) = (
+            of("Game Night Squad"),
+            of("3 members"),
+            of("99+"),
+            of("Draft"),
+        );
+        assert!(row.height() >= 40.0);
+        for part in [name, count, badge, draft] {
+            assert!(row.contains_rect(part), "{part:?} outside {row:?} at {scale}");
+        }
+        assert!(name.bottom() <= count.top() + 0.5, "lines overlap at {scale}");
+        assert!(name.right() <= draft.left(), "name runs into Draft at {scale}");
+        assert!(draft.right() < badge.left(), "Draft covers the unread count at {scale}");
+    }
+}

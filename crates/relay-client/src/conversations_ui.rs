@@ -1423,37 +1423,22 @@ impl RelayApp {
                     .read_state(&Target::Channel(channel.id.clone()))
                     .map(|read| (read.unread_count, read.mention_count))
                     .unwrap_or_default();
-                let clicked = ui
-                    .horizontal(|ui| {
-                        ui.add_space(6.0);
-                        icon(ui, Icon::Users, 28.0, c_muted());
-                        let mut text =
-                            format!("{}  ·  {} members", channel.name, group.member_ids.len());
-                        if self.conversation_has_draft(&Target::Channel(channel.id.clone())) {
-                            text = format!("Draft · {text}");
-                        }
-                        if mentions > 0 {
-                            text.push_str(&format!("  ·  {mentions} mentions"));
-                        } else if unread > 0 {
-                            text.push_str(&format!("  ·  {unread} new"));
-                        }
-                        let mut label = RichText::new(text).size(font_size(14.0));
-                        if unread > 0 {
-                            label = label.strong();
-                        }
-                        ui.selectable_label(
-                            self.current == Some(Target::Channel(channel.id.clone())),
-                            label,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                let target = Target::Channel(channel.id.clone());
+                let clicked = group_row(
+                    ui,
+                    &channel.name,
+                    group.member_ids.len(),
+                    self.current.as_ref() == Some(&target),
+                    unread,
+                    mentions,
+                    self.conversation_has_draft(&target),
+                )
+                .clicked();
                 if clicked {
                     self.select(Target::Channel(channel.id.clone()));
                 }
             }
         }
-        ui.separator();
     }
     pub(super) fn forum_view(&mut self, ui: &mut egui::Ui, channel: &str) {
         let Some(b) = self.bootstrap.clone() else {

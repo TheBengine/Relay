@@ -1332,6 +1332,23 @@ impl RelayApp {
             }
         }
     }
+    /// The colour of a member's status dot: green online, amber idle, red
+    /// do not disturb, grey for offline and unknown.
+    pub(super) fn presence_color(&self, user: &str) -> Color32 {
+        let status = self
+            .bootstrap
+            .as_ref()
+            .and_then(|b| b.presence.iter().find(|p| p.user_id == user))
+            .map(|p| p.status.as_str())
+            .unwrap_or("offline");
+        match status {
+            "online" => c_good(),
+            "away" => Color32::from_rgb(240, 178, 50),
+            "dnd" => c_bad(),
+            _ => c_muted(),
+        }
+    }
+
     pub(super) fn paint_presence_badge(
         &self,
         ui: &egui::Ui,
@@ -1342,12 +1359,7 @@ impl RelayApp {
             .bootstrap
             .as_ref()
             .and_then(|b| b.presence.iter().find(|p| p.user_id == user));
-        let color = match presence.map(|p| p.status.as_str()).unwrap_or("offline") {
-            "online" => c_good(),
-            "away" => Color32::from_rgb(240, 178, 50),
-            "dnd" => c_bad(),
-            _ => c_muted(),
-        };
+        let color = self.presence_color(user);
         let pos = egui::Pos2::new(response.rect.left() + 31.0, response.rect.center().y + 10.0);
         ui.painter().circle_filled(pos, 6.0, c_panel());
         ui.painter().circle_filled(pos, 4.0, color);
