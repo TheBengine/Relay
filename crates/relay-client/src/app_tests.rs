@@ -1293,3 +1293,60 @@ fn first_start_uses_the_natural_voice_chain_but_older_preferences_do_not() {
     let migrated: Preferences = serde_json::from_value(legacy).unwrap();
     assert_eq!(migrated.audio.voice_chain.preset, VoiceChainPreset::Off);
 }
+
+#[test]
+fn message_header_time_names_the_day() {
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+    // Noon is never skipped or repeated by a clock change.
+    let noon = |day: chrono::NaiveDate| {
+        day.and_hms_opt(12, 5, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .single()
+            .unwrap()
+            .to_rfc3339()
+    };
+    assert_eq!(header_time_on(&noon(today), today), "Today at 12:05");
+    assert_eq!(
+        header_time_on(&noon(today.pred_opt().unwrap()), today),
+        "Yesterday at 12:05"
+    );
+    assert_eq!(
+        header_time_on(&noon(chrono::NaiveDate::from_ymd_opt(2026, 12, 7).unwrap()), today),
+        "07/12/2026 12:05"
+    );
+    // A message dated after today (a wrong clock somewhere) still gets a date.
+    assert_eq!(
+        header_time_on(&noon(today.succ_opt().unwrap()), today),
+        "11/12/2026 12:05"
+    );
+    // Text that is not a time is shown as it is.
+    assert_eq!(header_time_on("soon", today), "soon");
+}
+
+#[test]
+fn message_references_stay_readable_in_every_theme() {
+    fn luminance(color: Color32) -> f64 {
+        fn linear(value: u8) -> f64 {
+            let s = value as f64 / 255.0;
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        linear(color.r()) * 0.2126 + linear(color.g()) * 0.7152 + linear(color.b()) * 0.0722
+    }
+    let previous = UI_PALETTE.with(|palette| palette.get());
+    for theme in [Theme::Dark, Theme::Onyx, Theme::Ash, Theme::Light] {
+        let colors = crate::appearance::palette(theme);
+        UI_PALETTE.with(|palette| palette.set(colors));
+        let (ink, fill) = reference_colors();
+        let (a, b) = (luminance(ink), luminance(fill));
+        let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        assert!(contrast >= 4.5, "{theme:?}: {contrast:.2}");
+        // The fill must also be told apart from the message background.
+        assert_ne!(fill, colors.bg, "{theme:?}");
+    }
+    UI_PALETTE.with(|palette| palette.set(previous));
+}

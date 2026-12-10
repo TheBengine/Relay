@@ -34,12 +34,141 @@ fn sharing_status_row(
     response
 }
 
+/// Height of the sidebar's top block when the community has a banner picture.
+const SERVER_BANNER_HEIGHT: f32 = 120.0;
+
+/// The banner behind the server name: the picture cropped to fill `rect`
+/// without stretching, darkened at the top so the white name stays readable.
+fn paint_server_banner(ui: &egui::Ui, rect: Rect, texture: &egui::TextureHandle) {
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.image(
+        texture.id(),
+        rect,
+        cover_uv(texture.size_vec2(), rect.size()),
+        Color32::WHITE,
+    );
+    let shade = Rect::from_min_max(
+        rect.min,
+        Pos2::new(rect.right(), rect.top() + rect.height().min(72.0)),
+    );
+    let mut mesh = egui::Mesh::default();
+    let (top, bottom) = (Color32::from_black_alpha(170), Color32::TRANSPARENT);
+    mesh.colored_vertex(shade.left_top(), top);
+    mesh.colored_vertex(shade.right_top(), top);
+    mesh.colored_vertex(shade.right_bottom(), bottom);
+    mesh.colored_vertex(shade.left_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Texture coordinates that make a picture of `image` size cover a `frame`:
+/// the centre is kept and the overflow is cropped evenly from both sides.
+fn cover_uv(image: Vec2, frame: Vec2) -> Rect {
+    let full = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    if image.x <= 0.0 || image.y <= 0.0 || frame.x <= 0.0 || frame.y <= 0.0 {
+        return full;
+    }
+    let image_ratio = image.x / image.y;
+    let frame_ratio = frame.x / frame.y;
+    if image_ratio > frame_ratio {
+        let visible = frame_ratio / image_ratio;
+        Rect::from_min_max(
+            Pos2::new((1.0 - visible) / 2.0, 0.0),
+            Pos2::new((1.0 + visible) / 2.0, 1.0),
+        )
+    } else {
+        let visible = image_ratio / frame_ratio;
+        Rect::from_min_max(
+            Pos2::new(0.0, (1.0 - visible) / 2.0),
+            Pos2::new(1.0, (1.0 + visible) / 2.0),
+        )
+    }
+}
+
+/// A thread or forum post as the channel list shows it.
+struct SidebarThread {
+    id: String,
+    name: String,
+    /// The channel it belongs to; empty where the server names none.
+    parent: String,
+    archived: bool,
+    selected: bool,
+    unread: u64,
+    mentions: u64,
+    draft: bool,
+}
+
 impl RelayApp {
     pub(super) fn conversation_has_draft(&self, target: &Target) -> bool {
         if self.current.as_ref() == Some(target) {
             !self.draft.trim().is_empty() || !self.attachments.is_empty() || self.reply.is_some()
         } else {
             self.drafts.has_draft(target)
+        }
+    }
+
+    /// Whether a sidebar section ("text", "voice" or a category id) is folded
+    /// away in this community.
+    pub(super) fn sidebar_collapsed(&self, section: &str) -> bool {
+        self.conversation_scope()
+            .is_some_and(|scope| self.prefs.conversations.collapsed(&scope, section))
+    }
+
+    pub(super) fn toggle_sidebar_section(&mut self, section: &str) {
+        if let Some(scope) = self.conversation_scope() {
+            let collapsed = self.prefs.conversations.collapsed(&scope, section);
+            self.prefs
+                .conversations
+                .set_collapsed(&scope, section, !collapsed);
+            self.defer_preferences();
+        }
+    }
+
+    /// Every thread and forum post of the community, for the channel list.
+    fn sidebar_threads(&self, b: &Bootstrap) -> Vec<SidebarThread> {
+        b.conversations
+            .iter()
+            .filter(|info| info.kind == "thread")
+            .filter_map(|info| {
+                let channel = b.channels.iter().find(|c| c.id == info.channel_id)?;
+                let target = Target::Channel(channel.id.clone());
+                let (unread, mentions) = self
+                    .read_state(&target)
+                    .map(|read| (read.unread_count, read.mention_count))
+                    .unwrap_or_default();
+                Some(SidebarThread {
+                    id: channel.id.clone(),
+                    name: channel.name.clone(),
+                    parent: info.parent_id.clone().unwrap_or_default(),
+                    archived: info.archived,
+                    selected: self.current.as_ref() == Some(&target),
+                    unread,
+                    mentions,
+                    draft: self.conversation_has_draft(&target),
+                })
+            })
+            .collect()
+    }
+
+    fn sidebar_thread_row(&mut self, ui: &mut egui::Ui, server_id: &str, thread: &SidebarThread) {
+        let name = if thread.archived {
+            format!("{} · Archived", thread.name)
+        } else {
+            thread.name.clone()
+        };
+        if channel_row_glyph(
+            ui,
+            &name,
+            channel_tooltip_identity(server_id, &thread.id),
+            ChannelGlyph::Thread,
+            thread.selected,
+            false,
+            (thread.unread, thread.mentions, thread.draft),
+        )
+        .clicked()
+        {
+            self.select(Target::Channel(thread.id.clone()));
         }
     }
 
@@ -81,61 +210,86 @@ impl RelayApp {
                 };
                 // A short window keeps its height for channels: the banner only
                 // shows where at least 720 points are available.
-                if self.selected_nav && ctx.screen_rect().height() >= 720.0 {
-                    if let Some(texture) = self.asset_texture("server_banner", "community") {
-                        egui::TopBottomPanel::top("server-image-banner")
-                            .exact_height(96.0)
-                            .frame(egui::Frame::none())
-                            .show_inside(ui, |ui| {
-                                ui.add(egui::Image::new((
-                                    texture.id(),
-                                    Vec2::new(ui.available_width(), 96.0),
-                                )));
-                            });
-                    }
-                }
+                let banner = (self.selected_nav && ctx.screen_rect().height() >= 720.0)
+                    .then(|| self.asset_texture("server_banner", "community"))
+                    .flatten();
+                // Discord's way: the name sits at the top, level with the
+                // conversation header, and a banner lies behind it.
                 egui::TopBottomPanel::top("server-heading")
-                    .exact_height(32.0)
-                    .frame(egui::Frame::none().inner_margin(Margin::symmetric(16.0, 9.0)))
+                    .exact_height(if banner.is_some() { SERVER_BANNER_HEIGHT } else { 50.0 })
+                    .frame(egui::Frame::none())
                     .show_inside(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            // Left-aligned like Discord; add_sized would centre the label.
-                            let heading = ui.allocate_ui_with_layout(
-                                Vec2::new(ui.available_width() - 40.0, 30.0),
-                                Layout::left_to_right(Align::Center),
-                                |ui| ui.add(egui::Label::new(
-                                    RichText::new(if self.selected_nav {
-                                        &b.server_name
-                                    } else {
-                                        "Direct messages"
-                                    })
-                                    .size(font_size(16.0))
-                                    .family(egui::FontFamily::Name("Relay Semibold".into()))
-                                    .strong(),
-                                )
-                                .truncate(true)
-                                .sense(Sense::click())),
+                        let panel = ui.max_rect();
+                        if let Some(texture) = &banner {
+                            paint_server_banner(ui, panel, texture);
+                        }
+                        let over_banner = banner.is_some();
+                        let row = Rect::from_min_size(
+                            panel.min + Vec2::new(16.0, 9.0),
+                            Vec2::new((panel.width() - 32.0).max(0.0), 32.0),
+                        );
+                        let mut ui = ui.child_ui(row, Layout::left_to_right(Align::Center));
+                        let ui = &mut ui;
+                        // Left-aligned like Discord; add_sized would centre the label.
+                        let heading = ui.allocate_ui_with_layout(
+                            Vec2::new(ui.available_width() - 40.0, 30.0),
+                            Layout::left_to_right(Align::Center),
+                            |ui| ui.add(egui::Label::new(
+                                RichText::new(if self.selected_nav {
+                                    &b.server_name
+                                } else {
+                                    "Direct messages"
+                                })
+                                .size(font_size(16.0))
+                                .family(egui::FontFamily::Name("Relay Semibold".into()))
+                                .strong()
+                                .color(if over_banner { Color32::WHITE } else { c_text() }),
                             )
-                            .inner;
-                            if self.selected_nav && heading.clicked() {
+                            .truncate(true)
+                            .sense(Sense::click())),
+                        )
+                        .inner;
+                        if self.selected_nav && heading.clicked() {
+                            self.server_menu = !self.server_menu;
+                        }
+                        if self.selected_nav {
+                            let response = if over_banner {
+                                // White on the picture, whatever the theme.
+                                let (rect, response) =
+                                    ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
+                                if response.hovered() || self.server_menu || response.has_focus() {
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        7.0,
+                                        Color32::from_black_alpha(96),
+                                    );
+                                }
+                                if response.has_focus() {
+                                    ui.painter().rect_stroke(
+                                        rect,
+                                        7.0,
+                                        Stroke::new(1.0_f32, Color32::WHITE),
+                                    );
+                                }
+                                draw_icon(ui.painter(), rect.shrink(7.0), Icon::Chevron, Color32::WHITE);
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        "Server options",
+                                    )
+                                });
+                                response.on_hover_text("Server options")
+                            } else {
+                                icon_button(ui, Icon::Chevron, self.server_menu, "Server options")
+                            };
+                            self.server_menu_anchor = Pos2::new(
+                                heading.rect.left() - 4.0,
+                                response.rect.bottom() + 12.0,
+                            );
+                            if response.clicked() {
                                 self.server_menu = !self.server_menu;
                             }
-                            if self.selected_nav {
-                                let response = icon_button(
-                                    ui,
-                                    Icon::Chevron,
-                                    self.server_menu,
-                                    "Server options",
-                                );
-                                self.server_menu_anchor = Pos2::new(
-                                    heading.rect.left() - 4.0,
-                                    response.rect.bottom() + 12.0,
-                                );
-                                if response.clicked() {
-                                    self.server_menu = !self.server_menu;
-                                }
-                            }
-                        });
+                        }
                     });
                 if let Some(sharing) = self.own_server_sharing().filter(|_| self.selected_nav) {
                     egui::TopBottomPanel::top("sharing-status")
@@ -500,9 +654,11 @@ impl RelayApp {
                 egui::ScrollArea::vertical()
                     .id_source("channel-navigation")
                     .show(ui, |ui| {
-                        ui.add_space(16.0);
                         if self.selected_nav {
-                            self.threads_navigation(ui);
+                            // Rows bring their own one-point gap, so the list
+                            // keeps a 34-point pitch like Discord's.
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.add_space(crate::appearance::SPACE_2);
                             if icon_nav_row(
                                 ui,
                                 "server-events",
@@ -514,33 +670,51 @@ impl RelayApp {
                             {
                                 self.home_page = Some(SettingsTab::Events);
                             }
+                            let can_create = b.has_permission(PERMISSION_CHANNELS);
+                            // Threads and forum posts hang under their channel;
+                            // the ones not shown there end up in a last section.
+                            let mut threads = self.sidebar_threads(&b);
                             for kind in ["text", "voice"] {
-                                ui.horizontal(|ui| {
-                                    ui.add_space(14.0);
-                                    ui.label(
-                                        RichText::new(if kind == "text" {
-                                            "TEXT CHANNELS"
-                                        } else {
-                                            "VOICE CHANNELS"
-                                        })
-                                        .size(font_size(TEXT_CAPTION))
-                                        .family(egui::FontFamily::Name("Relay Semibold".into()))
-                                        .strong()
-                                        .color(c_muted()),
+                                ui.add_space(crate::appearance::SPACE_4);
+                                let folded = self.sidebar_collapsed(kind);
+                                let header = section_header(
+                                    ui,
+                                    ("channel-section", kind),
+                                    if kind == "text" {
+                                        "TEXT CHANNELS"
+                                    } else {
+                                        "VOICE CHANNELS"
+                                    },
+                                    folded,
+                                    Sense::click(),
+                                    if can_create { 34.0 } else { 0.0 },
+                                );
+                                if header.clicked() {
+                                    self.toggle_sidebar_section(kind);
+                                }
+                                if can_create {
+                                    // Its right edge lines up with the rows below.
+                                    let plus = Rect::from_center_size(
+                                        Pos2::new(header.rect.right() + 13.0, header.rect.center().y),
+                                        Vec2::splat(22.0),
                                     );
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if b.has_permission(PERMISSION_CHANNELS)
-                                            && icon_button_sized(ui, 22.0, Icon::Plus, false, "Create channel")
-                                                .clicked()
-                                        {
-                                            self.channel_kind =
-                                                if kind == "voice" { "voice" } else { "text" };
-                                            self.create_channel_open = true;
-                                        }
-                                    });
-                                });
-                                ui.add_space(4.0);
+                                    if icon_button_at(
+                                        ui,
+                                        plus,
+                                        header.id.with("create"),
+                                        Icon::Plus,
+                                        "Create channel",
+                                    )
+                                    .clicked()
+                                    {
+                                        self.channel_kind =
+                                            if kind == "voice" { "voice" } else { "text" };
+                                        self.create_channel_open = true;
+                                    }
+                                }
+                                ui.add_space(2.0);
                                 let mut last_category: Option<Option<String>> = None;
+                                let mut category_folded = false;
                                 let mut channels: Vec<_> = b
                                     .channels
                                     .iter()
@@ -575,21 +749,30 @@ impl RelayApp {
                                 });
                                 for channel in channels {
                                     if last_category.as_ref() != Some(&channel.category_id) {
+                                        category_folded = false;
                                         if let Some(id) = &channel.category_id {
-                                            let category = self
-                                                .admin_data
-                                                .get("categories")
-                                                .and_then(serde_json::Value::as_array)
-                                                .and_then(|categories| {
-                                                    categories.iter().find(|category| {
-                                                        category["id"].as_str() == Some(id)
+                                            category_folded = self.sidebar_collapsed(id);
+                                            if !folded {
+                                                let category = self
+                                                    .admin_data
+                                                    .get("categories")
+                                                    .and_then(serde_json::Value::as_array)
+                                                    .and_then(|categories| {
+                                                        categories.iter().find(|category| {
+                                                            category["id"].as_str() == Some(id)
+                                                        })
                                                     })
-                                                })
-                                                .and_then(|category| category["name"].as_str())
-                                                .unwrap_or("Category");
-                                            ui.add_space(6.0);
-                                            let category = category.to_owned();
-                                            self.category_interactions(ui, id, &category);
+                                                    .and_then(|category| category["name"].as_str())
+                                                    .unwrap_or("Category")
+                                                    .to_owned();
+                                                ui.add_space(crate::appearance::SPACE_2);
+                                                self.category_interactions(
+                                                    ui,
+                                                    id,
+                                                    &category,
+                                                    category_folded,
+                                                );
+                                            }
                                         }
                                         last_category = Some(channel.category_id.clone());
                                     }
@@ -597,32 +780,6 @@ impl RelayApp {
                                         .read_state(&Target::Channel(channel.id.clone()))
                                         .map(|read| (read.unread_count, read.mention_count))
                                         .unwrap_or_default();
-                                    let draft_target = if kind == "voice" {
-                                        b.channels
-                                            .iter()
-                                            .find(|chat| {
-                                                chat.kind == "text"
-                                                    && chat.voice_parent_id.as_ref()
-                                                        == Some(&channel.id)
-                                            })
-                                            .map(|chat| Target::Channel(chat.id.clone()))
-                                    } else {
-                                        Some(Target::Channel(channel.id.clone()))
-                                    };
-                                    let draft = draft_target
-                                        .as_ref()
-                                        .is_some_and(|target| self.conversation_has_draft(target));
-                                    let channel_response = channel_row(
-                                        ui,
-                                        &channel.name,
-                                        channel_tooltip_identity(&b.server_id, &channel.id),
-                                        kind == "voice",
-                                        self.current.as_ref()
-                                            == Some(&Target::Channel(channel.id.clone())),
-                                        self.voice_channel.as_ref() == Some(&channel.id),
-                                        (unread.0, unread.1, draft),
-                                    );
-                                    self.channel_interactions(ui, channel, &channel_response);
                                     let chat = (kind == "voice")
                                         .then(|| {
                                             b.channels.iter().find(|chat| {
@@ -630,12 +787,69 @@ impl RelayApp {
                                             })
                                         })
                                         .flatten();
-                                    let chat_clicked = chat.is_some_and(|chat| {
+                                    let selected = self.current.as_ref()
+                                        == Some(&Target::Channel(channel.id.clone()));
+                                    let chat_selected = chat.is_some_and(|chat| {
+                                        self.current.as_ref()
+                                            == Some(&Target::Channel(chat.id.clone()))
+                                    });
+                                    let occupied = kind == "voice"
+                                        && (self.voice_channel.as_ref() == Some(&channel.id)
+                                            || self.joining_voice.as_ref() == Some(&channel.id)
+                                            || b.voice_members
+                                                .iter()
+                                                .any(|member| member.channel_id == channel.id));
+                                    let conversation_kind = self
+                                        .conversation_info(&channel.id)
+                                        .map(|info| info.kind.clone());
+                                    // Posts of a forum are listed in the forum itself.
+                                    let forum = conversation_kind.as_deref() == Some("forum");
+                                    let hidden = folded || category_folded;
+                                    let (nested, rest): (Vec<_>, Vec<_>) =
+                                        std::mem::take(&mut threads).into_iter().partition(|thread| {
+                                            thread.parent == channel.id
+                                                && (thread.selected
+                                                    || thread.unread > 0
+                                                    || (!hidden && !forum && !thread.archived))
+                                        });
+                                    threads = rest;
+                                    // A folded section still shows where you are,
+                                    // what is new and where people are talking.
+                                    if hidden
+                                        && !(selected
+                                            || chat_selected
+                                            || unread.0 > 0
+                                            || occupied
+                                            || !nested.is_empty())
+                                    {
+                                        continue;
+                                    }
+                                    let draft_target = match chat {
+                                        Some(chat) => Some(Target::Channel(chat.id.clone())),
+                                        None if kind == "voice" => None,
+                                        None => Some(Target::Channel(channel.id.clone())),
+                                    };
+                                    let draft = draft_target
+                                        .as_ref()
+                                        .is_some_and(|target| self.conversation_has_draft(target));
+                                    let channel_response = channel_row_glyph(
+                                        ui,
+                                        &channel.name,
+                                        channel_tooltip_identity(&b.server_id, &channel.id),
+                                        ChannelGlyph::of(
+                                            kind == "voice",
+                                            conversation_kind.as_deref(),
+                                        ),
+                                        selected,
+                                        self.voice_channel.as_ref() == Some(&channel.id),
+                                        (unread.0, unread.1, draft),
+                                    );
+                                    self.channel_interactions(ui, channel, &channel_response);
+                                    let chat_clicked = chat.is_some_and(|_| {
                                         desktop_ui::voice_chat_action(
                                             ui,
                                             &channel_response,
-                                            self.current.as_ref()
-                                                == Some(&Target::Channel(chat.id.clone())),
+                                            chat_selected,
                                         )
                                         .clicked()
                                     });
@@ -649,12 +863,16 @@ impl RelayApp {
                                             self.join_voice(channel.id.clone());
                                         }
                                     }
+                                    for thread in &nested {
+                                        self.sidebar_thread_row(ui, &b.server_id, thread);
+                                    }
                                     if kind == "voice" {
                                         for member in b
                                             .voice_members
                                             .iter()
                                             .filter(|m| m.channel_id == channel.id)
                                         {
+                                            ui.add_space(3.0);
                                             ui.horizontal(|ui| {
                                                 ui.add_space(38.0);
                                                 self.user_avatar(
@@ -704,12 +922,38 @@ impl RelayApp {
                                                     );
                                                 }
                                             });
+                                            ui.add_space(3.0);
                                         }
                                     }
                                 }
-                                ui.add_space(18.0);
                             }
+                            if !threads.is_empty() {
+                                // Folded until asked for: archived threads, read
+                                // forum posts and threads of channels not listed.
+                                ui.add_space(crate::appearance::SPACE_4);
+                                let open = self.sidebar_collapsed("other-threads-open");
+                                if section_header(
+                                    ui,
+                                    "other-threads",
+                                    "OTHER THREADS & POSTS",
+                                    !open,
+                                    Sense::click(),
+                                    0.0,
+                                )
+                                .clicked()
+                                {
+                                    self.toggle_sidebar_section("other-threads-open");
+                                }
+                                ui.add_space(2.0);
+                                for thread in &threads {
+                                    if open || thread.selected || thread.unread > 0 {
+                                        self.sidebar_thread_row(ui, &b.server_id, thread);
+                                    }
+                                }
+                            }
+                            ui.add_space(crate::appearance::SPACE_3);
                         } else {
+                            ui.add_space(crate::appearance::SPACE_2);
                             self.groups_navigation(ui);
                             let recent = self
                                 .conversation_scope()
@@ -768,6 +1012,38 @@ impl RelayApp {
                         }
                     });
             });
+    }
+}
+
+#[cfg(test)]
+mod banner_tests {
+    use super::*;
+
+    #[test]
+    fn banner_fills_its_frame_by_cropping_instead_of_stretching() {
+        let frame = Vec2::new(240.0, 120.0);
+        // Same shape: the whole picture.
+        let same = cover_uv(Vec2::new(480.0, 240.0), frame);
+        assert!((same.width() - 1.0).abs() < 1e-6 && (same.height() - 1.0).abs() < 1e-6);
+        // Wider picture: full height, sides cropped evenly.
+        let wide = cover_uv(Vec2::new(960.0, 240.0), frame);
+        assert!((wide.height() - 1.0).abs() < 1e-6);
+        assert!((wide.width() - 0.5).abs() < 1e-6);
+        assert!((wide.center().x - 0.5).abs() < 1e-6);
+        // Taller picture: full width, top and bottom cropped evenly.
+        let tall = cover_uv(Vec2::new(240.0, 480.0), frame);
+        assert!((tall.width() - 1.0).abs() < 1e-6);
+        assert!((tall.height() - 0.25).abs() < 1e-6);
+        assert!((tall.center().y - 0.5).abs() < 1e-6);
+        // The shown part always has the frame's shape.
+        for image in [Vec2::new(960.0, 240.0), Vec2::new(240.0, 480.0), Vec2::new(300.0, 100.0)] {
+            let uv = cover_uv(image, frame);
+            let shown = Vec2::new(uv.width() * image.x, uv.height() * image.y);
+            assert!((shown.x / shown.y - frame.x / frame.y).abs() < 1e-4, "{image:?}");
+        }
+        // Nothing to divide by: fall back to the whole picture.
+        let empty = cover_uv(Vec2::ZERO, frame);
+        assert_eq!(empty, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)));
     }
 }
 

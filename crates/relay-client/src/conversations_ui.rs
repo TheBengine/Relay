@@ -1351,43 +1351,6 @@ impl RelayApp {
             }
         }));
     }
-    pub(super) fn threads_navigation(&mut self, ui: &mut egui::Ui) {
-        let Some(b) = self.bootstrap.clone() else {
-            return;
-        };
-        let threads: Vec<_> = b
-            .conversations
-            .iter()
-            .filter(|c| c.kind == "thread")
-            .collect();
-        if threads.is_empty() {
-            return;
-        }
-        ui.collapsing("Threads & Forum Posts", |ui| {
-            for thread in threads {
-                if let Some(channel) = b.channels.iter().find(|c| c.id == thread.channel_id) {
-                    if ui
-                        .selectable_label(
-                            self.current == Some(Target::Channel(channel.id.clone())),
-                            format!(
-                                "{}{}{}",
-                                if self.conversation_has_draft(&Target::Channel(channel.id.clone())) {
-                                    "Draft · "
-                                } else {
-                                    ""
-                                },
-                                channel.name,
-                                if thread.archived { " · Archived" } else { "" }
-                            ),
-                        )
-                        .clicked()
-                    {
-                        self.select(Target::Channel(channel.id.clone()));
-                    }
-                }
-            }
-        });
-    }
     pub(super) fn groups_navigation(&mut self, ui: &mut egui::Ui) {
         let Some(b) = self.bootstrap.clone() else {
             return;

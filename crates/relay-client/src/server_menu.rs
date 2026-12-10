@@ -242,7 +242,7 @@ impl RelayApp {
         }
         ui.separator();
         if let Some(key) = self.server_notification_key(&community.url) {
-            ui.menu_button("Notifications", |ui| {
+            desktop_ui::menu_item_submenu(ui, "Notifications", |ui| {
                 let before = self
                     .prefs
                     .notification_policies
@@ -283,7 +283,7 @@ impl RelayApp {
                     self.server_menu = false;
                 }
             } else {
-                ui.menu_button("Mute server", |ui| {
+                desktop_ui::menu_item_submenu(ui, "Mute server", |ui| {
                     for (seconds, label) in [
                         (900, "15 minutes"),
                         (3600, "1 hour"),
@@ -303,17 +303,17 @@ impl RelayApp {
                     }
                 });
             }
-            let mut hide = self
+            let hidden = self
                 .prefs
                 .notification_policies
                 .get(&key)
                 .is_some_and(|p| p.hide_muted_channels);
-            if ui.checkbox(&mut hide, "Hide muted channels").changed() {
+            if desktop_ui::menu_item_checked(ui, "Hide muted channels", hidden).clicked() {
                 self.prefs
                     .notification_policies
                     .entry(key)
                     .or_default()
-                    .hide_muted_channels = hide;
+                    .hide_muted_channels = !hidden;
                 self.defer_preferences();
             }
         } else {

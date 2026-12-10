@@ -152,6 +152,80 @@ pub(super) fn mentioned_users(input: &str, members: &[User]) -> Vec<String> {
         .collect()
 }
 
+/// What a highlighted reference in a message points at, by id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Reference {
+    Member(String),
+    Channel(String),
+}
+
+/// The `@username` and `#channel` references in `text` (one formatted span of
+/// a message) that name a member or a text channel, as byte ranges in order.
+/// Members follow the rules of `mentioned_users`, so what is highlighted is
+/// what notified. Unknown names stay plain text.
+pub(super) fn reference_ranges(
+    text: &str,
+    members: &[User],
+    channels: &[Channel],
+) -> Vec<(std::ops::Range<usize>, Reference)> {
+    let member = |name: &str| {
+        if name.is_empty() {
+            return None;
+        }
+        let exact: Vec<_> = members.iter().filter(|m| m.username == name).collect();
+        if exact.len() == 1 {
+            return Some(exact[0]);
+        }
+        let lower = name.to_lowercase();
+        let folded: Vec<_> = members
+            .iter()
+            .filter(|m| m.username.to_lowercase() == lower)
+            .collect();
+        (folded.len() == 1).then(|| folded[0])
+    };
+    let channel = |name: &str| {
+        if name.is_empty() {
+            return None;
+        }
+        let lower = name.to_lowercase();
+        let mut named = channels.iter().filter(|c| {
+            c.kind == "text" && c.voice_parent_id.is_none() && c.name.to_lowercase() == lower
+        });
+        // Two channels with one name: the text cannot say which is meant.
+        match (named.next(), named.next()) {
+            (Some(only), None) => Some(only),
+            _ => None,
+        }
+    };
+    let mut found = Vec::new();
+    let mut resume = 0;
+    for (start, sign) in text.char_indices() {
+        if start < resume || !matches!(sign, '@' | '#') || !mention_start(text, start) {
+            continue;
+        }
+        let tail = &text[start + 1..];
+        let length = tail
+            .find(|ch: char| !username_character(ch))
+            .unwrap_or(tail.len());
+        let name = &tail[..length];
+        // A sentence's full stop is not part of the name.
+        for candidate in [name, name.trim_end_matches('.')] {
+            let reference = if sign == '@' {
+                member(candidate).map(|m| Reference::Member(m.id.clone()))
+            } else {
+                channel(candidate).map(|c| Reference::Channel(c.id.clone()))
+            };
+            if let Some(reference) = reference {
+                let end = start + 1 + candidate.len();
+                found.push((start..end, reference));
+                resume = end;
+                break;
+            }
+        }
+    }
+    found
+}
+
 fn manual_mention_text(input: &str, range: std::ops::Range<usize>, username: &str) -> String {
     let cursor = input
         .char_indices()
@@ -1355,6 +1429,66 @@ mod mention_tests {
                 ..Default::default()
             },
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn references_highlight_known_members_and_text_channels_only() {
+        let people = [
+            user("u-mira", "Mira", ""),
+            user("u-jonas", "jonas.b", "Jonas"),
+            user("u-a1", "Twin", ""),
+            user("u-a2", "twin", ""),
+        ];
+        let channel = |id: &str, name: &str, kind: &str, parent: Option<&str>| Channel {
+            id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+            voice_parent_id: parent.map(Into::into),
+            ..Default::default()
+        };
+        let channels = [
+            channel("c-night", "game-night", "text", None),
+            channel("c-lounge", "Lounge", "voice", None),
+            channel("c-lounge-chat", "Lounge", "text", Some("c-lounge")),
+            channel("c-dup1", "same", "text", None),
+            channel("c-dup2", "Same", "text", None),
+        ];
+        let find = |text: &str| -> Vec<(String, Reference)> {
+            reference_ranges(text, &people, &channels)
+                .into_iter()
+                .map(|(range, reference)| (text[range].to_owned(), reference))
+                .collect()
+        };
+        let member = |id: &str| Reference::Member(id.into());
+        // A member by username, any case, and the sentence's full stop left out.
+        assert_eq!(
+            find("@Mira and @mira. Plans in #game-night."),
+            vec![
+                ("@Mira".to_owned(), member("u-mira")),
+                ("@mira".to_owned(), member("u-mira")),
+                ("#game-night".to_owned(), Reference::Channel("c-night".into())),
+            ]
+        );
+        // A username with a dot keeps it; text continues after the name.
+        assert_eq!(
+            find("😭 hi @jonas.b, ok"),
+            vec![("@jonas.b".to_owned(), member("u-jonas"))]
+        );
+        // Exact case picks one of two names that only differ by case.
+        assert_eq!(find("@Twin"), vec![("@Twin".to_owned(), member("u-a1"))]);
+        assert_eq!(find("@TWIN"), Vec::new());
+        // Unknown names, email addresses, voice rooms and their chats, and
+        // names two channels share are not references.
+        for plain in [
+            "@nobody #nowhere",
+            "mail mira@Mira.example",
+            "#Lounge",
+            "#same",
+            "issue#game-night",
+            "@ #",
+        ] {
+            assert_eq!(find(plain), Vec::new(), "{plain}");
         }
     }
 

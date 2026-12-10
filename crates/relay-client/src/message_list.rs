@@ -681,7 +681,7 @@ impl RelayApp {
                                     );
                                     if !self.compact {
                                         ui.label(
-                                            RichText::new(display_time(&message.created_at))
+                                            RichText::new(header_time(&message.created_at))
                                                 .size(font_size(11.0))
                                                 .color(c_muted()),
                                         );
@@ -732,6 +732,7 @@ impl RelayApp {
         }
         let gif_only = crate::online_gifs::message_id(&message.content).is_some();
         let mut media_click_regions = Vec::new();
+        let mut clicked_reference = None;
         if !grouped {
             ui.add_space(if self.compact {
                 self.prefs.appearance.message_spacing * 0.5
@@ -755,7 +756,19 @@ impl RelayApp {
                                 .color(c_muted()),
                         );
                     } else if grouped {
-                        ui.allocate_exact_size(Vec2::new(36.0, 18.0), Sense::hover());
+                        let (gutter, _) =
+                            ui.allocate_exact_size(Vec2::new(36.0, 18.0), Sense::hover());
+                        // Discord shows a follow-up message's time in the
+                        // gutter while the pointer is on it.
+                        if self.message_hover.as_ref() == Some(&message.id) {
+                            ui.painter().text(
+                                gutter.center(),
+                                Align2::CENTER_CENTER,
+                                display_time(&message.created_at),
+                                FontId::proportional(font_size(10.0)),
+                                c_muted(),
+                            );
+                        }
                     } else {
                         self.user_avatar(ui, &message.author, 36.0, false);
                     }
@@ -856,7 +869,7 @@ impl RelayApp {
                                 super::host_chat_ui::webhook_badge(ui, &message.author);
                                 if !self.compact {
                                     ui.label(
-                                        RichText::new(display_time(&message.created_at))
+                                        RichText::new(header_time(&message.created_at))
                                             .size(font_size(11.0))
                                             .color(c_muted()),
                                     )
@@ -951,6 +964,7 @@ impl RelayApp {
                             });
                             let has_spoilers = spans.iter().any(|span| span.style.spoiler);
                             let mut message_links = Vec::new();
+                            let mut message_references = Vec::new();
                             for span in spans {
                                 let span_start = visible_char_count;
                                 let hidden = span.style.spoiler && !spoilers_revealed;
@@ -972,10 +986,7 @@ impl RelayApp {
                                 } else {
                                     FontId::proportional(message_size)
                                 };
-                                inline.append_with_custom(
-                                    &mut text,
-                                    content,
-                                    egui::TextFormat {
+                                let format = egui::TextFormat {
                                         font_id,
                                         color: if span.style.spoiler && !spoilers_revealed {
                                             c_muted()
@@ -1014,7 +1025,58 @@ impl RelayApp {
                                             Stroke::NONE
                                         },
                                         ..Default::default()
-                                    },
+                                    };
+                                // @member and #channel stand out like Discord's
+                                // mentions and can be clicked.
+                                let references = match &self.bootstrap {
+                                    Some(b)
+                                        if !hidden
+                                            && !span.style.code
+                                            && span.link.is_none()
+                                            && content.contains(['@', '#']) =>
+                                    {
+                                        composer_ui::reference_ranges(
+                                            content,
+                                            &b.members,
+                                            &b.channels,
+                                        )
+                                    }
+                                    _ => Vec::new(),
+                                };
+                                let mut cursor = 0;
+                                for (range, reference) in references {
+                                    inline.append_with_custom(
+                                        &mut text,
+                                        &content[cursor..range.start],
+                                        format.clone(),
+                                        true,
+                                        &custom_emoji,
+                                    );
+                                    let reference_start = text.text.chars().count();
+                                    let (ink, fill) = reference_colors();
+                                    inline.append_with_custom(
+                                        &mut text,
+                                        &content[range.clone()],
+                                        egui::TextFormat {
+                                            font_id: FontId::new(
+                                                message_size,
+                                                egui::FontFamily::Name("Relay Semibold".into()),
+                                            ),
+                                            color: ink,
+                                            background: fill,
+                                            ..format.clone()
+                                        },
+                                        false,
+                                        &custom_emoji,
+                                    );
+                                    message_references
+                                        .push((reference_start..text.text.chars().count(), reference));
+                                    cursor = range.end;
+                                }
+                                inline.append_with_custom(
+                                    &mut text,
+                                    &content[cursor..],
+                                    format,
                                     !hidden && !span.style.code,
                                     &custom_emoji,
                                 );
@@ -1060,6 +1122,15 @@ impl RelayApp {
                                     .iter()
                                     .find(|(range, _, _)| range.contains(&index))
                             });
+                            let hovered_reference = response.hover_pos().is_some_and(|position| {
+                                let index = galley
+                                    .cursor_from_pos(position - response.rect.min)
+                                    .ccursor
+                                    .index;
+                                message_references
+                                    .iter()
+                                    .any(|(range, _)| range.contains(&index))
+                            });
                             if response.clicked() {
                                 if let Some(position) = response.interact_pointer_pos() {
                                     let index = galley
@@ -1076,6 +1147,11 @@ impl RelayApp {
                                         } else {
                                             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                                         }
+                                    } else if let Some((_, reference)) = message_references
+                                        .iter()
+                                        .find(|(range, _)| range.contains(&index))
+                                    {
+                                        clicked_reference = Some(reference.clone());
                                     } else if has_spoilers {
                                         self.revealed_spoiler_message = if spoilers_revealed {
                                             None
@@ -1095,6 +1171,8 @@ impl RelayApp {
                                 response
                                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                                     .on_hover_text(url);
+                            } else if hovered_reference {
+                                response.on_hover_cursor(egui::CursorIcon::PointingHand);
                             }
                         }
                         if !gif_only {
@@ -1321,6 +1399,20 @@ impl RelayApp {
                         });
                     });
             });
+        }
+        // Last, so the row above was drawn in full before the view changes.
+        match clicked_reference {
+            Some(composer_ui::Reference::Channel(id)) => self.select(Target::Channel(id)),
+            Some(composer_ui::Reference::Member(id)) => {
+                let member = self
+                    .bootstrap
+                    .as_ref()
+                    .and_then(|b| b.members.iter().find(|member| member.id == id).cloned());
+                if let Some(member) = member {
+                    self.open_profile(member);
+                }
+            }
+            None => {}
         }
     }
 

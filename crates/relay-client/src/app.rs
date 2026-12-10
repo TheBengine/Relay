@@ -3872,6 +3872,27 @@ fn configure(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+/// Text and background of an @member or #channel reference in a message: the
+/// accent as a soft fill with readable ink on it, in dark and light themes.
+fn reference_colors() -> (Color32, Color32) {
+    let palette = UI_PALETTE.with(|palette| palette.get());
+    let blend = |from: Color32, to: Color32, amount: f32| {
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * amount).round() as u8;
+        Color32::from_rgb(mix(from.r(), to.r()), mix(from.g(), to.g()), mix(from.b(), to.b()))
+    };
+    if palette.dark_mode {
+        (
+            blend(palette.accent, Color32::WHITE, 0.7),
+            blend(palette.bg, palette.accent, 0.35),
+        )
+    } else {
+        (
+            blend(palette.accent, Color32::BLACK, 0.35),
+            blend(palette.bg, palette.accent, 0.16),
+        )
+    }
+}
+
 /// The gold edge Discord gives a message which mentions you.
 const MENTION_BAR: Color32 = Color32::from_rgb(240, 178, 50);
 
@@ -4110,6 +4131,30 @@ fn draw_avatar(painter: &egui::Painter, rect: Rect, name: &str, active: bool) {
         );
     }
 }
+/// What a row in the channel list is, drawn as its leading icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChannelGlyph {
+    Text,
+    Voice,
+    Forum,
+    Announcement,
+    Stage,
+    /// A thread or forum post, hung under its channel with a short spine.
+    Thread,
+}
+impl ChannelGlyph {
+    /// The glyph for a community channel: its conversation kind where the
+    /// server names one (forum, announcement, stage), otherwise text or voice.
+    fn of(voice: bool, conversation_kind: Option<&str>) -> Self {
+        match conversation_kind {
+            Some("forum") => Self::Forum,
+            Some("announcement") => Self::Announcement,
+            Some("stage") => Self::Stage,
+            _ if voice => Self::Voice,
+            _ => Self::Text,
+        }
+    }
+}
 fn channel_row(
     ui: &mut egui::Ui,
     name: &str,
@@ -4117,10 +4162,31 @@ fn channel_row(
     voice: bool,
     selected: bool,
     joined: bool,
+    counts: (u64, u64, bool),
+) -> egui::Response {
+    channel_row_glyph(
+        ui,
+        name,
+        tooltip_identity,
+        ChannelGlyph::of(voice, None),
+        selected,
+        joined,
+        counts,
+    )
+}
+fn channel_row_glyph(
+    ui: &mut egui::Ui,
+    name: &str,
+    tooltip_identity: egui::Id,
+    glyph: ChannelGlyph,
+    selected: bool,
+    joined: bool,
     (unread, mentions, draft): (u64, u64, bool),
 ) -> egui::Response {
+    let thread = glyph == ChannelGlyph::Thread;
+    let voice = matches!(glyph, ChannelGlyph::Voice | ChannelGlyph::Stage);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), 34.0),
+        Vec2::new(ui.available_width(), if thread { 30.0 } else { 34.0 }),
         Sense::click_and_drag(),
     );
     let r = rect.shrink2(Vec2::new(10.0, 1.0));
@@ -4146,21 +4212,52 @@ fn channel_row(
             },
         );
     }
-    if voice {
-        draw_icon(
-            ui.painter(),
-            Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(14.0)),
-            Icon::Headphones,
-            if joined { c_accent() } else { c_muted() },
+    // Discord's unread mark: a small pill on the list's left edge.
+    if unread > 0 && !selected {
+        ui.painter().rect_filled(
+            Rect::from_min_max(
+                Pos2::new(rect.left(), rect.center().y - 4.0),
+                Pos2::new(rect.left() + 4.0, rect.center().y + 4.0),
+            ),
+            egui::Rounding {
+                nw: 0.0,
+                sw: 0.0,
+                ne: 4.0,
+                se: 4.0,
+            },
+            c_text(),
         );
-    } else {
-        ui.painter().text(
-            Pos2::new(r.left() + 14.0, r.center().y),
-            Align2::LEFT_CENTER,
-            "#",
-            FontId::proportional(font_size(18.0)),
-            c_muted(),
-        );
+    }
+    let tint = if joined { c_accent() } else { c_muted() };
+    let icon_rect =
+        Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(14.0));
+    match glyph {
+        ChannelGlyph::Text => {
+            ui.painter().text(
+                Pos2::new(r.left() + 14.0, r.center().y),
+                Align2::LEFT_CENTER,
+                "#",
+                FontId::proportional(font_size(18.0)),
+                c_muted(),
+            );
+        }
+        ChannelGlyph::Voice => draw_icon(ui.painter(), icon_rect, Icon::Headphones, tint),
+        ChannelGlyph::Stage => draw_icon(ui.painter(), icon_rect, Icon::Users, tint),
+        ChannelGlyph::Forum => draw_icon(ui.painter(), icon_rect, Icon::Chat, c_muted()),
+        ChannelGlyph::Announcement => {
+            draw_icon(ui.painter(), icon_rect, Icon::Megaphone, c_muted())
+        }
+        ChannelGlyph::Thread => {
+            // A spine from the channel above into this row.
+            let stroke = Stroke::new(1.5_f32, c_line());
+            let x = r.left() + 21.0;
+            ui.painter()
+                .line_segment([Pos2::new(x, rect.top()), Pos2::new(x, r.center().y)], stroke);
+            ui.painter().line_segment(
+                [Pos2::new(x, r.center().y), Pos2::new(x + 10.0, r.center().y)],
+                stroke,
+            );
+        }
     }
     let name_right = sidebar_draft_marker(ui, r, unread > 0 || voice, draft);
     row_name(
@@ -4170,7 +4267,7 @@ fn channel_row(
             Pos2::new(r.left() + 40.0, r.top()),
             Pos2::new(name_right.max(r.left() + 40.0), r.bottom()),
         ),
-        14.0,
+        if thread { 13.0 } else { 14.0 },
         if selected || unread > 0 {
             c_text()
         } else {
@@ -4346,12 +4443,91 @@ fn icon_nav_row(
     );
     response
 }
+/// Height of a sidebar section heading at the current text size.
+fn section_header_height(ui: &egui::Ui) -> f32 {
+    let font = semibold(ui, font_size(TEXT_CAPTION));
+    ui.fonts(|fonts| fonts.row_height(&font)).max(16.0) + 8.0
+}
+/// A sidebar section heading that folds its rows away, like a category in
+/// Discord: a small chevron (down when open, right when folded) before an
+/// uppercase caption. The row toggles on click; the caller keeps the state.
+/// `reserve_right` leaves room for a button the caller puts on the same row.
+fn section_header(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash,
+    label: &str,
+    collapsed: bool,
+    sense: Sense,
+    reserve_right: f32,
+) -> egui::Response {
+    let font = semibold(ui, font_size(TEXT_CAPTION));
+    let (_, rect) = ui.allocate_space(Vec2::new(
+        ui.available_width(),
+        section_header_height(ui),
+    ));
+    let hit = Rect::from_min_max(
+        rect.min,
+        Pos2::new((rect.right() - reserve_right).max(rect.left()), rect.bottom()),
+    );
+    let response = ui
+        .interact(hit, ui.make_persistent_id(id), sense)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::CollapsingHeader,
+            if collapsed {
+                format!("{label}, collapsed")
+            } else {
+                label.to_owned()
+            },
+        )
+    });
+    // Quiet until pointed at, then full text colour, as in Discord.
+    let color = if response.hovered() || response.has_focus() {
+        c_text()
+    } else {
+        c_muted()
+    };
+    let painter = ui.painter().with_clip_rect(hit.intersect(ui.clip_rect()));
+    let center = Pos2::new(rect.left() + 13.0, rect.center().y);
+    let stroke = Stroke::new(1.5_f32, color);
+    let arm = 3.0;
+    if collapsed {
+        painter.line_segment([center + Vec2::new(-1.5, -arm), center + Vec2::new(1.5, 0.0)], stroke);
+        painter.line_segment([center + Vec2::new(1.5, 0.0), center + Vec2::new(-1.5, arm)], stroke);
+    } else {
+        painter.line_segment([center + Vec2::new(-arm, -1.5), center + Vec2::new(0.0, 1.5)], stroke);
+        painter.line_segment([center + Vec2::new(0.0, 1.5), center + Vec2::new(arm, -1.5)], stroke);
+    }
+    let mut text = egui::text::LayoutJob::simple(
+        label.to_owned(),
+        font,
+        color,
+        (hit.right() - rect.left() - 28.0).max(0.0),
+    );
+    text.wrap.max_rows = 1;
+    text.wrap.break_anywhere = true;
+    let galley = painter.layout_job(text);
+    painter.galley(
+        Pos2::new(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            hit.shrink2(Vec2::new(6.0, 1.0)),
+            4.0,
+            Stroke::new(1.0_f32, c_accent()),
+        );
+    }
+    response
+}
 #[cfg(test)]
 mod icon_nav_row_tests {
     use super::*;
 
     /// One frame of the Events row in a sidebar-width panel, below `above`
-    /// thread rows (as `threads_navigation` draws them first).
+    /// other rows.
     fn frame_below(
         ctx: &egui::Context,
         above: usize,
@@ -4449,6 +4625,24 @@ fn display_time(time: &str) -> String {
                 .to_string()
         })
         .unwrap_or_else(|_| time.to_string())
+}
+
+/// The time beside an author's name, with its day like Discord's: "Today at
+/// 09:14", "Yesterday at 09:14", and the date for anything older.
+fn header_time(time: &str) -> String {
+    header_time_on(time, chrono::Local::now().date_naive())
+}
+fn header_time_on(time: &str, today: chrono::NaiveDate) -> String {
+    let Ok(value) = chrono::DateTime::parse_from_rfc3339(time) else {
+        return time.to_string();
+    };
+    let local = value.with_timezone(&chrono::Local);
+    let clock = local.format("%H:%M");
+    match today.signed_duration_since(local.date_naive()).num_days() {
+        0 => format!("Today at {clock}"),
+        1 => format!("Yesterday at {clock}"),
+        _ => format!("{} {clock}", local.format("%d/%m/%Y")),
+    }
 }
 
 fn message_day(time: &str) -> Option<chrono::NaiveDate> {
@@ -4654,6 +4848,32 @@ fn icon_button_sized(
         } else {
             c_muted()
         },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
+    response.on_hover_text(tooltip)
+}
+/// An icon button painted in `rect`, for rows that lay themselves out by hand.
+/// It does not move the layout cursor.
+fn icon_button_at(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    shape: Icon,
+    tooltip: &str,
+) -> egui::Response {
+    let response = ui.interact(rect, id, Sense::click());
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, 7.0, c_card());
+    }
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 7.0, Stroke::new(1.0_f32, c_accent()));
+    }
+    draw_icon(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+        shape,
+        if response.hovered() { c_text() } else { c_muted() },
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
     response.on_hover_text(tooltip)
