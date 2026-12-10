@@ -258,6 +258,7 @@ impl Worker {
                         channel_id: call.channel_id.clone(),
                         device_id: c.voice_device_id(),
                         open_revision: c.chat.open_revision(),
+                        features: call_rotation::call_features(),
                     },
                     replace_session_id: (!cross).then_some(old_session),
                     state: r.state.clone(),
@@ -478,6 +479,7 @@ impl Worker {
                 c.sharing = false;
                 c.camera = false;
                 c.frame_ids.clear();
+                self.call_media_started(&call.channel_id, &keys);
                 self.remember_voice_admission(&admission.ticket);
                 // Retire only the old live transport here. UI confirmation
                 // starts media and its normal VoiceState command installs the

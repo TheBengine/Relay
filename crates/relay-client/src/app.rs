@@ -56,6 +56,8 @@ mod authenticator_ui;
 mod confirm_ui;
 #[path = "password_reset_ui.rs"]
 mod password_reset_ui;
+#[path = "call_rotation_ui.rs"]
+mod call_rotation_ui;
 #[path = "call_switch_ui.rs"]
 mod call_switch_ui;
 #[path = "central_account_ui.rs"]

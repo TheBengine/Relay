@@ -34,6 +34,9 @@ pub(super) async fn resume(
             open_revision: input.open_revision,
             channel_id: input.channel_id,
             device_id: Some(input.device_id),
+            // A resumed seat announces nothing: the app joins again with its
+            // features at the next key change.
+            features: Vec::new(),
         },
         Some(&input.resume_token),
         None,
@@ -314,6 +317,7 @@ fn admit(
             can_speak: permissions.can_speak,
             can_stream: permissions.can_stream,
             whisper_channels: permissions.whisper_channels,
+            features: voice::announced_features(input.features),
         },
     );
     drop(sessions);

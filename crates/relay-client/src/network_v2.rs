@@ -1889,6 +1889,7 @@ impl Worker {
                 request_id,
             } => {
                 let keys = self.protected_call_keys(&channel_id)?;
+                let in_place = self.video_changes_in_place(&channel_id, &keys);
                 let mut ticket: relay_protocol::RtcTicket = self.post(
                     "/api/rtc/token",
                     &VoiceJoin {
@@ -1902,6 +1903,7 @@ impl Worker {
                             .as_ref()
                             .and_then(|c| c.crypto.as_ref())
                             .map(|crypto| crypto.device.identity().device_id.clone()),
+                        features: Vec::new(),
                     },
                 )?;
                 if let Some(connection) = self.connection.as_ref() {
@@ -1939,6 +1941,7 @@ impl Worker {
                     ticket,
                     request_id,
                     keys,
+                    in_place,
                 });
             }
             _ => return Err("Unsupported network operation.".into()),

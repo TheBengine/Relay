@@ -3,6 +3,8 @@ use crate::{chat_media, media::CaptureFrame};
 mod account_login;
 #[path = "network_account_avatar.rs"]
 mod account_avatar;
+#[path = "network_call_rotation.rs"]
+mod call_rotation;
 #[path = "network_call_switch.rs"]
 pub(crate) mod call_switch;
 #[path = "network_game_activity.rs"]
@@ -508,6 +510,11 @@ pub enum Command {
         channel_id: String,
         request_id: u64,
     },
+    /// The interface could not hand new call keys to its running media (for
+    /// example the audio had stopped). Restart the call's media once.
+    RestartCallMedia {
+        channel_id: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -663,6 +670,19 @@ pub enum Update {
         error: String,
         /// Only true for the worker's bounded reconnect operation.
         reconnecting: bool,
+    },
+    /// New confirmed keys for the running call. Audio, camera and screen
+    /// sharing keep running and take the keys in place. `immediate` when a
+    /// member left: the old keys are dropped at once in both directions.
+    VoiceKeysRotated {
+        channel_id: String,
+        keys: Arc<crate::e2ee::CallKeys>,
+        immediate: bool,
+    },
+    /// A member of the running call left or can no longer be trusted. Media
+    /// sends and plays nothing until `VoiceKeysRotated`; devices stay open.
+    VoiceKeysHeld {
+        channel_id: String,
     },
     ProfileLoaded {
         url: String,
@@ -981,6 +1001,9 @@ pub enum Update {
         ticket: relay_protocol::RtcTicket,
         request_id: u64,
         keys: Arc<crate::e2ee::CallKeys>,
+        /// Every member's app changes keys in place, so this video connection
+        /// keeps a key per epoch and survives key changes.
+        in_place: bool,
     },
 }
 
@@ -1053,6 +1076,7 @@ struct Connection {
     crypto_call_epoch: Option<u64>,
     open_call_context: Option<Arc<crate::e2ee::CallKeys>>,
     crypto_pending_join: Option<(String, u64)>,
+    call_rotation: call_rotation::CallRotation,
 }
 
 impl Connection {
@@ -2574,6 +2598,7 @@ impl Worker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         self.connection.as_mut().unwrap().chat.authority = authority;
         self.connection.as_mut().unwrap().chat.host_key = host_key;
@@ -3303,6 +3328,7 @@ impl Worker {
                             .connection
                             .as_ref()
                             .and_then(Connection::voice_device_id),
+                        features: call_rotation::call_features(),
                     },
                 )?;
                 let c = self.connection.as_mut().ok_or("Not connected.")?;
@@ -3352,6 +3378,7 @@ impl Worker {
                     c.crypto_pending_join = None;
                     c.crypto_call_epoch = Some(keys.epoch);
                 }
+                self.call_media_started(&channel_id, &keys);
                 ticket.tunnel_url = self
                     .connection
                     .as_ref()
@@ -3365,6 +3392,10 @@ impl Worker {
                     keys,
                 });
                 self.refresh();
+            }
+            Command::RestartCallMedia { channel_id } => {
+                self.restart_call_media(&channel_id);
+                self.refresh_encryption();
             }
             Command::LeaveVoice => {
                 // Leaving is a local decision. A failed remote acknowledgement
@@ -4466,6 +4497,7 @@ impl Worker {
                         c.change_cursor = b.latest_change_sequence;
                     }
                 }
+                self.note_call_members(&b);
                 if !self.recover_voice(&mut b) {
                     return;
                 }

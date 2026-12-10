@@ -48,6 +48,7 @@ mod audio_setup;
 mod voice_problem;
 mod voice_quality;
 mod call_alerts;
+mod call_key_schedule;
 mod capture;
 mod account_dns_fallback;
 mod central_account;

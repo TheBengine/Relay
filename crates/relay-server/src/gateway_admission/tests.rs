@@ -44,6 +44,7 @@ fn seat(state: &AppState, who: &Session, id: u64, channel: &str) {
             can_speak: true,
             can_stream: true,
             whisper_channels: Default::default(),
+            features: Vec::new(),
         },
     );
 }

@@ -87,6 +87,7 @@ pub(super) fn recovery_fixture_state(call_keys: Arc<CallKeys>, generation: u64) 
         wake: Arc::new(tokio::sync::Notify::new()),
         ctx: Context::default(),
         connection_id: 0,
+        key_change: Default::default(),
         call_keys,
     }
 }
@@ -643,6 +644,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         wake: Arc::new(tokio::sync::Notify::new()),
         ctx: Context::default(),
         connection_id: 0,
+        key_change: Default::default(),
         call_keys: fixture_call_keys(
             &json!({"room_id":"owned-local-pump", "other_id":"unused", "users":{
                 "alice":{"session":{"user":{"id":"owned-local-alice"}}},

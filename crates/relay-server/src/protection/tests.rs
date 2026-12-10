@@ -84,6 +84,7 @@ async fn a_full_open_room_refuses_a_new_seat_without_breaking_existing_calls() {
                     can_speak: true,
                     can_stream: true,
                     whisper_channels: Default::default(),
+                    features: Vec::new(),
                 },
             );
             id += 1;

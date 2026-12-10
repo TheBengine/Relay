@@ -664,7 +664,10 @@ impl Worker {
                         return;
                     }
                     let old = self.connection.as_ref().unwrap().crypto_call_epoch;
-                    if old != Some(keys.epoch) {
+                    if old.is_some() && self.rotate_call_in_place(&channel_id, &keys) {
+                        // The running media took these keys in place, or
+                        // already runs on them. Nothing is restarted.
+                    } else if old != Some(keys.epoch) {
                         let device_id = Some(keys.local_device_id.clone());
                         let ticket = self.post::<VoiceTicket, _>(
                             "/api/voice/join",
@@ -675,6 +678,7 @@ impl Worker {
                                     .and_then(|c| c.chat.open_revision()),
                                 channel_id: channel_id.clone(),
                                 device_id,
+                                features: call_rotation::call_features(),
                             },
                         );
                         match ticket {
@@ -692,6 +696,8 @@ impl Worker {
                                 c.camera = false;
                                 c.voice_recovery = None;
                                 let pending = c.crypto_pending_join.take();
+                                self.call_media_started(&channel_id, &keys);
+                                let c = self.connection.as_mut().unwrap();
                                 if let Some((wanted, request_id)) =
                                     pending.filter(|(wanted, _)| wanted == &channel_id)
                                 {
@@ -727,13 +733,19 @@ impl Worker {
                 }
                 Err(error) => {
                     recovered = false;
-                    self.connection.as_mut().unwrap().crypto_call_epoch = None;
                     self.note_crypto_problem(call_problem.clone(), &error);
-                    self.emit(Update::VoiceEncryptionPaused {
-                        channel_id,
-                        error,
-                        reconnecting: false,
-                    });
+                    // A call that changes keys in place keeps its devices and
+                    // transport. It is held if anyone who holds the running
+                    // keys may be gone, and otherwise runs on while the new
+                    // keys are prepared.
+                    if !self.call_keys_unconfirmed(&channel_id) {
+                        self.connection.as_mut().unwrap().crypto_call_epoch = None;
+                        self.emit(Update::VoiceEncryptionPaused {
+                            channel_id,
+                            error,
+                            reconnecting: false,
+                        });
+                    }
                 }
             }
             if recovered {
@@ -1250,6 +1262,9 @@ impl Worker {
                     }
                     return Err(error);
                 }
+                if event.kind == "commit" {
+                    self.hold_call_if_member_left(target, &scope);
+                }
                 last = event.sequence;
             }
             if context.events.is_empty() {
@@ -1333,7 +1348,7 @@ impl Worker {
                 .map(|m| m.device_id.clone())
                 .collect();
             if !remove.is_empty() {
-                self.pause_call_for_key_change(target);
+                self.hold_call_for_key_change(target);
                 self.crypto()?.stage_membership(
                     &scope,
                     crypto_target(target),
@@ -1411,7 +1426,7 @@ impl Worker {
         let members = match self.crypto()?.device.members(&scope) {
             Ok(members) => members,
             Err(error) => {
-                self.pause_call_for_key_change(target);
+                self.hold_call_for_key_change(target);
                 if let Some(name) = self.person_needing_review(&context.devices)? {
                     return Err(self.review_wait(&name));
                 }
@@ -1430,7 +1445,7 @@ impl Worker {
                 .iter()
                 .any(|d| d.user_id == m.user_id && d.device_id == m.device_id)
         }) {
-            self.pause_call_for_key_change(target);
+            self.hold_call_for_key_change(target);
             return Err(self.send_waiting(
                 SendWait::KeyRotation,
                 "A device left this conversation. Waiting for its key manager to rotate keys.",
@@ -1557,15 +1572,32 @@ impl Worker {
         }
         Ok(())
     }
+    /// A member of the conversation is leaving or is no longer trusted. A call
+    /// that changes keys in place is held: it sends and plays nothing until
+    /// new keys are confirmed. Any other call is paused and restarted.
+    fn hold_call_for_key_change(&mut self, target: &Target) {
+        if let Target::Channel(channel) = target {
+            if self.hold_call(channel) {
+                return;
+            }
+        }
+        self.pause_call_for_key_change(target);
+    }
     fn pause_call_for_key_change(&mut self, target: &Target) {
         if let Target::Direct(peer) = target {
             self.emit(Update::WhisperInvalidated { peer: peer.clone() });
             return;
         }
-        let Some(c) = self.connection.as_mut() else {
+        let Target::Channel(channel) = target else {
             return;
         };
-        let Target::Channel(channel) = target else {
+        // The running media stays up across this key change. Whether it must
+        // be held is decided where a member is known to be gone, and again
+        // once the change has been applied.
+        if self.call_changes_in_place(channel) {
+            return;
+        }
+        let Some(c) = self.connection.as_mut() else {
             return;
         };
         if c.voice_channel.as_ref() == Some(channel) && c.crypto_call_epoch.take().is_some() {
@@ -1653,6 +1685,7 @@ impl Worker {
                 channel_id: channel.into(),
                 device_id: Some(local_device.clone()),
                 open_revision: Some(revision),
+                features: Vec::new(),
             },
         )?;
         let group = format!("server-managed:{server_id}/{channel}");
