@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-Registers a weekly Windows task that keeps Relay's signed update metadata fresh.
+Registers a daily Windows task that keeps Relay's signed update metadata fresh.
 
 .DESCRIPTION
-Runs scripts\refresh-update-metadata.py once a week and at logon, as the current
+Runs scripts\refresh-update-metadata.py once a day and at logon, as the current
 user (the publisher store is DPAPI-protected for this user on this PC). The
 script does nothing until less than 14 days remain, then re-signs the live
 release's metadata and pushes only those JSON files to gh-pages.
@@ -46,7 +46,7 @@ Set-Content -LiteralPath `$log -Value `$lines
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' `
     -Argument "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$runner`""
 $triggers = @(
-    (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 18:00),
+    (New-ScheduledTaskTrigger -Daily -At 18:00),
     (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME")
 )
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable `
@@ -54,4 +54,4 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAv
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName 'Relay update metadata refresh' -Action $action -Trigger $triggers `
     -Settings $settings -Principal $principal -Force | Out-Null
-"Registered 'Relay update metadata refresh' (weekly Monday 18:00 and at logon). Log: $log"
+"Registered 'Relay update metadata refresh' (daily 18:00 and at logon). Log: $log"
