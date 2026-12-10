@@ -697,7 +697,6 @@ impl Worker {
                                 c.voice_recovery = None;
                                 let pending = c.crypto_pending_join.take();
                                 self.call_media_started(&channel_id, &keys);
-                                let c = self.connection.as_mut().unwrap();
                                 if let Some((wanted, request_id)) =
                                     pending.filter(|(wanted, _)| wanted == &channel_id)
                                 {
