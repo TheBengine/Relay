@@ -1403,6 +1403,13 @@ impl RelayApp {
             "Voice Activity includes the preceding 10 ms so quiet word beginnings are not cut off (20 ms with 20 ms packets). Adds that much speech delay; never records a push-to-talk lead-in.",
             &mut self.prefs.audio.preserve_speech_start,
         );
+        controls::switch_row(
+            ui,
+            "catch-up-speech-start",
+            "Catch up after the beginning of words",
+            "When someone's first words arrive with their speech-start history, play the rest of their sentence up to 10 ms earlier (20 ms with 20 ms packets) by leaving out single vibrations of their voice in steady vowels. The start of words is never changed. Needs Automatic receive timing.",
+            &mut self.prefs.audio.catch_up_speech_start,
+        );
         controls::divider(ui);
         // Discord keeps network and codec choices under Advanced, after the voice basics.
         let reveal_direct = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("scroll-direct-voice"))).unwrap_or(false);
@@ -1838,8 +1845,9 @@ impl RelayApp {
                     .unwrap_or_else(|| "Receive target: waiting for a speaker".into()),
             );
             ui.label(format!(
-                "Automatic adjustment: {} held frames · {} quiet intervals omitted",
-                stats.adaptive_held_frames, stats.adaptive_quiet_skips
+                "Automatic adjustment: {} held frames · {} quiet intervals omitted · {:.1} ms caught up after word starts",
+                stats.adaptive_held_frames, stats.adaptive_quiet_skips,
+                stats.caught_up_samples as f64 / 48.0
             ));
             for (label, timing) in [
                 ("Microphone", stats.input_timing),

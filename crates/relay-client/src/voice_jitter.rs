@@ -11,6 +11,12 @@ use std::{
 const FRAME: Duration = Duration::from_millis(20);
 const MAX_PACKETS: usize = 32;
 pub(crate) mod redundancy;
+/// Packets received within this time of a talkspurt's first packet came with it.
+const BURST: Duration = Duration::from_millis(2);
+/// The longest speech-start history (20 ms packets).
+const MAX_CATCH_UP: usize = 960;
+/// After the history, this much of the onset is played untouched too.
+const PROTECTED_ONSET: usize = 480;
 // A sub-packet worker slip can use the already queued audio. This is a
 // catch-up ceiling, not extra jitter or device buffering.
 pub(crate) const SHORT_WORKER_STALL: Duration = Duration::from_millis(10);
@@ -127,6 +133,8 @@ pub(crate) struct JitterStats {
     pub copied: u64,
     pub held: u64,
     pub quiet_skips: u64,
+    /// Samples of voiced speech left out to catch up a speech-start history.
+    pub accelerated_samples: u64,
 }
 
 pub(crate) struct Speaker {
@@ -149,6 +157,17 @@ pub(crate) struct Speaker {
     adaptation: Option<AdaptiveDelay>,
     actual_delay_us: u32,
     queue_floor: QueueFloor,
+    /// "Catch up after the beginning of words": remove pitch periods from
+    /// voiced speech until the speech-start history is played back in.
+    catch_up: bool,
+    /// Samples still to catch up in this talkspurt.
+    catch_up_budget: usize,
+    /// Samples played since the talkspurt started.
+    spurt_samples: usize,
+    /// Samples at the start of this talkspurt that are never cut.
+    protected_samples: usize,
+    /// Samples the last `render` produced; less or more than one frame after a cut.
+    rendered_samples: usize,
     pub(crate) stats: JitterStats,
     /// Every decoded source frame (sequence, samples) for the network bench.
     #[cfg(test)]
@@ -175,11 +194,23 @@ impl Speaker {
             adaptation: None,
             actual_delay_us: 20_000,
             queue_floor: QueueFloor::default(),
+            catch_up: false,
+            catch_up_budget: 0,
+            spurt_samples: 0,
+            protected_samples: 0,
+            rendered_samples: AUDIO_FRAME_SAMPLES,
             stats: JitterStats::default(),
             #[cfg(test)]
             trace: None,
         })
     }
+    pub(crate) fn configure_catch_up(&mut self, enabled: bool) {
+        self.catch_up = enabled;
+        if !enabled {
+            self.catch_up_budget = 0;
+        }
+    }
+
     pub(crate) fn configure_adaptation(&mut self, enabled: bool) {
         if enabled != self.adaptation.is_some() {
             self.adaptation = enabled.then(AdaptiveDelay::default);
@@ -373,13 +404,21 @@ impl Speaker {
         {
             self.pending_pcm.clear();
         }
-        if self.pending_pcm.is_empty() {
+        // After a catch-up cut the decoded audio no longer ends on a quantum
+        // boundary: the next frame starts inside this quantum, at the moment
+        // the decoded tail runs out, so render it as of that moment.
+        if self.pending_pcm.len() < N {
+            let starts = now
+                + Duration::from_nanos(
+                    self.pending_pcm.len() as u64 * 1_000_000_000 / AUDIO_SAMPLE_RATE as u64,
+                );
             let mut decoded = [0.0; AUDIO_FRAME_SAMPLES];
-            if !self.render(now, &mut decoded, jitter_ms) {
+            if self.render(starts, &mut decoded, jitter_ms) {
+                self.pending_pcm.extend(&decoded[..self.rendered_samples]);
+            } else if self.pending_pcm.is_empty() {
                 output.fill(0.0);
                 return false;
             }
-            self.pending_pcm.extend(&decoded[..self.frame_samples]);
         }
         for sample in output {
             *sample = self.pending_pcm.pop_front().unwrap_or(0.0);
@@ -403,9 +442,11 @@ impl Speaker {
             }
         }
         let frame_samples = self.frame_samples;
+        self.rendered_samples = frame_samples;
         let frame_us = (frame_samples * 1_000_000 / AUDIO_SAMPLE_RATE as usize) as u32;
         let frame_time = Duration::from_micros(u64::from(frame_us));
-        let output = &mut output[..frame_samples];
+        let whole = output;
+        let output = &mut whole[..frame_samples];
         if self.jitter_ms != jitter_ms {
             self.jitter_ms = jitter_ms;
             self.next_deadline = None;
@@ -531,6 +572,25 @@ impl Speaker {
             .filter(|(at, _)| *at == timestamp && !self.packets.contains_key(&sequence));
         let decoded = if let Some(packet) = self.packets.remove(&sequence) {
             decoded_restart = packet.restart;
+            if packet.restart {
+                // A speech-start history arrives with the first packet of the
+                // talkspurt: every packet that came in with it is time the
+                // listener is behind for the rest of the sentence.
+                let mut behind = 0;
+                let mut next = sequence;
+                while let Some(with) = next.checked_add(1).and_then(|n| self.packets.get(&n)) {
+                    if with.restart
+                        || with.received.saturating_duration_since(packet.received) > BURST
+                    {
+                        break;
+                    }
+                    behind += frame_samples;
+                    next += 1;
+                }
+                self.spurt_samples = 0;
+                self.catch_up_budget = behind.min(MAX_CATCH_UP);
+                self.protected_samples = frame_samples + PROTECTED_ONSET;
+            }
             self.missing = 0;
             timestamp = packet.timestamp;
             self.last_packet_played = Some((sequence, timestamp));
@@ -617,10 +677,17 @@ impl Speaker {
             }
             self.queue_floor.removed_one();
             self.stats.quiet_skips += 1;
+            self.catch_up_budget = self.catch_up_budget.saturating_sub(frame_samples);
             self.decoder.decode_float(&packet.bytes, output, false)
         } else {
             decoded
         };
+        if decoded.as_ref().is_ok_and(|&n| n == frame_samples)
+            && !shrink
+            && self.last_packet_played == Some((sequence, timestamp))
+        {
+            self.catch_up(whole, &mut sequence, &mut timestamp, frame_time);
+        }
         self.last_played = Some(sequence);
         while self
             .copies
@@ -634,16 +701,87 @@ impl Speaker {
             .map(|next| (next, timestamp.saturating_add(frame_samples as u64)));
         match decoded {
             Ok(n) if n == frame_samples => {
+                self.spurt_samples += self.rendered_samples;
                 #[cfg(test)]
                 if let Some(trace) = &mut self.trace {
-                    trace.push((sequence, output.to_vec()));
+                    trace.push((sequence, whole[..self.rendered_samples].to_vec()));
                 }
                 true
             }
             _ => {
-                output.fill(0.0);
+                whole.fill(0.0);
                 false
             }
+        }
+    }
+
+    /// After a real frame has been decoded into `whole[..frame]`, remove one
+    /// pitch period while this talkspurt is still behind by its speech-start
+    /// history. With 10 ms packets the already queued next packet is decoded
+    /// too, so two periods of a low voice fit. Never touches the first 20 ms
+    /// of a talkspurt (the history and the onset it protects), unvoiced
+    /// sound, or a frame whose successor has not arrived yet.
+    fn catch_up(
+        &mut self,
+        whole: &mut [f32; AUDIO_FRAME_SAMPLES],
+        sequence: &mut u64,
+        timestamp: &mut u64,
+        frame_time: Duration,
+    ) {
+        let frame = self.frame_samples;
+        if !self.catch_up
+            || self.adaptation.is_none()
+            || !matches!(frame, 480 | 960)
+            || self.spurt_samples < self.protected_samples
+            || self.catch_up_budget < crate::voice_accelerate::MIN_LAG
+        {
+            return;
+        }
+        let next_sequence = *sequence + 1;
+        let next_timestamp = timestamp.saturating_add(frame as u64);
+        let ready = self.packets.get(&next_sequence).is_some_and(|packet| {
+            !packet.restart
+                && !packet.legacy
+                && packet.timestamp == next_timestamp
+                && opus::packet::get_nb_samples(&packet.bytes, AUDIO_SAMPLE_RATE)
+                    .is_ok_and(|samples| samples == frame)
+        });
+        // Once less than a frame behind, the next packet is not here yet when
+        // this one plays; a period that fits twice in this frame alone is
+        // still safe to cut, because the budget is time already queued.
+        let mut length = frame;
+        if ready && frame == 480 {
+            let packet = self.packets.remove(&next_sequence).unwrap();
+            match self.decoder.decode_float(&packet.bytes, &mut whole[480..], false) {
+                Ok(480) => {
+                    *sequence = next_sequence;
+                    *timestamp = next_timestamp;
+                    self.last_packet_played = Some((next_sequence, next_timestamp));
+                    self.queue_floor.removed_one();
+                    length = 960;
+                }
+                _ => {
+                    whole[480..].fill(0.0);
+                    return;
+                }
+            }
+        }
+        if let Some(period) = crate::voice_accelerate::find_period(
+            &whole[..length],
+            self.catch_up_budget,
+        ) {
+            length = crate::voice_accelerate::remove_period(&mut whole[..length], period);
+            self.catch_up_budget -= period;
+            self.stats.accelerated_samples += period as u64;
+        }
+        self.rendered_samples = length;
+        // Playout continues when this shortened or doubled output ends.
+        // Advancing by one frame here would leave a gap after a cut.
+        if let Some(deadline) = self.next_deadline {
+            let played = Duration::from_nanos(
+                length as u64 * 1_000_000_000 / u64::from(AUDIO_SAMPLE_RATE),
+            );
+            self.next_deadline = Some(deadline - frame_time + played);
         }
     }
 }
@@ -2545,6 +2683,298 @@ mod tests {
             assert!(played.omitted.is_empty(), "{jitter_ms} {adaptive}");
             assert_eq!(played.heard.len(), 600);
             assert_eq!((played.stats.late, played.stats.concealed), (0, 0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod catch_up_tests {
+    use super::*;
+
+    struct Run {
+        /// Milliseconds from a source block's capture to the start of its playout.
+        latency: Vec<(u64, f64)>,
+        audio: Vec<f32>,
+        gaps: usize,
+        accelerated: u64,
+    }
+
+    fn voiced(block: u64, pitch: f32) -> Vec<f32> {
+        (0..480)
+            .map(|i| {
+                let t = (i as u64 + block * 480) as f32 / 48_000.0;
+                let phase = 2.0 * std::f32::consts::PI * pitch * t;
+                0.2 * phase.sin() + 0.1 * (2.0 * phase).sin() + 0.05 * (3.0 * phase + 0.4).sin()
+            })
+            .collect()
+    }
+
+    fn noisy(block: u64) -> Vec<f32> {
+        let mut state = 0x9e37_79b9u32 ^ (block as u32).wrapping_mul(2_654_435_761);
+        (0..480)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                (state as f32 / u32::MAX as f32 - 0.5) * 0.4
+            })
+            .collect()
+    }
+
+    /// Real Opus over a steady 5 ms network on a simulated clock; the mixer
+    /// pulls 2.5 ms quanta as in `media.rs`. A speech-start history is the
+    /// retained packet sent together with the next one, first with the
+    /// restart flag, exactly as the capture worker sends it.
+    fn run(history: bool, catch_up: bool, frame: u64, signal: impl Fn(u64) -> Vec<f32>) -> Run {
+        let origin = Instant::now();
+        let mut encoder =
+            opus::Encoder::new(48_000, Channels::Mono, opus::Application::LowDelay).unwrap();
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(true);
+        speaker.configure_catch_up(catch_up);
+        let blocks_per_packet = frame / 480;
+        let packets = 300 / blocks_per_packet;
+        let frame_us = frame * 1000 / 48;
+        let mut arrivals: Vec<(u64, u64, u64, bool, Vec<u8>)> = (0..packets)
+            .map(|packet| {
+                let pcm: Vec<f32> = (0..blocks_per_packet)
+                    .flat_map(|block| signal(packet * blocks_per_packet + block))
+                    .collect();
+                let mut bytes = [0; 1500];
+                let size = encoder.encode_float(&pcm, &mut bytes).unwrap();
+                let complete = (packet + 1) * frame_us;
+                let sent = if history && packet == 0 { 2 * frame_us } else { complete };
+                (sent + 5_000, packet + 1, packet * frame, packet == 0, bytes[..size].to_vec())
+            })
+            .collect();
+        arrivals.sort_by_key(|arrival| arrival.0);
+        let mut result = Run { latency: Vec::new(), audio: Vec::new(), gaps: 0, accelerated: 0 };
+        let mut next = 0;
+        for us in (0..4_000_000u64).step_by(250) {
+            let now = origin + Duration::from_micros(us);
+            while next < arrivals.len() && arrivals[next].0 <= us {
+                let (_, sequence, timestamp, restart, bytes) = arrivals[next].clone();
+                speaker.push_timed(sequence, timestamp, restart, bytes, now);
+                next += 1;
+            }
+            if us % 2_500 != 0 {
+                continue;
+            }
+            let before = speaker.last_packet_played;
+            let mut output = [0.0; 120];
+            if speaker.render_quantum(now, &mut output, 10) {
+                result.audio.extend_from_slice(&output);
+            } else if !result.audio.is_empty() && result.audio.len() < 300 * 480 - 960 {
+                result.gaps += 1;
+            }
+            if speaker.last_packet_played != before {
+                if let Some((_, timestamp)) = speaker.last_packet_played {
+                    let complete_us = (timestamp + frame) * 1000 / 48;
+                    result.latency.push((timestamp / 480, (us as f64 - complete_us as f64) / 1000.0));
+                }
+            }
+        }
+        result.accelerated = speaker.stats.accelerated_samples;
+        result
+    }
+
+    fn at(run: &Run, block: u64) -> f64 {
+        run.latency.iter().find(|(b, _)| *b >= block).unwrap().1
+    }
+
+    #[test]
+    fn catch_up_returns_a_sentence_to_its_timing_without_history() {
+        for frame in [480u64, 960] {
+            for pitch in [110.0f32, 180.0, 240.0] {
+                let plain = run(false, false, frame, |b| voiced(b, pitch));
+                let kept = run(true, false, frame, |b| voiced(b, pitch));
+                let caught = run(true, true, frame, |b| voiced(b, pitch));
+                let history_ms = frame as f64 / 48.0;
+                // Today: the whole sentence stays one history late.
+                assert!((at(&kept, 100) - at(&plain, 100) - history_ms).abs() < 0.1);
+                // Caught up within one mixer quantum and one unremovable
+                // part-period by 300 ms into the sentence.
+                let left = at(&caught, 30) - at(&plain, 30);
+                assert!(left <= 2.5 + 2.5, "{frame} {pitch} Hz: {left} ms behind");
+                assert!(caught.accelerated as usize <= frame as usize);
+                assert_eq!(caught.gaps, 0, "{frame} {pitch} Hz");
+                assert_eq!(kept.gaps, 0);
+                // The history and the onset after it play exactly as before.
+                let protected = frame as usize + PROTECTED_ONSET;
+                assert_eq!(caught.audio[..protected], kept.audio[..protected]);
+                // Nothing but the removed periods is lost (to one mixer
+                // quantum; the concealed tail after the last packet varies).
+                let shorter = kept.audio.len() as i64 - caught.audio.len() as i64;
+                assert!(
+                    shorter <= caught.accelerated as i64 + 120,
+                    "{frame} {pitch} Hz: {shorter} vs {}",
+                    caught.accelerated
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn catch_up_is_off_by_default_and_leaves_unvoiced_speech_alone() {
+        let kept = run(true, false, 480, |b| voiced(b, 150.0));
+        let mut speaker = Speaker::new(Instant::now()).unwrap();
+        assert!(!speaker.catch_up);
+        speaker.configure_catch_up(true);
+        speaker.configure_catch_up(false);
+        assert_eq!(speaker.catch_up_budget, 0);
+        assert_eq!(kept.accelerated, 0);
+        let noise = run(true, true, 480, noisy);
+        assert_eq!(noise.accelerated, 0);
+        assert_eq!(noise.gaps, 0);
+        assert_eq!(noise.audio, run(true, false, 480, noisy).audio);
+        // Without a history there is nothing to catch up.
+        let plain = run(false, true, 480, |b| voiced(b, 150.0));
+        assert_eq!(plain.accelerated, 0);
+        assert_eq!(plain.audio, run(false, false, 480, |b| voiced(b, 150.0)).audio);
+    }
+}
+
+/// Writes files for the catch-up listening test from a recording:
+/// `RELAY_LISTEN_WAV=C:\path\speech.wav` (48 kHz, 16-bit PCM; the first
+/// channel is used). Every 1.5 s the voice gate closes for 200 ms (that audio
+/// is not sent, as with Voice Activity), then a new sentence starts with a
+/// 10 ms speech-start history, sent as the capture worker sends it, over a steady
+/// 5 ms network with real Opus at 96 kbit/s. Writes `<name>-history.wav`
+/// (today) and `<name>-catch-up.wav` next to it. Compare them blind. Without
+/// the variable it uses two synthetic talkers in the temp folder instead.
+#[cfg(test)]
+mod catch_up_listening {
+    use super::*;
+
+    fn read_wav(path: &std::path::Path) -> Vec<f32> {
+        let bytes = std::fs::read(path).expect("read RELAY_LISTEN_WAV");
+        assert!(&bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE", "not a WAV file");
+        let mut at = 12;
+        let (mut channels, mut rate, mut bits) = (0u16, 0u32, 0u16);
+        while at + 8 <= bytes.len() {
+            let id = &bytes[at..at + 4];
+            let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+            let body = &bytes[at + 8..(at + 8 + size).min(bytes.len())];
+            if id == b"fmt " {
+                channels = u16::from_le_bytes([body[2], body[3]]);
+                rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
+                bits = u16::from_le_bytes([body[14], body[15]]);
+            } else if id == b"data" {
+                assert_eq!((rate, bits), (48_000, 16), "use 48 kHz, 16-bit PCM");
+                let frame = 2 * channels as usize;
+                return body
+                    .chunks_exact(frame)
+                    .map(|f| i16::from_le_bytes([f[0], f[1]]) as f32 / 32768.0)
+                    .collect();
+            }
+            at += 8 + size + (size & 1);
+        }
+        panic!("no audio data in the WAV file");
+    }
+
+    fn write_wav(path: &std::path::Path, samples: &[f32]) {
+        let data: Vec<u8> = samples
+            .iter()
+            .flat_map(|s| ((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+            .collect();
+        let mut out = Vec::with_capacity(44 + data.len());
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&48_000u32.to_le_bytes());
+        out.extend_from_slice(&96_000u32.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&data);
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn play(source: &[f32], catch_up: bool) -> (Vec<f32>, u64) {
+        const SENTENCE: u64 = 150;
+        let origin = Instant::now();
+        let mut encoder = crate::audio_settings::make_voice_encoder_with_recovery(96, false).unwrap();
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(true);
+        speaker.configure_catch_up(catch_up);
+        let blocks = (source.len() / 480) as u64;
+        let mut arrivals = Vec::new();
+        let mut sequence = 0;
+        for block in 0..blocks {
+            if block % SENTENCE >= SENTENCE - 20 {
+                continue;
+            }
+            let start = block % SENTENCE == 0;
+            if start && block > 0 {
+                // The block before the sentence is its speech-start history.
+                let history = &source[(block as usize - 1) * 480..block as usize * 480];
+                let mut bytes = [0; 1500];
+                let size = encoder.encode_float(history, &mut bytes).unwrap();
+                sequence += 1;
+                arrivals.push(((block + 1) * 10_000 + 5_000, sequence, (block - 1) * 480, true, bytes[..size].to_vec()));
+            }
+            let pcm = &source[block as usize * 480..(block as usize + 1) * 480];
+            let mut bytes = [0; 1500];
+            let size = encoder.encode_float(pcm, &mut bytes).unwrap();
+            sequence += 1;
+            let restart = block == 0;
+            arrivals.push(((block + 1) * 10_000 + 5_000, sequence, block * 480, restart, bytes[..size].to_vec()));
+        }
+        let mut played = Vec::new();
+        let mut next = 0;
+        let end = (blocks + 20) * 10_000;
+        for us in (0..end).step_by(250) {
+            let now = origin + Duration::from_micros(us);
+            while next < arrivals.len() && arrivals[next].0 <= us {
+                let (_, sequence, timestamp, restart, bytes) = arrivals[next].clone();
+                speaker.push_timed(sequence, timestamp, restart, bytes, now);
+                next += 1;
+            }
+            if us % 2_500 == 0 {
+                let mut output = [0.0; 120];
+                speaker.render_quantum(now, &mut output, 10);
+                played.extend_from_slice(&output);
+            }
+        }
+        (played, speaker.stats.accelerated_samples)
+    }
+
+    #[test]
+    #[ignore = "Writes listening-test files from RELAY_LISTEN_WAV; run by hand"]
+    fn write_catch_up_listening_files() {
+        // Without a recording, the bench's synthetic low and high talkers.
+        let sources: Vec<(std::path::PathBuf, Vec<f32>)> = match std::env::var("RELAY_LISTEN_WAV") {
+            Ok(path) => {
+                let path = std::path::PathBuf::from(path);
+                let source = read_wav(&path);
+                vec![(path, source)]
+            }
+            Err(_) => {
+                let folder = std::env::temp_dir().join("relay-catch-up-listening");
+                std::fs::create_dir_all(&folder).unwrap();
+                [("synthetic-low", (95.0, 135.0)), ("synthetic-high", (180.0, 250.0))]
+                    .into_iter()
+                    .map(|(name, f0)| {
+                        let source = crate::voice_test_signals::talker(30.0, f0, 13, 0.3);
+                        let path = folder.join(format!("{name}.wav"));
+                        write_wav(&path, &source);
+                        (path, source)
+                    })
+                    .collect()
+            }
+        };
+        for (path, source) in sources {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            for (catch_up, name) in [(false, "history"), (true, "catch-up")] {
+                let (played, removed) = play(&source, catch_up);
+                let out = path.with_file_name(format!("{stem}-{name}.wav"));
+                write_wav(&out, &played);
+                println!("{}: {:.1} ms of voiced speech left out in total", out.display(), removed as f64 / 48.0);
+            }
         }
     }
 }

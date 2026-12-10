@@ -148,6 +148,7 @@ mod update_ui;
 #[cfg(windows)]
 mod url_protocol;
 mod voice_connection;
+mod voice_accelerate;
 mod voice_jitter;
 mod voice_chain;
 mod voice_limiter;

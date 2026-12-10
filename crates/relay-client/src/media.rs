@@ -100,6 +100,7 @@ pub(crate) struct AudioControls {
     packet_samples: AtomicU32,
     jitter_ms: AtomicU32,
     adaptive_jitter: AtomicBool,
+    catch_up_speech_start: AtomicBool,
     transmission: AtomicU32,
     suppression: AtomicBool,
     noise_model: AtomicU32,
@@ -234,6 +235,7 @@ impl AudioControls {
             packet_samples: AtomicU32::new(settings.packet_samples() as u32),
             jitter_ms: AtomicU32::new(settings.jitter_ms),
             adaptive_jitter: AtomicBool::new(settings.adaptive_jitter),
+            catch_up_speech_start: AtomicBool::new(settings.catch_up_speech_start),
             transmission: AtomicU32::new(settings.transmission as u32),
             suppression: AtomicBool::new(settings.noise_suppression),
             noise_model: AtomicU32::new(settings.noise_model as u32),
@@ -406,6 +408,8 @@ impl AudioControls {
         self.jitter_ms.store(settings.jitter_ms, Ordering::Relaxed);
         self.adaptive_jitter
             .store(settings.adaptive_jitter, Ordering::Relaxed);
+        self.catch_up_speech_start
+            .store(settings.catch_up_speech_start, Ordering::Relaxed);
         self.transmission
             .store(settings.transmission as u32, Ordering::Relaxed);
         self.suppression
@@ -547,6 +551,8 @@ pub struct NetworkStats {
     pub concealed_voice_frames: u64,
     pub adaptive_held_frames: u64,
     pub adaptive_quiet_skips: u64,
+    /// Voiced samples left out to catch up a speech-start history (48 kHz).
+    pub caught_up_samples: u64,
     /// Highest nominal receive target of current speakers, not end-to-end delay.
     pub receive_target_ms: Option<u32>,
     /// Authenticated relay round-trip time; excludes capture, encode and playout.
@@ -609,6 +615,7 @@ struct Counters {
     concealed: AtomicU64,
     held: AtomicU64,
     quiet_skips: AtomicU64,
+    caught_up: AtomicU64,
     receive_target_ms: AtomicU32,
     udp_rtt_us: AtomicU64,
     udp_rtt_at: AtomicU64,
@@ -673,6 +680,7 @@ impl Counters {
             concealed_voice_frames: self.concealed.load(Ordering::Relaxed),
             adaptive_held_frames: self.held.load(Ordering::Relaxed),
             adaptive_quiet_skips: self.quiet_skips.load(Ordering::Relaxed),
+            caught_up_samples: self.caught_up.load(Ordering::Relaxed),
             receive_target_ms: match self.receive_target_ms.load(Ordering::Relaxed) {
                 0 => None,
                 ms => Some(ms),
@@ -4650,6 +4658,9 @@ fn voice_worker(mut w: VoiceWorker) {
                         speaker.configure_adaptation(
                             w.controls.adaptive_jitter.load(Ordering::Relaxed),
                         );
+                        speaker.configure_catch_up(
+                            w.controls.catch_up_speech_start.load(Ordering::Relaxed),
+                        );
                         let arrived = Instant::now();
                         let late_before = speaker.stats.late;
                         let arrival = arrivals
@@ -5140,6 +5151,7 @@ fn voice_worker(mut w: VoiceWorker) {
         let jitter_ms = w.controls.jitter_ms.load(Ordering::Relaxed);
         for speaker in speakers.values_mut() {
             speaker.configure_adaptation(w.controls.adaptive_jitter.load(Ordering::Relaxed));
+            speaker.configure_catch_up(w.controls.catch_up_speech_start.load(Ordering::Relaxed));
         }
         w.counters.receive_target_ms.store(
             speakers
@@ -5238,6 +5250,9 @@ fn voice_worker(mut w: VoiceWorker) {
                 w.counters
                     .quiet_skips
                     .fetch_add(speaker.stats.quiet_skips, Ordering::Relaxed);
+                w.counters
+                    .caught_up
+                    .fetch_add(speaker.stats.accelerated_samples, Ordering::Relaxed);
                 speaker.stats = Default::default();
             }
             let active = receive.finish(&mut mixed, active);
