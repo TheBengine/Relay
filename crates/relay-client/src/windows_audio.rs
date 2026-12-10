@@ -72,6 +72,28 @@ impl Stream {
             channels,
             Callback::Capture(Box::new(callback)),
             Box::new(error),
+            false,
+        )
+    }
+    /// Like `input`, but asks for the smallest period that divides Relay's
+    /// 10 ms processing block, when the device allows one (see
+    /// `aligned_period`). Measured against `input` by the loopback test
+    /// before calls use it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn input_aligned(
+        name: String,
+        rate: u32,
+        channels: u16,
+        callback: impl FnMut(&[f32]) + Send + 'static,
+        error: impl FnMut(String) + Send + 'static,
+    ) -> std::result::Result<Self, String> {
+        Self::open(
+            name,
+            rate,
+            channels,
+            Callback::Capture(Box::new(callback)),
+            Box::new(error),
+            true,
         )
     }
     pub(crate) fn output(
@@ -87,6 +109,7 @@ impl Stream {
             channels,
             Callback::Render(Box::new(callback)),
             Box::new(error),
+            false,
         )
     }
     fn open(
@@ -95,6 +118,7 @@ impl Stream {
         channels: u16,
         callback: Callback,
         mut error: Box<dyn FnMut(String) + Send>,
+        align: bool,
     ) -> std::result::Result<Self, String> {
         let stop = Arc::new(Event::new(true).map_err(|e| e.to_string())?);
         let play = Arc::new(Event::new(true).map_err(|e| e.to_string())?);
@@ -112,6 +136,7 @@ impl Stream {
                         rate,
                         channels,
                         callback,
+                        align,
                         &worker_stop,
                         &worker_play,
                         &ready,
@@ -207,6 +232,25 @@ fn period(min: u32, fundamental: u32, max: u32) -> Option<u32> {
         .checked_mul(fundamental)?;
     (value <= max).then_some(value)
 }
+/// Relay processes microphone audio in 10 ms blocks. A capture period that
+/// does not divide the block (7 ms, say) leaves a finished block waiting for
+/// the next callback: period - gcd(period, block) at worst. The smallest
+/// allowed period that divides the block has no such wait. Only at 48 kHz:
+/// other rates are resampled and never line up with the block.
+fn aligned_period(rate: u32, min: u32, fundamental: u32, max: u32) -> Option<u32> {
+    const BLOCK: u32 = 480;
+    if rate != 48_000 || min == 0 || fundamental == 0 || min > max {
+        return None;
+    }
+    let mut candidate = period(min, fundamental, max)?;
+    while candidate <= max.min(BLOCK) {
+        if BLOCK % candidate == 0 {
+            return Some(candidate);
+        }
+        candidate = candidate.checked_add(fundamental)?;
+    }
+    None
+}
 fn frames_to_samples(frames: u32, channels: u16) -> Option<usize> {
     let samples = (frames as usize).checked_mul(channels as usize)?;
     (frames > 0 && channels > 0 && samples <= 1_048_576).then_some(samples)
@@ -271,6 +315,7 @@ fn run(
     rate: u32,
     channels: u16,
     mut callback: Callback,
+    align: bool,
     stop: &Event,
     play: &Event,
     ready: &mpsc::SyncSender<std::result::Result<PeriodInfo, String>>,
@@ -318,7 +363,11 @@ fn run(
             &mut min,
             &mut max,
         )?;
-        let selected = period(min, fundamental, max).ok_or_else(invalid)?;
+        let selected = align
+            .then(|| aligned_period(rate, min, fundamental, max))
+            .flatten()
+            .or_else(|| period(min, fundamental, max))
+            .ok_or_else(invalid)?;
         let audio_event = Event::new(false)?;
         client.InitializeSharedAudioStream(
             AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
@@ -427,6 +476,25 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aligned_period_is_the_smallest_allowed_divisor_of_the_10_ms_block() {
+        // A 7 ms minimum with a 1 ms step can run at 8, 9 or 10 ms; only 10 divides.
+        assert_eq!(aligned_period(48_000, 336, 48, 960), Some(480));
+        // A 7 ms step can never reach a divisor of 10 ms.
+        assert_eq!(aligned_period(48_000, 336, 336, 960), None);
+        // Already aligned minimums stay as they are.
+        assert_eq!(aligned_period(48_000, 120, 120, 960), Some(120));
+        assert_eq!(aligned_period(48_000, 480, 480, 480), Some(480));
+        // 3 ms in 0.5 ms steps: 3.33 ms (160 frames) divides 480.
+        assert_eq!(aligned_period(48_000, 144, 16, 960), Some(160));
+        // Resampled devices and invalid ranges are left to `period`.
+        assert_eq!(aligned_period(44_100, 309, 1, 441), None);
+        assert_eq!(aligned_period(48_000, 336, 48, 400), None);
+        assert_eq!(aligned_period(48_000, 0, 48, 960), None);
+        assert_eq!(aligned_period(48_000, 336, 0, 960), None);
+        assert_eq!(aligned_period(48_000, 600, 48, 480), None);
+    }
+
     #[test]
     fn engine_period_is_valid_aligned_and_minimal() {
         assert_eq!(period(120, 48, 960), Some(144));
@@ -646,6 +714,151 @@ mod tests {
             assert!(steady.len() > 50);
         }
     }
+    /// Plays a short click every 250 ms on the default speakers and listens
+    /// for it on the default microphone, once with today's capture period and
+    /// once with the period aligned to the 10 ms block. For each click it
+    /// measures the time from writing it to the speakers until the microphone
+    /// callback that completes the 10 ms block holding it, the moment Relay's
+    /// capture can start processing it. The speaker side is the same in both
+    /// runs, so the difference between the two medians is what the aligned
+    /// period gains or costs on this PC. Put the microphone near the speakers,
+    /// or connect line out to line in; keep the volume moderate.
+    /// `RELAY_MEASURE_INPUT` / `RELAY_MEASURE_OUTPUT` pick devices by name.
+    #[test]
+    #[ignore = "Plays clicks on the real speakers and records the real microphone; run by hand"]
+    fn loopback_compares_todays_and_aligned_capture_periods() {
+        use std::{
+            sync::Mutex,
+            time::{Duration, Instant},
+        };
+        const CLICKS: usize = 40;
+        let (mut output_name, output_rate, output_channels) = default_endpoint(false);
+        let (mut input_name, input_rate, input_channels) = default_endpoint(true);
+        if let Ok(chosen) = std::env::var("RELAY_MEASURE_OUTPUT") {
+            (output_name, _, _) = named_endpoint(Some(&chosen), false);
+        }
+        if let Ok(chosen) = std::env::var("RELAY_MEASURE_INPUT") {
+            (input_name, _, _) = named_endpoint(Some(&chosen), true);
+        }
+        let block = input_rate as u64 / 100;
+        let mut periods = Vec::new();
+        for aligned in [false, true] {
+            // Speaker side: a 1 ms, 2 kHz burst every 250 ms; remember when each was written.
+            let written: Arc<Mutex<Vec<Instant>>> = Arc::new(Mutex::new(Vec::new()));
+            let write_log = written.clone();
+            let mut position = 0u64;
+            let spacing = u64::from(output_rate) / 4;
+            let burst = u64::from(output_rate) / 1000;
+            let output = Stream::output(
+                output_name.clone(),
+                output_rate,
+                output_channels,
+                move |data| {
+                    let now = Instant::now();
+                    for (frame, samples) in data.chunks_mut(output_channels as usize).enumerate() {
+                        let at = position + frame as u64;
+                        let into = at % spacing;
+                        // Leave the first second quiet to learn the room's noise.
+                        if at >= u64::from(output_rate) && into < burst {
+                            if into == 0 {
+                                let offset = frame as f64 / f64::from(output_rate);
+                                write_log
+                                    .lock()
+                                    .unwrap()
+                                    .push(now + Duration::from_secs_f64(offset));
+                            }
+                            let t = into as f32 / output_rate as f32;
+                            let value = 0.3 * (2.0 * std::f32::consts::PI * 2000.0 * t).sin();
+                            samples.fill(value);
+                        }
+                    }
+                    position += (data.len() / output_channels as usize) as u64;
+                },
+                |error| panic!("speakers: {error}"),
+            )
+            .unwrap();
+            // Microphone side: find each click's first sample, then the callback
+            // that completes the 10 ms block holding it.
+            let heard: Arc<Mutex<Vec<Instant>>> = Arc::new(Mutex::new(Vec::new()));
+            let heard_log = heard.clone();
+            let mut frames = 0u64;
+            let mut noise_peak = 0.0f32;
+            let mut quiet_until = 0u64;
+            let mut waiting: Vec<u64> = Vec::new();
+            let callback = move |data: &[f32]| {
+                let now = Instant::now();
+                for (frame, samples) in data.chunks(input_channels as usize).enumerate() {
+                    let at = frames + frame as u64;
+                    let level = samples.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
+                    if at < u64::from(input_rate) * 9 / 10 {
+                        noise_peak = noise_peak.max(level);
+                    } else if at >= quiet_until && level > (4.0 * noise_peak).max(0.01) {
+                        waiting.push(at / block);
+                        quiet_until = at + u64::from(input_rate) / 8;
+                    }
+                }
+                frames += (data.len() / input_channels as usize) as u64;
+                waiting.retain(|&index| {
+                    let complete = (index + 1) * block <= frames;
+                    if complete {
+                        heard_log.lock().unwrap().push(now);
+                    }
+                    !complete
+                });
+            };
+            let failed = |error: String| panic!("microphone: {error}");
+            let input = if aligned {
+                Stream::input_aligned(input_name.clone(), input_rate, input_channels, callback, failed)
+            } else {
+                Stream::input(input_name.clone(), input_rate, input_channels, callback, failed)
+            }
+            .unwrap();
+            let period = input.info.engine_frames;
+            if aligned && periods.first() == Some(&period) {
+                println!(
+                    "\"{input_name}\": no aligned period differs from today's {:.3} ms; nothing to compare",
+                    input.info.period_ms()
+                );
+                break;
+            }
+            periods.push(period);
+            input.play().unwrap();
+            output.play().unwrap();
+            thread::sleep(Duration::from_millis(1000 + 250 * CLICKS as u64 + 500));
+            drop(output);
+            drop(input);
+            let written = written.lock().unwrap();
+            let heard = heard.lock().unwrap();
+            let mut delays: Vec<f64> = heard
+                .iter()
+                .filter_map(|&at| {
+                    let click = written.iter().rev().find(|&&w| w <= at)?;
+                    let ms = at.duration_since(*click).as_secs_f64() * 1000.0;
+                    (ms < 200.0).then_some(ms)
+                })
+                .collect();
+            delays.sort_by(f64::total_cmp);
+            assert!(
+                delays.len() >= CLICKS / 2,
+                "heard {} of {} clicks: put the microphone near the speakers and raise the volume",
+                delays.len(),
+                written.len()
+            );
+            let at = |q: f64| delays[((delays.len() - 1) as f64 * q).round() as usize];
+            println!(
+                "{} capture period {:.3} ms on \"{input_name}\" ({input_rate} Hz), speakers \"{output_name}\" ({output_rate} Hz): \
+                 click to completed 10 ms block median {:.2} ms, p95 {:.2} ms, min {:.2}, max {:.2} ({} clicks)",
+                if aligned { "Aligned" } else { "Today's" },
+                f64::from(period) * 1000.0 / f64::from(input_rate),
+                at(0.5),
+                at(0.95),
+                delays[0],
+                delays[delays.len() - 1],
+                delays.len(),
+            );
+        }
+    }
+
     #[test]
     fn untrusted_driver_sizes_are_bounded_before_slices_or_allocations() {
         assert_eq!(frames_to_samples(480, 2), Some(960));

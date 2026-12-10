@@ -294,6 +294,11 @@ pub struct AudioSettings {
     /// New profiles use automatic timing; old files that omit this field stay manual.
     #[serde(default)]
     pub adaptive_jitter: bool,
+    /// Receive side: after a talker's speech-start history, leave out pitch
+    /// periods of their voiced speech until the extra 10-20 ms is caught up.
+    /// Needs automatic receive timing. Off until it has passed a listening test.
+    #[serde(default)]
+    pub catch_up_speech_start: bool,
     pub noise_suppression: bool,
     /// Which suppressor runs while noise suppression is on.
     pub noise_model: NoiseModel,
@@ -361,6 +366,7 @@ impl Default for AudioSettings {
             voice_qos: true,
             jitter_ms: 10,
             adaptive_jitter: true,
+            catch_up_speech_start: false,
             noise_suppression: true,
             noise_model: NoiseModel::Enhanced,
             noise_strength: crate::click_suppression::NoiseStrength::Normal,

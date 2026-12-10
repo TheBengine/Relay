@@ -1,7 +1,22 @@
 # Voice delay: where it is now and how to cut it, handoff, 2026-12-10
 
-Status: investigation only. No voice behaviour was changed. This file is the
-handoff for whoever builds the next step.
+Status (10 Dec, evening): options 1 and 3 are built in the same pull request
+as this file, both off for calls until measured:
+
+- Option 1: `voice_accelerate.rs` and `Speaker::catch_up` in
+  `voice_jitter.rs`, switch **Catch up after the beginning of words** (off by
+  default). In simulation the sentence is back on its no-history timing within
+  30-60 ms (10 ms packets) or 80-120 ms (20 ms packets), with no gaps and the
+  history plus 10 ms of onset bit-identical. Listening files:
+  `RELAY_LISTEN_WAV=<48 kHz 16-bit wav> cargo test -p relay-client --bin relay write_catch_up_listening_files -- --ignored --nocapture`.
+- Option 3: `aligned_period` and `Stream::input_aligned` in
+  `windows_audio.rs`, used only by the loopback test so far:
+  `cargo test -p relay-client --bin relay loopback_compares_todays_and_aligned_capture_periods -- --ignored --nocapture`.
+
+One thing the plan below missed: after a cut the decoded audio no longer
+ends on a 2.5 ms mixer quantum, so `render_quantum` now decodes the next frame
+as of the moment the previous one runs out instead of padding the quantum
+with zeros.
 
 Owner's constraints (Benjamin, 10 Dec 2026):
 
