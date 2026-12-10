@@ -108,6 +108,9 @@ pub(crate) struct AudioControls {
     model_capture_batch: AtomicUsize,
     noise_strength: AtomicU32,
     low_latency_device: AtomicBool,
+    short_output_buffer: AtomicBool,
+    /// What the Windows output stream keeps queued now, in microseconds.
+    output_queued_us: Arc<AtomicU32>,
     input_timing: Mutex<Option<DeviceTiming>>,
     output_timing: Mutex<Option<DeviceTiming>>,
     output_reserve: AtomicUsize,
@@ -242,6 +245,8 @@ impl AudioControls {
             model_capture_batch: AtomicUsize::new(480),
             noise_strength: AtomicU32::new(settings.noise_strength as u32),
             low_latency_device: AtomicBool::new(settings.low_latency_device),
+            short_output_buffer: AtomicBool::new(settings.short_output_buffer),
+            output_queued_us: Arc::new(AtomicU32::new(0)),
             input_timing: Mutex::new(None),
             output_timing: Mutex::new(None),
             output_reserve: AtomicUsize::new(crate::voice_output::DEFAULT_RESERVE_SAMPLES),
@@ -344,6 +349,8 @@ impl AudioControls {
             || self.echo_delay_ms.load(Ordering::Relaxed) != settings.echo_delay_ms;
         self.low_latency_device
             .store(settings.low_latency_device, Ordering::Relaxed);
+        self.short_output_buffer
+            .store(settings.short_output_buffer, Ordering::Relaxed);
         self.gain
             .store(settings.microphone_gain.to_bits(), Ordering::Relaxed);
         self.playback_volume
@@ -526,6 +533,8 @@ pub struct DeviceTiming {
     pub period_ms: f32,
     pub default_period_ms: f32,
     pub buffer_ms: f32,
+    /// Speakers only: how much of that buffer Relay keeps filled right now.
+    pub queued_ms: Option<f32>,
 }
 #[cfg(windows)]
 fn device_timing(info: crate::windows_audio::PeriodInfo) -> DeviceTiming {
@@ -533,6 +542,7 @@ fn device_timing(info: crate::windows_audio::PeriodInfo) -> DeviceTiming {
         period_ms: info.period_ms(),
         default_period_ms: info.default_frames as f32 * 1000.0 / info.sample_rate as f32,
         buffer_ms: info.buffer_frames as f32 * 1000.0 / info.sample_rate as f32,
+        queued_ms: None,
     }
 }
 #[derive(Clone, Copy, Debug, Default)]
@@ -1114,7 +1124,8 @@ impl MediaEngine {
             || self.settings.event_sounds != settings.event_sounds;
         let changed = self.settings.input_device != settings.input_device
             || self.settings.output_device != settings.output_device
-            || self.settings.low_latency_device != settings.low_latency_device;
+            || self.settings.low_latency_device != settings.low_latency_device
+            || self.settings.short_output_buffer != settings.short_output_buffer;
         if changed {
             self.shared
                 .controls
@@ -1711,7 +1722,12 @@ impl MediaEngine {
             .output_timing
             .lock()
             .ok()
-            .and_then(|info| *info);
+            .and_then(|info| *info)
+            .map(|mut timing| {
+                let queued = self.shared.controls.output_queued_us.load(Ordering::Acquire);
+                timing.queued_ms = (queued > 0).then(|| queued as f32 / 1000.0);
+                timing
+            });
         stats
     }
     pub fn take_error(&mut self) -> Option<String> {
@@ -2216,6 +2232,9 @@ impl NativeAudio {
         self.controls
             .low_latency_device
             .store(settings.low_latency_device, Ordering::Release);
+        self.controls
+            .short_output_buffer
+            .store(settings.short_output_buffer, Ordering::Release);
         let errors: ErrorSlot = Arc::new(Mutex::new(None));
         let input = make_input(
             &input_device,
@@ -3029,6 +3048,7 @@ fn make_output(
     if let Ok(mut timing) = state.controls.output_timing.lock() {
         *timing = None;
     }
+    state.controls.output_queued_us.store(0, Ordering::Release);
     #[cfg(windows)]
     if state.controls.low_latency_device.load(Ordering::Relaxed)
         && config.sample_format() == cpal::SampleFormat::F32
@@ -3037,10 +3057,14 @@ fn make_output(
             let errors = state.errors.clone();
             let error_stop = state.stop.clone();
             let error_controls = state.controls.clone();
-            let native = crate::windows_audio::Stream::output(
+            let native = crate::windows_audio::Stream::output_with_fill(
                 name,
                 config.sample_rate().0,
                 config.channels(),
+                crate::windows_audio::RenderFill {
+                    short: state.controls.short_output_buffer.load(Ordering::Relaxed),
+                    queued_us: Some(state.controls.output_queued_us.clone()),
+                },
                 output_callback::<f32>(&config.config(), state.clone()),
                 move |error| {
                     record_device_error(&errors, &error_stop, &error_controls, false, error);

@@ -15,6 +15,8 @@ mod audio_wake;
 mod audio_model_lab;
 mod build_metadata;
 #[cfg(windows)]
+mod output_fill;
+#[cfg(windows)]
 mod windows_audio;
 
 #[cfg(windows)]
