@@ -235,16 +235,18 @@ fn period(min: u32, fundamental: u32, max: u32) -> Option<u32> {
 /// Relay processes microphone audio in 10 ms blocks. A capture period that
 /// does not divide the block (7 ms, say) leaves a finished block waiting for
 /// the next callback: period - gcd(period, block) at worst. The smallest
-/// allowed period that divides the block has no such wait. Only at 48 kHz:
-/// other rates are resampled and never line up with the block.
+/// allowed period that divides the block has no such wait. The block is
+/// 10 ms at the device's own rate (441 frames at 44.1 kHz): Relay's
+/// resampler turns every 441 frames into exactly 480, so a 10 ms period
+/// lines up after resampling too, behind the filter's constant delay.
 fn aligned_period(rate: u32, min: u32, fundamental: u32, max: u32) -> Option<u32> {
-    const BLOCK: u32 = 480;
-    if rate != 48_000 || min == 0 || fundamental == 0 || min > max {
+    if rate % 100 != 0 || min == 0 || fundamental == 0 || min > max {
         return None;
     }
+    let block = rate / 100;
     let mut candidate = period(min, fundamental, max)?;
-    while candidate <= max.min(BLOCK) {
-        if BLOCK % candidate == 0 {
+    while candidate <= max.min(block) {
+        if block % candidate == 0 {
             return Some(candidate);
         }
         candidate = candidate.checked_add(fundamental)?;
@@ -487,8 +489,12 @@ mod tests {
         assert_eq!(aligned_period(48_000, 480, 480, 480), Some(480));
         // 3 ms in 0.5 ms steps: 3.33 ms (160 frames) divides 480.
         assert_eq!(aligned_period(48_000, 144, 16, 960), Some(160));
-        // Resampled devices and invalid ranges are left to `period`.
-        assert_eq!(aligned_period(44_100, 309, 1, 441), None);
+        // A Scarlett Solo at 44.1 kHz (7.007 ms minimum, step 1): 10 ms is 441 frames.
+        assert_eq!(aligned_period(44_100, 309, 1, 441), Some(441));
+        // 44.1 kHz in 3 ms steps cannot reach a divisor of 441 below its maximum.
+        assert_eq!(aligned_period(44_100, 309, 3, 440), None);
+        assert_eq!(aligned_period(22_050 + 1, 120, 1, 960), None, "no whole 10 ms block");
+        // Invalid ranges are left to `period`.
         assert_eq!(aligned_period(48_000, 336, 48, 400), None);
         assert_eq!(aligned_period(48_000, 0, 48, 960), None);
         assert_eq!(aligned_period(48_000, 336, 0, 960), None);
