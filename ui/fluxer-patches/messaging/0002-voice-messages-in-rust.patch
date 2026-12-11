@@ -1,0 +1,104 @@
+diff --git a/fluxer_app/src/features/voice/components/VoiceMessageComposerModal.tsx b/fluxer_app/src/features/voice/components/VoiceMessageComposerModal.tsx
+index 88dd9cc..b747bae 100644
+--- a/fluxer_app/src/features/voice/components/VoiceMessageComposerModal.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceMessageComposerModal.tsx
+@@ -39,6 +39,8 @@ import {
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
+ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
++// relay-patch: voice messages are recorded by Relay's core.
++import {RelayClips} from '@relay/messaging/RelayClips';
+ 
+ const COMPOSER_TITLE_DESCRIPTOR = msg({
+ 	message: 'Voice message',
+@@ -214,6 +216,8 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 				mediaRecorderRef.current?.stop();
+ 			} catch {}
+ 			mediaRecorderRef.current = null;
++			// relay-patch: drop a take that was not sent (sending keeps it until Rust is done).
++			if (RelayClips.available() && !sentRef.current) RelayClips.discard();
+ 			const playCtx = playbackCtxRef.current;
+ 			playbackCtxRef.current = null;
+ 			if (playCtx) void playCtx.close().catch(() => {});
+@@ -237,15 +241,20 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 	const updateLiveAmplitudes = useCallback(() => {
+ 		const analyser = analyserNodeRef.current;
+ 		const buffer = analyserBufferRef.current;
+-		if (!analyser || !buffer) return;
+-		analyser.getByteTimeDomainData(buffer);
+-		let sumSquares = 0;
+-		for (let i = 0; i < buffer.length; i++) {
+-			const normalised = (buffer[i]! - 128) / 128;
+-			sumSquares += normalised * normalised;
++		// relay-patch: with Relay's recorder the level comes from Rust.
++		const relayLevel = !analyser && RelayClips.available() ? RelayClips.level() : null;
++		if (relayLevel === null && (!analyser || !buffer)) return;
++		let amp = relayLevel ?? 0;
++		if (analyser && buffer) {
++			analyser.getByteTimeDomainData(buffer);
++			let sumSquares = 0;
++			for (let i = 0; i < buffer.length; i++) {
++				const normalised = (buffer[i]! - 128) / 128;
++				sumSquares += normalised * normalised;
++			}
++			const rms = Math.sqrt(sumSquares / buffer.length);
++			amp = Math.min(1, rms * 2.5);
+ 		}
+-		const rms = Math.sqrt(sumSquares / buffer.length);
+-		const amp = Math.min(1, rms * 2.5);
+ 		setAmplitudes((prev) => {
+ 			const next = prev.length >= MAX_LIVE_BARS ? prev.slice(-MAX_LIVE_BARS + 1) : prev.slice();
+ 			next.push(amp);
+@@ -274,8 +283,10 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 
+ 	const startRecording = useCallback(async () => {
+ 		setErrorMessage(null);
+-		const mimeType = pickRecorderMime();
+-		if (!mimeType || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
++		// relay-patch: Relay's window has no microphone; the Rust core records instead.
++		const relayClips = RelayClips.available();
++		const mimeType = relayClips ? 'audio/ogg; codecs=opus' : pickRecorderMime();
++		if (!relayClips && (!mimeType || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia)) {
+ 			setStage('permission_error');
+ 			setErrorMessage(
+ 				i18n._(isInsecureBrowserContext() ? MEDIA_NEEDS_HTTPS_DESCRIPTOR : RECORDING_NOT_SUPPORTED_DESCRIPTOR),
+@@ -283,10 +294,12 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 			return;
+ 		}
+ 		try {
+-			const stream = await navigator.mediaDevices.getUserMedia({audio: buildRecordingAudioConstraints(VoiceSettings)});
++			const stream = relayClips
++				? null
++				: await navigator.mediaDevices.getUserMedia({audio: buildRecordingAudioConstraints(VoiceSettings)});
+ 			mediaStreamRef.current = stream;
+ 			const Ctor = resolveAudioContextConstructor();
+-			if (Ctor) {
++			if (Ctor && stream) {
+ 				const audioContext = new Ctor();
+ 				analyserAudioCtxRef.current = audioContext;
+ 				const source = audioContext.createMediaStreamSource(stream);
+@@ -296,7 +309,7 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 				analyserNodeRef.current = analyser;
+ 				analyserBufferRef.current = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+ 			}
+-			const recorder = new MediaRecorder(stream, {mimeType});
++			const recorder = stream ? new MediaRecorder(stream, {mimeType}) : await RelayClips.startRecorder();
+ 			recordedChunksRef.current = [];
+ 			recorder.ondataavailable = (event) => {
+ 				if (event.data && event.data.size > 0) recordedChunksRef.current.push(event.data);
+@@ -502,6 +515,15 @@ const VoiceMessageComposerModal: React.FC<VoiceMessageComposerModalProps> = obse
+ 		}
+ 		sentRef.current = true;
+ 		stopPlayback();
++		// relay-patch: Relay cuts, encodes and encrypts its own voice message format in Rust.
++		if (RelayClips.available()) {
++			void RelayClips.send(channelId, startSeconds, endSeconds).catch((error) => {
++				logger.error({error}, 'Failed to send voice message');
++				showComposerErrorModal(SEND_FAILED_DESCRIPTOR, 'voice.voice-message-composer-modal.send-error-modal');
++			});
++			close();
++			return;
++		}
+ 		const outputBlob = encodeAudioBufferSliceToWav(audioBuffer, {startSeconds, endSeconds, downmixToMono: true});
+ 		const outputFilename = 'voice-message.wav';
+ 		const file = new File([outputBlob], outputFilename, {type: outputBlob.type});

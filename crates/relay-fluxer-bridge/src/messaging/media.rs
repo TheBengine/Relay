@@ -16,6 +16,8 @@ pub enum MediaRequest {
     Gif(String),
     /// `/media/saved/<snowflake>`: a file in this PC's saved-media folder.
     Saved(String),
+    /// `/media/clips/<token>`: the voice message just recorded, as Ogg Opus.
+    Clip(String),
 }
 
 // The client passes media URLs through `new URL(...)` to add size options
@@ -40,6 +42,10 @@ pub fn gif_url(origin: &str, id: &str) -> String {
 
 pub fn saved_url(origin: &str, snowflake: &str) -> String {
     url(origin, "saved", snowflake)
+}
+
+pub fn clip_url(origin: &str, token: &str) -> String {
+    url(origin, "clips", token)
 }
 
 /// Reads a media path, with or without the `/media` prefix (the request
@@ -68,6 +74,7 @@ pub fn parse(path: &str) -> Option<MediaRequest> {
             Some(MediaRequest::Saved(id.to_owned()))
         }
         "previews" => Some(MediaRequest::Preview(id.to_owned())),
+        "clips" => Some(MediaRequest::Clip(id.to_owned())),
         "gifs" => Some(MediaRequest::Gif(id.to_owned())),
         _ => None,
     }
