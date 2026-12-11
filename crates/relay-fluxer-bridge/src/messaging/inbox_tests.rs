@@ -367,21 +367,29 @@ fn read_marks_become_relay_marks() {
             {"channel_id": "1", "message_id": m},
         ]}),
     );
-    assert_eq!(
-        got,
-        Plan::Ack {
-            entries: vec![(general(&f), "m1".into()), (dm(&f), "m1".into())]
-        }
-    );
-    assert_eq!(
-        status(plan(
-            &mut f.ids,
-            "POST",
-            "/read-states/ack",
-            json!({"read_states": []})
-        )),
-        204
-    );
+    let Plan::Ack { entries } = got else {
+        panic!("not an ack: {got:?}");
+    };
+    let marks: Vec<(Conversation, &str)> = entries
+        .iter()
+        .map(|entry| (entry.conversation.clone(), entry.message_id.as_str()))
+        .collect();
+    assert_eq!(marks, vec![(general(&f), "m1"), (dm(&f), "m1")]);
+    // The client reads the marks back from the answer.
+    let answer = ack_response(&entries);
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.body["read_states"][0]["id"], json!(c));
+    assert_eq!(answer.body["read_states"][0]["last_message_id"], json!(m));
+    assert_eq!(answer.body["read_states"][1]["id"], json!(d));
+    let Plan::Now(empty) = plan(
+        &mut f.ids,
+        "POST",
+        "/read-states/ack",
+        json!({"read_states": []}),
+    ) else {
+        panic!("an empty ack is answered at once");
+    };
+    assert_eq!(empty.body, json!({"read_states": []}));
 }
 
 #[test]

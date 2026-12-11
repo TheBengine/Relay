@@ -550,18 +550,51 @@ fn ack(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) -> Plan 
         else {
             continue;
         };
-        let Some(message_id) = entry["message_id"]
-            .as_str()
-            .and_then(|id| routes::message(&*ids, &conversation, id))
-        else {
+        let Some((message, message_id)) = entry["message_id"].as_str().and_then(|id| {
+            routes::message(&*ids, &conversation, id).map(|relay| (id.to_owned(), relay))
+        }) else {
             continue;
         };
-        entries.push((conversation, message_id));
+        let channel = entry["channel_id"].as_str().unwrap_or_default().to_owned();
+        entries.push(Acked {
+            conversation,
+            message_id,
+            channel,
+            message,
+        });
     }
     if entries.is_empty() {
-        return Plan::Now(Response::no_content());
+        return Plan::Now(ack_response(&[]));
     }
     Plan::Ack { entries }
+}
+
+/// One read mark from `POST /read-states/ack`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Acked {
+    pub conversation: Conversation,
+    /// Relay's message id.
+    pub message_id: String,
+    /// Fluxer's channel and message ids, as the client sent them.
+    pub channel: String,
+    pub message: String,
+}
+
+/// The answer to `POST /read-states/ack`: the client reads `read_states`
+/// back as the authoritative marks. Mentions up to the mark are read.
+pub fn ack_response(entries: &[Acked]) -> Response {
+    let read_states: Vec<Value> = entries
+        .iter()
+        .map(|entry| {
+            json!({
+                "id": entry.channel,
+                "mention_count": 0,
+                "last_message_id": entry.message,
+                "last_pin_timestamp": null,
+            })
+        })
+        .collect();
+    Response::ok(json!({ "read_states": read_states }))
 }
 
 fn save_message(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) -> Plan {

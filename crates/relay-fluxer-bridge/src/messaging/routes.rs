@@ -204,9 +204,10 @@ pub enum Plan {
         keys: Vec<String>,
         dismiss: bool,
     },
-    /// `Command::MarkRead` per entry, with the message's sequence.
+    /// `Command::MarkRead` per entry, with the message's sequence. Answer
+    /// at once with `inbox::ack_response`: the marks are kept on this PC.
     Ack {
-        entries: Vec<(Conversation, String)>,
+        entries: Vec<inbox::Acked>,
     },
     /// Saved messages from `local::Local`, loaded and decrypted; answer with
     /// a list of `inbox::saved_entry`.

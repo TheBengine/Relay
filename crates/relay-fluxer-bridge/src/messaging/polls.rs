@@ -22,7 +22,7 @@ const MAX_CONTENT: usize = 8192;
 const MAX_QUESTION: usize = 300;
 const MAX_OPTION: usize = 100;
 const MIN_OPTIONS: usize = 2;
-const MAX_OPTIONS: usize = 10;
+pub const MAX_OPTIONS: usize = 10;
 
 /// Field order matters: it is the JSON the egui client writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
