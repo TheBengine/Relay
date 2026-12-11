@@ -36,6 +36,8 @@ mod hosts;
 mod panels;
 #[path = "relay_only_settings.rs"]
 mod settings;
+#[path = "relay_only_sounds.rs"]
+mod sounds;
 #[path = "relay_only_squads.rs"]
 mod squads;
 #[path = "relay_only_storage.rs"]
@@ -94,6 +96,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("panel.action", panel_action);
     settings::register(&mut d);
     squads::register(&mut d);
+    sounds::register(&mut d);
     flows::register(&mut d);
     d
 }
@@ -103,6 +106,7 @@ fn tick(core: &mut Core) {
     flows::tick(core);
     backups::tick(core);
     account::tick(core);
+    sounds::tick(core);
     let wake = core.repaint_context().clone();
     if let Some(view) = storage::tick(&wake) {
         core.deliver(&Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
@@ -489,6 +493,7 @@ mod tests {
         assert!(d.has("audio.settings.save") && d.has("video.settings.patch"));
         assert!(d.has("squads.add") && d.has("panel.input") && d.has("panel.action"));
         assert!(d.has("flow.open") && d.has("flow.close"));
-        assert!(d.missing().contains(&"sounds.get"), "sounds are not wired yet");
+        assert!(d.has("sounds.import") && d.has("audio.ptt_key.set"));
+        assert!(d.missing().contains(&"access.check"), "the access check is not wired yet");
     }
 }

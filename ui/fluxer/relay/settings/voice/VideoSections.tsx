@@ -254,7 +254,8 @@ interface Sounds {
 
 /** R36: Relay plays event sounds natively, from its own WAV library. */
 export function SoundsSection() {
-	const {value: sounds, error, setError, reload} = useRelay<Sounds>('sounds.get');
+	// A chosen WAV is copied in Rust; its `audio` event redraws the list.
+	const {value: sounds, error, setError, reload} = useRelay<Sounds>('sounds.get', 'audio');
 	if (!sounds) return <FieldError error={error} />;
 	const patch = (change: Record<string, unknown>) => {
 		setError(null);
@@ -318,7 +319,7 @@ export function SoundsSection() {
 										</span>
 									)}
 								</div>
-								<Button small variant="secondary" onClick={() => void RelayHost.call('sounds.preview', {event: event.id})}>
+								<Button small variant="secondary" onClick={() => void RelayHost.call('sounds.preview', {event: event.id}).catch(setError)}>
 									<Trans>Preview</Trans>
 								</Button>
 								<Button
