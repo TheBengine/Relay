@@ -15,6 +15,7 @@ use crate::search_filters::{ContentKind, SearchFilters};
 use relay_fluxer_bridge::engine::Ticket;
 use relay_fluxer_bridge::messaging::events::{self, Place};
 use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
+use relay_fluxer_bridge::messaging::local::{self, Local};
 use relay_fluxer_bridge::messaging::media::{self, MediaRequest};
 use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
 use relay_fluxer_bridge::messaging::routes::{
@@ -101,6 +102,16 @@ enum Waiting {
         ticket: Ticket,
         attachment: relay_protocol::Attachment,
     },
+    /// The mention inbox of one server.
+    Mentions {
+        ticket: Ticket,
+        server_id: String,
+    },
+    /// One saved message loaded for the saved-messages list.
+    SavedLoad {
+        group: u64,
+        server_id: String,
+    },
     /// A GIF search or trending list.
     Gifs {
         ticket: Ticket,
@@ -170,10 +181,29 @@ struct State {
     previews: VecDeque<(String, Preview)>,
     preview_queue: VecDeque<(String, String)>,
     preview_reads: usize,
+    /// Saved messages, mention marks and the like, kept on this PC
+    /// (`local::Local`). Loaded on first use.
+    local: Option<Local>,
+    /// Where the mention inbox continues: server and the conversations
+    /// left. `None` once the inbox has no more pages.
+    mention_cursor: Option<(String, Remaining)>,
+    /// Saved-message lists waiting for messages to load.
+    saved_lists: HashMap<u64, SavedList>,
     /// The page's requests for each GIF being loaded.
     gif_waiters: HashMap<String, Vec<Ticket>>,
     gif_queue: VecDeque<(String, u8)>,
     gif_reads: usize,
+}
+
+/// Conversations a paged read (mention inbox) still has to go through,
+/// with where each continues.
+type Remaining = Vec<(Target, Option<u64>)>;
+
+/// A page of saved messages waiting for the ones not in the cache.
+struct SavedList {
+    ticket: Ticket,
+    entries: Vec<local::SavedMessage>,
+    left: usize,
 }
 
 /// A link preview Relay's core fetched through the community's host.
@@ -511,8 +541,10 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::Pins { ticket, .. }
         | Waiting::Pin { ticket, .. }
         | Waiting::Search { ticket, .. }
-        | Waiting::Media { ticket, .. } => Some(*ticket),
-        Waiting::Gifs { .. }
+        | Waiting::Media { ticket, .. }
+        | Waiting::Mentions { ticket, .. } => Some(*ticket),
+        Waiting::SavedLoad { .. }
+        | Waiting::Gifs { .. }
         | Waiting::Gif { .. }
         | Waiting::React { .. }
         | Waiting::SendLookup { .. }
@@ -523,7 +555,9 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::GetMessage { server_id, .. }
         | Waiting::Pins { server_id, .. }
         | Waiting::Search { server_id, .. }
-        | Waiting::SendLookup { server_id } => server_id.clone(),
+        | Waiting::SendLookup { server_id }
+        | Waiting::Mentions { server_id, .. }
+        | Waiting::SavedLoad { server_id, .. } => server_id.clone(),
         Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
         Waiting::React { .. } => String::new(),
         Waiting::Media { .. } | Waiting::Gifs { .. } | Waiting::Gif { .. } => String::new(),
@@ -843,10 +877,20 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
         // Kept on this PC or not wired yet: empty answers keep the client's
         // panels working.
         Plan::Gifs(query) => gifs(core, query),
-        Plan::Mentions { .. } | Plan::SavedMessages { .. } | Plan::Memes => {
-            Outcome::Now(Response::ok(json!([])))
-        }
-        Plan::ForgetMentions { .. } => Outcome::Now(Response::no_content()),
+        Plan::Mentions {
+            server_id,
+            before_ms,
+            ..
+        } => mentions(core, server_id, before_ms),
+        Plan::ForgetMentions { keys, dismiss } => forget_mentions(core, keys, dismiss),
+        Plan::SavedMessages { before, limit } => saved_messages(core, before, limit),
+        Plan::SaveMessage {
+            conversation,
+            message_id,
+        } => save_message(core, conversation, message_id),
+        Plan::UnsaveMessage { key } => unsave_message(core, &key),
+        // Saved media comes later.
+        Plan::Memes => Outcome::Now(Response::ok(json!([]))),
         other => {
             let name = format!("{other:?}");
             let name = name
@@ -1953,6 +1997,270 @@ fn gif_arrived(core: &mut Core, request_id: u64, result: &Result<Vec<u8>, String
     pump_gifs(core);
 }
 
+// Kept on this PC: saved messages (references only, never text) and which
+// mentions were dismissed or read. Fluxer keeps these on its server; Relay's
+// host never learns them.
+
+const LOCAL_FILE: &str = "fluxer-messaging.json";
+
+fn with_local<T>(core: &Core, f: impl FnOnce(&mut Local) -> T) -> T {
+    let path = core.data_dir().join(LOCAL_FILE);
+    state(|state| {
+        let local = state.local.get_or_insert_with(|| {
+            std::fs::read_to_string(&path)
+                .map(|text| Local::from_json(&text))
+                .unwrap_or_default()
+        });
+        f(local)
+    })
+}
+
+fn store_local(core: &Core) {
+    let Some(text) = state(|state| state.local.as_ref().map(Local::to_json)) else {
+        return;
+    };
+    let path = core.data_dir().join(LOCAL_FILE);
+    let temporary = path.with_extension("json.tmp");
+    let written = std::fs::create_dir_all(core.data_dir())
+        .and_then(|()| std::fs::write(&temporary, text))
+        .and_then(|()| std::fs::rename(&temporary, &path));
+    if let Err(error) = written {
+        eprintln!("relay-web: could not keep saved messages: {error}");
+    }
+}
+
+/// The mention inbox of the active community. Relay reads it per
+/// community, so other communities' mentions show once they are opened.
+fn mentions(core: &mut Core, server_id: Option<String>, before_ms: Option<u64>) -> Outcome {
+    let Some(active) = core.active_server().map(str::to_owned) else {
+        return Outcome::Now(Response::ok(json!([])));
+    };
+    if server_id.as_ref().is_some_and(|id| *id != active) {
+        return Outcome::Now(Response::ok(json!([])));
+    }
+    let remaining = if before_ms.is_none() {
+        None
+    } else {
+        match state(|state| state.mention_cursor.take()) {
+            Some((server, left)) if server == active && !left.is_empty() => Some(left),
+            _ => return Outcome::Now(Response::ok(json!([]))),
+        }
+    };
+    let Some(origin) = origin(core, &active) else {
+        return Outcome::Now(not_connected());
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    send_waiting(
+        core,
+        request_id,
+        Command::MentionInbox {
+            origin,
+            remaining,
+            request_id,
+        },
+        Waiting::Mentions {
+            ticket,
+            server_id: active,
+        },
+    )
+}
+
+fn mentions_arrived(
+    core: &mut Core,
+    request_id: u64,
+    messages: &[(Target, Message)],
+    remaining: &[(Target, Option<u64>)],
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Mentions { ticket, server_id } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    state(|state| state.mention_cursor = Some((server_id.clone(), remaining.to_vec())));
+    let own = own_user_id(core, &server_id);
+    let list: Vec<Message> = messages.iter().map(|(_, m)| m.clone()).collect();
+    remember(&server_id, &own, &list);
+    let mut shown: Vec<Message> = with_local(core, |local| {
+        list.into_iter()
+            .filter(|m| !local.mention_dismissed(&local::message_key(&server_id, &m.id)))
+            .collect()
+    });
+    shown.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    let mut values = Vec::with_capacity(shown.len());
+    for m in &shown {
+        let guild = guild_of(core, &server_id, &message_target(m, &own));
+        if let Some(value) = to_json(core, &server_id, std::slice::from_ref(m)).pop() {
+            values.push(with_guild(value, guild.as_deref()));
+        }
+    }
+    core.complete(ticket, Response::ok(Value::Array(values)));
+}
+
+fn forget_mentions(core: &mut Core, keys: Vec<String>, dismiss: bool) -> Outcome {
+    with_local(core, |local| {
+        for key in &keys {
+            if dismiss {
+                local.dismiss_mention(key);
+            } else {
+                local.read_mention(key);
+            }
+        }
+    });
+    store_local(core);
+    if dismiss {
+        for key in &keys {
+            let flake = core
+                .ids()
+                .existing(relay_fluxer_bridge::ids::Kind::Message, key);
+            if let Some(flake) = flake {
+                core.dispatch(inbox::mention_deleted(&flake.to_string()));
+            }
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+fn save_message(core: &mut Core, conversation: Conversation, message_id: String) -> Outcome {
+    let now = core.now_ms();
+    let saved = with_local(core, |local| local.save(&conversation, &message_id, now));
+    if saved.is_err() {
+        return Outcome::Now(Response::error(
+            400,
+            "MAX_BOOKMARKS",
+            &format!("You can keep at most {} saved messages.", local::MAX_SAVED),
+        ));
+    }
+    store_local(core);
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    if let Some(found) = cached(&server_id, &target, &message_id) {
+        let guild = guild_of(core, &server_id, &target);
+        if let Some(value) = to_json(core, &server_id, &[found]).pop() {
+            core.dispatch(inbox::saved_created(with_guild(value, guild.as_deref())));
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+fn unsave_message(core: &mut Core, key: &str) -> Outcome {
+    if with_local(core, |local| local.unsave(key)) {
+        store_local(core);
+        let flake = core
+            .ids()
+            .existing(relay_fluxer_bridge::ids::Kind::Message, key);
+        if let Some(flake) = flake {
+            core.dispatch(inbox::saved_deleted(&flake.to_string()));
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+/// One page of saved messages. Messages not seen this run are loaded from
+/// the active community first; other communities' show once opened.
+fn saved_messages(core: &mut Core, before: Option<String>, limit: u32) -> Outcome {
+    let entries: Vec<local::SavedMessage> = with_local(core, |local| {
+        local.saved_page(before.as_deref(), limit as usize).to_vec()
+    });
+    let active = core.active_server().map(str::to_owned);
+    let missing: Vec<&local::SavedMessage> = entries
+        .iter()
+        .filter(|e| Some(&e.server_id) == active.as_ref())
+        .filter(|e| cached(&e.server_id, &saved_target(e), &e.message_id).is_none())
+        .collect();
+    if missing.is_empty() {
+        return Outcome::Now(saved_response(core, &entries));
+    }
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.next_group
+    });
+    let loads: Vec<(Target, String, String)> = missing
+        .iter()
+        .map(|e| (saved_target(e), e.message_id.clone(), e.server_id.clone()))
+        .collect();
+    state(|state| {
+        state.saved_lists.insert(
+            group,
+            SavedList {
+                ticket,
+                entries: entries.clone(),
+                left: loads.len(),
+            },
+        )
+    });
+    for (target, message_id, server_id) in loads {
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::AroundMessage {
+                target,
+                message_id,
+                request_id,
+            },
+            Waiting::SavedLoad { group, server_id },
+        );
+    }
+    Outcome::Later(ticket)
+}
+
+fn saved_target(entry: &local::SavedMessage) -> Target {
+    if entry.kind == "direct" {
+        Target::Direct(entry.conversation_id.clone())
+    } else {
+        Target::Channel(entry.conversation_id.clone())
+    }
+}
+
+fn saved_loaded(core: &mut Core, group: u64) {
+    let done = state(|state| {
+        let list = state.saved_lists.get_mut(&group)?;
+        list.left = list.left.saturating_sub(1);
+        if list.left > 0 {
+            return None;
+        }
+        state.saved_lists.remove(&group)
+    });
+    if let Some(list) = done {
+        let answer = saved_response(core, &list.entries);
+        core.complete(list.ticket, answer);
+    }
+}
+
+fn saved_response(core: &mut Core, entries: &[local::SavedMessage]) -> Response {
+    let mut list = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let target = saved_target(entry);
+        let Some(channel) = conversation_channel(core, &entry.server_id, &target) else {
+            continue;
+        };
+        let message = cached(&entry.server_id, &target, &entry.message_id).and_then(|m| {
+            let guild = guild_of(core, &entry.server_id, &target);
+            to_json(core, &entry.server_id, &[m])
+                .pop()
+                .map(|v| with_guild(v, guild.as_deref()))
+        });
+        // The message's own id once shown; otherwise one dated by the save.
+        let flake = match &message {
+            Some(value) => value["id"].as_str().unwrap_or_default().to_owned(),
+            None => core
+                .ids()
+                .snowflake(
+                    relay_fluxer_bridge::ids::Kind::Message,
+                    &entry.key(),
+                    entry.saved_ms,
+                )
+                .to_string(),
+        };
+        list.push(inbox::saved_entry(&flake, &channel, message));
+    }
+    Response::ok(Value::Array(list))
+}
+
 // relay.invoke: Relay-only controls of the message view.
 
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
@@ -2142,6 +2450,12 @@ fn on_update(core: &mut Core, update: &Update) {
                 core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
             }
         }
+        Update::MentionInbox {
+            request_id,
+            messages,
+            remaining,
+            ..
+        } => mentions_arrived(core, *request_id, messages, remaining),
         Update::CommunitySearch {
             request_id,
             messages,
@@ -2162,6 +2476,8 @@ fn on_update(core: &mut Core, update: &Update) {
                 Waiting::React { group } => react_finished(core, group, Some(error.clone())),
                 Waiting::SendLookup { .. } => {}
                 Waiting::Media { ticket, .. } => core.complete_bytes(ticket, media_failed(404)),
+                Waiting::Mentions { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::SavedLoad { group, .. } => saved_loaded(core, group),
                 Waiting::Gif { id, .. } => {
                     state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
                     gif_done(core, &id, media_failed(404));
@@ -2221,6 +2537,11 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
         return;
     };
     match waiting {
+        Waiting::SavedLoad { group, server_id } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            saved_loaded(core, group);
+        }
         Waiting::History {
             ticket,
             server_id,
