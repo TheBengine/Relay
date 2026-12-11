@@ -13,6 +13,7 @@ impl RelayApp {
         {
             use zeroize::Zeroize;
             self.admin_ui.discord_token.zeroize();
+            self.admin_ui.discord_webhook.zeroize();
         }
     }
 
@@ -230,10 +231,20 @@ impl RelayApp {
         }));
         if ui.add(secondary("Refresh status & preview")).clicked() {
             self.refresh_admin_data("discord", "/api/discord");
+            self.refresh_admin_data("discord-live", "/api/discord/live");
         }
         controls::divider(ui);
         self.discord_host_ui(ui, bootstrap);
         controls::divider(ui);
+        if bootstrap
+            .capabilities
+            .iter()
+            .any(|c| c == relay_protocol::discord_live::CAPABILITY)
+        {
+            self.discord_live_ui(ui, bootstrap);
+            controls::divider(ui);
+        }
+        let live = self.admin_ui.discord_live.as_ref().map(|(saved, _)| saved.clone());
         let Some((baseline, draft)) = self.admin_ui.discord.as_mut() else {
             ui.spinner();
             return;
@@ -273,7 +284,7 @@ impl RelayApp {
             } else {
                 controls::description(ui,"Update the community host to enable automatic channel updates.");
             }
-            if let Some(link) = discord_install_url(draft, supports_status) {
+            if let Some(link) = discord_install_url(draft, supports_status, live.as_ref()) {
                 ui.hyperlink_to("Install app in this Discord server", link);
                 if supports_status && draft.status_enabled {
                     controls::description(ui, "This requests View Channel, Send Messages and Read Message History. Allow these in the chosen text channel too.");
@@ -337,6 +348,7 @@ impl RelayApp {
 fn discord_install_url(
     settings: &relay_protocol::discord::DiscordBridgeSettings,
     supports_status: bool,
+    live: Option<&relay_protocol::discord_live::DiscordLiveSettings>,
 ) -> Option<String> {
     let app = relay_protocol::discord::snowflake(&settings.application_id)?;
     let guild = relay_protocol::discord::snowflake(&settings.guild_id)?;
@@ -344,7 +356,7 @@ fn discord_install_url(
         (1_u64 << 10) | (1_u64 << 11) | (1_u64 << 16)
     } else {
         0
-    };
+    } | live_bot_permissions(live);
     let mut link = url::Url::parse("https://discord.com/oauth2/authorize").ok()?;
     link.query_pairs_mut()
         .append_pair("client_id", &app.to_string())
@@ -436,7 +448,7 @@ mod discord_secret_tests {
             ..Default::default()
         };
         let query = |settings: &relay_protocol::discord::DiscordBridgeSettings, supported| {
-            let link = url::Url::parse(&discord_install_url(settings, supported).unwrap()).unwrap();
+            let link = url::Url::parse(&discord_install_url(settings, supported, None).unwrap()).unwrap();
             assert_eq!(link.scheme(), "https");
             assert_eq!(link.host_str(), Some("discord.com"));
             assert_eq!(link.path(), "/oauth2/authorize");
@@ -458,11 +470,11 @@ mod discord_secret_tests {
         assert_eq!(query(&settings, false)["permissions"], "0");
         for invalid in ["0", " 123", "1&scope=identify", "18446744073709551616"] {
             settings.application_id = invalid.into();
-            assert!(discord_install_url(&settings, true).is_none());
+            assert!(discord_install_url(&settings, true, None).is_none());
         }
         settings.application_id = "123456789012345678".into();
         settings.guild_id = "1&permissions=8".into();
-        assert!(discord_install_url(&settings, true).is_none());
+        assert!(discord_install_url(&settings, true, None).is_none());
     }
 
     #[test]
