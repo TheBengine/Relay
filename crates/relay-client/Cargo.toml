@@ -38,6 +38,8 @@ web-ui = ["dep:relay-fluxer-bridge", "dep:webview2-com", "dep:windows-core-wv"]
 # Developer only: serve the new UI on 127.0.0.1 for a browser, for tests on
 # systems without WebView2. Never part of a release build.
 web-ui-loopback = ["web-ui", "dep:axum"]
+# Test runs only: lets a script take pictures of a hidden relay-web window.
+web-ui-proof = ["web-ui"]
 # Developer only: also embed the comparison-only voice models (DeepFilterNet 3
 # standard and low latency, GTCRN; about 45 MB). Never in a release.
 model-lab = ["relay-audio-models/model-lab"]

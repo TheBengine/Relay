@@ -222,6 +222,8 @@ pub(crate) fn run() -> i32 {
                     move |json| shared.to_page(PageOut::Deliver(json))
                 }),
                 token: None,
+                // Nothing to close: the process ends when the bridge does.
+                close: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -311,6 +313,35 @@ mod window {
 
     type Events = Arc<Mutex<mpsc::Sender<HostEvent>>>;
 
+    /// Test runs only (feature `web-ui-proof`, never in a shipped build): with
+    /// `RELAY_WEB_PROOF_PORT` set, the window stays off the desktop and the
+    /// WebView answers the DevTools protocol on that loopback port, so a
+    /// script can take pictures of it without disturbing whoever uses the PC.
+    fn proof_port() -> Option<u16> {
+        if cfg!(feature = "web-ui-proof") {
+            std::env::var("RELAY_WEB_PROOF_PORT").ok()?.parse().ok()
+        } else {
+            None
+        }
+    }
+
+    /// DWM never composites a cloaked window to the desktop or the taskbar.
+    fn cloak(parent: &raw_window_handle::Win32WindowHandle) {
+        use windows::Win32::{
+            Foundation::BOOL,
+            Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+        };
+        let cloak = BOOL::from(true);
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(parent.hwnd.get() as *mut _),
+                DWMWA_CLOAK,
+                (&cloak as *const BOOL).cast(),
+                std::mem::size_of::<BOOL>() as u32,
+            );
+        }
+    }
+
     /// Work that needs the WebView itself, done on the UI thread.
     pub(crate) type ViewTask = Box<dyn FnOnce(&wry::WebView) + Send + 'static>;
 
@@ -391,6 +422,15 @@ mod window {
                 };
                 responder.respond(answer(response.status, "application/json", body));
             }
+            HttpReply::Bytes(mut media) => {
+                let body = std::mem::take(&mut *media.bytes);
+                let mut response = answer(media.status, &media.content_type, body);
+                response.headers_mut().insert(
+                    "X-Content-Type-Options",
+                    wry::http::HeaderValue::from_static("nosniff"),
+                );
+                responder.respond(response);
+            }
         });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
@@ -468,7 +508,9 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args("")
+                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
+                    format!("--remote-debugging-port={port}")
+                }))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
@@ -584,6 +626,8 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
+        let bridge_thread = bridge.clone();
         let result = eframe::run_native(
             "Relay",
             options,
@@ -598,19 +642,32 @@ mod window {
                         deliver_repaint.request_repaint();
                     }),
                     token: Some(token),
+                    close: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        move || {
+                            window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
                 };
-                std::thread::spawn(move || {
+                let thread = std::thread::spawn(move || {
                     if let Err(error) = fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
                     {
                         eprintln!("relay-web: {error}");
                     }
                 });
+                if let Ok(mut bridge) = bridge_thread.lock() {
+                    *bridge = Some(thread);
+                }
                 let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
                 let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
                 let parent = match cc.window_handle().map(|handle| handle.as_raw()) {
                     Ok(RawWindowHandle::Win32(parent)) => parent,
                     _ => panic!("the Relay window has no Win32 handle"),
                 };
+                if proof_port().is_some() {
+                    cloak(&parent);
+                }
                 Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
@@ -626,6 +683,10 @@ mod window {
                 })
             }),
         );
+        // The window's exit told the bridge to stop; let it save its state.
+        if let Some(thread) = bridge.lock().ok().and_then(|mut bridge| bridge.take()) {
+            let _ = thread.join();
+        }
         match result {
             Ok(()) => 0,
             Err(error) => {
@@ -839,6 +900,16 @@ mod loopback {
                         .into_response()
                 }
             }
+            Ok(HttpReply::Bytes(mut media)) => (
+                StatusCode::from_u16(media.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                [
+                    (header::CONTENT_TYPE, media.content_type.clone()),
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                std::mem::take(&mut *media.bytes),
+            )
+                .into_response(),
             Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         }
     }
