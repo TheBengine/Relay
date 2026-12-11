@@ -136,6 +136,17 @@ pub async fn update_profile(
             [&auth.user.id],
         )?;
         let previous = get_user(&tx, &auth.user.id)?;
+        // A guest chose its name when joining; it may not later take one in use.
+        if previous.role == relay_protocol::GUEST_ROLE
+            && !input.display_name.is_empty()
+            && input.display_name != previous.profile.display_name
+            && crate::guests::name_in_use(&tx, &input.display_name, Some(&auth.user.id))?
+        {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "That name is already in use here. Choose another.",
+            ));
+        }
         let mut appearance = input
             .appearance
             .unwrap_or(previous.profile.appearance.clone());

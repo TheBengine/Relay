@@ -337,7 +337,9 @@ fn access_facts(
     let active = active_user(db, user_id).is_ok();
     let community_bits = if active { roles::permissions(db, user_id)? } else { 0 };
     let person_rule = db.query_row("SELECT permissions FROM channel_permissions WHERE channel_id=?1 AND subject_kind='user' AND subject_id=?2", params![channel_id, user_id], |r| r.get::<_, u32>(0)).optional()?;
-    let base_role_rule = db.query_row("SELECT permissions FROM channel_permissions WHERE channel_id=?1 AND subject_kind='role' AND subject_id=?2", params![channel_id, user.role], |r| r.get::<_, u32>(0)).optional()?;
+    // A guest is bound by the channel's rule for members.
+    let rule_role = if user.role == relay_protocol::GUEST_ROLE { "member" } else { user.role.as_str() };
+    let base_role_rule = db.query_row("SELECT permissions FROM channel_permissions WHERE channel_id=?1 AND subject_kind='role' AND subject_id=?2", params![channel_id, rule_role], |r| r.get::<_, u32>(0)).optional()?;
     let mut query = db.prepare("SELECT p.subject_id,p.permissions FROM channel_permissions p JOIN member_roles m ON m.role_id=p.subject_id WHERE p.channel_id=?1 AND p.subject_kind='role' AND m.user_id=?2")?;
     let role_rules = query
         .query_map(params![channel_id, user_id], |r| {
@@ -972,11 +974,17 @@ pub async fn edit_member(
         if auth.user.role != "admin" {
             roles::require_below(&tx, &auth.user.id, &id)?;
         }
-        if auth.user.role != "admin" && (target.role != "member" || input.role.is_some()) {
+        let guest = target.role == relay_protocol::GUEST_ROLE;
+        if guest && input.role.as_deref().is_some_and(|role| role != relay_protocol::GUEST_ROLE) {
+            return Err(bad(crate::guests::KEEP_PLACE_FIRST));
+        }
+        if auth.user.role != "admin"
+            && (!(target.role == "member" || guest) || input.role.is_some())
+        {
             return Err(forbidden());
         }
         let role = input.role.unwrap_or(target.role.clone());
-        if !matches!(role.as_str(), "admin" | "moderator" | "member") {
+        if !(matches!(role.as_str(), "admin" | "moderator" | "member") || (guest && role == relay_protocol::GUEST_ROLE)) {
             return Err(bad("Invalid role"));
         }
         let current_status: String = tx.query_row(

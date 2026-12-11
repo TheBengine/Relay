@@ -323,3 +323,174 @@ async fn guests_stop_at_the_caps() {
     assert_eq!(guest(&app, "Full house", &invite).await.0, StatusCode::CONFLICT);
     assert_eq!(count(&state, "SELECT remaining_uses FROM invites WHERE remaining_uses>0"), 1);
 }
+
+async fn general(app: &Router, session: &Session) -> String {
+    let (_, bootstrap) = request(app, "GET", "/api/bootstrap", Some(&session.token), Value::Null).await;
+    bootstrap["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "general")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_guest_has_member_rights_and_nothing_more() {
+    let (_temp, state, app) = open("guest rights");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let channel = general(&app, &visitor).await;
+    crate::tests::send_test_message(&app, &visitor, json!({"channel_id":channel,"content":"hello"})).await;
+    assert_eq!(
+        request(&app, "POST", "/api/invites", Some(&visitor.token), Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, role) = request(
+        &app,
+        "POST",
+        "/api/roles",
+        Some(&admin.token),
+        json!({"id":"","name":"Inviters","color":0,"position":1,"permissions":PERMISSION_INVITES}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{role}");
+    let role_id = role["id"].as_str().unwrap();
+    let (status, _) = request(
+        &app,
+        "PUT",
+        &format!("/api/members/{}/roles", visitor.user.id),
+        Some(&admin.token),
+        json!({"user_id":visitor.user.id,"role_ids":[role_id]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    lock(&state.0.db)
+        .execute("INSERT INTO member_roles VALUES(?1,?2)", params![visitor.user.id, role_id])
+        .unwrap();
+    assert_eq!(roles::permissions(&lock(&state.0.db), &visitor.user.id).unwrap(), 15);
+    assert_eq!(
+        request(&app, "POST", "/api/invites", Some(&visitor.token), Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn a_guest_cannot_be_promoted_but_can_be_removed() {
+    let (_temp, _state, app) = open("guest promote");
+    let admin = signup(&app, "Admin", "").await;
+    let moderator = signup(&app, "Moderator", &new_invite(&app, &admin).await).await;
+    request(
+        &app,
+        "PATCH",
+        &format!("/api/members/{}", moderator.user.id),
+        Some(&admin.token),
+        json!({"role":"moderator"}),
+    )
+    .await;
+    // A role change ends the member's sessions; sign in again as moderator.
+    let (status, value) = request(
+        &app,
+        "POST",
+        "/api/login",
+        None,
+        json!({"username":"Moderator","password":"a-long-test-password"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let moderator: Session = serde_json::from_value(value).unwrap();
+    assert_eq!(moderator.user.role, "moderator");
+    let visitor = join(&app, &admin, "Visitor").await;
+    let path = format!("/api/members/{}", visitor.user.id);
+    for role in ["moderator", "admin", "member"] {
+        let (status, value) =
+            request(&app, "PATCH", &path, Some(&admin.token), json!({"role":role})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{role} {value}");
+        assert!(value["error"].as_str().unwrap().contains("keep their place"), "{value}");
+    }
+    let (status, value) =
+        request(&app, "PATCH", &path, Some(&moderator.token), json!({"status":"removed"})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["role"], "guest");
+    assert_eq!(
+        request(&app, "GET", "/api/bootstrap", Some(&visitor.token), Value::Null).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn channel_rules_for_members_bind_guests() {
+    let (_temp, state, app) = open("guest channel rules");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let channel = general(&app, &admin).await;
+    lock(&state.0.db)
+        .execute(
+            "INSERT INTO channel_permissions VALUES(?1,'role','member',?2)",
+            params![channel, PERMISSION_READ],
+        )
+        .unwrap();
+    let (status, value) = request(
+        &app,
+        "POST",
+        "/api/messages",
+        Some(&visitor.token),
+        json!({"channel_id":channel,"content":"read only"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}
+
+#[tokio::test]
+async fn a_guest_cannot_rename_to_a_name_in_use() {
+    let (_temp, _state, app) = open("guest rename");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let (status, value) = request(
+        &app,
+        "PUT",
+        "/api/profile",
+        Some(&visitor.token),
+        json!({"display_name":"ADMIN","bio":""}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    let (status, value) = request(
+        &app,
+        "PUT",
+        "/api/profile",
+        Some(&visitor.token),
+        json!({"display_name":"Visitor Two","bio":""}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    // An empty display name falls back to the username, which is the guest's own.
+    assert_eq!(
+        request(&app, "PUT", "/api/profile", Some(&visitor.token), json!({"display_name":"","bio":"hi"}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn a_guest_gets_no_reset_or_recovery_code() {
+    let (_temp, state, app) = open("guest codes");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    crate::tests::confirm_sessions(&state);
+    let (status, value) = request(
+        &app,
+        "POST",
+        &format!("/api/members/{}/password-reset", visitor.user.id),
+        Some(&admin.token),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    let (status, value) =
+        request(&app, "POST", "/api/password/recovery-code", Some(&visitor.token), Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}

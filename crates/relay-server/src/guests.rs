@@ -88,6 +88,10 @@ pub(crate) async fn put_access(
 
 /// Stored where a password hash would be. It is not a hash, so no password verifies.
 pub(crate) const NO_PASSWORD: &str = "!guest-account-cannot-sign-in";
+pub(crate) const KEEP_PLACE_FIRST: &str =
+    "A guest must keep their place before getting a role.";
+pub(crate) const NO_PASSWORD_YET: &str =
+    "Guests have no password. A guest can keep their place by choosing one.";
 /// Guests that may be active at once.
 pub(crate) const MAX_GUESTS: u32 = 50;
 /// An encrypted conversation supports 64 authorized members (`e2ee.rs`). A guest
