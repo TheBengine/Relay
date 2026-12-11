@@ -30,7 +30,7 @@ struct Saving {
     attachment_id: Option<String>,
 }
 
-/// A message with a saved file, waiting for the file's upload.
+/// A message waiting for files sent from memory to upload.
 struct Sending {
     ticket: Ticket,
     server_id: String,
@@ -39,7 +39,22 @@ struct Sending {
     mentions: Vec<String>,
     reply_to: Option<String>,
     client_id: String,
+    /// Files uploaded before, then one slot per file in order.
     attachment_ids: Vec<String>,
+    slots: Vec<Option<String>>,
+    left: usize,
+    error: Option<String>,
+}
+
+/// A message to send with files that are only in memory.
+pub(super) struct Outgoing {
+    pub conversation: Conversation,
+    pub content: String,
+    pub mentions: Vec<String>,
+    pub reply_to: Option<String>,
+    pub client_id: String,
+    pub attachment_ids: Vec<String>,
+    pub files: Vec<(String, zeroize::Zeroizing<Vec<u8>>)>,
 }
 
 #[derive(Default)]
@@ -48,8 +63,11 @@ struct State {
     saves: HashMap<u64, Saving>,
     /// GIF id to saves waiting for the GIF to load.
     gif_saves: HashMap<String, Vec<Saving>>,
-    /// Uploads of saved files being sent, by operation id.
-    sends: HashMap<String, Sending>,
+    /// Messages waiting for their files' uploads, by group.
+    sends: HashMap<u64, Sending>,
+    /// Upload operation id -> its group and slot.
+    operations: HashMap<String, (u64, usize)>,
+    next_group: u64,
 }
 
 thread_local! {
@@ -424,63 +442,119 @@ pub(super) fn send(
     let Some((_, bytes)) = read(core, file) else {
         return Outcome::Now(unknown());
     };
-    let Some(origin) = super::origin(core, &conversation.server_id) else {
-        return Outcome::Now(super::not_connected());
-    };
-    let target = super::target_of(conversation);
-    let operation_id = uuid::Uuid::new_v4().to_string();
     let ticket = core.defer();
-    let command = Command::StartUploadBytes {
-        origin,
-        target: target.clone(),
-        name: file.to_owned(),
-        bytes: zeroize::Zeroizing::new(bytes),
-        operation_id: operation_id.clone(),
-    };
-    if let Err(response) = core.on_server(&conversation.server_id, command) {
-        core.complete(ticket, response);
-        return Outcome::Later(ticket);
-    }
-    state(|state| {
-        state.sends.insert(
-            operation_id,
-            Sending {
-                ticket,
-                server_id: conversation.server_id.clone(),
-                target,
-                content,
-                mentions,
-                reply_to,
-                client_id,
-                attachment_ids,
-            },
-        )
-    });
+    send_files(
+        core,
+        ticket,
+        Outgoing {
+            conversation: conversation.clone(),
+            content,
+            mentions,
+            reply_to,
+            client_id,
+            attachment_ids,
+            files: vec![(file.to_owned(), zeroize::Zeroizing::new(bytes))],
+        },
+    );
     Outcome::Later(ticket)
 }
 
-/// An upload finished or failed; `false` when it is not a saved file's.
+/// Uploads files from memory to the message's conversation (Relay's core
+/// encrypts them for it), then sends the message. `ticket` is answered like
+/// any sent message.
+pub(super) fn send_files(core: &mut Core, ticket: Ticket, out: Outgoing) {
+    let server_id = out.conversation.server_id.clone();
+    let Some(origin) = super::origin(core, &server_id) else {
+        core.complete(ticket, super::not_connected());
+        return;
+    };
+    let target = super::target_of(&out.conversation);
+    let group = state(|state| {
+        state.next_group += 1;
+        state.next_group
+    });
+    let count = out.files.len();
+    state(|state| {
+        state.sends.insert(
+            group,
+            Sending {
+                ticket,
+                server_id: server_id.clone(),
+                target: target.clone(),
+                content: out.content,
+                mentions: out.mentions,
+                reply_to: out.reply_to,
+                client_id: out.client_id,
+                attachment_ids: out.attachment_ids,
+                slots: vec![None; count],
+                left: count,
+                error: None,
+            },
+        )
+    });
+    if count == 0 {
+        finish(core, group);
+        return;
+    }
+    for (slot, (name, bytes)) in out.files.into_iter().enumerate() {
+        let operation_id = uuid::Uuid::new_v4().to_string();
+        state(|state| state.operations.insert(operation_id.clone(), (group, slot)));
+        let command = Command::StartUploadBytes {
+            origin: origin.clone(),
+            target: target.clone(),
+            name,
+            bytes,
+            operation_id: operation_id.clone(),
+        };
+        if core.on_server(&server_id, command).is_err() {
+            uploaded(
+                core,
+                &operation_id,
+                &Err("Relay is not signed in to that server.".into()),
+            );
+        }
+    }
+}
+
+/// An upload finished or failed; `false` when it is not one of these.
 pub(super) fn uploaded(
     core: &mut Core,
     operation_id: &str,
     result: &Result<String, String>,
 ) -> bool {
-    let Some(sending) = state(|state| state.sends.remove(operation_id)) else {
+    let Some((group, slot)) = state(|state| state.operations.remove(operation_id)) else {
         return false;
     };
-    let attachment_id = match result {
-        Ok(id) => id.clone(),
-        Err(error) => {
-            core.complete(sending.ticket, super::failed(error));
-            return true;
+    let done = state(|state| {
+        let sending = state.sends.get_mut(&group)?;
+        match result {
+            Ok(id) => sending.slots[slot] = Some(id.clone()),
+            Err(error) => sending.error = Some(error.clone()),
         }
+        sending.left -= 1;
+        Some(sending.left == 0)
+    });
+    if done == Some(true) {
+        finish(core, group);
+    }
+    true
+}
+
+/// Every file of a message is uploaded (or one failed): send it.
+fn finish(core: &mut Core, group: u64) {
+    let Some(sending) = state(|state| state.sends.remove(&group)) else {
+        return;
     };
+    if let Some(error) = sending.error {
+        core.complete(sending.ticket, super::failed(&error));
+        return;
+    }
     let Some(origin) = super::origin(core, &sending.server_id) else {
         core.complete(sending.ticket, super::not_connected());
-        return true;
+        return;
     };
     let mut attachment_ids = sending.attachment_ids;
-    attachment_ids.push(attachment_id);
+    attachment_ids.extend(sending.slots.into_iter().flatten());
     let command = Command::SendRich {
         origin,
         binding: None,
@@ -493,7 +567,7 @@ pub(super) fn uploaded(
     };
     if let Err(response) = core.on_server(&sending.server_id, command) {
         core.complete(sending.ticket, response);
-        return true;
+        return;
     }
     // Answered like any sent message, when Relay confirms it.
     messaging_state(|state| {
@@ -504,5 +578,4 @@ pub(super) fn uploaded(
             target: sending.target,
         })
     });
-    true
 }

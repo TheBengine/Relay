@@ -282,6 +282,14 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
         return Some(plan);
     }
     let plan = match (method, rest) {
+        // A voice channel without a companion text channel has no messages;
+        // Relay's server would refuse, and the client would keep retrying.
+        ("GET", ["messages"]) if !has_text(directory, &conversation) => {
+            Plan::Now(Response::ok(json!([])))
+        }
+        ("POST", ["messages"]) if !has_text(directory, &conversation) => {
+            Plan::Now(invalid("content", "This channel has no text chat."))
+        }
         ("GET", ["messages"]) => history(request, ids, conversation),
         ("POST", ["messages"]) => send(request, ids, directory, conversation),
         ("GET", ["messages", "pins"]) => Plan::Pins { conversation },
@@ -650,6 +658,18 @@ pub fn conversation(
         kind: ConversationKind::Direct(peer),
         fluxer_id: channel.to_owned(),
     })
+}
+
+/// False for a channel Relay keeps no messages in (a voice channel without
+/// a companion text channel). Unknown channels are left to the server.
+fn has_text(directory: &dyn Directory, conversation: &Conversation) -> bool {
+    let ConversationKind::Channel(id) = &conversation.kind else {
+        return true;
+    };
+    directory
+        .bootstrap(&conversation.server_id)
+        .and_then(|server| server.channels.iter().find(|c| c.id == *id))
+        .is_none_or(|channel| channel.kind == "text")
 }
 
 /// A Fluxer message id as the Relay message id, if it is on this server.

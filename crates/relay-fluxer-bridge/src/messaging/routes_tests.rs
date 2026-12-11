@@ -55,7 +55,8 @@ impl Directory for Dir {
                         {"id": "t1", "name": "Lunch", "kind": "text", "topic": "", "visibility": "private"},
                         {"id": "t2", "name": "Old", "kind": "text", "topic": "", "visibility": "private"},
                         {"id": "v-lounge", "name": "Lounge", "kind": "voice", "topic": ""},
-                        {"id": "c-lounge-chat", "name": "Lounge chat", "kind": "text", "topic": "", "voice_parent_id": "v-lounge"}
+                        {"id": "c-lounge-chat", "name": "Lounge chat", "kind": "text", "topic": "", "voice_parent_id": "v-lounge"},
+                        {"id": "v-stage", "name": "Stage", "kind": "voice", "topic": ""}
                     ],
                     "members": [],
                     "voice_members": []
@@ -195,6 +196,21 @@ fn a_voice_channels_text_is_its_companion_channel() {
     assert_eq!(
         found.fluxer_id, voice,
         "the page keeps its voice channel id"
+    );
+}
+
+#[test]
+fn a_voice_channel_without_text_shows_no_messages_and_takes_none() {
+    let mut f = fixture();
+    let voice = Ids::snowflake(&mut f.ids, Kind::Channel, "srv/v-stage", 1_796_990_400_000);
+    let path = format!("/channels/{voice}/messages");
+    let Plan::Now(response) = plan(&mut f.ids, "GET", &path, Value::Null) else {
+        panic!("answered on the bridge");
+    };
+    assert_eq!((response.status, response.body.clone()), (200, json!([])));
+    assert_eq!(
+        status(plan(&mut f.ids, "POST", &path, json!({"content": "hi"}))),
+        400
     );
 }
 

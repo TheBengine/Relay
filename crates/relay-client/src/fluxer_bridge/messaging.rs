@@ -299,6 +299,9 @@ struct Upload {
     ticket: Option<Ticket>,
     /// Relay's attachment id once uploaded.
     attachment_id: Option<String>,
+    /// The bytes of a file for a new forum post, kept until the post
+    /// exists: Relay encrypts files for the conversation they are sent in.
+    held: Option<zeroize::Zeroizing<Vec<u8>>>,
 }
 
 thread_local! {
@@ -916,6 +919,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                             filename: slot.filename.clone(),
                             ticket: None,
                             attachment_id: None,
+                            held: None,
                         },
                     );
                 }
@@ -1072,22 +1076,43 @@ fn uploaded(conversation: &Conversation, operations: &[String]) -> Result<Vec<St
     })
 }
 
+fn is_forum(core: &Core, server_id: &str, target: &Target) -> bool {
+    let Target::Channel(channel_id) = target else {
+        return false;
+    };
+    core.server(server_id).is_some_and(|bootstrap| {
+        threads::channel_type(bootstrap, channel_id) == Some(threads::GUILD_FORUM)
+    })
+}
+
 /// The bytes of a planned upload: Relay encrypts and uploads them from
 /// memory; the PUT is answered when Relay is done.
 fn upload_bytes(core: &mut Core, operation_id: String, bytes: Vec<u8>) -> Outcome {
     let bytes = zeroize::Zeroizing::new(bytes);
     let Some((server_id, target, filename)) = state(|state| {
         let upload = state.uploads.get(&operation_id)?;
-        (upload.ticket.is_none() && upload.attachment_id.is_none()).then(|| {
-            (
-                upload.server_id.clone(),
-                upload.target.clone(),
-                upload.filename.clone(),
-            )
-        })
+        (upload.ticket.is_none() && upload.attachment_id.is_none() && upload.held.is_none()).then(
+            || {
+                (
+                    upload.server_id.clone(),
+                    upload.target.clone(),
+                    upload.filename.clone(),
+                )
+            },
+        )
     }) else {
         return Outcome::Now(Response::error(404, "UNKNOWN_UPLOAD", "Unknown upload."));
     };
+    if is_forum(core, &server_id, &target) {
+        // A forum takes no messages of its own: the file is for a new post
+        // and is uploaded to it once the post exists.
+        state(|state| {
+            if let Some(upload) = state.uploads.get_mut(&operation_id) {
+                upload.held = Some(bytes);
+            }
+        });
+        return Outcome::Now(Response::ok(json!({})));
+    }
     let Some(origin) = origin(core, &server_id) else {
         return Outcome::Now(not_connected());
     };
@@ -2845,17 +2870,55 @@ fn send_pending_firsts(core: &mut Core, server_id: &str) {
         ready
     });
     for (thread, first) in ready {
+        // Files of a forum post were kept in memory (see `upload_bytes`)
+        // or came in the request; they are uploaded to the post itself.
+        let mut files: Vec<(String, zeroize::Zeroizing<Vec<u8>>)> = state(|state| {
+            first
+                .uploads
+                .iter()
+                .filter_map(|operation| state.uploads.remove(operation))
+                .filter_map(|upload| Some((upload.filename, upload.held?)))
+                .collect()
+        });
+        files.extend(
+            first
+                .files
+                .into_iter()
+                .map(|file| (file.filename, zeroize::Zeroizing::new(file.bytes))),
+        );
         // The page learns of the message from MESSAGE_CREATE.
-        let _ = run(
+        if files.is_empty() {
+            let _ = run(
+                core,
+                Plan::Send {
+                    conversation: thread,
+                    content: first.content,
+                    mentions: first.mentions,
+                    reply_to: None,
+                    nonce: first.nonce,
+                    uploads: Vec::new(),
+                    saved: None,
+                },
+            );
+            continue;
+        }
+        let ticket = core.defer();
+        let client_id = if first.nonce.is_empty() {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            first.nonce
+        };
+        saved::send_files(
             core,
-            Plan::Send {
+            ticket,
+            saved::Outgoing {
                 conversation: thread,
                 content: first.content,
                 mentions: first.mentions,
                 reply_to: None,
-                nonce: first.nonce,
-                uploads: Vec::new(),
-                saved: None,
+                client_id,
+                attachment_ids: Vec::new(),
+                files,
             },
         );
     }
