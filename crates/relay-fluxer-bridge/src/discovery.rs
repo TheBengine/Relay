@@ -60,7 +60,7 @@ pub fn document(origin: &str, gateway: &str, features: &Features) -> Value {
             "premium_enabled": false,
             "stripe_serviceable": false,
             "self_hosted": true,
-            "presigned_attachment_uploads": false,
+            "presigned_attachment_uploads": true,
             "proxy_attachments_through_api": false,
             "emails_enabled": false,
             "phone_verification_enabled": false,

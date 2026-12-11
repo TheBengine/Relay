@@ -269,6 +269,11 @@ fn saved_page_token(config: &std::path::Path) -> String {
     token
 }
 
+// For the areas (voice hands video frames to the WebView); no caller yet.
+#[cfg(windows)]
+#[allow(unused_imports)]
+pub(crate) use window::with_webview;
+
 #[cfg(windows)]
 mod window {
     //! The window: an eframe window whose whole client area is one WebView2
@@ -283,7 +288,7 @@ mod window {
     use relay_fluxer_bridge::rest;
     use std::borrow::Cow;
     use std::path::PathBuf;
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use windows::Win32::{
         Foundation::{HWND, RECT},
         UI::WindowsAndMessaging::GetClientRect,
@@ -305,6 +310,26 @@ mod window {
     }
 
     type Events = Arc<Mutex<mpsc::Sender<HostEvent>>>;
+
+    /// Work that needs the WebView itself, done on the UI thread.
+    pub(crate) type ViewTask = Box<dyn FnOnce(&wry::WebView) + Send + 'static>;
+
+    static VIEW_TASKS: OnceLock<Mutex<(mpsc::Sender<ViewTask>, egui::Context)>> = OnceLock::new();
+
+    /// Runs `run` with the window's WebView on the UI thread at its next turn.
+    /// Callable from any thread. The work is dropped quietly when there is no
+    /// window (not opened yet, failed to open, or closed).
+    #[allow(dead_code)]
+    pub(crate) fn with_webview(run: ViewTask) {
+        let Some(tasks) = VIEW_TASKS.get() else {
+            return;
+        };
+        if let Ok(tasks) = tasks.lock() {
+            if tasks.0.send(run).is_ok() {
+                tasks.1.request_repaint();
+            }
+        }
+    }
 
     fn send(events: &Events, event: HostEvent) -> bool {
         events
@@ -366,6 +391,15 @@ mod window {
                 };
                 responder.respond(answer(response.status, "application/json", body));
             }
+            HttpReply::Bytes(mut media) => {
+                let body = std::mem::take(&mut *media.bytes);
+                let mut response = answer(media.status, &media.content_type, body);
+                response.headers_mut().insert(
+                    "X-Content-Type-Options",
+                    wry::http::HeaderValue::from_static("nosniff"),
+                );
+                responder.respond(response);
+            }
         });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
@@ -405,6 +439,7 @@ mod window {
         events: Events,
         scripts: mpsc::Receiver<String>,
         script_sender: mpsc::Sender<String>,
+        view_tasks: mpsc::Receiver<ViewTask>,
         bounds: Option<(u32, u32)>,
         focused: bool,
     }
@@ -515,6 +550,11 @@ mod window {
                     let _ = view.evaluate_script(&script);
                 }
             }
+            while let Ok(task) = self.view_tasks.try_recv() {
+                if let Some(view) = &self.view {
+                    task(view);
+                }
+            }
             egui::CentralPanel::default()
                 .frame(egui::Frame::none().fill(egui::Color32::from_rgb(17, 18, 20)))
                 .show(ctx, |ui| {
@@ -574,6 +614,8 @@ mod window {
                         eprintln!("relay-web: {error}");
                     }
                 });
+                let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
+                let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
                 let parent = match cc.window_handle().map(|handle| handle.as_raw()) {
                     Ok(RawWindowHandle::Win32(parent)) => parent,
                     _ => panic!("the Relay window has no Win32 handle"),
@@ -587,6 +629,7 @@ mod window {
                     events,
                     scripts,
                     script_sender,
+                    view_tasks,
                     bounds: None,
                     focused: false,
                 })
@@ -805,6 +848,16 @@ mod loopback {
                         .into_response()
                 }
             }
+            Ok(HttpReply::Bytes(mut media)) => (
+                StatusCode::from_u16(media.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                [
+                    (header::CONTENT_TYPE, media.content_type.clone()),
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                std::mem::take(&mut *media.bytes),
+            )
+                .into_response(),
             Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         }
     }
