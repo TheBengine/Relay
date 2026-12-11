@@ -18,6 +18,8 @@ use relay_protocol::{Bootstrap, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_flows.rs"]
+mod flows;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
@@ -71,6 +73,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("panel.input", panel_input);
     settings::register(&mut d);
     squads::register(&mut d);
+    flows::register(&mut d);
     d
 }
 
@@ -100,6 +103,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
 }
 
 fn on_update(core: &mut Core, update: &Update) {
+    flows::on_update(core, update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -156,7 +160,7 @@ pub(super) fn selected<'c>(core: &'c Core, community: Option<&str>) -> Option<(&
     servers.iter().find_map(|b| with_url(b).map(|url| (b, url)))
 }
 
-fn origin_of(bootstrap: &Bootstrap, url: &str) -> CommandOrigin {
+pub(super) fn origin_of(bootstrap: &Bootstrap, url: &str) -> CommandOrigin {
     CommandOrigin {
         url: url.to_owned(),
         server_id: bootstrap.server_id.clone(),
@@ -366,6 +370,7 @@ mod tests {
         assert_ne!(methods::owner("call.join"), Some(Owner::RelayOnly));
         assert!(d.has("audio.settings.save") && d.has("video.settings.patch"));
         assert!(d.has("squads.add") && d.has("panel.input"));
-        assert!(d.missing().contains(&"flow.open"), "flows are not wired yet");
+        assert!(d.has("flow.open") && d.has("flow.close"));
+        assert!(d.missing().contains(&"sounds.get"), "sounds are not wired yet");
     }
 }

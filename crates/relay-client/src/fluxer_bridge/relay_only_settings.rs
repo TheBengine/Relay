@@ -189,7 +189,7 @@ fn lan_view(core: &Core) -> Value {
     })
 }
 
-fn lan_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+fn lan_get(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
     Ok(lan_view(core))
 }
 
