@@ -53,6 +53,9 @@ const PICTURE_CACHE_BYTES: usize = 48 * 1024 * 1024;
 /// Link previews asked of Relay's core at once (it runs four side fetches).
 const PREVIEW_READS: usize = 2;
 
+/// GIFs loaded at once for the page (see `PREVIEW_READS`).
+const GIF_READS: usize = 2;
+
 /// Link previews remembered, with their pictures. Oldest are dropped first.
 const PREVIEWS_KEPT: usize = 300;
 
@@ -97,6 +100,17 @@ enum Waiting {
     Media {
         ticket: Ticket,
         attachment: relay_protocol::Attachment,
+    },
+    /// A GIF search or trending list.
+    Gifs {
+        ticket: Ticket,
+        query: inbox::GifQuery,
+    },
+    /// One GIF's animation for `/media/gifs/<id>`; the page's requests
+    /// wait in `State::gif_waiters`.
+    Gif {
+        id: String,
+        tries: u8,
     },
     /// A picture read to learn its width and height.
     Size {
@@ -156,6 +170,10 @@ struct State {
     previews: VecDeque<(String, Preview)>,
     preview_queue: VecDeque<(String, String)>,
     preview_reads: usize,
+    /// The page's requests for each GIF being loaded.
+    gif_waiters: HashMap<String, Vec<Ticket>>,
+    gif_queue: VecDeque<(String, u8)>,
+    gif_reads: usize,
 }
 
 /// A link preview Relay's core fetched through the community's host.
@@ -494,7 +512,11 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::Pin { ticket, .. }
         | Waiting::Search { ticket, .. }
         | Waiting::Media { ticket, .. } => Some(*ticket),
-        Waiting::React { .. } | Waiting::SendLookup { .. } | Waiting::Size { .. } => None,
+        Waiting::Gifs { .. }
+        | Waiting::Gif { .. }
+        | Waiting::React { .. }
+        | Waiting::SendLookup { .. }
+        | Waiting::Size { .. } => None,
     };
     let server_id = match &waiting {
         Waiting::History { server_id, .. }
@@ -504,7 +526,7 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::SendLookup { server_id } => server_id.clone(),
         Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
         Waiting::React { .. } => String::new(),
-        Waiting::Media { .. } => String::new(),
+        Waiting::Media { .. } | Waiting::Gifs { .. } | Waiting::Gif { .. } => String::new(),
         Waiting::Size { server_id, .. } => server_id.clone(),
     };
     if let Err(response) = core.on_server(&server_id, command) {
@@ -820,6 +842,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
         }
         // Kept on this PC or not wired yet: empty answers keep the client's
         // panels working.
+        Plan::Gifs(query) => gifs(core, query),
         Plan::Mentions { .. } | Plan::SavedMessages { .. } | Plan::Memes => {
             Outcome::Now(Response::ok(json!([])))
         }
@@ -1281,6 +1304,7 @@ fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
                 preview_picture(&key).unwrap_or_else(|| media_failed(404)),
             ))
         }
+        MediaRequest::Gif(id) => return Some(gif(core, id)),
         // GIFs, saved media and voice takes come later.
         _ => return Some(Outcome::Bytes(media_failed(404))),
     };
@@ -1760,6 +1784,175 @@ fn preview_picture(key: &str) -> Option<Bytes> {
     })
 }
 
+// GIFs: searched and loaded through the community's GIF proxy by Relay's
+// core, so GIPHY never sees this PC and the page never contacts GIPHY.
+
+fn gifs(core: &mut Core, query: inbox::GifQuery) -> Outcome {
+    let text = match &query {
+        inbox::GifQuery::Search(q) | inbox::GifQuery::Suggest(q) => q.clone(),
+        inbox::GifQuery::Trending | inbox::GifQuery::Featured => String::new(),
+    };
+    let Some((server_id, origin)) = active_origin(core) else {
+        return Outcome::Now(inbox::gifs_response(core.origin(), &query, &[]));
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::BrowseGifs {
+        origin,
+        request_id,
+        query: text,
+    };
+    if core.on_server(&server_id, command).is_err() {
+        let answer = inbox::gifs_response(core.origin(), &query, &[]);
+        core.complete(ticket, answer);
+    } else {
+        state(|state| {
+            state
+                .waiting
+                .insert(request_id, Waiting::Gifs { ticket, query })
+        });
+    }
+    Outcome::Later(ticket)
+}
+
+fn gif(core: &mut Core, id: String) -> Outcome {
+    if let Some(bytes) = kept_picture(&format!("gif/{id}")) {
+        return Outcome::Bytes(bytes);
+    }
+    let ticket = core.defer();
+    state(|state| {
+        let waiters = state.gif_waiters.entry(id.clone()).or_default();
+        if waiters.is_empty() {
+            state.gif_queue.push_back((id, 0));
+        }
+        waiters.push(ticket);
+    });
+    pump_gifs(core);
+    Outcome::Later(ticket)
+}
+
+/// Loads queued GIFs, two at a time: Relay's core runs four side fetches,
+/// shared with link previews.
+fn pump_gifs(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.gif_reads >= GIF_READS {
+                return None;
+            }
+            let next = state.gif_queue.pop_front()?;
+            state.gif_reads += 1;
+            Some(next)
+        });
+        let Some((id, tries)) = next else {
+            return;
+        };
+        let request_id = core.request_id();
+        let sent = active_origin(core).is_some_and(|(server_id, origin)| {
+            core.on_server(
+                &server_id,
+                Command::FetchGif {
+                    origin,
+                    request_id,
+                    id: id.clone(),
+                },
+            )
+            .is_ok()
+        });
+        if sent {
+            state(|state| state.waiting.insert(request_id, Waiting::Gif { id, tries }));
+        } else {
+            state(|state| state.gif_reads -= 1);
+            gif_done(core, &id, media_failed(503));
+        }
+    }
+}
+
+fn gif_done(core: &mut Core, id: &str, answer: Bytes) {
+    let waiters = state(|state| state.gif_waiters.remove(id)).unwrap_or_default();
+    for ticket in waiters {
+        core.complete_bytes(
+            ticket,
+            Bytes {
+                status: answer.status,
+                content_type: answer.content_type.clone(),
+                bytes: answer.bytes.clone(),
+            },
+        );
+    }
+}
+
+fn active_origin(core: &Core) -> Option<(String, CommandOrigin)> {
+    let server_id = core.active_server()?.to_owned();
+    let origin = origin(core, &server_id)?;
+    Some((server_id, origin))
+}
+
+fn gifs_arrived(
+    core: &mut Core,
+    request_id: u64,
+    result: &Result<crate::online_gifs::Page, String>,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Gifs { ticket, query } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    // A failed search shows an empty list, as the old window's picker does.
+    let items: Vec<inbox::GifItem> = result
+        .as_ref()
+        .map(|page| {
+            page.gifs
+                .iter()
+                .map(|gif| inbox::GifItem {
+                    id: gif.id.clone(),
+                    title: gif.title.clone(),
+                    width: None,
+                    height: None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let answer = inbox::gifs_response(core.origin(), &query, &items);
+    core.complete(ticket, answer);
+}
+
+fn gif_arrived(core: &mut Core, request_id: u64, result: &Result<Vec<u8>, String>) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Gif { id, tries } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
+    match result {
+        Ok(bytes) => {
+            let answer = Bytes {
+                status: 200,
+                content_type: "image/gif".into(),
+                bytes: zeroize::Zeroizing::new(bytes.clone()),
+            };
+            keep_picture(
+                format!("gif/{id}"),
+                Bytes {
+                    status: 200,
+                    content_type: answer.content_type.clone(),
+                    bytes: answer.bytes.clone(),
+                },
+            );
+            gif_done(core, &id, answer);
+        }
+        // Relay's core was busy with other fetches: try again shortly.
+        Err(error) if error == "Busy" && tries < 5 => {
+            state(|state| state.gif_queue.push_back((id, tries + 1)));
+        }
+        Err(_) => gif_done(core, &id, media_failed(502)),
+    }
+    pump_gifs(core);
+}
+
 // relay.invoke: Relay-only controls of the message view.
 
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
@@ -1878,6 +2071,8 @@ fn on_update(core: &mut Core, update: &Update) {
             request_id, result, ..
         } => media_arrived(core, *request_id, result),
         Update::LinkPreview { url, link, result } => preview_arrived(core, url, link, result),
+        Update::GifPage { request_id, result } => gifs_arrived(core, *request_id, result),
+        Update::GifBytes { request_id, result } => gif_arrived(core, *request_id, result),
         Update::UploadFinished {
             operation_id,
             attachment,
@@ -1967,6 +2162,14 @@ fn on_update(core: &mut Core, update: &Update) {
                 Waiting::React { group } => react_finished(core, group, Some(error.clone())),
                 Waiting::SendLookup { .. } => {}
                 Waiting::Media { ticket, .. } => core.complete_bytes(ticket, media_failed(404)),
+                Waiting::Gif { id, .. } => {
+                    state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
+                    gif_done(core, &id, media_failed(404));
+                    pump_gifs(core);
+                }
+                Waiting::Gifs { ticket, query } => {
+                    core.complete(ticket, inbox::gifs_response(core.origin(), &query, &[]))
+                }
                 Waiting::Size {
                     server_id,
                     attachment,

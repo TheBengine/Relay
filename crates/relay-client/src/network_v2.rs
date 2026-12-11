@@ -972,6 +972,16 @@ impl Worker {
                     self.emit(Update::LinkPreview { url: origin.url.clone(), link, result: Err(error) });
                 }
             }
+            Command::BrowseGifs { origin, request_id, query } => {
+                if let Err(error) = self.browse_gifs(&origin, request_id, query) {
+                    self.emit(Update::GifPage { request_id, result: Err(error) });
+                }
+            }
+            Command::FetchGif { origin, request_id, id } => {
+                if let Err(error) = self.fetch_gif(&origin, request_id, id) {
+                    self.emit(Update::GifBytes { request_id, result: Err(error) });
+                }
+            }
             Command::FetchJoinSound { origin, user_id, version } => {
                 if let Err(error) = self.fetch_join_sound(&origin, user_id.clone(), version) {
                     self.emit(Update::JoinSoundFetched { url: origin.url.clone(), user_id, version, result: Err(error) });

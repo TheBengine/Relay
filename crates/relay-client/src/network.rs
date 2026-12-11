@@ -385,6 +385,21 @@ pub enum Command {
         origin: CommandOrigin,
         link: String,
     },
+    /// Online GIFs through the community's GIF proxy, for the Fluxer
+    /// bridge: a search (`query` not empty) or trending. The session stays
+    /// here. Answered by `Update::GifPage`. Runs beside the command worker.
+    BrowseGifs {
+        origin: CommandOrigin,
+        request_id: u64,
+        query: String,
+    },
+    /// One GIF's animation through the community's GIF proxy. Answered by
+    /// `Update::GifBytes`. Runs beside the command worker.
+    FetchGif {
+        origin: CommandOrigin,
+        request_id: u64,
+        id: String,
+    },
     /// Fetch a member's join sound. Runs beside the command worker.
     FetchJoinSound {
         origin: CommandOrigin,
@@ -937,6 +952,16 @@ pub enum Update {
         request_id: u64,
         attachment_id: String,
         result: Result<zeroize::Zeroizing<Vec<u8>>, String>,
+    },
+    /// Answer to `Command::BrowseGifs`.
+    GifPage {
+        request_id: u64,
+        result: Result<crate::online_gifs::Page, String>,
+    },
+    /// Answer to `Command::FetchGif`: the animated GIF.
+    GifBytes {
+        request_id: u64,
+        result: Result<Vec<u8>, String>,
     },
     UploadFailed {
         target: Target,
@@ -2406,6 +2431,8 @@ impl Worker {
             Command::Typing { .. }
                 | Command::OpenConsent { .. }
                 | Command::LinkPreview { .. }
+                | Command::BrowseGifs { .. }
+                | Command::FetchGif { .. }
                 | Command::FetchJoinSound { .. }
         ) {
             let _ = self.handle(command);
@@ -5117,6 +5144,33 @@ impl Worker {
                 Ok((preview, picture))
             })();
             Some(Update::LinkPreview { url, link, result })
+        })
+    }
+
+    /// The community's GIF proxy with this connection's session, for the
+    /// Fluxer bridge. GIPHY never sees this PC on this path.
+    fn server_gifs(&self, origin: &CommandOrigin) -> Result<crate::online_gifs::Backend, String> {
+        self.command_connection(origin)?;
+        let c = self.connection.as_ref().ok_or("Connect to a server first.")?;
+        Ok(crate::online_gifs::Backend::Server(crate::online_gifs::ServerGifs {
+            base: c.url.clone(),
+            token: c.session.token.clone(),
+        }))
+    }
+
+    pub(super) fn browse_gifs(&mut self, origin: &CommandOrigin, request_id: u64, query: String) -> Result<(), String> {
+        let backend = self.server_gifs(origin)?;
+        self.side_fetch(move || {
+            let result = crate::online_gifs::Blocking::new(backend).and_then(|gifs| gifs.browse(&query, 0));
+            Some(Update::GifPage { request_id, result })
+        })
+    }
+
+    pub(super) fn fetch_gif(&mut self, origin: &CommandOrigin, request_id: u64, id: String) -> Result<(), String> {
+        let backend = self.server_gifs(origin)?;
+        self.side_fetch(move || {
+            let result = crate::online_gifs::Blocking::new(backend).and_then(|gifs| gifs.animation(&id));
+            Some(Update::GifBytes { request_id, result })
         })
     }
 
