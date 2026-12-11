@@ -51,17 +51,30 @@ pub fn route(request: &Request, ids: &mut dyn Ids, world: &World) -> Option<Plan
 
 Return `None` when the path is not yours. `Plan` is your own enum; give it at least "answer now with this `Response`" and one variant per Relay action you need. The pure layer never names `network::Command`.
 
-Wiring layer, `crates/relay-client/src/fluxer_bridge/<area>.rs`:
+Wiring layer, `crates/relay-client/src/fluxer_bridge/<area>.rs` (the module exists on the foundation branch; `foundation.rs` is a small worked example):
 
 ```rust
-pub(crate) fn rest(core: &mut Core, request: &Request) -> Option<Outcome>
-pub(crate) fn on_update(core: &mut Core, update: &network::Update)
-pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
+pub(super) const AREA: Area = Area { name: "people", rest, on_update, ready, ..Area::NONE };
+
+fn rest(core: &mut Core, request: &Request) -> Option<Outcome>
+fn media(core: &mut Core, request: &Request) -> Option<Outcome>
+fn on_update(core: &mut Core, update: &network::Update)
+fn ready(core: &mut Core, ready: &mut serde_json::Value)
+fn guild(core: &mut Core, server_id: &str, guild: &mut serde_json::Value)
+fn op(core: &mut Core, op: u8, data: &serde_json::Value) -> bool
+fn invoke(core: &mut Core, id: u64, method: &str, params: &serde_json::Value) -> bool
 ```
 
+- Register with two lines in `fluxer_bridge/mod.rs`: `mod <area>;` and your `AREA` in the `AREAS` list, before `foundation::AREA`. Give only the hooks you need.
 - `Outcome::Now(Response)` answers at once.
-- `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.network()`, remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
-- Register by adding your module to the `AREAS` list in `fluxer_bridge/mod.rs`. Areas are asked in list order; the first `Some` wins. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/users`, `/relationships`, `/read-states`; `messaging` has `/channels`; say so in your PR if you need one outside your list.
+- `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.send(command)` (a refusal comes back as a ready 503 `Response`), remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
+- `core.request_id()` gives a `request_id` for a `Command` that no other area uses.
+- The bridge runs on one thread. Keep your pending requests in a `thread_local!` map in your file, or ask for a field on `Core`.
+- `Core` also has: `servers()` and `server(id)` (last `Bootstrap` per signed-in server), `server_url(id)`, `ids()`, `engine()`, `origin()` (media URLs must be absolute on it), `now_ms()`, `dispatch(Dispatch)`, `deliver(&json)`, `repaint_context()`, `page_token()`.
+- Areas are asked in list order; the first `Some` wins. Every area returns `None` outside its own written list of routes. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/auth`, `/users`, `/relationships`; `messaging` has `/channels` (except the call routes), `/read-states`, `/search/messages`, `/gifs`; `voice` has `/channels/{id}/call*`, `/rtc-regions`, `/streams`, `/guilds/{id}/voice-states`.
+- The foundation's stand-ins (`POST /auth/login`, `GET /users/@me`, newest page of `GET /channels/{id}/messages`) are asked last, so claiming the path replaces them.
+- Build and try on Linux: `cargo build -p relay-client --no-default-features --features eframe/x11,web-ui-loopback --bin relay-web`, then run it with `--client <fluxer_app/dist> --loopback <port>` and `RELAY_TEST_SERVER`, `RELAY_TEST_USERNAME`, `RELAY_TEST_PASSWORD` set for a relay-server you started. Client unit tests still run only on Windows, so keep logic in the pure crate.
+- Seen in the browser: when HELLO arrives before the client's wasm library is ready, the client logs "Gateway outbound compression failed", reconnects and sends plain text frames. The bridge takes both.
 
 ## Media and files
 
