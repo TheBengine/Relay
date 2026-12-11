@@ -7,6 +7,7 @@
 
 pub mod calls;
 pub mod controller;
+pub mod extras;
 pub mod frames;
 pub mod host;
 pub mod rest;

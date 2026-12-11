@@ -59,37 +59,77 @@ devices: relayDevicePort(createVoiceEngineV2AppDevicesAdapter(), isRelay, RelayH
 
 Outside a Relay room the wrappers hand every call to Fluxer's own port.
 
-## 4. `src/features/voice/components/modals/screen_share_picker_modal/DesktopSourceLoader.ts`
+## 4. `src/features/voice/components/modals/ScreenSharePickerModal.tsx`
 
-The page runs without `window.electron`, so `getElectronAPI()` is null and the
-picker would show nothing. Before that check, in both loaders:
+Fluxer's picker reads `window.electron` and its native audio add-ons in many
+places, and without them falls back to the browser's `getDisplayMedia`. In a
+Relay call neither may run. At the top of `openScreenSharePickerModal` and
+`openScreenShareSourceSwitcherModal`:
 
 ```ts
-if (isRelayShell()) {                                // relay-patch: sources come from Rust
-	return (await RelayHost.call('devices.screens', {thumbnails: !listOnly})) as Array<DesktopSource>;
+if (isRelayVoiceRoom(VoiceRuntime.room)) {           // relay-patch: Relay's own picker
+	openRelaySharePicker(relayHost(), 'start');      // 'switch' in the switcher
+	return;
 }
 ```
 
-Rust answers with Fluxer's `DesktopSource` shape: `{id, name, thumbnailDataUrl?}`.
+`components/RelaySharePicker.tsx` is built from Fluxer's Modal, SegmentedTabs,
+PickerGrid and Switch, so it looks the same. It lists `devices.screens`
+(Electron-style ids `screen:<n>` / `window:<n>`, Fluxer's `DesktopSource`
+shape) and has Relay's two switches: "Share application sound" (windows only)
+and "Layered video (VP9)", starting from Relay's saved screen options (the
+`extras` event). "Go Live" calls `call.startScreen` directly.
 
-## 5. Screen share picker (`WebStreamSetupModal.tsx`)
+## 5. Local media: no edit needed
 
-- On "Go live", call `setRelayScreenChoice({sourceId, applicationAudio, layered})`
-  before Fluxer starts the share. `relayMediaPort` refuses to start a share
-  without it.
-- Add two Relay rows under the source grid (component in this folder):
-  "Share application sound" and "Layered video (VP9)", starting from the same
-  values Relay's egui share picker uses today.
-- Hide Fluxer's per-window audio notice and software-encode notice in Relay
-  mode; Relay's Rust side decides both.
+`RelayVoiceRoom` replaces the room's local participant methods
+(`setMicrophoneEnabled`, `setCameraEnabled`, `setScreenShareEnabled`,
+`publishTrack`) and its `is…Enabled` getters (`RelayLocalParticipant.ts`).
+Whatever path in Fluxer turns a microphone, camera or share on or off ends in
+Rust, and the page never captures. The media port wrappers in step 3 are the
+second line for code that goes through voice_engine_v2 instead.
 
 ## 6. `src/features/voice/components/VoiceE2EEIndicator.tsx`
 
-In a Relay call, read the badge from the `call` host event (`encryption`:
-`on`, `paused`) instead of `computeChannelE2EEStatus`. "Paused" shows the
-broken style with Relay's own text ("Encryption paused while keys change").
+In a Relay call the badge reads `relayCallState.encryptionPaused` instead of
+`computeChannelE2EEStatus`: null shows the encrypted style; a text shows the
+broken style with that text from Rust (sound is stopped until the new call key
+is in). Relay calls are always end-to-end encrypted, so there is no "none".
 
-## 7. Things turned off in Relay mode
+## 7. `src/features/voice/engine/MediaEngineFacade.ts` (first join)
+
+In `connectToVoiceChannel`, after the preflight checks and before
+`checkP2pConsent`:
+
+```ts
+if (isRelayShell()) {                                // relay-patch: "Set up your sound" once
+	await relayBeforeFirstJoin(relayHost(), () => RelayScreens.openSoundSetup(), {
+		alreadyInCall: VoiceRuntime.room !== null,
+	});
+}
+```
+
+Same rule as egui: offered once, before the call takes the devices; the join
+goes on when the dialog closes, finished or skipped.
+
+## 8. `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx`
+
+In a Relay call render `<RelayConnectionLine />` in place of Fluxer's latency
+badge (it reads `MediaEngine.latencyHistory`, which Relay does not fill).
+
+## 9. `src/features/ui/action_menu/VoiceParticipantContextMenu.tsx`
+
+After Fluxer's volume slider group, in a Relay call:
+`<RelayVoiceMemberMenuItems userId currentUserId roomUserIds onClose />`
+(Priority speaker, Whisper, Shout to this room, Stop whispering, Squads…).
+Fluxer's own "entrance sound" submenu is hidden in Relay mode.
+
+Open point: Fluxer's per-person volume slider keeps its own saved value
+(`ParticipantVolume`), Relay keeps one per server and person in Rust. The
+subscription port sends every change to Rust already; still to do is starting
+the slider from Rust's saved value (add volumes to the `extras` event).
+
+## 10. Things turned off in Relay mode
 
 - Fluxer's join/leave/mute sounds: Rust already plays Relay's cues.
 - Push-to-talk keybinding page and region menu: Relay's push-to-talk lives in

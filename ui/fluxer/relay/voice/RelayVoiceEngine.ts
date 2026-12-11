@@ -33,6 +33,7 @@ import {
 	type TrackPublishOptions,
 } from 'livekit-client';
 import type {RelayHostLike} from './RelayHostLike';
+import type {RelayLocalState} from './RelayLocalParticipant';
 
 export const RELAY_VOICE_TOKEN = 'relay';
 export const RELAY_VOICE_ENDPOINT = 'wss://relay.invalid';
@@ -79,6 +80,8 @@ export interface RelayVoiceDeps {
 	subscribeRoster(listener: () => void): () => void;
 	/** `setVoiceEngineV2ParticipantAudioLevelSpeaking` in Fluxer's app. */
 	setSpeaking?(identity: string, speaking: boolean): void;
+	/** What Rust is sending now (microphone open, camera, screen). */
+	local?(): RelayLocalState;
 }
 
 export function relayTrackSid(connectionId: string, source: RelaySource): string {

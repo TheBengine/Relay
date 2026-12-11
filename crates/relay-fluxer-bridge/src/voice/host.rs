@@ -18,8 +18,12 @@ pub enum HostCall {
     },
     /// Relay extra: talk only to these people (empty = everyone).
     SetWhisperTargets(Vec<String>),
-    /// Relay extra: these people stay loud while others are ducked.
-    SetPriorityUsers(Vec<String>),
+    /// Relay extra: this person stays loud while others are ducked. Saved per
+    /// person like the egui "Priority speaker" tick.
+    SetPriority {
+        user: String,
+        on: bool,
+    },
     /// The page finished with a frame slot.
     FrameAck {
         stream: String,
@@ -108,7 +112,10 @@ pub fn parse(method: &str, params: &Value) -> Result<Option<HostCall>, String> {
             }
         }
         "call.setWhisperTargets" => HostCall::SetWhisperTargets(users(params)?),
-        "call.setPriorityUsers" => HostCall::SetPriorityUsers(users(params)?),
+        "call.setPriority" => HostCall::SetPriority {
+            user: text(params, "userId").ok_or("userId is required")?,
+            on: flag(params, "on"),
+        },
         "call.frameAck" => HostCall::FrameAck {
             stream: text(params, "stream").ok_or("stream is required")?,
             slot: params

@@ -9,6 +9,7 @@ import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/Voi
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {Room, RoomOptions} from 'livekit-client';
 import {RelayHost} from '../host/RelayHost';
+import {relayCallState} from './RelayCallState';
 import {RelayFrameTracks, type SharedBufferSource} from './RelayFrameTracks';
 import type {RelayHostLike} from './RelayHostLike';
 import type {RelayRosterEntry, RelayVoiceTarget} from './RelayVoiceEngine';
@@ -31,8 +32,14 @@ export function relayHost(): RelayHostLike {
 	return host;
 }
 
+/** True inside Relay's window (its init script sets the IPC transport). */
+export function isRelayShell(): boolean {
+	return Boolean((globalThis as unknown as {__relayTransport?: unknown}).__relayTransport);
+}
+
 /** For the `relay-patch` in VoiceEngineV2AppConnectionHostAdapter. */
 export function createRelayVoiceRoomForApp(roomOptions: RoomOptions, target: RelayVoiceTarget): Room {
+	relayCallState.start(host);
 	return createRelayVoiceRoom(roomOptions, target, {
 		host,
 		frames: frameTracks(),
@@ -50,5 +57,10 @@ export function createRelayVoiceRoomForApp(roomOptions: RoomOptions, target: Rel
 		setSpeaking: (identity, speaking) => {
 			setVoiceEngineV2ParticipantAudioLevelSpeaking(identity, speaking);
 		},
+		local: () => ({
+			microphone: !relayCallState.muted,
+			camera: relayCallState.camera,
+			sharing: relayCallState.sharing,
+		}),
 	});
 }

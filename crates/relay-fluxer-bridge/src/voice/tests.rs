@@ -1077,3 +1077,69 @@ fn only_friends_on_servers_with_private_calls_can_ring() {
     boot.capabilities.clear();
     assert!(!rest::ringable(&boot, "u2"));
 }
+
+mod extras_tests {
+    use crate::voice::extras::{connection_event, Extras, ExtrasTracker, LineQuality};
+    use crate::voice::host::{parse, HostCall};
+    use serde_json::json;
+
+    #[test]
+    fn the_connection_line_carries_relays_own_words() {
+        let event = connection_event(
+            "Tailscale · direct · 12 ms",
+            LineQuality::Good,
+            "Voice goes straight to the other PC.",
+        );
+        assert_eq!(
+            event.to_json(),
+            json!({"kind": "event", "topic": "call", "value": {
+                "type": "connection",
+                "headline": "Tailscale · direct · 12 ms",
+                "quality": "good",
+                "explanation": "Voice goes straight to the other PC.",
+            }})
+        );
+    }
+
+    #[test]
+    fn extras_are_sent_only_when_they_change() {
+        let mut tracker = ExtrasTracker::default();
+        let mut extras = Extras {
+            whisper_enabled: true,
+            whisper_key: "F8".into(),
+            ..Extras::default()
+        };
+        let first = tracker.update(extras.clone()).expect("first is sent");
+        assert_eq!(first.value["whisper"]["key"], "F8");
+        assert_eq!(first.value["share"], json!({"applicationAudio": false, "layered": false}));
+        assert!(tracker.update(extras.clone()).is_none());
+        extras.priority.push("123".into());
+        let changed = tracker.update(extras.clone()).expect("change is sent");
+        assert_eq!(changed.value["priority"], json!(["123"]));
+        tracker.reset();
+        assert!(tracker.update(extras).is_some());
+    }
+
+    #[test]
+    fn priority_is_set_per_person() {
+        assert_eq!(
+            parse("call.setPriority", &json!({"userId": "42", "on": true})).unwrap(),
+            Some(HostCall::SetPriority {
+                user: "42".into(),
+                on: true
+            })
+        );
+        assert_eq!(
+            parse("call.setPriority", &json!({"userId": "42"})).unwrap(),
+            Some(HostCall::SetPriority {
+                user: "42".into(),
+                on: false
+            })
+        );
+        assert!(parse("call.setPriority", &json!({"on": true})).is_err());
+        assert_eq!(
+            parse("call.setPriorityUsers", &json!({"users": []})).unwrap(),
+            None
+        );
+    }
+}

@@ -4,6 +4,7 @@
 // `features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts`.
 
 import {Room, RoomEvent, type RoomOptions} from 'livekit-client';
+import {guardRelayLocalParticipant} from './RelayLocalParticipant';
 import {RelayVoiceEngine, type RelayVoiceDeps, type RelayVoiceTarget} from './RelayVoiceEngine';
 
 export function createRelayVoiceRoom(roomOptions: RoomOptions, target: RelayVoiceTarget, deps: RelayVoiceDeps): Room {
@@ -17,6 +18,9 @@ export function createRelayVoiceRoom(roomOptions: RoomOptions, target: RelayVoic
 		publishDefaults: {...roomOptions.publishDefaults, simulcast: false, backupCodec: false},
 		createEngine: (options) => new RelayVoiceEngine(options, target, deps),
 	});
+	// No capture in the page: every local media call goes to Rust.
+	const local = deps.local ?? (() => ({microphone: false, camera: false, sharing: false}));
+	guardRelayLocalParticipant(room.localParticipant as never, deps.host, local);
 	room.on(RoomEvent.Connected, () => {
 		if (room.engine instanceof RelayVoiceEngine) room.engine.start(room);
 	});

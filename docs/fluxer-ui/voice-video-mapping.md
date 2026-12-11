@@ -103,16 +103,22 @@ This thread owns `call.*` and `devices.*`; the settings page (other thread) owns
 | `call.stopScreen` | | `RtcSession::stop_screen` |
 | `call.setUserVolume` | `{userId, volume}` (0 to 2) | `MediaEngine::set_user_volume` |
 | `call.watch` | `{streams: [key]}` | which remote video to decode; `RtcSession::set_video_visible` plus a per-stream filter |
-| `call.setWhisperTarget`, `call.setPriority` | | `MediaEngine::select_whisper/select_whisper_group`, `set_priority_users` (Relay only, voice member menu) |
+| `call.setWhisperTargets`, `call.setPriority` | `{users: [userId]}` (empty = stop), `{userId, on}` | `MediaEngine::select_whisper/select_whisper_group`; priority saved per person in prefs like the egui tick, then `set_priority_users` (Relay only, voice member menu) |
 | `call.frameAck` | `{stream, slot}` | frees a shared frame slot |
 | `devices.list` | | `media::enumerate_audio_devices`, `capture::enumerate_cameras` |
 | `devices.select` | `{kind: input/output/camera, id}` | saves to `AudioSettings` and reopens devices (egui `configure_audio`) |
 | `devices.screens` | `{thumbnails: bool}` | `capture::enumerate_screen_sources` + `share_thumbnails` |
 
-Events (topic `call`): `state` (joining, connected, reconnecting, audio path: UDP / TCP fallback /
-local gateway / direct, encryption state), `speaking` (`[userId]`, about 10 per second, only on change),
-`frame` (stream, slot, width, height, timestamp), `stream` (added/removed per user and kind),
-`error` (Relay text), `stats` (for "stats for nerds"). Topic `devices`: `changed`.
+Events (topic `call`, field `type`): `state` (phase idle/ringing/joining/connecting/connected/paused,
+muted, deafened, camera, sharing, `paused` = Relay's reason text while encryption is paused),
+`connection` (headline, quality good/fair/poor/unknown, explanation: Relay's own words from
+`voice_connection::Status`, about once a second in a call), `extras` (whisper enabled/key/targets/ready,
+priority users, share picker defaults; only on change), `speaking` (`[userId]`, about 10 per second,
+only on change), `frame` (stream, slot, width, height, timestamp), `stream` (added/removed per user and
+kind), `error` (Relay text). Topic `devices`: `changed`.
+
+The page keeps no capture path of its own: `RelayLocalParticipant.ts` replaces the room's local
+participant methods so every Fluxer path that turns media on or off ends in these calls.
 
 `DevicePort` (`enumerateDevices`, `selectAudioInput/Output`, `selectCamera`) is implemented with
 `devices.list` and `devices.select`, so Fluxer's device menus next to the mute button list Windows
