@@ -73,6 +73,8 @@ pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
 
 - From `on_update`: `core.dispatch(Dispatch { event: "GUILD_ROLE_UPDATE", data })`. It goes to every open gateway session.
 - READY: `ready(core, &mut value)` is called once per IDENTIFY, after the foundation has filled the user, guilds, channels and members. Add your fields (`relationships`, `private_channels`, `presences`, `user_settings`, `user_guild_settings`, `notes`, `read_states`), or add to a guild (`voice_states`, `last_message_id` on its channels). The same hook runs for `GUILD_SYNC` and `GUILD_CREATE` through `guild(core, server_id, &mut value)`.
+- Every channel object you add to a guild must carry `guild_id`. READY adds it in the client, but `GUILD_CREATE` and `GUILD_SYNC` store channels as sent, and a channel without it gets no permissions: it vanishes from the sidebar and the composer and member list say "you can't". The @everyone role also needs `VIEW_CHANNEL_MEMBERS` (bit 54) for the member sidebar.
+- Try your area in a browser without Windows: `cargo run -p relay-fluxer-dev -- <built fluxer_app/dist> 47800` serves Fluxer's client with Relay-shaped demo data (sign in with any name and password).
 - Client gateway opcodes the foundation does not handle are offered to areas through `pub(crate) fn op(core: &mut Core, op: u8, data: &Value) -> bool` (optional).
 
 ## How Relay's servers appear in the client
