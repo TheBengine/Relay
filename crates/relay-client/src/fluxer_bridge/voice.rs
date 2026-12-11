@@ -243,6 +243,10 @@ struct Voice {
     extras: ExtrasTracker,
     /// Private call requests on their way: request id to server id.
     private_requests: HashMap<u64, String>,
+    /// The server whose connection holds the call. The core runs commands
+    /// only on its active server, and the page may have switched away to
+    /// read another server, so call commands go out with `Core::on_server`.
+    call_server: Option<String>,
     last_line: Option<Instant>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
@@ -264,6 +268,7 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             speaking: SpeakingTracker::default(),
             extras: ExtrasTracker::default(),
             private_requests: HashMap::new(),
+            call_server: None,
             last_line: None,
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
@@ -303,48 +308,68 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
             Out::Net(net) => send(core, voice, net),
         }
     }
+    if voice.call.server_id().is_none() && voice.call.joining().is_none() {
+        voice.call_server = None;
+    }
 }
 
 fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
     let result = match net {
         NetOut::Join {
+            server_id,
             channel_id,
             request_id,
-            ..
-        } => core.send(Command::JoinVoiceRequest {
-            channel_id,
-            request_id,
-        }),
+        } => {
+            voice.call_server = Some(server_id.clone());
+            core.on_server(
+                &server_id,
+                Command::JoinVoiceRequest {
+                    channel_id,
+                    request_id,
+                },
+            )
+        }
         NetOut::Leave => {
             // egui `stop_media`: answers for the old call are stale now.
             core.network().invalidate_live_media();
             core.network().next_capture_generation(false);
             core.network().next_capture_generation(true);
-            core.send(Command::LeaveVoice)
+            match voice.call_server.take() {
+                Some(server_id) => core.on_server(&server_id, Command::LeaveVoice),
+                None => core.send(Command::LeaveVoice),
+            }
         }
         NetOut::State(state) => {
             let options =
                 |key| media::prefs_get::<crate::capture::CaptureOptions>(key).unwrap_or_default();
-            core.send(Command::VoiceState(relay_protocol::VoiceState {
-                muted: state.muted,
-                deafened: state.deafened,
-                sharing: state.sharing,
-                camera: state.camera,
-                chosen_camera: state
-                    .camera
-                    .then(|| crate::video_quality::chosen(&options("camera_options"))),
-                chosen_screen: state
-                    .sharing
-                    .then(|| crate::video_quality::chosen(&options("screen_options"))),
-            }))
+            call_command(
+                core,
+                voice,
+                Command::VoiceState(relay_protocol::VoiceState {
+                    muted: state.muted,
+                    deafened: state.deafened,
+                    sharing: state.sharing,
+                    camera: state.camera,
+                    chosen_camera: state
+                        .camera
+                        .then(|| crate::video_quality::chosen(&options("camera_options"))),
+                    chosen_screen: state
+                        .sharing
+                        .then(|| crate::video_quality::chosen(&options("screen_options"))),
+                }),
+            )
         }
         NetOut::VideoTicket {
             channel_id,
             request_id,
-        } => core.send(Command::RtcToken {
-            channel_id,
-            request_id,
-        }),
+        } => call_command(
+            core,
+            voice,
+            Command::RtcToken {
+                channel_id,
+                request_id,
+            },
+        ),
         NetOut::PrivateCall {
             server_id,
             call_id,
@@ -354,17 +379,20 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
                 return core.deliver(&error_event("Relay is not connected to that server."));
             };
             let request_id = core.request_id();
-            voice.private_requests.insert(request_id, server_id);
-            core.send(Command::Admin {
-                origin,
-                method: AdminMethod::Post,
-                path: match call_id {
-                    Some(id) => format!("/api/private-calls/{id}"),
-                    None => "/api/private-calls".into(),
+            voice.private_requests.insert(request_id, server_id.clone());
+            core.on_server(
+                &server_id,
+                Command::Admin {
+                    origin,
+                    method: AdminMethod::Post,
+                    path: match call_id {
+                        Some(id) => format!("/api/private-calls/{id}"),
+                        None => "/api/private-calls".into(),
+                    },
+                    body,
+                    request_id,
                 },
-                body,
-                request_id,
-            })
+            )
         }
     };
     if let Err(response) = result {
@@ -373,6 +401,14 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             .unwrap_or("Relay is busy. Try again.")
             .to_owned();
         core.deliver(&error_event(&message));
+    }
+}
+
+/// A command for the running call: on the call's server, wherever the page is.
+fn call_command(core: &mut Core, voice: &Voice, command: Command) -> Result<(), Response> {
+    match &voice.call_server {
+        Some(server_id) => core.on_server(server_id, command),
+        None => core.send(command),
     }
 }
 

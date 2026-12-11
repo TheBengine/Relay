@@ -69,11 +69,12 @@ fn history(core: &mut Core, request: &Request, channel: &str) -> Outcome {
         return Outcome::Now(Response::error(404, "UNKNOWN_CHANNEL", "Unknown channel."));
     };
     let request_id = core.request_id();
-    if let Err(response) = core.send(Command::History {
+    let command = Command::History {
         target: Target::Channel(channel_id.to_owned()),
         before: None,
         request_id,
-    }) {
+    };
+    if let Err(response) = core.on_server(server_id, command) {
         return Outcome::Now(response);
     }
     let ticket = core.defer();
