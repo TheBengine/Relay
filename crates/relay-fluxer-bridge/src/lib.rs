@@ -11,6 +11,7 @@
 pub mod discovery;
 pub mod gateway;
 pub mod ids;
+pub mod lazy;
 pub mod people;
 pub mod rest;
 pub mod world;
