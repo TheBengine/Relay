@@ -203,7 +203,7 @@ async fn page(
             match tokio::fs::read_to_string(folder.join("index.html")).await {
                 Ok(html) => (
                     [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                    html.replace("{{CSP_NONCE_PLACEHOLDER}}", "relay-dev"),
+                    rest::page(&html, &format!("http://{host}"), "relay-dev"),
                 )
                     .into_response(),
                 Err(_) => {
