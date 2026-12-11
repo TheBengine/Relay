@@ -6,6 +6,10 @@
 //! check (`connection_setup`), and `Command::CheckServer`, then
 //! `RememberNextLogins` + `Command::Auth`.
 //!
+//! The same dialog is the `password_reset` flow (`params.url` of a saved
+//! community): it checks that server and opens on "Use a reset or recovery
+//! code" (egui `password_reset_ui.rs`), which then signs in.
+//!
 //! Not in this window yet, said in the dialog instead of hidden: invitations
 //! that need a private network (Tailscale) and passkey sign-in. Finding a
 //! server on the local network is left out; an invitation is needed.
@@ -51,6 +55,9 @@ pub(super) struct Join {
     remember: bool,
     /// The server asked for an authenticator code.
     factor_required: bool,
+    /// "Forgot your password?": a reset or recovery code and a new password
+    /// instead of the password.
+    resetting: bool,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -67,12 +74,33 @@ pub(super) fn start(params: &Value) -> Join {
         error: None,
         remember: media::prefs_get::<bool>("remember_session").unwrap_or(true),
         factor_required: false,
+        resetting: false,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
         join.form.username = name;
     }
     join
+}
+
+/// `flow.open {kind: "password_reset", params: {url}}` for a saved community.
+pub(super) fn start_reset(core: &mut Core, params: &Value) -> Result<Join, ApiError> {
+    let url = params.get("url").and_then(Value::as_str).ok_or_else(|| ApiError::field("url", "Which community?"))?;
+    let url = normalize_url(url).map_err(|error| ApiError::field("url", error))?;
+    let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let entry = saved.iter().find(|s| normalize_url(&s.url).ok().as_deref() == Some(url.as_str()));
+    let mut join = start(params);
+    join.form.url = url;
+    join.form.registering = false;
+    join.resetting = true;
+    if let Some(entry) = entry {
+        if !entry.username.is_empty() {
+            join.form.username = entry.username.clone();
+        }
+        join.form.setup.saved_server_id = (!entry.server_id.is_empty()).then(|| entry.server_id.clone());
+    }
+    check(core, &mut join, false);
+    Ok(join)
 }
 
 /// Starts measuring or deciding the route, as `start_joining_with_prefs`.
@@ -159,6 +187,8 @@ pub(super) fn input(join: &mut Join, field: &str, value: &Value) -> Result<(), A
         ("username", Step::Account) => join.form.username = text()?,
         ("password", Step::Account) => join.form.password = text()?,
         ("second_factor", Step::Account) => join.form.second_factor = text()?,
+        ("reset_code", Step::Account) if join.resetting => join.form.reset_code = text()?,
+        ("new_password", Step::Account) if join.resetting => join.form.new_password = text()?,
         ("remember", Step::Account) => {
             join.remember = value.as_bool().ok_or_else(|| ApiError::field(field, "Expected on or off."))?;
             media::prefs_set("remember_session", &join.remember).map_err(ApiError::failed)?;
@@ -198,8 +228,19 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
         ("retry", Step::Checking) => check(core, join, true),
         ("switch_mode", Step::Account) => {
             join.form.registering = !join.form.registering;
+            join.resetting = false;
             join.error = None;
             join.factor_required = false;
+        }
+        ("forgot", Step::Account) if !join.form.registering => {
+            join.resetting = true;
+            join.error = None;
+        }
+        ("back_to_sign_in", Step::Account) => {
+            join.resetting = false;
+            join.form.reset_code.clear();
+            join.form.new_password.clear();
+            join.error = None;
         }
         ("submit", Step::Account) => submit(core, join, false)?,
         ("allow_plain", Step::Cleartext) => {
@@ -219,7 +260,14 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
     if !join.form.setup.verified_for(&join.form.url) {
         return Err(ApiError::field("action", "Relay has not checked this server yet."));
     }
-    if join.form.username.trim().is_empty() || join.form.password.is_empty() {
+    if join.resetting {
+        // As `password_reset_ui::ready`.
+        let whole_code = join.form.reset_code.chars().filter(char::is_ascii_hexdigit).count() == 32;
+        if join.form.username.trim().is_empty() || !whole_code || !(10..=256).contains(&join.form.new_password.len()) {
+            join.error = Some("Fill in your username, the whole code and a new password of at least 10 characters.".into());
+            return Ok(());
+        }
+    } else if join.form.username.trim().is_empty() || join.form.password.is_empty() {
         join.error = Some("Fill in a username and a password.".into());
         return Ok(());
     }
@@ -252,8 +300,20 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
         }
         send(core, Command::AllowUnencrypted { url: canonical })?;
     }
-    let request_id = core.request_id();
     send(core, Command::RememberNextLogins { enabled: join.remember })?;
+    if join.resetting {
+        // The code and new password live only in the open form: cleared once sent.
+        send(core, Command::ResetPassword {
+            url: join.form.url.trim().to_owned(),
+            username: join.form.username.trim().to_owned(),
+            code: std::mem::take(&mut join.form.reset_code),
+            new_password: std::mem::take(&mut join.form.new_password),
+        })?;
+        join.error = None;
+        join.step = Step::Signing;
+        return Ok(());
+    }
+    let request_id = core.request_id();
     send(core, Command::Auth {
         authority: join.form.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
         url: join.form.url.clone(),
@@ -481,6 +541,10 @@ fn account_view(join: &Join, view: &mut FlowView) {
         }
         .into(),
     });
+    if join.resetting {
+        reset_view(join, view);
+        return;
+    }
     view.fields.push(text_field("username", "Username", &join.form.username, None, 32));
     view.fields.push(Field::password(
         "password",
@@ -519,10 +583,36 @@ fn account_view(join: &Join, view: &mut FlowView) {
     submit.busy = signing;
     view.actions.push(submit);
     if !registering {
-        view.blocks.push(Block::Note {
-            text: "Passkeys and password reset are in the classic Relay window for now.".into(),
-        });
+        let mut forgot = Action::new("forgot", "Forgot your password?", Variant::Secondary);
+        forgot.enabled = !signing;
+        view.actions.insert(0, forgot);
+        view.blocks.push(Block::Note { text: "Passkeys are in the classic Relay window for now.".into() });
     }
+}
+
+/// "Use a reset or recovery code", as the egui section under sign-in.
+fn reset_view(join: &Join, view: &mut FlowView) {
+    view.title = "Set a new password".into();
+    view.blocks.push(Block::Text {
+        text: "For a community password: after the community moved to a new host, or if you forgot it. Ask an administrator for a reset code, or use the recovery code you saved.".into(),
+    });
+    view.fields.push(text_field("username", "Username", &join.form.username, None, 32));
+    view.fields.push(Field::password("reset_code", "Reset or recovery code", "1a2b-3c4d-…"));
+    view.fields.push(Field::password("new_password", "New password", "At least 10 characters"));
+    view.fields.push(Field::Check {
+        id: "remember".into(),
+        label: "Keep me signed in".into(),
+        description: None,
+        value: join.remember,
+    });
+    let signing = matches!(join.step, Step::Signing);
+    let mut back = Action::new("back_to_sign_in", "Back to sign in", Variant::Secondary);
+    back.enabled = !signing;
+    view.actions.push(back);
+    let mut submit = Action::new("submit", if signing { "Connecting…" } else { "Set new password and sign in" }, Variant::Primary);
+    submit.enabled = !signing;
+    submit.busy = signing;
+    view.actions.push(submit);
 }
 
 #[cfg(test)]
@@ -580,6 +670,21 @@ mod tests {
         let v = view(&j);
         assert!(v.blocks.iter().any(|b| matches!(b, Block::Warning { title, .. } if title == "This connection is not encrypted")));
         assert!(v.actions.iter().any(|a| a.id == "allow_plain") && v.actions.iter().any(|a| a.id == "cancel_plain"));
+    }
+
+    #[test]
+    fn reset_asks_for_the_code_and_a_new_password_and_never_echoes_them() {
+        let mut j = join(Step::Account);
+        j.form.registering = false;
+        assert!(view(&j).actions.iter().any(|a| a.id == "forgot"));
+        j.resetting = true;
+        input(&mut j, "reset_code", &Value::String("1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d".into())).unwrap();
+        input(&mut j, "new_password", &Value::String("copper meadow lantern".into())).unwrap();
+        let v = view(&j);
+        assert_eq!(v.title, "Set a new password");
+        assert!(v.fields.iter().any(|f| f.id() == "reset_code") && v.fields.iter().any(|f| f.id() == "new_password"));
+        let text = serde_json::to_string(&v).unwrap();
+        assert!(!text.contains("1a2b3c4d") && !text.contains("copper meadow"));
     }
 
     #[test]

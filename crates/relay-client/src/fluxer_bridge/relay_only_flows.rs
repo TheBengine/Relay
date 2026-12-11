@@ -91,7 +91,8 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let flow = match kind {
         "invite" => Flow::Invite(start_invite(core, &inner)?),
         "join" => Flow::Join(Box::new(join::start(&inner))),
-        "host_setup" | "handover" | "relay_account" | "password_reset" => {
+        "password_reset" => Flow::Join(Box::new(join::start_reset(core, &inner)?)),
+        "host_setup" | "handover" | "relay_account" => {
             return Err(ApiError::not_available(
                 "This is not available in this window yet. Use the classic Relay window for now.",
             ))
