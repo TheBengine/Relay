@@ -32,6 +32,12 @@ pub trait Lookup {
     fn voice_parent(&self, _channel_id: &str) -> Option<String> {
         None
     }
+    /// Width and height of an image attachment, once the wiring has read
+    /// them from the decrypted file. Relay's server does not store them, and
+    /// Fluxer shows an image inline only when it knows its size.
+    fn image_size(&self, _attachment_id: &str) -> Option<(u32, u32)> {
+        None
+    }
 }
 
 /// How far Relay could protect and read a message (`e2ee::MessageProtection`).
@@ -215,6 +221,7 @@ fn base(
             lookup.media_origin(),
             attachment,
             created,
+            lookup.image_size(&attachment.id),
         ));
     }
     let own = scope.own_user_id;
@@ -282,6 +289,7 @@ pub fn attachment_json(
     origin: &str,
     attachment: &Attachment,
     created_ms: u64,
+    size: Option<(u32, u32)>,
 ) -> Value {
     let id = ids.snowflake(Kind::Attachment, &scope.key(&attachment.id), created_ms);
     let url = media::attachment_url(origin, &id);
@@ -291,7 +299,7 @@ pub fn attachment_json(
     } else {
         attachment.mime.clone()
     };
-    json!({
+    let mut value = json!({
         "id": id,
         "filename": attachment.name,
         "content_type": content_type,
@@ -299,7 +307,22 @@ pub fn attachment_json(
         "url": url,
         "proxy_url": url,
         "flags": 0,
-    })
+    });
+    if let Some((width, height)) = size.filter(|(w, h)| *w > 0 && *h > 0) {
+        value["width"] = json!(width);
+        value["height"] = json!(height);
+    }
+    value
+}
+
+/// True for an attachment Fluxer would show inline once it knows the
+/// picture's size, so the wiring reads the size from the file.
+pub fn wants_size(attachment: &Attachment) -> bool {
+    !media::is_voice(attachment)
+        && matches!(
+            attachment.mime.as_str(),
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
+        )
 }
 
 /// Fluxer's reaction list. Poll votes are not reactions there.

@@ -23,6 +23,9 @@ impl Lookup for Community {
     fn voice_parent(&self, channel_id: &str) -> Option<String> {
         (channel_id == "c-lounge-chat").then(|| "v-lounge".to_owned())
     }
+    fn image_size(&self, attachment_id: &str) -> Option<(u32, u32)> {
+        (attachment_id == "a-sized").then_some((640, 480))
+    }
     fn media_origin(&self) -> &str {
         ORIGIN
     }
@@ -307,4 +310,28 @@ fn group_messages_use_the_group_conversation_id() {
         Ids::existing(&ids, Kind::GroupDm, "g-friends").as_deref(),
         value["channel_id"].as_str()
     );
+}
+
+#[test]
+fn a_picture_gets_its_size_once_known_so_it_shows_inline() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let mut message = text("m1", &bob, "", "2026-12-11T12:00:00Z");
+    let picture = |id: &str| Attachment {
+        id: id.into(),
+        name: "cat.png".into(),
+        mime: "image/png".into(),
+        size: 5,
+        url: format!("/api/uploads/{id}"),
+    };
+    message.attachments = vec![picture("a-sized"), picture("a-new")];
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &message, None, None).unwrap();
+    assert_eq!(value["attachments"][0]["width"], 640);
+    assert_eq!(value["attachments"][0]["height"], 480);
+    assert!(value["attachments"][1].get("width").is_none());
+    assert!(wants_size(&picture("x")));
+    let mut voice = picture("v");
+    voice.name = "Voice message.rvc".into();
+    voice.mime = "audio/x-relay-voice".into();
+    assert!(!wants_size(&voice));
 }

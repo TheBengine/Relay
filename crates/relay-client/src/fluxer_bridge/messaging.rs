@@ -9,12 +9,13 @@
 //! Every command goes out through `Core::on_server`, which switches Relay's
 //! core to the conversation's server first when another one is active.
 
-use super::{Area, Core, Outcome};
+use super::{Area, Bytes, Core, Outcome};
 use crate::network::{Command, CommandOrigin, Target, Update};
 use crate::search_filters::{ContentKind, SearchFilters};
 use relay_fluxer_bridge::engine::Ticket;
 use relay_fluxer_bridge::messaging::events::{self, Place};
 use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
+use relay_fluxer_bridge::messaging::media::{self, MediaRequest};
 use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
 use relay_fluxer_bridge::messaging::routes::{
     self, Conversation, ConversationKind, Directory, Page, Plan,
@@ -25,11 +26,12 @@ use relay_fluxer_bridge::{Request, Response};
 use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 pub(super) const AREA: Area = Area {
     name: "messaging",
     rest,
+    media,
     on_update,
     guild,
     invoke,
@@ -39,6 +41,14 @@ pub(super) const AREA: Area = Area {
 /// Most messages kept per conversation for paging, replies and reaction
 /// differences. Older ones are dropped first.
 const CACHE_PER_CONVERSATION: usize = 1_000;
+
+/// Pictures read at once to learn their size. Relay's core loads at most
+/// four files together, and the page's own requests need room too.
+const SIZE_READS: usize = 2;
+
+/// Decrypted pictures kept in memory after their size was read, so the
+/// page's request for the picture right after is answered at once.
+const PICTURE_CACHE_BYTES: usize = 48 * 1024 * 1024;
 
 /// What a request id of ours is waiting for.
 enum Waiting {
@@ -76,6 +86,17 @@ enum Waiting {
     /// no change event carried.
     SendLookup {
         server_id: String,
+    },
+    /// Decrypted bytes of an attachment for `/media/attachments/...`.
+    Media {
+        ticket: Ticket,
+        attachment: relay_protocol::Attachment,
+    },
+    /// A picture read to learn its width and height.
+    Size {
+        server_id: String,
+        attachment: relay_protocol::Attachment,
+        tries: u8,
     },
 }
 
@@ -116,6 +137,15 @@ struct State {
     searches: HashMap<String, Hits>,
     /// Planned uploads by operation id.
     uploads: HashMap<String, Upload>,
+    /// `<server>/<attachment>` to a picture's width and height. `None`
+    /// while it is being read, or when it could not be read.
+    sizes: HashMap<String, Option<(u32, u32)>>,
+    /// Pictures waiting to be read for their size, with tries so far.
+    size_queue: VecDeque<(String, relay_protocol::Attachment, u8)>,
+    size_reads: usize,
+    /// Pictures already decrypted: `<server>/<attachment>`, the answer.
+    pictures: VecDeque<(String, Bytes)>,
+    picture_bytes: usize,
 }
 
 /// One file the page planned to upload (presigned flow).
@@ -203,6 +233,7 @@ fn member_of(server: &Bootstrap, user_id: &str) -> Option<User> {
 
 /// One server, for turning its messages into Fluxer JSON.
 struct ServerLookup<'a> {
+    server_id: &'a str,
     server: &'a Bootstrap,
     origin: &'a str,
 }
@@ -231,6 +262,10 @@ impl Lookup for ServerLookup<'_> {
             .find(|c| c.id == channel_id)?
             .voice_parent_id
             .clone()
+    }
+    fn image_size(&self, attachment_id: &str) -> Option<(u32, u32)> {
+        let key = format!("{}/{attachment_id}", self.server_id);
+        state(|state| state.sizes.get(&key).copied().flatten())
     }
 }
 
@@ -309,8 +344,10 @@ fn to_json(core: &mut Core, server_id: &str, messages: &[Message]) -> Vec<Value>
     let Some(server) = core.server(server_id).cloned() else {
         return Vec::new();
     };
+    read_sizes(core, server_id, messages);
     let origin = core.origin().to_owned();
     let lookup = ServerLookup {
+        server_id,
         server: &server,
         origin: &origin,
     };
@@ -414,8 +451,9 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::GetMessage { ticket, .. }
         | Waiting::Pins { ticket, .. }
         | Waiting::Pin { ticket, .. }
-        | Waiting::Search { ticket, .. } => Some(*ticket),
-        Waiting::React { .. } | Waiting::SendLookup { .. } => None,
+        | Waiting::Search { ticket, .. }
+        | Waiting::Media { ticket, .. } => Some(*ticket),
+        Waiting::React { .. } | Waiting::SendLookup { .. } | Waiting::Size { .. } => None,
     };
     let server_id = match &waiting {
         Waiting::History { server_id, .. }
@@ -425,6 +463,8 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::SendLookup { server_id } => server_id.clone(),
         Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
         Waiting::React { .. } => String::new(),
+        Waiting::Media { .. } => String::new(),
+        Waiting::Size { server_id, .. } => server_id.clone(),
     };
     if let Err(response) = core.on_server(&server_id, command) {
         if let Some(ticket) = ticket {
@@ -1189,6 +1229,298 @@ fn channels_json(core: &mut Core, server_id: &str) -> Vec<Value> {
         .collect()
 }
 
+// Media: decrypted attachments on the page's origin.
+
+fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let wanted = media::parse(&request.path)?;
+    let MediaRequest::Attachment(snowflake) = wanted else {
+        // Link previews, GIFs, saved media and voice takes come later.
+        return Some(Outcome::Bytes(media_failed(404)));
+    };
+    let Some((server_id, attachment)) = attachment_of(core, &snowflake) else {
+        return Some(Outcome::Bytes(media_failed(404)));
+    };
+    if let Some(bytes) = kept_picture(&format!("{server_id}/{}", attachment.id)) {
+        return Some(Outcome::Bytes(bytes));
+    }
+    let Some(origin) = origin(core, &server_id) else {
+        return Some(Outcome::Bytes(media_failed(404)));
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::FetchAttachmentBytes {
+        origin,
+        attachment: attachment.clone(),
+        request_id,
+    };
+    if core.on_server(&server_id, command).is_err() {
+        core.complete_bytes(ticket, media_failed(503));
+        return Some(Outcome::Later(ticket));
+    }
+    state(|state| {
+        state
+            .waiting
+            .insert(request_id, Waiting::Media { ticket, attachment })
+    });
+    Some(Outcome::Later(ticket))
+}
+
+fn media_failed(status: u16) -> Bytes {
+    Bytes {
+        status,
+        content_type: "text/plain; charset=utf-8".into(),
+        bytes: zeroize::Zeroizing::new(Vec::new()),
+    }
+}
+
+/// The attachment behind a Fluxer attachment id, from the messages the page
+/// was shown.
+fn attachment_of(core: &mut Core, snowflake: &str) -> Option<(String, relay_protocol::Attachment)> {
+    let key = relay_fluxer_bridge::Ids::relay_id(
+        &*core.ids(),
+        relay_fluxer_bridge::ids::Kind::Attachment,
+        snowflake,
+    )?;
+    let (server_id, attachment_id) = key.split_once('/')?;
+    let prefix = format!("{server_id}/");
+    let found = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&prefix))
+            .flat_map(|(_, list)| list.iter())
+            .flat_map(|m| m.attachments.iter())
+            .find(|a| a.id == attachment_id)
+            .cloned()
+    })?;
+    Some((server_id.to_owned(), found))
+}
+
+fn media_arrived(
+    core: &mut Core,
+    request_id: u64,
+    result: &Result<zeroize::Zeroizing<Vec<u8>>, String>,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    if let Waiting::Size {
+        server_id,
+        attachment,
+        tries,
+    } = waiting
+    {
+        size_arrived(core, &server_id, attachment, tries, result);
+        return;
+    }
+    let Waiting::Media { ticket, attachment } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    let answer = match result {
+        Ok(plain) => match media::serve(&attachment, plain.to_vec()) {
+            Ok((content_type, bytes)) => Bytes {
+                status: 200,
+                content_type,
+                bytes: zeroize::Zeroizing::new(bytes),
+            },
+            Err(_) => media_failed(415),
+        },
+        Err(_) => media_failed(502),
+    };
+    core.complete_bytes(ticket, answer);
+}
+
+// Picture sizes: Relay's server does not store them, and Fluxer shows a
+// picture inline only when it knows its width and height. Each picture the
+// page is shown is decrypted once, its size read from the file's header and
+// the message sent again with it. The decrypted picture is kept for a while,
+// since the page asks for it right after.
+
+/// Queues the pictures in `messages` whose size is not known yet.
+fn read_sizes(core: &mut Core, server_id: &str, messages: &[Message]) {
+    // Reading needs the server's connection; never switch servers for it.
+    if core.active_server() != Some(server_id) {
+        return;
+    }
+    state(|state| {
+        for attachment in messages.iter().flat_map(|m| m.attachments.iter()) {
+            if !message::wants_size(attachment) {
+                continue;
+            }
+            let key = format!("{server_id}/{}", attachment.id);
+            if state.sizes.contains_key(&key) {
+                continue;
+            }
+            state.sizes.insert(key, None);
+            state
+                .size_queue
+                .push_back((server_id.to_owned(), attachment.clone(), 0));
+        }
+    });
+    pump_sizes(core);
+}
+
+fn pump_sizes(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.size_reads >= SIZE_READS {
+                return None;
+            }
+            let next = state.size_queue.pop_front()?;
+            state.size_reads += 1;
+            Some(next)
+        });
+        let Some((server_id, attachment, tries)) = next else {
+            return;
+        };
+        let request_id = core.request_id();
+        let sent = core.active_server() == Some(server_id.as_str())
+            && origin(core, &server_id).is_some_and(|origin| {
+                core.on_server(
+                    &server_id,
+                    Command::FetchAttachmentBytes {
+                        origin,
+                        attachment: attachment.clone(),
+                        request_id,
+                    },
+                )
+                .is_ok()
+            });
+        if sent {
+            state(|state| {
+                state.waiting.insert(
+                    request_id,
+                    Waiting::Size {
+                        server_id,
+                        attachment,
+                        tries,
+                    },
+                )
+            });
+        } else {
+            // Another server is active now: try again when it is shown.
+            state(|state| {
+                state.size_reads -= 1;
+                state
+                    .sizes
+                    .remove(&format!("{server_id}/{}", attachment.id));
+            });
+        }
+    }
+}
+
+fn size_arrived(
+    core: &mut Core,
+    server_id: &str,
+    attachment: relay_protocol::Attachment,
+    tries: u8,
+    result: &Result<zeroize::Zeroizing<Vec<u8>>, String>,
+) {
+    let key = format!("{server_id}/{}", attachment.id);
+    state(|state| state.size_reads = state.size_reads.saturating_sub(1));
+    let plain = match result {
+        Ok(plain) => plain,
+        Err(error) => {
+            // Relay's core loads four files at most; the page may hold the rest.
+            if error.contains("busy") && tries < 3 {
+                state(|state| {
+                    state
+                        .size_queue
+                        .push_back((server_id.to_owned(), attachment, tries + 1))
+                });
+            }
+            pump_sizes(core);
+            return;
+        }
+    };
+    let size = picture_size(plain);
+    if let Ok((content_type, bytes)) = media::serve(&attachment, plain.to_vec()) {
+        keep_picture(
+            key.clone(),
+            Bytes {
+                status: 200,
+                content_type,
+                bytes: zeroize::Zeroizing::new(bytes),
+            },
+        );
+    }
+    state(|state| state.sizes.insert(key, size));
+    if size.is_some() {
+        resend_with_picture(core, server_id, &attachment.id);
+    }
+    pump_sizes(core);
+}
+
+/// Width and height from a picture's header, without decoding its pixels.
+fn picture_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    image::io::Reader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+        .filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+fn keep_picture(key: String, bytes: Bytes) {
+    state(|state| {
+        let size = bytes.bytes.len();
+        if size > PICTURE_CACHE_BYTES / 4 {
+            return;
+        }
+        state.picture_bytes += size;
+        state.pictures.push_back((key, bytes));
+        while state.picture_bytes > PICTURE_CACHE_BYTES {
+            let Some((_, old)) = state.pictures.pop_front() else {
+                break;
+            };
+            state.picture_bytes -= old.bytes.len();
+        }
+    })
+}
+
+fn kept_picture(key: &str) -> Option<Bytes> {
+    state(|state| {
+        state
+            .pictures
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, bytes)| Bytes {
+                status: bytes.status,
+                content_type: bytes.content_type.clone(),
+                bytes: bytes.bytes.clone(),
+            })
+    })
+}
+
+/// Sends every cached message that carries this picture again, now with
+/// its size.
+fn resend_with_picture(core: &mut Core, server_id: &str, attachment_id: &str) {
+    let prefix = format!("{server_id}/");
+    let messages: Vec<Message> = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&prefix))
+            .flat_map(|(_, list)| list.iter())
+            .filter(|m| m.attachments.iter().any(|a| a.id == attachment_id))
+            .cloned()
+            .collect()
+    });
+    let own = own_user_id(core, server_id);
+    for m in messages {
+        let target = message_target(&m, &own);
+        let guild = guild_of(core, server_id, &target);
+        if let Some(value) = to_json(core, server_id, std::slice::from_ref(&m)).pop() {
+            core.dispatch(events::message_event(
+                "MESSAGE_UPDATE",
+                value,
+                guild.as_deref(),
+            ));
+        }
+    }
+}
+
 // relay.invoke: Relay-only controls of the message view.
 
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
@@ -1303,6 +1635,9 @@ fn on_update(core: &mut Core, update: &Update) {
             send_failed(core, target, response)
         }
         Update::Edited(message_id) => edited(core, message_id),
+        Update::AttachmentBytes {
+            request_id, result, ..
+        } => media_arrived(core, *request_id, result),
         Update::UploadFinished {
             operation_id,
             attachment,
@@ -1391,6 +1726,12 @@ fn on_update(core: &mut Core, update: &Update) {
                 | Waiting::Search { ticket, .. } => core.complete(ticket, failed(error)),
                 Waiting::React { group } => react_finished(core, group, Some(error.clone())),
                 Waiting::SendLookup { .. } => {}
+                Waiting::Media { ticket, .. } => core.complete_bytes(ticket, media_failed(404)),
+                Waiting::Size {
+                    server_id,
+                    attachment,
+                    tries,
+                } => size_arrived(core, &server_id, attachment, tries, &Err(error.clone())),
             }
         }
         _ => {}
@@ -1406,6 +1747,7 @@ fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Op
     let server = core.server(server_id)?.clone();
     let origin = core.origin().to_owned();
     let lookup = ServerLookup {
+        server_id,
         server: &server,
         origin: &origin,
     };
