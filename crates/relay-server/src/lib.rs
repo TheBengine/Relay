@@ -811,6 +811,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/health", get(health))
         .route("/api/register", post(register))
         .route("/api/login", post(login))
+        .route("/api/guest", post(guests::join))
         .route(
             "/api/account-login",
             get(account_identity::login::metadata).post(account_identity::login::finish),
@@ -1446,6 +1447,7 @@ async fn rate_limit(
         "/health"
             | "/api/health"
             | "/api/register"
+            | "/api/guest"
             | "/api/login"
             | "/api/login/passkey"
             | "/api/passkeys/sign-in/options"
@@ -1495,6 +1497,7 @@ async fn rate_limit(
         path,
         "/api/register"
             | "/api/login"
+            | "/api/guest"
             | "/api/login/passkey"
             | "/api/passkeys/sign-in/options"
             | "/api/password/reset"

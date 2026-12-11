@@ -120,3 +120,206 @@ async fn migration_35_refreshes_metadata_triggers() {
     assert!(restored.iter().all(|sql| sql.contains("'guest_access'")), "{restored:?}");
     assert_eq!(SCHEMA_VERSION, 35);
 }
+
+async fn guest(app: &Router, name: &str, invite: &str) -> (StatusCode, Value) {
+    request(app, "POST", "/api/guest", None, json!({"name":name,"invite":invite})).await
+}
+
+async fn join(app: &Router, admin: &Session, name: &str) -> Session {
+    let (status, value) = guest(app, name, &new_invite(app, admin).await).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    serde_json::from_value(value).unwrap()
+}
+
+fn count(state: &AppState, sql: &str) -> i64 {
+    lock(&state.0.db).query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+fn digits(text: &str) -> bool {
+    text.len() == 4 && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+#[tokio::test]
+async fn a_guest_joins_with_a_name_and_an_invitation() {
+    let (_temp, state, app) = open("guest join");
+    let admin = signup(&app, "Admin", "").await;
+    let invite = new_invite(&app, &admin).await;
+    let (status, value) = guest(&app, "  Søren K ", &invite).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let session: Session = serde_json::from_value(value).unwrap();
+    assert_eq!(session.user.role, "guest");
+    assert_eq!(session.user.profile.display_name, "Søren K");
+    let suffix = session.user.username.strip_prefix("soren-k-").expect(&session.user.username);
+    assert!(digits(suffix), "{}", session.user.username);
+    let (status, bootstrap) =
+        request(&app, "GET", "/api/bootstrap", Some(&session.token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bootstrap["user"]["role"], "guest");
+    assert_eq!(count(&state, "SELECT remaining_uses FROM invites"), 0);
+    assert_eq!(
+        lock(&state.0.db)
+            .query_row(
+                "SELECT invite_id FROM member_invitations WHERE user_id=?1",
+                [&session.user.id],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        token_hash(&invite)
+    );
+    assert_eq!(
+        count(&state, "SELECT COUNT(*) FROM community_system_events WHERE kind='joined'"),
+        2
+    );
+    assert_eq!(
+        count(&state, "SELECT COUNT(*) FROM membership WHERE status='active'"),
+        2
+    );
+    // No password ever opens a guest.
+    for password in ["!guest-account-cannot-sign-in", "a-long-test-password"] {
+        assert_eq!(
+            request(
+                &app,
+                "POST",
+                "/api/login",
+                None,
+                json!({"username":session.user.username,"password":password})
+            )
+            .await
+            .0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_guest_needs_a_valid_invitation_exactly_once() {
+    let (_temp, state, app) = open("guest invite");
+    let admin = signup(&app, "Admin", "").await;
+    for invite in ["", "not-an-invitation"] {
+        assert_eq!(guest(&app, "Visitor", invite).await.0, StatusCode::FORBIDDEN);
+    }
+    let invite = new_invite(&app, &admin).await;
+    assert_eq!(guest(&app, "Visitor", &invite).await.0, StatusCode::OK);
+    assert_eq!(guest(&app, "Second", &invite).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(count(&state, "SELECT COUNT(*) FROM users"), 2);
+}
+
+#[tokio::test]
+async fn guests_off_refuses_before_spending_the_invitation() {
+    let (_temp, state, app) = open("guests off");
+    let admin = signup(&app, "Admin", "").await;
+    let invite = new_invite(&app, &admin).await;
+    request(&app, "PUT", "/api/settings/guests", Some(&admin.token), json!({"enabled":false})).await;
+    let (status, value) = guest(&app, "Visitor", &invite).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(value["code"], "guests_off", "{value}");
+    assert_eq!(count(&state, "SELECT remaining_uses FROM invites"), 1);
+    assert_eq!(count(&state, "SELECT COUNT(*) FROM users"), 1);
+    // The same invitation still opens an ordinary account.
+    signup(&app, "Member", &invite).await;
+}
+
+#[tokio::test]
+async fn a_guest_cannot_be_the_first_owner_or_join_friends() {
+    let (_temp, state, app) = open("guest first");
+    assert_eq!(guest(&app, "Visitor", "").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(count(&state, "SELECT COUNT(*) FROM users"), 0);
+    let temp = tempfile::tempdir().unwrap();
+    let people = AppState::open_with_config(
+        temp.path(),
+        "friends",
+        0,
+        ServerConfig {
+            people: true,
+            account_provider: Some(
+                account_identity::Provider::new(
+                    "https://accounts.example.test/realms/relay-accounts",
+                    "relay-desktop",
+                    "https://people.example.test",
+                )
+                .unwrap(),
+            ),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    lock(&people.0.db)
+        .execute_batch("INSERT INTO users VALUES('u1','someone','x','member');INSERT INTO invites(code_hash,expires,remaining_uses,label) VALUES('h',9999999999,5,'')")
+        .unwrap();
+    assert_eq!(guest(&router(people.clone()), "Visitor", "any").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(count(&people, "SELECT COUNT(*) FROM users"), 1);
+}
+
+#[tokio::test]
+async fn a_guest_name_must_be_free_and_plain() {
+    let (_temp, state, app) = open("guest names");
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Benjamin", &new_invite(&app, &admin).await).await;
+    lock(&state.0.db)
+        .execute(
+            "UPDATE user_profiles SET display_name='Ben the Host' WHERE user_id=?1",
+            [&member.user.id],
+        )
+        .unwrap();
+    let invite = {
+        let (_, value) = request(&app, "POST", "/api/invites", Some(&admin.token), json!({"max_uses":5})).await;
+        value["code"].as_str().unwrap().to_owned()
+    };
+    let long = "x".repeat(33);
+    for name in ["a", " b ", long.as_str(), "new\nline", "evil\u{202e}name", ""] {
+        assert_eq!(guest(&app, name, &invite).await.0, StatusCode::BAD_REQUEST, "{name:?}");
+    }
+    for name in ["benjamin", "BENJAMIN", "ben the host", "admin"] {
+        let (status, value) = guest(&app, name, &invite).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name} {value}");
+    }
+    assert_eq!(count(&state, "SELECT MAX(remaining_uses) FROM invites"), 5);
+    assert_eq!(guest(&app, "Visitor", &invite).await.0, StatusCode::OK);
+    assert_eq!(guest(&app, "visitor", &invite).await.0, StatusCode::CONFLICT);
+    assert_eq!(count(&state, "SELECT MAX(remaining_uses) FROM invites"), 4);
+}
+
+#[tokio::test]
+async fn a_name_without_ascii_letters_still_joins() {
+    let (_temp, _state, app) = open("guest emoji");
+    let admin = signup(&app, "Admin", "").await;
+    let session = join(&app, &admin, "🎮🎮").await;
+    assert_eq!(session.user.profile.display_name, "🎮🎮");
+    let suffix = session.user.username.strip_prefix("guest-").expect(&session.user.username);
+    assert!(digits(suffix), "{}", session.user.username);
+}
+
+#[tokio::test]
+async fn guests_stop_at_the_caps() {
+    let (_temp, state, app) = open("guest caps");
+    let admin = signup(&app, "Admin", "").await;
+    let fill = |role: &str, from: u32, to: u32| {
+        let db = lock(&state.0.db);
+        for n in from..to {
+            db.execute(
+                "INSERT INTO users VALUES(?1,?2,'x',?3)",
+                params![format!("fill-{n}"), format!("fill-{n}"), role],
+            )
+            .unwrap();
+            db.execute("INSERT INTO membership(user_id) VALUES(?1)", [format!("fill-{n}")])
+                .unwrap();
+        }
+    };
+    fill("guest", 0, MAX_GUESTS - 1);
+    join(&app, &admin, "Last guest").await;
+    let (status, value) = guest(&app, "One too many", &new_invite(&app, &admin).await).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    // Removed guests free their seats.
+    lock(&state.0.db)
+        .execute("UPDATE membership SET status='removed' WHERE user_id LIKE 'fill-%'", [])
+        .unwrap();
+    join(&app, &admin, "Room again").await;
+    // A server at the size an encrypted conversation supports takes no more guests.
+    lock(&state.0.db).execute("DELETE FROM membership WHERE user_id LIKE 'fill-%'", []).unwrap();
+    lock(&state.0.db).execute("DELETE FROM users WHERE id LIKE 'fill-%'", []).unwrap();
+    let active = count(&state, "SELECT COUNT(*) FROM membership WHERE status='active'") as u32;
+    fill("member", 100, 100 + MAX_MEMBERS_FOR_GUESTS - active);
+    let invite = new_invite(&app, &admin).await;
+    assert_eq!(guest(&app, "Full house", &invite).await.0, StatusCode::CONFLICT);
+    assert_eq!(count(&state, "SELECT remaining_uses FROM invites WHERE remaining_uses>0"), 1);
+}
