@@ -5,11 +5,12 @@
 // copy. Agreed hooks:
 //   messaging:   openEncryption, openVerify (from send-wait bars and badges)
 //   friends/DMs: openVerify (profile card), openEncryption
-//   voice:       openSoundSetup (first voice join)
+//   voice:       openSoundSetup (first voice join), openSquads (voice member menu)
 
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {createElement} from 'react';
+import type {FlowKind} from '../state/FlowTypes';
 
 export type EncryptionSection = 'people' | 'devices' | 'backup';
 
@@ -49,6 +50,21 @@ export const RelayScreens = {
 		await new Promise<void>((resolve) => {
 			ModalCommands.push(modal(() => createElement(SoundSetupModal, {onFinished: resolve})));
 		});
+	},
+
+	/** Squads (named whisper groups). With `userId`, that person's add/remove choices are shown first. */
+	async openSquads(options: {userId?: string} = {}): Promise<void> {
+		const {SquadsModal} = await import('../modals/SquadsModal');
+		ModalCommands.push(modal(() => createElement(SquadsModal, options)));
+	},
+
+	/**
+	 * A Rust-driven Relay flow: 'join' (invitation or address, also relay://
+	 * links), 'invite', 'host_setup', 'handover', 'relay_account', 'password_reset'.
+	 */
+	async openFlow(kind: FlowKind, params?: Record<string, unknown>): Promise<void> {
+		const {FlowModal} = await import('../modals/FlowModal');
+		ModalCommands.push(modal(() => createElement(FlowModal, {kind, params})));
 	},
 
 	/** The Voice & video settings tab. */

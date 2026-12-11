@@ -12,4 +12,5 @@
 #![allow(dead_code)] // Wired by the relay-web window, which is not built yet.
 
 pub(crate) mod audio;
+pub(crate) mod connections;
 pub(crate) mod e2ee;
