@@ -152,6 +152,8 @@ pub(crate) struct Host {
     /// The page's token from the last run, so the page stays signed in over
     /// a restart. `None` makes a new one.
     pub token: Option<String>,
+    /// Closes the window. The bridge has stopped by the time it is closed.
+    pub close: Box<dyn Fn() + Send>,
 }
 
 pub(crate) struct Core {
@@ -170,6 +172,7 @@ pub(crate) struct Core {
     /// A switch to another server that is under way, with the commands that
     /// wait for it and when they were queued.
     switching: Option<(String, Vec<Command>, u64)>,
+    quitting: bool,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -270,6 +273,13 @@ impl Core {
 
     pub(crate) fn defer(&mut self) -> Ticket {
         self.engine.defer(now_ms())
+    }
+
+    /// Ends Relay: the bridge finishes this turn of its loop, saves the id
+    /// map and stops, and the window closes. For the update handoff.
+    #[allow(dead_code)]
+    pub(crate) fn quit(&mut self) {
+        self.quitting = true;
     }
 
     pub(crate) fn complete(&mut self, ticket: Ticket, response: Response) {
@@ -467,6 +477,10 @@ impl Core {
                 }
             }
             Update::Bootstrap(bootstrap) => self.server_changed(None, bootstrap.clone()),
+            Update::Error(error) => eprintln!("relay-web: {error}"),
+            Update::RequestFailed { request_id, error } => {
+                eprintln!("relay-web: request {request_id} failed: {error}")
+            }
             // The page reconnects and waits; READY is refused until a server
             // is back.
             Update::Disconnected => {
@@ -585,6 +599,7 @@ pub(crate) fn run(
         urls: HashMap::new(),
         active: None,
         switching: None,
+        quitting: false,
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
@@ -681,6 +696,9 @@ pub(crate) fn run(
             core.switching = None;
         }
         core.carry_out();
+        if core.quitting {
+            break;
+        }
         if now_ms().saturating_sub(last_save) > 5_000 {
             last_save = now_ms();
             if let Err(error) = core.engine.ids().save() {
@@ -689,5 +707,8 @@ pub(crate) fn run(
         }
     }
     let _ = core.engine.ids().save();
+    if core.quitting {
+        (core.host.close)();
+    }
     Ok(())
 }
