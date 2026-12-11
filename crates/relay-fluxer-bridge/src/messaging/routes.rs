@@ -1,0 +1,668 @@
+//! The `/channels` REST routes, as plans for the wiring to carry out.
+//!
+//! `route` reads a request and says what Relay should do; it never names a
+//! `network::Command`. Ids are turned back into Relay ids here, so the
+//! wiring receives Relay's own ids and the server they belong to.
+use super::mentions;
+use super::polls::{self, RelayPoll};
+use crate::ids::Kind;
+use crate::world::OWN_USER_KEY;
+use crate::{Ids, Request, Response};
+use relay_protocol::User;
+use serde_json::{json, Value};
+
+/// A Relay conversation: a channel (also a thread or forum post) or the
+/// direct conversation with one person, on one server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Conversation {
+    pub server_id: String,
+    pub kind: ConversationKind,
+    /// The Fluxer channel id the client used.
+    pub fluxer_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversationKind {
+    Channel(String),
+    Direct(String),
+}
+
+/// What the routes need to know beyond the id map.
+pub trait Directory {
+    /// The signed-in user's Relay id on a server.
+    fn own_user_id(&self, server_id: &str) -> Option<String>;
+    fn member(&self, server_id: &str, user_id: &str) -> Option<User>;
+    fn channel_name(&self, server_id: &str, channel_id: &str) -> Option<String>;
+    /// The most a file may be before encryption, from the server's limits
+    /// (`network::upload_plain_limit`).
+    fn upload_limit(&self, server_id: &str) -> Option<u64>;
+}
+
+/// Where history paging starts, as Relay message ids.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Page {
+    Newest,
+    Before(String),
+    After(String),
+    Around(String),
+}
+
+/// One file the client wants to upload.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadSlot {
+    /// Also the `upload_filename` the client sends back with the message.
+    pub operation_id: String,
+    /// The client's own id for the attachment in this message.
+    pub client_id: String,
+    pub filename: String,
+    pub size: u64,
+    pub content_type: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    /// Answer at once.
+    Now(Response),
+    History {
+        conversation: Conversation,
+        page: Page,
+        limit: u32,
+    },
+    GetMessage {
+        conversation: Conversation,
+        message_id: String,
+    },
+    Send {
+        conversation: Conversation,
+        content: String,
+        mentions: Vec<String>,
+        reply_to: Option<String>,
+        nonce: String,
+        /// Operation ids from the upload plan, in message order.
+        uploads: Vec<String>,
+    },
+    Edit {
+        conversation: Conversation,
+        message_id: String,
+        content: String,
+    },
+    Delete {
+        conversation: Conversation,
+        message_id: String,
+    },
+    React {
+        conversation: Conversation,
+        message_id: String,
+        emoji: String,
+        active: bool,
+    },
+    ReactionUsers {
+        conversation: Conversation,
+        message_id: String,
+        emoji: String,
+    },
+    Vote {
+        conversation: Conversation,
+        message_id: String,
+        answer_ids: Vec<i64>,
+    },
+    PollVoters {
+        conversation: Conversation,
+        message_id: String,
+        answer_id: i64,
+    },
+    Pins {
+        conversation: Conversation,
+    },
+    Pin {
+        conversation: Conversation,
+        message_id: String,
+        pinned: bool,
+    },
+    Typing {
+        conversation: Conversation,
+    },
+    /// Remember these slots and answer with `upload_plan_response`.
+    PrepareUploads {
+        conversation: Conversation,
+        slots: Vec<UploadSlot>,
+    },
+    /// The bytes of one planned upload. Answer when Relay finished it.
+    UploadBytes {
+        operation_id: String,
+        bytes: Vec<u8>,
+    },
+    CancelUploads {
+        operation_ids: Vec<String>,
+    },
+}
+
+const UPLOAD_PATH: &str = "uploads";
+const MAX_MESSAGE_CHARS: usize = 4000;
+
+/// `None` when the path is not under `/channels`.
+pub fn route(request: &Request, ids: &dyn Ids, directory: &dyn Directory) -> Option<Plan> {
+    let segments = request.segments();
+    if segments.first() != Some(&"channels") {
+        return None;
+    }
+    let method = request.method.as_str();
+    let channel = segments.get(1)?;
+    // Other parts of a channel (settings, invites, webhooks, calls, threads,
+    // recipients) belong to other areas.
+    let ours = *channel == "messages"
+        || matches!(
+            segments.get(2),
+            Some(&("messages" | "pins" | "typing" | "polls" | "attachments"))
+        );
+    if !ours {
+        return None;
+    }
+    let conversation = match conversation(ids, channel) {
+        Some(conversation) => conversation,
+        None if *channel == "messages" => {
+            return Some(Plan::Now(Response::unsupported(
+                "previews of several channels yet",
+            )))
+        }
+        None => return Some(Plan::Now(unknown_channel())),
+    };
+    let rest = &segments[2..];
+    let plan = match (method, rest) {
+        ("GET", ["messages"]) => history(request, ids, conversation),
+        ("POST", ["messages"]) => send(request, ids, directory, conversation),
+        ("GET", ["messages", "pins"]) => Plan::Pins { conversation },
+        ("GET", ["messages", id]) => {
+            with_message(ids, &conversation, id, |message_id| Plan::GetMessage {
+                conversation: conversation.clone(),
+                message_id,
+            })
+        }
+        ("PATCH", ["messages", id]) => edit(request, ids, directory, conversation, id),
+        ("DELETE", ["messages", id]) => {
+            with_message(ids, &conversation, id, |message_id| Plan::Delete {
+                conversation: conversation.clone(),
+                message_id,
+            })
+        }
+        (method @ ("PUT" | "DELETE"), ["messages", id, "reactions", emoji, "@me"]) => {
+            react(ids, conversation, id, emoji, method == "PUT")
+        }
+        ("GET", ["messages", id, "reactions", emoji]) => {
+            match (message(ids, &conversation, id), decode_emoji(emoji)) {
+                (Some(message_id), Some(emoji)) => Plan::ReactionUsers {
+                    conversation,
+                    message_id,
+                    emoji,
+                },
+                (None, _) => Plan::Now(unknown_message()),
+                (_, None) => Plan::Now(bad_emoji()),
+            }
+        }
+        ("DELETE", ["messages", _, "reactions", ..]) => {
+            Plan::Now(Response::unsupported("removing other people's reactions"))
+        }
+        ("PUT", ["polls", id, "answers", "@me"]) => vote(request, ids, conversation, id),
+        ("GET", ["polls", id, "answers", answer]) => {
+            match (message(ids, &conversation, id), answer.parse::<i64>()) {
+                (Some(message_id), Ok(answer_id)) => Plan::PollVoters {
+                    conversation,
+                    message_id,
+                    answer_id,
+                },
+                _ => Plan::Now(unknown_message()),
+            }
+        }
+        ("POST", ["polls", _, "expire"]) => Plan::Now(Response::unsupported("ending polls")),
+        ("PUT" | "DELETE", ["pins", id]) => {
+            let pinned = method == "PUT";
+            if matches!(conversation.kind, ConversationKind::Direct(_)) {
+                Plan::Now(Response::unsupported("pins in direct messages"))
+            } else {
+                with_message(ids, &conversation, id, |message_id| Plan::Pin {
+                    conversation: conversation.clone(),
+                    message_id,
+                    pinned,
+                })
+            }
+        }
+        ("POST", ["pins", "ack"]) => Plan::Now(Response::no_content()),
+        ("POST", ["typing"]) => Plan::Typing { conversation },
+        ("POST", ["attachments"]) => prepare_uploads(request, directory, conversation),
+        ("PUT", ["attachments", UPLOAD_PATH, operation]) => Plan::UploadBytes {
+            operation_id: operation.to_string(),
+            bytes: request.raw.clone(),
+        },
+        ("POST", ["attachments", "complete"]) => Plan::Now(complete_uploads(request)),
+        ("POST", ["attachments", "abort"]) => Plan::CancelUploads {
+            operation_ids: upload_names(&request.body),
+        },
+        ("POST", ["messages", "purge" | "bulk-delete-mine"]) => {
+            Plan::Now(Response::unsupported("deleting many messages at once"))
+        }
+        ("POST" | "GET", ["messages", _, "crosspost" | "crosspost-source"]) => {
+            Plan::Now(Response::unsupported("following announcement channels"))
+        }
+        ("DELETE", ["messages", _, "attachments", _]) => {
+            Plan::Now(Response::unsupported("removing a file from a sent message"))
+        }
+        _ => return None,
+    };
+    Some(plan)
+}
+
+/// A Fluxer channel id as a Relay conversation.
+pub fn conversation(ids: &dyn Ids, channel: &str) -> Option<Conversation> {
+    let split = |key: String| -> Option<(String, String)> {
+        let (server, id) = key.split_once('/')?;
+        Some((server.to_owned(), id.to_owned()))
+    };
+    if let Some((server_id, id)) = ids.relay_id(Kind::Channel, channel).and_then(split) {
+        return Some(Conversation {
+            server_id,
+            kind: ConversationKind::Channel(id),
+            fluxer_id: channel.to_owned(),
+        });
+    }
+    let (server_id, peer) = ids.relay_id(Kind::DmChannel, channel).and_then(split)?;
+    Some(Conversation {
+        server_id,
+        kind: ConversationKind::Direct(peer),
+        fluxer_id: channel.to_owned(),
+    })
+}
+
+/// A Fluxer message id as the Relay message id, if it is on this server.
+pub fn message(ids: &dyn Ids, conversation: &Conversation, id: &str) -> Option<String> {
+    let key = ids.relay_id(Kind::Message, id)?;
+    let (server, message) = key.split_once('/')?;
+    (server == conversation.server_id).then(|| message.to_owned())
+}
+
+fn with_message(
+    ids: &dyn Ids,
+    conversation: &Conversation,
+    id: &str,
+    plan: impl FnOnce(String) -> Plan,
+) -> Plan {
+    match message(ids, conversation, id) {
+        Some(message_id) => plan(message_id),
+        None => Plan::Now(unknown_message()),
+    }
+}
+
+fn history(request: &Request, ids: &dyn Ids, conversation: Conversation) -> Plan {
+    let limit = request
+        .query_value("limit")
+        .and_then(|limit| limit.parse::<u32>().ok())
+        .unwrap_or(50)
+        .clamp(1, 100);
+    let anchor = |name: &str| request.query_value(name).filter(|v| !v.is_empty());
+    let page = if let Some(id) = anchor("around") {
+        message(ids, &conversation, id).map(Page::Around)
+    } else if let Some(id) = anchor("before") {
+        message(ids, &conversation, id).map(Page::Before)
+    } else if let Some(id) = anchor("after") {
+        message(ids, &conversation, id).map(Page::After)
+    } else {
+        Some(Page::Newest)
+    };
+    match page {
+        Some(page) => Plan::History {
+            conversation,
+            page,
+            limit,
+        },
+        // A cursor the bridge never handed out: nothing older or newer to show.
+        None => Plan::Now(Response::ok(json!([]))),
+    }
+}
+
+/// Fluxer's text to Relay's, with the mentioned Relay user ids.
+fn relay_text(
+    text: &str,
+    ids: &dyn Ids,
+    directory: &dyn Directory,
+    conversation: &Conversation,
+) -> (String, Vec<String>) {
+    let server = conversation.server_id.as_str();
+    mentions::to_relay(
+        text,
+        |flake| {
+            let key = ids.relay_id(Kind::User, flake)?;
+            let user_id = if key == OWN_USER_KEY {
+                directory.own_user_id(server)?
+            } else {
+                let (owner, user) = key.split_once('/')?;
+                if owner != server {
+                    return None;
+                }
+                user.to_owned()
+            };
+            let member = directory.member(server, &user_id)?;
+            Some((user_id, member.username))
+        },
+        |flake| {
+            let key = ids.relay_id(Kind::Channel, flake)?;
+            let (owner, channel) = key.split_once('/')?;
+            if owner != server {
+                return None;
+            }
+            directory.channel_name(server, channel)
+        },
+    )
+}
+
+fn send(
+    request: &Request,
+    ids: &dyn Ids,
+    directory: &dyn Directory,
+    conversation: Conversation,
+) -> Plan {
+    let body = &request.body;
+    if body.is_null() && !request.raw.is_empty() {
+        return Plan::Now(invalid(
+            "attachments",
+            "Files are uploaded first, then sent with the message.",
+        ));
+    }
+    if body.get("tts").and_then(Value::as_bool) == Some(true) {
+        return Plan::Now(invalid("tts", "Relay does not read messages aloud."));
+    }
+    if body
+        .get("sticker_ids")
+        .and_then(Value::as_array)
+        .is_some_and(|s| !s.is_empty())
+        || body.get("favorite_meme_id").is_some_and(|m| !m.is_null())
+    {
+        return Plan::Now(Response::unsupported(
+            "stickers and saved memes in this message yet",
+        ));
+    }
+    let nonce = body
+        .get("nonce")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let reply_to = match body
+        .pointer("/message_reference/message_id")
+        .and_then(Value::as_str)
+    {
+        Some(id) => match message(ids, &conversation, id) {
+            Some(id) => Some(id),
+            None => {
+                return Plan::Now(invalid(
+                    "message_reference",
+                    "That message is not in this conversation.",
+                ))
+            }
+        },
+        None => None,
+    };
+    let uploads =
+        upload_names(&json!({"uploads": body.get("attachments").cloned().unwrap_or(Value::Null)}));
+    let (content, mentions) = if let Some(poll) = body.get("poll").filter(|p| !p.is_null()) {
+        match RelayPoll::from_fluxer(poll) {
+            Ok(poll) => (poll.content(), Vec::new()),
+            Err(error) => return Plan::Now(invalid(error.path, error.message)),
+        }
+    } else {
+        let text = body
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let (content, mentions) = relay_text(text, ids, directory, &conversation);
+        if content.trim().is_empty() && uploads.is_empty() {
+            return Plan::Now(invalid("content", "The message is empty."));
+        }
+        if content.starts_with(polls::PREFIX) {
+            return Plan::Now(invalid("content", "That text is reserved for polls."));
+        }
+        (content, mentions)
+    };
+    if content.chars().count() > MAX_MESSAGE_CHARS && !content.starts_with(polls::PREFIX) {
+        return Plan::Now(invalid(
+            "content",
+            "A message can be up to 4000 characters.",
+        ));
+    }
+    Plan::Send {
+        conversation,
+        content,
+        mentions,
+        reply_to,
+        nonce,
+        uploads,
+    }
+}
+
+fn edit(
+    request: &Request,
+    ids: &dyn Ids,
+    directory: &dyn Directory,
+    conversation: Conversation,
+    id: &str,
+) -> Plan {
+    let Some(message_id) = message(ids, &conversation, id) else {
+        return Plan::Now(unknown_message());
+    };
+    if request.body.get("attachments").is_some() && request.body.get("content").is_none() {
+        return Plan::Now(Response::unsupported("changing files on a sent message"));
+    }
+    let Some(text) = request.body.get("content").and_then(Value::as_str) else {
+        return Plan::Now(invalid("content", "The new text is missing."));
+    };
+    let (content, _mentions) = relay_text(text, ids, directory, &conversation);
+    if content.trim().is_empty() {
+        return Plan::Now(invalid("content", "The message is empty."));
+    }
+    if content.chars().count() > MAX_MESSAGE_CHARS {
+        return Plan::Now(invalid(
+            "content",
+            "A message can be up to 4000 characters.",
+        ));
+    }
+    if content.starts_with(polls::PREFIX) {
+        return Plan::Now(invalid("content", "That text is reserved for polls."));
+    }
+    Plan::Edit {
+        conversation,
+        message_id,
+        content,
+    }
+}
+
+fn react(ids: &dyn Ids, conversation: Conversation, id: &str, emoji: &str, active: bool) -> Plan {
+    let Some(message_id) = message(ids, &conversation, id) else {
+        return Plan::Now(unknown_message());
+    };
+    match decode_emoji(emoji) {
+        Some(emoji) => Plan::React {
+            conversation,
+            message_id,
+            emoji,
+            active,
+        },
+        None => Plan::Now(bad_emoji()),
+    }
+}
+
+fn vote(request: &Request, ids: &dyn Ids, conversation: Conversation, id: &str) -> Plan {
+    let Some(message_id) = message(ids, &conversation, id) else {
+        return Plan::Now(unknown_message());
+    };
+    let Some(list) = request.body.get("answer_ids").and_then(Value::as_array) else {
+        return Plan::Now(invalid("answer_ids", "The answers are missing."));
+    };
+    let mut answer_ids = Vec::new();
+    for value in list {
+        let number = value
+            .as_i64()
+            .or_else(|| value.as_str().and_then(|s| s.parse().ok()));
+        match number {
+            Some(number) => answer_ids.push(number),
+            None => return Plan::Now(invalid("answer_ids", "An answer id is not a number.")),
+        }
+    }
+    Plan::Vote {
+        conversation,
+        message_id,
+        answer_ids,
+    }
+}
+
+fn prepare_uploads(
+    request: &Request,
+    directory: &dyn Directory,
+    conversation: Conversation,
+) -> Plan {
+    let Some(files) = request.body.get("attachments").and_then(Value::as_array) else {
+        return Plan::Now(invalid("attachments", "No files were named."));
+    };
+    let limit = directory.upload_limit(&conversation.server_id);
+    let mut slots = Vec::new();
+    for file in files {
+        let text = |name: &str| {
+            file.get(name)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let size = file.get("file_size").and_then(Value::as_u64).unwrap_or(0);
+        if limit.is_some_and(|limit| size > limit) {
+            return Plan::Now(Response::error(
+                413,
+                "FILE_SIZE_TOO_LARGE",
+                "This file is larger than the community allows.",
+            ));
+        }
+        let filename = text("filename");
+        if filename.is_empty() {
+            return Plan::Now(invalid("attachments", "A file has no name."));
+        }
+        let content_type = Some(text("content_type"))
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "application/octet-stream".into());
+        let client_id = match file.get("id") {
+            Some(Value::String(id)) => id.clone(),
+            Some(Value::Number(id)) => id.to_string(),
+            _ => String::new(),
+        };
+        slots.push(UploadSlot {
+            operation_id: uuid::Uuid::new_v4().to_string(),
+            client_id,
+            filename,
+            size,
+            content_type,
+        });
+    }
+    Plan::PrepareUploads {
+        conversation,
+        slots,
+    }
+}
+
+/// Fluxer's `PresignedAttachmentUploadResponseBody`: one single-part upload
+/// per file, to a URL on the bridge.
+pub fn upload_plan_response(conversation: &Conversation, slots: &[UploadSlot]) -> Response {
+    let attachments: Vec<Value> = slots
+        .iter()
+        .map(|slot| {
+            json!({
+                "upload_mode": "singlepart",
+                "id": slot.client_id,
+                "filename": slot.filename,
+                "upload_filename": slot.operation_id,
+                "upload_url": format!("/api/v1/channels/{}/attachments/{UPLOAD_PATH}/{}", conversation.fluxer_id, slot.operation_id),
+                "file_size": slot.size,
+                "content_type": slot.content_type,
+            })
+        })
+        .collect();
+    Response::ok(json!({ "attachments": attachments }))
+}
+
+fn complete_uploads(request: &Request) -> Response {
+    let uploads: Vec<Value> = upload_names(&request.body)
+        .into_iter()
+        .map(|name| json!({"upload_filename": name}))
+        .collect();
+    Response::ok(json!({ "uploads": uploads }))
+}
+
+/// `upload_filename`s under `uploads` (complete/abort) or a message's
+/// `attachments`.
+fn upload_names(body: &Value) -> Vec<String> {
+    body.get("uploads")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("upload_filename").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A reaction emoji from the path. Unicode emoji only for now: custom emoji
+/// (`name:id`) wait for the expressions mapping, and poll votes go through
+/// the poll route.
+fn decode_emoji(segment: &str) -> Option<String> {
+    let emoji = percent_decode(segment)?;
+    if emoji.is_empty()
+        || emoji.len() > 64
+        || emoji.contains(':')
+        || polls::is_vote(&emoji)
+        || emoji.chars().any(char::is_whitespace)
+    {
+        return None;
+    }
+    Some(emoji)
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = text.get(index + 1..index + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Fluxer's validation error shape, with the field it is about.
+pub fn invalid(path: &str, message: &str) -> Response {
+    Response {
+        status: 400,
+        body: json!({
+            "code": "INVALID_FORM_BODY",
+            "message": message,
+            "errors": [{"path": path, "code": "INVALID", "message": message}],
+        }),
+    }
+}
+
+fn unknown_channel() -> Response {
+    Response::error(
+        404,
+        "UNKNOWN_CHANNEL",
+        "Relay does not know this conversation.",
+    )
+}
+
+fn unknown_message() -> Response {
+    Response::error(404, "UNKNOWN_MESSAGE", "Relay does not know this message.")
+}
+
+fn bad_emoji() -> Response {
+    Response::error(400, "UNKNOWN_EMOJI", "Relay reactions are Unicode emoji.")
+}
+
+#[cfg(test)]
+#[path = "routes_tests.rs"]
+mod tests;

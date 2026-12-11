@@ -10,4 +10,5 @@ pub mod media;
 pub mod mentions;
 pub mod message;
 pub mod polls;
+pub mod routes;
 pub mod voice;

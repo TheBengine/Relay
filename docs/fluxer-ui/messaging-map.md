@@ -4,10 +4,12 @@ What Fluxer's client asks for when it sends, reads and changes messages, and
 how Relay's bridge (`crates/relay-client/src/fluxer_bridge/`) answers it with
 `network::Command` (in) and `network::Update` (out).
 
-Read with the stage 1 plan
-(`docs/superpowers/plans/2026-12-11-fluxer-ui-stage-1-proof.md`, branch
-`claude/project-thread-wqjr3a`). Stage 1 covers sign-in, the lists and reading
-decrypted history. This document covers everything after that for messages.
+Read with the foundation's notes in `docs/fluxer-bridge/` (especially
+`extension-points.md`). Messaging owns every `/channels/...` route that is
+about messages (history included), the message object itself
+(`relay_fluxer_bridge::messaging::message::to_fluxer`) and the `/media/...`
+path. Code: pure layer in `crates/relay-fluxer-bridge/src/messaging/`, wiring
+in `crates/relay-client/src/fluxer_bridge/messaging.rs`.
 
 Sources: Fluxer commit `506ff4b13bdfb99083528349f93ae8c495844063`
 (`fluxer_app/src/features/app/constants/Endpoints.ts`, the command and state
@@ -44,14 +46,16 @@ bridge, never sent to the host. **Hide** = off in the new UI.
 
 Relay messages have a string `id` and a per-conversation `sequence`; Fluxer
 uses snowflakes. The bridge uses the foundation's `ids::IdMap` with
-`Kind::Message`, built from `created_at` (high bits) so Fluxer's time and order
-logic works. The bridge also keeps `message snowflake -> (target, relay id,
+`Kind::Message` and the key `<server id>/<message id>`, built from `created_at`
+(high bits) so Fluxer's time and order logic works. A reply target that was
+never shown is looked up with `Ids::existing` and never created with a guessed
+time. The bridge also keeps `message snowflake -> (target, relay id,
 sequence)` for every message it has shown, because Relay's paging, read marks
 and "around" take a sequence or a Relay id, not a time.
 
-A Relay `Target::Channel(id)` is a Fluxer guild channel, thread or forum post;
-`Target::Direct(peer)` is a Fluxer DM channel whose snowflake comes from
-`Kind::Channel` with the key `dm:<peer>`.
+A Relay `Target::Channel(id)` is a Fluxer guild channel, thread or forum post
+(`Kind::Channel`, key `<server id>/<channel id>`); `Target::Direct(peer)` is a
+Fluxer DM channel (`Kind::DmChannel`, key `<server id>/<peer user id>`).
 
 ## REST calls
 
@@ -114,7 +118,7 @@ egui clients and the new UI see the same polls.
 | Fluxer | Relay | Status |
 | --- | --- | --- |
 | `poll {question.text, answers[].poll_media.text, allow_multiselect, duration, anonymous_voting}` on send | `content = "relay-poll:v1:" + json`, `multiple = allow_multiselect`. Refused with 400 and Fluxer's validation shape when Relay's limits are broken. | Map |
-| `duration`, `POST /channels/{c}/polls/{m}/expire` | Relay polls do not end. The bridge sends `expiry: null`; the client shows no timer. Duration picker and "End poll" hidden. | Hide |
+| `duration`, `POST /channels/{c}/polls/{m}/expire` | Relay polls do not end. Fluxer requires `expiry`, so the bridge sends `9999-12-31T23:59:59.000Z` and a `// relay-patch` in `Poll.tsx` hides "time left" for it. Duration picker and "End poll" hidden. Answer emoji are dropped. | Hide |
 | `anonymous_voting` | Relay votes are reactions, so voters are visible. Option hidden. | Hide |
 | `PUT /channels/{c}/polls/{m}/answers/@me {answer_ids}` | Diff against the current own votes -> one `React {emoji: "relay-poll-vote:N", active}` per change. | Map |
 | `GET /channels/{c}/polls/{m}/answers/{n}` (voters) | `user_ids` of reaction `relay-poll-vote:n`. | Map |
@@ -130,13 +134,13 @@ Fluxer's presigned flow has the same shape, so the bridge turns
 
 | Fluxer | Relay | Status |
 | --- | --- | --- |
-| `POST /channels/{c}/attachments {attachments[{id, filename, file_size, content_type}]}` (`upload/AttachmentUploadPlan.ts`) | Bridge checks size against `Bootstrap.upload_limits` (`upload_plain_limit`, which subtracts the encryption overhead), makes an `operation_id` per file and answers `upload_mode: "singlepart"`, `upload_url = relay-app://api/uploads/{operation_id}`. Too big -> 413 in Fluxer's shape. | Map |
-| `PUT {upload_url}` with the file bytes | Bridge hands the bytes to `StartUpload`. The reply is held until `UploadFinished` so the client's progress bar covers the real upload; `UploadFailed {cancelled}` -> 4xx/499. Needs **Add 1**. | Add |
+| `POST /channels/{c}/attachments {attachments[{id, filename, file_size, content_type}]}` (`upload/AttachmentUploadPlan.ts`) | Bridge checks size against `Bootstrap.upload_limits` (`upload_plain_limit`, which subtracts the encryption overhead), makes an `operation_id` per file and answers `upload_mode: "singlepart"`, `upload_url = /api/v1/channels/{c}/attachments/uploads/{operation_id}` on the page's own origin. Too big -> 413 `FILE_SIZE_TOO_LARGE`. | Map |
+| `PUT {upload_url}` with the file bytes (`Request.raw`) | Bridge hands the bytes to Relay's upload. The reply is held until `UploadFinished` so the client's progress bar covers the real upload; `UploadFailed {cancelled}` -> 4xx/499. Needs **Add 1**. | Add |
 | `POST /channels/{c}/attachments/complete`, `.../abort` | `complete`: no-op (single part). `abort` -> `Command::CancelUpload {operation_id}`. | Map |
 | `attachments[{id, filename, upload_filename}]` on send | `upload_filename` = the operation id -> the Relay attachment id from `UploadFinished`. | Map |
-| Reading: attachment `url`, `proxy_url`, image `width/height` | `url = relay-app://media/{attachment snowflake}`; the bridge serves decrypted bytes with the stored MIME type. Needs **Add 2** and a scheme path from the foundation. Width/height come from the first decode or are left out (Fluxer then sizes after load). | Add |
+| Reading: attachment `url`, `proxy_url`, image `width/height` | `url = /media/attachments/{attachment snowflake}` on the page's origin; the bridge serves decrypted bytes with the stored MIME type. Needs **Add 2**. Width/height come from the first decode or are left out (Fluxer then sizes after load). | Add |
 | `POST /attachments/refresh-urls`, `GET /users/@me/attachment-token` | Bridge URLs never expire: echo the same URLs; token is a fixed dummy. | Map |
-| Download/"Save as" | Fluxer's desktop build asks the host to save; the shim maps it to `Command::StartDownload {attachment, path, operation_id}` (decrypts to disk in Rust). | Map (shim) |
+| Download/"Save as" | The page runs in browser mode, so a `// relay-patch` sends "save" through `relay.invoke` (`files.save`, owned by messaging) to `Command::StartDownload {attachment, path, operation_id}`, which decrypts to disk in Rust. | Map (patch) |
 | Local review before upload (`attachment_staging.rs`, `StartReviewedUpload`) | The egui client previews a picked file and pins its size and SHA-256 before uploading. Fluxer's composer already previews attachments before send, and with bytes in memory (Add 1) there is no file that can change on disk, so no extra step. | Map |
 
 ### Voice messages
@@ -151,9 +155,9 @@ Task 2), and it would bypass Relay's device choice.
 
 | Fluxer | Relay | Status |
 | --- | --- | --- |
-| Record button, level meter, stop/cancel | `// relay-patch`: the recorder calls the host shim (`relayHost.voiceMessage.start/stop/cancel/level`) instead of `MediaRecorder`; Rust runs `voice_clips::Recorder` and uploads the `.rvc` file through `StartUpload`. The patch keeps Fluxer's look. | Add (patch + shim) |
-| Send: attachment `flags` IS_VOICE_MESSAGE, `duration`, `waveform` | Set by the bridge from the clip. Old clients see the same `.rvc` attachment. | Map |
-| Play: `VoiceMessagePlayer.tsx` loads the attachment URL in an `<audio>` element | `relay-app://media/...` serves the `.rvc` repacked as Ogg Opus (same packets, no re-encoding), `duration` and `waveform` (base64 of the 64 bars) on the attachment. Needs **Add 3**. | Add |
+| Record button, level meter, stop/cancel | `// relay-patch`: the recorder calls `relay.invoke` (`clips.start`, `clips.stop`, `clips.cancel`, `clips.level`, owned by messaging) instead of `MediaRecorder`; Rust runs `voice_clips::Recorder` and uploads the `.rvc` file through `StartUpload`. The patch keeps Fluxer's look. | Add (patch + shim) |
+| Send and show: message flag `VOICE_MESSAGE` (1 << 13), attachment `duration`, `waveform` | Set by the bridge from the clip. Old clients see the same `.rvc` attachment. | Map |
+| Play: `VoiceMessagePlayer.tsx` loads the attachment URL in an `<audio>` element | `/media/attachments/...` serves the `.rvc` repacked as Ogg Opus (same packets, no re-encoding; `messaging::voice::to_ogg_opus`), `duration` and `waveform` (base64 of the 64 bars) on the attachment. | Map |
 
 ### Pins
 
@@ -174,7 +178,7 @@ Task 2), and it would bypass Relay's device choice.
 | Fluxer | Relay | Status |
 | --- | --- | --- |
 | `POST /read-states/ack {read_states[{channel_id, message_id, mention_count, manual}]}` (`read_state/state/ReadStates.ts`) | `Command::MarkRead {target, last_read_sequence: sequence of message_id}` per entry. Answer from `Update::ReadMarked {result}` (`ReadState.unread_count`, `mention_count`). | Map |
-| READY `read_states` and channel `last_message_id` | From `Bootstrap.read_states` (sequence -> message snowflake via the cache). Open point for the foundation: when the newest message of a channel was never loaded, its snowflake is not known yet. See "Needs from the foundation". | Partial |
+| READY `read_states` and channel `last_message_id` | Messaging loads the newest message of each conversation at start (`History {before: None}`, one message) so `last_message_id` is a real id with its real time; read states come from `Bootstrap.read_states` (sequence -> message snowflake via the cache). | Map |
 | Mark server read (context menu) | `Command::MarkCommunityRead`. | Map |
 | "New messages" bar, jump to first unread | From `ack` + `HistoryAfter`. | Map |
 
@@ -216,7 +220,7 @@ it (`chat_features.link_previews`): `Command::LinkPreview {link}` ->
 
 | Fluxer | Relay | Status |
 | --- | --- | --- |
-| `embeds` on a message | When a shown message has links and previews are allowed, the bridge sends `LinkPreview` per link once, caches the answer and emits `MESSAGE_UPDATE {embeds}`. Preview image served as `relay-app://media/preview/{hash}`. | Map |
+| `embeds` on a message | When a shown message has links and previews are allowed, the bridge sends `LinkPreview` per link once, caches the answer and emits `MESSAGE_UPDATE {embeds}`. Preview image served as `/media/previews/{hash}`. | Map |
 | `POST /unfurl` (embed debugger in settings) | Not needed. | Hide |
 | Previews switched off by the owner | No `embeds`; nothing to show. | Map |
 
@@ -229,7 +233,7 @@ content is the GIF link (`online_gifs::message_id`).
 
 | Fluxer | Relay | Status |
 | --- | --- | --- |
-| `GET /gifs/search`, `/gifs/trending`, `/gifs/featured`, `/gifs/suggest` | `online_gifs` worker with the current `Backend`; results mapped to Fluxer's GIF shape, image URLs rewritten to `relay-app://media/gif/...` so the WebView never contacts GIPHY. Needs **Add 4**. | Add |
+| `GET /gifs/search`, `/gifs/trending`, `/gifs/featured`, `/gifs/suggest` | `online_gifs` worker with the current `Backend`; results mapped to Fluxer's GIF shape, image URLs rewritten to `/media/gifs/...` so the WebView never contacts GIPHY. Needs **Add 4**. These paths are outside `/channels`; registering them is agreed with the foundation in the PR. | Add |
 | `POST /gifs/register-share` | GIPHY analytics; not sent. 204. | Map |
 | Send a GIF | Same content as the egui client (the link). | Map |
 
@@ -261,7 +265,13 @@ content is the GIF link (`online_gifs::message_id`).
 ## Relay-only states that need UI in the new client
 
 These have no Fluxer screen. Each gets a small Relay component in
-`ui/fluxer/relay/` and one `// relay-patch` hook where it is shown.
+`ui/fluxer/relay/` and one `// relay-patch` hook where it is shown. Messaging
+builds the pieces inside the message list and composer (below), with the egui
+client's wording; the screens they link to (key-change review, "Verify
+security code", device approval, Encryption settings) belong to the
+Relay-only thread and are opened with `RelayScreens.openVerify` and
+`RelayScreens.openEncryption` from `ui/fluxer/relay/screens/`. Lock marks use
+Phosphor `LockSimple` / `LockSimpleOpen`.
 
 1. **Send waits** (`Update::SendWaiting {wait: SendWait}`): waiting for this
    device to be approved, for a key change, for key updates, for the other
@@ -292,28 +302,22 @@ unchanged.
    Result<(mime, Zeroizing<Vec<u8>>), String>}`, reusing the download and
    decrypt steps of the `ChatMediaJob` without decoding to an image. Kept in
    memory only, with the same size limits.
-3. **Voice clip as Ogg Opus.** `voice_clips::to_ogg_opus(&VoiceClip) ->
-   Vec<u8>` (repacking, no re-encoding), plus a test that the result decodes to
-   the same samples.
+3. ~~Voice clip as Ogg Opus~~: done in the pure layer
+   (`messaging::voice::to_ogg_opus`, tested against a strict Ogg reader).
 4. **GIF backend without egui.** `online_gifs` requests and media fetches
    usable without an `egui::Context` (today the worker repaints a context).
 
-## Needs from the foundation (stage 1)
+## Agreed with the foundation (11 Dec 2026)
 
-Sent to the foundation thread; listed here so the work can be checked.
-
-1. A media path on the custom scheme (`relay-app://media/...`) whose handler
-   can answer asynchronously, for attachments, link-preview images, GIFs and
-   voice clips.
-2. Request bodies as raw bytes in `rest::handle` (uploads), and a way to hold a
-   REST reply until a later `Update` arrives (send, upload, edit).
-3. `IdMap` for messages whose `created_at` is known only after loading. For
-   unread markers the client wants each channel's `last_message_id` at READY;
-   Relay's bootstrap has `latest_sequence` but not the newest message. Options:
-   load one newest message per channel at start, or let the map give a
-   provisional id that is replaced on load. To agree with the foundation.
-4. The host shim (`window.electron` / `relayHost`) open to more methods:
-   voice-message recording and file save.
+1. Media on the page's own origin under `/media/...`; wiring
+   `media(core, request) -> Option<Outcome>` is messaging's.
+2. `Request.raw` carries upload bytes; replies can wait with
+   `Outcome::Later(core.defer())` and `core.complete(ticket, response)`
+   (504 after 30 s).
+3. Messaging loads the newest message per conversation at start for
+   `last_message_id`; no provisional ids.
+4. `relay.invoke` namespaces `clips.*` and `files.*` are messaging's.
+5. `Ids::existing` finds a snowflake without creating one.
 
 ## Order of work
 

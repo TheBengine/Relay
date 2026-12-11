@@ -278,4 +278,4 @@ pub fn emoji_json(emoji: &str) -> Value {
 
 #[cfg(test)]
 #[path = "message_tests.rs"]
-mod tests;
+pub(crate) mod tests;

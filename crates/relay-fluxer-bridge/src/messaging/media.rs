@@ -28,10 +28,15 @@ pub fn gif_url(id: &str) -> String {
     format!("/media/gifs/{id}")
 }
 
-/// Reads a media path. Anything else, including `..` and empty parts, is
+/// Reads a media path, with or without the `/media` prefix (the request
+/// sorter removes it). Anything else, including `..` and empty parts, is
 /// `None` and answered 404.
 pub fn parse(path: &str) -> Option<MediaRequest> {
-    let rest = path.strip_prefix("/media/")?;
+    let path = path
+        .strip_prefix("/media")
+        .filter(|rest| rest.starts_with('/'))
+        .unwrap_or(path);
+    let rest = path.strip_prefix('/')?;
     let (kind, id) = rest.split_once('/')?;
     let safe = !id.is_empty()
         && id.len() <= 128
