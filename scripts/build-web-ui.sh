@@ -66,6 +66,13 @@ cp -R "$source/fluxer_app/dist/." "$out/"
 # Source maps are for debugging only and a fifth of the size.
 find "$out" -name '*.map' -delete
 cp -R "$source/fluxer_static/emoji" "$out/static/emoji"
+# The page shell names the product and its icons outside the bundle.
+sed -i 's#<title>Fluxer</title>#<title>Relay</title>#' "$out/index.html"
+cp "$repo/ui/fluxer/page/manifest.json" "$out/manifest.json"
+mkdir -p "$out/static/web"
+for icon in favicon-32x32 apple-touch-icon android-chrome-192x192 android-chrome-512x512; do
+	cp "$repo/crates/relay-client/assets/relay.png" "$out/static/web/$icon.png"
+done
 cp "$repo/ui/fluxer/NOTICE.md" "$out/NOTICE.md"
 cp "$source/LICENSE" "$out/LICENSE"
 printf '%s\n' "$FLUXER_COMMIT" > "$out/FLUXER_COMMIT"
