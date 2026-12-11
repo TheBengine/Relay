@@ -7,6 +7,8 @@ use serde_json::Value;
 pub const DISCOVERY_PATH: &str = "/.well-known/fluxer";
 pub const API_PREFIX: &str = "/api";
 pub const MEDIA_PREFIX: &str = "/media";
+/// Emoji images and default avatars, served as files of the client folder.
+pub const STATIC_PREFIX: &str = "/static";
 pub const GATEWAY_PATH: &str = "/gateway";
 
 /// What a URL on the page's origin is for.
@@ -158,6 +160,18 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// `index.html` of the built client with its serve-time placeholders filled
+/// for a page on `origin`. Fluxer's own server does the same when it serves
+/// the page.
+pub fn page(html: &str, origin: &str, nonce: &str) -> String {
+    html.replace("{{CSP_NONCE_PLACEHOLDER}}", nonce)
+        .replace(
+            "{{STATIC_CDN_ENDPOINT}}",
+            &format!("{origin}{STATIC_PREFIX}"),
+        )
+        .replace("{{MEDIA_ENDPOINT}}", &format!("{origin}{MEDIA_PREFIX}"))
+}
+
 /// The `Content-Type` for a file of the built client, from its extension.
 pub fn content_type(path: &str) -> &'static str {
     match path.rsplit('.').next().unwrap_or("") {
@@ -289,6 +303,16 @@ mod tests {
         assert_eq!(
             api(classify("GET", "/api/v1/x?q=a%20b+c", b"")).query_value("q"),
             Some("a b c")
+        );
+    }
+
+    #[test]
+    fn the_page_gets_its_placeholders_filled_for_the_origin() {
+        let html = r#"<script nonce="{{CSP_NONCE_PLACEHOLDER}}"></script><link href="{{STATIC_CDN_ENDPOINT}}/web/favicon-32x32.png"><meta content="{{MEDIA_ENDPOINT}}">"#;
+        let filled = page(html, "http://relay.localhost", "n1");
+        assert_eq!(
+            filled,
+            r#"<script nonce="n1"></script><link href="http://relay.localhost/static/web/favicon-32x32.png"><meta content="http://relay.localhost/media">"#
         );
     }
 }
