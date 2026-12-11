@@ -28,6 +28,9 @@ pub struct Invitation {
     /// Version 5: a trust root from the host who shared this link. It grants no
     /// account access and must be proved afresh before login. Fragment only.
     pub authority: Option<RoutePin>,
+    /// Version 6: the channel to open after joining. Not a secret, so it sits
+    /// in the query beside the server address.
+    pub channel: Option<String>,
 }
 
 impl Invitation {
@@ -64,6 +67,7 @@ impl Invitation {
             alt: Vec::new(),
             iroh: None,
             authority: None,
+            channel: None,
         })
     }
 
@@ -84,12 +88,12 @@ impl Invitation {
                 link.fragment().unwrap_or_default(),
                 &["v", "server", "server_id", "invite"],
                 &[
-                    "alt", "iroh", "irelay", "access", "iid", "hd", "hf", "vk", "it", "hp",
+                    "alt", "iroh", "irelay", "ch", "access", "iid", "hd", "hf", "vk", "it", "hp",
                 ],
             )?;
             let mut query = url::form_urlencoded::Serializer::new(String::new());
             let mut fragment = url::form_urlencoded::Serializer::new(String::new());
-            for name in ["v", "server", "server_id", "alt", "iroh", "irelay"] {
+            for name in ["v", "server", "server_id", "ch", "alt", "iroh", "irelay"] {
                 if let Some(value) = fields.get(name) {
                     query.append_pair(name, value);
                 }
@@ -124,11 +128,15 @@ impl Invitation {
         let query = fields_with(
             link.query().unwrap_or_default(),
             &["v", "server", "server_id"],
-            &["alt", "iroh", "irelay"],
+            &["alt", "iroh", "irelay", "ch"],
         )?;
         let version = query.get("v").map(String::as_str);
-        // Versions 4 and 5 may list further routes.
-        if !matches!(version, Some("4" | "5"))
+        // Only version 6 names a channel.
+        if version != Some("6") && query.contains_key("ch") {
+            return Err("This invitation contains unexpected or repeated fields.".into());
+        }
+        // Versions 4 to 6 may list further routes.
+        if !matches!(version, Some("4" | "5" | "6"))
             && ["alt", "iroh", "irelay"]
                 .iter()
                 .any(|key| query.contains_key(*key))
@@ -147,6 +155,8 @@ impl Invitation {
                 &["invite", "hp"],
                 &["access", "iid", "hd", "hf", "vk", "it"],
             ),
+            // Version 6 adds a channel; every route and proof stays optional.
+            Some("6") => (&["invite"], &["access", "iid", "hd", "hf", "vk", "it", "hp"]),
             _ => {
                 return Err(
                     "This invitation version is not supported. Update Relay and try again.".into(),
@@ -155,7 +165,7 @@ impl Invitation {
         };
         let fragment = fields_with(link.fragment().unwrap_or_default(), required, optional)?;
         let mut invitation = Self::new(&query["server"], &query["server_id"], &fragment["invite"])?;
-        if matches!(version, Some("4" | "5")) {
+        if matches!(version, Some("4" | "5" | "6")) {
             if let Some(list) = query.get("alt") {
                 invitation.alt = invitation_routes::parse_alternatives(list)?
                     .into_iter()
@@ -185,7 +195,7 @@ impl Invitation {
                 &fragment["vk"],
             )?);
         }
-        if matches!(version, Some("4" | "5")) {
+        if matches!(version, Some("4" | "5" | "6")) {
             let present = ["iid", "hd", "hf", "vk"]
                 .iter()
                 .filter(|key| fragment.contains_key(**key))
@@ -214,6 +224,9 @@ impl Invitation {
                 .map_err(|_| "This invitation has an invalid host identity.")?;
             invitation = invitation.with_authority(Some(pin))?;
         }
+        if let Some(channel) = query.get("ch") {
+            invitation = invitation.with_channel(Some(channel))?;
+        }
         Ok(invitation)
     }
 
@@ -235,6 +248,23 @@ impl Invitation {
             return Err("This invitation has an invalid host identity.".into());
         }
         self.authority = pin;
+        Ok(self)
+    }
+
+    /// The channel to open after joining. Channel ids are uuids today; any
+    /// plain id of up to 128 letters, digits, dashes or underscores is kept.
+    pub fn with_channel(mut self, channel: Option<&str>) -> Result<Self, String> {
+        if let Some(channel) = channel {
+            if channel.is_empty()
+                || channel.len() > 128
+                || !channel
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                return Err("This invitation has an invalid channel.".into());
+            }
+        }
+        self.channel = channel.map(str::to_owned);
         Ok(self)
     }
 
@@ -299,7 +329,9 @@ impl Invitation {
         let query = url::form_urlencoded::Serializer::new(String::new())
             .append_pair(
                 "v",
-                if self.authority.is_some() {
+                if self.channel.is_some() {
+                    "6"
+                } else if self.authority.is_some() {
                     "5"
                 } else if !self.alt.is_empty() || self.iroh.is_some() {
                     "4"
@@ -315,6 +347,10 @@ impl Invitation {
             .append_pair("server_id", &self.server_id)
             .finish();
         let mut query = query;
+        if let Some(channel) = &self.channel {
+            query.push_str("&ch=");
+            query.push_str(channel);
+        }
         if !self.alt.is_empty() {
             query.push_str(
                 &url::form_urlencoded::Serializer::new(String::from("&"))
@@ -966,5 +1002,80 @@ mod authority_tests {
             + "&hp="
             + &URL_SAFE_NO_PAD.encode(serde_json::to_vec(&invalid).unwrap());
         assert!(Invitation::parse(&bad).is_err());
+    }
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+    const ID: &str = "4be44aef-8c98-4db6-a9d5-81c2eb311330";
+    const CHANNEL: &str = "89e0480e-572b-4a5f-ad81-a097a312b512";
+
+    fn plain() -> Invitation {
+        Invitation::new("https://chat.example.org", ID, "synthetic-code").unwrap()
+    }
+
+    #[test]
+    fn version_6_carries_a_channel_and_round_trips() {
+        let (_, _, pin, _) = crate::host_route::tests::fixture();
+        let pinned = Invitation::new("https://source.example", &pin.server_id, "owned-invite")
+            .unwrap()
+            .with_authority(Some(pin))
+            .unwrap();
+        let proof = crate::invite_proof::InviteProof::new(
+            &"ab".repeat(32),
+            "host-device",
+            &"cd".repeat(32),
+            std::array::from_fn(|index| index as u8),
+        )
+        .unwrap();
+        for base in [
+            plain(),
+            plain().with_proof(proof),
+            plain().with_alternatives(&["http://100.70.1.2:4580".into()]).unwrap(),
+            pinned,
+        ] {
+            let invitation = base.with_channel(Some(CHANNEL)).unwrap();
+            assert_eq!(invitation.channel.as_deref(), Some(CHANNEL));
+            let link = invitation.link();
+            assert!(link.starts_with("relay://join?v=6&"), "{link}");
+            let query = link.split('#').next().unwrap();
+            assert!(query.contains(&format!("&ch={CHANNEL}")), "{link}");
+            for text in [link.clone(), invitation.browser_link()] {
+                let parsed = Invitation::parse(&text).unwrap();
+                assert!(parsed == invitation, "{text}");
+                assert_eq!(parsed.link(), link);
+            }
+        }
+        // A short link for a Discord button stays well under 512 characters.
+        assert!(plain().with_channel(Some(CHANNEL)).unwrap().browser_link().len() < 300);
+        assert!(plain().with_channel(None).unwrap().channel.is_none());
+    }
+
+    #[test]
+    fn links_without_a_channel_are_unchanged() {
+        let plain = plain();
+        assert_eq!(
+            plain.link(),
+            format!("relay://join?v=1&server=https%3A%2F%2Fchat.example.org&server_id={ID}#invite=synthetic-code")
+        );
+        assert!(plain.channel.is_none());
+        assert!(!plain.browser_link().contains("v=6"));
+    }
+
+    #[test]
+    fn a_channel_is_refused_outside_version_6_and_when_malformed() {
+        let link = plain().with_channel(Some(CHANNEL)).unwrap().link();
+        for version in ["1", "4", "5"] {
+            assert!(Invitation::parse(&link.replace("v=6", &format!("v={version}"))).is_err());
+        }
+        assert!(Invitation::parse(&link.replace(&format!("&ch={CHANNEL}"), "")).is_ok());
+        for bad in ["", "a/b", "a b", "ä"] {
+            assert!(plain().with_channel(Some(bad)).is_err(), "{bad:?}");
+        }
+        assert!(plain().with_channel(Some(&"x".repeat(129))).is_err());
+        assert!(plain().with_channel(Some(&"x".repeat(128))).is_ok());
+        assert!(Invitation::parse(&link.replace(CHANNEL, "a%2Fb")).is_err());
+        assert!(Invitation::parse(&format!("{}&ch=again", link.split('#').next().unwrap())).is_err());
     }
 }
