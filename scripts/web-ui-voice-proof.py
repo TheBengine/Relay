@@ -56,11 +56,27 @@ def main():
         log.write(line + "\n")
         log.flush()
 
+    # English and Danish (this PC's language) for Fluxer's own labels.
+    danish = {
+        "Join voice channel": "Deltag i talekanal",
+        "Mute": "Slå mikrofonen fra",
+        "Unmute": "Slå mikrofonen til",
+        "Share screen": "Del skærm",
+        "Disconnect": "Afbryd",
+        "Connected to voice": "Forbundet til taleopkald",
+    }
+
     def click(text):
-        return page.evaluate(f"{CLICK_LABEL}({json.dumps(text)})")
+        for label in (text, danish.get(text)):
+            if label and page.evaluate(f"{CLICK_LABEL}({json.dumps(label)})"):
+                return True
+        return False
 
     def seen(text, seconds=15):
-        return page.wait_for(f"{HAS_TEXT}({json.dumps(text)})", seconds)
+        labels = [label for label in (text, danish.get(text)) if label]
+        return page.wait_for(
+            f"{json.dumps(labels)}.some(label => {HAS_TEXT}(label))", seconds
+        )
 
     # Collect what the page logs (errors from the voice code show here).
     page.call("Runtime.enable")
@@ -75,7 +91,7 @@ def main():
     note("open room", click(options.room))
     time.sleep(2)
     note("join room", click("Join voice channel"))
-    connected = seen("Connected to voice", 30) or seen("Voice Connected", 2)
+    connected = seen("Connected to voice", 30)
     note("connected", connected)
     time.sleep(3)
     page.picture(os.path.join(options.out, "v1-in-call.png"))
