@@ -18,6 +18,7 @@ pub const OP_INVALID_SESSION: u8 = 9;
 pub const OP_HELLO: u8 = 10;
 pub const OP_HEARTBEAT_ACK: u8 = 11;
 pub const OP_LAZY_REQUEST: u8 = 14;
+pub const OP_REQUEST_GUILD_COUNTS: u8 = 15;
 
 /// Fluxer's own server uses this interval.
 pub const HEARTBEAT_INTERVAL_MS: u64 = 41_250;
