@@ -63,6 +63,17 @@ struct Seen {
     relationships: Vec<Value>,
     channels: Vec<Value>,
     presences: Vec<Value>,
+    /// Group invitations, pushed to the Relay-only screen when they change.
+    invitations: Vec<Value>,
+}
+
+/// Tell the page's Relay-only screen the current group invitations.
+fn push_invitations(core: &Core, invitations: &[Value]) {
+    core.deliver(&json!({
+        "kind": "event",
+        "topic": "people",
+        "value": {"group_invitations": invitations},
+    }));
 }
 
 enum Pending {
@@ -743,9 +754,11 @@ fn ready(core: &mut Core, ready: &mut Value) {
                 .cloned()
                 .unwrap_or_default(),
             presences: ready["presences"].as_array().cloned().unwrap_or_default(),
+            invitations: channels::invitations(core.ids(), view),
         };
         (seen, view.local.clone())
     });
+    push_invitations(core, &seen.invitations);
     let now = core.now_ms();
     let changed = relationships::remember_since(&mut local, &seen.relationships, now);
     with_state(|state| {
@@ -784,7 +797,11 @@ fn refresh(core: &mut Core) {
         relationships: relationships::list(core.ids(), view),
         channels: channels::list(core.ids(), view),
         presences: presence::list(core.ids(), view),
+        invitations: channels::invitations(core.ids(), view),
     });
+    if new.invitations != old.invitations {
+        push_invitations(core, &new.invitations);
+    }
     let mut dispatches = relationships::diff(&old.relationships, &new.relationships);
     dispatches.extend(channels::diff(&old.channels, &new.channels));
     dispatches.extend(presence::diff(&old.presences, &new.presences));
