@@ -8,7 +8,10 @@
 //! One module per area. Shared pieces are `ids` and the types below.
 //! See `docs/fluxer-bridge/extension-points.md`.
 
+pub mod discovery;
+pub mod gateway;
 pub mod ids;
+pub mod rest;
 
 use serde_json::Value;
 
