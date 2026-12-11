@@ -87,7 +87,7 @@ impl RelayApp {
         // Afterward it opens the ordinary Join screen for the active session.
         let account_gate = self.central_account.provider.is_some()
             && self.central_account.account.is_none()
-            && !self.account_start.bypass;
+            && !self.account_gate_lifted();
         let changing_account = account_gate
             || self.central_account.waiting()
             || self.account_start.pending.is_some()

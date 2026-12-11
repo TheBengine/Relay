@@ -496,12 +496,18 @@ impl RelayApp {
                     self.message_protection.clear();
                     self.protection_ui.forget_connection();
                     self.sync_open_consent();
+                    let guest = self.session.as_ref().is_some_and(|s| s.user.role == relay_protocol::GUEST_ROLE);
+                    if guest {
+                        // A guest never typed a username; the server chose it.
+                        self.login.username = self.session.as_ref().unwrap().user.username.clone();
+                    }
                     if let Some(saved) = self
                         .prefs
                         .communities
                         .iter_mut()
                         .find(|saved| saved.url == self.login.url)
                     {
+                        saved.guest = guest;
                         saved.username = self.login.username.clone();
                         saved.name = self.bootstrap.as_ref().unwrap().server_name.clone();
                         saved.server_id = self.bootstrap.as_ref().unwrap().server_id.clone();
@@ -514,6 +520,7 @@ impl RelayApp {
                             username: self.login.username.clone(),
                             last_target: target.clone(),
                             iroh: crate::iroh_route::saved_for(&self.login.url),
+                            guest,
                             ..Default::default()
                         });
                         if self.prefs.communities.len() > 12 {
@@ -2109,9 +2116,14 @@ impl RelayApp {
                 Update::GuestAccess { origin, enabled } => {
                     self.guests.access = Some((origin.url, enabled));
                 }
-                Update::GuestKept { origin: _, user } => {
+                Update::GuestKept { origin, user } => {
                     // The next bootstrap refresh brings the new role and name.
                     self.busy = false;
+                    if let Some(saved) = self.prefs.communities.iter_mut().find(|s| s.url == origin.url) {
+                        saved.guest = false;
+                        saved.username = user.username.clone();
+                        self.save_preferences();
+                    }
                     self.guests.keep_password.clear();
                     self.notice = Some((
                         format!("Your place is kept. Next time, sign in as {}.", user.username),

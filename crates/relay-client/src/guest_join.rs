@@ -47,6 +47,12 @@ pub fn valid_name(input: &str) -> Result<String, &'static str> {
     Ok(name.to_owned())
 }
 
+/// Whether Relay opens without asking for a Relay account: this PC keeps a
+/// guest place on some server, and that place must stay reachable.
+pub fn opens_without_account(communities: &[crate::community::SavedCommunity]) -> bool {
+    communities.iter().any(|saved| saved.guest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,6 +93,27 @@ mod tests {
         new["guest_join"] = true.into();
         let new: crate::connection_setup::ServerSummary = serde_json::from_value(new).unwrap();
         assert!(new.guest_join);
+    }
+
+    #[test]
+    fn a_kept_guest_place_opens_relay_without_an_account() {
+        use crate::community::SavedCommunity;
+        let member = SavedCommunity { url: "https://a.invalid".into(), ..Default::default() };
+        assert!(!opens_without_account(&[]));
+        assert!(!opens_without_account(&[member.clone()]));
+        let guest = SavedCommunity { url: "https://b.invalid".into(), guest: true, ..Default::default() };
+        assert!(opens_without_account(&[member, guest]));
+    }
+
+    #[test]
+    fn the_guest_mark_is_saved_only_when_set() {
+        use crate::community::SavedCommunity;
+        let plain = serde_json::to_value(SavedCommunity::default()).unwrap();
+        assert!(plain.get("guest").is_none());
+        let old: SavedCommunity = serde_json::from_value(plain).unwrap();
+        assert!(!old.guest);
+        let guest = SavedCommunity { guest: true, ..Default::default() };
+        assert_eq!(serde_json::to_value(guest).unwrap()["guest"], true);
     }
 
     #[test]

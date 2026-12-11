@@ -293,6 +293,11 @@ fn friends_connection_contents(ui: &mut egui::Ui, error: Option<&str>, connectin
 
 impl RelayApp {
     /// The verified global account can show the shell before Friends connects.
+    /// Relay opens without a Relay account for a guest: one who chose "Join
+    /// with only a name" now, or whose guest place is kept on this PC.
+    pub(super) fn account_gate_lifted(&self) -> bool {
+        self.account_start.bypass || crate::guest_join::opens_without_account(&self.prefs.communities)
+    }
     pub(super) fn signed_in_shell(&self) -> bool {
         signed_shell_allowed(self.central_account.account.is_some(),
             self.account_start.clearing_previous_account.is_some(), self.hosting_setup.choosing_creation,
@@ -369,7 +374,7 @@ impl RelayApp {
             return true;
         }
         let gate = self.central_account.account.is_none()
-            && !self.account_start.bypass
+            && !self.account_gate_lifted()
             && (self.central_account.provider.is_some() || self.session.is_none());
         let invitation_form = (self.session.is_none()
             && self.hosting_setup.entry == host_setup_ui::LoginEntry::Join
@@ -484,6 +489,15 @@ impl RelayApp {
                     }
                 } else {
                     ui.label(RichText::new("Relay account sign-in is not configured in this copy. Install the latest version of Relay.").color(c_muted()));
+                }
+                if invitation_waiting && !self.central_account.waiting() {
+                    ui.add_space(20.0);
+                    ui.label(RichText::new("Just visiting?").color(c_muted()));
+                    if entry_surface::text_action(ui, "Join with only a name").clicked() {
+                        // The join form asks the server; one that requires an
+                        // account says so there and offers sign-in again.
+                        self.account_start.bypass = true;
+                    }
                 }
                 if let Some(error) = self.central_account.error {
                     ui.add_space(16.0);

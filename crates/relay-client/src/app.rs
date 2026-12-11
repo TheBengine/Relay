@@ -1342,6 +1342,19 @@ impl RelayApp {
                 crate::iroh_route::register(route);
             }
         }
+        // A brand-new profile with no invitation from the browser: the download
+        // page left the invitation on the clipboard, so look once.
+        let fresh = launch.initial.is_none()
+            && prefs.communities.is_empty()
+            && prefs.profile_name.is_empty()
+            && prefs.username.is_empty()
+            && prefs.last_relay_identity.is_none();
+        let first_invitation = launch.initial.clone().or_else(|| {
+            crate::invitation_clipboard::first_start_invitation(
+                fresh,
+                &mut crate::invitation_clipboard::SystemClipboard,
+            )
+        });
         let args: Vec<String> = std::env::args().collect();
         if args.iter().any(|argument| argument == "--low-latency") {
             prefs
@@ -1496,7 +1509,7 @@ impl RelayApp {
             account_feedback: Default::default(),
             account_start: Default::default(),
             add_community: crate::connection_setup::JoinFlow::default(),
-            external_invitation: crate::invitation_launch::Pending::initial(launch.initial),
+            external_invitation: crate::invitation_launch::Pending::initial(first_invitation),
             guests: GuestState::default(),
             #[cfg(windows)]
             invitation_inbox: launch.inbox,
