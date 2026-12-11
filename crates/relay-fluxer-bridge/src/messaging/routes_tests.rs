@@ -278,7 +278,35 @@ fn sending_turns_tokens_into_relay_text_and_keeps_the_nonce() {
             reply_to: Some("m1".into()),
             nonce: "n-1".into(),
             uploads: vec!["op-1".into()],
+            saved: None,
         }
+    );
+}
+
+#[test]
+fn a_saved_media_file_can_be_sent_alone() {
+    let mut f = fixture();
+    let meme = Ids::snowflake(&mut f.ids, Kind::Other, "messaging/saved-media/cat.png", 1);
+    let send = |f: &mut Fixture, body: Value| {
+        plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{}/messages", f.channel),
+            body,
+        )
+    };
+    let Plan::Send { content, saved, .. } =
+        send(&mut f, json!({"favorite_meme_id": meme, "nonce": "n"}))
+    else {
+        panic!("send");
+    };
+    assert_eq!(content, "");
+    assert_eq!(saved.as_deref(), Some("cat.png"));
+    // An id that is not in the folder is refused.
+    let other = Ids::snowflake(&mut f.ids, Kind::Other, "voice/session/1", 1);
+    assert_eq!(
+        status(send(&mut f, json!({"favorite_meme_id": other}))),
+        404
     );
 }
 

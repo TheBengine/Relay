@@ -29,6 +29,9 @@ use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
+#[path = "messaging_saved.rs"]
+mod saved;
+
 pub(super) const AREA: Area = Area {
     name: "messaging",
     rest,
@@ -38,6 +41,8 @@ pub(super) const AREA: Area = Area {
     ready,
     invoke,
     tick,
+    // GIF search goes through Relay's GIF backend (`Plan::Gifs`).
+    features: |features| features.gifs = true,
     ..Area::NONE
 };
 
@@ -706,6 +711,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             reply_to,
             nonce,
             uploads,
+            saved: saved_file,
         } => {
             let attachment_ids = match uploaded(&conversation, &uploads) {
                 Ok(ids) => ids,
@@ -719,6 +725,18 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             } else {
                 nonce
             };
+            if let Some(file) = saved_file {
+                return saved::send(
+                    core,
+                    &conversation,
+                    &file,
+                    content,
+                    mentions,
+                    reply_to,
+                    client_id,
+                    attachment_ids,
+                );
+            }
             let target = target_of(&conversation);
             let ticket = core.defer();
             if let Err(response) = core.on_server(
@@ -993,8 +1011,10 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             message_id,
         } => save_message(core, conversation, message_id),
         Plan::UnsaveMessage { key } => unsave_message(core, &key),
-        // Saved media comes later.
-        Plan::Memes => Outcome::Now(Response::ok(json!([]))),
+        Plan::Memes => saved::list(core),
+        Plan::SaveMeme { source, name } => saved::save(core, source, name),
+        Plan::RenameMeme { file, name } => saved::rename(core, &file, &name),
+        Plan::DeleteMeme { file } => saved::delete(core, &file),
         other => {
             let name = format!("{other:?}");
             let name = name
@@ -1454,8 +1474,9 @@ fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
         }
         MediaRequest::Gif(id) => return Some(gif(core, id)),
         MediaRequest::Clip(token) => return Some(Outcome::Bytes(clip_take(&token))),
-        // GIFs, saved media and voice takes come later.
-        _ => return Some(Outcome::Bytes(media_failed(404))),
+        MediaRequest::Saved(snowflake) => {
+            return Some(Outcome::Bytes(saved::serve(core, &snowflake)))
+        }
     };
     let Some((server_id, attachment)) = attachment_of(core, &snowflake) else {
         return Some(Outcome::Bytes(media_failed(404)));
@@ -1969,15 +1990,23 @@ fn gif(core: &mut Core, id: String) -> Outcome {
         return Outcome::Bytes(bytes);
     }
     let ticket = core.defer();
-    state(|state| {
-        let waiters = state.gif_waiters.entry(id.clone()).or_default();
-        if waiters.is_empty() {
-            state.gif_queue.push_back((id, 0));
-        }
-        waiters.push(ticket);
-    });
+    queue_gif(&id);
+    state(|state| state.gif_waiters.entry(id).or_default().push(ticket));
     pump_gifs(core);
     Outcome::Later(ticket)
+}
+
+/// Queues a GIF to load unless it is already loading for the page or for
+/// a save. Call before adding the new waiter.
+fn queue_gif(id: &str) {
+    if saved::wants_gif(id) {
+        return;
+    }
+    state(|state| {
+        if state.gif_waiters.get(id).is_none_or(Vec::is_empty) {
+            state.gif_queue.push_back((id.to_owned(), 0));
+        }
+    });
 }
 
 /// Loads queued GIFs, two at a time: Relay's core runs four side fetches,
@@ -2017,6 +2046,7 @@ fn pump_gifs(core: &mut Core) {
 }
 
 fn gif_done(core: &mut Core, id: &str, answer: Bytes) {
+    saved::gif_loaded(core, id, &answer);
     let waiters = state(|state| state.gif_waiters.remove(id)).unwrap_or_default();
     for ticket in waiters {
         core.complete_bytes(
@@ -2825,6 +2855,7 @@ fn send_pending_firsts(core: &mut Core, server_id: &str) {
                 reply_to: None,
                 nonce: first.nonce,
                 uploads: Vec::new(),
+                saved: None,
             },
         );
     }
@@ -2995,6 +3026,7 @@ fn newest_cached(server_id: &str, target: &Target) -> Option<Message> {
 /// open community whose newest message is not known yet are read, and the
 /// page told with `CHANNEL_UPDATE`.
 fn ready(core: &mut Core, ready: &mut Value) {
+    saved::ready(core, ready);
     let origin = core.origin().to_owned();
     let active = core.active_server().map(str::to_owned);
     let servers = core.servers().to_vec();
@@ -3191,7 +3223,15 @@ fn on_update(core: &mut Core, update: &Update) {
         Update::Edited(message_id) => edited(core, message_id),
         Update::AttachmentBytes {
             request_id, result, ..
-        } => media_arrived(core, *request_id, result),
+        } => {
+            let bytes = result
+                .as_ref()
+                .map(|b| b.as_slice())
+                .map_err(String::as_str);
+            if !saved::bytes_arrived(core, *request_id, bytes) {
+                media_arrived(core, *request_id, result)
+            }
+        }
         Update::LinkPreview { url, link, result } => preview_arrived(core, url, link, result),
         Update::GifPage { request_id, result } => gifs_arrived(core, *request_id, result),
         Update::GifBytes { request_id, result } => gif_arrived(core, *request_id, result),
@@ -3201,7 +3241,9 @@ fn on_update(core: &mut Core, update: &Update) {
             ..
         } => {
             let result = Ok(attachment.id.clone());
-            if !clip_uploaded(core, operation_id, &result) {
+            if !clip_uploaded(core, operation_id, &result)
+                && !saved::uploaded(core, operation_id, &result)
+            {
                 upload_done(core, operation_id, result)
             }
         }
@@ -3211,7 +3253,9 @@ fn on_update(core: &mut Core, update: &Update) {
             ..
         } => {
             let result = Err(error.clone());
-            if !clip_uploaded(core, operation_id, &result) {
+            if !clip_uploaded(core, operation_id, &result)
+                && !saved::uploaded(core, operation_id, &result)
+            {
                 upload_done(core, operation_id, result)
             }
         }
@@ -3291,6 +3335,9 @@ fn on_update(core: &mut Core, update: &Update) {
             ..
         } => search_arrived(core, *request_id, messages, remaining, errors),
         Update::RequestFailed { request_id, error } => {
+            if saved::bytes_arrived(core, *request_id, Err(error)) {
+                return;
+            }
             let Some(waiting) = take_waiting(*request_id) else {
                 return;
             };

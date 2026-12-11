@@ -27,6 +27,9 @@ pub struct Local {
     pub followed_threads: BTreeSet<String>,
     /// Channel key -> time the pins were last opened, in ms.
     pub pins_seen: BTreeMap<String, u64>,
+    /// Saved-media file -> the Relay attachment it was saved from, so a
+    /// message shows its picture as saved.
+    pub saved_media: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -173,8 +173,9 @@ pub fn answer(
             reply_to,
             nonce,
             uploads,
+            saved,
         } => {
-            if !uploads.is_empty() {
+            if !uploads.is_empty() || saved.is_some() {
                 return Some(Response::unsupported("files on the demo server"));
             }
             let (channel_id, recipient_id) = match &conversation.kind {

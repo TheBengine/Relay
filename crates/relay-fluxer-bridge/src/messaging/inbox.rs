@@ -666,13 +666,14 @@ fn save_meme_from_message(
     }
 }
 
-fn saved_file(ids: &dyn Ids, snowflake: &str) -> Option<String> {
+/// The saved-media file behind a meme id.
+pub fn saved_file(ids: &dyn Ids, snowflake: &str) -> Option<String> {
     ids.relay_id(Kind::Other, snowflake)?
         .strip_prefix(SAVED_MEDIA_KEY)
         .map(str::to_owned)
 }
 
-fn unknown_meme() -> Response {
+pub(crate) fn unknown_meme() -> Response {
     Response::error(404, "UNKNOWN_FAVORITE_MEME", "Unknown saved media")
 }
 
@@ -686,6 +687,92 @@ pub struct SavedFile {
     pub modified_ms: u64,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// The Relay attachment it was saved from, when known.
+    pub attachment_id: Option<String>,
+}
+
+/// Most saved-media files listed (newest first).
+pub const MAX_SAVED_MEDIA: usize = 500;
+
+/// The type of a saved-media file by its extension. `None` for files that
+/// are not pictures or videos; those are not listed.
+pub fn saved_content_type(file: &str) -> Option<&'static str> {
+    let extension = file.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        _ => return None,
+    })
+}
+
+/// A file name that is safe in any folder, the same rule as the classic
+/// window's saved media (`host_chat_ui::safe_file_name`).
+pub fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(80)
+        .collect();
+    let cleaned = cleaned.trim_matches(|c| c == '.' || c == ' ').to_owned();
+    if cleaned.is_empty() {
+        "media".into()
+    } else {
+        cleaned
+    }
+}
+
+/// The file a saved attachment gets. Without a name it is the classic
+/// window's name, so both windows see the same file as already saved.
+pub fn saved_name(attachment_id: &str, attachment_name: &str, wanted: Option<&str>) -> String {
+    match wanted.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => with_extension_of(attachment_name, name),
+        None => {
+            let short: String = attachment_id
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .take(8)
+                .collect();
+            format!("{short}-{}", safe_file_name(attachment_name))
+        }
+    }
+}
+
+/// The classic window's name for a kept GIPHY GIF.
+pub fn saved_gif_name(gif_id: &str) -> String {
+    format!("giphy-{}.gif", safe_file_name(gif_id))
+}
+
+/// `file` renamed to `name`, keeping its extension.
+pub fn renamed(file: &str, name: &str) -> String {
+    with_extension_of(file, name)
+}
+
+fn with_extension_of(file: &str, name: &str) -> String {
+    let stem = safe_file_name(name);
+    match file.rsplit_once('.') {
+        Some((_, extension)) if !extension.is_empty() => {
+            let extension = safe_file_name(extension);
+            let suffix = format!(".{}", extension.to_ascii_lowercase());
+            if stem.to_ascii_lowercase().ends_with(&suffix) {
+                stem
+            } else {
+                format!("{stem}.{extension}")
+            }
+        }
+        _ => stem,
+    }
 }
 
 /// A saved-media file as Fluxer's `FavoriteMemeResponse`.
@@ -709,7 +796,7 @@ pub fn meme_json(ids: &mut dyn Ids, origin: &str, saved: &SavedFile) -> Value {
         "attachment_id": id,
         "filename": saved.file,
         "content_type": saved.content_type,
-        "content_hash": null,
+        "content_hash": saved.attachment_id.as_deref().map(media::content_hash),
         "size": saved.size,
         "width": saved.width,
         "height": saved.height,

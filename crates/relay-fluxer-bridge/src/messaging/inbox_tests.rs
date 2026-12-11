@@ -501,10 +501,14 @@ fn saved_media_is_the_local_folder() {
         modified_ms: 1_797_000_000_000,
         width: Some(4),
         height: Some(3),
+        attachment_id: Some("a1".into()),
     };
     let meme = meme_json(&mut f.ids, ORIGIN, &saved);
     assert_eq!(meme["name"], "cat");
     assert_eq!(meme["user_id"], f.me);
+    // The same mark as the attachment it came from, so the message shows
+    // the picture as saved.
+    assert_eq!(meme["content_hash"], media::content_hash("a1"));
     let id = meme["id"].as_str().unwrap().to_owned();
     assert_eq!(meme["url"], media::saved_url(ORIGIN, &id));
     assert_eq!(
@@ -624,4 +628,23 @@ fn giphy_links_and_favourites() {
         resolved["entries"][0]["proxy_url"],
         format!("{ORIGIN}/media/gifs/abc")
     );
+}
+
+#[test]
+fn saved_media_names_match_the_classic_window_and_keep_the_extension() {
+    assert_eq!(
+        saved_name("a1-b2c3d4e5f6", "cat pic?.png", None),
+        "a1b2c3d4-cat pic_.png"
+    );
+    assert_eq!(saved_name("a1", "cat.png", Some("  my cat ")), "my cat.png");
+    assert_eq!(saved_name("a1", "cat.png", Some("dog.png")), "dog.png");
+    assert_eq!(saved_name("a1", "cat.png", Some("../x")), "_x.png");
+    assert_eq!(saved_gif_name("abc"), "giphy-abc.gif");
+    assert_eq!(renamed("a1b2-cat.GIF", "funny"), "funny.GIF");
+    assert_eq!(renamed("noext", "x"), "x");
+    assert_eq!(safe_file_name(" .. "), "media");
+    assert_eq!(saved_content_type("x.JPG"), Some("image/jpeg"));
+    assert_eq!(saved_content_type("x.mp4"), Some("video/mp4"));
+    assert_eq!(saved_content_type("notes.txt"), None);
+    assert_eq!(saved_content_type("noext"), None);
 }

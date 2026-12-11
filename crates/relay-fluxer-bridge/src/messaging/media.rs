@@ -44,6 +44,12 @@ pub fn saved_url(origin: &str, snowflake: &str) -> String {
     url(origin, "saved", snowflake)
 }
 
+/// What Fluxer compares to tell that a message's file is in saved media.
+/// Relay does not hash files, so the attachment's own id stands in.
+pub fn content_hash(attachment_id: &str) -> String {
+    format!("relay-attachment:{attachment_id}")
+}
+
 pub fn clip_url(origin: &str, token: &str) -> String {
     url(origin, "clips", token)
 }

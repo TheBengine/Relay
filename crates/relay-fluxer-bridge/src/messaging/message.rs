@@ -322,6 +322,7 @@ pub fn attachment_json(
         "size": attachment.size,
         "url": url,
         "proxy_url": url,
+        "content_hash": media::content_hash(&attachment.id),
         "flags": 0,
     });
     if let Some((width, height)) = size.filter(|(w, h)| *w > 0 && *h > 0) {

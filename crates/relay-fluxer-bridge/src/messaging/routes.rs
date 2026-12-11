@@ -102,6 +102,9 @@ pub enum Plan {
         nonce: String,
         /// Operation ids from the upload plan, in message order.
         uploads: Vec<String>,
+        /// A file of the saved-media folder sent with the message
+        /// (`favorite_meme_id`); the wiring uploads it first.
+        saved: Option<String>,
     },
     Edit {
         conversation: Conversation,
@@ -750,12 +753,16 @@ fn send(
         .get("sticker_ids")
         .and_then(Value::as_array)
         .is_some_and(|s| !s.is_empty())
-        || body.get("favorite_meme_id").is_some_and(|m| !m.is_null())
     {
-        return Plan::Now(Response::unsupported(
-            "stickers and saved memes in this message yet",
-        ));
+        return Plan::Now(Response::unsupported("stickers"));
     }
+    let saved = match body.get("favorite_meme_id").filter(|m| !m.is_null()) {
+        Some(id) => match id.as_str().and_then(|id| inbox::saved_file(ids, id)) {
+            Some(file) => Some(file),
+            None => return Plan::Now(inbox::unknown_meme()),
+        },
+        None => None,
+    };
     let nonce = body
         .get("nonce")
         .and_then(Value::as_str)
@@ -789,7 +796,7 @@ fn send(
             .and_then(Value::as_str)
             .unwrap_or_default();
         let (content, mentions) = relay_text(text, ids, directory, &conversation);
-        if content.trim().is_empty() && uploads.is_empty() {
+        if content.trim().is_empty() && uploads.is_empty() && saved.is_none() {
             return Plan::Now(invalid("content", "The message is empty."));
         }
         if content.starts_with(polls::PREFIX) {
@@ -810,6 +817,7 @@ fn send(
         reply_to,
         nonce,
         uploads,
+        saved,
     }
 }
 
