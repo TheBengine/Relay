@@ -307,8 +307,9 @@ unchanged.
    file limit. The egui window ignores the update.
 3. ~~Voice clip as Ogg Opus~~: done in the pure layer
    (`messaging::voice::to_ogg_opus`, tested against a strict Ogg reader).
-4. **GIF backend without egui.** `online_gifs` requests and media fetches
-   usable without an `egui::Context` (today the worker repaints a context).
+4. **GIF backend without egui.** Done: `online_gifs::Blocking {browse,
+   animation}` uses the same `Backend` (server proxy or GIPHY key) with no
+   `egui::Context`; the bridge calls it from its own worker threads.
 
 ## Agreed with the foundation (11 Dec 2026)
 

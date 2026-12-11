@@ -481,6 +481,37 @@ impl Loader {
     }
 }
 
+/// GIF calls without a window, for the Fluxer bridge. They block, so the
+/// bridge runs them on its own worker threads; nothing here needs egui.
+pub struct Blocking {
+    client: Client,
+    backend: Backend,
+}
+
+impl Blocking {
+    pub fn new(backend: Backend) -> Result<Self, String> {
+        Ok(Self {
+            client: client().map_err(|_| "Online GIFs could not start.".to_owned())?,
+            backend,
+        })
+    }
+
+    /// Search (`query` not empty) or trending, 20 at a time from `offset`.
+    pub fn browse(&self, query: &str, offset: usize) -> Result<Page, String> {
+        page(&self.backend.browse(&self.client, query.trim(), offset, None)?)
+    }
+
+    /// The animated GIF of one id, for `/media/gifs/<id>`.
+    pub fn animation(&self, id: &str) -> Result<Vec<u8>, String> {
+        if !valid_id(id) {
+            return Err("Invalid GIF link.".into());
+        }
+        let gif = gif(&self.backend.lookup(&self.client, id)?)?;
+        self.backend
+            .fetch(&self.client, &gif.animated, chat_media::MAX_COMPRESSED_BYTES)
+    }
+}
+
 fn execute(client: &Client, backend: &Backend, request: Request) -> ResultItem {
     match request {
         Request::Browse {
