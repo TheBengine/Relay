@@ -142,8 +142,8 @@ valid login session, join access) in the shared room.
 - In the Discord settings the admin presses "Create the link for Discord". The
   client builds a normal browser invitation
   (`https://thebengine.github.io/Relay/#...`) through the existing route choice,
-  without proof fields, `access`, `it` or `hp` routes that need them, and
-  sends it to the server as the link template.
+  without proof fields, without `access` and without `it`, and sends it to
+  the server as the link template.
 - The thread "Let people join Relay without setup" (branch
   `claude/project-thread-wiilrk`, spec
   `docs/superpowers/specs/2026-12-11-guest-join-design.md`) adds invitation
