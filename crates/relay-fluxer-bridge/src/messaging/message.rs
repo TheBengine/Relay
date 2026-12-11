@@ -8,6 +8,7 @@ use super::{embeds, media, mentions, polls::RelayPoll, voice};
 use crate::ids::Kind;
 use crate::world::{self, Scope};
 use crate::Ids;
+use relay_protocol::chat_features::LinkPreview;
 use relay_protocol::{Attachment, Message, Reaction, User};
 use serde_json::{json, Map, Value};
 
@@ -36,6 +37,12 @@ pub trait Lookup {
     /// them from the decrypted file. Relay's server does not store them, and
     /// Fluxer shows an image inline only when it knows its size.
     fn image_size(&self, _attachment_id: &str) -> Option<(u32, u32)> {
+        None
+    }
+    /// The preview of the message's first link, once Relay's core fetched
+    /// it through the community's host: the link, the preview and whether
+    /// the bridge serves its picture.
+    fn link_preview(&self, _content: &str) -> Option<(String, LinkPreview, bool)> {
         None
     }
 }
@@ -245,6 +252,15 @@ fn base(
     object.insert("mentions".into(), json!(mention_users));
     object.insert("mention_roles".into(), json!([]));
     let embeds: Vec<Value> = embeds::gif_embed(lookup.media_origin(), &message.content)
+        .or_else(|| {
+            let (link, preview, picture) = lookup.link_preview(&message.content)?;
+            Some(embeds::link_embed(
+                lookup.media_origin(),
+                &link,
+                &preview,
+                picture,
+            ))
+        })
         .into_iter()
         .collect();
     object.insert("embeds".into(), json!(embeds));

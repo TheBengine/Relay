@@ -50,6 +50,12 @@ const SIZE_READS: usize = 2;
 /// page's request for the picture right after is answered at once.
 const PICTURE_CACHE_BYTES: usize = 48 * 1024 * 1024;
 
+/// Link previews asked of Relay's core at once (it runs four side fetches).
+const PREVIEW_READS: usize = 2;
+
+/// Link previews remembered, with their pictures. Oldest are dropped first.
+const PREVIEWS_KEPT: usize = 300;
+
 /// What a request id of ours is waiting for.
 enum Waiting {
     History {
@@ -146,6 +152,21 @@ struct State {
     /// Pictures already decrypted: `<server>/<attachment>`, the answer.
     pictures: VecDeque<(String, Bytes)>,
     picture_bytes: usize,
+    /// `<server>/<link>` to its preview, in the order they were asked for.
+    previews: VecDeque<(String, Preview)>,
+    preview_queue: VecDeque<(String, String)>,
+    preview_reads: usize,
+}
+
+/// A link preview Relay's core fetched through the community's host.
+enum Preview {
+    Waiting,
+    Ready {
+        preview: relay_protocol::chat_features::LinkPreview,
+        /// The picture as PNG, served at `/media/previews/<key>`.
+        picture: Option<Bytes>,
+    },
+    None,
 }
 
 /// One file the page planned to upload (presigned flow).
@@ -267,6 +288,25 @@ impl Lookup for ServerLookup<'_> {
         let key = format!("{}/{attachment_id}", self.server_id);
         state(|state| state.sizes.get(&key).copied().flatten())
     }
+    fn link_preview(
+        &self,
+        content: &str,
+    ) -> Option<(String, relay_protocol::chat_features::LinkPreview, bool)> {
+        let link = first_link(content)?;
+        let key = format!("{}/{link}", self.server_id);
+        state(|state| {
+            state
+                .previews
+                .iter()
+                .find(|(k, _)| *k == key)
+                .and_then(|(_, p)| match p {
+                    Preview::Ready { preview, picture } => {
+                        Some((link.clone(), preview.clone(), picture.is_some()))
+                    }
+                    _ => None,
+                })
+        })
+    }
 }
 
 // Keys and conversions
@@ -345,6 +385,7 @@ fn to_json(core: &mut Core, server_id: &str, messages: &[Message]) -> Vec<Value>
         return Vec::new();
     };
     read_sizes(core, server_id, messages);
+    read_previews(core, server_id, &server, messages);
     let origin = core.origin().to_owned();
     let lookup = ServerLookup {
         server_id,
@@ -1233,9 +1274,15 @@ fn channels_json(core: &mut Core, server_id: &str) -> Vec<Value> {
 
 fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
     let wanted = media::parse(&request.path)?;
-    let MediaRequest::Attachment(snowflake) = wanted else {
-        // Link previews, GIFs, saved media and voice takes come later.
-        return Some(Outcome::Bytes(media_failed(404)));
+    let snowflake = match wanted {
+        MediaRequest::Attachment(snowflake) => snowflake,
+        MediaRequest::Preview(key) => {
+            return Some(Outcome::Bytes(
+                preview_picture(&key).unwrap_or_else(|| media_failed(404)),
+            ))
+        }
+        // GIFs, saved media and voice takes come later.
+        _ => return Some(Outcome::Bytes(media_failed(404))),
     };
     let Some((server_id, attachment)) = attachment_of(core, &snowflake) else {
         return Some(Outcome::Bytes(media_failed(404)));
@@ -1496,6 +1543,14 @@ fn kept_picture(key: &str) -> Option<Bytes> {
 /// Sends every cached message that carries this picture again, now with
 /// its size.
 fn resend_with_picture(core: &mut Core, server_id: &str, attachment_id: &str) {
+    resend_where(core, server_id, |m| {
+        m.attachments.iter().any(|a| a.id == attachment_id)
+    });
+}
+
+/// Sends the cached messages of a server that match `wanted` again, as
+/// `MESSAGE_UPDATE`.
+fn resend_where(core: &mut Core, server_id: &str, wanted: impl Fn(&Message) -> bool) {
     let prefix = format!("{server_id}/");
     let messages: Vec<Message> = state(|state| {
         state
@@ -1503,7 +1558,7 @@ fn resend_with_picture(core: &mut Core, server_id: &str, attachment_id: &str) {
             .iter()
             .filter(|(key, _)| key.starts_with(&prefix))
             .flat_map(|(_, list)| list.iter())
-            .filter(|m| m.attachments.iter().any(|a| a.id == attachment_id))
+            .filter(|m| wanted(m))
             .cloned()
             .collect()
     });
@@ -1519,6 +1574,190 @@ fn resend_with_picture(core: &mut Core, server_id: &str, attachment_id: &str) {
             ));
         }
     }
+}
+
+// Link previews: Relay's core asks the community's host for the page's
+// title and picture (the PC itself never opens the link), as the old window
+// does when the community allows previews. The picture is served by the
+// bridge under `/media/previews/<key>`.
+
+/// The first web link of a message outside code and spoilers, as the old
+/// window picks it.
+fn first_link(content: &str) -> Option<String> {
+    let bounded: String = content.chars().take(10_000).collect();
+    crate::message_format::parse(&bounded)
+        .into_iter()
+        .filter(|span| !span.style.code && !span.style.spoiler)
+        .filter_map(|span| span.link)
+        .find(|link| {
+            link.len() <= relay_protocol::chat_features::MAX_PREVIEW_URL
+                && url::Url::parse(link).is_ok_and(|u| matches!(u.scheme(), "https" | "http"))
+        })
+}
+
+fn read_previews(core: &mut Core, server_id: &str, server: &Bootstrap, messages: &[Message]) {
+    if !server.chat_features.link_previews() || core.active_server() != Some(server_id) {
+        return;
+    }
+    state(|state| {
+        for m in messages {
+            // A GIF link shows the GIF instead.
+            let Some(link) = first_link(&m.content) else {
+                continue;
+            };
+            if relay_fluxer_bridge::messaging::inbox::gif_id(&link).is_some() {
+                continue;
+            }
+            let key = format!("{server_id}/{link}");
+            if state.previews.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            state.previews.push_back((key, Preview::Waiting));
+            while state.previews.len() > PREVIEWS_KEPT {
+                state.previews.pop_front();
+            }
+            state.preview_queue.push_back((server_id.to_owned(), link));
+        }
+    });
+    pump_previews(core);
+}
+
+fn pump_previews(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.preview_reads >= PREVIEW_READS {
+                return None;
+            }
+            let next = state.preview_queue.pop_front()?;
+            state.preview_reads += 1;
+            Some(next)
+        });
+        let Some((server_id, link)) = next else {
+            return;
+        };
+        let sent = core.active_server() == Some(server_id.as_str())
+            && origin(core, &server_id).is_some_and(|origin| {
+                core.on_server(
+                    &server_id,
+                    Command::LinkPreview {
+                        origin,
+                        link: link.clone(),
+                    },
+                )
+                .is_ok()
+            });
+        if !sent {
+            // Asked again when the message is shown on its server.
+            state(|state| {
+                state.preview_reads -= 1;
+                let key = format!("{server_id}/{link}");
+                state.previews.retain(|(k, _)| *k != key);
+            });
+        }
+    }
+}
+
+fn preview_arrived(
+    core: &mut Core,
+    url: &str,
+    link: &str,
+    result: &Result<
+        (
+            relay_protocol::chat_features::LinkPreview,
+            Option<crate::chat_media::DecodedMedia>,
+        ),
+        String,
+    >,
+) {
+    let Some(server_id) = server_by_url(core, url) else {
+        return;
+    };
+    let key = format!("{server_id}/{link}");
+    let asked = state(|state| {
+        state.preview_reads = state.preview_reads.saturating_sub(1);
+        state.previews.iter().any(|(k, _)| *k == key)
+    });
+    if !asked {
+        // The old window's own request, or one already dropped.
+        pump_previews(core);
+        return;
+    }
+    let ready = match result {
+        Ok((preview, picture)) => {
+            let mut preview = preview.clone();
+            let picture = picture.as_ref().and_then(|media| {
+                let frame = media.frames.first()?;
+                let [width, height] = frame.image.size;
+                preview.image_width.get_or_insert(width as u32);
+                preview.image_height.get_or_insert(height as u32);
+                png_of(&frame.image)
+            });
+            Preview::Ready { preview, picture }
+        }
+        Err(error) if error == "Busy" => {
+            // Relay's core was busy with other fetches: ask again.
+            state(|state| {
+                state.previews.retain(|(k, _)| *k != key);
+            });
+            pump_previews(core);
+            return;
+        }
+        Err(_) => Preview::None,
+    };
+    let shown = matches!(ready, Preview::Ready { .. });
+    state(|state| {
+        if let Some((_, slot)) = state.previews.iter_mut().find(|(k, _)| *k == key) {
+            *slot = ready;
+        }
+    });
+    if shown {
+        resend_where(core, &server_id, |m| {
+            first_link(&m.content).as_deref() == Some(link)
+        });
+    }
+    pump_previews(core);
+}
+
+/// A decoded preview picture as PNG for the page.
+fn png_of(image: &eframe::egui::ColorImage) -> Option<Bytes> {
+    use image::ImageEncoder;
+    let [width, height] = image.size;
+    let rgba: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|p| p.to_srgba_unmultiplied())
+        .collect();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&rgba, width as u32, height as u32, image::ColorType::Rgba8)
+        .ok()?;
+    Some(Bytes {
+        status: 200,
+        content_type: "image/png".into(),
+        bytes: zeroize::Zeroizing::new(png),
+    })
+}
+
+fn preview_picture(key: &str) -> Option<Bytes> {
+    state(|state| {
+        state.previews.iter().find_map(|(k, preview)| {
+            let (_, link) = k.split_once('/')?;
+            if relay_fluxer_bridge::messaging::embeds::preview_key(link) != key {
+                return None;
+            }
+            match preview {
+                Preview::Ready {
+                    picture: Some(bytes),
+                    ..
+                } => Some(Bytes {
+                    status: bytes.status,
+                    content_type: bytes.content_type.clone(),
+                    bytes: bytes.bytes.clone(),
+                }),
+                _ => None,
+            }
+        })
+    })
 }
 
 // relay.invoke: Relay-only controls of the message view.
@@ -1638,6 +1877,7 @@ fn on_update(core: &mut Core, update: &Update) {
         Update::AttachmentBytes {
             request_id, result, ..
         } => media_arrived(core, *request_id, result),
+        Update::LinkPreview { url, link, result } => preview_arrived(core, url, link, result),
         Update::UploadFinished {
             operation_id,
             attachment,

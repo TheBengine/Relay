@@ -26,6 +26,26 @@ impl Lookup for Community {
     fn image_size(&self, attachment_id: &str) -> Option<(u32, u32)> {
         (attachment_id == "a-sized").then_some((640, 480))
     }
+    fn link_preview(
+        &self,
+        content: &str,
+    ) -> Option<(String, relay_protocol::chat_features::LinkPreview, bool)> {
+        content.contains("https://example.org/a").then(|| {
+            (
+                "https://example.org/a".to_owned(),
+                relay_protocol::chat_features::LinkPreview {
+                    url: "https://example.org/a".into(),
+                    site_name: "Example".into(),
+                    title: "A page".into(),
+                    description: String::new(),
+                    image_url: Some("/api/link-preview/image/x".into()),
+                    image_width: Some(400),
+                    image_height: Some(200),
+                },
+                true,
+            )
+        })
+    }
     fn media_origin(&self) -> &str {
         ORIGIN
     }
@@ -334,4 +354,28 @@ fn a_picture_gets_its_size_once_known_so_it_shows_inline() {
     voice.name = "Voice message.rvc".into();
     voice.mime = "audio/x-relay-voice".into();
     assert!(!wants_size(&voice));
+}
+
+#[test]
+fn a_links_preview_becomes_a_link_embed_with_the_picture_on_the_bridge() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let message = text(
+        "m1",
+        &bob,
+        "see https://example.org/a",
+        "2026-12-11T12:00:00Z",
+    );
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &message, None, None).unwrap();
+    let embed = &value["embeds"][0];
+    assert_eq!(embed["type"], "link");
+    assert_eq!(embed["title"], "A page");
+    assert_eq!(embed["provider"]["name"], "Example");
+    assert!(embed["thumbnail"]["proxy_url"]
+        .as_str()
+        .unwrap()
+        .starts_with("http://127.0.0.1:47800/media/previews/"));
+    let plain = text("m2", &bob, "no link here", "2026-12-11T12:00:00Z");
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &plain, None, None).unwrap();
+    assert_eq!(value["embeds"], json!([]));
 }
