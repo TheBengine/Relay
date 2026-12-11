@@ -8,8 +8,12 @@
 //! One module per area. Shared pieces are `ids` and the types below.
 //! See `docs/fluxer-bridge/extension-points.md`.
 
+pub mod discovery;
+pub mod gateway;
 pub mod guild_admin;
 pub mod ids;
+pub mod rest;
+pub mod world;
 
 use serde_json::Value;
 
@@ -24,6 +28,8 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     /// `Value::Null` when the call has no JSON body.
     pub body: Value,
+    /// The body as sent, for uploads that are not JSON. Empty otherwise.
+    pub raw: Vec<u8>,
 }
 
 impl Request {
@@ -91,6 +97,9 @@ pub trait Ids {
     fn snowflake(&mut self, kind: ids::Kind, relay_id: &str, created_ms: u64) -> String;
     /// The Relay id behind a snowflake the client sent, if it is of `kind`.
     fn relay_id(&self, kind: ids::Kind, snowflake: &str) -> Option<String>;
+    /// The snowflake of a Relay id that has been seen before, without
+    /// creating one. Use it for references to objects that may not be loaded.
+    fn existing(&self, kind: ids::Kind, relay_id: &str) -> Option<String>;
 }
 
 impl Ids for ids::IdMap {
@@ -105,6 +114,10 @@ impl Ids for ids::IdMap {
             _ => None,
         }
     }
+
+    fn existing(&self, kind: ids::Kind, relay_id: &str) -> Option<String> {
+        ids::IdMap::existing(self, kind, relay_id).map(|value| value.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -118,6 +131,7 @@ mod tests {
             path: "/channels/42/messages".into(),
             query: vec![("limit".into(), "50".into())],
             body: Value::Null,
+            raw: Vec::new(),
         };
         assert_eq!(request.segments(), ["channels", "42", "messages"]);
         assert_eq!(request.query_value("limit"), Some("50"));
@@ -135,6 +149,8 @@ mod tests {
             Some("general")
         );
         assert_eq!(Ids::relay_id(&map, ids::Kind::User, &flake), None);
+        assert_eq!(Ids::existing(&map, ids::Kind::Channel, "general"), Some(flake.clone()));
+        assert_eq!(Ids::existing(&map, ids::Kind::Channel, "never seen"), None);
         assert_eq!(Ids::relay_id(&map, ids::Kind::Channel, "not a number"), None);
     }
 }

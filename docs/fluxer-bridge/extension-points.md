@@ -21,14 +21,17 @@ Read first: `gateway-protocol.md` and `host-and-rest.md` in this folder. They re
 
 One pure crate for everyone: `relay-fluxer-bridge`. Do not add a second crate. Area module names: `messaging`, `voice`, `people`, `guild_admin`, `relay_host` (Relay-only calls). The foundation owns `ids`, `discovery`, `gateway`, `rest`, `world` and `lib.rs`.
 
-Keep your area in its own files. The only shared files you touch are the two registration lists named below, one line each.
+Keep your area in its own files. The only shared files you touch are `lib.rs` (your one `pub mod` line) and the `AREAS` list in the wiring, one line each.
 
 ## Shared types (in `relay-fluxer-bridge`)
 
-- `Request { method, path, query, body }`: one REST call, `/api/v1` already removed. `segments()` and `query_value()` help with matching.
+- `Request { method, path, query, body, raw }`: one REST call, `/api/v1` already removed. `raw` holds the bytes of a body that is not JSON (uploads). `segments()` and `query_value()` help with matching.
 - `Response { status, body }` with `Response::ok`, `no_content`, `error(status, code, message)` and `unsupported(what)` (404 in Fluxer's error shape).
 - `Dispatch { event, data }`: one gateway event. The session adds the sequence number.
-- `trait Ids { fn snowflake(&mut self, kind, relay_id, created_ms) -> String; fn relay_id(&self, kind, snowflake) -> Option<String> }`.
+- `trait Ids { fn snowflake(&mut self, kind, relay_id, created_ms) -> String; fn relay_id(&self, kind, snowflake) -> Option<String>; fn existing(&self, kind, relay_id) -> Option<String> }`. `existing` never creates an id; use it for references to objects that may not be loaded yet.
+- `world::Scope { server_id, own_user_id, now_ms }` gives the ids of one server's objects (`user_id`, `guild_id`, `channel_id`, `key`). `world::user`, `member`, `channel`, `guild`, `ready`, `member_list` build the stage 1 objects. `world::message` is a minimal stand-in; the `messaging` module owns the real message object and the `/channels` routes, history included.
+- `gateway::Session` hands every client opcode it does not handle itself to the areas (`Out::Op`), for example op 4 voice state and op 14 subscriptions.
+- `discovery::Features` holds the switches an area turns on when its part works (voice, direct messages, friends, notes, creating communities, GIFs).
 - `ids::Kind`: `Community, Channel, User, Message, Role, DmChannel, GroupDm, Emoji, Sticker, Webhook, Attachment, Invite, Other`. For `Other`, prefix the key with your area name.
 
 ## Ids
@@ -60,10 +63,16 @@ pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
 - `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.network()`, remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
 - Register by adding your module to the `AREAS` list in `fluxer_bridge/mod.rs`. Areas are asked in list order; the first `Some` wins. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/users`, `/relationships`, `/read-states`; `messaging` has `/channels`; say so in your PR if you need one outside your list.
 
+## Media and files
+
+- Media the client shows (attachments decrypted in Rust, link preview images, GIFs, voice clips) is served on the page's own origin under `/media/...`. The handler may answer later, like a REST route: wiring `media(core, request) -> Option<Outcome>`, owned by `messaging`.
+- Upload URLs the bridge hands out point at `/api/v1/...` on the same origin; the bytes arrive in `Request::raw`.
+- The WebView denies microphone and camera permission. Recording and saving files run in Rust and are reached through `relay.invoke` (`clips.*` and `files.*` belong to `messaging`).
+
 ## Sending a gateway event
 
 - From `on_update`: `core.dispatch(Dispatch { event: "GUILD_ROLE_UPDATE", data })`. It goes to every open gateway session.
-- READY: `ready(core, &mut value)` is called once per IDENTIFY, after the foundation has filled the user, guilds, channels and members. Add your fields (`relationships`, `private_channels`, `presences`, `user_settings`, `user_guild_settings`, `notes`, `read_states`).
+- READY: `ready(core, &mut value)` is called once per IDENTIFY, after the foundation has filled the user, guilds, channels and members. Add your fields (`relationships`, `private_channels`, `presences`, `user_settings`, `user_guild_settings`, `notes`, `read_states`), or add to a guild (`voice_states`, `last_message_id` on its channels). The same hook runs for `GUILD_SYNC` and `GUILD_CREATE` through `guild(core, server_id, &mut value)`.
 - Client gateway opcodes the foundation does not handle are offered to areas through `pub(crate) fn op(core: &mut Core, op: u8, data: &Value) -> bool` (optional).
 
 ## How Relay's servers appear in the client
@@ -80,6 +89,12 @@ pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
 - Rust: the pure dispatcher is `relay_fluxer_bridge::relay_host`; the wiring is `fluxer_bridge/relay_only.rs` with `handle(core, id, method, params)` and `on_update(core, update)`. `core.deliver(json)` sends to the page.
 - Namespaces: the voice thread owns `call.*` and `devices.*`; the Relay-only thread owns the rest.
 - Keys, session secrets and decrypted key material never go through this channel.
+
+## Threads and the window
+
+- `Network::new` and the voice engine take an `egui::Context` only for repaints. `relay-web` creates one headless context whose repaint callback wakes the bridge loop; get it from `core.repaint_context()`.
+- The WebView lives on the UI thread. `web_shell::with_webview(|webview| ...)` runs a closure there (for example to post WebView2 shared buffers for video frames).
+- There is no `window.electron`. Where Fluxer's code calls it (for example `getDesktopSources`), patch the call site to use `RelayHost` with a `// relay-patch` line.
 
 ## Changes inside Fluxer's files
 

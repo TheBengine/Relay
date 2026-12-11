@@ -310,7 +310,7 @@ pub fn overwrites(
             }
             let bits = channel_bits(true, channel.can_send, channel.can_join, channel.can_stream);
             let (allow, deny) = perms::overwrite_bits(bits & RELAY_CHANNEL_BITS, caps);
-            list.push(json!({"id": view.own_user, "type": 1, "allow": allow.to_string(), "deny": deny.to_string()}));
+            list.push(json!({"id": view.user_id(ids, &view.bootstrap.user.id), "type": 1, "allow": allow.to_string(), "deny": deny.to_string()}));
         }
     }
     list

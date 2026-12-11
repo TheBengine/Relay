@@ -1,6 +1,7 @@
 //! What this area reads about one community. The foundation's `World` will
 //! hand these out; until then the wiring builds them from what it holds.
 use crate::ids::Kind;
+use crate::world::{Scope, OWN_USER_KEY};
 use crate::Ids;
 use relay_protocol::{Bootstrap, ChannelPermission, User};
 use serde::Deserialize;
@@ -37,8 +38,6 @@ pub struct CommunityView<'a> {
     pub channel_rules: &'a HashMap<String, Vec<ChannelPermission>>,
     /// `GET /api/members`, when this account moderates.
     pub admin_members: Option<&'a [AdminMember]>,
-    /// The one snowflake of the signed-in person (`world::own_user`).
-    pub own_user: &'a str,
     /// First-seen time for objects Relay keeps no creation time for.
     pub now_ms: u64,
 }
@@ -48,34 +47,40 @@ impl CommunityView<'_> {
         &self.bootstrap.server_id
     }
 
+    /// The foundation's id scope for this community: every key and id goes
+    /// through it, so this area and the rest of the bridge agree.
+    pub fn scope(&self) -> Scope<'_> {
+        Scope {
+            server_id: self.server_id(),
+            own_user_id: &self.bootstrap.user.id,
+            now_ms: self.now_ms,
+        }
+    }
+
     /// `<server id>/<relay id>`, the id map key for objects of this community.
     pub fn key(&self, relay_id: &str) -> String {
-        format!("{}/{}", self.server_id(), relay_id)
+        self.scope().key(relay_id)
     }
 
     pub fn guild_id(&self, ids: &mut dyn Ids) -> String {
-        let key = self.key(self.server_id());
-        ids.snowflake(Kind::Community, &key, self.now_ms)
+        self.scope().guild_id(ids)
     }
 
     pub fn user_id(&self, ids: &mut dyn Ids, relay_user: &str) -> String {
-        if relay_user == self.bootstrap.user.id {
-            return self.own_user.to_owned();
-        }
-        ids.snowflake(Kind::User, &self.key(relay_user), self.now_ms)
+        self.scope().user_id(ids, relay_user)
     }
 
     /// The Relay user behind a snowflake the client sent.
     pub fn relay_user(&self, ids: &dyn Ids, snowflake: &str) -> Option<String> {
-        if snowflake == self.own_user {
+        let key = ids.relay_id(Kind::User, snowflake)?;
+        if key == OWN_USER_KEY {
             return Some(self.bootstrap.user.id.clone());
         }
-        let key = ids.relay_id(Kind::User, snowflake)?;
         self.strip(&key)
     }
 
     pub fn channel_id(&self, ids: &mut dyn Ids, relay_channel: &str) -> String {
-        ids.snowflake(Kind::Channel, &self.key(relay_channel), self.now_ms)
+        self.scope().channel_id(ids, relay_channel)
     }
 
     pub fn relay_channel(&self, ids: &dyn Ids, snowflake: &str) -> Option<String> {

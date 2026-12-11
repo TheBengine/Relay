@@ -18,7 +18,6 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 const NOW: u64 = 1_765_450_000_000;
-const OWN: &str = "1400000000000000001";
 
 fn user(id: &str, role: &str) -> User {
     User {
@@ -144,7 +143,6 @@ impl Fixture {
             categories: &self.categories,
             channel_rules: &self.rules,
             admin_members: self.admin.as_deref(),
-            own_user: OWN,
             now_ms: NOW,
         }
     }
@@ -162,6 +160,7 @@ fn request(method: &str, path: &str, body: Value) -> Request {
         path: path.into(),
         query: vec![],
         body,
+        raw: vec![],
     }
 }
 
@@ -289,6 +288,13 @@ fn guild_names_relay_and_gives_nobody_owner_powers() {
         assert_ne!(props["owner_id"], json!(view.user_id(&mut ids, &member.id)));
     }
     assert_eq!(props["features"], json!([FEATURE_ENCRYPTED]));
+    // Same guild id as the foundation's guild for this server.
+    let scope = crate::world::Scope {
+        server_id: "srv",
+        own_user_id: "ana",
+        now_ms: NOW,
+    };
+    assert_eq!(props["id"], json!(scope.guild_id(&mut ids)));
 }
 
 #[test]
@@ -337,7 +343,15 @@ fn members_carry_their_builtin_and_custom_roles() {
         [helpers]
     );
     let me = model::member(&mut ids, &view, &f.bootstrap.members[0]);
-    assert_eq!(me["user"]["id"], OWN);
+    // The signed-in person is the foundation's one own-user snowflake.
+    let own = crate::world::Scope {
+        server_id: "srv",
+        own_user_id: "ana",
+        now_ms: NOW,
+    }
+    .user_id(&mut ids, "ana");
+    assert_eq!(me["user"]["id"], json!(own));
+    assert_eq!(view.relay_user(&ids, &own).as_deref(), Some("ana"));
 }
 
 #[test]
@@ -425,7 +439,7 @@ fn a_member_without_rule_access_gets_its_own_access_as_one_overwrite() {
     let caps = Capabilities::of(&f.bootstrap);
     let list = model::overwrites(&mut ids, &view, &caps, &f.bootstrap.channels[0]);
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0]["id"], OWN);
+    assert_eq!(list[0]["id"], json!(view.user_id(&mut ids, "cy")));
     assert_eq!(list[0]["type"], 1);
     let allow = perms::collapse(perms::parse(&list[0]["allow"]));
     assert_eq!(allow, PERMISSION_READ | PERMISSION_JOIN | PERMISSION_STREAM);
@@ -1130,7 +1144,7 @@ fn audit_log_maps_actions_and_hides_relay_only_ones() {
         .collect();
     assert_eq!(types, [14, 24, 30]);
     assert_eq!(rows[1]["target_id"], json!(view.user_id(&mut ids, "cy")));
-    assert_eq!(rows[0]["user_id"], OWN);
+    assert_eq!(rows[0]["user_id"], json!(view.user_id(&mut ids, "ana")));
     assert_eq!(log["users"].as_array().unwrap().len(), 2);
 
     let filtered = model::audit_log(

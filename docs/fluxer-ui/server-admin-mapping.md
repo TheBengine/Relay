@@ -34,7 +34,7 @@ The bridge shows each connected community as one Fluxer guild.
 
 | Fluxer guild field | From Relay | Note |
 | --- | --- | --- |
-| `id` | snowflake of the community's `server_id` | via the foundation's id map |
+| `id` | snowflake of the community's `server_id` | `world::Scope::guild_id` (key: the server id alone) |
 | `name` | `bootstrap.server_presentation.name`, else `server_name` | |
 | `icon`, `banner` | asset `server_icon` / `server_banner` named `community` (`bootstrap.assets`) | value = `"v<version>"`; the media route serves `/api/assets/<kind>/community` |
 | `owner_id` | the guild's own id (matches no member) | Relay has no single owner; every admin gets ADMINISTRATOR. Owner-only Fluxer actions (delete guild, transfer ownership) are Missing anyway |
