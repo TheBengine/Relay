@@ -7,14 +7,16 @@ all areas is [../fluxer-bridge/extension-points.md](../fluxer-bridge/extension-p
 
 ## Envelope
 
-Page to Rust, one IPC message:
+Page to Rust, one message on the window's host channel
+(`window.ipc.postMessage`, the same channel the gateway uses; in a developer
+browser tab the loopback host provides it as a socket):
 
 ```json
 {"op": "relay.invoke", "id": 7, "method": "e2ee.verify.get", "params": {"user_id": "u1"}}
 ```
 
-Rust to page, through `window.__relayHost.deliver(...)` (built by
-`Outgoing::to_script`, which escapes `<`, `>`, `&`, U+2028 and U+2029):
+Rust to page, through `window.__relayHost.deliver(...)` (the bridge's
+`Core::deliver`; `fluxer_bridge/relay_only.rs` answers the Relay-only methods):
 
 ```json
 {"kind": "result", "id": 7, "ok": true, "value": {...}}

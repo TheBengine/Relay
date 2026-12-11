@@ -56,8 +56,8 @@ pub(crate) struct Area {
     /// `relay.invoke` from the page: request id, method, params. Answer with
     /// [`Core::deliver`]. Return false when the method is not yours.
     pub invoke: fn(&mut Core, u64, &str, &Value) -> bool,
-    /// Once per pass of the bridge loop (at least every 250 ms), after the
-    /// updates: for state that changes without an update (who is speaking).
+    /// Called on every pass of the bridge loop, at least ten times a second,
+    /// for state that does not arrive as an `Update`. Keep it cheap.
     pub tick: fn(&mut Core),
 }
 
@@ -106,6 +106,8 @@ pub(crate) enum HostEvent {
     WsClosed {
         conn: Conn,
     },
+    /// The page loaded anew: every gateway connection of the old page is gone.
+    WsReset,
     /// A `relay.invoke` message from the page, as JSON text.
     Invoke {
         json: String,
@@ -136,6 +138,9 @@ pub(crate) struct Host {
     pub gateway: String,
     /// Runs `window.__relayHost.deliver(<json>)` in the page.
     pub deliver: Box<dyn Fn(String) + Send>,
+    /// The page's token from the last run, so the page stays signed in over
+    /// a restart. `None` makes a new one.
+    pub token: Option<String>,
 }
 
 pub(crate) struct Core {
@@ -143,11 +148,17 @@ pub(crate) struct Core {
     network: Network,
     repaint: egui::Context,
     host: Host,
+    data_dir: std::path::PathBuf,
     /// The page's token for this run. It never leaves this PC and names no
     /// Relay session: the sessions stay in Relay's core.
     token: String,
     /// The server URL behind each signed-in server id.
     urls: HashMap<String, String>,
+    /// Relay's core holds one live server connection. This is its server id.
+    active: Option<String>,
+    /// A switch to another server that is under way, with the commands that
+    /// wait for it and when they were queued.
+    switching: Option<(String, Vec<Command>, u64)>,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -165,6 +176,43 @@ impl Core {
         self.network
             .send(command)
             .map_err(|error| Response::error(503, "RELAY_BUSY", &error))
+    }
+
+    /// The server Relay's core is connected to right now. Commands only run
+    /// there: the core refuses a command for another server.
+    pub(crate) fn active_server(&self) -> Option<&str> {
+        self.active.as_deref()
+    }
+
+    /// Send a command that must run on `server_id`. When another server is
+    /// active, the core is switched first and the command goes out once that
+    /// server reports `Connected`. Pair it with a ticket: if the switch does
+    /// not finish, the ticket's 30 s limit answers the page.
+    pub(crate) fn on_server(&mut self, server_id: &str, command: Command) -> Result<(), Response> {
+        if self.active.as_deref() == Some(server_id) && self.switching.is_none() {
+            return self.send(command);
+        }
+        if let Some((target, queued, _)) = &mut self.switching {
+            if target == server_id {
+                queued.push(command);
+                return Ok(());
+            }
+            return Err(Response::error(
+                503,
+                "RELAY_BUSY",
+                "Relay is switching to another server. Try again.",
+            ));
+        }
+        let Some(url) = self.urls.get(server_id).cloned() else {
+            return Err(Response::error(
+                404,
+                "UNKNOWN_SERVER",
+                "Relay is not signed in there.",
+            ));
+        };
+        self.send(Command::SwitchCommunity { url })?;
+        self.switching = Some((server_id.to_owned(), vec![command], now_ms()));
+        Ok(())
     }
 
     /// The signed-in Relay servers with their last snapshot.
@@ -187,6 +235,11 @@ impl Core {
 
     pub(crate) fn engine(&mut self) -> &mut Engine {
         &mut self.engine
+    }
+
+    /// Relay's settings folder (holds `preferences.json` and the id map).
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     /// The page's origin. Media URLs must be absolute on it.
@@ -380,14 +433,29 @@ impl Core {
         match &update {
             Update::Connected { url, bootstrap, .. }
             | Update::AccountLoginComplete { url, bootstrap, .. } => {
+                self.active = Some(bootstrap.server_id.clone());
                 self.server_changed(Some(url), (**bootstrap).clone());
+                if let Some((target, queued, _)) = self.switching.take() {
+                    if target == bootstrap.server_id {
+                        for command in queued {
+                            if let Err(error) = self.network.send(command) {
+                                eprintln!("relay-web: a queued command was refused: {error}");
+                            }
+                        }
+                    }
+                }
             }
             Update::Bootstrap(bootstrap) => self.server_changed(None, bootstrap.clone()),
             // The page reconnects and waits; READY is refused until a server
             // is back.
             Update::Disconnected => {
-                eprintln!("relay-web: Relay lost its server connection");
-                self.engine.server_lost()
+                self.active = None;
+                // During a switch the page keeps its connection: the other
+                // servers' guilds stay as they were.
+                if self.switching.is_none() {
+                    eprintln!("relay-web: Relay lost its server connection");
+                    self.engine.server_lost()
+                }
             }
             _ => {}
         }
@@ -416,7 +484,7 @@ impl Core {
         {
             self.deliver(&serde_json::json!({
                 "kind": "result", "id": id, "ok": false,
-                "error": {"code": "UNKNOWN_METHOD", "message": format!("Relay has no method {method}")}
+                "error": {"code": "unknown_method", "message": format!("Relay has no method {method}")}
             }));
         }
     }
@@ -482,13 +550,21 @@ pub(crate) fn run(
     media::open(data_dir);
     let repaint = egui::Context::default();
     repaint.set_request_repaint_callback(move |_| wake());
+    let mut host = host;
+    let host_token = host
+        .token
+        .take()
+        .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
     let mut core = Core {
         engine: Engine::new(ids),
         network: Network::with_call_alerts(repaint.clone(), None),
         repaint,
         host,
-        token: uuid::Uuid::new_v4().simple().to_string(),
+        data_dir: data_dir.to_path_buf(),
+        token: host_token,
         urls: HashMap::new(),
+        active: None,
+        switching: None,
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
@@ -531,7 +607,7 @@ pub(crate) fn run(
     let mut last_save = now_ms();
     loop {
         // Updates can arrive without a wake when the core's queue was full.
-        let event = match events.recv_timeout(Duration::from_millis(250)) {
+        let event = match events.recv_timeout(Duration::from_millis(100)) {
             Ok(event) => Some(event),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -561,6 +637,13 @@ pub(crate) fn run(
                 core.engine.closed(conn);
                 core.sinks.remove(&conn);
             }
+            Some(HostEvent::WsReset) => {
+                let conns: Vec<Conn> = core.engine.connections().collect();
+                for conn in conns {
+                    core.engine.closed(conn);
+                    core.sinks.remove(&conn);
+                }
+            }
             Some(HostEvent::Invoke { json }) => core.invoke(&json),
             Some(HostEvent::Quit) => break,
             Some(HostEvent::Wake) | None => {}
@@ -572,6 +655,11 @@ pub(crate) fn run(
             (area.tick)(&mut core);
         }
         core.engine.expire(now_ms());
+        // A switch that never connected: its commands' tickets have expired.
+        if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
+        {
+            core.switching = None;
+        }
         core.carry_out();
         if now_ms().saturating_sub(last_save) > 5_000 {
             last_save = now_ms();

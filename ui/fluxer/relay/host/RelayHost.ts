@@ -143,15 +143,19 @@ export class RelayHostClient {
 interface RelayHostWindow {
 	__relayHost?: RelayHostClient;
 	__relayTransport?: RelayTransport;
+	/** The window's host channel (wry's IPC, or a socket in a developer browser tab). */
+	ipc?: {postMessage(message: string): void};
 }
 
 function install(): RelayHostClient {
 	const scope = globalThis as unknown as RelayHostWindow;
 	if (scope.__relayHost) return scope.__relayHost;
-	// The window's init script sets __relayTransport before any page script
-	// runs. In a plain browser (tests, screenshots) there is none until a mock
-	// is attached with `attachMockCore`.
-	const client = new RelayHostClient(scope.__relayTransport ?? null);
+	// The Relay window gives every page `window.ipc` before any page script
+	// runs; `relay.invoke` messages on it reach Relay's core. A test may set
+	// __relayTransport instead. In a plain browser there is neither.
+	const ipc = scope.ipc;
+	const transport = scope.__relayTransport ?? (ipc ? {post: (message: string) => ipc.postMessage(message)} : null);
+	const client = new RelayHostClient(transport);
 	scope.__relayHost = client;
 	return client;
 }
