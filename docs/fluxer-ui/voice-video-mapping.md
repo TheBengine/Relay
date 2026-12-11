@@ -224,11 +224,23 @@ rooms, paused encryption keeps the room, new keys restart voice in place. Privat
 posts `/api/private-calls`, the call is joined once the server lists it as accepted; hanging up while it rings
 cancels (caller) or declines (person called), and hanging up a joined call sends `end`.
 
-Wiring (Windows, `crates/relay-client/src/fluxer_bridge/voice.rs`, after the foundation's skeleton): the real
-`CallEngine` wraps `MediaEngine` and `RtcSession` and is the only owner of both in `relay-web`; it turns
-`NetOut` into `network::Command` and `network::Update` into controller calls. The egui client is not changed.
+Wiring: `crates/relay-client/src/fluxer_bridge/voice.rs`. Its `Engine` implements `CallEngine` over
+`MediaEngine` and `RtcSession` with the egui steps (`start_protected_voice_with_gateway`, `stop_media`,
+`start_capture`) and is the only owner of the call in `relay-web`. It turns `NetOut` into
+`network::Command` and `network::Update` into controller calls; voice states and `CALL_*` come from each
+server's bootstrap; speaking, whisper/priority, the connection line and captures that end by themselves are
+read on the bridge's `tick`. `fluxer_bridge/media.rs` holds the one `MediaEngine` of `relay-web` (shared with
+the Relay-only `audio.*`) and reads/patches single keys of the egui `preferences.json`, so per-person
+volumes, priority speakers and share options are the same in both apps. The egui client is not changed.
 When draft PR 23 (in-place call key changes) merges, `on_encryption_changed` gets its in-place path instead
 of a restart.
+
+Tried on Linux (11 Dec): `relay-web --loopback` against a local relay-server, headless Chromium clicks a
+voice room: op 4 reaches the controller, `JoinVoiceRequest` goes to the server, and the server's refusal
+on Linux ("Encryption device storage requires an OS-protected key store on this platform.") comes back
+as Relay's error text and a left voice state. A full call needs Windows (key store, audio devices,
+libwebrtc). Not done yet: posting decoded video frames (waits for the WebView2 window's shared
+buffers), thumbnails in the share picker.
 
 `RtcSession` and `Network` take an `egui::Context` only to request repaints; `relay-web` passes the
 foundation's headless context (`core.repaint_context()`).
