@@ -11,14 +11,15 @@ use super::{Area, Core};
 use crate::e2ee::CryptoUiStatus;
 use crate::network::{Command, CommandOrigin, Update};
 use crate::relay_web::e2ee::{self, E2eeView};
-use crate::relay_web::panel::PanelView;
 use relay_fluxer_bridge::ids::Kind;
 use relay_fluxer_bridge::relay_host::methods::{self, Owner};
 use relay_fluxer_bridge::relay_host::{ApiError, Dispatcher, ErrorCode, Invoke, Outgoing};
-use relay_protocol::{Bootstrap, ProtectionLevel, PERMISSION_INVITES};
+use relay_protocol::{Bootstrap, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_panels.rs"]
+mod panels;
 #[path = "relay_only_settings.rs"]
 mod settings;
 
@@ -64,7 +65,8 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("protection.set", protection_set)
         .register("communities.list", communities_list)
         .register("communities.switch", communities_switch)
-        .register("panel.get", panel_get);
+        .register("panel.get", panel_get)
+        .register("panel.input", panel_input);
     settings::register(&mut d);
     d
 }
@@ -136,7 +138,7 @@ fn community_of(core: &mut Core, params: &Value) -> Option<String> {
 
 /// The community a call is about: the one named by `guild_id`, else the one
 /// chosen with `communities.switch`, else the first signed-in one.
-fn selected<'c>(core: &'c Core, community: Option<&str>) -> Option<(&'c Bootstrap, &'c str)> {
+pub(super) fn selected<'c>(core: &'c Core, community: Option<&str>) -> Option<(&'c Bootstrap, &'c str)> {
     let servers = core.servers();
     let with_url = |bootstrap: &Bootstrap| core.server_url(&bootstrap.server_id);
     if let Some(id) = community {
@@ -329,23 +331,19 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
 // ---- panels -------------------------------------------------------------------
 
 fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
-    let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?;
+    let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
-    let view = match panel {
-        "help" => {
-            let chosen = selected(core, community.as_deref());
-            let signed_in = chosen.is_some();
-            let can_invite = chosen.is_some_and(|(b, _)| b.has_permission(PERMISSION_INVITES));
-            PanelView {
-                sections: crate::app::help_ui::getting_started(signed_in, can_invite),
-                ..Default::default()
-            }
-        }
-        other if methods::PANELS.iter().any(|(id, _, _)| *id == other) => {
-            return Err(ApiError::not_available("This page is not available in this version of Relay yet."))
-        }
-        _ => return Err(ApiError::field("panel", "Unknown panel.")),
-    };
+    let view = panels::get(core, &panel, community.as_deref())?;
+    serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
+}
+
+fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
+    let community = community_of(core, params);
+    let view = panels::input(core, &panel, community.as_deref(), params)?;
+    // Other open copies of this panel (another settings window) redraw.
+    let guild = params.get("guild_id").and_then(Value::as_str);
+    core.deliver(&Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
 }
 
@@ -357,7 +355,7 @@ mod tests {
     fn every_registered_name_is_a_catalogued_relay_only_method() {
         // `register` panics on a name that is not in the catalogue.
         let d = dispatcher();
-        for name in ["e2ee.status", "e2ee.device.reset", "protection.set", "communities.switch", "panel.get"] {
+        for name in ["e2ee.status", "e2ee.device.reset", "protection.set", "communities.switch", "panel.get", "panel.input"] {
             assert!(d.has(name), "{name}");
             assert_eq!(methods::owner(name), Some(Owner::RelayOnly));
         }

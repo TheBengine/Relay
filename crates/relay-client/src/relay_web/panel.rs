@@ -50,6 +50,17 @@ impl Field {
     pub(crate) fn password(id: &str, label: &str, placeholder: &str) -> Self {
         Self::Password { id: id.into(), label: label.into(), value: String::new(), placeholder: Some(placeholder.into()), max: Some(1024), error: None }
     }
+
+    pub(crate) fn id(&self) -> &str {
+        match self {
+            Self::Text { id, .. }
+            | Self::Password { id, .. }
+            | Self::Choice { id, .. }
+            | Self::Check { id, .. }
+            | Self::Number { id, .. }
+            | Self::Select { id, .. } => id,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
