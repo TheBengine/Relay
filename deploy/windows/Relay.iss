@@ -812,8 +812,8 @@ begin
   StopServerHint.AutoSize := False;
   StopServerHint.WordWrap := True;
   StopServerHint.Caption := 'Close the Relay window first. Friends using your server will disconnect. Your accounts, messages and keys stay.';
-  StopServerProgress := CreateOutputProgressPage('Stopping your local server',
-    'Friends using your server will disconnect. Your accounts, messages and keys stay.');
+  StopServerProgress := CreateOutputProgressPage('Preparing to install Relay',
+    'Setup checks its files and, if you chose it, stops your local server first.');
 end;
 
 function RelayWindowClosed(Path: String; var Error: String): Boolean;
@@ -892,26 +892,29 @@ begin
   if (CurPageID <> wpReady) or WizardSilent then exit;
   Result := SuitableInstallFolder(ExpandConstant('{app}'), Error);
   if Result then Result := CheckInstalledPaths(ExpandConstant('{app}'), Error);
-  if Result and not ProgramsClosed(ExpandConstant('{app}'), Error) then begin
-    if StopServerChoice.Checked then begin
-      StopServerProgress.SetText('Checking the Relay installer files...', '');
-      StopServerProgress.SetProgress(0, 1);
-      StopServerProgress.Show;
-      StopServerProgressShown := True;
-      try
-        Error := ValidateSetupRelease;
-        Result := Error = '';
-        if Result then begin
+  { The full file check runs here, on a progress page that repaints between
+    files. PrepareToInstall then reuses its result instead of checking again
+    with the whole window disabled. }
+  if Result then begin
+    StopServerProgress.SetText('Checking the Relay installer files...', '');
+    StopServerProgress.SetProgress(0, 1);
+    StopServerProgress.Show;
+    StopServerProgressShown := True;
+    try
+      Error := ValidateSetupRelease;
+      Result := Error = '';
+      if Result and not ProgramsClosed(ExpandConstant('{app}'), Error) then begin
+        if StopServerChoice.Checked then begin
           StopServerProgress.SetText('Stopping your local server...',
-            'This usually takes a few seconds. No process is force-closed.');
+            'Friends using it will disconnect. This usually takes a few seconds. No process is force-closed.');
           StopServerProgress.SetProgress(1, 1);
           Result := StopLocalServerForSetup(Error);
-        end;
-      finally
-        StopServerProgressShown := False;
-        StopServerProgress.Hide;
+        end else Result := False;
       end;
-    end else Result := False;
+    finally
+      StopServerProgressShown := False;
+      StopServerProgress.Hide;
+    end;
   end;
   { Returning False keeps the Ready page available: close/wait and click
     Install again instead of cancelling and reopening the whole installer. }
