@@ -30,6 +30,8 @@ mod squads;
 mod storage;
 #[path = "relay_only_updates.rs"]
 mod updates;
+#[path = "relay_only_uploads.rs"]
+mod uploads;
 
 pub(super) const AREA: Area = Area {
     name: "relay_only",
@@ -129,6 +131,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
 fn on_update(core: &mut Core, update: &Update) {
     flows::on_update(core, update);
     updates::on_update(update);
+    uploads::on_update(core, update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -365,9 +368,11 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
 fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
+    let guild = params.get("guild_id").and_then(Value::as_str).map(str::to_owned);
     let view = match panel.as_str() {
         updates::PANEL => updates::get(core),
         storage::PANEL => storage::get(),
+        uploads::PANEL => uploads::get(core, community.as_deref(), guild.as_deref())?,
         _ => panels::get(core, &panel, community.as_deref())?,
     };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
@@ -379,6 +384,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let view = match panel.as_str() {
         updates::PANEL => updates::input(core, params)?,
         storage::PANEL => storage::input(params)?,
+        uploads::PANEL => uploads::input(core, community.as_deref(), params)?,
         _ => panels::input(core, &panel, community.as_deref(), params)?,
     };
     // Other open copies of this panel (another settings window) redraw.
@@ -395,6 +401,10 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let view = match panel.as_str() {
         updates::PANEL => updates::action(core, params)?,
         storage::PANEL => storage::action(&core.repaint_context().clone(), params)?,
+        uploads::PANEL => {
+            let community = community_of(core, params);
+            uploads::action(core, community.as_deref(), params)?
+        }
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
             let community = community_of(core, params);

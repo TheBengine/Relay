@@ -68,8 +68,16 @@ export const RELAY_USER_TAB_ADDITIONS: Record<string, TabComponent> = {
 	advanced_settings: panelTab('desktop', 'advanced_settings'), // R63-R66
 };
 
+export type RelayGuildTabType =
+	| 'relay_hosting'
+	| 'relay_hosts'
+	| 'relay_backups'
+	| 'relay_uploads'
+	| 'relay_chat_features'
+	| 'relay_discord';
+
 export interface RelayGuildTab {
-	type: string;
+	type: RelayGuildTabType;
 	category: 'guild_settings' | 'integrations';
 	label: string;
 	icon: Icon;

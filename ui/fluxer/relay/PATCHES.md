@@ -11,7 +11,8 @@ rows below (settings tab types, tab list, tab components, the extra sections
 in Account, Privacy and Advanced). Also done: `002-group-invitations.patch`
 (the invitations row in the DM list) and `003-add-community.patch` (the
 "Add a Server" row below; the template import button is hidden, agreed with
-the server admin thread). The other rows are still to be written as patches.
+the server admin thread) and `004-guild-tabs.patch` (the two server settings
+rows below). The other rows are still to be written as patches.
 
 | Fluxer file (fluxer_app/src/...) | Change | Why |
 |---|---|---|
@@ -20,7 +21,7 @@ the server admin thread). The other rows are still to be written as patches.
 | `features/user/components/settings_utils/SettingsSectionRegistry.ts` | Register the Relay section ids (`relay-e2ee-people`, `relay-e2ee-devices`, `relay-e2ee-backup`, ...) | Settings search and deep links (`RelayScreens.openEncryption`) |
 | `features/user/components/settings_utils/DesktopSettingsTabs.ts` | `voice_video: RELAY_REPLACED_USER_TABS.voice_video`; add the `RELAY_USER_TABS` components | Relay's audio runs in Rust |
 | `features/user/components/modals/tabs/AccountSecurityTab.tsx`, `PrivacySafetyTab.tsx`, `AdvancedSettingsTab.tsx` | Render `RELAY_USER_TAB_ADDITIONS[tab]` at the end | Relay account, This PC, desktop/about panels |
-| `features/user/components/settings_utils/GuildSettingsConstants.ts` | Add `RELAY_GUILD_TABS` types to `GuildSettingsTabType` and descriptors (`adminOnly` → `Permissions.ADMINISTRATOR`) | Hosting, Hosts, Backups, File limits, Chat features, Discord sharing (agreed with the server admin thread: this thread edits the file first) |
+| `features/user/components/settings_utils/GuildSettingsConstants.ts` | Add `RELAY_GUILD_TABS` types to `GuildSettingsTabType` and descriptors (`adminOnly` → `Permissions.ADMINISTRATOR`) | Hosting, Hosts, Backups, File limits, Chat features, Discord sharing (agreed with the server admin thread: this thread edits the file first; done, 004) |
 | `features/user/components/settings_utils/GuildSettingsTabComponents.ts` | Map the Relay guild tab types to their components | Same |
 | Channel permissions tab (server admin thread's patch) | Render `<AccessCheckSection channelId=... />` at the end | R51 |
 | Notifications tab, sound section | Hide Fluxer's browser sounds; render `SoundsSection` | R36: Relay plays sounds natively |

@@ -1,0 +1,75 @@
+diff --git a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
+index e363c1ad2..1f72eeaf8 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
+@@ -4,6 +4,7 @@ import {
+ 	EXPRESSIONS_DESCRIPTOR as EXPRESSIONS_CATEGORY_DESCRIPTOR,
+ 	INTEGRATIONS_DESCRIPTOR as INTEGRATIONS_CATEGORY_DESCRIPTOR,
+ } from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
++import {RELAY_GUILD_TABS, type RelayGuildTabType} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
+ import type {I18n, MessageDescriptor} from '@lingui/core';
+@@ -99,7 +100,9 @@ export type GuildSettingsTabType =
+ 	| 'discovery'
+ 	| 'members'
+ 	| 'invites'
+-	| 'bans';
++	| 'bans'
++	// relay-patch: Relay's own server settings (hosting, hosts, backups, file limits, chat features, Discord sharing)
++	| RelayGuildTabType;
+ export type GuildSettingsTabCategories =
+ 	| 'guild_settings'
+ 	| 'expressions'
+@@ -249,6 +252,8 @@ export function getGuildSettingsCategoryLabel(i18n: I18n, category: GuildSetting
+ 
+ function getGuildSettingsTabLabel(i18n: I18n, tabType: GuildSettingsTabType): string {
+ 	const tab = GUILD_SETTINGS_TABS_DESCRIPTORS.find((candidate) => candidate.type === tabType);
++	// relay-patch: Relay tabs carry plain English labels
++	if (!tab) return RELAY_GUILD_TABS.find((candidate) => candidate.type === tabType)?.label ?? '';
+ 	return tab ? i18n._(tab.label) : '';
+ }
+ 
+@@ -257,8 +262,17 @@ export function formatGuildSettingsPath(i18n: I18n, tabType: GuildSettingsTabTyp
+ }
+ 
+ export const getGuildSettingsTabs = (i18n: I18n): Array<GuildSettingsTab> => {
+-	return GUILD_SETTINGS_TABS_DESCRIPTORS.map((tab) => ({
++	const fluxerTabs: Array<GuildSettingsTab> = GUILD_SETTINGS_TABS_DESCRIPTORS.map((tab) => ({
+ 		...tab,
+ 		label: getGuildSettingsTabLabel(i18n, tab.type),
+ 	}));
++	// relay-patch: Relay's tabs, owner/administrator ones behind ADMINISTRATOR
++	const relayTabs: Array<GuildSettingsTab> = RELAY_GUILD_TABS.map((tab) => ({
++		type: tab.type,
++		category: tab.category,
++		label: tab.label,
++		icon: tab.icon,
++		permission: tab.adminOnly ? Permissions.ADMINISTRATOR : undefined,
++	}));
++	return [...fluxerTabs, ...relayTabs];
+ };
+diff --git a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsTabComponents.ts b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsTabComponents.ts
+index 694dda4f0..444da00a9 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsTabComponents.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsTabComponents.ts
+@@ -12,6 +12,7 @@ import GuildVanityURLTab from '@app/features/guild/components/modals/guild_tabs/
+ import GuildWebhooksTab from '@app/features/guild/components/modals/guild_tabs/GuildWebhooksTab';
+ import GuildOverviewTab from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab';
+ import type {GuildSettingsTabType} from '@app/features/user/components/settings_utils/GuildSettingsConstants';
++import {RELAY_GUILD_TABS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
+ import type React from 'react';
+ 
+ type GuildSettingsTabComponent = React.ComponentType<{guildId: string}>;
+@@ -31,6 +32,11 @@ const GUILD_SETTINGS_TAB_COMPONENTS: Record<GuildSettingsTabType, GuildSettingsT
+ 	members: EmptyGuildSettingsTab,
+ 	invites: GuildInvitesTab,
+ 	bans: GuildBansTab,
++	// relay-patch: Relay's server settings tabs, drawn from Rust panels
++	...(Object.fromEntries(RELAY_GUILD_TABS.map((tab) => [tab.type, tab.component])) as unknown as Record<
++		(typeof RELAY_GUILD_TABS)[number]['type'],
++		GuildSettingsTabComponent
++	>),
+ };
+ 
+ export function getGuildSettingsTabComponent(tabType: GuildSettingsTabType): GuildSettingsTabComponent {
