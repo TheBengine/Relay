@@ -109,6 +109,12 @@ server time.
     recipients.
   - The group's voice room (`group_voice` conversation) is a call in that
     GROUP_DM, owned by the voice thread.
+- Groups on community servers (kind `group` there, joined at once, with their
+  own voice room) belong to that community: they stay private channels inside
+  its guild and are mapped with the guild's channels, not in the DM list.
+- A Friends-service group that has its own `group_voice` room is a pair's
+  private-call room, not a group the person made; it is left out of the DM
+  list and shown by the voice area as a call in that DM.
 - Fluxer's "personal notes" DM (`DM_PERSONAL_NOTES`, 999) has no Relay
   counterpart: missing, hidden.
 
@@ -340,7 +346,27 @@ authorized apps, email change and verification, SSO, date of birth and age
 range, data harvest (Relay has its own export screen), push subscriptions,
 theme sharing, personal-notes DM, profile badges, voice activity sharing.
 
-## 6. Tests (run on Linux, no Windows PC)
+## 6. Code
+
+Pure layer: `crates/relay-fluxer-bridge/src/people/` (see
+`docs/fluxer-bridge/extension-points.md` for how areas plug in).
+
+| File | What it does |
+| --- | --- |
+| `mod.rs` | `View` (the bootstraps of every signed-in server, the person's own Fluxer id, the local file), user id mapping, `can_message` (same rule as `direct_targets::actionable`), ISO times, `ready()` |
+| `users.rs` | UserPartial, UserPrivate, profile, avatar and banner hashes, media paths |
+| `relationships.rs` | relationship list, precedence, first-seen times, `RELATIONSHIP_*` diff |
+| `channels.rs` | DM and group channels, the DM list, group invitations, `CHANNEL_*` diff |
+| `presence.rs` | status mapping, presence list and diff, opcode 3 and status patches to `PUT /api/presence` per server |
+| `local.rs` | the per-account file, Fluxer's default settings, notification settings and their Relay policies |
+| `routes.rs` | `route()`: every REST route above as a `Plan` (answer now, Relay calls, save profile, mentions) |
+
+Routes under `/channels/{id}` are answered here only when `{id}` is a DM or
+group; every other channel returns `None` for the messaging area. So the
+people area must be asked before messaging in the wiring's `AREAS` list, or
+messaging must return `None` for DM and group ids.
+
+## 7. Tests (run on Linux, no Windows PC)
 
 The pure mapping functions (Relay types in, Fluxer JSON out; Fluxer request in,
 Relay request out; old/new state in, gateway events out) are tested with plain

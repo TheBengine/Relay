@@ -9,6 +9,7 @@
 //! See `docs/fluxer-bridge/extension-points.md`.
 
 pub mod ids;
+pub mod people;
 
 use serde_json::Value;
 
