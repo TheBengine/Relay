@@ -195,15 +195,34 @@ not use), voice messages (messaging thread), region selection.
   Fluxer's `SoundPlayer` voice sounds are turned off in Relay mode so nothing plays twice.
 - Join refused for permission, consent or approval keeps Relay's message text.
 
-## Rust side: call controller
+## Rust side: where the code is
+
+Pure layer (no window, no devices, tests run on Linux): `crates/relay-fluxer-bridge/src/voice/`.
+
+| File | What |
+| --- | --- |
+| `mod.rs` | channel mapping: a room is a guild channel; a private call is the direct conversation with the other person (`DmChannel`, key `<server>/<peer>`), no guild |
+| `states.rs` | voice members to Fluxer voice states, and the bootstrap-to-bootstrap diff (`Tracker`) |
+| `calls.rs` | private calls to CALL_CREATE / CALL_UPDATE / CALL_DELETE |
+| `controller.rs` | `CallController`: the call without a UI (below) |
+| `host.rs` | `call.*` and `devices.*` methods; device inventory in Fluxer's shape |
+| `rest.rs` | call routes (ring, stop ringing, eligibility, regions, stream previews) |
+| `frames.rs` | shared-buffer slot bookkeeping for video frames |
 
 In the egui client the call is driven by `App` (`app.rs`: `join_voice`, `start_protected_voice_with_gateway`,
-`request_video_connection`, `toggle_mute`, `stop_media`, `screen_toggle`, ...). `relay-web` has no `App`,
-so a UI-free `CallController` in `fluxer_bridge/voice/` owns `MediaEngine`, `RtcSession`, the
-capture state and the request ids, and follows the same order of steps. It is a state machine over
-a small `CallEngine` trait so it can be tested on Linux with a fake engine. The egui client is not
-changed. Pure helpers it reuses as they are: `voice_ui_state` (accepts_join, accepts_call_failure,
-should_join), `call_alerts`, `call_switch`.
+`request_video_connection`, `toggle_mute`, `stop_media`; `private_call_ui.rs`: `start_friend_call`,
+`answer_private_call`, `finish_private_call`). `relay-web` has no `App`, so `CallController` takes the same
+steps in the same order over a `CallEngine` trait: request ids that make late answers harmless, mute and
+deafen applied before voice starts, the end sound only after a connected call, leave-then-join when switching
+rooms, paused encryption keeps the room, new keys restart voice in place. Private calls: calling a friend
+posts `/api/private-calls`, the call is joined once the server lists it as accepted; hanging up while it rings
+cancels (caller) or declines (person called), and hanging up a joined call sends `end`.
 
-`RtcSession` and `Network` take an `egui::Context` only to request repaints; `relay-web` passes a
-headless `egui::Context` whose repaint callback wakes the bridge thread.
+Wiring (Windows, `crates/relay-client/src/fluxer_bridge/voice.rs`, after the foundation's skeleton): the real
+`CallEngine` wraps `MediaEngine` and `RtcSession` and is the only owner of both in `relay-web`; it turns
+`NetOut` into `network::Command` and `network::Update` into controller calls. The egui client is not changed.
+When draft PR 23 (in-place call key changes) merges, `on_encryption_changed` gets its in-place path instead
+of a restart.
+
+`RtcSession` and `Network` take an `egui::Context` only to request repaints; `relay-web` passes the
+foundation's headless context (`core.repaint_context()`).

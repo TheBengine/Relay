@@ -12,6 +12,7 @@ pub mod discovery;
 pub mod gateway;
 pub mod ids;
 pub mod rest;
+pub mod voice;
 pub mod world;
 
 use serde_json::Value;
