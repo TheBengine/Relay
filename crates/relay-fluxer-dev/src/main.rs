@@ -11,14 +11,14 @@ use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response as HttpResponse};
 use axum::routing::get;
 use axum::Router;
-use relay_fluxer_bridge::gateway::{Out, Session, OP_LAZY_REQUEST};
+use relay_fluxer_bridge::engine::{Asked, Conn, Effect, Engine};
 use relay_fluxer_bridge::ids::IdMap;
 use relay_fluxer_bridge::rest::{self, Target};
 use relay_fluxer_bridge::world::{self, Scope};
-use relay_fluxer_bridge::{discovery, lazy, Request, Response};
+use relay_fluxer_bridge::{discovery, Dispatch, Request, Response};
 use relay_protocol::{Bootstrap, Message};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -27,7 +27,10 @@ const TOKEN: &str = "relay-dev-token";
 
 struct Demo {
     files: PathBuf,
-    ids: IdMap,
+    engine: Engine,
+    /// Where each open gateway connection takes its frames from.
+    sockets: HashMap<Conn, tokio::sync::mpsc::UnboundedSender<Frame>>,
+    next_conn: Conn,
     bootstrap: Bootstrap,
     messages: Vec<Message>,
     logged: HashSet<String>,
@@ -136,9 +139,13 @@ async fn main() {
         .and_then(|text| text.parse().ok())
         .unwrap_or(47800);
     let ids_folder = tempfile::tempdir().expect("temporary folder");
+    let mut engine = Engine::new(IdMap::open(ids_folder.path()).expect("id map"));
+    engine.set_server(demo_bootstrap());
     let demo = Demo {
         files,
-        ids: IdMap::open(ids_folder.path()).expect("id map"),
+        engine,
+        sockets: HashMap::new(),
+        next_conn: 1,
         bootstrap: demo_bootstrap(),
         messages: demo_messages(),
         logged: HashSet::new(),
@@ -185,7 +192,9 @@ async fn page(
         Target::Asset(asset) => {
             let folder = shared.lock().expect("demo lock").files.clone();
             match tokio::fs::read(folder.join(&asset)).await {
-                Ok(bytes) => ([(header::CONTENT_TYPE, mime(&asset))], bytes).into_response(),
+                Ok(bytes) => {
+                    ([(header::CONTENT_TYPE, rest::content_type(&asset))], bytes).into_response()
+                }
                 Err(_) => StatusCode::NOT_FOUND.into_response(),
             }
         }
@@ -215,20 +224,20 @@ fn api(demo: &mut Demo, request: &Request) -> Response {
     };
     match (request.method.as_str(), request.segments().as_slice()) {
         ("POST", ["auth", "login"]) => {
-            let user = world::own_user(&scope, &mut demo.ids, &bootstrap.user);
+            let user = demo.engine.own_user(now).unwrap_or(Value::Null);
             Response::ok(json!({"token": TOKEN, "user_id": user["id"], "user": user}))
         }
         ("GET", ["users", "@me"]) => {
-            Response::ok(world::own_user(&scope, &mut demo.ids, &bootstrap.user))
+            Response::ok(world::own_user(&scope, demo.engine.ids(), &bootstrap.user))
         }
         ("GET", ["channels", channel, "messages"]) => {
-            let general = scope.channel_id(&mut demo.ids, "c-general");
+            let general = scope.channel_id(demo.engine.ids(), "c-general");
             let mut page: Vec<Value> = if *channel == general {
                 demo.messages
                     .clone()
                     .iter()
                     .filter_map(|entry| {
-                        world::message(&scope, &mut demo.ids, entry, &entry.content)
+                        world::message(&scope, demo.engine.ids(), entry, &entry.content)
                     })
                     .collect()
             } else {
@@ -253,143 +262,97 @@ async fn gateway(State(shared): State<Shared>, upgrade: WebSocketUpgrade) -> Htt
 }
 
 async fn serve_gateway(mut socket: WebSocket, shared: Shared) {
-    let (mut session, hello) = Session::open();
-    let mut inflate = Inflate::new();
-    let mut pending = vec![hello];
+    let (sender, mut frames) = tokio::sync::mpsc::unbounded_channel();
+    let conn = {
+        let mut demo = shared.lock().expect("demo lock");
+        let conn = demo.next_conn;
+        demo.next_conn += 1;
+        demo.sockets.insert(conn, sender);
+        if demo.engine.open(conn).is_err() {
+            return;
+        }
+        carry_out(&mut demo);
+        conn
+    };
     loop {
-        for out in std::mem::take(&mut pending) {
-            match out {
-                Out::Text(text) => {
-                    println!(
-                        "gateway out: {}",
-                        text.chars().take(160).collect::<String>()
-                    );
-                    if socket.send(Frame::Text(text.into())).await.is_err() {
-                        return;
-                    }
-                }
-                Out::Close { code, reason } => {
-                    let _ = socket
-                        .send(Frame::Close(Some(axum::extract::ws::CloseFrame {
-                            code,
-                            reason: reason.into(),
-                        })))
-                        .await;
-                    return;
-                }
-                Out::Identify { token, .. } => {
-                    if token != TOKEN {
-                        pending.extend(session.reject());
-                        continue;
-                    }
-                    let ready = {
-                        let mut demo = shared.lock().expect("demo lock");
-                        let bootstrap = demo.bootstrap.clone();
-                        let scope = Scope {
-                            server_id: &bootstrap.server_id,
-                            own_user_id: &bootstrap.user.id,
-                            now_ms: now_ms(),
-                        };
-                        let own = world::own_user(&scope, &mut demo.ids, &bootstrap.user);
-                        let guild = world::guild(&scope, &mut demo.ids, &bootstrap);
-                        world::ready(&format!("relay-dev-{}", now_ms()), own, vec![guild])
-                    };
-                    pending.extend(session.ready(ready));
-                }
-                Out::Op { op, data } => {
-                    if op != OP_LAZY_REQUEST {
-                        continue;
-                    }
-                    let dispatches = {
-                        let mut demo = shared.lock().expect("demo lock");
-                        let bootstrap = demo.bootstrap.clone();
-                        lazy::answer(
-                            &data,
-                            &mut demo.ids,
-                            now_ms(),
-                            &|id| {
-                                (id == bootstrap.server_id)
-                                    .then_some((bootstrap.server_id.as_str(), &bootstrap))
-                            },
-                            &|_, user| user != "u-noah",
-                        )
-                    };
-                    for dispatch in &dispatches {
-                        pending.extend(session.dispatch(dispatch));
-                    }
+        tokio::select! {
+            outgoing = frames.recv() => {
+                let Some(frame) = outgoing else { break };
+                let closing = matches!(frame, Frame::Close(_));
+                if socket.send(frame).await.is_err() || closing {
+                    break;
                 }
             }
+            incoming = socket.recv() => {
+                let Some(Ok(frame)) = incoming else { break };
+                let mut demo = shared.lock().expect("demo lock");
+                let online = |_: &str, user: &str| user != "u-noah";
+                let asked = match frame {
+                    Frame::Text(text) => demo.engine.text(conn, text.as_str(), now_ms(), &online),
+                    Frame::Binary(bytes) => demo.engine.binary(conn, &bytes, now_ms(), &online),
+                    Frame::Close(_) => break,
+                    Frame::Ping(_) | Frame::Pong(_) => Vec::new(),
+                };
+                for ask in asked {
+                    answer(&mut demo, ask);
+                }
+                carry_out(&mut demo);
+            }
         }
-        if !pending.is_empty() {
-            continue;
-        }
-        let frame = match socket.recv().await {
-            Some(Ok(frame)) => frame,
-            other => {
-                println!(
-                    "gateway: socket ended: {:?}",
-                    other.map(|result| result.map(|_| ()).map_err(|error| error.to_string()))
-                );
+    }
+    let mut demo = shared.lock().expect("demo lock");
+    demo.engine.closed(conn);
+    demo.sockets.remove(&conn);
+}
+
+/// What the real window hands to the areas.
+fn answer(demo: &mut Demo, ask: Asked) {
+    match ask {
+        Asked::Identify { conn, token } => {
+            if token != TOKEN {
+                demo.engine.reject(conn);
                 return;
             }
-        };
-        match frame {
-            Frame::Text(text) => pending.extend(session.on_frame(text.as_str())),
-            Frame::Binary(bytes) => match inflate.feed(&bytes) {
-                Ok(text) if text.is_empty() => {
-                    println!(
-                        "gateway in: {} compressed bytes gave no text yet",
-                        bytes.len()
-                    );
-                }
-                Ok(text) => {
-                    println!("gateway in: {}", text.chars().take(160).collect::<String>());
-                    pending.extend(session.on_frame(&text))
-                }
-                Err(error) => {
-                    println!("gateway: cannot decode a client frame: {error}");
-                    pending.extend(session.server_lost());
-                }
+            let session = format!("relay-dev-{}", now_ms());
+            match demo.engine.build_ready(&session, now_ms()) {
+                Some(ready) => demo.engine.ready(conn, ready),
+                None => demo.engine.reject(conn),
+            }
+        }
+        Asked::GuildSync { conn, guild, .. } => demo.engine.dispatch_to(
+            conn,
+            &Dispatch {
+                event: "GUILD_SYNC",
+                data: guild,
             },
-            Frame::Close(_) => return,
-            Frame::Ping(_) | Frame::Pong(_) => {}
+        ),
+        Asked::Op { op, .. } => {
+            if demo.logged.insert(format!("op {op}")) {
+                println!("no handler: gateway op {op}");
+            }
         }
     }
 }
 
-/// The client compresses every frame as one flushed block of a single zstd
-/// stream per connection.
-struct Inflate {
-    decoder: zstd::stream::raw::Decoder<'static>,
-}
-
-impl Inflate {
-    fn new() -> Self {
-        Self {
-            decoder: zstd::stream::raw::Decoder::new().expect("zstd decoder"),
-        }
-    }
-
-    fn feed(&mut self, bytes: &[u8]) -> Result<String, String> {
-        use zstd::stream::raw::{InBuffer, Operation, OutBuffer};
-        let mut input = InBuffer::around(bytes);
-        let mut text = Vec::new();
-        let mut chunk = vec![0u8; 64 * 1024];
-        loop {
-            let mut output = OutBuffer::around(&mut chunk[..]);
-            self.decoder
-                .run(&mut input, &mut output)
-                .map_err(|error| error.to_string())?;
-            let written = output.pos();
-            text.extend_from_slice(&chunk[..written]);
-            if input.pos() >= bytes.len() && written < chunk.len() {
-                break;
+fn carry_out(demo: &mut Demo) {
+    for effect in demo.engine.take_effects() {
+        match effect {
+            Effect::Frame { conn, text } => {
+                if let Some(socket) = demo.sockets.get(&conn) {
+                    let _ = socket.send(Frame::Text(text.into()));
+                }
             }
-            if text.len() > 8 * 1024 * 1024 {
-                return Err("frame is larger than 8 MiB".into());
+            Effect::Close { conn, code, reason } => {
+                if let Some(socket) = demo.sockets.remove(&conn) {
+                    let _ = socket.send(Frame::Close(Some(axum::extract::ws::CloseFrame {
+                        code,
+                        reason: reason.into(),
+                    })));
+                }
             }
+            // The demo answers every request at once.
+            Effect::Answer { .. } => {}
         }
-        String::from_utf8(text).map_err(|error| error.to_string())
     }
 }
 
@@ -404,28 +367,4 @@ fn json_reply(response: &Response) -> HttpResponse {
         response.body.to_string(),
     )
         .into_response()
-}
-
-fn mime(path: &str) -> &'static str {
-    match path.rsplit('.').next().unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" | "map" => "application/json",
-        "wasm" => "application/wasm",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "ico" => "image/x-icon",
-        "woff2" => "font/woff2",
-        "woff" => "font/woff",
-        "ttf" => "font/ttf",
-        "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
-        "txt" => "text/plain; charset=utf-8",
-        "xml" => "application/xml",
-        _ => "application/octet-stream",
-    }
 }
