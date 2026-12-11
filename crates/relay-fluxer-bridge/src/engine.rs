@@ -6,7 +6,7 @@
 //! or the developer server) feeds it what arrives and the time, and carries
 //! out the [`Effect`]s it queues.
 
-use crate::gateway::{Out, Session, OP_LAZY_REQUEST};
+use crate::gateway::{Out, Session, OP_LAZY_REQUEST, OP_REQUEST_GUILD_COUNTS};
 use crate::ids::{IdMap, Kind};
 use crate::inflate::Inflate;
 use crate::world::{self, Scope};
@@ -313,6 +313,10 @@ impl Engine {
                 Out::Op { op, data } if op == OP_LAZY_REQUEST => {
                     asked.extend(self.lazy(conn, &data, now_ms, online));
                 }
+                Out::Op { op, data } if op == OP_REQUEST_GUILD_COUNTS => {
+                    let counts = self.guild_counts(&data, online);
+                    self.dispatch_to(conn, &counts);
+                }
                 Out::Op { op, data } => asked.push(Asked::Op { conn, op, data }),
             }
         }
@@ -361,6 +365,34 @@ impl Engine {
             }
         }
         asked
+    }
+
+    /// Op 15: member and online counts for the guilds the client names.
+    fn guild_counts(&self, data: &Value, online: &dyn Fn(&str, &str) -> bool) -> Dispatch {
+        let counts: Vec<Value> = data
+            .get("guild_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(|guild| {
+                let server = self.server_of_guild(guild)?;
+                let online_count = server
+                    .members
+                    .iter()
+                    .filter(|member| online(&server.server_id, &member.id))
+                    .count();
+                Some(serde_json::json!({
+                    "guild_id": guild,
+                    "member_count": server.members.len(),
+                    "online_count": online_count
+                }))
+            })
+            .collect();
+        Dispatch {
+            event: "GUILD_COUNTS_UPDATE",
+            data: serde_json::json!({ "counts": counts }),
+        }
     }
 
     // Deferred HTTP answers

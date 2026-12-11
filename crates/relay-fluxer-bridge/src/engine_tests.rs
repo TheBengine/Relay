@@ -270,3 +270,24 @@ fn removing_a_server_takes_it_out_of_the_next_ready() {
     let ready = engine.build_ready("s", NOW).unwrap();
     assert_eq!(ready["guilds"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn guild_counts_are_answered_for_known_guilds_only() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let guild_id = engine.guild("srv", NOW).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let frame = json!({"op": 15, "d": {"guild_ids": [guild_id.clone(), "12345"]}});
+    let asked = engine.text(1, &frame.to_string(), NOW, &|_, user| user == "u1");
+    assert!(asked.is_empty());
+    let sent = frames(&engine.take_effects());
+    assert_eq!(sent[0]["t"], "GUILD_COUNTS_UPDATE");
+    assert_eq!(
+        sent[0]["d"]["counts"],
+        json!([{"guild_id": guild_id, "member_count": 2, "online_count": 1}])
+    );
+}
