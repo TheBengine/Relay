@@ -19,6 +19,7 @@ mod gifs;
 pub use gifs::GifProxy;
 mod gateway_admission;
 mod group_invites;
+mod guests;
 mod group_presence;
 mod handover_locator_page;
 mod host_locator_directory;
@@ -1008,6 +1009,7 @@ pub fn router(state: AppState) -> Router {
             "/api/hooks/{id}/{token}/{format}",
             post(webhooks::execute_format).layer(DefaultBodyLimit::max(webhooks::BODY_BYTES)),
         )
+        .route("/api/settings/guests", get(guests::get_access).put(guests::put_access))
         .route("/api/settings/uploads", get(upload_policy::get_policy).put(upload_policy::put_policy).layer(DefaultBodyLimit::max(32 * 1024)))
         .route("/api/hosting/voice-gateways", get(gateway_admission::list))
         .route(
@@ -1392,7 +1394,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         setup_required
     };
     Json(
-        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"gif_proxy":state.0.config.gifs.is_some()}),
+        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"gif_proxy":state.0.config.gifs.is_some(),"guest_join":guests::offered(&state,&db)}),
     )
 }
 

@@ -3,7 +3,7 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 34;
+pub const SCHEMA_VERSION: u32 = 35;
 /// Member timeouts, message reports with a kept copy, and recent confirmation.
 const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
 /// Passkeys (WebAuthn credentials) per account.
@@ -11,6 +11,8 @@ const PASSKEY_SCHEMA: u32 = 33;
 /// Incoming webhooks (chat features).
 const WEBHOOK_SCHEMA: u32 = 34;
 const DEVICE_REVOCATION_SCHEMA: u32 = 31;
+/// The owner's guest switch joins the replicated `metadata` keys.
+const GUEST_SCHEMA: u32 = 35;
 pub const READ: u32 = 1;
 pub const SEND: u32 = 2;
 pub const JOIN: u32 = 4;
@@ -234,6 +236,7 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
             PASSKEY_SCHEMA => crate::passkeys::migrate(&tx)?,
             // Incoming webhooks for open communities; secrets are stored as digests.
             WEBHOOK_SCHEMA => crate::webhooks::migrate(&tx)?,
+            GUEST_SCHEMA => crate::replica::refresh_upload_metadata_triggers(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(
@@ -1421,6 +1424,9 @@ impl PreparedRestore {
             while let Some(row) = rows.next()? {
                 keep.execute(params![row.get::<_, String>(0)?, row.get::<_, String>(1)?])?;
             }
+        }
+        if server_id(current).is_ok_and(|id| id == server) {
+            crate::guests::keep_closed(current, &tx)?;
         }
         tx.execute(
             "UPDATE crypto_devices SET active=0 WHERE active=1

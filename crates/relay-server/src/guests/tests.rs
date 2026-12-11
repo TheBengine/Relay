@@ -1,0 +1,122 @@
+use super::*;
+use crate::tests::{new_invite, request, signup};
+use serde_json::{json, Value};
+
+fn open(name: &str) -> (tempfile::TempDir, AppState, Router) {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), name, 0).unwrap();
+    let app = router(state.clone());
+    (temp, state, app)
+}
+
+async fn health(app: &Router) -> Value {
+    request(app, "GET", "/api/health", None, Value::Null).await.1
+}
+
+#[tokio::test]
+async fn guests_are_on_until_the_owner_switches_them_off() {
+    let (_temp, state, app) = open("guest switch");
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    assert_eq!(health(&app).await["guest_join"], true);
+    let path = "/api/settings/guests";
+    assert_eq!(
+        request(&app, "GET", path, Some(&admin.token), Value::Null).await,
+        (StatusCode::OK, json!({"enabled":true}))
+    );
+    for method in ["GET", "PUT"] {
+        assert_eq!(
+            request(&app, method, path, Some(&member.token), json!({"enabled":false})).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(health(&app).await["guest_join"], true);
+    assert_eq!(
+        request(&app, "PUT", path, Some(&admin.token), json!({"enabled":false})).await,
+        (StatusCode::OK, json!({"enabled":false}))
+    );
+    assert_eq!(health(&app).await["guest_join"], false);
+    assert_eq!(
+        request(&app, "GET", path, Some(&admin.token), Value::Null).await.1,
+        json!({"enabled":false})
+    );
+    let logged: (String, String) = lock(&state.0.db)
+        .query_row(
+            "SELECT actor_id,target_id FROM audit_log WHERE action='server.guests'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(logged, (admin.user.id.clone(), "off".to_owned()));
+    assert_eq!(
+        request(&app, "PUT", path, Some(&admin.token), json!({"enabled":true})).await.1,
+        json!({"enabled":true})
+    );
+    assert_eq!(health(&app).await["guest_join"], true);
+}
+
+#[tokio::test]
+async fn a_server_without_an_owner_offers_no_guest_join() {
+    let (_temp, _state, app) = open("no owner");
+    assert_eq!(health(&app).await["guest_join"], false);
+}
+
+#[tokio::test]
+async fn the_switch_is_replicated_and_survives_an_older_backup() {
+    assert!(crate::replica::METADATA_KEYS.contains(&"guest_access"));
+    let (_temp, state, app) = open("guest restore");
+    let admin = signup(&app, "Admin", "").await;
+    let (status, backup) =
+        request(&app, "POST", "/api/admin/backups", Some(&admin.token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{backup}");
+    assert_eq!(
+        request(&app, "PUT", "/api/settings/guests", Some(&admin.token), json!({"enabled":false}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    crate::tests::confirm_sessions(&state);
+    let (status, value) = request(
+        &app,
+        "POST",
+        "/api/admin/restore",
+        Some(&admin.token),
+        json!({"backup_id":backup["id"],"confirm_server_id":state.server_id().unwrap()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert!(!enabled(&lock(&state.0.db)));
+    assert_eq!(health(&app).await["guest_join"], false);
+}
+
+#[tokio::test]
+async fn migration_35_refreshes_metadata_triggers() {
+    let (_temp, state, _app) = open("guest migration");
+    let mut db = lock(&state.0.db);
+    let triggers = |db: &Connection| -> Vec<String> {
+        db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'replica_metadata_%'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let names: Vec<String> = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'replica_metadata_%'")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(!names.is_empty());
+    for name in &names {
+        db.execute_batch(&format!("DROP TRIGGER {name}")).unwrap();
+    }
+    db.execute("DELETE FROM schema_migrations WHERE version=35", []).unwrap();
+    db.pragma_update(None, "user_version", 34).unwrap();
+    crate::community::migrate_database(&mut db).unwrap();
+    let restored = triggers(&db);
+    assert_eq!(restored.len(), names.len());
+    assert!(restored.iter().all(|sql| sql.contains("'guest_access'")), "{restored:?}");
+    assert_eq!(SCHEMA_VERSION, 35);
+}

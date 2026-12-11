@@ -436,7 +436,7 @@ pub(crate) const TABLES: &[Table] = &[
 /// `metadata` keys that are exported and logged. Everything else is host-bound
 /// configuration or a secret (`open_call_secret`).
 pub(crate) const METADATA_KEYS: &[&str] =
-    &["server_id", "presentation", "protection", "hosting.v1", "upload_policy"];
+    &["server_id", "presentation", "protection", "hosting.v1", "upload_policy", "guest_access"];
 
 /// FTS5 creates shadow tables named after the virtual table.
 pub(crate) fn table_for(name: &str) -> Option<&'static Table> {
