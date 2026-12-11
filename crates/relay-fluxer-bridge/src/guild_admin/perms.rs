@@ -38,6 +38,7 @@ pub mod fluxer {
     pub const USE_EXTERNAL_STICKERS: u64 = 1 << 37;
     pub const MODERATE_MEMBERS: u64 = 1 << 40;
     pub const CREATE_EXPRESSIONS: u64 = 1 << 43;
+    pub const SEND_POLLS: u64 = 1 << 49;
     pub const PIN_MESSAGES: u64 = 1 << 51;
     pub const BYPASS_SLOWMODE: u64 = 1 << 52;
     pub const VIEW_CHANNEL_MEMBERS: u64 = 1 << 54;
@@ -58,7 +59,8 @@ fn group(bit: u32, caps: &Capabilities) -> u64 {
                 | ADD_REACTIONS
                 | ATTACH_FILES
                 | USE_EXTERNAL_EMOJIS
-                | USE_EXTERNAL_STICKERS;
+                | USE_EXTERNAL_STICKERS
+                | SEND_POLLS;
             if caps.link_previews {
                 bits |= EMBED_LINKS;
             }

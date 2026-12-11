@@ -1499,3 +1499,62 @@ fn invitations_always_name_a_landing_channel() {
     let pasted = routes::handle_invite("rlh_00", None, None);
     assert_eq!(pasted["channel"]["id"], json!("0"));
 }
+
+#[test]
+fn page_admin_permissions_match_expand() {
+    // ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts lists what ADMINISTRATOR
+    // stands for in Fluxer's checks; it must be Relay's full set.
+    let ts = include_str!("../../../../ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts");
+    let list = ts
+        .split("// relay-permissions-begin")
+        .nth(1)
+        .and_then(|rest| rest.split("// relay-permissions-end").next())
+        .expect("permission markers");
+    let names = [
+        ("VIEW_CHANNEL", fluxer::VIEW_CHANNEL),
+        ("READ_MESSAGE_HISTORY", fluxer::READ_MESSAGE_HISTORY),
+        ("VIEW_CHANNEL_MEMBERS", fluxer::VIEW_CHANNEL_MEMBERS),
+        ("SEND_MESSAGES", fluxer::SEND_MESSAGES),
+        ("ADD_REACTIONS", fluxer::ADD_REACTIONS),
+        ("ATTACH_FILES", fluxer::ATTACH_FILES),
+        ("USE_EXTERNAL_EMOJIS", fluxer::USE_EXTERNAL_EMOJIS),
+        ("USE_EXTERNAL_STICKERS", fluxer::USE_EXTERNAL_STICKERS),
+        ("SEND_POLLS", fluxer::SEND_POLLS),
+        ("CONNECT", fluxer::CONNECT),
+        ("SPEAK", fluxer::SPEAK),
+        ("USE_VAD", fluxer::USE_VAD),
+        ("REQUEST_TO_SPEAK", fluxer::REQUEST_TO_SPEAK),
+        ("STREAM", fluxer::STREAM),
+        ("MANAGE_CHANNELS", fluxer::MANAGE_CHANNELS),
+        ("MANAGE_EXPRESSIONS", fluxer::MANAGE_EXPRESSIONS),
+        ("CREATE_EXPRESSIONS", fluxer::CREATE_EXPRESSIONS),
+        ("MANAGE_MESSAGES", fluxer::MANAGE_MESSAGES),
+        ("PIN_MESSAGES", fluxer::PIN_MESSAGES),
+        ("BYPASS_SLOWMODE", fluxer::BYPASS_SLOWMODE),
+        ("KICK_MEMBERS", fluxer::KICK_MEMBERS),
+        ("BAN_MEMBERS", fluxer::BAN_MEMBERS),
+        ("MODERATE_MEMBERS", fluxer::MODERATE_MEMBERS),
+        ("VIEW_AUDIT_LOG", fluxer::VIEW_AUDIT_LOG),
+        ("CREATE_INSTANT_INVITE", fluxer::CREATE_INSTANT_INVITE),
+        ("MANAGE_ROLES", fluxer::MANAGE_ROLES),
+        ("ADMINISTRATOR", fluxer::ADMINISTRATOR),
+        ("MANAGE_GUILD", fluxer::MANAGE_GUILD),
+    ];
+    let mut page = 0u64;
+    for line in list.lines().map(str::trim) {
+        let Some(name) = line
+            .strip_prefix("Permissions.")
+            .map(|rest| rest.trim_end_matches(','))
+        else {
+            continue;
+        };
+        let bit = names
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("unknown permission {name}"))
+            .1;
+        page |= bit;
+    }
+    let encrypted = Capabilities::of(&bootstrap());
+    assert_eq!(page, perms::expand(PERMISSION_ALL, &encrypted));
+}

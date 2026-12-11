@@ -1,0 +1,47 @@
+diff --git a/fluxer_app/src/features/permissions/utils/PermissionUtils.ts b/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
+index 21fe214..7423f83 100644
+--- a/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
++++ b/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
+@@ -11,6 +11,12 @@ import {
+ 	type PermissionScope,
+ } from '@app/features/permissions/utils/PermissionLabelDescriptors';
+ import Users from '@app/features/user/state/Users';
++// relay-patch: Relay communities offer only what Relay can do
++import {
++	relayAdministratorPermissions,
++	relayChannelPermissionSpecs,
++	relayRolePermissionSpecs,
++} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {
+ 	ChannelTypes,
+ 	DEFAULT_PERMISSIONS,
+@@ -172,7 +178,7 @@ export function computePermissions(
+ 		}
+ 	}
+ 	if ((permissions & Permissions.ADMINISTRATOR) === Permissions.ADMINISTRATOR) {
+-		permissions = THREAD_AWARE_ALL_PERMISSIONS;
++		permissions = relayAdministratorPermissions(guild.id, THREAD_AWARE_ALL_PERMISSIONS); // relay-patch: Relay's admin set
+ 	} else if (overwrites) {
+ 		const overwriteEveryone = overwrites[guild.id];
+ 		if (overwriteEveryone != null) {
+@@ -533,7 +539,10 @@ export function generateChannelPermissionSpecs(
+ 	channelType: number,
+ 	{threads = false, stages = false, polls = false}: PermissionSpecOptions = {},
+ ): Array<PermissionSpec> {
+-	return withPollPermissions(buildChannelPermissionSpecs(i18n, channelType, {threads, stages}), polls);
++	// relay-patch: a Relay channel rule holds four permissions
++	return relayChannelPermissionSpecs(
++		withPollPermissions(buildChannelPermissionSpecs(i18n, channelType, {threads, stages}), polls),
++	);
+ }
+ 
+ function buildChannelPermissionSpecs(
+@@ -579,7 +588,7 @@ export function generatePermissionSpec(
+ 	if (stages) {
+ 		specs.push(generateStageRequestPermissionSpec(i18n, 'guild'));
+ 	}
+-	return withPollPermissions(specs, polls);
++	return relayRolePermissionSpecs(withPollPermissions(specs, polls)); // relay-patch: one bit per Relay permission
+ }
+ 
+ type PermissionKey = keyof typeof Permissions | keyof typeof ThreadPermissionFlags;

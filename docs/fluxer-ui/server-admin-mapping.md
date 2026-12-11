@@ -204,9 +204,11 @@ invite code:
   (`rlh_` + 32 hex characters) as `code`, and the "copy link" action
   asks Rust for the real link through the host shim (`relay.copyInvite(handle)`),
   which writes it to the clipboard from Rust.
-- A pasted `relay://join…` or browser invitation link: a relay-patch in
-  `GuildJoinForm` hands the raw text to Rust (`relay.registerInvitation(text)`)
-  before `InviteCommands.fetch`, and continues with the returned handle.
+- Joining with a pasted invitation is not this area's: "Build new UI for
+  Relay-only features" replaces Fluxer's Add a Server modal with Relay's join
+  and host flows (route check, server identity, account). The
+  `guild_admin.registerInvitation` method stays for a pasted link that only
+  needs to be shown, never joined, through Fluxer's invite page.
 - Handles are memory-only and die with the window.
 
 ## 7. Audit log
@@ -366,3 +368,27 @@ wiring carries it out:
 Seen in the browser and still to hide with relay-patches (§9): the Webhooks
 tab in an encrypted community, AFK channel and timeout, role icon, "Delete
 my messages" and "Pause invites", Delete on the built-in roles.
+
+## 14. Fluxer patches (11 Dec 2026)
+
+`ui/fluxer-patches/guild_admin/` with the helper
+`ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`:
+
+- `001-relay-permissions`: in a Relay community ADMINISTRATOR stands for
+  Relay's full set (plus webhooks or link previews when the community has
+  them), not every Fluxer permission; the role editor lists one bit per Relay
+  permission, the channel permission editor the four a channel rule holds.
+  The Rust test `page_admin_permissions_match_expand` keeps the TypeScript
+  list equal to `perms::expand(PERMISSION_ALL)`.
+- `002-settings-screens`: hides the Moderation tab, AFK, guild visits, the
+  notification default, channel name style, owner crown and ownership
+  transfer, "hide join messages", role icon and role display options, "pause
+  invites", the "Message history threshold" button; Relay's built-in
+  Moderator and Administrator roles are locked.
+- `003-community-menus`: no "Delete my messages" or "Report community".
+
+Seen in headless Chromium against a real server (pictures in the project
+files, `fluxer-ui/server-admin/`). Still to do: two-state channel overwrites,
+ban modal (reason, delete messages, duration), invite options, channel types
+and channel settings fields, webhook avatars, member menu items, "leave on
+this PC only" wording.
