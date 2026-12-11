@@ -26,11 +26,15 @@ mod panels;
 mod settings;
 #[path = "relay_only_squads.rs"]
 mod squads;
+#[path = "relay_only_updates.rs"]
+mod updates;
 
 pub(super) const AREA: Area = Area {
     name: "relay_only",
+    rest,
     on_update,
     invoke,
+    tick: updates::tick,
     ..Area::NONE
 };
 
@@ -70,17 +74,26 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("communities.list", communities_list)
         .register("communities.switch", communities_switch)
         .register("panel.get", panel_get)
-        .register("panel.input", panel_input);
+        .register("panel.input", panel_input)
+        .register("panel.action", panel_action);
     settings::register(&mut d);
     squads::register(&mut d);
     flows::register(&mut d);
     d
 }
 
+/// Answers no route; a request from the page counts as the person being
+/// there, which the automatic update restart waits for.
+fn rest(_: &mut Core, _: &super::Request) -> Option<super::Outcome> {
+    updates::note_input();
+    None
+}
+
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     if methods::owner(method) != Some(Owner::RelayOnly) {
         return false;
     }
+    updates::note_input();
     let reply = match u32::try_from(id) {
         Ok(id) => {
             let params = match params {
@@ -104,6 +117,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
 
 fn on_update(core: &mut Core, update: &Update) {
     flows::on_update(core, update);
+    updates::on_update(update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -340,18 +354,44 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
 fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
-    let view = panels::get(core, &panel, community.as_deref())?;
+    let view = if panel == updates::PANEL {
+        updates::get(core)
+    } else {
+        panels::get(core, &panel, community.as_deref())?
+    };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
 }
 
 fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
-    let view = panels::input(core, &panel, community.as_deref(), params)?;
+    let view = if panel == updates::PANEL {
+        updates::input(core, params)?
+    } else {
+        panels::input(core, &panel, community.as_deref(), params)?
+    };
     // Other open copies of this panel (another settings window) redraw.
     let guild = params.get("guild_id").and_then(Value::as_str);
     core.deliver(&Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
+}
+
+/// `panel.action {panel, action, row, typed}`. The new view reaches the page
+/// as a `panel` event, like a change made elsewhere.
+fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
+    let guild = params.get("guild_id").and_then(Value::as_str);
+    let view = match panel.as_str() {
+        updates::PANEL => updates::action(core, params)?,
+        _ => {
+            // Panels with buttons are not built yet; reading checks the name.
+            let community = community_of(core, params);
+            panels::get(core, &panel, community.as_deref())?;
+            return Err(ApiError::field("action", "This button is not available in this version of Relay yet."));
+        }
+    };
+    core.deliver(&Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
+    Ok(json!({}))
 }
 
 #[cfg(test)]
@@ -369,7 +409,7 @@ mod tests {
         // Methods other threads own are left to them.
         assert_ne!(methods::owner("call.join"), Some(Owner::RelayOnly));
         assert!(d.has("audio.settings.save") && d.has("video.settings.patch"));
-        assert!(d.has("squads.add") && d.has("panel.input"));
+        assert!(d.has("squads.add") && d.has("panel.input") && d.has("panel.action"));
         assert!(d.has("flow.open") && d.has("flow.close"));
         assert!(d.missing().contains(&"sounds.get"), "sounds are not wired yet");
     }

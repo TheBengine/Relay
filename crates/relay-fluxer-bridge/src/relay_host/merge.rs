@@ -54,16 +54,16 @@ fn merge(target: &mut Value, patch: &Value, path: &str, read_only: &[&str]) -> R
 /// list a list. `null` is accepted for anything that is `null` or a string
 /// now, because optional choices such as devices are stored that way.
 fn same_kind(current: &Value, change: &Value) -> bool {
-    match (current, change) {
-        (Value::Null, Value::Null | Value::String(_)) => true,
-        (Value::String(_), Value::Null) => true,
-        (Value::Bool(_), Value::Bool(_)) => true,
-        (Value::Number(_), Value::Number(_)) => true,
-        (Value::String(_), Value::String(_)) => true,
-        (Value::Array(_), Value::Array(_)) => true,
-        (Value::Object(_), Value::Object(_)) => true,
-        _ => false,
-    }
+    matches!(
+        (current, change),
+        (Value::Null, Value::Null | Value::String(_))
+            | (Value::String(_), Value::Null)
+            | (Value::Bool(_), Value::Bool(_))
+            | (Value::Number(_), Value::Number(_))
+            | (Value::String(_), Value::String(_))
+            | (Value::Array(_), Value::Array(_))
+            | (Value::Object(_), Value::Object(_))
+    )
 }
 
 #[cfg(test)]

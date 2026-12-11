@@ -693,6 +693,11 @@ impl Controller {
         true
     }
 
+    /// The person used a window that has no egui input (the relay-web page).
+    pub(crate) fn note_input(&mut self) {
+        self.last_input = Instant::now();
+    }
+
     pub fn set_unsent_draft(&mut self, unsent: bool) {
         self.unsent_draft = unsent;
     }

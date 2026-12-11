@@ -57,6 +57,8 @@ export function RelayPanel({panel, guildId, tabId}: Props) {
 		setError(null);
 		try {
 			await RelayHost.call('panel.action', {...scope, action: action.id, row: row ?? null, typed: typed ?? null});
+		} catch (error) {
+			setError(error as RelayError);
 		} finally {
 			setPending(null);
 		}
