@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 pub const VIEW_CHANNEL: u64 = 1 << 10;
 pub const SEND_MESSAGES: u64 = 1 << 11;
 pub const READ_MESSAGE_HISTORY: u64 = 1 << 16;
+/// Without it the client hides the member sidebar.
+pub const VIEW_CHANNEL_MEMBERS: u64 = 1 << 54;
 
 /// Fluxer channel types (`ChannelConstants.ts`).
 pub const CHANNEL_TEXT: u8 = 0;
@@ -122,6 +124,10 @@ pub fn channel(scope: &Scope, ids: &mut dyn Ids, channel: &Channel) -> Option<Va
     let topic = channel.topic.trim();
     Some(json!({
         "id": scope.channel_id(ids, &channel.id),
+        // READY adds this itself, but GUILD_CREATE and GUILD_SYNC store the
+        // channel as sent. Without it the client computes no permissions and
+        // drops the channel from the sidebar.
+        "guild_id": scope.guild_id(ids),
         "type": kind,
         "name": channel.name,
         "position": channel.position,
@@ -166,7 +172,7 @@ pub fn guild(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Value {
         "name": "@everyone",
         "color": 0,
         "position": 0,
-        "permissions": (VIEW_CHANNEL | READ_MESSAGE_HISTORY | SEND_MESSAGES).to_string(),
+        "permissions": (VIEW_CHANNEL | READ_MESSAGE_HISTORY | SEND_MESSAGES | VIEW_CHANNEL_MEMBERS).to_string(),
         "hoist": false,
         "mentionable": false,
         "icon": null,
@@ -227,7 +233,12 @@ pub fn ready(session_id: &str, own_user: Value, guilds: Vec<Value>) -> Value {
 
 /// A message for `MESSAGE_CREATE` or a history page. `content` is the text
 /// to show: the decrypted text, or a placeholder when it could not be read.
-pub fn message(scope: &Scope, ids: &mut dyn Ids, message: &Message, content: &str) -> Option<Value> {
+pub fn message(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    message: &Message,
+    content: &str,
+) -> Option<Value> {
     let channel = message.channel_id.as_deref()?;
     let created_ms = ms_from_rfc3339(&message.created_at).unwrap_or(scope.now_ms);
     let edited = message
@@ -272,7 +283,10 @@ pub fn member_list(
         .partition(|member| online(&member.id));
     let mut items = Vec::new();
     let mut groups = Vec::new();
-    for (name, status, people) in [("online", "online", &present), ("offline", "offline", &away)] {
+    for (name, status, people) in [
+        ("online", "online", &present),
+        ("offline", "offline", &away),
+    ] {
         if people.is_empty() {
             continue;
         }
@@ -343,7 +357,12 @@ pub fn ms_from_rfc3339(text: &str) -> Option<u64> {
     if bytes[4] != b'-' || bytes[7] != b'-' || bytes[13] != b':' || bytes[16] != b':' {
         return None;
     }
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
         return None;
     }
     let mut index = 19;
@@ -365,7 +384,11 @@ pub fn ms_from_rfc3339(text: &str) -> Option<u64> {
         b'Z' | b'z' if index + 1 == bytes.len() => 0,
         sign @ (b'+' | b'-') if index + 6 == bytes.len() && bytes[index + 3] == b':' => {
             let minutes = number(index + 1, index + 3)? * 60 + number(index + 4, index + 6)?;
-            if *sign == b'+' { minutes } else { -minutes }
+            if *sign == b'+' {
+                minutes
+            } else {
+                -minutes
+            }
         }
         _ => return None,
     };
