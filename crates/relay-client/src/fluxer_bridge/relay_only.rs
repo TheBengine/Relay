@@ -28,6 +28,8 @@ mod chat_features;
 mod discord;
 #[path = "relay_only_flows.rs"]
 mod flows;
+#[path = "relay_only_friends.rs"]
+mod friends;
 #[path = "relay_only_hosting.rs"]
 mod hosting;
 #[path = "relay_only_hosts.rs"]

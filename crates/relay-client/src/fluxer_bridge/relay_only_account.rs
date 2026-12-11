@@ -64,12 +64,11 @@ fn stay_signed_in() -> bool {
     media::prefs_get::<bool>("stay_signed_in").unwrap_or(true)
 }
 
-fn with_controller<R>(run: impl FnOnce(&mut Controller) -> R) -> R {
+pub(super) fn with_controller<R>(run: impl FnOnce(&mut Controller) -> R) -> R {
     ACCOUNT.with(|account| run(account.borrow_mut().controller.get_or_insert_with(Controller::default)))
 }
 
 /// The signed-in Relay account, for other parts of the new window.
-#[allow(dead_code)]
 pub(crate) fn relay_account() -> Option<Account> {
     with_controller(|controller| controller.account.clone())
 }
@@ -96,7 +95,7 @@ fn session_urls(core: &Core) -> Vec<String> {
     urls
 }
 
-fn account_section(state: &RelayAccount) -> Option<Section> {
+fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Option<Section> {
     let controller = state.controller.as_ref()?;
     let Some(provider) = controller.provider.as_ref() else {
         let error = controller.error?;
@@ -123,6 +122,22 @@ fn account_section(state: &RelayAccount) -> Option<Section> {
         );
         if controller.short_lived_login() {
             section.actions.push(Action::new("renew", "Renew saved login", Variant::Secondary));
+        }
+        use super::friends::Status;
+        match friends {
+            Status::Connected => section.blocks.push(Block::Success { text: "Friends is connected.".into() }),
+            Status::Connecting => {
+                section.blocks.push(Block::Status { text: "Connecting to Friends… If your browser opened, confirm there.".into(), busy: true });
+                section.actions.push(Action::new("cancel_friends", "Cancel", Variant::Secondary));
+            }
+            Status::Failed(error) => {
+                section.blocks.push(Block::Error { text: error });
+                section.actions.push(Action::new("connect_friends", "Connect to Friends", Variant::Primary));
+            }
+            Status::NotConnected => {
+                section.blocks.push(Block::Note { text: "Friends: messages and calls with your Relay friends, across servers.".into() });
+                section.actions.push(Action::new("connect_friends", "Connect to Friends", Variant::Primary));
+            }
         }
     } else if controller.waiting() {
         let text = if controller.browser_ready() {
@@ -194,8 +209,9 @@ fn community_sections(bootstrap: &Bootstrap, state: &Community) -> Vec<Section> 
     sections
 }
 
-fn view(bootstrap: Option<&Bootstrap>) -> PanelView {
-    let mut sections: Vec<Section> = ACCOUNT.with(|account| account_section(&account.borrow())).into_iter().collect();
+fn view(core: &Core, bootstrap: Option<&Bootstrap>) -> PanelView {
+    let friends = super::friends::status(core);
+    let mut sections: Vec<Section> = ACCOUNT.with(|account| account_section(&account.borrow(), friends)).into_iter().collect();
     if let Some(bootstrap) = bootstrap {
         let key = scope(bootstrap);
         let community = COMMUNITIES.with(|all| all.borrow().get(&key).map(|state| community_sections(bootstrap, state)));
@@ -225,7 +241,7 @@ pub(super) fn get(core: &mut Core, community: Option<&str>, guild_id: Option<&st
     ensure_resumed(core);
     GUILD.with(|guild| *guild.borrow_mut() = guild_id.map(str::to_owned));
     let chosen = selected_bootstrap(core, community);
-    Ok(view(chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
+    Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
 pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
@@ -242,7 +258,7 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
     let urls = session_urls(core);
     let _ = core.send(Command::RememberAccountSessions { enabled: on, urls });
     let chosen = selected_bootstrap(core, community);
-    Ok(view(chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
+    Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
 fn forget_sessions(core: &mut Core) {
@@ -269,7 +285,10 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
     match action.as_str() {
         "sign_in" | "renew" => with_controller(|controller| controller.start_remembered(ctx, stay_signed_in())),
         "cancel_sign_in" => with_controller(Controller::disconnect),
+        "connect_friends" => super::friends::connect(core).map_err(|error| ApiError::field("action", error))?,
+        "cancel_friends" => super::friends::cancel(),
         "sign_out" => {
+            super::friends::cancel();
             forget_sessions(core);
             let forgot = with_controller(Controller::forget);
             if let Err(error) = forgot {
@@ -286,7 +305,7 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
         }
         _ => return Err(ApiError::field("action", "Unknown button.")),
     }
-    Ok(view(chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
+    Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
 fn community_action(core: &mut Core, bootstrap: &Bootstrap, url: &str, state: &mut Community, action: &str) -> Result<(), ApiError> {
@@ -336,7 +355,7 @@ fn push(core: &mut Core) {
         _ => None,
     });
     let chosen = selected_bootstrap(core, community.as_deref());
-    let view = view(chosen.as_ref().map(|(bootstrap, _)| bootstrap));
+    let view = view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap));
     core.deliver(&Outgoing::event("panel", super::panels::event(PANEL, guild.as_deref(), &view)).to_json());
 }
 
@@ -376,6 +395,7 @@ pub(super) fn tick(core: &mut Core) {
             std::mem::replace(&mut account.shown, signature.clone()) != signature
         });
     }
+    changed |= super::friends::tick(core);
     let picked = COMMUNITIES.with(|all| {
         all.borrow_mut().iter_mut().find_map(|(key, state)| {
             let Some(Save::Choosing(receiver)) = &state.export else { return None };
@@ -413,7 +433,8 @@ pub(super) fn tick(core: &mut Core) {
 }
 
 pub(super) fn on_update(core: &mut Core, update: &Update) {
-    let handled = match update {
+    let friends = super::friends::on_update(core, update);
+    let handled = friends || match update {
         Update::AccountSessionsForgotten { request_id, result } => ACCOUNT.with(|account| {
             let mut account = account.borrow_mut();
             if account.cleaning != Some(*request_id) {
