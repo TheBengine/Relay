@@ -332,3 +332,232 @@ async fn a_pasted_url_that_is_not_a_discord_webhook_is_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(value["error"], "Paste the webhook URL copied from Discord");
 }
+
+// ---- Local Discord: records every request and answers like Discord does ----
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Normal,
+    Forbidden,
+    Gone,
+    Limited,
+    Silent,
+}
+
+#[derive(Clone)]
+pub(super) struct Discord {
+    pub calls: Arc<Mutex<Vec<Value>>>,
+    pub mode: Arc<Mutex<Mode>>,
+    pub guild: Arc<Mutex<&'static str>>,
+    pub url: String,
+    server: Arc<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Discord {
+    fn drop(&mut self) {
+        if Arc::strong_count(&self.server) == 1 {
+            self.server.abort();
+        }
+    }
+}
+
+impl Discord {
+    pub(super) async fn start(state: &AppState) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let calls: Arc<Mutex<Vec<Value>>> = Default::default();
+        let mode = Arc::new(Mutex::new(Mode::Normal));
+        let guild = Arc::new(Mutex::new("67890"));
+        let shared = (calls.clone(), mode.clone(), guild.clone());
+        let app = Router::new().fallback(
+            move |method: axum::http::Method, uri: axum::http::Uri, headers: HeaderMap, body: axum::body::Bytes| {
+                let (calls, mode, guild) = shared.clone();
+                async move { discord_answer(calls, mode, guild, method, uri, headers, body).await }
+            },
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        *lock(&state.0.test_discord_proxy) = Some(url.clone());
+        Self { calls, mode, guild, url, server: Arc::new(server) }
+    }
+    pub(super) fn set(&self, mode: Mode) {
+        *lock(&self.mode) = mode;
+    }
+    pub(super) fn calls(&self, method: &str) -> Vec<Value> {
+        lock(&self.calls).iter().filter(|c| c["method"] == method).cloned().collect()
+    }
+    pub(super) fn writes(&self) -> Vec<Value> {
+        lock(&self.calls).iter().filter(|c| c["method"] != "GET").cloned().collect()
+    }
+}
+
+async fn discord_answer(
+    calls: Arc<Mutex<Vec<Value>>>,
+    mode: Arc<Mutex<Mode>>,
+    guild: Arc<Mutex<&'static str>>,
+    method: axum::http::Method,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    lock(&calls).push(json!({
+        "method": method.as_str(),
+        "path": uri.path(),
+        "query": uri.query().unwrap_or(""),
+        "auth": headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or(""),
+        "agent": headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or(""),
+        "body": body,
+    }));
+    let current = *lock(&mode);
+    match current {
+        Mode::Silent => {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            return StatusCode::GATEWAY_TIMEOUT.into_response();
+        }
+        Mode::Forbidden => {
+            return (StatusCode::FORBIDDEN, Json(json!({"code":50013,"message":"Missing Permissions"}))).into_response()
+        }
+        Mode::Gone => {
+            return (StatusCode::NOT_FOUND, Json(json!({"code":10015,"message":"Unknown Webhook"}))).into_response()
+        }
+        Mode::Limited => {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"message":"You are being rate limited.","retry_after":1.5,"global":false})),
+            )
+                .into_response()
+        }
+        Mode::Normal => {}
+    }
+    let path = uri.path().trim_start_matches("/api/v10/");
+    let parts: Vec<&str> = path.split('/').collect();
+    match (method.as_str(), parts.as_slice()) {
+        ("GET", ["channels", id]) => {
+            let kind = if *id == "33335" { 2 } else { 0 };
+            Json(json!({"id":id,"guild_id":*lock(&guild),"type":kind,"name":"fixture"})).into_response()
+        }
+        ("GET", ["webhooks", id, _]) => Json(json!({"id":id,"type":1,"channel_id":"33333"})).into_response(),
+        ("POST", ["channels", _, "messages"]) => Json(json!({"id":"44444","nonce":body["nonce"]})).into_response(),
+        ("POST", ["webhooks", _, _]) => Json(json!({"id":"55555"})).into_response(),
+        ("PATCH", _) => Json(json!({"id":parts.last()})).into_response(),
+        ("DELETE", _) | ("PUT", ["channels", _, "voice-status"]) => StatusCode::NO_CONTENT.into_response(),
+        _ => (StatusCode::NOT_FOUND, Json(json!({"code":0,"message":"404: Not Found"}))).into_response(),
+    }
+}
+
+pub(super) fn bot_target() -> rest::Target {
+    rest::Target::Bot { token: "fixture-bot-token".to_owned().into(), channel: 33333, guild: 67890 }
+}
+pub(super) fn hook_target() -> rest::Target {
+    rest::Target::Webhook { id: 123, token: "HookToken_-".to_owned().into() }
+}
+
+fn sample(button: bool) -> Payload {
+    let s = DiscordLiveSettings { join_text: String::new(), ..live("r") };
+    payload(&s, 2, Some("https://thebengine.github.io/Relay/#v=1"), !button)
+}
+
+#[tokio::test]
+async fn the_bot_posts_a_silent_message_with_a_link_button_and_no_mentions() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    let r = rest::Rest::new(&w.state);
+    assert_eq!(r.check(&bot_target()).await, Ok(()));
+    assert_eq!(r.create(&bot_target(), &sample(true), "abcdef0123456789abcd").await, Ok(44444));
+    let post = &d.calls("POST")[0];
+    assert_eq!(post["path"], "/api/v10/channels/33333/messages");
+    assert_eq!(post["auth"], "Bot fixture-bot-token");
+    assert!(post["agent"].as_str().unwrap().starts_with("DiscordBot (https://github.com/TheBengine/Relay, "));
+    let body = &post["body"];
+    assert_eq!(body["flags"], 4 | 4096);
+    assert_eq!(body["allowed_mentions"], json!({"parse": []}));
+    assert_eq!(body["nonce"], "abcdef0123456789abcd");
+    assert_eq!(body["enforce_nonce"], true);
+    assert!(!body["content"].as_str().unwrap().contains("http"));
+    assert_eq!(
+        body["components"],
+        json!([{"type":1,"components":[{"type":2,"style":5,"label":"Join in Relay","url":"https://thebengine.github.io/Relay/#v=1"}]}])
+    );
+    assert_eq!(r.edit(&bot_target(), 44444, &sample(true)).await, Ok(()));
+    let patch = &d.calls("PATCH")[0];
+    assert_eq!(patch["path"], "/api/v10/channels/33333/messages/44444");
+    assert_eq!(patch["body"]["flags"], 4);
+    assert_eq!(patch["body"]["allowed_mentions"], json!({"parse": []}));
+    assert!(patch["body"]["components"].is_array());
+    assert_eq!(r.delete(&bot_target(), 44444).await, Ok(()));
+    assert_eq!(d.calls("DELETE")[0]["path"], "/api/v10/channels/33333/messages/44444");
+}
+
+#[tokio::test]
+async fn the_webhook_posts_with_wait_and_a_masked_link_and_no_bot_token() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    let r = rest::Rest::new(&w.state);
+    assert_eq!(r.check(&hook_target()).await, Ok(()));
+    assert_eq!(d.calls("GET")[0]["path"], "/api/v10/webhooks/123/HookToken_-");
+    assert_eq!(r.create(&hook_target(), &sample(false), "unused").await, Ok(55555));
+    let post = &d.calls("POST")[0];
+    assert_eq!(post["path"], "/api/v10/webhooks/123/HookToken_-");
+    assert_eq!(post["query"], "wait=true");
+    assert_eq!(post["auth"], "");
+    let body = &post["body"];
+    assert_eq!(body["flags"], 4 | 4096);
+    assert_eq!(body["allowed_mentions"], json!({"parse": []}));
+    assert!(body["content"].as_str().unwrap().contains("[Join in Relay](https://thebengine.github.io/Relay/#v=1)"));
+    assert!(body.get("components").is_none() && body.get("nonce").is_none());
+    r.edit(&hook_target(), 55555, &sample(false)).await.unwrap();
+    let patch = &d.calls("PATCH")[0];
+    assert_eq!(patch["path"], "/api/v10/webhooks/123/HookToken_-/messages/55555");
+    assert_eq!(patch["body"]["flags"], 4);
+    r.delete(&hook_target(), 55555).await.unwrap();
+    assert_eq!(d.calls("DELETE")[0]["path"], "/api/v10/webhooks/123/HookToken_-/messages/55555");
+}
+
+#[tokio::test]
+async fn discord_answers_are_mapped_to_what_the_admin_can_fix() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    let r = rest::Rest::new(&w.state);
+    d.set(Mode::Gone);
+    assert_eq!(r.create(&hook_target(), &sample(false), "n").await, Err(rest::Failure::Gone));
+    assert_eq!(r.delete(&hook_target(), 1).await, Ok(()), "an already removed message is fine");
+    d.set(Mode::Forbidden);
+    assert_eq!(r.create(&bot_target(), &sample(true), "n").await, Err(rest::Failure::Denied));
+    d.set(Mode::Limited);
+    assert_eq!(
+        r.edit(&bot_target(), 1, &sample(true)).await,
+        Err(rest::Failure::Limited(Duration::from_millis(1500)))
+    );
+    d.set(Mode::Normal);
+    *lock(&d.guild) = "99999";
+    assert_eq!(r.check(&bot_target()).await, Err(rest::Failure::WrongChannel));
+    *lock(&d.guild) = "67890";
+    let voice = rest::Target::Bot { token: "t".to_owned().into(), channel: 33335, guild: 67890 };
+    assert_eq!(r.check(&voice).await, Err(rest::Failure::WrongChannel));
+}
+
+#[tokio::test]
+async fn the_voice_channel_status_is_set_and_cleared_with_null() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    let r = rest::Rest::new(&w.state);
+    r.voice_status("fixture-bot-token", 77777, Some("🔴 Live on Relay · 2 people")).await.unwrap();
+    r.voice_status("fixture-bot-token", 77777, None).await.unwrap();
+    let puts = d.calls("PUT");
+    assert_eq!(puts[0]["path"], "/api/v10/channels/77777/voice-status");
+    assert_eq!(puts[0]["auth"], "Bot fixture-bot-token");
+    assert_eq!(puts[0]["body"], json!({"status": "🔴 Live on Relay · 2 people"}));
+    assert_eq!(puts[1]["body"], json!({"status": null}));
+}
+
+#[tokio::test]
+async fn a_silent_discord_gives_up_without_hanging_the_host() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    d.set(Mode::Silent);
+    let r = rest::Rest::new(&w.state);
+    let started = std::time::Instant::now();
+    assert_eq!(r.create(&hook_target(), &sample(false), "n").await, Err(rest::Failure::Unknown));
+    assert!(started.elapsed() < Duration::from_secs(12));
+}

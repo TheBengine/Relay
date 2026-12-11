@@ -6,6 +6,7 @@ use relay_protocol::discord_live::{
     DiscordLiveSettings, DiscordLiveView, LiveCarrier, LiveLanguage,
 };
 
+pub(crate) mod rest;
 pub(crate) mod secret;
 #[cfg(test)]
 mod tests;
