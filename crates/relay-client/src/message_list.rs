@@ -656,11 +656,11 @@ impl RelayApp {
                                     .color(c_muted()),
                             );
                         } else if grouped {
-                            ui.allocate_exact_size(Vec2::new(36.0, 18.0), Sense::hover());
+                            ui.allocate_exact_size(Vec2::new(crate::appearance::MESSAGE_AVATAR, 18.0), Sense::hover());
                         } else {
-                            self.user_avatar(ui, &message.author, 36.0, false);
+                            self.user_avatar(ui, &message.author, crate::appearance::MESSAGE_AVATAR, false);
                         }
-                        ui.add_space(if self.compact { 2.0 } else { 8.0 });
+                        ui.add_space(if self.compact { 2.0 } else { crate::appearance::MESSAGE_GUTTER });
                         ui.vertical(|ui| {
                             ui.set_min_width(ui.available_width());
                             let color = if failed {
@@ -674,7 +674,7 @@ impl RelayApp {
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(profile_ui::display_name(&message.author))
-                                            .size(font_size(15.0))
+                                            .size(font_size(crate::appearance::MESSAGE_TEXT))
                                             .family(egui::FontFamily::Name("Relay Semibold".into()))
                                             .color(self.member_role_color(&message.author))
                                             .strong(),
@@ -682,7 +682,7 @@ impl RelayApp {
                                     if !self.compact {
                                         ui.label(
                                             RichText::new(header_time(&message.created_at))
-                                                .size(font_size(11.0))
+                                                .size(font_size(crate::appearance::MESSAGE_TIME))
                                                 .color(c_muted()),
                                         );
                                     }
@@ -757,7 +757,7 @@ impl RelayApp {
                         );
                     } else if grouped {
                         let (gutter, _) =
-                            ui.allocate_exact_size(Vec2::new(36.0, 18.0), Sense::hover());
+                            ui.allocate_exact_size(Vec2::new(crate::appearance::MESSAGE_AVATAR, 18.0), Sense::hover());
                         // Discord shows a follow-up message's time in the
                         // gutter while the pointer is on it.
                         if self.message_hover.as_ref() == Some(&message.id) {
@@ -770,9 +770,9 @@ impl RelayApp {
                             );
                         }
                     } else {
-                        self.user_avatar(ui, &message.author, 36.0, false);
+                        self.user_avatar(ui, &message.author, crate::appearance::MESSAGE_AVATAR, false);
                     }
-                    ui.add_space(if self.compact { 2.0 } else { 8.0 });
+                    ui.add_space(if self.compact { 2.0 } else { crate::appearance::MESSAGE_GUTTER });
                     ui.vertical(|ui| {
                         ui.set_min_width(ui.available_width());
                         if message.pinned_at.is_some() {
@@ -861,7 +861,7 @@ impl RelayApp {
                             ui.horizontal(|ui| {
                                 ui.label(
                                     RichText::new(profile_ui::display_name(&message.author))
-                                        .size(font_size(15.0))
+                                        .size(font_size(crate::appearance::MESSAGE_TEXT))
                                         .family(egui::FontFamily::Name("Relay Semibold".into()))
                                         .strong()
                                         .color(self.member_role_color(&message.author)),
@@ -870,7 +870,7 @@ impl RelayApp {
                                 if !self.compact {
                                     ui.label(
                                         RichText::new(header_time(&message.created_at))
-                                            .size(font_size(11.0))
+                                            .size(font_size(crate::appearance::MESSAGE_TIME))
                                             .color(c_muted()),
                                     )
                                     .on_hover_text(&message.created_at);
@@ -955,7 +955,7 @@ impl RelayApp {
                             } else if self.compact {
                                 14.0
                             } else {
-                                15.0
+                                crate::appearance::MESSAGE_TEXT
                             });
                             let spans = crate::message_format::parse(if gif_only {
                                 ""
@@ -1520,7 +1520,7 @@ fn message_edit_controls(
             .desired_width(f32::INFINITY)
             .desired_rows(2)
             .char_limit(4000)
-            .font(FontId::proportional(font_size(15.0))),
+            .font(FontId::proportional(font_size(crate::appearance::MESSAGE_TEXT))),
     );
     let valid = has_files || !value.trim().is_empty();
     let (save, cancel) = ui.horizontal_wrapped(|ui| {
@@ -1544,7 +1544,7 @@ fn direct_intro_height() -> f32 {
         + font_size(28.0) * 1.3
         + font_size(16.0) * 1.3
         + 10.0
-        + font_size(15.0) * 1.4 * 2.0
+        + font_size(crate::appearance::MESSAGE_TEXT) * 1.4 * 2.0
         + 20.0
 }
 

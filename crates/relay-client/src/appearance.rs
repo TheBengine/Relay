@@ -29,6 +29,21 @@ pub const RADIUS_XL: f32 = 12.0;
 /// One height for every text button, primary or not, so rows of buttons align.
 pub const CONTROL_HEIGHT: f32 = 36.0;
 
+// Shell and message measures, taken from Fluxer's layout (its globals.css and
+// MessageLayoutSpec; AGPL-3.0-or-later like Relay) so the two apps line up:
+// 3.5rem header, 2.5rem avatars, 0.75rem gutter, 1rem text, 0.75rem times,
+// 16.5rem member list.
+pub const HEADER_HEIGHT: f32 = 56.0;
+pub const MESSAGE_TEXT: f32 = 16.0;
+pub const MESSAGE_AVATAR: f32 = 40.0;
+pub const MESSAGE_GUTTER: f32 = 12.0;
+pub const MESSAGE_TIME: f32 = 12.0;
+pub const MEMBER_LIST_WIDTH: f32 = 264.0;
+/// Fluxer's sidebar is 20rem. Relay uses it where the window has the room and
+/// keeps the narrower column on small windows.
+pub const SIDEBAR_WIDTH: f32 = 320.0;
+pub const SIDEBAR_WIDTH_NARROW: f32 = 240.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -241,25 +256,29 @@ pub struct Palette {
 /// Use `AppearanceSettings::palette` for the framework's actual system theme.
 pub fn palette(theme: Theme) -> Palette {
     match theme {
+        // The neutrals are Fluxer's dark theme: its surface and text scales
+        // (hue 258, saturation 10 %, from ColorSystemPalette.ts in Fluxer,
+        // AGPL-3.0-or-later) at the stops named beside each value. Accent and
+        // status colours stay Relay's own.
         Theme::Dark | Theme::System => Palette {
             dark_mode: true,
-            bg: rgb(26, 26, 30),
-            rail: rgb(17, 18, 20),
-            panel: rgb(20, 21, 24),
-            card: rgb(35, 36, 40),
-            line: rgb(46, 48, 54),
-            text: rgb(242, 243, 245),
-            muted: rgb(174, 178, 187),
+            bg: rgb(30, 29, 35),      // background-secondary-lighter: chat
+            rail: rgb(20, 19, 24),    // below background-secondary: field wells
+            panel: rgb(26, 24, 30),   // background-secondary: rail and sidebar
+            card: rgb(36, 34, 41),    // background-textarea: message box, cards
+            line: rgb(56, 54, 62),    // background-modifier-accent on the chat
+            text: rgb(244, 244, 246), // text-primary
+            muted: rgb(176, 172, 187), // text-tertiary
             accent: rgb(88, 101, 242),
             accent_text: rgb(255, 255, 255),
             bad: rgb(242, 63, 66),
             good: rgb(35, 165, 90),
-            hover: rgb(44, 46, 51),
-            control: rgb(52, 54, 61),
-            control_hover: rgb(62, 65, 73),
+            hover: rgb(43, 41, 49),
+            control: rgb(54, 52, 61),  // white at 10 % on the chat
+            control_hover: rgb(66, 64, 74),
             danger: rgb(218, 55, 60),
-            selection: rgb(53, 55, 60),
-            hover_message: rgb(31, 32, 36),
+            selection: rgb(51, 49, 57), // white at 10 % on the sidebar
+            hover_message: rgb(35, 34, 40),
             mention_message: rgb(52, 43, 27),
         },
         Theme::Onyx => Palette {

@@ -1193,7 +1193,8 @@ impl RelayApp {
         let composer = egui::Frame::none()
             .fill(c_card())
             .rounding(8.0)
-            .inner_margin(Margin::symmetric(8.0, 6.0))
+            // Fluxer's message box: 3.625rem tall around 2rem controls.
+            .inner_margin(Margin::symmetric(12.0, 13.0))
             .show(ui, |ui| {
                 let expanded = ui.available_width() >= 360.0;
                 let show_emoji = ui.available_width() >= 300.0;
@@ -1273,7 +1274,7 @@ impl RelayApp {
                         } + usize::from(pending || self.prefs.appearance.show_send_button);
                     let reserved = trailing as f32 * 34.0 + if expanded { 2.0 } else { 0.0 };
                     let height =
-                        (self.draft.lines().count().clamp(1, 5) as f32 * font_size(21.0)).max(32.0);
+                        (self.draft.lines().count().clamp(1, 5) as f32 * font_size(22.0)).max(32.0);
                     let editor_inline = std::cell::RefCell::new(crate::emoji::Inline::default());
                     let custom = self.inline_community_emoji(&self.draft.clone(), true);
                     let misspelt = self
@@ -1284,11 +1285,11 @@ impl RelayApp {
                     let checked_text = self.draft.clone();
                     let mut layouter = |ui: &egui::Ui, text: &str, width: f32| {
                         let (job, inline) = if custom.is_empty() {
-                            crate::emoji::editor_job(text, font_size(15.0), c_text(), width)
+                            crate::emoji::editor_job(text, font_size(crate::appearance::MESSAGE_TEXT), c_text(), width)
                         } else {
                             crate::emoji::editor_job_with_custom(
                                 text,
-                                font_size(15.0),
+                                font_size(crate::appearance::MESSAGE_TEXT),
                                 c_text(),
                                 width,
                                 &custom,
@@ -1328,7 +1329,7 @@ impl RelayApp {
                                     )],
                                 )))
                                 .frame(false)
-                                .font(FontId::proportional(font_size(15.0)))
+                                .font(FontId::proportional(font_size(crate::appearance::MESSAGE_TEXT)))
                                 .desired_rows(1)
                                 .char_limit(4000)
                                 .margin(Vec2::new(5.0, 5.0))

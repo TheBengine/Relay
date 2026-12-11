@@ -456,8 +456,8 @@ impl RelayApp {
                 });
             if let Some(menu) = menu {
                 let header = Rect::from_min_max(
-                    self.server_menu_anchor - Vec2::new(12.0, 50.0),
-                    self.server_menu_anchor + Vec2::new(248.0, 0.0),
+                    self.server_menu_anchor - Vec2::new(12.0, crate::appearance::HEADER_HEIGHT),
+                    self.server_menu_anchor + Vec2::new(crate::appearance::SIDEBAR_WIDTH + 8.0, 0.0),
                 );
                 if self.server_menu && clicked_outside_menu(ctx, menu.response.rect, header) {
                     self.server_menu = false;

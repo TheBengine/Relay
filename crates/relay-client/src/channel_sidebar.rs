@@ -192,7 +192,12 @@ impl RelayApp {
 
     pub(super) fn sidebar(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("channels")
-            .default_width(240.0)
+            // Fluxer's wide column where the window has room for it.
+            .default_width(if ctx.screen_rect().width() >= 1200.0 {
+                crate::appearance::SIDEBAR_WIDTH
+            } else {
+                crate::appearance::SIDEBAR_WIDTH_NARROW
+            })
             .width_range(180.0..=360.0)
             .resizable(true)
             // The panel colours already separate channels from chat; egui still
@@ -216,7 +221,7 @@ impl RelayApp {
                 // Discord's way: the name sits at the top, level with the
                 // conversation header, and a banner lies behind it.
                 egui::TopBottomPanel::top("server-heading")
-                    .exact_height(if banner.is_some() { SERVER_BANNER_HEIGHT } else { 50.0 })
+                    .exact_height(if banner.is_some() { SERVER_BANNER_HEIGHT } else { crate::appearance::HEADER_HEIGHT })
                     .frame(egui::Frame::none())
                     .show_inside(ui, |ui| {
                         let panel = ui.max_rect();
@@ -225,7 +230,7 @@ impl RelayApp {
                         }
                         let over_banner = banner.is_some();
                         let row = Rect::from_min_size(
-                            panel.min + Vec2::new(16.0, 9.0),
+                            panel.min + Vec2::new(16.0, (crate::appearance::HEADER_HEIGHT - 32.0) / 2.0),
                             Vec2::new((panel.width() - 32.0).max(0.0), 32.0),
                         );
                         let mut ui = ui.child_ui(row, Layout::left_to_right(Align::Center));
@@ -356,11 +361,15 @@ impl RelayApp {
                         }
                     });
                 egui::TopBottomPanel::bottom("profile-footer")
+                    .show_separator_line(false)
                     .frame(
+                        // A box that floats in the column, as in Fluxer and Discord.
                         egui::Frame::none()
                             .fill(c_card())
-                            .rounding(6.0)
-                            .inner_margin(Margin::same(8.0)),
+                            .stroke(Stroke::new(1.0_f32, c_line()))
+                            .rounding(crate::appearance::RADIUS_LG)
+                            .outer_margin(Margin::same(8.0))
+                            .inner_margin(Margin::symmetric(8.0, 10.0)),
                     )
                     .show_inside(ui, |ui| {
                         let transfer_count = self.uploads.len() + usize::from(self.update_ui.has_transfer());

@@ -7,9 +7,11 @@ impl RelayApp {
         egui::SidePanel::left("server-rail")
             .exact_width(56.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(
+                // One surface with the channel column, as in Fluxer.
                 egui::Frame::none()
-                    .fill(c_rail())
+                    .fill(c_panel())
                     .inner_margin(Margin::symmetric(8.0, 12.0)),
             )
             .show(ctx, |ui| {
@@ -206,8 +208,8 @@ impl RelayApp {
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
                 egui::TopBottomPanel::top("channel-header")
-                    .exact_height(32.0)
-                    .frame(egui::Frame::none().inner_margin(Margin::symmetric(16.0, 9.0)))
+                    .exact_height(crate::appearance::HEADER_HEIGHT - 24.0)
+                    .frame(egui::Frame::none().inner_margin(Margin::symmetric(16.0, 12.0)))
                     .show_inside(ui, |ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let create_in_channel = self.current.as_ref().and_then(|target| {

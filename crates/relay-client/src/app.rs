@@ -3847,29 +3847,63 @@ fn configure(ctx: &egui::Context) {
     );
     ctx.set_style(style);
     let mut fonts = egui::FontDefinitions::default();
-    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\segoeui.ttf") {
-        fonts
-            .font_data
-            .insert("Segoe UI".into(), egui::FontData::from_owned(bytes));
-        fonts
-            .families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, "Segoe UI".into());
+    install_interface_fonts(&mut fonts);
+    crate::emoji::install_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+}
+
+/// Interface text: IBM Plex Sans, bundled so every PC shows the same letters
+/// (the typeface Fluxer ships as Fluxer Sans; see assets/fonts/NOTICE.md).
+/// Segoe UI from Windows follows it for characters Plex Sans does not have,
+/// then egui's own fonts. "Relay Semibold" is the same chain with the
+/// SemiBold cuts first.
+fn install_interface_fonts(fonts: &mut egui::FontDefinitions) {
+    let mut regular = vec!["Plex Sans".to_owned()];
+    let mut semibold = vec!["Plex Sans SemiBold".to_owned()];
+    fonts.font_data.insert(
+        "Plex Sans".into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")),
+    );
+    fonts.font_data.insert(
+        "Plex Sans SemiBold".into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")),
+    );
+    for (name, file, list) in [
+        ("Segoe UI", "segoeui.ttf", &mut regular),
+        ("Segoe UI Semibold", "seguisb.ttf", &mut semibold),
+    ] {
+        if let Ok(bytes) = std::fs::read(format!("C:\\Windows\\Fonts\\{file}")) {
+            fonts
+                .font_data
+                .insert(name.into(), egui::FontData::from_owned(bytes));
+            list.push(name.into());
+        }
     }
-    let mut semibold = fonts.families[&egui::FontFamily::Proportional].clone();
-    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\seguisb.ttf") {
-        fonts.font_data.insert(
-            "Segoe UI Semibold".into(),
-            egui::FontData::from_owned(bytes),
-        );
-        semibold.insert(0, "Segoe UI Semibold".into());
-    }
+    let fallback = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    semibold.extend(regular.iter().cloned());
+    semibold.extend(fallback.iter().cloned());
+    regular.extend(fallback);
+    // egui needs a replacement character in every family, so the icon family
+    // ends with the text fonts.
+    let mut icons = vec![ICON_FAMILY.to_owned()];
+    icons.extend(regular.iter().cloned());
+    fonts
+        .families
+        .insert(egui::FontFamily::Proportional, regular);
     fonts
         .families
         .insert(egui::FontFamily::Name("Relay Semibold".into()), semibold);
-    crate::emoji::install_fonts(&mut fonts);
-    ctx.set_fonts(fonts);
+    fonts.font_data.insert(
+        ICON_FAMILY.into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/Phosphor.ttf")),
+    );
+    fonts
+        .families
+        .insert(egui::FontFamily::Name(ICON_FAMILY.into()), icons);
 }
 
 /// Text and background of an @member or #channel reference in a message: the
@@ -4995,7 +5029,53 @@ fn icon(ui: &mut egui::Ui, shape: Icon, size: f32, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     draw_icon(ui.painter(), rect.shrink(size * 0.15), shape, color);
 }
+/// The Phosphor glyph for each icon (assets/fonts/NOTICE.md), by its name
+/// in that set.
+fn icon_glyph(shape: Icon) -> char {
+    match shape {
+        Icon::Filter => '\u{e434}',    // sliders-horizontal
+        Icon::Plus => '\u{e3d4}',      // plus
+        Icon::Pin => '\u{e3e2}',       // push-pin
+        Icon::Mic => '\u{e326}',       // microphone
+        Icon::Headphones => '\u{e2a6}', // headphones
+        Icon::Settings => '\u{e270}',  // gear
+        Icon::Users => '\u{e4d6}',     // users
+        Icon::Send => '\u{e396}',      // paper-plane-right
+        Icon::HangUp => '\u{e3bc}',    // phone-disconnect
+        Icon::Chevron => '\u{e136}',   // caret-down
+        Icon::Chat => '\u{e17a}',      // chat-text
+        Icon::More => '\u{e1fe}',      // dots-three
+        Icon::Close => '\u{e4f6}',     // x
+        Icon::Smile => '\u{e436}',     // smiley
+        Icon::Sticker => '\u{e5ac}',   // sticker
+        Icon::Search => '\u{e30c}',    // magnifying-glass
+        Icon::Edit => '\u{e3b4}',      // pencil-simple
+        Icon::Reply => '\u{e024}',     // arrow-bend-up-left
+        Icon::Inbox => '\u{e4aa}',     // tray
+        Icon::Camera => '\u{e4da}',    // video-camera
+        Icon::Screen => '\u{e58a}',    // monitor-arrow-up
+        Icon::Calendar => '\u{e10a}',  // calendar-blank
+        Icon::Megaphone => '\u{e324}', // megaphone
+        Icon::Phone => '\u{e3b8}',     // phone
+    }
+}
+/// The font family the Phosphor glyphs are installed under.
+const ICON_FAMILY: &str = "Relay Icons";
 fn draw_icon(p: &egui::Painter, r: Rect, shape: Icon, color: Color32) {
+    // The Phosphor glyph where the icon font is installed (the running app);
+    // a bare test context falls back to the strokes below.
+    let family = egui::FontFamily::Name(ICON_FAMILY.into());
+    if p.ctx().fonts(|fonts| fonts.families().contains(&family)) {
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            icon_glyph(shape),
+            // A Phosphor glyph leaves about a tenth of its box empty on each side.
+            FontId::new(r.width() * 1.25, family),
+            color,
+        );
+        return;
+    }
     let s = Stroke::new(1.6_f32, color);
     let c = r.center();
     let w = r.width();
