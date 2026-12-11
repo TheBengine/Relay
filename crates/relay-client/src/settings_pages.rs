@@ -237,6 +237,13 @@ impl SettingsTab {
 
 impl RelayApp {
     pub(super) fn update_appearance(&mut self, ctx: &egui::Context, system: Option<eframe::Theme>) {
+        UI_MOTION.with(|motion| {
+            motion.set(if self.prefs.reduced_motion {
+                0.0
+            } else {
+                crate::appearance::MOTION_FAST
+            })
+        });
         let changed =
             self.applied_appearance != self.prefs.appearance || self.applied_system_theme != system;
         if changed {

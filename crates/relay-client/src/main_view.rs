@@ -5,32 +5,36 @@ use super::*;
 impl RelayApp {
     pub(super) fn rail(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("server-rail")
-            .exact_width(56.0)
+            // The frame's 8-point margins make up the rest of the rail.
+            .exact_width(crate::appearance::RAIL_WIDTH - 16.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(
+                // One surface with the channel column, as in Fluxer.
                 egui::Frame::none()
-                    .fill(c_rail())
+                    .fill(c_panel())
                     .inner_margin(Margin::symmetric(8.0, 12.0)),
             )
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
                 ui.vertical_centered(|ui| {
-                    let (rect, response) =
-                        ui.allocate_exact_size(Vec2::splat(48.0), Sense::click());
+                    use crate::appearance::{RAIL_GAP, RAIL_ICON, RAIL_SLOT};
+                    let (slot, response) =
+                        ui.allocate_exact_size(Vec2::splat(RAIL_SLOT), Sense::click());
+                    let rect = Rect::from_center_size(slot.center(), Vec2::splat(RAIL_ICON));
+                    let home = !self.selected_nav;
+                    let lit = fade(
+                        ui.ctx(),
+                        response.id.with("shape"),
+                        response.hovered() || home,
+                    );
+                    rail_bar(ui, slot, response.id, home, response.hovered(), false);
                     ui.painter().rect_filled(
                         rect,
-                        if response.hovered() || !self.selected_nav {
-                            16.0
-                        } else {
-                            24.0
-                        },
-                        if !self.selected_nav {
-                            c_accent()
-                        } else {
-                            c_card()
-                        },
+                        rail_rounding(lit),
+                        if home { c_accent() } else { c_card() },
                     );
-                    draw_icon(ui.painter(), rect.shrink(12.0), Icon::Chat, c_text());
+                    draw_icon(ui.painter(), rect.shrink(10.0), Icon::Chat, c_text());
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::WidgetType::Button, crate::i18n::tr("rail-direct-messages"))
                     });
@@ -42,13 +46,16 @@ impl RelayApp {
                             self.home_page = Some(SettingsTab::Friends);
                         }
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(RAIL_GAP);
                     self.streamer_rail_marker(ui);
                     ui.separator();
-                    ui.add_space(10.0);
+                    ui.add_space(RAIL_GAP);
+                    // The user box of the channel column runs under the rail.
+                    let under_box = user_box_top(ctx)
+                        .map_or(0.0, |top| (ui.max_rect().bottom() - top).max(0.0));
                     egui::ScrollArea::vertical()
                         .id_source("community-rail")
-                        .max_height((ui.available_height() - 50.0).max(80.0))
+                        .max_height((ui.available_height() - 50.0 - under_box).max(80.0))
                         .show(ui, |ui| {
                             let saved = self.prefs.communities.clone();
                             for community in saved {
@@ -80,25 +87,26 @@ impl RelayApp {
                                 } else {
                                     community.name.as_str()
                                 };
-                                let (rect, response) =
-                                    ui.allocate_exact_size(Vec2::splat(48.0), Sense::click());
-                                if current {
-                                    ui.painter().rect_filled(
-                                        Rect::from_center_size(
-                                            Pos2::new(rect.left() - 6.0, rect.center().y),
-                                            Vec2::new(4.0, 32.0),
-                                        ),
-                                        2.0,
-                                        c_text(),
-                                    );
-                                }
+                                let (slot, response) =
+                                    ui.allocate_exact_size(Vec2::splat(RAIL_SLOT), Sense::click());
+                                let rect =
+                                    Rect::from_center_size(slot.center(), Vec2::splat(RAIL_ICON));
+                                let lit = fade(
+                                    ui.ctx(),
+                                    response.id.with("shape"),
+                                    current || response.hovered(),
+                                );
+                                rail_bar(
+                                    ui,
+                                    slot,
+                                    response.id,
+                                    current,
+                                    response.hovered(),
+                                    unread > 0,
+                                );
                                 ui.painter().rect_filled(
                                     rect,
-                                    if current || response.hovered() {
-                                        16.0
-                                    } else {
-                                        24.0
-                                    },
+                                    rail_rounding(lit),
                                     if current { c_accent() } else { c_card() },
                                 );
                                 let initials: String = name
@@ -115,7 +123,7 @@ impl RelayApp {
                                 );
                                 if let Some(texture) = self.saved_server_icon(ctx, &community) {
                                     egui::Image::new((texture.id(), rect.size()))
-                                        .rounding(if current { 16.0 } else { 24.0 })
+                                        .rounding(rail_rounding(lit))
                                         .paint_at(ui, rect);
                                 }
                                 if unread > 0 {
@@ -181,7 +189,7 @@ impl RelayApp {
                                 response.context_menu(|ui| {
                                     self.saved_server_context_menu(ui, &community)
                                 });
-                                ui.add_space(10.0);
+                                ui.add_space(RAIL_GAP);
                             }
                         });
                     ui.add_space(12.0);
@@ -206,8 +214,8 @@ impl RelayApp {
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
                 egui::TopBottomPanel::top("channel-header")
-                    .exact_height(32.0)
-                    .frame(egui::Frame::none().inner_margin(Margin::symmetric(16.0, 9.0)))
+                    .exact_height(crate::appearance::HEADER_HEIGHT - 24.0)
+                    .frame(egui::Frame::none().inner_margin(Margin::symmetric(16.0, 12.0)))
                     .show_inside(ui, |ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let create_in_channel = self.current.as_ref().and_then(|target| {
@@ -341,9 +349,24 @@ impl RelayApp {
                                 } else if matches!(self.current, Some(Target::Direct(_))) {
                                     icon(ui, Icon::Chat, 22.0, c_muted());
                                 } else {
-                                    ui.label(
-                                        RichText::new("#").size(font_size(25.0)).color(c_muted()),
-                                    );
+                                    // Groups, threads, forums and announcements show
+                                    // their own mark, like their rows in the list.
+                                    let kind = match &self.current {
+                                        Some(Target::Channel(id)) => {
+                                            self.conversation_info(id).map(|info| info.kind.as_str())
+                                        }
+                                        _ => None,
+                                    };
+                                    match header_mark(kind) {
+                                        Some(mark) => icon(ui, mark, 22.0, c_muted()),
+                                        None => {
+                                            ui.label(
+                                                RichText::new("#")
+                                                    .size(font_size(25.0))
+                                                    .color(c_muted()),
+                                            );
+                                        }
+                                    }
                                 }
                                 ui.add(
                                     egui::Label::new(

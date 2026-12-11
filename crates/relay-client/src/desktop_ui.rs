@@ -193,11 +193,20 @@ impl RelayApp {
         }
     }
 
+    /// A dialog is open and everything behind it is switched off. The profile
+    /// popout is not one: the app behind it stays live, and a press there
+    /// closes it.
     pub(super) fn modal_open(&self) -> bool {
-        self.add_community_open || self.invitation_overlay_open()
+        self.add_community_open
+            || self.dialog_open()
+            || (self.profile_ui.card.is_some() && self.profile_ui.card_anchor.is_none())
     }
 
     pub(super) fn invitation_overlay_open(&self) -> bool {
+        self.dialog_open() || self.profile_ui.card.is_some()
+    }
+
+    fn dialog_open(&self) -> bool {
         self.settings_open
             || self.server_actions.removal_open()
             || self.quick_switch
@@ -210,7 +219,6 @@ impl RelayApp {
             || self.online_gifs.message_preview_open()
             || self.stream_preview.is_some()
             || self.transfers_open
-            || self.profile_ui.card.is_some()
             || self.pins.open
             || self.admin_ui.modal_open()
             // The first-time sound setup is a dialog too: nothing opens over it.
@@ -576,6 +584,98 @@ fn menu_item_colored(
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, label));
     response.on_hover_text(label)
+}
+
+/// A menu row that switches something on and off: the same row as
+/// `menu_item`, with a check box on its right edge like Discord's menus.
+pub(super) fn menu_item_checked(ui: &mut egui::Ui, label: &str, checked: bool) -> egui::Response {
+    let width = ui.available_width();
+    let galley = ui.painter().layout(
+        label.to_owned(),
+        FontId::proportional(font_size(14.0)),
+        c_text(),
+        (width - 48.0).max(1.0),
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(width, (galley.size().y + 12.0).max(34.0)),
+        Sense::click(),
+    );
+    let lit = response.hovered() || response.has_focus();
+    if lit {
+        ui.painter().rect_filled(rect, 4.0, c_accent());
+    }
+    let ink = if lit { Color32::WHITE } else { c_text() };
+    ui.painter().galley_with_override_text_color(
+        Pos2::new(rect.left() + 10.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        ink,
+    );
+    let mark = Rect::from_center_size(
+        Pos2::new(rect.right() - 19.0, rect.center().y),
+        Vec2::splat(18.0),
+    );
+    if checked {
+        // Filled with the accent; white where the row itself is lit.
+        ui.painter()
+            .rect_filled(mark, 4.0, if lit { Color32::WHITE } else { c_accent() });
+        let tick = Stroke::new(2.0_f32, if lit { c_accent() } else { Color32::WHITE });
+        let at = |x: f32, y: f32| mark.min + Vec2::new(x * mark.width(), y * mark.height());
+        ui.painter().line_segment([at(0.24, 0.52), at(0.43, 0.70)], tick);
+        ui.painter().line_segment([at(0.43, 0.70), at(0.77, 0.32)], tick);
+    } else {
+        ui.painter().rect_stroke(
+            mark.shrink(1.0),
+            4.0,
+            Stroke::new(1.5_f32, if lit { Color32::WHITE } else { c_muted() }),
+        );
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checked, label)
+    });
+    response
+}
+
+/// A menu row that opens a submenu: laid out like `menu_item`, with a small
+/// arrow on its right edge. The submenu itself keeps the ordinary menu style.
+pub(super) fn menu_item_submenu<R>(
+    ui: &mut egui::Ui,
+    label: &str,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::Response {
+    let response = ui
+        .scope(|ui| {
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                let style = ui.style_mut();
+                style.spacing.button_padding = Vec2::new(10.0, 8.0);
+                let widgets = &mut style.visuals.widgets;
+                widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                widgets.inactive.bg_stroke = Stroke::NONE;
+                for state in [&mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
+                    state.weak_bg_fill = c_accent();
+                    state.bg_stroke = Stroke::NONE;
+                    state.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+                    state.rounding = egui::Rounding::same(4.0);
+                    state.expansion = 0.0;
+                }
+                ui.menu_button(RichText::new(label).size(font_size(14.0)), add_contents)
+                    .response
+            })
+            .inner
+        })
+        .inner;
+    // Inside a pop-up menu egui turns the button into its own submenu row,
+    // which already ends in an arrow.
+    if ui.layer_id().order == egui::Order::Foreground {
+        return response;
+    }
+    let lit = response.hovered() || response.has_focus() || response.is_pointer_button_down_on();
+    let stroke = Stroke::new(1.5_f32, if lit { Color32::WHITE } else { c_muted() });
+    let tip = Pos2::new(response.rect.right() - 14.0, response.rect.center().y);
+    ui.painter()
+        .line_segment([tip + Vec2::new(-3.0, -4.0), tip + Vec2::new(1.0, 0.0)], stroke);
+    ui.painter()
+        .line_segment([tip + Vec2::new(1.0, 0.0), tip + Vec2::new(-3.0, 4.0)], stroke);
+    response
 }
 
 pub(super) fn voice_chat_action(

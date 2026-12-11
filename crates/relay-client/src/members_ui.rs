@@ -1,8 +1,8 @@
 //! A narrow viewport keeps the conversation readable and opens members on demand.
 use super::*;
 
-/// Docked member list width (was 208; long names and roles were clipped).
-const MEMBER_LIST_WIDTH: f32 = 240.0;
+// Docked member list width: Fluxer's 16.5rem.
+use crate::appearance::MEMBER_LIST_WIDTH;
 /// Narrowest conversation column the docked member list may leave behind.
 const MIN_CHAT_WIDTH: f32 = 560.0;
 
@@ -28,14 +28,15 @@ impl RelayApp {
         egui::SidePanel::right("members")
             .exact_width(MEMBER_LIST_WIDTH)
             .resizable(false)
+            // The chat's own surface behind a hairline, as in Fluxer.
             .frame(
                 egui::Frame::none()
-                    .fill(c_panel())
+                    .fill(c_bg())
                     .inner_margin(Margin::symmetric(12.0, 0.0)),
             )
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
-                ui.add_space(50.0);
+                ui.add_space(crate::appearance::HEADER_HEIGHT);
                 self.members_list(ui);
             });
     }
@@ -133,7 +134,9 @@ impl RelayApp {
                         }
                         self.user_interactions(ui, user, &response);
                         if response.clicked() {
-                            self.open_profile(user.clone());
+                            self.open_profile_beside(user.clone(), response.rect);
+                        } else if self.profile_card_wants_anchor(&user.id) {
+                            self.profile_ui.card_anchor = Some(response.rect);
                         }
                     }
                 }

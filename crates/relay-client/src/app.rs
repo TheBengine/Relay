@@ -183,6 +183,120 @@ mod voice_view;
 thread_local! {
     static UI_PALETTE: std::cell::Cell<Palette> = std::cell::Cell::new(crate::appearance::palette(Theme::Dark));
     static UI_FONT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+    /// Seconds a hover or selection change takes to fade. Zero (the default,
+    /// so tests see final colours at once) means no motion; the running app
+    /// sets it every frame from the reduced-motion preference.
+    static UI_MOTION: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+/// How far the fade of `id` towards `on` has come, from 0 to 1 with an
+/// ease-in-out curve. Rows and buttons use it so hover fills fade in and
+/// out over `MOTION_FAST` instead of switching.
+fn fade(ctx: &egui::Context, id: egui::Id, on: bool) -> f32 {
+    let seconds = UI_MOTION.with(|motion| motion.get());
+    if seconds <= 0.0 {
+        return if on { 1.0 } else { 0.0 };
+    }
+    let t = ctx.animate_bool_with_time(id, on, seconds);
+    t * t * (3.0 - 2.0 * t)
+}
+/// `target` approached over `MOTION_FAST`, for sizes that slide (the rail's
+/// selection bar). Jumps straight there when motion is off.
+fn glide(ctx: &egui::Context, id: egui::Id, target: f32) -> f32 {
+    let seconds = UI_MOTION.with(|motion| motion.get());
+    if seconds <= 0.0 {
+        return target;
+    }
+    ctx.animate_value_with_time(id, target, seconds)
+}
+/// A server icon's corner radius: a circle at rest (`lit` 0), 30 % rounded
+/// when selected or pointed at (`lit` 1).
+fn rail_rounding(lit: f32) -> f32 {
+    use crate::appearance::{RAIL_ICON, RAIL_SELECTED_ROUNDING};
+    let circle = RAIL_ICON / 2.0;
+    circle + (RAIL_ICON * RAIL_SELECTED_ROUNDING - circle) * lit.clamp(0.0, 1.0)
+}
+/// How tall the bar at the rail's edge is beside a server: long for the open
+/// one, medium under the pointer, a dot for unread, none otherwise.
+fn rail_bar_height(selected: bool, hovered: bool, unread: bool) -> f32 {
+    if selected {
+        40.0
+    } else if hovered {
+        20.0
+    } else if unread {
+        8.0
+    } else {
+        0.0
+    }
+}
+/// Paints that bar on the rail's left edge, level with `slot`.
+fn rail_bar(ui: &egui::Ui, slot: Rect, id: egui::Id, selected: bool, hovered: bool, unread: bool) {
+    let height = glide(
+        ui.ctx(),
+        id.with("bar"),
+        rail_bar_height(selected, hovered, unread),
+    );
+    if height < 0.5 {
+        return;
+    }
+    // Slots are centred in the rail, so its edge is half a rail to the left.
+    // The server list scrolls and clips at its own left side; let the bar
+    // out to the rail's edge but keep the vertical clipping.
+    let left = slot.center().x - crate::appearance::RAIL_WIDTH / 2.0;
+    let mut clip = ui.clip_rect();
+    clip.min.x = clip.min.x.min(left);
+    ui.painter().with_clip_rect(clip).rect_filled(
+        Rect::from_min_max(
+            Pos2::new(left, slot.center().y - height / 2.0),
+            Pos2::new(left + 5.0, slot.center().y + height / 2.0),
+        ),
+        egui::Rounding {
+            nw: 0.0,
+            sw: 0.0,
+            ne: 3.0,
+            se: 3.0,
+        },
+        c_text(),
+    );
+}
+/// The gap around the user box at the bottom left.
+const USER_BOX_MARGIN: f32 = 8.0;
+/// How far the user box reaches left of the channel column: the width of the
+/// server rail when the column starts right after it, nothing otherwise.
+fn user_box_reach(column_left: f32) -> f32 {
+    let rail = crate::appearance::RAIL_WIDTH;
+    if (column_left - rail).abs() < 1.0 {
+        rail
+    } else {
+        0.0
+    }
+}
+fn user_box_top_id() -> egui::Id {
+    egui::Id::new("user-box-top")
+}
+/// The channel column tells the rail, drawn before it in the next frame,
+/// where the user box under both of them begins.
+fn note_user_box_top(ctx: &egui::Context, top: f32) {
+    let frame = ctx.frame_nr();
+    ctx.data_mut(|data| data.insert_temp(user_box_top_id(), (frame, top)));
+}
+/// The top of a user box that lay under the rail in the previous frame, so
+/// the rail can keep its servers above it. None once the box is gone.
+fn user_box_top(ctx: &egui::Context) -> Option<f32> {
+    let frame = ctx.frame_nr();
+    ctx.data(|data| data.get_temp::<(u64, f32)>(user_box_top_id()))
+        .filter(|(noted, _)| noted + 1 >= frame)
+        .map(|(_, top)| top)
+}
+/// `from` blended towards `to` by `t` (0 to 1), channel by channel.
+fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let channel = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color32::from_rgba_premultiplied(
+        channel(from.r(), to.r()),
+        channel(from.g(), to.g()),
+        channel(from.b(), to.b()),
+        channel(from.a(), to.a()),
+    )
 }
 macro_rules! palette_color {
     ($name:ident, $field:ident) => {
@@ -3847,29 +3961,84 @@ fn configure(ctx: &egui::Context) {
     );
     ctx.set_style(style);
     let mut fonts = egui::FontDefinitions::default();
-    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\segoeui.ttf") {
-        fonts
-            .font_data
-            .insert("Segoe UI".into(), egui::FontData::from_owned(bytes));
-        fonts
-            .families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, "Segoe UI".into());
+    install_interface_fonts(&mut fonts);
+    crate::emoji::install_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+}
+
+/// Interface text: IBM Plex Sans, bundled so every PC shows the same letters
+/// (the typeface Fluxer ships as Fluxer Sans; see assets/fonts/NOTICE.md).
+/// Segoe UI from Windows follows it for characters Plex Sans does not have,
+/// then egui's own fonts. "Relay Semibold" is the same chain with the
+/// SemiBold cuts first.
+fn install_interface_fonts(fonts: &mut egui::FontDefinitions) {
+    let mut regular = vec!["Plex Sans".to_owned()];
+    let mut semibold = vec!["Plex Sans SemiBold".to_owned()];
+    fonts.font_data.insert(
+        "Plex Sans".into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")),
+    );
+    fonts.font_data.insert(
+        "Plex Sans SemiBold".into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")),
+    );
+    for (name, file, list) in [
+        ("Segoe UI", "segoeui.ttf", &mut regular),
+        ("Segoe UI Semibold", "seguisb.ttf", &mut semibold),
+    ] {
+        if let Ok(bytes) = std::fs::read(format!("C:\\Windows\\Fonts\\{file}")) {
+            fonts
+                .font_data
+                .insert(name.into(), egui::FontData::from_owned(bytes));
+            list.push(name.into());
+        }
     }
-    let mut semibold = fonts.families[&egui::FontFamily::Proportional].clone();
-    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\seguisb.ttf") {
-        fonts.font_data.insert(
-            "Segoe UI Semibold".into(),
-            egui::FontData::from_owned(bytes),
-        );
-        semibold.insert(0, "Segoe UI Semibold".into());
-    }
+    let fallback = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    semibold.extend(regular.iter().cloned());
+    semibold.extend(fallback.iter().cloned());
+    regular.extend(fallback);
+    // egui needs a replacement character in every family, so the icon family
+    // ends with the text fonts.
+    let mut icons = vec![ICON_FAMILY.to_owned()];
+    icons.extend(regular.iter().cloned());
+    fonts
+        .families
+        .insert(egui::FontFamily::Proportional, regular);
     fonts
         .families
         .insert(egui::FontFamily::Name("Relay Semibold".into()), semibold);
-    crate::emoji::install_fonts(&mut fonts);
-    ctx.set_fonts(fonts);
+    fonts.font_data.insert(
+        ICON_FAMILY.into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/Phosphor.ttf")),
+    );
+    fonts
+        .families
+        .insert(egui::FontFamily::Name(ICON_FAMILY.into()), icons);
+}
+
+/// Text and background of an @member or #channel reference in a message: the
+/// accent as a soft fill with readable ink on it, in dark and light themes.
+fn reference_colors() -> (Color32, Color32) {
+    let palette = UI_PALETTE.with(|palette| palette.get());
+    let blend = |from: Color32, to: Color32, amount: f32| {
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * amount).round() as u8;
+        Color32::from_rgb(mix(from.r(), to.r()), mix(from.g(), to.g()), mix(from.b(), to.b()))
+    };
+    if palette.dark_mode {
+        (
+            blend(palette.accent, Color32::WHITE, 0.7),
+            blend(palette.bg, palette.accent, 0.35),
+        )
+    } else {
+        (
+            blend(palette.accent, Color32::BLACK, 0.35),
+            blend(palette.bg, palette.accent, 0.16),
+        )
+    }
 }
 
 /// The gold edge Discord gives a message which mentions you.
@@ -4110,6 +4279,41 @@ fn draw_avatar(painter: &egui::Painter, rect: Rect, name: &str, active: bool) {
         );
     }
 }
+/// What a row in the channel list is, drawn as its leading icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChannelGlyph {
+    Text,
+    Voice,
+    Forum,
+    Announcement,
+    Stage,
+    /// A thread or forum post, hung under its channel with a short spine.
+    Thread,
+}
+impl ChannelGlyph {
+    /// The glyph for a community channel: its conversation kind where the
+    /// server names one (forum, announcement, stage), otherwise text or voice.
+    fn of(voice: bool, conversation_kind: Option<&str>) -> Self {
+        match conversation_kind {
+            Some("forum") => Self::Forum,
+            Some("announcement") => Self::Announcement,
+            Some("stage") => Self::Stage,
+            _ if voice => Self::Voice,
+            _ => Self::Text,
+        }
+    }
+}
+/// The mark before a conversation's name in the header: its own icon for a
+/// group, thread, forum, announcement or stage, and `None` for the plain `#`
+/// of a text channel.
+fn header_mark(conversation_kind: Option<&str>) -> Option<Icon> {
+    match conversation_kind {
+        Some("group") | Some("stage") => Some(Icon::Users),
+        Some("thread") | Some("forum") => Some(Icon::Chat),
+        Some("announcement") => Some(Icon::Megaphone),
+        _ => None,
+    }
+}
 fn channel_row(
     ui: &mut egui::Ui,
     name: &str,
@@ -4117,10 +4321,31 @@ fn channel_row(
     voice: bool,
     selected: bool,
     joined: bool,
+    counts: (u64, u64, bool),
+) -> egui::Response {
+    channel_row_glyph(
+        ui,
+        name,
+        tooltip_identity,
+        ChannelGlyph::of(voice, None),
+        selected,
+        joined,
+        counts,
+    )
+}
+fn channel_row_glyph(
+    ui: &mut egui::Ui,
+    name: &str,
+    tooltip_identity: egui::Id,
+    glyph: ChannelGlyph,
+    selected: bool,
+    joined: bool,
     (unread, mentions, draft): (u64, u64, bool),
 ) -> egui::Response {
+    let thread = glyph == ChannelGlyph::Thread;
+    let voice = matches!(glyph, ChannelGlyph::Voice | ChannelGlyph::Stage);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), 34.0),
+        Vec2::new(ui.available_width(), if thread { 30.0 } else { 34.0 }),
         Sense::click_and_drag(),
     );
     let r = rect.shrink2(Vec2::new(10.0, 1.0));
@@ -4135,32 +4360,68 @@ fn channel_row(
             },
         )
     });
-    if selected || response.hovered() || response.has_focus() {
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
         ui.painter().rect_filled(
             r,
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
             } else {
-                c_card()
+                mix(Color32::TRANSPARENT, c_card(), lit)
             },
         );
     }
-    if voice {
-        draw_icon(
-            ui.painter(),
-            Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(14.0)),
-            Icon::Headphones,
-            if joined { c_accent() } else { c_muted() },
+    // Discord's unread mark: a small pill on the list's left edge.
+    if unread > 0 && !selected {
+        ui.painter().rect_filled(
+            Rect::from_min_max(
+                Pos2::new(rect.left(), rect.center().y - 4.0),
+                Pos2::new(rect.left() + 4.0, rect.center().y + 4.0),
+            ),
+            egui::Rounding {
+                nw: 0.0,
+                sw: 0.0,
+                ne: 4.0,
+                se: 4.0,
+            },
+            c_text(),
         );
-    } else {
-        ui.painter().text(
-            Pos2::new(r.left() + 14.0, r.center().y),
-            Align2::LEFT_CENTER,
-            "#",
-            FontId::proportional(font_size(18.0)),
-            c_muted(),
-        );
+    }
+    let tint = if joined { c_accent() } else { c_muted() };
+    let icon_rect =
+        Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(14.0));
+    match glyph {
+        ChannelGlyph::Text => {
+            ui.painter().text(
+                Pos2::new(r.left() + 14.0, r.center().y),
+                Align2::LEFT_CENTER,
+                "#",
+                FontId::proportional(font_size(18.0)),
+                c_muted(),
+            );
+        }
+        ChannelGlyph::Voice => draw_icon(ui.painter(), icon_rect, Icon::Headphones, tint),
+        ChannelGlyph::Stage => draw_icon(ui.painter(), icon_rect, Icon::Users, tint),
+        ChannelGlyph::Forum => draw_icon(ui.painter(), icon_rect, Icon::Chat, c_muted()),
+        ChannelGlyph::Announcement => {
+            draw_icon(ui.painter(), icon_rect, Icon::Megaphone, c_muted())
+        }
+        ChannelGlyph::Thread => {
+            // A spine from the channel above into this row.
+            let stroke = Stroke::new(1.5_f32, c_line());
+            let x = r.left() + 21.0;
+            ui.painter()
+                .line_segment([Pos2::new(x, rect.top()), Pos2::new(x, r.center().y)], stroke);
+            ui.painter().line_segment(
+                [Pos2::new(x, r.center().y), Pos2::new(x + 10.0, r.center().y)],
+                stroke,
+            );
+        }
     }
     let name_right = sidebar_draft_marker(ui, r, unread > 0 || voice, draft);
     row_name(
@@ -4170,11 +4431,11 @@ fn channel_row(
             Pos2::new(r.left() + 40.0, r.top()),
             Pos2::new(name_right.max(r.left() + 40.0), r.bottom()),
         ),
-        14.0,
+        if thread { 13.0 } else { 14.0 },
         if selected || unread > 0 {
             c_text()
         } else {
-            c_muted()
+            mix(c_muted(), c_text(), lit)
         },
     );
     if unread > 0 {
@@ -4194,6 +4455,9 @@ fn channel_row(
 fn channel_tooltip_identity(server_id: &str, channel_id: &str) -> egui::Id {
     egui::Id::new(("channel-row-tooltip", server_id, channel_id))
 }
+/// How far the rows of the direct-message list sit in from the sidebar's
+/// edges, matching the channel rows of a server.
+const SIDEBAR_ROW_INSET: f32 = 10.0;
 fn user_row(
     ui: &mut egui::Ui,
     user: &User,
@@ -4216,15 +4480,20 @@ fn user_row(
             },
         )
     });
-    if selected || response.hovered() || response.has_focus() {
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
         // Selected uses the same fill as a selected channel; hover stays lighter.
         ui.painter().rect_filled(
-            rect,
+            rect.shrink2(Vec2::new(0.0, 1.0)),
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
             } else {
-                c_card()
+                mix(Color32::TRANSPARENT, c_card(), lit)
             },
         );
     }
@@ -4250,7 +4519,7 @@ fn user_row(
         if selected || unread > 0 {
             c_text()
         } else {
-            c_muted()
+            mix(c_muted(), c_text(), lit)
         },
     );
     if unread > 0 {
@@ -4262,6 +4531,110 @@ fn user_row(
         );
     }
     response.on_hover_text(&user.username)
+}
+/// What a group row says to a screen reader: its name, size and what is new.
+fn group_row_label(name: &str, members: usize, unread: u64, mentions: u64, draft: bool) -> String {
+    let mut label = format!(
+        "{name}, {members} member{}",
+        if members == 1 { "" } else { "s" }
+    );
+    if draft {
+        label.push_str(", draft");
+    }
+    if mentions > 0 {
+        label.push_str(&format!(", {mentions} mention{}", if mentions == 1 { "" } else { "s" }));
+    } else if unread > 0 {
+        label.push_str(&format!(", {unread} new"));
+    }
+    label
+}
+/// A group conversation in the direct-message list: laid out like `user_row`,
+/// with a round group mark and the member count on a second line, as Discord
+/// lists its group messages.
+fn group_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    members: usize,
+    selected: bool,
+    unread: u64,
+    mentions: u64,
+    draft: bool,
+) -> egui::Response {
+    let name_font = FontId::proportional(font_size(14.0));
+    let count_font = FontId::proportional(font_size(11.0));
+    let (name_height, count_height) =
+        ui.fonts(|fonts| (fonts.row_height(&name_font), fonts.row_height(&count_font)));
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(
+            ui.available_width(),
+            (name_height + count_height + 6.0).max(40.0),
+        ),
+        Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            selected,
+            group_row_label(name, members, unread, mentions, draft),
+        )
+    });
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
+        ui.painter().rect_filled(
+            rect.shrink2(Vec2::new(0.0, 1.0)),
+            6.0,
+            if selected {
+                UI_PALETTE.with(|palette| palette.get().selection)
+            } else {
+                mix(Color32::TRANSPARENT, c_card(), lit)
+            },
+        );
+    }
+    let mark = Rect::from_center_size(
+        Pos2::new(rect.left() + 21.0, rect.center().y),
+        Vec2::splat(28.0),
+    );
+    ui.painter().circle_filled(mark.center(), 14.0, c_accent());
+    draw_icon(ui.painter(), mark.shrink(7.0), Icon::Users, Color32::WHITE);
+    let name_right = sidebar_draft_marker(ui, rect, unread > 0, draft).max(rect.left() + 44.0);
+    let top = rect.center().y - (name_height + count_height) / 2.0;
+    row_name(
+        ui,
+        name,
+        Rect::from_min_max(
+            Pos2::new(rect.left() + 44.0, top),
+            Pos2::new(name_right, top + name_height),
+        ),
+        14.0,
+        if selected || unread > 0 {
+            c_text()
+        } else {
+            c_muted()
+        },
+    );
+    row_name(
+        ui,
+        &format!("{members} member{}", if members == 1 { "" } else { "s" }),
+        Rect::from_min_max(
+            Pos2::new(rect.left() + 44.0, top + name_height),
+            Pos2::new(name_right, top + name_height + count_height),
+        ),
+        11.0,
+        c_muted(),
+    );
+    if unread > 0 {
+        unread_badge(
+            ui,
+            Pos2::new(rect.right() - 20.0, rect.center().y),
+            if mentions > 0 { mentions } else { unread },
+            mentions > 0,
+        );
+    }
+    response.on_hover_text(name)
 }
 fn sidebar_draft_marker(ui: &egui::Ui, rect: Rect, unread: bool, draft: bool) -> f32 {
     let right = rect.right() - if unread { 42.0 } else { 8.0 };
@@ -4346,12 +4719,91 @@ fn icon_nav_row(
     );
     response
 }
+/// Height of a sidebar section heading at the current text size.
+fn section_header_height(ui: &egui::Ui) -> f32 {
+    let font = semibold(ui, font_size(TEXT_CAPTION));
+    ui.fonts(|fonts| fonts.row_height(&font)).max(16.0) + 8.0
+}
+/// A sidebar section heading that folds its rows away, like a category in
+/// Discord: a small chevron (down when open, right when folded) before an
+/// uppercase caption. The row toggles on click; the caller keeps the state.
+/// `reserve_right` leaves room for a button the caller puts on the same row.
+fn section_header(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash,
+    label: &str,
+    collapsed: bool,
+    sense: Sense,
+    reserve_right: f32,
+) -> egui::Response {
+    let font = semibold(ui, font_size(TEXT_CAPTION));
+    let (_, rect) = ui.allocate_space(Vec2::new(
+        ui.available_width(),
+        section_header_height(ui),
+    ));
+    let hit = Rect::from_min_max(
+        rect.min,
+        Pos2::new((rect.right() - reserve_right).max(rect.left()), rect.bottom()),
+    );
+    let response = ui
+        .interact(hit, ui.make_persistent_id(id), sense)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::CollapsingHeader,
+            if collapsed {
+                format!("{label}, collapsed")
+            } else {
+                label.to_owned()
+            },
+        )
+    });
+    // Quiet until pointed at, then full text colour, as in Discord.
+    let color = if response.hovered() || response.has_focus() {
+        c_text()
+    } else {
+        c_muted()
+    };
+    let painter = ui.painter().with_clip_rect(hit.intersect(ui.clip_rect()));
+    let center = Pos2::new(rect.left() + 13.0, rect.center().y);
+    let stroke = Stroke::new(1.5_f32, color);
+    let arm = 3.0;
+    if collapsed {
+        painter.line_segment([center + Vec2::new(-1.5, -arm), center + Vec2::new(1.5, 0.0)], stroke);
+        painter.line_segment([center + Vec2::new(1.5, 0.0), center + Vec2::new(-1.5, arm)], stroke);
+    } else {
+        painter.line_segment([center + Vec2::new(-arm, -1.5), center + Vec2::new(0.0, 1.5)], stroke);
+        painter.line_segment([center + Vec2::new(0.0, 1.5), center + Vec2::new(arm, -1.5)], stroke);
+    }
+    let mut text = egui::text::LayoutJob::simple(
+        label.to_owned(),
+        font,
+        color,
+        (hit.right() - rect.left() - 28.0).max(0.0),
+    );
+    text.wrap.max_rows = 1;
+    text.wrap.break_anywhere = true;
+    let galley = painter.layout_job(text);
+    painter.galley(
+        Pos2::new(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            hit.shrink2(Vec2::new(6.0, 1.0)),
+            4.0,
+            Stroke::new(1.0_f32, c_accent()),
+        );
+    }
+    response
+}
 #[cfg(test)]
 mod icon_nav_row_tests {
     use super::*;
 
     /// One frame of the Events row in a sidebar-width panel, below `above`
-    /// thread rows (as `threads_navigation` draws them first).
+    /// other rows.
     fn frame_below(
         ctx: &egui::Context,
         above: usize,
@@ -4449,6 +4901,24 @@ fn display_time(time: &str) -> String {
                 .to_string()
         })
         .unwrap_or_else(|_| time.to_string())
+}
+
+/// The time beside an author's name, with its day like Discord's: "Today at
+/// 09:14", "Yesterday at 09:14", and the date for anything older.
+fn header_time(time: &str) -> String {
+    header_time_on(time, chrono::Local::now().date_naive())
+}
+fn header_time_on(time: &str, today: chrono::NaiveDate) -> String {
+    let Ok(value) = chrono::DateTime::parse_from_rfc3339(time) else {
+        return time.to_string();
+    };
+    let local = value.with_timezone(&chrono::Local);
+    let clock = local.format("%H:%M");
+    match today.signed_duration_since(local.date_naive()).num_days() {
+        0 => format!("Today at {clock}"),
+        1 => format!("Yesterday at {clock}"),
+        _ => format!("{} {clock}", local.format("%d/%m/%Y")),
+    }
 }
 
 fn message_day(time: &str) -> Option<chrono::NaiveDate> {
@@ -4636,8 +5106,14 @@ fn icon_button_sized(
     tooltip: &str,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    if response.hovered() || selected || response.has_focus() {
-        ui.painter().rect_filled(rect, 7.0, c_card());
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || selected || response.has_focus(),
+    );
+    if lit > 0.0 {
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(Color32::TRANSPARENT, c_card(), lit));
     }
     if response.has_focus() {
         ui.painter()
@@ -4658,11 +5134,90 @@ fn icon_button_sized(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
     response.on_hover_text(tooltip)
 }
+/// An icon button painted in `rect`, for rows that lay themselves out by hand.
+/// It does not move the layout cursor.
+fn icon_button_at(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    shape: Icon,
+    tooltip: &str,
+) -> egui::Response {
+    let response = ui.interact(rect, id, Sense::click());
+    let lit = fade(
+        ui.ctx(),
+        id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if lit > 0.0 {
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(Color32::TRANSPARENT, c_card(), lit));
+    }
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 7.0, Stroke::new(1.0_f32, c_accent()));
+    }
+    let hover = fade(ui.ctx(), id.with("hover"), response.hovered());
+    draw_icon(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+        shape,
+        mix(c_muted(), c_text(), hover),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
+    response.on_hover_text(tooltip)
+}
 fn icon(ui: &mut egui::Ui, shape: Icon, size: f32, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     draw_icon(ui.painter(), rect.shrink(size * 0.15), shape, color);
 }
+/// The Phosphor glyph for each icon (assets/fonts/NOTICE.md), by its name
+/// in that set.
+fn icon_glyph(shape: Icon) -> char {
+    match shape {
+        Icon::Filter => '\u{e434}',    // sliders-horizontal
+        Icon::Plus => '\u{e3d4}',      // plus
+        Icon::Pin => '\u{e3e2}',       // push-pin
+        Icon::Mic => '\u{e326}',       // microphone
+        Icon::Headphones => '\u{e2a6}', // headphones
+        Icon::Settings => '\u{e270}',  // gear
+        Icon::Users => '\u{e4d6}',     // users
+        Icon::Send => '\u{e396}',      // paper-plane-right
+        Icon::HangUp => '\u{e3bc}',    // phone-disconnect
+        Icon::Chevron => '\u{e136}',   // caret-down
+        Icon::Chat => '\u{e17a}',      // chat-text
+        Icon::More => '\u{e1fe}',      // dots-three
+        Icon::Close => '\u{e4f6}',     // x
+        Icon::Smile => '\u{e436}',     // smiley
+        Icon::Sticker => '\u{e5ac}',   // sticker
+        Icon::Search => '\u{e30c}',    // magnifying-glass
+        Icon::Edit => '\u{e3b4}',      // pencil-simple
+        Icon::Reply => '\u{e024}',     // arrow-bend-up-left
+        Icon::Inbox => '\u{e4aa}',     // tray
+        Icon::Camera => '\u{e4da}',    // video-camera
+        Icon::Screen => '\u{e58a}',    // monitor-arrow-up
+        Icon::Calendar => '\u{e10a}',  // calendar-blank
+        Icon::Megaphone => '\u{e324}', // megaphone
+        Icon::Phone => '\u{e3b8}',     // phone
+    }
+}
+/// The font family the Phosphor glyphs are installed under.
+const ICON_FAMILY: &str = "Relay Icons";
 fn draw_icon(p: &egui::Painter, r: Rect, shape: Icon, color: Color32) {
+    // The Phosphor glyph where the icon font is installed (the running app);
+    // a bare test context falls back to the strokes below.
+    let family = egui::FontFamily::Name(ICON_FAMILY.into());
+    if p.ctx().fonts(|fonts| fonts.families().contains(&family)) {
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            icon_glyph(shape),
+            // A Phosphor glyph leaves about a tenth of its box empty on each side.
+            FontId::new(r.width() * 1.25, family),
+            color,
+        );
+        return;
+    }
     let s = Stroke::new(1.6_f32, color);
     let c = r.center();
     let w = r.width();

@@ -152,6 +152,98 @@ pub(super) fn mentioned_users(input: &str, members: &[User]) -> Vec<String> {
         .collect()
 }
 
+/// The composer's attach mark: a filled circle with a plus cut out of it,
+/// brighter while pointed at or focused.
+fn paint_attach_mark(ui: &egui::Ui, button: &egui::Response) {
+    let center = button.rect.center();
+    let lit = button.hovered() || button.has_focus();
+    ui.painter()
+        .circle_filled(center, 11.0, if lit { c_text() } else { c_muted() });
+    let ink = Stroke::new(2.0_f32, c_card());
+    ui.painter()
+        .line_segment([center - Vec2::new(5.0, 0.0), center + Vec2::new(5.0, 0.0)], ink);
+    ui.painter()
+        .line_segment([center - Vec2::new(0.0, 5.0), center + Vec2::new(0.0, 5.0)], ink);
+    if button.has_focus() {
+        ui.painter()
+            .circle_stroke(center, 14.0, Stroke::new(1.5_f32, c_accent()));
+    }
+}
+
+/// What a highlighted reference in a message points at, by id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Reference {
+    Member(String),
+    Channel(String),
+}
+
+/// The `@username` and `#channel` references in `text` (one formatted span of
+/// a message) that name a member or a text channel, as byte ranges in order.
+/// Members follow the rules of `mentioned_users`, so what is highlighted is
+/// what notified. Unknown names stay plain text.
+pub(super) fn reference_ranges(
+    text: &str,
+    members: &[User],
+    channels: &[Channel],
+) -> Vec<(std::ops::Range<usize>, Reference)> {
+    let member = |name: &str| {
+        if name.is_empty() {
+            return None;
+        }
+        let exact: Vec<_> = members.iter().filter(|m| m.username == name).collect();
+        if exact.len() == 1 {
+            return Some(exact[0]);
+        }
+        let lower = name.to_lowercase();
+        let folded: Vec<_> = members
+            .iter()
+            .filter(|m| m.username.to_lowercase() == lower)
+            .collect();
+        (folded.len() == 1).then(|| folded[0])
+    };
+    let channel = |name: &str| {
+        if name.is_empty() {
+            return None;
+        }
+        let lower = name.to_lowercase();
+        let mut named = channels.iter().filter(|c| {
+            c.kind == "text" && c.voice_parent_id.is_none() && c.name.to_lowercase() == lower
+        });
+        // Two channels with one name: the text cannot say which is meant.
+        match (named.next(), named.next()) {
+            (Some(only), None) => Some(only),
+            _ => None,
+        }
+    };
+    let mut found = Vec::new();
+    let mut resume = 0;
+    for (start, sign) in text.char_indices() {
+        if start < resume || !matches!(sign, '@' | '#') || !mention_start(text, start) {
+            continue;
+        }
+        let tail = &text[start + 1..];
+        let length = tail
+            .find(|ch: char| !username_character(ch))
+            .unwrap_or(tail.len());
+        let name = &tail[..length];
+        // A sentence's full stop is not part of the name.
+        for candidate in [name, name.trim_end_matches('.')] {
+            let reference = if sign == '@' {
+                member(candidate).map(|m| Reference::Member(m.id.clone()))
+            } else {
+                channel(candidate).map(|c| Reference::Channel(c.id.clone()))
+            };
+            if let Some(reference) = reference {
+                let end = start + 1 + candidate.len();
+                found.push((start..end, reference));
+                resume = end;
+                break;
+            }
+        }
+    }
+    found
+}
+
 fn manual_mention_text(input: &str, range: std::ops::Range<usize>, username: &str) -> String {
     let cursor = input
         .char_indices()
@@ -1101,13 +1193,32 @@ impl RelayApp {
         let composer = egui::Frame::none()
             .fill(c_card())
             .rounding(8.0)
-            .inner_margin(Margin::symmetric(8.0, 6.0))
+            // Fluxer's message box: 3.625rem tall around 2rem controls.
+            .inner_margin(Margin::symmetric(12.0, 13.0))
             .show(ui, |ui| {
                 let expanded = ui.available_width() >= 360.0;
                 let show_emoji = ui.available_width() >= 300.0;
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.menu_button("+", |ui| {
+                    // Discord's attach button: a round mark inside the field.
+                    // The menu button itself is invisible; the mark is painted
+                    // on top of it, so the menu keeps egui's own behaviour.
+                    let plain = ui.style().clone();
+                    {
+                        let widgets = &mut ui.style_mut().visuals.widgets;
+                        for state in [
+                            &mut widgets.inactive,
+                            &mut widgets.hovered,
+                            &mut widgets.active,
+                            &mut widgets.open,
+                        ] {
+                            state.weak_bg_fill = Color32::TRANSPARENT;
+                            state.bg_fill = Color32::TRANSPARENT;
+                            state.bg_stroke = Stroke::NONE;
+                            state.expansion = 0.0;
+                        }
+                    }
+                    let plus = ui.menu_button(RichText::new("+").color(Color32::TRANSPARENT), |ui| {
                         if ui.button(crate::i18n::tr("composer-add-file")).clicked() {
                             if let Some(target) = self.current.clone() {
                                 if let Some(path) = crate::file_pick::pick(rfd::FileDialog::new()) {
@@ -1150,6 +1261,8 @@ impl RelayApp {
                     })
                     .response
                     .on_hover_text(crate::i18n::tr("composer-plus-tooltip"));
+                    ui.set_style(plain);
+                    paint_attach_mark(ui, &plus);
                     // All trailing controls have fixed widths. Reserve them before the editor.
                     let trailing =
                         if expanded {
@@ -1161,7 +1274,7 @@ impl RelayApp {
                         } + usize::from(pending || self.prefs.appearance.show_send_button);
                     let reserved = trailing as f32 * 34.0 + if expanded { 2.0 } else { 0.0 };
                     let height =
-                        (self.draft.lines().count().clamp(1, 5) as f32 * font_size(21.0)).max(32.0);
+                        (self.draft.lines().count().clamp(1, 5) as f32 * font_size(22.0)).max(32.0);
                     let editor_inline = std::cell::RefCell::new(crate::emoji::Inline::default());
                     let custom = self.inline_community_emoji(&self.draft.clone(), true);
                     let misspelt = self
@@ -1172,11 +1285,11 @@ impl RelayApp {
                     let checked_text = self.draft.clone();
                     let mut layouter = |ui: &egui::Ui, text: &str, width: f32| {
                         let (job, inline) = if custom.is_empty() {
-                            crate::emoji::editor_job(text, font_size(15.0), c_text(), width)
+                            crate::emoji::editor_job(text, font_size(crate::appearance::MESSAGE_TEXT), c_text(), width)
                         } else {
                             crate::emoji::editor_job_with_custom(
                                 text,
-                                font_size(15.0),
+                                font_size(crate::appearance::MESSAGE_TEXT),
                                 c_text(),
                                 width,
                                 &custom,
@@ -1191,6 +1304,18 @@ impl RelayApp {
                         ui.fonts(|fonts| fonts.layout_job(job))
                     };
                     let editor_galley = std::cell::RefCell::new(None);
+                    let hint_prefix = match &self.current {
+                        Some(Target::Direct(_)) => "@",
+                        // A group is named like a person, not a channel.
+                        Some(Target::Channel(id))
+                            if self
+                                .conversation_info(id)
+                                .is_some_and(|info| info.kind == "group") =>
+                        {
+                            ""
+                        }
+                        _ => "#",
+                    };
                     let editor = ui.add_sized(
                         [(ui.available_width() - reserved).max(1.0), height],
                         |ui: &mut egui::Ui| {
@@ -1200,18 +1325,11 @@ impl RelayApp {
                                     "composer-hint",
                                     &[(
                                         "target",
-                                        &format!(
-                                            "{}{name}",
-                                            if matches!(self.current, Some(Target::Direct(_))) {
-                                                "@"
-                                            } else {
-                                                "#"
-                                            }
-                                        ),
+                                        &format!("{hint_prefix}{name}"),
                                     )],
                                 )))
                                 .frame(false)
-                                .font(FontId::proportional(font_size(15.0)))
+                                .font(FontId::proportional(font_size(crate::appearance::MESSAGE_TEXT)))
                                 .desired_rows(1)
                                 .char_limit(4000)
                                 .margin(Vec2::new(5.0, 5.0))
@@ -1355,6 +1473,66 @@ mod mention_tests {
                 ..Default::default()
             },
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn references_highlight_known_members_and_text_channels_only() {
+        let people = [
+            user("u-mira", "Mira", ""),
+            user("u-jonas", "jonas.b", "Jonas"),
+            user("u-a1", "Twin", ""),
+            user("u-a2", "twin", ""),
+        ];
+        let channel = |id: &str, name: &str, kind: &str, parent: Option<&str>| Channel {
+            id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+            voice_parent_id: parent.map(Into::into),
+            ..Default::default()
+        };
+        let channels = [
+            channel("c-night", "game-night", "text", None),
+            channel("c-lounge", "Lounge", "voice", None),
+            channel("c-lounge-chat", "Lounge", "text", Some("c-lounge")),
+            channel("c-dup1", "same", "text", None),
+            channel("c-dup2", "Same", "text", None),
+        ];
+        let find = |text: &str| -> Vec<(String, Reference)> {
+            reference_ranges(text, &people, &channels)
+                .into_iter()
+                .map(|(range, reference)| (text[range].to_owned(), reference))
+                .collect()
+        };
+        let member = |id: &str| Reference::Member(id.into());
+        // A member by username, any case, and the sentence's full stop left out.
+        assert_eq!(
+            find("@Mira and @mira. Plans in #game-night."),
+            vec![
+                ("@Mira".to_owned(), member("u-mira")),
+                ("@mira".to_owned(), member("u-mira")),
+                ("#game-night".to_owned(), Reference::Channel("c-night".into())),
+            ]
+        );
+        // A username with a dot keeps it; text continues after the name.
+        assert_eq!(
+            find("😭 hi @jonas.b, ok"),
+            vec![("@jonas.b".to_owned(), member("u-jonas"))]
+        );
+        // Exact case picks one of two names that only differ by case.
+        assert_eq!(find("@Twin"), vec![("@Twin".to_owned(), member("u-a1"))]);
+        assert_eq!(find("@TWIN"), Vec::new());
+        // Unknown names, email addresses, voice rooms and their chats, and
+        // names two channels share are not references.
+        for plain in [
+            "@nobody #nowhere",
+            "mail mira@Mira.example",
+            "#Lounge",
+            "#same",
+            "issue#game-night",
+            "@ #",
+        ] {
+            assert_eq!(find(plain), Vec::new(), "{plain}");
         }
     }
 

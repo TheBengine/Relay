@@ -1293,3 +1293,178 @@ fn first_start_uses_the_natural_voice_chain_but_older_preferences_do_not() {
     let migrated: Preferences = serde_json::from_value(legacy).unwrap();
     assert_eq!(migrated.audio.voice_chain.preset, VoiceChainPreset::Off);
 }
+
+#[test]
+fn message_header_time_names_the_day() {
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+    // Noon is never skipped or repeated by a clock change.
+    let noon = |day: chrono::NaiveDate| {
+        day.and_hms_opt(12, 5, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .single()
+            .unwrap()
+            .to_rfc3339()
+    };
+    assert_eq!(header_time_on(&noon(today), today), "Today at 12:05");
+    assert_eq!(
+        header_time_on(&noon(today.pred_opt().unwrap()), today),
+        "Yesterday at 12:05"
+    );
+    assert_eq!(
+        header_time_on(&noon(chrono::NaiveDate::from_ymd_opt(2026, 12, 7).unwrap()), today),
+        "07/12/2026 12:05"
+    );
+    // A message dated after today (a wrong clock somewhere) still gets a date.
+    assert_eq!(
+        header_time_on(&noon(today.succ_opt().unwrap()), today),
+        "11/12/2026 12:05"
+    );
+    // Text that is not a time is shown as it is.
+    assert_eq!(header_time_on("soon", today), "soon");
+}
+
+#[test]
+fn message_references_stay_readable_in_every_theme() {
+    fn luminance(color: Color32) -> f64 {
+        fn linear(value: u8) -> f64 {
+            let s = value as f64 / 255.0;
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        linear(color.r()) * 0.2126 + linear(color.g()) * 0.7152 + linear(color.b()) * 0.0722
+    }
+    let previous = UI_PALETTE.with(|palette| palette.get());
+    for theme in [Theme::Dark, Theme::Onyx, Theme::Ash, Theme::Light] {
+        let colors = crate::appearance::palette(theme);
+        UI_PALETTE.with(|palette| palette.set(colors));
+        let (ink, fill) = reference_colors();
+        let (a, b) = (luminance(ink), luminance(fill));
+        let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        assert!(contrast >= 4.5, "{theme:?}: {contrast:.2}");
+        // The fill must also be told apart from the message background.
+        assert_ne!(fill, colors.bg, "{theme:?}");
+    }
+    UI_PALETTE.with(|palette| palette.set(previous));
+}
+
+#[test]
+fn group_rows_read_out_their_size_and_what_is_new() {
+    assert_eq!(group_row_label("Squad", 3, 0, 0, false), "Squad, 3 members");
+    assert_eq!(group_row_label("Duo", 1, 0, 0, true), "Duo, 1 member, draft");
+    assert_eq!(group_row_label("Squad", 3, 4, 0, false), "Squad, 3 members, 4 new");
+    // Mentions are the more important news and replace the plain count.
+    assert_eq!(
+        group_row_label("Squad", 3, 4, 1, true),
+        "Squad, 3 members, draft, 1 mention"
+    );
+    assert_eq!(group_row_label("Squad", 3, 9, 2, false), "Squad, 3 members, 2 mentions");
+}
+
+#[test]
+fn group_row_fits_both_lines_at_every_text_size_and_keeps_the_unread_badge_clear() {
+    for scale in [1.0, 1.4] {
+        let ctx = egui::Context::default();
+        let old_scale = UI_FONT_SCALE.with(|value| value.replace(scale));
+        let mut row = Rect::NOTHING;
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 300.0))),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::SidePanel::left("group-row-test")
+                    .exact_width(240.0)
+                    .show(ctx, |ui| {
+                        row = group_row(ui, "Game Night Squad", 3, false, 120, 0, true).rect;
+                    });
+            },
+        );
+        UI_FONT_SCALE.with(|value| value.set(old_scale));
+        fn texts(shape: &egui::Shape, found: &mut Vec<(String, Rect)>) {
+            match shape {
+                egui::Shape::Text(text) => found.push((
+                    text.galley.job.text.clone(),
+                    Rect::from_min_size(text.pos, text.galley.size()),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for shape in &output.shapes {
+            texts(&shape.shape, &mut found);
+        }
+        let of = |label: &str| {
+            found
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| panic!("{label} missing at scale {scale}"))
+                .1
+        };
+        let (name, count, badge, draft) = (
+            of("Game Night Squad"),
+            of("3 members"),
+            of("99+"),
+            of("Draft"),
+        );
+        assert!(row.height() >= 40.0);
+        for part in [name, count, badge, draft] {
+            assert!(row.contains_rect(part), "{part:?} outside {row:?} at {scale}");
+        }
+        assert!(name.bottom() <= count.top() + 0.5, "lines overlap at {scale}");
+        assert!(name.right() <= draft.left(), "name runs into Draft at {scale}");
+        assert!(draft.right() < badge.left(), "Draft covers the unread count at {scale}");
+    }
+}
+
+#[test]
+fn header_shows_a_hash_only_for_plain_text_channels() {
+    assert!(header_mark(None).is_none());
+    assert!(header_mark(Some("text")).is_none());
+    assert!(matches!(header_mark(Some("group")), Some(Icon::Users)));
+    assert!(matches!(header_mark(Some("stage")), Some(Icon::Users)));
+    assert!(matches!(header_mark(Some("thread")), Some(Icon::Chat)));
+    assert!(matches!(header_mark(Some("forum")), Some(Icon::Chat)));
+    assert!(matches!(header_mark(Some("announcement")), Some(Icon::Megaphone)));
+}
+
+#[test]
+fn fades_are_instant_without_motion_and_blend_between_their_ends() {
+    // Tests, and the app with reduced motion on, run with motion at zero:
+    // a hover fill is fully there or fully gone, with no frames in between.
+    let ctx = egui::Context::default();
+    let id = egui::Id::new("fade-test");
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        assert_eq!(fade(ctx, id, true), 1.0);
+        assert_eq!(fade(ctx, id, false), 0.0);
+        assert_eq!(glide(ctx, id.with("size"), 40.0), 40.0);
+        assert_eq!(glide(ctx, id.with("size"), 8.0), 8.0);
+    });
+    let (from, to) = (Color32::from_rgb(10, 20, 30), Color32::from_rgb(110, 220, 130));
+    assert_eq!(mix(from, to, 0.0), from);
+    assert_eq!(mix(from, to, 1.0), to);
+    assert_eq!(mix(from, to, 0.5), Color32::from_rgb(60, 120, 80));
+    assert_eq!(mix(from, to, 7.0), to);
+    // A hover fill fades in from nothing.
+    assert_eq!(mix(Color32::TRANSPARENT, to, 0.0), Color32::TRANSPARENT);
+}
+
+#[test]
+fn rail_icons_are_circles_at_rest_and_the_bar_tells_the_states_apart() {
+    use crate::appearance::RAIL_ICON;
+    assert_eq!(rail_rounding(0.0), RAIL_ICON / 2.0);
+    assert!((rail_rounding(1.0) - RAIL_ICON * 0.3).abs() < 0.001);
+    assert!(rail_rounding(0.5) < rail_rounding(0.0) && rail_rounding(0.5) > rail_rounding(1.0));
+    let open = rail_bar_height(true, false, false);
+    let pointed = rail_bar_height(false, true, false);
+    let unread = rail_bar_height(false, false, true);
+    assert!(open > pointed && pointed > unread && unread > 0.0);
+    assert_eq!(rail_bar_height(false, false, false), 0.0);
+    // The open server keeps its long bar under the pointer and with unread.
+    assert_eq!(rail_bar_height(true, true, true), open);
+    assert!(open <= RAIL_ICON);
+}

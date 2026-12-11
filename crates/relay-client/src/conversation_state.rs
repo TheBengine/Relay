@@ -21,6 +21,10 @@ struct ScopeMemory {
     direct: Option<Target>,
     current: Option<Target>,
     updated: u64,
+    /// Sidebar sections folded away in this community: "text", "voice",
+    /// "threads" or a category id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    collapsed: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,6 +87,40 @@ impl ConversationMemory {
                 Some(false) => entry.channel.clone(),
                 None => entry.current.clone(),
             })
+    }
+
+    /// Whether the sidebar section `section` is folded away in `scope`.
+    pub fn collapsed(&self, scope: &str, section: &str) -> bool {
+        self.scopes
+            .iter()
+            .find(|entry| entry.scope == scope)
+            .is_some_and(|entry| entry.collapsed.iter().any(|saved| saved == section))
+    }
+
+    /// Folds or unfolds a sidebar section. Ids of deleted categories are
+    /// bounded instead of tracked: only the newest 64 are kept.
+    pub fn set_collapsed(&mut self, scope: &str, section: &str, collapsed: bool) {
+        if section.is_empty() || section.len() > 128 {
+            return;
+        }
+        let index = self
+            .scopes
+            .iter()
+            .position(|entry| entry.scope == scope)
+            .unwrap_or_else(|| {
+                self.scopes.push(ScopeMemory {
+                    scope: scope.into(),
+                    ..Default::default()
+                });
+                self.scopes.len() - 1
+            });
+        let entry = &mut self.scopes[index];
+        entry.collapsed.retain(|saved| saved != section);
+        if collapsed {
+            entry.collapsed.push(section.into());
+            let extra = entry.collapsed.len().saturating_sub(64);
+            entry.collapsed.drain(..extra);
+        }
     }
 
     pub fn recent_directs(&self, scope: &str) -> Vec<Target> {
@@ -367,5 +405,43 @@ mod tests {
             memory.last("scope", None),
             Some(Target::Channel("179".into()))
         );
+    }
+
+    #[test]
+    fn folded_sidebar_sections_are_kept_per_community_and_survive_saving() {
+        let mut memory = ConversationMemory::default();
+        memory.remember("one", &Target::Channel("general".into()));
+        assert!(!memory.collapsed("one", "voice"));
+        memory.set_collapsed("one", "voice", true);
+        memory.set_collapsed("one", "voice", true);
+        memory.set_collapsed("one", "category-7", true);
+        assert!(memory.collapsed("one", "voice"));
+        assert!(memory.collapsed("one", "category-7"));
+        assert!(!memory.collapsed("one", "text"));
+        // Another community with the same section names is unaffected.
+        assert!(!memory.collapsed("two", "voice"));
+        let saved = serde_json::to_string(&memory).unwrap();
+        let mut loaded: ConversationMemory = serde_json::from_str(&saved).unwrap();
+        assert!(loaded.collapsed("one", "voice"));
+        loaded.set_collapsed("one", "voice", false);
+        assert!(!loaded.collapsed("one", "voice"));
+        assert!(loaded.collapsed("one", "category-7"));
+        // Selecting conversations afterwards keeps the folded sections.
+        loaded.remember("one", &Target::Channel("clips".into()));
+        assert!(loaded.collapsed("one", "category-7"));
+        // Stale ids cannot grow without bound, and odd input is ignored.
+        for id in 0..200 {
+            loaded.set_collapsed("one", &format!("category-{id}"), true);
+        }
+        loaded.set_collapsed("one", "", true);
+        loaded.set_collapsed("one", &"x".repeat(400), true);
+        assert_eq!(loaded.scopes[0].collapsed.len(), 64);
+        assert!(loaded.collapsed("one", "category-199"));
+        // Preferences saved before this field existed still load.
+        let legacy: ConversationMemory = serde_json::from_str(
+            r#"{"scopes":[{"scope":"one","channel":null,"direct":null,"current":null,"updated":1}]}"#,
+        )
+        .unwrap();
+        assert!(!legacy.collapsed("one", "voice"));
     }
 }

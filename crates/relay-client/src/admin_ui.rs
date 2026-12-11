@@ -404,7 +404,9 @@ impl RelayApp {
             }
             "profile-card" => {
                 if let Some(user) = b.members.iter().find(|u| u.id != b.user.id).cloned() {
+                    // As after a click on that member in the member list.
                     self.open_profile(user);
+                    self.profile_ui.card_anchor_from_member_list = true;
                 }
             }
             "report" => {

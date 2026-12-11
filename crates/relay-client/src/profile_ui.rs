@@ -127,6 +127,13 @@ pub(super) struct ProfileUi {
     avatar_failed: HashSet<String>,
     pub(super) card: Option<User>,
     pub(super) card_request: Option<u64>,
+    /// What was clicked to open the card. With it the card is a popout
+    /// beside that spot, as in Discord and Fluxer; without it (menus,
+    /// shortcuts) the card is a dialog in the middle of the window.
+    pub(super) card_anchor: Option<Rect>,
+    /// Screenshots open the card with no click: the member list then gives
+    /// the row of that member as the anchor.
+    pub(super) card_anchor_from_member_list: bool,
 }
 
 impl ProfileUi {
@@ -372,6 +379,8 @@ impl RelayApp {
                             banner.as_ref(),
                             self.prefs.reduced_motion,
                             true,
+                            None,
+                            |_| {},
                         );
                         let own = self.own_presence();
                         if !own.text.is_empty() {
@@ -562,13 +571,32 @@ impl RelayApp {
             .on_hover_text(format!("View {}’s profile", display_name(user)))
             .clicked()
         {
-            self.open_profile(user.clone());
+            self.open_profile_beside(user.clone(), rect);
         }
+    }
+    /// Opens the profile card as a popout beside `anchor`, the avatar, name
+    /// or row that was clicked.
+    pub(super) fn open_profile_beside(&mut self, user: User, anchor: Rect) {
+        self.open_profile(user);
+        self.profile_ui.card_anchor = Some(anchor);
+    }
+    /// True once for the member whose card a screenshot opened, so the member
+    /// list can anchor the popout to that row.
+    pub(super) fn profile_card_wants_anchor(&self, user_id: &str) -> bool {
+        self.profile_ui.card_anchor_from_member_list
+            && self.profile_ui.card_anchor.is_none()
+            && self
+                .profile_ui
+                .card
+                .as_ref()
+                .is_some_and(|card| card.id == user_id)
     }
     pub(super) fn open_profile(&mut self, user: User) {
         self.profile_ui
             .avatar_failed
             .remove(&avatar_attachment_id(&user));
+        self.profile_ui.card_anchor = None;
+        self.profile_ui.card_anchor_from_member_list = false;
         self.profile_ui.card = Some(user.clone());
         if !self
             .bootstrap
@@ -914,6 +942,8 @@ impl RelayApp {
                     banner_texture.as_ref(),
                     reduced_motion,
                     false,
+                    None,
+                    |_| {},
                 );
                 ui.add_space(12.0);
                 controls::description(ui, if shared_avatar {
@@ -1037,11 +1067,19 @@ impl RelayApp {
         let mut edit_profile = false;
         let mut open_after_message = false;
         let mut close = false;
-        profile_card_window(ctx).open(&mut open).show(ctx, |ui| {
-            if dialog_header_ui::dialog_header(ui, "User Profile") {
+        let anchor = self.profile_ui.card_anchor;
+        let window = match anchor {
+            Some(anchor) => profile_popout_window(ctx, anchor),
+            None => profile_card_window(ctx),
+        };
+        let shown = window.open(&mut open).show(ctx, |ui| {
+            if anchor.is_some() {
+                // A popout has no title row; Escape still closes it.
+                close |= dialog_header_ui::escape_closes(ui);
+            } else if dialog_header_ui::dialog_header(ui, "User Profile") {
                 close = true;
             }
-            profile_card_layout(ui, |ui, actions| {
+            let body = |ui: &mut egui::Ui, actions: bool| {
                 if actions {
                     if self.session.as_ref().is_some_and(|s| s.user.id != user.id)
                         && self.can_message(&user.id)
@@ -1063,6 +1101,7 @@ impl RelayApp {
                 }
                 let texture = self.avatar_texture(&user);
                 let banner = self.asset_texture("profile_banner", &user.id);
+                let presence = self.presence_color(&user.id);
                 profile_preview(
                     ui,
                     &user,
@@ -1070,9 +1109,13 @@ impl RelayApp {
                     banner.as_ref(),
                     self.prefs.reduced_motion,
                     false,
+                    Some(presence),
+                    |ui| {
+                        ui.add_space(4.0);
+                        self.presence_label(ui, &user.id);
+                    },
                 );
                 ui.add_space(10.0);
-                self.presence_label(ui, &user.id);
                 self.linked_account_label(ui, &user.id);
                 self.role_badges(ui, &user.id);
                 if self
@@ -1085,8 +1128,28 @@ impl RelayApp {
                 if self.profile_ui.card_request.is_some() {
                     ui.spinner();
                 }
-            });
+            };
+            if anchor.is_some() {
+                profile_popout_layout(ui, body);
+            } else {
+                profile_card_layout(ui, body);
+            }
         });
+        // A popout goes away when the pointer goes down anywhere else, unless
+        // that press is on a menu the popout itself opened.
+        if let (Some(_), Some(shown)) = (anchor, &shown) {
+            let card = shown.response.rect;
+            let pressed_elsewhere = ctx.input(|input| {
+                input.pointer.any_pressed()
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|position| !card.contains(position))
+            });
+            if pressed_elsewhere && !ctx.memory(|memory| memory.any_popup_open()) {
+                close = true;
+            }
+        }
         if edit_profile {
             self.settings_tab = SettingsTab::Profiles;
             self.settings_open = true;
@@ -1098,6 +1161,8 @@ impl RelayApp {
         if !open {
             self.profile_ui.card = None;
             self.profile_ui.card_request = None;
+            self.profile_ui.card_anchor = None;
+            self.profile_ui.card_anchor_from_member_list = false;
         }
     }
 }
@@ -1196,6 +1261,71 @@ fn profile_card_window(ctx: &egui::Context) -> egui::Window<'static> {
         .vscroll(false)
 }
 
+/// The largest popout: Discord's and Fluxer's profile popouts are narrow
+/// cards that grow with their content up to about this size.
+const PROFILE_POPOUT_SIZE: Vec2 = Vec2::new(320.0, 560.0);
+const PROFILE_POPOUT_GAP: f32 = 8.0;
+
+/// The part of the window a popout may cover: below the title bar, a little
+/// in from the edges.
+fn profile_popout_bounds(screen: Rect) -> Rect {
+    Rect::from_min_max(
+        Pos2::new(screen.left() + 8.0, screen.top() + 40.0),
+        screen.max - Vec2::splat(8.0),
+    )
+}
+
+/// Where a popout of `size` goes for a click on `anchor`: beside it, on the
+/// right when it fits there or the right has more room than the left, its
+/// top level with the anchor, and always inside `bounds`.
+fn profile_popout_position(bounds: Rect, anchor: Rect, size: Vec2) -> Pos2 {
+    let room_right = bounds.right() - anchor.right() - PROFILE_POPOUT_GAP;
+    let room_left = anchor.left() - bounds.left() - PROFILE_POPOUT_GAP;
+    let x = if room_right >= size.x || room_right >= room_left {
+        anchor.right() + PROFILE_POPOUT_GAP
+    } else {
+        anchor.left() - PROFILE_POPOUT_GAP - size.x
+    };
+    Pos2::new(
+        x.clamp(bounds.left(), (bounds.right() - size.x).max(bounds.left())),
+        anchor
+            .top()
+            .clamp(bounds.top(), (bounds.bottom() - size.y).max(bounds.top())),
+    )
+}
+
+fn profile_popout_window(ctx: &egui::Context, anchor: Rect) -> egui::Window<'static> {
+    let bounds = profile_popout_bounds(ctx.screen_rect());
+    let margin = 2.0 * ctx.style().spacing.window_margin.left;
+    let width = PROFILE_POPOUT_SIZE.x.min((bounds.width() - margin).max(1.0));
+    let height = PROFILE_POPOUT_SIZE.y.min((bounds.height() - margin).max(80.0));
+    // The card sizes to its content, so its real height is known from the
+    // frame before; until then assume the tallest.
+    let id = egui::Id::new("user-profile-popout");
+    let size = ctx
+        .memory(|memory| memory.area_rect(id))
+        .map_or(Vec2::new(width + margin, height + margin), |rect| rect.size());
+    egui::Window::new("User Profile")
+        .id(id)
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .movable(false)
+        .fixed_pos(profile_popout_position(bounds, anchor, size))
+        .default_width(width)
+        // Room for the whole card; the scroll area shrinks to shorter ones.
+        .default_height(height)
+        .max_height(height)
+        .vscroll(true)
+}
+
+/// A popout reads top to bottom: the profile, then what you can do.
+fn profile_popout_layout(ui: &mut egui::Ui, mut content: impl FnMut(&mut egui::Ui, bool)) {
+    content(ui, false);
+    ui.add_space(8.0);
+    content(ui, true);
+}
+
 fn profile_card_layout(ui: &mut egui::Ui, mut content: impl FnMut(&mut egui::Ui, bool)) {
     ui.with_layout(egui::Layout::bottom_up(Align::Min), |ui| {
         // A horizontal row reserves interact_size before placing its children.
@@ -1221,6 +1351,9 @@ fn profile_card_layout(ui: &mut egui::Ui, mut content: impl FnMut(&mut egui::Ui,
     });
 }
 
+/// The profile as others see it. `presence` paints a status dot on the avatar,
+/// and `status` adds lines under the name (status text, activity), so both
+/// sit where Discord puts them instead of below the card.
 fn profile_preview(
     ui: &mut egui::Ui,
     user: &User,
@@ -1228,6 +1361,8 @@ fn profile_preview(
     banner_texture: Option<&egui::TextureHandle>,
     reduced_motion: bool,
     compact: bool,
+    presence: Option<Color32>,
+    status: impl FnOnce(&mut egui::Ui),
 ) {
     egui::Frame::none()
         .fill(c_card())
@@ -1262,6 +1397,12 @@ fn profile_preview(
                     let (avatar, _) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
                     ui.painter().circle_filled(avatar.center(), 36.0, c_card());
                     paint_user_avatar(ui, avatar, user, texture, false);
+                    if let Some(color) = presence {
+                        // On the avatar's lower right, ringed by the card.
+                        let dot = avatar.center() + Vec2::splat(avatar.width() * 0.5 * 0.7071);
+                        ui.painter().circle_filled(dot, 10.0, c_card());
+                        ui.painter().circle_filled(dot, 6.5, color);
+                    }
                     ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
@@ -1282,8 +1423,17 @@ fn profile_preview(
                     if !compact && !user.profile.appearance.pronouns.is_empty() {
                         controls::description(ui, &user.profile.appearance.pronouns);
                     }
+                    status(ui);
                     if !compact {
-                        controls::divider(ui);
+                        // A closer rule than the settings pages use: the card is
+                        // one block, and 40 points on each side split it in two.
+                        ui.add_space(crate::appearance::SPACE_3);
+                        let (_, rule) = ui.allocate_space(Vec2::new(ui.available_width(), 1.0));
+                        ui.painter().line_segment(
+                            [rule.left_top(), rule.right_top()],
+                            Stroke::new(1.0_f32, c_line()),
+                        );
+                        ui.add_space(4.0);
                         controls::nav_group(ui, "ABOUT ME");
                     } else {
                         ui.add_space(8.0);
@@ -1307,10 +1457,29 @@ fn profile_preview(
                             .wrap(true),
                         );
                         controls::nav_group(ui, "SERVER ROLE");
-                        ui.label(
-                            RichText::new(&user.role)
-                                .color(profile_color(user.profile.appearance.accent)),
-                        );
+                        // A pill with a colour dot, like a role in Discord.
+                        egui::Frame::none()
+                            .fill(c_panel())
+                            .stroke(Stroke::new(1.0_f32, c_line()))
+                            .rounding(crate::appearance::RADIUS_LG)
+                            .inner_margin(Margin::symmetric(8.0, 3.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    let (dot, _) =
+                                        ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                                    ui.painter().circle_filled(
+                                        dot.center(),
+                                        5.0,
+                                        profile_color(user.profile.appearance.accent),
+                                    );
+                                    ui.label(
+                                        RichText::new(&user.role)
+                                            .size(font_size(TEXT_CAPTION))
+                                            .color(c_text()),
+                                    );
+                                });
+                            });
                     }
                 });
         });
@@ -1751,7 +1920,7 @@ mod tests {
                             } else {
                                 result.body = ui.clip_rect();
                                 result.body_top = ui.cursor().top();
-                                profile_preview(ui, profile, None, None, true, false);
+                                profile_preview(ui, profile, None, None, true, false, None, |_| {});
                                 for _ in 0..8 {
                                     result.last_metadata = ui.label("More profile metadata").rect;
                                 }
@@ -2067,5 +2236,57 @@ mod tests {
         assert!(local_avatar_preview(&path).unwrap_err().contains("2 MiB"));
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(folder).unwrap();
+    }
+
+    #[test]
+    fn popout_sits_beside_what_was_clicked_and_stays_in_the_window() {
+        let bounds =
+            profile_popout_bounds(Rect::from_min_size(Pos2::ZERO, Vec2::new(1320.0, 850.0)));
+        let size = Vec2::new(352.0, 500.0);
+        // A name in a message: the card goes to its right, level with it.
+        let name = Rect::from_min_size(Pos2::new(468.0, 120.0), Vec2::new(44.0, 20.0));
+        assert_eq!(
+            profile_popout_position(bounds, name, size),
+            Pos2::new(name.right() + PROFILE_POPOUT_GAP, name.top())
+        );
+        // A row of the member list at the window's right edge: to its left.
+        let member = Rect::from_min_size(Pos2::new(1068.0, 224.0), Vec2::new(240.0, 40.0));
+        assert_eq!(
+            profile_popout_position(bounds, member, size),
+            Pos2::new(member.left() - PROFILE_POPOUT_GAP - size.x, member.top())
+        );
+        // Low in the window: moved up until the whole card shows.
+        let low = Rect::from_min_size(Pos2::new(468.0, 800.0), Vec2::new(44.0, 20.0));
+        assert_eq!(
+            profile_popout_position(bounds, low, size).y,
+            bounds.bottom() - size.y
+        );
+        for anchor in [name, member, low] {
+            let card = Rect::from_min_size(profile_popout_position(bounds, anchor, size), size);
+            assert!(bounds.contains_rect(card), "{anchor:?} -> {card:?}");
+        }
+        // A window smaller than the card: its top left stays reachable.
+        let small =
+            profile_popout_bounds(Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 300.0)));
+        assert_eq!(profile_popout_position(small, name, size), small.min);
+    }
+
+    #[test]
+    fn popout_shows_the_profile_before_its_actions_and_forgets_its_anchor() {
+        // The popout's own layout puts the profile first and the actions last.
+        let ctx = egui::Context::default();
+        let mut order = Vec::new();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                profile_popout_layout(ui, |_, actions| order.push(actions));
+            });
+        });
+        assert_eq!(order, [false, true]);
+        // Signing out leaves no anchor behind for the next account.
+        let mut state = ProfileUi::default();
+        assert!(state.card_anchor.is_none() && !state.card_anchor_from_member_list);
+        state.card_anchor = Some(Rect::from_min_size(Pos2::ZERO, Vec2::splat(10.0)));
+        state.clear_session();
+        assert!(state.card_anchor.is_none());
     }
 }

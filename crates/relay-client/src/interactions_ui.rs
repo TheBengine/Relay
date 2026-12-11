@@ -214,7 +214,13 @@ impl RelayApp {
             }
         }
     }
-    pub(super) fn category_interactions(&mut self, ui: &mut egui::Ui, id: &str, name: &str) {
+    pub(super) fn category_interactions(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: &str,
+        name: &str,
+        collapsed: bool,
+    ) {
         let manage = self
             .bootstrap
             .as_ref()
@@ -222,18 +228,22 @@ impl RelayApp {
         let Some(scope) = self.conversation_scope() else {
             return;
         };
-        let response = ui.add(
-            egui::Label::new(
-                RichText::new(name.to_uppercase())
-                    .size(font_size(TEXT_CAPTION))
-                    .color(c_muted()),
-            )
-            .sense(if manage {
+        // The same foldable heading as TEXT CHANNELS; managers can also drag it.
+        let response = section_header(
+            ui,
+            ("category-section", id),
+            &name.to_uppercase(),
+            collapsed,
+            if manage {
                 Sense::click_and_drag()
             } else {
-                Sense::hover()
-            }),
+                Sense::click()
+            },
+            0.0,
         );
+        if response.clicked() {
+            self.toggle_sidebar_section(id);
+        }
         if manage {
             response.dnd_set_drag_payload(CategoryDrag {
                 scope: scope.clone(),
