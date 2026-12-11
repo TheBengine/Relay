@@ -111,7 +111,10 @@ fn the_same_person_on_two_servers_is_one_user_only_when_it_is_the_signed_in_user
     };
     assert_eq!(here.user_id(&mut ids, "u1"), there.user_id(&mut ids, "u9"));
     assert_ne!(here.user_id(&mut ids, "u2"), there.user_id(&mut ids, "u2"));
-    assert_ne!(here.channel_id(&mut ids, "c1"), there.channel_id(&mut ids, "c1"));
+    assert_ne!(
+        here.channel_id(&mut ids, "c1"),
+        there.channel_id(&mut ids, "c1")
+    );
     assert_ne!(here.guild_id(&mut ids), there.guild_id(&mut ids));
 }
 
@@ -153,7 +156,13 @@ fn a_message_keeps_its_time_and_gets_the_shown_text() {
 #[test]
 fn an_undecryptable_message_is_a_placeholder_in_place() {
     let (_dir, mut ids) = map();
-    let before = message(&scope(), &mut ids, &relay_message("m1", "2026-12-11T12:00:00Z"), "one").unwrap();
+    let before = message(
+        &scope(),
+        &mut ids,
+        &relay_message("m1", "2026-12-11T12:00:00Z"),
+        "one",
+    )
+    .unwrap();
     let hidden = message(
         &scope(),
         &mut ids,
@@ -161,10 +170,19 @@ fn an_undecryptable_message_is_a_placeholder_in_place() {
         "This message could not be decrypted on this PC.",
     )
     .unwrap();
-    let after = message(&scope(), &mut ids, &relay_message("m3", "2026-12-11T12:00:02Z"), "three").unwrap();
+    let after = message(
+        &scope(),
+        &mut ids,
+        &relay_message("m3", "2026-12-11T12:00:02Z"),
+        "three",
+    )
+    .unwrap();
     let number = |value: &Value| value["id"].as_str().unwrap().parse::<u64>().unwrap();
     assert!(number(&before) < number(&hidden) && number(&hidden) < number(&after));
-    assert!(hidden["content"].as_str().unwrap().contains("could not be decrypted"));
+    assert!(hidden["content"]
+        .as_str()
+        .unwrap()
+        .contains("could not be decrypted"));
 }
 
 #[test]
@@ -182,7 +200,9 @@ fn the_member_list_groups_online_and_offline_with_header_rows() {
     let (_dir, mut ids) = map();
     let data = bootstrap();
     let channel = scope().channel_id(&mut ids, "c1");
-    let list = member_list(&scope(), &mut ids, &data, &channel, (0, 99), &|id| id == "u1");
+    let list = member_list(&scope(), &mut ids, &data, &channel, (0, 99), &|id| {
+        id == "u1"
+    });
     assert_eq!(list["channel_id"], channel.as_str());
     assert_eq!(list["id"], "everyone");
     assert!(list.get("version").is_none());
@@ -196,7 +216,9 @@ fn the_member_list_groups_online_and_offline_with_header_rows() {
     assert_eq!(items[3]["member"]["user"]["username"], "alice");
     let everyone_online = member_list(&scope(), &mut ids, &data, &channel, (0, 99), &|_| true);
     assert_eq!(everyone_online["groups"].as_array().unwrap().len(), 1);
-    let window = member_list(&scope(), &mut ids, &data, &channel, (1, 2), &|id| id == "u1");
+    let window = member_list(&scope(), &mut ids, &data, &channel, (1, 2), &|id| {
+        id == "u1"
+    });
     assert_eq!(window["ops"][0]["items"].as_array().unwrap().len(), 2);
     let beyond = member_list(&scope(), &mut ids, &data, &channel, (50, 99), &|_| true);
     assert!(beyond["ops"][0]["items"].as_array().unwrap().is_empty());
@@ -220,7 +242,36 @@ fn times_round_trip_and_bad_times_are_refused() {
         ms_from_rfc3339("2026-12-11T12:00:00.123456789Z"),
         ms_from_rfc3339("2026-12-11T12:00:00.123Z")
     );
-    for bad in ["", "2026-12-11", "2026-13-11T12:00:00Z", "2026-12-11T12:00:00", "2026-12-11T12:00:00.Z", "1969-12-31T23:59:59Z", "20261211T120000Zxxxxx"] {
+    for bad in [
+        "",
+        "2026-12-11",
+        "2026-13-11T12:00:00Z",
+        "2026-12-11T12:00:00",
+        "2026-12-11T12:00:00.Z",
+        "1969-12-31T23:59:59Z",
+        "20261211T120000Zxxxxx",
+    ] {
         assert_eq!(ms_from_rfc3339(bad), None, "{bad}");
     }
+}
+
+#[test]
+fn every_channel_names_its_guild_so_guild_sync_keeps_permissions() {
+    let (_dir, mut ids) = map();
+    let guild = guild(&scope(), &mut ids, &bootstrap());
+    for channel in guild["channels"].as_array().unwrap() {
+        assert_eq!(channel["guild_id"], guild["id"]);
+    }
+}
+
+#[test]
+fn everyone_may_see_the_member_list() {
+    let (_dir, mut ids) = map();
+    let guild = guild(&scope(), &mut ids, &bootstrap());
+    let bits: u64 = guild["roles"][0]["permissions"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(bits & (1 << 54), 1 << 54);
 }
