@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Relay's own wordmark. Replaces Fluxer's, which is not taken. -->
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 1374 366">
+  <text x="0" y="300" font-family="'IBM Plex Sans', 'Segoe UI', sans-serif" font-weight="700" font-size="400" fill="currentColor">Relay</text>
+</svg>
