@@ -2,7 +2,7 @@
 //! joins, edits the count, deletes it after the room has been empty a while.
 //! A failure ends the attempt for that call; nothing waits for an admin.
 use super::rest::{Failure, Rest, Target};
-use super::{payload, public_room, settings, Payload};
+use super::{payload, public_room, settings, voice_text, Payload};
 use crate::{lock, now, random_token, token_hash, AppState};
 use relay_protocol::discord::snowflake;
 use relay_protocol::discord_live::{live_link, DiscordLiveSettings, LiveCarrier};
@@ -54,11 +54,13 @@ fn status(state: &AppState, text: &'static str) {
 }
 
 fn load_record(db: &Connection) -> Option<Record> {
-    db.query_row("SELECT value FROM metadata WHERE key=?1", [RECORD], |r| r.get::<_, String>(0))
-        .optional()
-        .ok()
-        .flatten()
-        .and_then(|v| serde_json::from_str(&v).ok())
+    db.query_row("SELECT value FROM metadata WHERE key=?1", [RECORD], |r| {
+        r.get::<_, String>(0)
+    })
+    .optional()
+    .ok()
+    .flatten()
+    .and_then(|v| serde_json::from_str(&v).ok())
 }
 
 fn store_record(state: &AppState, record: Option<&Record>) {
@@ -105,28 +107,63 @@ struct Wanted {
 /// Ok(None): no carrier chosen. Err: a carrier is chosen but cannot be used.
 fn wanted(state: &AppState) -> Result<Option<Wanted>, &'static str> {
     let db = lock(&state.0.db);
-    let Ok(s) = settings(&db) else { return Err("connection_failed") };
+    let Ok(s) = settings(&db) else {
+        return Err("connection_failed");
+    };
     if s.carrier == LiveCarrier::Off || !s.valid() {
         return Ok(None);
     }
     let (target, key) = match s.carrier {
         LiveCarrier::Webhook => {
-            let url = lock(&state.0.discord_live_secret).current().0.ok_or("needs_webhook")?;
+            let url = lock(&state.0.discord_live_secret)
+                .current()
+                .0
+                .ok_or("needs_webhook")?;
             let key = (LiveCarrier::Webhook, url.id);
-            (Target::Webhook { id: url.id, token: url.token.into() }, key)
+            (
+                Target::Webhook {
+                    id: url.id,
+                    token: url.token.into(),
+                },
+                key,
+            )
         }
         _ => {
-            let token = lock(&state.0.discord_credential).current().0.ok_or("needs_bot")?;
+            let token = lock(&state.0.discord_credential)
+                .current()
+                .0
+                .ok_or("needs_bot")?;
             let bridge = crate::discord_bridge::settings(&db).map_err(|_| "needs_bot")?;
             let guild = snowflake(&bridge.guild_id).ok_or("needs_bot")?;
-            let channel = bridge.status_channel_id.as_deref().and_then(snowflake).ok_or("needs_bot")?;
-            (Target::Bot { token, channel, guild }, (LiveCarrier::Bot, channel))
+            let channel = bridge
+                .status_channel_id
+                .as_deref()
+                .and_then(snowflake)
+                .ok_or("needs_bot")?;
+            (
+                Target::Bot {
+                    token,
+                    channel,
+                    guild,
+                },
+                (LiveCarrier::Bot, channel),
+            )
         }
     };
     let room = s.room_id.clone().unwrap_or_default();
     let room_public = public_room(&db, &room).unwrap_or(false);
-    let count = if room_public { crate::discord_bridge::call_count(state, &db, &room) } else { 0 };
-    Ok(Some(Wanted { settings: s, target, key, count, room_public }))
+    let count = if room_public {
+        crate::discord_bridge::call_count(state, &db, &room)
+    } else {
+        0
+    };
+    Ok(Some(Wanted {
+        settings: s,
+        target,
+        key,
+        count,
+        room_public,
+    }))
 }
 
 fn failure_status(carrier: LiveCarrier, f: Failure) -> &'static str {
@@ -146,11 +183,50 @@ struct Call {
     last: Option<Payload>,
     sent: Instant,
     removed: bool,
+    /// The bot's Discord voice channel for the status line, if chosen.
+    voice_channel: Option<u64>,
+    /// The last status text tried, so a refused one is not retried every tick.
+    voice: Option<String>,
+    voice_set: bool,
+}
+
+fn voice_state(state: &AppState, text: &'static str) {
+    *lock(&state.0.discord_live_voice_status) = text;
+}
+
+/// Best effort: a missing permission never holds up the message itself.
+async fn sync_voice(
+    state: &AppState,
+    rest: &Rest,
+    c: &mut Call,
+    s: &DiscordLiveSettings,
+    count: usize,
+) {
+    let (Target::Bot { token, .. }, Some(channel)) = (&c.target, c.voice_channel) else {
+        return;
+    };
+    let text = voice_text(s, count);
+    if c.voice.as_deref() == Some(text.as_str()) {
+        return;
+    }
+    let result = rest.voice_status(token, channel, Some(&text)).await;
+    c.voice = Some(text);
+    match result {
+        Ok(()) => {
+            c.voice_set = true;
+            voice_state(state, "ok");
+        }
+        Err(Failure::Denied | Failure::Gone) => voice_state(state, "needs_permission"),
+        Err(_) => voice_state(state, "failed"),
+    }
 }
 
 impl Call {
     fn link(&self, s: &DiscordLiveSettings, server_id: &str) -> Option<String> {
-        self.code.as_deref().filter(|_| s.link_enabled).map(|c| live_link(&s.link_server, server_id, c))
+        self.code
+            .as_deref()
+            .filter(|_| s.link_enabled)
+            .map(|c| live_link(&s.link_server, server_id, c))
     }
 }
 
@@ -165,7 +241,11 @@ fn keep_invite(state: &AppState, call: &mut Call, s: &DiscordLiveSettings) {
     }
     let row: Option<(u64, i64)> = call.record.invite.as_deref().and_then(|hash| {
         lock(&state.0.db)
-            .query_row("SELECT expires, remaining_uses FROM invites WHERE code_hash=?1", [hash], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(
+                "SELECT expires, remaining_uses FROM invites WHERE code_hash=?1",
+                [hash],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
             .ok()
             .flatten()
@@ -191,13 +271,19 @@ fn keep_invite(state: &AppState, call: &mut Call, s: &DiscordLiveSettings) {
 }
 
 enum Start {
-    Posted(Call),
+    Posted(Box<Call>),
     Wait(Duration),
     Failed(&'static str),
 }
 
 async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
-    let mut record = Record { carrier: w.key.0, target: w.key.1, message: None, invite: None, creating: true };
+    let mut record = Record {
+        carrier: w.key.0,
+        target: w.key.1,
+        message: None,
+        invite: None,
+        creating: true,
+    };
     let mut code = None;
     if w.settings.link_enabled {
         if let Some((c, hash)) = new_invite(state) {
@@ -218,7 +304,9 @@ async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
             f => Start::Failed(failure_status(w.key.0, f)),
         };
     }
-    let link = code.as_deref().map(|c| live_link(&w.settings.link_server, &server_id(state), c));
+    let link = code
+        .as_deref()
+        .map(|c| live_link(&w.settings.link_server, &server_id(state), c));
     let masked = matches!(w.target, Target::Webhook { .. });
     let p = payload(&w.settings, w.count, link.as_deref(), masked);
     let nonce: String = uuid::Uuid::new_v4().simple().to_string()[..20].into();
@@ -233,7 +321,7 @@ async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
             record.message = Some(id);
             record.creating = false;
             store_record(state, Some(&record));
-            Start::Posted(Call {
+            Start::Posted(Box::new(Call {
                 target: w.target.clone(),
                 key: w.key,
                 record,
@@ -241,7 +329,17 @@ async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
                 last: Some(p),
                 sent: Instant::now(),
                 removed: false,
-            })
+                voice_channel: matches!(w.target, Target::Bot { .. })
+                    .then(|| {
+                        w.settings
+                            .voice_status_channel_id
+                            .as_deref()
+                            .and_then(snowflake)
+                    })
+                    .flatten(),
+                voice: None,
+                voice_set: false,
+            }))
         }
         Err(f) => {
             give_up(state, &record);
@@ -265,7 +363,11 @@ async fn end_call(state: &AppState, rest: &Rest, call: Call, quick: bool) -> boo
                 }
             }
             let done = if quick {
-                matches!(tokio::time::timeout(Duration::from_secs(3), rest.delete(&call.target, id)).await, Ok(Ok(())))
+                matches!(
+                    tokio::time::timeout(Duration::from_secs(3), rest.delete(&call.target, id))
+                        .await,
+                    Ok(Ok(()))
+                )
             } else {
                 rest.delete(&call.target, id).await.is_ok()
             };
@@ -275,6 +377,15 @@ async fn end_call(state: &AppState, rest: &Rest, call: Call, quick: bool) -> boo
             }
         }
     }
+    if let (true, Target::Bot { token, .. }, Some(channel)) =
+        (call.voice_set, &call.target, call.voice_channel)
+    {
+        let _ = tokio::time::timeout(
+            Duration::from_secs(3),
+            rest.voice_status(token, channel, None),
+        )
+        .await;
+    }
     cut_invite(state, call.record.invite.as_deref());
     store_record(state, None);
     gone
@@ -282,7 +393,9 @@ async fn end_call(state: &AppState, rest: &Rest, call: Call, quick: bool) -> boo
 
 /// A record at start means the last run ended without cleaning up.
 async fn recover(state: &AppState, rest: &Rest) {
-    let Some(record) = load_record(&lock(&state.0.db)) else { return };
+    let Some(record) = load_record(&lock(&state.0.db)) else {
+        return;
+    };
     let current = wanted(state).ok().flatten();
     let mut left = record.message.is_some();
     if let (Some(id), Some(w)) = (record.message, current.as_ref()) {
@@ -321,6 +434,11 @@ pub(crate) async fn run(state: AppState) {
             activity = None;
         }
         let usable = wanted.as_ref().ok().and_then(Option::as_ref);
+        if !usable.is_some_and(|w| {
+            w.key.0 == LiveCarrier::Bot && w.settings.voice_status_channel_id.is_some()
+        }) {
+            voice_state(&state, "off");
+        }
         // A changed carrier or target, a removed carrier or a room that is no
         // longer public ends the call at once.
         if let Some(c) = call.take() {
@@ -351,11 +469,15 @@ pub(crate) async fn run(state: AppState) {
                         let masked = matches!(c.target, Target::Webhook { .. });
                         let p = payload(&w.settings, w.count, link.as_deref(), masked);
                         if c.last.as_ref() != Some(&p) && at >= c.sent + EDIT_GAP {
-                            match rest.edit(&c.target, c.record.message.unwrap_or_default(), &p).await {
+                            match rest
+                                .edit(&c.target, c.record.message.unwrap_or_default(), &p)
+                                .await
+                            {
                                 Ok(()) => {
                                     c.last = Some(p);
                                     c.sent = Instant::now();
                                     status(&state, "live");
+                                    sync_voice(&state, &rest, c, &w.settings, w.count).await;
                                 }
                                 Err(Failure::Gone) => {
                                     c.removed = true;
@@ -370,9 +492,10 @@ pub(crate) async fn run(state: AppState) {
                     status(&state, problem);
                 } else {
                     match start_call(&state, &rest, w).await {
-                        Start::Posted(c) => {
-                            call = Some(c);
+                        Start::Posted(mut c) => {
                             status(&state, "live");
+                            sync_voice(&state, &rest, &mut c, &w.settings, w.count).await;
+                            call = Some(*c);
                         }
                         Start::Wait(d) => not_before = Some(Instant::now() + d),
                         Start::Failed(problem) => {

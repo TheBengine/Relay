@@ -27,12 +27,20 @@ pub(crate) struct Store {
 }
 
 fn canonical(url: &WebhookUrl) -> Zeroizing<String> {
-    Zeroizing::new(format!("https://discord.com/api/webhooks/{}/{}", url.id, url.token))
+    Zeroizing::new(format!(
+        "https://discord.com/api/webhooks/{}/{}",
+        url.id, url.token
+    ))
 }
 
 impl Store {
     pub(crate) fn open(data: &Path) -> Self {
-        Self { folder: data.join("discord-live"), loaded: Loaded::Unloaded, environment: None, revision: 0 }
+        Self {
+            folder: data.join("discord-live"),
+            loaded: Loaded::Unloaded,
+            environment: None,
+            revision: 0,
+        }
     }
 
     pub(crate) fn environment(&mut self, value: Option<String>) {
@@ -48,7 +56,9 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded::Absent,
             Ok(m) if m.is_file() && m.len() <= 512 => match std::fs::read_to_string(&path) {
                 Ok(text) if text.trim() == REMOVED => Loaded::Removed,
-                Ok(text) => webhook_url(&Zeroizing::new(text)).map_or(Loaded::Damaged, Loaded::Saved),
+                Ok(text) => {
+                    webhook_url(&Zeroizing::new(text)).map_or(Loaded::Damaged, Loaded::Saved)
+                }
                 Err(_) => Loaded::Damaged,
             },
             _ => Loaded::Damaged,
@@ -68,7 +78,8 @@ impl Store {
     }
 
     fn write(&mut self, content: &str) -> std::io::Result<()> {
-        crate::handover_target::private_directory(&self.folder).map_err(|e| std::io::Error::other(e.to_string()))?;
+        crate::handover_target::private_directory(&self.folder)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         let pending = self.folder.join(format!("{FILE}.new"));
         let _ = std::fs::remove_file(&pending);
         let mut options = std::fs::OpenOptions::new();

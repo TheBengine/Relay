@@ -16,7 +16,9 @@ const KEY: &str = "discord-live-v1";
 
 pub(super) fn settings(db: &Connection) -> ApiResult<DiscordLiveSettings> {
     let value: Option<String> = db
-        .query_row("SELECT value FROM metadata WHERE key=?1", [KEY], |r| r.get(0))
+        .query_row("SELECT value FROM metadata WHERE key=?1", [KEY], |r| {
+            r.get(0)
+        })
         .optional()?;
     match value {
         Some(v) => serde_json::from_str(&v).map_err(|_| bad("Discord live settings are damaged")),
@@ -92,8 +94,25 @@ pub(super) fn payload(
     }
     Payload {
         text: with_join_text(text, s),
-        button: link.filter(|_| !masked).map(|url| (w.join.into(), url.into())),
+        button: link
+            .filter(|_| !masked)
+            .map(|url| (w.join.into(), url.into())),
     }
+}
+
+/// The status line under a Discord voice channel while a call is live.
+pub(super) fn voice_text(s: &DiscordLiveSettings, count: usize) -> String {
+    let (live, people) = match s.language {
+        LiveLanguage::En => (
+            "Live on Relay",
+            if count == 1 { "person" } else { "people" },
+        ),
+        LiveLanguage::Da => (
+            "Live på Relay",
+            if count == 1 { "person" } else { "personer" },
+        ),
+    };
+    format!("🔴 {live} · {count} {people}")
 }
 
 pub(super) fn idle_text(s: &DiscordLiveSettings) -> String {
@@ -162,7 +181,9 @@ async fn save_settings(
         if input.carrier != LiveCarrier::Off
             && !public_room(&tx, input.room_id.as_deref().unwrap_or_default())?
         {
-            return Err(bad("Choose a public community voice room without channel permission overrides"));
+            return Err(bad(
+                "Choose a public community voice room without channel permission overrides",
+            ));
         }
         changed = settings(&tx)? != input;
         if changed {
@@ -172,7 +193,10 @@ async fn save_settings(
         tx.commit()?;
     }
     if changed {
-        state.0.discord_changes.send_modify(|v| *v = v.wrapping_add(1));
+        state
+            .0
+            .discord_changes
+            .send_modify(|v| *v = v.wrapping_add(1));
     }
     let db = lock(&state.0.db);
     Ok(Json(view(&state, &db)?))
@@ -188,7 +212,10 @@ fn webhook_changed(state: &AppState, auth: &Auth, action: &str) -> ApiResult<()>
     let db = lock(&state.0.db);
     roles::audit(&db, &auth.user.id, action, KEY)?;
     drop(db);
-    state.0.discord_changes.send_modify(|v| *v = v.wrapping_add(1));
+    state
+        .0
+        .discord_changes
+        .send_modify(|v| *v = v.wrapping_add(1));
     Ok(())
 }
 
@@ -226,6 +253,9 @@ async fn remove_webhook(
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/discord/live", get(get_settings).patch(save_settings))
-        .route("/api/discord/live/webhook", axum::routing::put(save_webhook).delete(remove_webhook))
+        .route(
+            "/api/discord/live/webhook",
+            axum::routing::put(save_webhook).delete(remove_webhook),
+        )
         .layer(DefaultBodyLimit::max(8 * 1024))
 }

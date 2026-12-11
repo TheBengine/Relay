@@ -40,9 +40,12 @@ pub struct DiscordLiveSettings {
 
 impl DiscordLiveSettings {
     pub fn valid(&self) -> bool {
-        let line = |v: &str, max: usize| v.chars().count() <= max && !v.chars().any(char::is_control);
+        let line =
+            |v: &str, max: usize| v.chars().count() <= max && !v.chars().any(char::is_control);
         let on = self.carrier != LiveCarrier::Off;
-        self.room_id.as_ref().is_none_or(|r| !r.is_empty() && line(r, 128))
+        self.room_id
+            .as_ref()
+            .is_none_or(|r| !r.is_empty() && line(r, 128))
             && line(&self.label, 80)
             && self.join_text.chars().count() <= 700
             && !self.join_text.chars().any(|c| c.is_control() && c != '\n')
@@ -76,7 +79,9 @@ pub struct WebhookUrl {
 // A webhook token is a credential: keep it out of logs and panics.
 impl std::fmt::Debug for WebhookUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WebhookUrl").field("id", &self.id).finish_non_exhaustive()
+        f.debug_struct("WebhookUrl")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -115,8 +120,13 @@ pub fn webhook_url(input: &str) -> Option<WebhookUrl> {
     let id = snowflake(id)?;
     (!token.is_empty()
         && token.len() <= 200
-        && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-    .then(|| WebhookUrl { id, token: (*token).to_owned() })
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+    .then(|| WebhookUrl {
+        id,
+        token: (*token).to_owned(),
+    })
 }
 
 /// Whether a server address may be published in a link: a web address that a
@@ -198,7 +208,8 @@ mod tests {
 
     #[test]
     fn a_copied_discord_webhook_url_is_accepted() {
-        let url = webhook_url("https://discord.com/api/webhooks/123456789012345678/AbC-_dEf").unwrap();
+        let url =
+            webhook_url("https://discord.com/api/webhooks/123456789012345678/AbC-_dEf").unwrap();
         assert_eq!(url.id, 123456789012345678);
         assert_eq!(url.token, "AbC-_dEf");
         for other in [
@@ -208,7 +219,11 @@ mod tests {
             "https://ptb.discord.com/api/webhooks/1/t",
             "https://discord.com/api/v10/webhooks/1/t",
         ] {
-            assert_eq!(webhook_url(other).map(|u| (u.id, u.token)), Some((1, "t".into())), "{other}");
+            assert_eq!(
+                webhook_url(other).map(|u| (u.id, u.token)),
+                Some((1, "t".into())),
+                "{other}"
+            );
         }
     }
 
@@ -245,7 +260,11 @@ mod tests {
 
     #[test]
     fn only_addresses_reachable_from_the_internet_are_public() {
-        for good in ["https://relay.example.org", "http://203.0.113.5:4580", "https://relay.example.org:4580/"] {
+        for good in [
+            "https://relay.example.org",
+            "http://203.0.113.5:4580",
+            "https://relay.example.org:4580/",
+        ] {
             assert!(public_address(good), "{good}");
         }
         let long = format!("https://{}.example.org", "a".repeat(200));
@@ -299,45 +318,122 @@ mod tests {
     #[test]
     fn a_chosen_carrier_needs_a_room_and_a_label() {
         assert!(live().valid());
-        assert!(!DiscordLiveSettings { room_id: None, ..live() }.valid());
-        assert!(!DiscordLiveSettings { room_id: Some(String::new()), ..live() }.valid());
-        assert!(!DiscordLiveSettings { label: "  ".into(), ..live() }.valid());
+        assert!(!DiscordLiveSettings {
+            room_id: None,
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            room_id: Some(String::new()),
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            label: "  ".into(),
+            ..live()
+        }
+        .valid());
     }
 
     #[test]
     fn text_limits_hold_even_when_off() {
         let off = DiscordLiveSettings::default;
-        assert!(DiscordLiveSettings { label: "a".repeat(80), ..off() }.valid());
-        assert!(!DiscordLiveSettings { label: "a".repeat(81), ..off() }.valid());
-        assert!(DiscordLiveSettings { join_text: "a\nb".repeat(233), ..off() }.valid());
-        assert!(!DiscordLiveSettings { join_text: "a".repeat(701), ..off() }.valid());
-        assert!(!DiscordLiveSettings { label: "a\nb".into(), ..off() }.valid());
-        assert!(!DiscordLiveSettings { join_text: "a\u{7}b".into(), ..off() }.valid());
-        assert!(!DiscordLiveSettings { room_id: Some("r".repeat(129)), ..off() }.valid());
-        assert!(!DiscordLiveSettings { link_server: "a".repeat(201), ..off() }.valid());
+        assert!(DiscordLiveSettings {
+            label: "a".repeat(80),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            label: "a".repeat(81),
+            ..off()
+        }
+        .valid());
+        assert!(DiscordLiveSettings {
+            join_text: "a\nb".repeat(233),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            join_text: "a".repeat(701),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            label: "a\nb".into(),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            join_text: "a\u{7}b".into(),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            room_id: Some("r".repeat(129)),
+            ..off()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            link_server: "a".repeat(201),
+            ..off()
+        }
+        .valid());
     }
 
     #[test]
     fn the_link_switch_needs_a_public_address() {
-        assert!(DiscordLiveSettings { link_enabled: true, link_server: "https://relay.example.org".into(), ..live() }.valid());
-        assert!(!DiscordLiveSettings { link_enabled: true, ..live() }.valid());
-        assert!(!DiscordLiveSettings { link_enabled: true, link_server: "http://192.168.1.5:4580".into(), ..live() }.valid());
+        assert!(DiscordLiveSettings {
+            link_enabled: true,
+            link_server: "https://relay.example.org".into(),
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            link_enabled: true,
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            link_enabled: true,
+            link_server: "http://192.168.1.5:4580".into(),
+            ..live()
+        }
+        .valid());
         // A stale private address is harmless while the switch is off.
-        assert!(DiscordLiveSettings { link_server: "http://192.168.1.5:4580".into(), ..live() }.valid());
+        assert!(DiscordLiveSettings {
+            link_server: "http://192.168.1.5:4580".into(),
+            ..live()
+        }
+        .valid());
     }
 
     #[test]
     fn the_voice_status_channel_is_a_discord_id() {
-        assert!(DiscordLiveSettings { voice_status_channel_id: Some("123456789012345678".into()), ..live() }.valid());
-        assert!(!DiscordLiveSettings { voice_status_channel_id: Some("general".into()), ..live() }.valid());
-        assert!(!DiscordLiveSettings { voice_status_channel_id: Some(String::new()), ..live() }.valid());
+        assert!(DiscordLiveSettings {
+            voice_status_channel_id: Some("123456789012345678".into()),
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            voice_status_channel_id: Some("general".into()),
+            ..live()
+        }
+        .valid());
+        assert!(!DiscordLiveSettings {
+            voice_status_channel_id: Some(String::new()),
+            ..live()
+        }
+        .valid());
     }
 
     #[test]
     fn unknown_fields_from_a_newer_server_do_not_break_parsing() {
         let s: DiscordLiveSettings =
             serde_json::from_str(r#"{"carrier":"bot","language":"da","future":true}"#).unwrap();
-        assert_eq!((s.carrier, s.language), (LiveCarrier::Bot, LiveLanguage::Da));
+        assert_eq!(
+            (s.carrier, s.language),
+            (LiveCarrier::Bot, LiveLanguage::Da)
+        );
         let v: DiscordLiveView = serde_json::from_str(r#"{"status":"live","later":1}"#).unwrap();
         assert_eq!(v.status, "live");
     }
