@@ -292,6 +292,37 @@ first-start clipboard rule with a fake source (run in the Windows CI job;
 
 Not covered here: a real download and installation on a second PC.
 
+## Settled after a reader's check (my calls)
+
+A second reader checked this document against the code. These are settled:
+
+- **Size limits.** A protected conversation refuses more than 64 authorized
+  members (`e2ee.rs`, `MAX_ROSTER`). A guest is refused when the server already
+  has 64 active members, as well as at 50 active guests, so guests can never be
+  what pushes a server over that limit. Accounts are not limited by this change.
+- **Expiry is "no session left", on purpose.** Sessions also end at the
+  180-day cap, on a restore, on a move to another host and when a moderator
+  edits the member. A guest without a session has no way back in, so keeping
+  the row active would only keep its devices in every group. After a restore or
+  a host move guests need a new invitation; the guide says so.
+- **Channel rules.** For channel rules a guest counts as `member`
+  (`community::access_facts` looks up the `member` rule), so a channel closed
+  or read-only for members is the same for guests.
+- **Names later on.** A guest's display name is checked against names in use
+  on every profile edit, not only when joining. Members are not restricted.
+- **Usernames.** A guest's username always carries a four-digit suffix
+  (`soren-4821`), so a guest, expired or not, never blocks someone from
+  registering the plain name. "Keep my place" lets the guest choose a new one.
+- **Reset codes.** An administrator cannot issue a password reset code for a
+  guest (`password_reset.rs`); "keep my place" is the only way to a password.
+- **Restore.** Restoring an older backup keeps `guest_access=off` from the live
+  database, the way device revocations are kept (`community.rs`
+  `restore_database`).
+- **Making a link to a channel.** In scope, small: the core's invitation
+  builder takes an optional channel, and the egui channel menu gets "Copy
+  invitation to this channel". The Discord thread builds its own links on the
+  server with the same format.
+
 ## Left to the builder
 
 Exact wording of the egui texts, the place of the switch in the settings page,
