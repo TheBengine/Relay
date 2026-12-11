@@ -50,7 +50,7 @@ export interface RelayUserTab {
 /** New user-settings tabs. */
 export const RELAY_USER_TABS: Array<RelayUserTab> = [
 	{type: 'relay_encryption', category: 'user_settings', label: 'Encryption', icon: LockKeyIcon, after: 'privacy_safety', component: RelayEncryptionTab as TabComponent}, // R1-R9
-	{type: 'relay_connections', category: 'app_settings', label: 'Connections', icon: ShareNetworkIcon, after: 'voice_video', component: RelayConnectionsTab as TabComponent}, // R37-R40
+	{type: 'relay_connections', category: 'app_settings', label: 'Network', icon: ShareNetworkIcon, after: 'voice_video', component: RelayConnectionsTab as TabComponent}, // R37-R40
 	{type: 'relay_storage', category: 'app_settings', label: 'Storage', icon: DatabaseIcon, after: 'advanced_settings', component: panelTab('storage', 'relay_storage')}, // R52
 	{type: 'relay_updates', category: 'app_settings', label: 'Updates', icon: ArrowsClockwiseIcon, after: 'relay_storage', component: panelTab('updates', 'relay_updates')}, // R61
 	{type: 'relay_help', category: 'app_settings', label: 'Help', icon: LifebuoyIcon, after: 'relay_updates', component: panelTab('help', 'relay_help')}, // R62

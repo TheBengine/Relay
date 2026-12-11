@@ -1,0 +1,141 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/AccountSecurityTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/AccountSecurityTab.tsx
+index 6e370c55a..88f0e7d21 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/AccountSecurityTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/AccountSecurityTab.tsx
+@@ -13,6 +13,8 @@ import Users from '@app/features/user/state/Users';
+ import WebAuthnCredentials from '@app/features/user/state/WebAuthnCredentials';
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
++import {RELAY_USER_TAB_ADDITIONS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
++
+ import {useState} from 'react';
+ 
+ interface AccountSecurityTabProps {
+@@ -49,6 +51,8 @@ const AccountSecurityTab: React.FC<AccountSecurityTabProps> = observer(({setting
+ 					targetSection={targetSection}
+ 					data-flx="user.account-security-tab.account-security-sections"
+ 				/>
++				{/* relay-patch: Relay's own section at the end of this tab */}
++				{(() => { const Relay = RELAY_USER_TAB_ADDITIONS.account_security; return Relay ? <Relay /> : null; })()}
+ 			</SettingsTabContent>
+ 		</SettingsTabContainer>
+ 	);
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingsTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingsTab.tsx
+index 99aa7c6a2..203ecd25f 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingsTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingsTab.tsx
+@@ -1,3 +1,4 @@
++import {RELAY_USER_TAB_ADDITIONS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {SettingsSearch} from '@app/features/app/components/dialogs/components/SettingsSearch';
+@@ -181,6 +182,8 @@ const AdvancedSettingsTab = observer(() => {
+ 					/>
+ 				</div>
+ 				<AdvancedSettingsList query={query} data-flx="user.advanced-settings-tab.list" />
++				{/* relay-patch: Relay's own section at the end of this tab */}
++				{(() => { const Relay = RELAY_USER_TAB_ADDITIONS.advanced_settings; return Relay ? <Relay /> : null; })()}
+ 			</SettingsTabContent>
+ 		</SettingsTabContainer>
+ 	);
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/PrivacySafetyTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/PrivacySafetyTab.tsx
+index 0ca639a8e..c4c1bd583 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/PrivacySafetyTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/PrivacySafetyTab.tsx
+@@ -4,12 +4,16 @@ import {SettingsTabContainer, SettingsTabContent} from '@app/features/app/compon
+ import {PrivacyDashboardContent} from '@app/features/user/components/modals/tabs/privacy_safety_tab/PrivacySafetyTabInline';
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
++import {RELAY_USER_TAB_ADDITIONS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
++
+ 
+ const PrivacySafetyTab: React.FC = observer(() => {
+ 	return (
+ 		<SettingsTabContainer data-flx="user.privacy-safety-tab.settings-tab-container">
+ 			<SettingsTabContent data-flx="user.privacy-safety-tab.settings-tab-content">
+ 				<PrivacyDashboardContent data-flx="user.privacy-safety-tab.privacy-dashboard-content" />
++				{/* relay-patch: Relay's own section at the end of this tab */}
++				{(() => { const Relay = RELAY_USER_TAB_ADDITIONS.privacy_safety; return Relay ? <Relay /> : null; })()}
+ 			</SettingsTabContent>
+ 		</SettingsTabContainer>
+ 	);
+diff --git a/fluxer_app/src/features/user/components/settings_utils/DesktopSettingsTabs.ts b/fluxer_app/src/features/user/components/settings_utils/DesktopSettingsTabs.ts
+index 3560ea31c..18116c1dc 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/DesktopSettingsTabs.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/DesktopSettingsTabs.ts
+@@ -24,6 +24,8 @@ import SubscriptionsTab from '@app/features/user/components/modals/tabs/Subscrip
+ import VoiceVideoTab from '@app/features/user/components/modals/tabs/VoiceVideoTab';
+ import type {UserSettingsTabType} from '@app/features/user/components/settings_utils/SettingsSectionRegistry';
+ import type React from 'react';
++// relay-patch: Relay's own voice tab and Relay-only tabs
++import {RELAY_REPLACED_USER_TABS, RELAY_USER_TABS} from '@app/relay/settings/RelaySettingsTabs';
+ 
+ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.ComponentType<Record<string, unknown>>>> = {
+ 	my_profile: MyProfileTab,
+@@ -42,7 +44,7 @@ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.Componen
+ 	themes: ThemesTab,
+ 	accessibility: AccessibilityTab,
+ 	chat_settings: ChatSettingsTab,
+-	voice_video: VoiceVideoTab,
++	voice_video: RELAY_REPLACED_USER_TABS.voice_video ?? VoiceVideoTab, // relay-patch
+ 	keybinds: KeybindsTab,
+ 	notifications: NotificationsTab,
+ 	language: LanguageTab,
+@@ -55,5 +57,8 @@ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.Componen
+ export const getSettingsTabComponent = (
+ 	tabType: UserSettingsTabType,
+ ): React.ComponentType<Record<string, unknown>> | null => {
++	// relay-patch: Relay-only tabs
++	const relay = RELAY_USER_TABS.find((tab) => tab.type === tabType);
++	if (relay) return relay.component;
+ 	return DESKTOP_TAB_COMPONENTS[tabType] ?? null;
+ };
+diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx b/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
+index 06a39c649..52084e6bf 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
++++ b/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
+@@ -171,6 +171,8 @@ export function getCategoryLabel(category: UserSettingsTabCategories): React.Rea
+ 	}
+ }
+ 
++import {RELAY_USER_TABS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
++
+ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
+ 	{
+ 		type: 'my_profile',
+@@ -334,6 +336,16 @@ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
+ 		icon: PaletteIcon,
+ 	},
+ ];
++// relay-patch: Relay-only tabs, each after the tab it names.
++for (const relayTab of RELAY_USER_TABS) {
++	const at = ALL_TABS_DESCRIPTORS.findIndex((tab) => tab.type === relayTab.after);
++	ALL_TABS_DESCRIPTORS.splice(at < 0 ? ALL_TABS_DESCRIPTORS.length : at + 1, 0, {
++		type: relayTab.type as UserSettingsTabType,
++		category: relayTab.category,
++		label: relayTab.label,
++		icon: relayTab.icon,
++	});
++}
+ export const USER_SETTINGS_LABEL_DESCRIPTOR = msg({
+ 	message: 'User settings',
+ 	comment: 'Root label for the current user settings modal and settings search paths.',
+diff --git a/fluxer_app/src/features/user/components/settings_utils/section_registry/SectionRegistryTypes.ts b/fluxer_app/src/features/user/components/settings_utils/section_registry/SectionRegistryTypes.ts
+index fcdcd8f9b..5cdb55f64 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/section_registry/SectionRegistryTypes.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/section_registry/SectionRegistryTypes.ts
+@@ -36,7 +36,13 @@ export type UserSettingsTabType =
+ 	| 'component_gallery'
+ 	| 'language'
+ 	| 'keybinds'
+-	| 'linked_accounts';
++	| 'linked_accounts'
++	// relay-patch: Relay-only tabs (ui/fluxer/relay/settings/RelaySettingsTabs.tsx)
++	| 'relay_encryption'
++	| 'relay_connections'
++	| 'relay_storage'
++	| 'relay_updates'
++	| 'relay_help';
+ 
+ export interface SectionDefinition extends SettingsMetadata {
+ 	id: string;

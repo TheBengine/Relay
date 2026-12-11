@@ -1,8 +1,15 @@
 # Changes to Fluxer's own files for Relay-only screens
 
-Each change is one small edit marked `// relay-patch: <reason>` in Fluxer's
-file, so a Fluxer update can be merged by reapplying this list. The Relay
-code they point to lives in `ui/fluxer/relay/`.
+Fluxer's source is not kept in this repository. `scripts/build-web-ui.sh`
+fetches it at the commit in `ui/fluxer/UPSTREAM.md`, applies the patches in
+`ui/fluxer-patches/` and copies this folder to `fluxer_app/src/relay`, so
+Fluxer files import it as `@app/relay/...`. Each changed place is marked
+`relay-patch: <reason>`.
+
+Done, in `ui/fluxer-patches/relay_only/001-settings-tabs.patch`: the first six
+rows below (settings tab types, tab list, tab components, the extra sections
+in Account, Privacy and Advanced). The other rows are still to be written as
+patches.
 
 | Fluxer file (fluxer_app/src/...) | Change | Why |
 |---|---|---|
@@ -18,7 +25,7 @@ code they point to lives in `ui/fluxer/relay/`.
 | "Add a Server" modal | "Join a community" opens `RelayScreens.openFlow('join')`; "Create my own" opens `openFlow('host_setup')` | R39, R41 |
 | Deep-link handler | `relay://` links open `openFlow('join', {link})` | R40 |
 | Sign-in screen | "Use a reset or recovery code" opens `openFlow('password_reset')`; the Relay account start page opens `openFlow('relay_account')` | R54, R56 (screens agreed with the friends/DMs thread) |
-| `tsconfig.json`, `rspack.config` | Alias `@relay/*` to `../relay/*` and resolve its bare imports from `fluxer_app/node_modules`; add `ui/fluxer/relay` to the lingui catalogue paths | Build |
+| (build script) | Run `lingui extract --locale en-US` before `codegen`, so the Relay screens' English text is in the source catalogue (asked of the foundation) | Build |
 
 Hooks other areas call (no Fluxer file change): `RelayScreens.openEncryption`,
 `openVerify` (messaging and profile card), `openSoundSetup` and `openSquads`
