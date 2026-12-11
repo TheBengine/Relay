@@ -63,6 +63,10 @@ pub(crate) struct RenderFill {
     /// Receives what the stream keeps queued now, in microseconds; it grows
     /// if Windows ever finds the queue empty.
     pub queued_us: Option<Arc<AtomicU32>>,
+    /// How often the short fill has had to grow. A stream starts from this
+    /// (`OutputFill::resume`) and raises it, so a PC that needs more queued
+    /// has one missed pass, not one in every call.
+    pub learned: Option<Arc<AtomicU32>>,
 }
 enum Callback {
     Capture(CaptureCallback),
@@ -364,7 +368,10 @@ fn run(
         let samples = frames_to_samples(frames, channels).ok_or_else(invalid)?;
         client.SetEventHandle(audio_event.0)?;
         let mut fill = match &callback {
-            Callback::Render(_, choice) => Some(OutputFill::new(choice.short, selected, frames, rate)),
+            Callback::Render(_, choice) => {
+                let learned = choice.learned.as_ref().map_or(0, |cell| cell.load(Ordering::Acquire));
+                Some(OutputFill::new(choice.short, selected, frames, rate).resume(learned))
+            }
             Callback::Capture(_) => None,
         };
         let queued_us = |frames: u32| (u64::from(frames) * 1_000_000 / u64::from(rate.max(1))) as u32;
@@ -465,6 +472,9 @@ fn run(
                             output.ReleaseBuffer(extra, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
                             if let Some(report) = &choice.queued_us {
                                 report.store(queued_us(fill.target()), Ordering::Release);
+                            }
+                            if let Some(learned) = &choice.learned {
+                                learned.fetch_max(fill.raised(), Ordering::AcqRel);
                             }
                             eprintln!(
                                 "WASAPI output: a pass found the queue empty; keeping {} frames queued",
@@ -738,6 +748,7 @@ mod tests {
                 RenderFill {
                     short,
                     queued_us: Some(queued.clone()),
+                    learned: None,
                 },
                 move |data| {
                     data.fill(0.0);

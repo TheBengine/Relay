@@ -111,6 +111,9 @@ pub(crate) struct AudioControls {
     short_output_buffer: AtomicBool,
     /// What the Windows output stream keeps queued now, in microseconds.
     output_queued_us: Arc<AtomicU32>,
+    /// How often the short output fill has had to grow on this output device
+    /// since Relay started (`output_fill.rs`); the next stream starts there.
+    output_fill_learned: Arc<AtomicU32>,
     input_timing: Mutex<Option<DeviceTiming>>,
     output_timing: Mutex<Option<DeviceTiming>>,
     output_reserve: AtomicUsize,
@@ -247,6 +250,7 @@ impl AudioControls {
             low_latency_device: AtomicBool::new(settings.low_latency_device),
             short_output_buffer: AtomicBool::new(settings.short_output_buffer),
             output_queued_us: Arc::new(AtomicU32::new(0)),
+            output_fill_learned: Arc::new(AtomicU32::new(0)),
             input_timing: Mutex::new(None),
             output_timing: Mutex::new(None),
             output_reserve: AtomicUsize::new(crate::voice_output::DEFAULT_RESERVE_SAMPLES),
@@ -1126,6 +1130,16 @@ impl MediaEngine {
             || self.settings.output_device != settings.output_device
             || self.settings.low_latency_device != settings.low_latency_device
             || self.settings.short_output_buffer != settings.short_output_buffer;
+        // Another output device, or the setting switched off and on again,
+        // starts from one period queued again.
+        if self.settings.output_device != settings.output_device
+            || self.settings.short_output_buffer != settings.short_output_buffer
+        {
+            self.shared
+                .controls
+                .output_fill_learned
+                .store(0, Ordering::Release);
+        }
         if changed {
             self.shared
                 .controls
@@ -3064,6 +3078,7 @@ fn make_output(
                 crate::windows_audio::RenderFill {
                     short: state.controls.short_output_buffer.load(Ordering::Relaxed),
                     queued_us: Some(state.controls.output_queued_us.clone()),
+                    learned: Some(state.controls.output_fill_learned.clone()),
                 },
                 output_callback::<f32>(&config.config(), state.clone()),
                 move |error| {

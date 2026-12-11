@@ -9,9 +9,9 @@
 //!
 //! The short fill keeps one period queued, and never less than 2.5 ms, the
 //! smallest reserve Relay's own playback queue runs on. If Windows ever takes
-//! a pass before Relay has refilled, the fill grows by one period for the rest
-//! of the stream, up to the full buffer, so a PC that cannot keep up ends
-//! where it is today.
+//! a pass before Relay has refilled, the fill grows by one period, up to the
+//! full buffer, so a PC that cannot keep up ends where it was before. Later
+//! streams start from what was learned (`resume`) until Relay is restarted.
 
 /// What the stream does at one device event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +60,20 @@ impl OutputFill {
             steady: 0,
             raised: 0,
         }
+    }
+
+    /// Start where an earlier stream ended: `raised` is that stream's
+    /// `raised()`. Without this, a PC that needs more queued would have one
+    /// missed pass at the start of every call before the fill grew again.
+    pub(crate) fn resume(mut self, raised: u32) -> Self {
+        if self.short {
+            self.target = self
+                .target
+                .saturating_add(self.period.saturating_mul(raised))
+                .min(self.buffer);
+            self.raised = raised;
+        }
+        self
     }
 
     /// Frames queued right after a write, and the silence queued before start.
@@ -230,5 +244,45 @@ mod tests {
         // More queued than the target is never an underflow.
         let mut fill = OutputFill::new(true, 309, 678, 44_100);
         assert_eq!(fill.on_event(400), Step::Wait);
+    }
+
+    #[test]
+    fn a_stream_after_one_that_missed_starts_with_the_fill_it_ended_on() {
+        let (period, buffer, rate) = SCARLETT;
+        let mut fill = OutputFill::new(true, period, buffer, rate).resume(1);
+        assert_eq!((fill.target(), fill.raised()), (618, 1));
+        // One more period stands queued from the first event on.
+        for _ in 0..100 {
+            assert_eq!(fill.on_event(309), Step::Render(309));
+        }
+        assert_eq!((fill.target(), fill.raised()), (618, 1));
+    }
+
+    #[test]
+    fn a_resumed_fill_grows_on_from_where_it_was_and_never_past_the_buffer() {
+        let (period, buffer, rate) = SCARLETT;
+        let mut fill = OutputFill::new(true, period, buffer, rate).resume(1);
+        steady(&mut fill, 10);
+        assert_eq!(fill.on_event(618), Step::Pad(60));
+        assert_eq!((fill.target(), fill.raised()), (678, 2));
+        // More than fits is the whole buffer: exactly the full fill.
+        let mut fill = OutputFill::new(true, period, buffer, rate).resume(40);
+        assert_eq!((fill.target(), fill.raised()), (678, 40));
+        steady(&mut fill, 10);
+        assert_eq!(fill.on_event(678), Step::Wait);
+        assert_eq!((fill.target(), fill.raised()), (678, 40));
+    }
+
+    #[test]
+    fn resuming_with_nothing_learned_or_with_the_full_fill_changes_nothing() {
+        let (period, buffer, rate) = SCARLETT;
+        let fill = OutputFill::new(true, period, buffer, rate).resume(0);
+        assert_eq!((fill.target(), fill.raised()), (309, 0));
+        // The full fill has nothing to learn and reports nothing learned.
+        let fill = OutputFill::new(false, period, buffer, rate).resume(3);
+        assert_eq!((fill.target(), fill.raised()), (678, 0));
+        // Driver values that make no sense already fell back to the full fill.
+        let fill = OutputFill::new(true, 0, buffer, rate).resume(3);
+        assert_eq!((fill.target(), fill.raised()), (678, 0));
     }
 }

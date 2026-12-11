@@ -57,18 +57,23 @@ it has only been measured on the Scarlett.
 
 `output_fill.rs` decides, at each device event, how much to write:
 
-- **Full** (default, and bit for bit what Relay did before): top up to the
-  whole buffer.
-- **Short** (new setting, off by default): keep one period queued, and never
-  less than 2.5 ms (so three periods on a device with 1 ms periods).
+- **Full** (bit for bit what Relay did before): top up to the whole buffer.
+- **Short** (new setting, on by default since 11 Dec 2026): keep one period
+  queued, and never less than 2.5 ms (so three periods on a device with 1 ms
+  periods).
 - If Windows ever takes a pass before Relay has refilled (the next event finds
   the last write still queued), the short fill adds one period of silence and
-  keeps that much more queued for the rest of the stream, up to the full
-  buffer. A PC that cannot keep up ends where it is today.
+  keeps that much more queued, up to the full buffer. A PC that cannot keep up
+  ends where it was before.
+- What was learned is kept for later streams (`OutputFill::resume`) until
+  Relay is restarted, the output device is changed or the setting is switched
+  off and on. So a PC that needs more queued has one missed pass, not one at
+  the start of every call.
 
 Setting: **Voice & Video → Advanced audio and voice connections → Keep less
-sound waiting in the Windows output buffer** (`AudioSettings::short_output_buffer`,
-`#[serde(default)]`, so saved profiles load unchanged). It needs "Use the
+sound waiting in the Windows output buffer** (`AudioSettings::short_output_buffer`).
+It is on for new profiles and for profiles saved before it existed; a profile
+that switches it off keeps that. It needs "Use the
 shortest supported Windows audio period", because only that path
 (`windows_audio.rs`) controls the buffer; the compatibility driver (cpal) is
 unchanged. Troubleshooting shows how much is kept filled during a call.
@@ -83,15 +88,26 @@ unchanged. Troubleshooting shows how much is kept filled during a call.
   voice worker, which has a lower priority class ("Audio") than the output
   thread ("Pro Audio"). One period, with the 2.5 ms floor, is never less than
   that reserve.
-- If it does go wrong once, the fill grows and stays grown.
+- If it does go wrong once, the fill grows and stays grown, also in later
+  calls, until Relay is restarted.
 
 ### What is not yet known
 
-Fifteen-second runs on one PC are not a long call on many PCs. That is why
-the setting is off by default.
+Fifteen-second runs on one PC are not a long call on many PCs, and nobody
+has listened to a real call with the short fill yet.
 
-Tests: `output_fill::tests` (9, the policy), `audio_settings::tests::
-the_short_output_buffer_is_off_unless_chosen_and_is_saved`, and the ignored
+### Default
+
+Since 11 Dec 2026 the short fill is on by default (the project owner's decision). It is
+on for existing profiles too, for three reasons: the samples are the same, so
+nobody's sound changes; a PC that cannot keep up grows back to the full
+buffer by itself; and the checkbox switches it off for good. On the real
+device the test below ran both fills for 10 s each (10 Dec, Scarlett Solo):
+the short fill kept 309 frames (7.006 ms) queued against 678 (15.374 ms),
+with the same amount queued at the start and at the end.
+
+Tests: `output_fill::tests` (12, the policy), `audio_settings::tests::
+the_short_output_buffer_is_on_unless_switched_off_and_is_saved`, and the ignored
 real-device test `windows_audio::tests::
 actual_short_fill_keeps_less_queued_than_the_full_fill_without_missed_passes`
 (silent, speakers only):

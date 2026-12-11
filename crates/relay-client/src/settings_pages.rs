@@ -1569,7 +1569,7 @@ impl RelayApp {
             ui.add_enabled(
                 self.prefs.audio.low_latency_device,
                 egui::Checkbox::new(&mut self.prefs.audio.short_output_buffer, "Keep less sound waiting in the Windows output buffer"),
-            ).on_hover_text("Relay normally keeps the whole Windows output buffer filled, about two audio periods. With this on it keeps one period (never less than 2.5 ms), so you hear everyone that much sooner: 8 ms on a typical USB audio interface. The sound itself is unchanged. If Windows ever finds the buffer empty, Relay keeps one more period for the rest of the call.");
+            ).on_hover_text("Relay keeps one audio period queued in the Windows output buffer (never less than 2.5 ms) instead of filling the whole buffer, about two periods. You hear everyone that much sooner: 8 ms on a typical USB audio interface. The sound itself is unchanged. If Windows ever finds the buffer empty, Relay keeps one more period until you restart Relay or change the output device. Switch this off to fill the whole buffer again.");
             controls::description(ui, "Needs the shortest Windows audio period above. Troubleshooting shows how much is kept during a call.");
         }
         let direct_response = ui.checkbox(&mut self.prefs.audio.direct_voice_enabled, "Use a direct connection when faster").on_hover_text("Both participants must enable this. Your network address is shared with the other participant. Encrypted voice returns to the server if the direct route fails. If a server permission update is lost, it can take up to half a second to apply.");
