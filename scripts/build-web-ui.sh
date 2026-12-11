@@ -56,6 +56,9 @@ fi
 	cd "$source/fluxer_app"
 	corepack "pnpm@$PNPM_VERSION" install --frozen-lockfile --ignore-scripts --filter 'fluxer_app...'
 	bash ../tools/ci/run.sh build-app-wasm
+	# Relay's own strings are not in Fluxer's catalogues; without this the
+	# production build shows message ids for them.
+	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
 	corepack "pnpm@$PNPM_VERSION" codegen
 	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )
