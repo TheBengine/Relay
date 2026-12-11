@@ -330,6 +330,9 @@ mod window {
         use windows::Win32::{
             Foundation::BOOL,
             Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+            UI::WindowsAndMessaging::{
+                GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+            },
         };
         let cloak = BOOL::from(true);
         unsafe {
@@ -339,6 +342,11 @@ mod window {
                 (&cloak as *const BOOL).cast(),
                 std::mem::size_of::<BOOL>() as u32,
             );
+            // A cloaked window can still be activated and would then swallow
+            // the typing of whoever uses the PC.
+            let window = HWND(parent.hwnd.get() as *mut _);
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+            SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
         }
     }
 
@@ -509,7 +517,8 @@ mod window {
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
                 .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
-                    format!("--remote-debugging-port={port}")
+                    // English, so the picture script finds its buttons on any PC.
+                    format!("--remote-debugging-port={port} --lang=en-US")
                 }))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
@@ -572,7 +581,8 @@ mod window {
             }
             self.fill_window();
             let focused = ctx.input(|input| input.focused);
-            if focused && !self.focused {
+            // A hidden test window must never take the keyboard.
+            if focused && !self.focused && proof_port().is_none() {
                 if let Some(view) = &self.view {
                     let _ = view.focus();
                 }

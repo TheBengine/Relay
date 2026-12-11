@@ -367,7 +367,7 @@ impl Core {
         }
         let shape = rest::route_shape(request);
         if self.unknown.insert(shape.clone()) {
-            eprintln!("relay-web: no route for {shape}");
+            eprintln!("relay-web: no route for {}", shape.replacen('/', " /", 1));
         }
         Outcome::Now(rest::unknown_route(request))
     }
