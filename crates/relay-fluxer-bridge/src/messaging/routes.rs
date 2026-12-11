@@ -935,7 +935,9 @@ fn prepare_uploads(
 }
 
 /// Fluxer's `PresignedAttachmentUploadResponseBody`: one single-part upload
-/// per file, to a URL on the bridge.
+/// per file, to a URL on the bridge. The path is relative to the API base:
+/// the client's HTTP layer (`ChunkedAttachmentUploader.ts`) puts `/api/v1` in
+/// front.
 pub fn upload_plan_response(conversation: &Conversation, slots: &[UploadSlot]) -> Response {
     let attachments: Vec<Value> = slots
         .iter()
@@ -945,7 +947,7 @@ pub fn upload_plan_response(conversation: &Conversation, slots: &[UploadSlot]) -
                 "id": slot.client_id,
                 "filename": slot.filename,
                 "upload_filename": slot.operation_id,
-                "upload_url": format!("/api/v1/channels/{}/attachments/{UPLOAD_PATH}/{}", conversation.fluxer_id, slot.operation_id),
+                "upload_url": format!("/channels/{}/attachments/{UPLOAD_PATH}/{}", conversation.fluxer_id, slot.operation_id),
                 "file_size": slot.size,
                 "content_type": slot.content_type,
             })

@@ -17,7 +17,7 @@ use relay_fluxer_bridge::messaging::events::{self, Place};
 use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
 use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
 use relay_fluxer_bridge::messaging::routes::{
-    Conversation, ConversationKind, Directory, Page, Plan,
+    self, Conversation, ConversationKind, Directory, Page, Plan,
 };
 use relay_fluxer_bridge::messaging::{self as area, polls, readstate, threads};
 use relay_fluxer_bridge::world::{self, iso_from_ms, Scope};
@@ -114,6 +114,19 @@ struct State {
     /// `<server>/<c|d>:<id>` to the Fluxer user ids typing there.
     typing: HashMap<String, Vec<String>>,
     searches: HashMap<String, Hits>,
+    /// Planned uploads by operation id.
+    uploads: HashMap<String, Upload>,
+}
+
+/// One file the page planned to upload (presigned flow).
+struct Upload {
+    server_id: String,
+    target: Target,
+    filename: String,
+    /// The PUT of its bytes, while Relay encrypts and uploads them.
+    ticket: Option<Ticket>,
+    /// Relay's attachment id once uploaded.
+    attachment_id: Option<String>,
 }
 
 thread_local! {
@@ -473,9 +486,10 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             nonce,
             uploads,
         } => {
-            if !uploads.is_empty() {
-                return Outcome::Now(Response::unsupported("files in the new window yet"));
-            }
+            let attachment_ids = match uploaded(&conversation, &uploads) {
+                Ok(ids) => ids,
+                Err(response) => return Outcome::Now(response),
+            };
             let Some(origin) = origin(core, &conversation.server_id) else {
                 return Outcome::Now(not_connected());
             };
@@ -493,7 +507,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                     binding: None,
                     target: target.clone(),
                     content,
-                    attachment_ids: Vec::new(),
+                    attachment_ids,
                     client_id: client_id.clone(),
                     reply_to_id: reply_to,
                     mentions,
@@ -649,6 +663,38 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 },
             )
         }
+        Plan::PrepareUploads {
+            conversation,
+            slots,
+        } => {
+            state(|state| {
+                for slot in &slots {
+                    state.uploads.insert(
+                        slot.operation_id.clone(),
+                        Upload {
+                            server_id: conversation.server_id.clone(),
+                            target: target_of(&conversation),
+                            filename: slot.filename.clone(),
+                            ticket: None,
+                            attachment_id: None,
+                        },
+                    );
+                }
+            });
+            Outcome::Now(routes::upload_plan_response(&conversation, &slots))
+        }
+        Plan::UploadBytes {
+            operation_id,
+            bytes,
+        } => upload_bytes(core, operation_id, bytes),
+        Plan::CancelUploads { operation_ids } => {
+            for operation_id in operation_ids {
+                if state(|state| state.uploads.remove(&operation_id)).is_some() {
+                    let _ = core.send(Command::CancelUpload { operation_id });
+                }
+            }
+            Outcome::Now(Response::no_content())
+        }
         Plan::Ack { entries } => {
             for entry in &entries {
                 mark_read(core, &entry.conversation, &entry.message_id);
@@ -705,6 +751,108 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
 
 fn unknown_message() -> Response {
     Response::error(404, "UNKNOWN_MESSAGE", "Unknown message")
+}
+
+/// Relay's attachment ids for the uploads a message names, in its order.
+fn uploaded(conversation: &Conversation, operations: &[String]) -> Result<Vec<String>, Response> {
+    state(|state| {
+        let mut ids = Vec::with_capacity(operations.len());
+        for operation in operations {
+            let Some(upload) = state.uploads.get(operation) else {
+                return Err(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "A file of this message was not uploaded.",
+                ));
+            };
+            if upload.server_id != conversation.server_id
+                || upload.target != target_of(conversation)
+            {
+                return Err(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "A file was uploaded for another conversation.",
+                ));
+            }
+            match &upload.attachment_id {
+                Some(id) => ids.push(id.clone()),
+                None => {
+                    return Err(Response::error(
+                        400,
+                        "INVALID_FORM_BODY",
+                        "A file of this message is still uploading.",
+                    ))
+                }
+            }
+        }
+        for operation in operations {
+            state.uploads.remove(operation);
+        }
+        Ok(ids)
+    })
+}
+
+/// The bytes of a planned upload: Relay encrypts and uploads them from
+/// memory; the PUT is answered when Relay is done.
+fn upload_bytes(core: &mut Core, operation_id: String, bytes: Vec<u8>) -> Outcome {
+    let bytes = zeroize::Zeroizing::new(bytes);
+    let Some((server_id, target, filename)) = state(|state| {
+        let upload = state.uploads.get(&operation_id)?;
+        (upload.ticket.is_none() && upload.attachment_id.is_none()).then(|| {
+            (
+                upload.server_id.clone(),
+                upload.target.clone(),
+                upload.filename.clone(),
+            )
+        })
+    }) else {
+        return Outcome::Now(Response::error(404, "UNKNOWN_UPLOAD", "Unknown upload."));
+    };
+    let Some(origin) = origin(core, &server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let ticket = core.defer();
+    let command = Command::StartUploadBytes {
+        origin,
+        target,
+        name: filename,
+        bytes,
+        operation_id: operation_id.clone(),
+    };
+    if let Err(response) = core.on_server(&server_id, command) {
+        core.complete(ticket, response);
+        return Outcome::Later(ticket);
+    }
+    state(|state| {
+        if let Some(upload) = state.uploads.get_mut(&operation_id) {
+            upload.ticket = Some(ticket);
+        }
+    });
+    Outcome::Later(ticket)
+}
+
+fn upload_done(core: &mut Core, operation_id: &str, result: Result<String, String>) {
+    let ticket = state(|state| {
+        let upload = state.uploads.get_mut(operation_id)?;
+        match &result {
+            Ok(id) => upload.attachment_id = Some(id.clone()),
+            Err(_) => {
+                let ticket = upload.ticket.take();
+                state.uploads.remove(operation_id);
+                return ticket;
+            }
+        }
+        upload.ticket.take()
+    });
+    if let Some(ticket) = ticket {
+        core.complete(
+            ticket,
+            match result {
+                Ok(_) => Response::ok(json!({})),
+                Err(error) => Response::error(400, "RELAY_UPLOAD_FAILED", &error),
+            },
+        );
+    }
 }
 
 fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) -> Outcome {
@@ -1147,6 +1295,16 @@ fn on_update(core: &mut Core, update: &Update) {
             send_failed(core, target, response)
         }
         Update::Edited(message_id) => edited(core, message_id),
+        Update::UploadFinished {
+            operation_id,
+            attachment,
+            ..
+        } => upload_done(core, operation_id, Ok(attachment.id.clone())),
+        Update::UploadFailed {
+            operation_id,
+            error,
+            ..
+        } => upload_done(core, operation_id, Err(error.clone())),
         Update::EditFailed { message_id, error } => {
             if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
                 core.complete(ticket, Response::error(400, "RELAY_EDIT_FAILED", error));

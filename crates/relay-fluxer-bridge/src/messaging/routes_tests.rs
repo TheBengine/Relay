@@ -573,12 +573,12 @@ fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
     assert_eq!(
         url,
         format!(
-            "/api/v1/channels/{c}/attachments/uploads/{}",
+            "/channels/{c}/attachments/uploads/{}",
             slots[0].operation_id
         )
     );
 
-    let mut put = request("PUT", url.strip_prefix("/api/v1").unwrap(), Value::Null);
+    let mut put = request("PUT", url, Value::Null);
     put.raw = vec![1, 2, 3];
     assert_eq!(
         route(&put, &mut f.ids, &Dir),
