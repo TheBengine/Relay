@@ -3,6 +3,7 @@
 //! `route` reads a request and says what Relay should do; it never names a
 //! `network::Command`. Ids are turned back into Relay ids here, so the
 //! wiring receives Relay's own ids and the server they belong to.
+use super::inbox;
 use super::mentions;
 use super::multipart::{self, FilePart};
 use super::polls::{self, RelayPoll};
@@ -179,6 +180,60 @@ pub enum Plan {
         forum: Conversation,
         threads: Vec<Conversation>,
     },
+    /// The last messages of several conversations; answer with
+    /// `inbox::previews_response`.
+    Previews {
+        wants: Vec<inbox::Preview>,
+        shape: inbox::PreviewShape,
+    },
+    /// Answer with `inbox::search_response`.
+    Search(Box<inbox::SearchQuery>),
+    /// `Command::MentionInbox`, without mentions dismissed on this PC.
+    Mentions {
+        /// Only this server, when the inbox is filtered to one community.
+        server_id: Option<String>,
+        before_ms: Option<u64>,
+        limit: u32,
+    },
+    /// Kept on this PC (`local::Local`). `dismiss` removes them from the
+    /// inbox (and sends `RECENT_MENTION_DELETE`); otherwise only marks them
+    /// read. Answer 204.
+    ForgetMentions {
+        keys: Vec<String>,
+        dismiss: bool,
+    },
+    /// `Command::MarkRead` per entry, with the message's sequence.
+    Ack {
+        entries: Vec<(Conversation, String)>,
+    },
+    /// Saved messages from `local::Local`, loaded and decrypted; answer with
+    /// a list of `inbox::saved_entry`.
+    SavedMessages {
+        before: Option<String>,
+        limit: u32,
+    },
+    SaveMessage {
+        conversation: Conversation,
+        message_id: String,
+    },
+    UnsaveMessage {
+        key: String,
+    },
+    /// The saved-media folder as `inbox::meme_json` list.
+    Memes,
+    SaveMeme {
+        source: inbox::MemeSource,
+        name: Option<String>,
+    },
+    RenameMeme {
+        file: String,
+        name: String,
+    },
+    DeleteMeme {
+        file: String,
+    },
+    /// Relay's GIF backend; answer with `inbox::gifs_response`.
+    Gifs(inbox::GifQuery),
 }
 
 const UPLOAD_PATH: &str = "uploads";
@@ -194,33 +249,26 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
     let channel = segments.get(1)?;
     // Other parts of a channel (settings, invites, webhooks, calls, threads,
     // recipients) belong to other areas.
-    let ours = *channel == "messages"
-        || matches!(
-            segments.get(2),
-            Some(
-                &("messages"
-                    | "pins"
-                    | "typing"
-                    | "polls"
-                    | "attachments"
-                    | "threads"
-                    | "thread-members"
-                    | "post-data"
-                    | "tags"
-                    | "users")
-            )
+    let ours = matches!(
+        segments.get(2),
+        Some(
+            &("messages"
+                | "pins"
+                | "typing"
+                | "polls"
+                | "attachments"
+                | "threads"
+                | "thread-members"
+                | "post-data"
+                | "tags"
+                | "users")
         )
-        || (segments.len() == 2 && is_thread_id(ids, directory, channel));
+    ) || (segments.len() == 2 && is_thread_id(ids, directory, channel));
     if !ours {
         return None;
     }
     let conversation = match conversation(ids, directory, channel) {
         Some(conversation) => conversation,
-        None if *channel == "messages" => {
-            return Some(Plan::Now(Response::unsupported(
-                "previews of several channels yet",
-            )))
-        }
         None => return Some(Plan::Now(unknown_channel())),
     };
     let rest = &segments[2..];
@@ -986,4 +1034,4 @@ fn bad_emoji() -> Response {
 
 #[cfg(test)]
 #[path = "routes_tests.rs"]
-mod tests;
+pub(crate) mod tests;

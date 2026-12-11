@@ -6,11 +6,28 @@
 //! half that sends `network::Command`s lives in
 //! `crates/relay-client/src/fluxer_bridge/messaging.rs`.
 pub mod events;
+pub mod inbox;
+pub mod local;
 pub mod media;
 pub mod mentions;
 pub mod message;
 pub mod multipart;
 pub mod polls;
+pub mod readstate;
 pub mod routes;
 pub mod threads;
 pub mod voice;
+
+use crate::{Ids, Request};
+
+/// Every messaging route: `None` when the request belongs to another area.
+pub fn route(
+    request: &Request,
+    ids: &mut dyn Ids,
+    directory: &dyn routes::Directory,
+) -> Option<routes::Plan> {
+    if let Some(plan) = inbox::route(request, ids, directory) {
+        return Some(plan);
+    }
+    routes::route(request, ids, directory)
+}

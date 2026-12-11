@@ -3,17 +3,17 @@ use crate::ids::IdMap;
 use crate::messaging::message::tests::person;
 use relay_protocol::{Bootstrap, UserProfile};
 
-struct Fixture {
+pub(crate) struct Fixture {
     _dir: tempfile::TempDir,
-    ids: IdMap,
-    channel: String,
-    dm: String,
-    message: String,
-    bob: String,
-    me: String,
+    pub(crate) ids: IdMap,
+    pub(crate) channel: String,
+    pub(crate) dm: String,
+    pub(crate) message: String,
+    pub(crate) bob: String,
+    pub(crate) me: String,
 }
 
-struct Dir;
+pub(crate) struct Dir;
 
 impl Directory for Dir {
     fn own_user_id(&self, server_id: &str) -> Option<String> {
@@ -72,7 +72,7 @@ impl Directory for Dir {
     }
 }
 
-fn fixture() -> Fixture {
+pub(crate) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut ids = IdMap::open(dir.path()).unwrap();
     let at = 1_796_990_400_000;
@@ -92,7 +92,7 @@ fn fixture() -> Fixture {
     }
 }
 
-fn request(method: &str, path: &str, body: Value) -> Request {
+pub(crate) fn request(method: &str, path: &str, body: Value) -> Request {
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     Request {
         method: method.into(),
@@ -114,7 +114,7 @@ fn plan(ids: &mut IdMap, method: &str, path: &str, body: Value) -> Plan {
     route(&request(method, path, body), ids, &Dir).expect("route is ours")
 }
 
-fn general(f: &Fixture) -> Conversation {
+pub(crate) fn general(f: &Fixture) -> Conversation {
     Conversation {
         server_id: "srv".into(),
         kind: ConversationKind::Channel("c-general".into()),
@@ -122,7 +122,7 @@ fn general(f: &Fixture) -> Conversation {
     }
 }
 
-fn status(plan: Plan) -> u16 {
+pub(crate) fn status(plan: Plan) -> u16 {
     match plan {
         Plan::Now(response) => response.status,
         other => panic!("expected an answer, got {other:?}"),
@@ -633,7 +633,6 @@ fn fluxer_only_routes_answer_404_so_the_client_degrades() {
             "DELETE",
             format!("/channels/{c}/messages/{m}/attachments/5"),
         ),
-        ("POST", "/channels/messages/bulk".to_owned()),
     ] {
         assert_eq!(
             status(plan(&mut f.ids, method, &path, Value::Null)),

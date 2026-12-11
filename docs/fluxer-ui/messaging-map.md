@@ -330,6 +330,26 @@ unchanged.
 7. Voice messages (core change 3, recorder patch).
 8. Relay-only UI pieces.
 
+### Where the pure layer stands
+
+`crates/relay-fluxer-bridge/src/messaging/` has every route above as a plan
+(`routes::Plan`) with tests on Linux: `routes.rs` (one channel), `inbox.rs`
+(previews, search, mention inbox, read marks, saved messages, saved media,
+GIFs), `threads.rs`, `readstate.rs` (READY `read_states`, marks never move
+back), `local.rs` (what is kept only on this PC). `messaging::route` is the
+one entry point. Rules decided while writing them:
+
+- Search filters Relay cannot apply (pinned, mentions, excluded authors,
+  several `has` values, link host, file name ...) are answered 400 with the
+  field named, rather than results that quietly ignore the filter. Fluxer's
+  page numbers are served from hits Relay found so far
+  (`SearchQuery::hits_needed`, `cache_key`).
+- `SAVED_MESSAGE_CREATE` carries the message itself, as Fluxer expects.
+- Saved media files are served at `/media/saved/<snowflake>`; GIF pictures
+  only at `/media/gifs/<id>`, so the page never contacts GIPHY.
+- Favourite GIFs stay in the client's own settings; `resolve` only rewrites
+  GIPHY links to the bridge's picture URL and leaves other links out.
+
 Each step: bridge code in `fluxer_bridge/messages.rs` (and smaller files per
 topic), unit tests that feed recorded `Update`s and check the Fluxer JSON and
 the `Command`s produced, and a contract test against Fluxer's zod schemas.

@@ -185,4 +185,9 @@ fn guild_hook_moves_threads_out_of_the_channel_list() {
     assert_eq!(names, ["general", "ideas"]);
     assert_eq!(guild["channels"][1]["type"], GUILD_FORUM);
     assert_eq!(guild["threads"].as_array().unwrap().len(), 2);
+    // Without guild_id the client computes no permissions for a channel.
+    let guild_id = SCOPE.guild_id(&mut map);
+    for thread in guild["threads"].as_array().unwrap() {
+        assert_eq!(thread["guild_id"], json!(guild_id));
+    }
 }

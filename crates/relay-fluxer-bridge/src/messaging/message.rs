@@ -69,11 +69,8 @@ pub fn channel_of(
     lookup: &dyn Lookup,
     message: &Message,
 ) -> Option<String> {
-    if let Some(channel) = message.channel_id.as_deref() {
-        if lookup.is_group(channel) {
-            return Some(ids.snowflake(Kind::GroupDm, channel, scope.now_ms));
-        }
-        return Some(scope.channel_id(ids, channel));
+    if message.channel_id.is_some() {
+        return fluxer_channel(scope, ids, lookup, message.channel_id.as_deref(), None);
     }
     let recipient = message.recipient_id.as_deref()?;
     let peer = if message.author.id == scope.own_user_id {
@@ -81,6 +78,25 @@ pub fn channel_of(
     } else {
         message.author.id.as_str()
     };
+    fluxer_channel(scope, ids, lookup, None, Some(peer))
+}
+
+/// The Fluxer channel id of a Relay channel, group or direct conversation
+/// with `peer`.
+pub fn fluxer_channel(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    lookup: &dyn Lookup,
+    channel: Option<&str>,
+    peer: Option<&str>,
+) -> Option<String> {
+    if let Some(channel) = channel {
+        if lookup.is_group(channel) {
+            return Some(ids.snowflake(Kind::GroupDm, channel, scope.now_ms));
+        }
+        return Some(scope.channel_id(ids, channel));
+    }
+    let peer = peer?;
     Some(ids.snowflake(Kind::DmChannel, &scope.key(peer), scope.now_ms))
 }
 

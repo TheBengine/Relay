@@ -14,6 +14,8 @@ pub enum MediaRequest {
     Preview(String),
     /// `/media/gifs/<id>`: a GIF fetched through Relay's GIF backend.
     Gif(String),
+    /// `/media/saved/<snowflake>`: a file in this PC's saved-media folder.
+    Saved(String),
 }
 
 pub fn attachment_url(snowflake: &str) -> String {
@@ -26,6 +28,10 @@ pub fn preview_url(hash: &str) -> String {
 
 pub fn gif_url(id: &str) -> String {
     format!("/media/gifs/{id}")
+}
+
+pub fn saved_url(snowflake: &str) -> String {
+    format!("/media/saved/{snowflake}")
 }
 
 /// Reads a media path, with or without the `/media` prefix (the request
@@ -49,6 +55,9 @@ pub fn parse(path: &str) -> Option<MediaRequest> {
     match kind {
         "attachments" if id.bytes().all(|b| b.is_ascii_digit()) => {
             Some(MediaRequest::Attachment(id.to_owned()))
+        }
+        "saved" if id.bytes().all(|b| b.is_ascii_digit()) => {
+            Some(MediaRequest::Saved(id.to_owned()))
         }
         "previews" => Some(MediaRequest::Preview(id.to_owned())),
         "gifs" => Some(MediaRequest::Gif(id.to_owned())),
@@ -119,6 +128,11 @@ mod tests {
         ] {
             assert_eq!(parse(bad), None, "{bad}");
         }
+        assert_eq!(
+            parse(&saved_url("7")),
+            Some(MediaRequest::Saved("7".into()))
+        );
+        assert_eq!(parse("/media/saved/x"), None);
         assert_eq!(
             parse(&attachment_url("42")),
             Some(MediaRequest::Attachment("42".into()))
