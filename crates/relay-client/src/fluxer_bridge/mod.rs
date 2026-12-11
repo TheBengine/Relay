@@ -11,6 +11,8 @@
 
 mod foundation;
 mod media;
+#[cfg(all(windows, feature = "native-rtc"))]
+mod video_frames;
 mod voice;
 
 use crate::network::{Command, Network, Update};

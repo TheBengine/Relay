@@ -250,6 +250,9 @@ struct Voice {
     last_line: Option<Instant>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
+    /// Call video on its way into the page.
+    #[cfg(all(windows, feature = "native-rtc"))]
+    video: super::video_frames::VideoOut,
 }
 
 thread_local! {
@@ -272,6 +275,8 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             last_line: None,
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
+            #[cfg(all(windows, feature = "native-rtc"))]
+            video: Default::default(),
         });
     }
     let mut voice = voice?;
@@ -310,6 +315,8 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
     }
     if voice.call.server_id().is_none() && voice.call.joining().is_none() {
         voice.call_server = None;
+        #[cfg(all(windows, feature = "native-rtc"))]
+        voice.video.reset(core);
     }
 }
 
@@ -795,10 +802,11 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
             }
             media::prefs_set("priority_speakers", &priority)?;
         }
-        HostCall::FrameAck { .. } => {
-            // Frames go through WebView2 shared buffers once the window offers
-            // them (web_shell); until then no frame is posted, so none is acked.
-        }
+        #[cfg(all(windows, feature = "native-rtc"))]
+        HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+        // Frames reach the page through WebView2 shared buffers (Windows only).
+        #[cfg(not(all(windows, feature = "native-rtc")))]
+        HostCall::FrameAck { .. } => {}
         HostCall::State => {
             voice.extras.reset();
             let state = voice.call.host_state();
@@ -924,7 +932,19 @@ fn tick(core: &mut Core) {
         engine_errors(core, voice);
         #[cfg(feature = "native-rtc")]
         sources_ended(core, voice);
+        #[cfg(all(windows, feature = "native-rtc"))]
+        video(core, voice);
     });
+}
+
+/// Newest decoded camera and screen frames into the page.
+#[cfg(all(windows, feature = "native-rtc"))]
+fn video(core: &mut Core, voice: &mut Voice) {
+    let server_id = voice.call.server_id().map(str::to_owned);
+    match (server_id, voice.call.engine.rtc.as_ref()) {
+        (Some(server_id), Some(rtc)) if rtc.is_active() => voice.video.tick(core, &server_id, rtc),
+        _ => voice.video.reset(core),
+    }
 }
 
 fn speaking(core: &mut Core, voice: &mut Voice) {
