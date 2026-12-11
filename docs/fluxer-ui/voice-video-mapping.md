@@ -105,7 +105,7 @@ This thread owns `call.*` and `devices.*`; the settings page (other thread) owns
 | `call.watch` | `{streams: [key]}` | which remote video to decode; `RtcSession::set_video_visible` plus a per-stream filter |
 | `call.setWhisperTargets`, `call.setPriority` | `{users: [userId]}` (empty = stop), `{userId, on}` | `MediaEngine::select_whisper/select_whisper_group`; priority saved per person in prefs like the egui tick, then `set_priority_users` (Relay only, voice member menu) |
 | `call.frameAck` | `{stream, slot}` | frees a shared frame slot |
-| `devices.list` | | `media::enumerate_audio_devices`, `capture::enumerate_cameras` |
+| `devices.list` | | `media::enumerate_audio_devices`, `capture::enumerate_cameras`. One answer for both readers: Fluxer's inventory fields (`audioInputs`, `audioOutputs`, `cameras`, `selected*`) and the Relay-only settings tab's `inputs`/`outputs` as `{name, bluetooth}` |
 | `devices.select` | `{kind: input/output/camera, id}` | saves to `AudioSettings` and reopens devices (egui `configure_audio`) |
 | `devices.screens` | `{thumbnails: bool}` | `capture::enumerate_screen_sources` + `share_thumbnails` |
 
@@ -115,7 +115,7 @@ muted, deafened, camera, sharing, `paused` = Relay's reason text while encryptio
 `voice_connection::Status`, about once a second in a call), `extras` (whisper enabled/key/targets/ready,
 priority users, share picker defaults; only on change), `speaking` (`[userId]`, about 10 per second,
 only on change), `frame` (stream, slot, width, height, timestamp), `stream` (added/removed per user and
-kind), `error` (Relay text). Topic `devices`: `changed`.
+kind), `error` (Relay text). Topic `devices`: the whole `devices.list` answer again when a device comes or goes.
 
 The page keeps no capture path of its own: `RelayLocalParticipant.ts` replaces the room's local
 participant methods so every Fluxer path that turns media on or off ends in these calls.

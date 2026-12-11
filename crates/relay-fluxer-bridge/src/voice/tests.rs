@@ -905,6 +905,7 @@ fn device_inventory_has_fluxers_shape() {
         id: id.into(),
         label: format!("Device {id}"),
         is_default: default,
+        bluetooth: id == "out2",
     };
     let value = host::device_inventory(
         &[device("in1", true)],
@@ -923,6 +924,15 @@ fn device_inventory_has_fluxers_shape() {
     );
     assert_eq!(value["selectedAudioOutputId"], Value::Null);
     assert_eq!(value["selectedCameraId"], "cam1");
+    // Relay's settings tab shape in the same answer.
+    assert_eq!(
+        value["inputs"],
+        json!([{"name": "in1", "bluetooth": false}])
+    );
+    assert_eq!(
+        value["outputs"][1],
+        json!({"name": "out2", "bluetooth": true})
+    );
 }
 
 // ---- frames ----
@@ -1111,7 +1121,10 @@ mod extras_tests {
         };
         let first = tracker.update(extras.clone()).expect("first is sent");
         assert_eq!(first.value["whisper"]["key"], "F8");
-        assert_eq!(first.value["share"], json!({"applicationAudio": false, "layered": false}));
+        assert_eq!(
+            first.value["share"],
+            json!({"applicationAudio": false, "layered": false})
+        );
         assert!(tracker.update(extras.clone()).is_none());
         extras.priority.push("123".into());
         let changed = tracker.update(extras.clone()).expect("change is sent");

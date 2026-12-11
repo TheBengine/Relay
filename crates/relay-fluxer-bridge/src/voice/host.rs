@@ -148,9 +148,12 @@ pub fn parse(method: &str, params: &Value) -> Result<Option<HostCall>, String> {
 /// A device for Fluxer's `VoiceEngineV2DeviceInventory` and Relay's own menus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
+    /// Relay names audio devices by their Windows name; `id` is that name.
     pub id: String,
     pub label: String,
     pub is_default: bool,
+    /// Bluetooth headset (Relay warns about its delay in the settings tab).
+    pub bluetooth: bool,
 }
 
 /// `devices.list` answer in Fluxer's `VoiceEngineV2DeviceInventory` shape
@@ -172,7 +175,17 @@ pub fn device_inventory(
         .iter()
         .map(|device| serde_json::json!({"deviceId": device.id, "label": device.label}))
         .collect();
+    // The Relay-only Voice & video tab reads `inputs`/`outputs` as
+    // `{name, bluetooth}`; Fluxer's device port reads the other fields.
+    let named = |devices: &[Device]| -> Vec<Value> {
+        devices
+            .iter()
+            .map(|device| serde_json::json!({"name": device.id, "bluetooth": device.bluetooth}))
+            .collect()
+    };
     serde_json::json!({
+        "inputs": named(inputs),
+        "outputs": named(outputs),
         "audioInputs": audio(inputs),
         "audioOutputs": audio(outputs),
         "cameras": cameras,
