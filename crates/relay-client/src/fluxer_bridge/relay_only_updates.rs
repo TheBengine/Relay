@@ -123,6 +123,7 @@ pub(super) fn on_update(update: &Update) {
 
 /// Every pass of the bridge loop: the controller's schedule, downloads and
 /// (on Windows) the installer handoff; pushes the panel when it changed.
+/// When the handoff starts, the window closes like the classic one does.
 pub(super) fn tick(core: &mut Core) {
     let ctx = core.repaint_context().clone();
     let busy_core = core.network().update_busy();
@@ -150,10 +151,10 @@ pub(super) fn tick(core: &mut Core) {
     });
     if exit {
         // The verified installer has taken over and waits for this process
-        // to end; Relay's connection is already closed. The window has no
-        // other way to close from here yet.
-        let _ = core.engine.ids().save();
-        std::process::exit(0);
+        // to end; Relay's connection is already closed. The bridge saves its
+        // state, stops and closes the window.
+        core.quit();
+        return;
     }
     // A verified download can begin handoff: hold new network commands.
     core.network().set_update_hold(hold);

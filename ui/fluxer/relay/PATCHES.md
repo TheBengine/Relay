@@ -8,8 +8,10 @@ Fluxer files import it as `@app/relay/...`. Each changed place is marked
 
 Done, in `ui/fluxer-patches/relay_only/001-settings-tabs.patch`: the first six
 rows below (settings tab types, tab list, tab components, the extra sections
-in Account, Privacy and Advanced). The other rows are still to be written as
-patches.
+in Account, Privacy and Advanced). Also done: `002-group-invitations.patch`
+(the invitations row in the DM list) and `003-add-community.patch` (the
+"Add a Server" row below; the template import button is hidden, agreed with
+the server admin thread). The other rows are still to be written as patches.
 
 | Fluxer file (fluxer_app/src/...) | Change | Why |
 |---|---|---|
@@ -22,7 +24,7 @@ patches.
 | `features/user/components/settings_utils/GuildSettingsTabComponents.ts` | Map the Relay guild tab types to their components | Same |
 | Channel permissions tab (server admin thread's patch) | Render `<AccessCheckSection channelId=... />` at the end | R51 |
 | Notifications tab, sound section | Hide Fluxer's browser sounds; render `SoundsSection` | R36: Relay plays sounds natively |
-| "Add a Server" modal | "Join a community" opens `RelayScreens.openFlow('join')`; "Create my own" opens `openFlow('host_setup')` | R39, R41 |
+| "Add a Server" modal (`features/guild/components/modals/add_guild_modal/LandingView.tsx`) | "Join community" opens `RelayScreens.openFlow('join')`; "Create community" opens `openFlow('host_setup')`; template import hidden | R39, R41 (done, 003) |
 | Deep-link handler | `relay://` links open `openFlow('join', {link})` | R40 |
 | Sign-in screen | "Use a reset or recovery code" opens `openFlow('password_reset')`; the Relay account start page opens `openFlow('relay_account')` | R54, R56 (screens agreed with the friends/DMs thread) |
 | (build script) | Run `lingui extract --locale en-US` before `codegen`, so the Relay screens' English text is in the source catalogue (asked of the foundation) | Build |
