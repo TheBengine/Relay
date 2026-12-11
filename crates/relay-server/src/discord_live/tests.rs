@@ -536,7 +536,12 @@ pub(super) enum Mode {
     Forbidden,
     Gone,
     Limited,
+    LimitedHeaderOnly,
     Silent,
+    /// Discord answers 500 to everything.
+    Broken,
+    /// Only message creation fails, after Discord may have stored it.
+    BrokenPost,
 }
 
 #[derive(Clone)]
@@ -670,7 +675,14 @@ async fn discord_answer(
             Json(json!({"message":"You are being rate limited.","retry_after":1.5,"global":false})),
         )
             .into_response(),
-        Mode::Normal => {}
+        Mode::LimitedHeaderOnly => {
+            return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "2")]).into_response()
+        }
+        Mode::Broken => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Mode::BrokenPost if method == axum::http::Method::POST => {
+            return StatusCode::BAD_GATEWAY.into_response()
+        }
+        Mode::Normal | Mode::BrokenPost => {}
     }
     let path = uri.path().trim_start_matches("/api/v10/");
     let parts: Vec<&str> = path.split('/').collect();
@@ -1388,4 +1400,189 @@ async fn no_voice_status_without_a_voice_channel_or_with_the_webhook() {
     until("the post", || h.d.calls("POST").len() == 1).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(h.d.calls("PUT").is_empty());
+}
+
+// ---- Fixes from the final review ----
+
+fn passes(w: &World) -> usize {
+    w.state
+        .0
+        .discord_live_passes
+        .load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn a_steady_call_lets_the_supervisor_sleep() {
+    let l = start_live(linked).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    // Past the edit gap with nothing to edit: the loop must not spin.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let before = passes(w);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let woke = passes(w) - before;
+    assert!(woke <= 8, "the supervisor woke {woke} times in one second");
+}
+
+#[tokio::test]
+async fn failing_edits_are_spaced_out_instead_of_hammering_discord() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    let second = signup(
+        &w.app,
+        "PrivateMemberName",
+        &new_invite(&w.app, &w.admin).await,
+    )
+    .await;
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    d.set(Mode::Broken);
+    enter(w, 2, &second);
+    until("a failed edit", || !d.calls("PATCH").is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let edits = d.calls("PATCH").len();
+    assert!(edits <= 7, "{edits} edits in about a second");
+}
+
+#[tokio::test]
+async fn a_message_that_could_not_be_deleted_at_shutdown_is_removed_at_the_next_start() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    d.set(Mode::Broken);
+    w.state.request_shutdown();
+    tokio::time::timeout(Duration::from_secs(5), l.task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        record_saved(w),
+        "the record is kept so the next start can clean up"
+    );
+    d.set(Mode::Normal);
+    let deletes = d.calls("DELETE").len();
+    let state = AppState::open(w._temp.path(), "test", 0).unwrap();
+    *lock(&state.0.test_discord_proxy) = lock(&w.state.0.test_discord_proxy).clone();
+    let _again = tokio::spawn(run::run(state.clone()));
+    until("the delete at start", || {
+        d.calls("DELETE").len() == deletes + 1
+    })
+    .await;
+    until("the record cleared", || {
+        lock(&state.0.db)
+            .query_row(
+                "SELECT COUNT(*) FROM metadata WHERE key='discord-live-message-v1'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+            == 0
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_left_over_message_that_cannot_be_removed_is_reported() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    d.set(Mode::Broken);
+    lock(&w.state.0.discord_live_secret).save(&hook()).unwrap();
+    assert_eq!(
+        save(&w, &w.admin.token, &live(&w.room)).await.0,
+        StatusCode::OK
+    );
+    lock(&w.state.0.db)
+        .execute(
+            "INSERT INTO metadata(key,value) VALUES('discord-live-message-v1',?1)",
+            [json!({"carrier":"webhook","target":123456789012345678u64,"message":55555,"invite":null,"creating":false}).to_string()],
+        )
+        .unwrap();
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    until("the delete attempt", || !d.calls("DELETE").is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(status(&w), "maybe_left");
+    assert!(record_saved(&w), "kept for the next attempt");
+}
+
+#[tokio::test]
+async fn a_crash_during_creation_is_reported_as_a_possible_left_over_message() {
+    let w = world().await;
+    let _d = Discord::start(&w.state).await;
+    lock(&w.state.0.discord_live_secret).save(&hook()).unwrap();
+    assert_eq!(
+        save(&w, &w.admin.token, &live(&w.room)).await.0,
+        StatusCode::OK
+    );
+    lock(&w.state.0.db)
+        .execute(
+            "INSERT INTO metadata(key,value) VALUES('discord-live-message-v1',?1)",
+            [json!({"carrier":"webhook","target":123456789012345678u64,"message":null,"invite":null,"creating":true}).to_string()],
+        )
+        .unwrap();
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    until("the warning", || status(&w) == "maybe_left").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(status(&w), "maybe_left");
+}
+
+#[tokio::test]
+async fn an_unanswered_post_warns_about_a_possible_message_instead_of_retrying() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    d.set(Mode::BrokenPost);
+    enter(w, 1, &w.admin);
+    until("the warning", || status(w) == "maybe_left").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(d.calls("POST").len(), 1, "no second post in the same call");
+}
+
+#[tokio::test]
+async fn saving_settings_does_not_cut_a_rate_limit_wait_short() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    d.set(Mode::Limited);
+    enter(w, 1, &w.admin);
+    until("the first request", || !lock(&d.calls).is_empty()).await;
+    d.set(Mode::Normal);
+    let mut changed = live(&w.room);
+    changed.label = "Saturday games".into();
+    assert_eq!(save(w, &w.admin.token, &changed).await.0, StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(lock(&d.calls).len(), 1, "Discord asked for 1.5 s");
+    until("the post after the wait", || d.calls("POST").len() == 1).await;
+}
+
+#[tokio::test]
+async fn a_rate_limit_without_a_body_uses_the_retry_after_header() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    d.set(Mode::LimitedHeaderOnly);
+    let r = rest::Rest::new(&w.state);
+    assert_eq!(
+        r.check(&hook_target()).await,
+        Err(rest::Failure::Limited(Duration::from_secs(2)))
+    );
+}
+
+#[tokio::test]
+async fn turning_the_link_off_during_a_call_stops_the_invitation() {
+    let l = start_live(linked).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    let mut off = linked(w);
+    off.link_enabled = false;
+    assert_eq!(save(w, &w.admin.token, &off).await.0, StatusCode::OK);
+    until("the code cut", || {
+        invite_rows(w)[0].0 <= now() as i64 + 1800
+    })
+    .await;
+    until("the edit without the link", || {
+        d.calls("PATCH")
+            .last()
+            .is_some_and(|p| !p["body"]["content"].as_str().unwrap().contains("http"))
+    })
+    .await;
 }

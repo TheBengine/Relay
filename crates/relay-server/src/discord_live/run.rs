@@ -237,6 +237,13 @@ fn server_id(state: &AppState) -> String {
 /// Keeps the call's code usable while the call goes on.
 fn keep_invite(state: &AppState, call: &mut Call, s: &DiscordLiveSettings) {
     if !s.link_enabled {
+        // Switched off mid-call: the published code stops working too.
+        if call.record.invite.is_some() {
+            cut_invite(state, call.record.invite.as_deref());
+            call.record.invite = None;
+            call.code = None;
+            store_record(state, Some(&call.record));
+        }
         return;
     }
     let row: Option<(u64, i64)> = call.record.invite.as_deref().and_then(|hash| {
@@ -277,6 +284,11 @@ enum Start {
 }
 
 async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
+    // An earlier message that could not be deleted goes first, so its record
+    // is never overwritten and lost.
+    if load_record(&lock(&state.0.db)).is_some() && recover(state, rest).await {
+        return Start::Failed("maybe_left");
+    }
     let mut record = Record {
         carrier: w.key.0,
         target: w.key.1,
@@ -345,6 +357,9 @@ async fn start_call(state: &AppState, rest: &Rest, w: &Wanted) -> Start {
             give_up(state, &record);
             match f {
                 Failure::Limited(d) => Start::Wait(d),
+                // No answer: Discord may have posted it anyway, and Relay has
+                // no ID to delete it with. Say so instead of posting again.
+                Failure::Unknown => Start::Failed("maybe_left"),
                 f => Start::Failed(failure_status(w.key.0, f)),
             }
         }
@@ -387,29 +402,59 @@ async fn end_call(state: &AppState, rest: &Rest, call: Call, quick: bool) -> boo
         .await;
     }
     cut_invite(state, call.record.invite.as_deref());
-    store_record(state, None);
+    if gone {
+        store_record(state, None);
+    } else {
+        // Keep it, so a later call or the next start can still delete it.
+        let left = Record {
+            invite: None,
+            creating: false,
+            ..call.record
+        };
+        store_record(state, Some(&left));
+    }
     gone
 }
 
 /// A record at start means the last run ended without cleaning up.
-async fn recover(state: &AppState, rest: &Rest) {
+/// Returns true when a message may still be visible in Discord.
+async fn recover(state: &AppState, rest: &Rest) -> bool {
     let Some(record) = load_record(&lock(&state.0.db)) else {
-        return;
+        return false;
     };
-    let current = wanted(state).ok().flatten();
-    let mut left = record.message.is_some();
-    if let (Some(id), Some(w)) = (record.message, current.as_ref()) {
-        if w.key == (record.carrier, record.target) {
-            left = tokio::time::timeout(Duration::from_secs(5), rest.delete(&w.target, id))
-                .await
-                .map_or(true, |r| r.is_err());
-        }
-    }
     cut_invite(state, record.invite.as_deref());
+    let current = wanted(state).ok().flatten();
+    let same_target = current
+        .as_ref()
+        .filter(|w| w.key == (record.carrier, record.target));
+    let left = match (record.message, same_target) {
+        // Interrupted between asking Discord to post and storing the answer.
+        (None, _) => record.creating,
+        (Some(id), Some(w)) => {
+            let deleted = matches!(
+                tokio::time::timeout(Duration::from_secs(5), rest.delete(&w.target, id)).await,
+                Ok(Ok(()))
+            );
+            if !deleted {
+                let kept = Record {
+                    invite: None,
+                    creating: false,
+                    ..record
+                };
+                store_record(state, Some(&kept));
+                status(state, "maybe_left");
+                return true;
+            }
+            false
+        }
+        // The carrier or channel changed: Relay can no longer reach it.
+        (Some(_), None) => true,
+    };
     store_record(state, None);
     if left {
         status(state, "maybe_left");
     }
+    left
 }
 
 pub(crate) async fn run(state: AppState) {
@@ -420,8 +465,16 @@ pub(crate) async fn run(state: AppState) {
     let mut blocked: Option<&'static str> = None;
     let mut not_before: Option<Instant> = None;
     let mut empty_since: Option<Instant> = None;
-    recover(&state, &rest).await;
+    let mut edit_due: Option<Instant>;
+    if recover(&state, &rest).await {
+        blocked = Some("maybe_left");
+    }
     loop {
+        #[cfg(test)]
+        state
+            .0
+            .discord_live_passes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         changes.borrow_and_update();
         if let Some(rx) = activity.as_mut() {
             rx.borrow_and_update();
@@ -453,6 +506,7 @@ pub(crate) async fn run(state: AppState) {
             }
         }
         let at = Instant::now();
+        edit_due = None;
         match (&wanted, usable) {
             (Ok(None), _) => {
                 blocked = None;
@@ -469,13 +523,15 @@ pub(crate) async fn run(state: AppState) {
                         let masked = matches!(c.target, Target::Webhook { .. });
                         let p = payload(&w.settings, w.count, link.as_deref(), masked);
                         if c.last.as_ref() != Some(&p) && at >= c.sent + EDIT_GAP {
-                            match rest
+                            let result = rest
                                 .edit(&c.target, c.record.message.unwrap_or_default(), &p)
-                                .await
-                            {
+                                .await;
+                            // Failed or not, the next edit waits a full gap.
+                            c.sent = Instant::now();
+                            let done = result.is_ok();
+                            match result {
                                 Ok(()) => {
                                     c.last = Some(p);
-                                    c.sent = Instant::now();
                                     status(&state, "live");
                                     sync_voice(&state, &rest, c, &w.settings, w.count).await;
                                 }
@@ -486,6 +542,11 @@ pub(crate) async fn run(state: AppState) {
                                 Err(Failure::Limited(d)) => not_before = Some(Instant::now() + d),
                                 Err(f) => status(&state, failure_status(c.key.0, f)),
                             }
+                            if !done && !c.removed {
+                                edit_due = Some(c.sent + EDIT_GAP);
+                            }
+                        } else if c.last.as_ref() != Some(&p) {
+                            edit_due = Some(c.sent + EDIT_GAP);
                         }
                     }
                 } else if let Some(problem) = blocked {
@@ -532,7 +593,7 @@ pub(crate) async fn run(state: AppState) {
         let deadline = [
             busy.then(|| Instant::now() + TICK),
             empty_since.map(|t| t + GRACE),
-            call.as_ref().map(|c| c.sent + EDIT_GAP).filter(|_| busy),
+            edit_due.filter(|t| *t > Instant::now()),
             not_before.filter(|t| *t > Instant::now()),
         ]
         .into_iter()
@@ -540,10 +601,9 @@ pub(crate) async fn run(state: AppState) {
         .min();
         tokio::select! {
             _ = state.shutdown_requested() => break,
-            _ = changes.changed() => {
-                blocked = None;
-                not_before = None;
-            }
+            // A settings change retries a blocked setup, but never cuts a
+            // rate-limit wait short.
+            _ = changes.changed() => blocked = None,
             _ = async {
                 match activity.as_mut() {
                     Some(rx) => { let _ = rx.changed().await; }

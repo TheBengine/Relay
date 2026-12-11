@@ -101,6 +101,12 @@ impl Rest {
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<serde_json::Value, Failure> {
         let response = request.send().await.map_err(|_| Failure::Unknown)?;
         let status = response.status().as_u16();
+        // Some 429s (from Discord's edge) carry only the header.
+        let header_wait = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<f64>().ok());
         let value = if status == 204 {
             serde_json::Value::Null
         } else {
@@ -116,6 +122,7 @@ impl Rest {
             429 => {
                 let seconds = value["retry_after"]
                     .as_f64()
+                    .or(header_wait)
                     .filter(|s| s.is_finite() && *s >= 0.0)
                     .unwrap_or(5.0);
                 Err(Failure::Limited(Duration::from_millis(

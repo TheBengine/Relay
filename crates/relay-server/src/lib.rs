@@ -185,6 +185,8 @@ struct Inner {
     test_discord_proxy: Mutex<Option<String>>,
     #[cfg(test)]
     discord_attempts: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    discord_live_passes: std::sync::atomic::AtomicUsize,
     rtc_members: Mutex<HashMap<String, rtc::RtcMembership>>,
     rtc_removals: Mutex<HashMap<(String, String), ()>>,
     typing: Mutex<HashMap<chat_controls::TypingKey, chat_controls::TypingEntry>>,
@@ -596,6 +598,8 @@ impl AppState {
             test_discord_proxy: Mutex::new(None),
             #[cfg(test)]
             discord_attempts: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            discord_live_passes: std::sync::atomic::AtomicUsize::new(0),
             rtc_members: Mutex::new(HashMap::new()),
             rtc_removals: Mutex::new(HashMap::new()),
             typing: Mutex::new(HashMap::new()),
