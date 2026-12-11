@@ -93,6 +93,7 @@ mod host_locator_renewal;
 mod installation_recovery_ui;
 #[cfg(windows)]
 mod instance_identity;
+mod guest_join;
 mod invitation;
 mod invitation_clipboard;
 mod invitation_launch;

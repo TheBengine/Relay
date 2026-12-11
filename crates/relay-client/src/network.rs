@@ -184,6 +184,27 @@ pub enum Command {
         /// that sent it can place a field error without guessing.
         request_id: u64,
     },
+    /// Join with only a name through a valid invitation, where the server
+    /// allows guests. A failure is `RequestFailed` with `request_id`.
+    GuestJoin {
+        authority: Option<handover::RoutePin>,
+        url: String,
+        expected_server_id: Option<String>,
+        name: String,
+        invite: String,
+        request_id: u64,
+    },
+    /// A guest keeps their place: a username and password for this server.
+    GuestKeep {
+        origin: CommandOrigin,
+        username: String,
+        password: String,
+    },
+    /// Read (`set: None`) or change the owner's "join with only a name" switch.
+    GuestAccess {
+        origin: CommandOrigin,
+        set: Option<bool>,
+    },
     /// A reset or recovery code sets a new community password and signs in.
     ResetPassword {
         url: String,
@@ -594,6 +615,14 @@ pub enum SendWait {
 }
 
 pub enum Update {
+    GuestAccess {
+        origin: CommandOrigin,
+        enabled: bool,
+    },
+    GuestKept {
+        origin: CommandOrigin,
+        user: User,
+    },
     LanPairCreated {origin:CommandOrigin,request_id:u64,result:Result<crate::lan_pairing::Ready,String>},
     HandoverHostReady {
         remembered: bool,
@@ -2382,6 +2411,7 @@ impl Worker {
             | Command::CommunitySearch { request_id, .. }
             | Command::RtcToken { request_id, .. }
             | Command::Auth { request_id, .. }
+            | Command::GuestJoin { request_id, .. }
             | Command::AccountLoginBegin { request_id, .. }
             | Command::AccountLoginFinish { request_id, .. } => Some(*request_id),
             _ => None,
@@ -2435,6 +2465,36 @@ impl Worker {
                 .map_err(network_error)?,
         )?;
         Ok(())
+    }
+
+    /// The checks every sign-in runs before sending a credential: a normalized
+    /// address, the community identity an invitation names, and the host's
+    /// route proof. Returns the address and the proven authority to adopt.
+    fn login_preflight(
+        &mut self,
+        url: &str,
+        expected_server_id: Option<&str>,
+        authority: Option<&handover::RoutePin>,
+    ) -> Result<(String, Option<handover::RoutePin>), String> {
+        let url = crate::community::normalize_url(url)?;
+        if let Some(expected) = expected_server_id {
+            uuid::Uuid::parse_str(expected)
+                .map_err(|_| "This invitation has an invalid community identity.")?;
+        }
+        let private_service = url::Url::parse(&url).ok().is_some_and(|address| {
+            address.scheme() == "http"
+                && address.port_or_known_default() == Some(4580)
+                && address
+                    .host_str()
+                    .is_some_and(crate::tailscale_connect::valid_address)
+        });
+        if expected_server_id.is_some() || private_service || crate::iroh_route::is_iroh(&url) {
+            let summary = check_server_for_login(&self.http, &url)?;
+            summary.validate(expected_server_id)?;
+            crate::embedded_network::bind_identity(&url, &summary.server_id)?;
+        }
+        let authority = self.confirm_login_authority(&url, expected_server_id, authority)?;
+        Ok((url, authority))
     }
 
     fn adopt_session_checked(
@@ -2906,27 +2966,8 @@ impl Worker {
                 register,
                 request_id: _,
             } => {
-                let url = crate::community::normalize_url(&url)?;
-                if let Some(expected) = expected_server_id.as_deref() {
-                    uuid::Uuid::parse_str(expected)
-                        .map_err(|_| "This invitation has an invalid community identity.")?;
-                }
-                let private_service = url::Url::parse(&url).ok().is_some_and(|address| {
-                    address.scheme() == "http"
-                        && address.port_or_known_default() == Some(4580)
-                        && address
-                            .host_str()
-                            .is_some_and(crate::tailscale_connect::valid_address)
-                });
-                if expected_server_id.is_some()
-                    || private_service
-                    || crate::iroh_route::is_iroh(&url)
-                {
-                    let summary = check_server_for_login(&self.http, &url)?;
-                    summary.validate(expected_server_id.as_deref())?;
-                    crate::embedded_network::bind_identity(&url, &summary.server_id)?;
-                }
-                let authority = self.confirm_login_authority(&url,expected_server_id.as_deref(),authority.as_ref())?;
+                let (url, authority) =
+                    self.login_preflight(&url, expected_server_id.as_deref(), authority.as_ref())?;
                 let endpoint = if register {
                     "/api/register"
                 } else {
@@ -2945,6 +2986,61 @@ impl Worker {
                     )?,
                 };
                 self.adopt_session_checked(url, expected_server_id, session, None, None, authority)?;
+            }
+            Command::GuestJoin {
+                authority,
+                url,
+                expected_server_id,
+                name,
+                invite,
+                request_id: _,
+            } => {
+                let name = crate::guest_join::valid_name(&name)?;
+                let (url, authority) =
+                    self.login_preflight(&url, expected_server_id.as_deref(), authority.as_ref())?;
+                let session: Session = parse(
+                    self.http
+                        .post(crate::embedded_network::endpoint(&format!("{url}/api/guest")))
+                        .json(&relay_protocol::GuestJoinRequest {
+                            name,
+                            invite: invite.trim().to_owned(),
+                        })
+                        .send()
+                        .map_err(network_error)?,
+                )?;
+                self.adopt_session_checked(url, expected_server_id, session, None, None, authority)?;
+            }
+            Command::GuestKeep {
+                origin,
+                username,
+                password,
+            } => {
+                self.command_connection(&origin)?;
+                let password = zeroize::Zeroizing::new(password);
+                let user: User = self.post(
+                    "/api/guest/keep",
+                    &relay_protocol::GuestKeepRequest {
+                        username: username.trim().to_owned(),
+                        password: password.to_string(),
+                    },
+                )?;
+                self.emit(Update::GuestKept { origin, user });
+            }
+            Command::GuestAccess { origin, set } => {
+                self.command_connection(&origin)?;
+                let access: relay_protocol::GuestAccess = match set {
+                    None => self.get("/api/settings/guests")?,
+                    Some(enabled) => parse(
+                        self.request(reqwest::Method::PUT, "/api/settings/guests")?
+                            .json(&relay_protocol::GuestAccess { enabled })
+                            .send()
+                            .map_err(network_error)?,
+                    )?,
+                };
+                self.emit(Update::GuestAccess {
+                    origin,
+                    enabled: access.enabled,
+                });
             }
             Command::ResetPassword {
                 url,

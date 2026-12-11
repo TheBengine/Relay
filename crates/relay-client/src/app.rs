@@ -965,6 +965,10 @@ pub struct RelayApp {
     /// The "Join friends" form for adding another community.
     add_community: crate::connection_setup::JoinFlow,
     external_invitation: crate::invitation_launch::Pending,
+    /// Guests: the owner's switch as last read for this server, the channel an
+    /// invitation named (opened on that server's first bootstrap), and a voice
+    /// channel waiting for the person's "Join call".
+    guests: GuestState,
     #[cfg(windows)]
     invitation_inbox: Option<crate::single_instance::Inbox>,
     #[cfg(windows)]
@@ -1493,6 +1497,7 @@ impl RelayApp {
             account_start: Default::default(),
             add_community: crate::connection_setup::JoinFlow::default(),
             external_invitation: crate::invitation_launch::Pending::initial(launch.initial),
+            guests: GuestState::default(),
             #[cfg(windows)]
             invitation_inbox: launch.inbox,
             #[cfg(windows)]
@@ -1868,6 +1873,7 @@ impl RelayApp {
 
     fn send(&mut self, command: Command) {
         if let Command::Auth { url, .. }
+        | Command::GuestJoin { url, .. }
         | Command::ResetPassword { url, .. }
         | Command::PasskeySignIn { url }
         | Command::Resume { url, .. } = &command
@@ -1884,6 +1890,7 @@ impl RelayApp {
         let resume_intent = match &command {
             Command::Resume { url, .. } => Some(Some(url.clone())),
             Command::Auth { .. }
+            | Command::GuestJoin { .. }
             | Command::ResetPassword { .. }
             | Command::PasskeySignIn { .. }
             | Command::AccountLoginBegin { .. }
@@ -5617,4 +5624,14 @@ fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
             std::mem::size_of::<BOOL>() as u32,
         );
     }
+}
+
+#[derive(Default)]
+pub(crate) struct GuestState {
+    /// (server address, enabled) from the last `GuestAccess` answer.
+    pub(crate) access: Option<(String, bool)>,
+    pub(crate) voice_offer: Option<String>,
+    /// "Keep my place" form fields, cleared after use.
+    pub(crate) keep_username: String,
+    pub(crate) keep_password: String,
 }

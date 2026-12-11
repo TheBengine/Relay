@@ -1,0 +1,102 @@
+//! Joining with only a name, and opening the channel an invitation names.
+//! UI-free, so the egui window and the new web UI share it.
+use relay_protocol::Channel;
+
+/// Remembered when a join starts from an invitation that names a channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landing {
+    pub server_id: String,
+    pub channel: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Landed {
+    /// Open this text channel.
+    Text(String),
+    /// Show this voice channel and offer "Join call". Never join by itself.
+    Voice(String),
+    /// Another server, or a channel this person cannot see: do nothing.
+    Nowhere,
+}
+
+/// Where the first bootstrap of `server_id` should land, if anywhere.
+pub fn land(landing: &Landing, server_id: &str, channels: &[Channel]) -> Landed {
+    if landing.server_id != server_id {
+        return Landed::Nowhere;
+    }
+    match channels.iter().find(|channel| channel.id == landing.channel) {
+        Some(channel) if channel.kind == "voice" => Landed::Voice(channel.id.clone()),
+        Some(channel) => Landed::Text(channel.id.clone()),
+        None => Landed::Nowhere,
+    }
+}
+
+/// The server's rule for a guest's name: trimmed, 2 to 32 characters, nothing
+/// invisible or direction-changing.
+pub fn valid_name(input: &str) -> Result<String, &'static str> {
+    let name = input.trim();
+    let length = name.chars().count();
+    if !(2..=32).contains(&length)
+        || name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}' | '\u{feff}')
+        })
+    {
+        return Err("Use a name of 2 to 32 characters.");
+    }
+    Ok(name.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn channel(id: &str, kind: &str) -> Channel {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "kind": kind, "topic": ""
+        }))
+        .unwrap()
+    }
+
+    fn landing() -> Landing {
+        Landing { server_id: "server-a".into(), channel: "talk".into() }
+    }
+
+    #[test]
+    fn landing_picks_the_named_channel_only_on_its_own_server() {
+        let channels = [channel("general", "text"), channel("talk", "voice"), channel("news", "text")];
+        assert_eq!(land(&landing(), "server-a", &channels), Landed::Voice("talk".into()));
+        let text = Landing { channel: "news".into(), ..landing() };
+        assert_eq!(land(&text, "server-a", &channels), Landed::Text("news".into()));
+        assert_eq!(land(&landing(), "server-b", &channels), Landed::Nowhere);
+    }
+
+    #[test]
+    fn a_missing_channel_lands_nowhere() {
+        assert_eq!(land(&landing(), "server-a", &[channel("general", "text")]), Landed::Nowhere);
+        assert_eq!(land(&landing(), "server-a", &[]), Landed::Nowhere);
+    }
+
+    #[test]
+    fn older_servers_offer_no_guest_join() {
+        let base = serde_json::json!({"ok":true,"server_name":"S","server_id":"4be44aef-8c98-4db6-a9d5-81c2eb311330",
+            "protocol_version":relay_protocol::API_PROTOCOL_VERSION,"rtc_enabled":false});
+        let old: crate::connection_setup::ServerSummary = serde_json::from_value(base.clone()).unwrap();
+        assert!(!old.guest_join);
+        let mut new = base;
+        new["guest_join"] = true.into();
+        let new: crate::connection_setup::ServerSummary = serde_json::from_value(new).unwrap();
+        assert!(new.guest_join);
+    }
+
+    #[test]
+    fn names_follow_the_server_rule() {
+        assert_eq!(valid_name("  Søren K ").unwrap(), "Søren K");
+        assert_eq!(valid_name("🎮🎮").unwrap(), "🎮🎮");
+        for bad in ["", "a", " b ", "new\nline", "evil\u{202e}name", "zero\u{200b}width"] {
+            assert!(valid_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(valid_name(&"x".repeat(32)).is_ok());
+        assert!(valid_name(&"x".repeat(33)).is_err());
+    }
+}

@@ -1257,7 +1257,7 @@ impl RelayApp {
     pub(super) fn unencrypted_declined(&mut self, command: Command) {
         self.busy = false;
         let error = crate::cleartext::DECLINED.to_owned();
-        if let Command::Auth { request_id, .. } = command {
+        if let Command::Auth { request_id, .. } | Command::GuestJoin { request_id, .. } = command {
             match self.account_feedback.failed(request_id, error) {
                 account_feedback_ui::AuthAnswer::NotAccount(error)
                 | account_feedback_ui::AuthAnswer::General(error) => self.error = Some(error),
