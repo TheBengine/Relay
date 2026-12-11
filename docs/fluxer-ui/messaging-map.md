@@ -293,15 +293,18 @@ Phosphor `LockSimple` / `LockSimpleOpen`.
 Small and inside `network.rs` / `network_v2.rs`; the egui UI keeps working
 unchanged.
 
-1. **Upload from bytes.** `Command::StartUploadBytes {origin, target, name,
-   mime, bytes: Zeroizing<Vec<u8>>, operation_id}` beside `StartUpload`, so a
-   file picked in the WebView is encrypted and sent without writing plain text
-   to a temp file. Same updates as `StartUpload`.
-2. **Decrypted attachment bytes.** `Command::FetchAttachmentBytes {origin,
-   attachment, request_id}` -> `Update::AttachmentBytes {request_id, result:
-   Result<(mime, Zeroizing<Vec<u8>>), String>}`, reusing the download and
-   decrypt steps of the `ChatMediaJob` without decoding to an image. Kept in
-   memory only, with the same size limits.
+1. **Upload from bytes.** Done: `Command::StartUploadBytes {origin, target,
+   name, bytes: Zeroizing<Vec<u8>>, operation_id}` beside `StartUpload`
+   (`network_v2.rs`, `UploadSource::Bytes`), so a file picked in the WebView
+   is encrypted and sent without writing plain text to a temp file. Same
+   updates as `StartUpload`; the type is read from the bytes as before, and
+   the name is cut to a safe last part (`upload_bytes_name`).
+2. **Decrypted attachment bytes.** Done: `Command::FetchAttachmentBytes
+   {origin, attachment, request_id}` -> `Update::AttachmentBytes {request_id,
+   attachment_id, result: Result<Zeroizing<Vec<u8>>, String>}`. Download and
+   decrypt are shared with image previews (`fetch_attachment_plain`), on the
+   transfer client's 120 s timeout, at most four at once, up to Relay's 25 MiB
+   file limit. The egui window ignores the update.
 3. ~~Voice clip as Ogg Opus~~: done in the pure layer
    (`messaging::voice::to_ogg_opus`, tested against a strict Ogg reader).
 4. **GIF backend without egui.** `online_gifs` requests and media fetches

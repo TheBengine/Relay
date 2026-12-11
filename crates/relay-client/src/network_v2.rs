@@ -1453,9 +1453,13 @@ impl Worker {
                 path,
                 operation_id,
             } => {
-                if let Err(error) =
-                    self.start_upload(&origin, target.clone(), path, operation_id.clone(), None)
-                {
+                if let Err(error) = self.start_upload(
+                    &origin,
+                    target.clone(),
+                    UploadSource::File(path),
+                    operation_id.clone(),
+                    None,
+                ) {
                     self.emit(Update::UploadFailed {
                         target,
                         operation_id,
@@ -1464,8 +1468,19 @@ impl Worker {
                     });
                 }
             }
+            Command::StartUploadBytes { origin, target, name, bytes, operation_id } => {
+                if let Err(error) = self.start_upload(
+                    &origin,
+                    target.clone(),
+                    UploadSource::Bytes { name, bytes },
+                    operation_id.clone(),
+                    None,
+                ) {
+                    self.emit(Update::UploadFailed { target, operation_id, error, cancelled: false });
+                }
+            }
             Command::StartReviewedUpload { origin, target, path, operation_id, review } => {
-                if let Err(error) = self.start_upload(&origin, target.clone(), path, operation_id.clone(), Some(review)) {
+                if let Err(error) = self.start_upload(&origin, target.clone(), UploadSource::File(path), operation_id.clone(), Some(review)) {
                     self.emit(Update::UploadFailed { target, operation_id, error, cancelled: false });
                 }
             }
@@ -2549,7 +2564,7 @@ impl Worker {
         &mut self,
         origin: &CommandOrigin,
         target: Target,
-        path: PathBuf,
+        source: UploadSource,
         operation_id: String,
         review: Option<UploadReview>,
     ) -> Result<(), String> {
@@ -2568,9 +2583,12 @@ impl Worker {
             .connection
             .as_ref()
             .is_some_and(|c| c.chat.plain_allowed());
-        let size = std::fs::metadata(&path)
-            .map_err(|_| "The selected file cannot be read.")?
-            .len();
+        let size = match &source {
+            UploadSource::File(path) => std::fs::metadata(path)
+                .map_err(|_| "The selected file cannot be read.")?
+                .len(),
+            UploadSource::Bytes { bytes, .. } => bytes.len() as u64,
+        };
         let wire_limit = self.connection.as_ref().map(|c| c.chat.upload_limits.effective()).unwrap_or(0);
         let plain_limit = wire_limit.saturating_sub(if plain_upload { 0 } else { relay_crypto::files::FILE_OVERHEAD as u64 });
         if size == 0 || size > plain_limit {
@@ -2580,7 +2598,22 @@ impl Worker {
         if review.as_ref().is_some_and(|review| review.bytes != size) {
             return Err("The selected file changed after review. Review it again before uploading.".into());
         }
-        let file = std::fs::File::open(&path).map_err(|_| "The selected file cannot be read.")?;
+        let (path, name, file): (PathBuf, String, Box<dyn Read + Send>) = match source {
+            UploadSource::File(path) => {
+                let file = std::fs::File::open(&path)
+                    .map_err(|_| "The selected file cannot be read.")?;
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("attachment")
+                    .to_owned();
+                (path, name, Box::new(file))
+            }
+            UploadSource::Bytes { name, bytes } => {
+                let name = upload_bytes_name(&name);
+                (PathBuf::from(&name), name, Box::new(std::io::Cursor::new(bytes)))
+            }
+        };
         let binding = if plain_upload {
             None
         } else {
@@ -2637,7 +2670,7 @@ impl Worker {
             .spawn(move || {
                 let _permit = permit;
                 let mut reader = ProgressReader {
-                    reader: Box::new(file),
+                    reader: file,
                     paced: None,
                     size,
                     read: 0,
@@ -2647,11 +2680,6 @@ impl Worker {
                     completed: completed.clone(),
                     template: template.clone(),
                 };
-                let name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("attachment")
-                    .to_owned();
                 let result =
                     (|| -> Result<(Attachment, Option<crate::e2ee::EncryptedAttachment>), String> {
                         let mut plain = zeroize::Zeroizing::new(Vec::with_capacity(size as usize));
@@ -3710,6 +3738,33 @@ impl TransferMeta {
     }
 }
 
+/// What `start_upload` reads: a file the person picked, or bytes handed
+/// over in memory (the Fluxer bridge), which never touch the disk.
+enum UploadSource {
+    File(PathBuf),
+    Bytes {
+        name: String,
+        bytes: zeroize::Zeroizing<Vec<u8>>,
+    },
+}
+
+/// A file name from the page, reduced to its last part and safe characters
+/// for the attachment record; never empty and at most 120 characters.
+fn upload_bytes_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .take(120)
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').to_owned();
+    if cleaned.is_empty() {
+        "attachment".into()
+    } else {
+        cleaned
+    }
+}
+
 struct ProgressReader {
     reader: Box<dyn Read + Send>,
     /// Voice first applies to bytes on the wire only, never to reading the file.
@@ -4128,5 +4183,21 @@ mod saved_download_tests {
             .unwrap();
         assert!(text.contains("hello"));
         assert!(SavedDownload::AccountData(None).magic().starts_with(b"PK"));
+    }
+}
+
+#[cfg(test)]
+mod upload_bytes_tests {
+    use super::upload_bytes_name;
+
+    #[test]
+    fn names_from_the_page_keep_only_a_safe_last_part() {
+        assert_eq!(upload_bytes_name("cat.png"), "cat.png");
+        assert_eq!(upload_bytes_name("C:\\Users\\x\\secret.txt"), "secret.txt");
+        assert_eq!(upload_bytes_name("../../etc/passwd"), "passwd");
+        assert_eq!(upload_bytes_name("a<b>:c?.txt"), "abc.txt");
+        assert_eq!(upload_bytes_name(""), "attachment");
+        assert_eq!(upload_bytes_name(".."), "attachment");
+        assert_eq!(upload_bytes_name(&"x".repeat(300)).len(), 120);
     }
 }

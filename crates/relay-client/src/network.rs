@@ -242,6 +242,13 @@ pub enum Command {
         origin: CommandOrigin,
         attachment: Attachment,
     },
+    /// The decrypted bytes of a chat attachment, for the Fluxer bridge to
+    /// serve to its page. Answered by `Update::AttachmentBytes`.
+    FetchAttachmentBytes {
+        origin: CommandOrigin,
+        attachment: Attachment,
+        request_id: u64,
+    },
     CreateChannel {
         origin: CommandOrigin,
         request: CreateChannel,
@@ -408,6 +415,17 @@ pub enum Command {
         origin: CommandOrigin,
         target: Target,
         path: PathBuf,
+        operation_id: String,
+    },
+    /// Upload bytes that are not a file on disk (the Fluxer bridge). The
+    /// plain bytes stay in memory, are encrypted like `StartUpload`, and are
+    /// wiped afterwards. Answers with the same `Upload*` updates; `name` is
+    /// what those updates carry as the path.
+    StartUploadBytes {
+        origin: CommandOrigin,
+        target: Target,
+        name: String,
+        bytes: zeroize::Zeroizing<Vec<u8>>,
         operation_id: String,
     },
     StartReviewedUpload {
@@ -912,6 +930,13 @@ pub enum Update {
         target: Target,
         operation_id: String,
         attachment: Attachment,
+    },
+    /// Answer to `Command::FetchAttachmentBytes`. The plain bytes are wiped
+    /// when dropped.
+    AttachmentBytes {
+        request_id: u64,
+        attachment_id: String,
+        result: Result<zeroize::Zeroizing<Vec<u8>>, String>,
     },
     UploadFailed {
         target: Target,
@@ -1811,22 +1836,36 @@ fn validate_asset_attachment(attachment: &Attachment) -> Result<(), String> {
 }
 
 fn fetch_chat_media(http: &Client, job: &ChatMediaJob) -> Result<chat_media::DecodedMedia, String> {
-    if job.avatar {
-        validate_avatar_attachment(&job.attachment)?;
-    } else {
-        validate_chat_attachment(&job.attachment)?;
-        let wire_size = job.attachment.size.checked_add(if job.encrypted.is_some() { relay_crypto::files::FILE_OVERHEAD as u64 } else { 0 })
-            .ok_or("The image size is invalid.")?;
-        if wire_size > chat_media::MAX_COMPRESSED_BYTES as u64 {
-            return Err("This file exceeds the 10 MiB inline-preview allowance. Download the original to view it.".into());
-        }
-        if job.encrypted.is_none() && !job.plain {
-            return Err(
-                "This attachment has no verified encryption key. Plaintext fallback is disabled."
-                    .into(),
-            );
-        }
+    if !job.avatar {
+        let plain = fetch_attachment_plain(http, job, chat_media::MAX_COMPRESSED_BYTES)?;
+        return if job.original {
+            chat_media::decode(&plain)
+        } else {
+            chat_media::inline_preview(&plain)
+        };
     }
+    validate_avatar_attachment(&job.attachment)?;
+    let bytes = download_attachment(http, job, 2 * 1024 * 1024)?;
+    if !matches!(image::guess_format(&bytes), Ok(image::ImageFormat::Png)) {
+        return Err("The avatar response is not a bounded PNG.".into());
+    }
+    let (width, height) =
+        image::io::Reader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png)
+            .into_dimensions()
+            .map_err(|_| "The avatar PNG is invalid.")?;
+    let (max_width, max_height) = if job.attachment.id.starts_with("asset:") {
+        (1200, 480)
+    } else {
+        (256, 256)
+    };
+    if width > max_width || height > max_height {
+        return Err("The avatar exceeds 256 pixels.".into());
+    }
+    chat_media::decode(&bytes)
+}
+
+/// The attachment's bytes from the server, at most `limit` of them.
+fn download_attachment(http: &Client, job: &ChatMediaJob, limit: usize) -> Result<Vec<u8>, String> {
     let mut response = checked(
         http.get(crate::embedded_network::endpoint(&format!(
             "{}{}",
@@ -1838,72 +1877,78 @@ fn fetch_chat_media(http: &Client, job: &ChatMediaJob) -> Result<chat_media::Dec
     )?;
     if response
         .content_length()
-        .is_some_and(|length| length > chat_media::MAX_COMPRESSED_BYTES as u64)
+        .is_some_and(|length| length > limit as u64)
     {
-        return Err("The image exceeds the 10 MB attachment limit.".into());
+        return Err(format!(
+            "The file exceeds the {} MiB limit for this view.",
+            limit / (1024 * 1024)
+        ));
     }
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(
-        &mut std::io::Read::take(
-            &mut response,
-            if job.avatar {
-                2 * 1024 * 1024 + 1
-            } else {
-                (chat_media::MAX_COMPRESSED_BYTES + 1) as u64
-            },
-        ),
+        &mut std::io::Read::take(&mut response, (limit + 1) as u64),
         &mut bytes,
     )
-    .map_err(|_| "The image download failed.".to_string())?;
-    if job.avatar {
-        if bytes.len() > 2 * 1024 * 1024
-            || !matches!(image::guess_format(&bytes), Ok(image::ImageFormat::Png))
-        {
-            return Err("The avatar response is not a bounded PNG.".into());
-        }
-        let (width, height) =
-            image::io::Reader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png)
-                .into_dimensions()
-                .map_err(|_| "The avatar PNG is invalid.")?;
-        let (max_width, max_height) = if job.attachment.id.starts_with("asset:") {
-            (1200, 480)
-        } else {
-            (256, 256)
-        };
-        if width > max_width || height > max_height {
-            return Err("The avatar exceeds 256 pixels.".into());
-        }
+    .map_err(|_| "The file download failed.".to_string())?;
+    if bytes.len() > limit {
+        return Err(format!(
+            "The file exceeds the {} MiB limit for this view.",
+            limit / (1024 * 1024)
+        ));
     }
-    if job.avatar {
-        chat_media::decode(&bytes)
-    } else {
-        let decrypted;
-        let plain: &[u8] = match job.encrypted.as_ref() {
-            Some(metadata) => {
-                if metadata.id != job.attachment.id || metadata.file.size != job.attachment.size {
-                    return Err(
-                        "The attachment metadata does not match its verified envelope.".into(),
-                    );
-                }
-                decrypted =
-                    relay_crypto::files::decrypt(&bytes, &metadata.file, &metadata.file.binding)?;
-                &decrypted[..]
-            }
-            // Checked above: a file without a key is served only in an open community.
-            None => {
-                if bytes.len() as u64 != job.attachment.size {
-                    return Err("The attachment size changed. Refresh and try again.".into());
-                }
-                if relay_crypto::files::looks_encrypted(&bytes) {
-                    return Err("This file is encrypted, but its key is not on this device.".into());
-                }
-                &bytes[..]
-            }
-        };
-        if job.original {
-            chat_media::decode(plain)
+    Ok(bytes)
+}
+
+/// A chat attachment downloaded and, when it has a key, decrypted. Plain
+/// bytes are wiped when dropped. `limit` counts the bytes on the wire.
+fn fetch_attachment_plain(
+    http: &Client,
+    job: &ChatMediaJob,
+    limit: usize,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
+    validate_chat_attachment(&job.attachment)?;
+    let wire_size = job
+        .attachment
+        .size
+        .checked_add(if job.encrypted.is_some() {
+            relay_crypto::files::FILE_OVERHEAD as u64
         } else {
-            chat_media::inline_preview(plain)
+            0
+        })
+        .ok_or("The image size is invalid.")?;
+    if wire_size > limit as u64 {
+        return Err(if limit == chat_media::MAX_COMPRESSED_BYTES {
+            "This file exceeds the 10 MiB inline-preview allowance. Download the original to view it.".into()
+        } else {
+            format!(
+                "The file exceeds the {} MiB limit for this view. Download it instead.",
+                limit / (1024 * 1024)
+            )
+        });
+    }
+    if job.encrypted.is_none() && !job.plain {
+        return Err(
+            "This attachment has no verified encryption key. Plaintext fallback is disabled."
+                .into(),
+        );
+    }
+    let bytes = download_attachment(http, job, limit)?;
+    match job.encrypted.as_ref() {
+        Some(metadata) => {
+            if metadata.id != job.attachment.id || metadata.file.size != job.attachment.size {
+                return Err("The attachment metadata does not match its verified envelope.".into());
+            }
+            relay_crypto::files::decrypt(&bytes, &metadata.file, &metadata.file.binding)
+        }
+        // Checked above: a file without a key is served only in an open community.
+        None => {
+            if bytes.len() as u64 != job.attachment.size {
+                return Err("The attachment size changed. Refresh and try again.".into());
+            }
+            if relay_crypto::files::looks_encrypted(&bytes) {
+                return Err("This file is encrypted, but its key is not on this device.".into());
+            }
+            Ok(zeroize::Zeroizing::new(bytes))
         }
     }
 }
@@ -2294,6 +2339,31 @@ impl Worker {
                 self.emit(Update::ChatMediaFailed {
                     attachment_id: id,
                     error,
+                });
+            }
+            return;
+        }
+        if let Command::FetchAttachmentBytes {
+            origin,
+            attachment,
+            request_id,
+        } = command
+        {
+            let attachment_id = attachment.id.clone();
+            let result = if self
+                .connection
+                .as_ref()
+                .is_none_or(|connection| origin != CommandOrigin::from(connection))
+            {
+                Err("This request belongs to another account or community.".to_string())
+            } else {
+                self.queue_attachment_bytes(attachment, request_id)
+            };
+            if let Err(error) = result {
+                self.emit(Update::AttachmentBytes {
+                    request_id,
+                    attachment_id,
+                    result: Err(error),
                 });
             }
             return;
@@ -3715,6 +3785,29 @@ impl Worker {
         avatar: bool,
         original: bool,
     ) -> Result<(), String> {
+        let job = self.chat_media_job(attachment, avatar, original)?;
+        if self.chat_media_workers.is_none() {
+            self.chat_media_workers = Some(
+                start_chat_media_workers(self.chat_media_epoch.clone(), self.wake.clone())
+                    .map_err(|error| format!("Cannot start image previews: {error}"))?,
+            );
+        }
+        self.chat_media_workers
+            .as_ref()
+            .expect("image workers initialized before submission")
+            .jobs
+            .try_send(job)
+            .map_err(|_| "Image previews are busy. Try again shortly.".into())
+    }
+
+    /// What a media worker needs to fetch one attachment: the server, the
+    /// session token and the file's key, checked against the open mode.
+    fn chat_media_job(
+        &self,
+        attachment: Attachment,
+        avatar: bool,
+        original: bool,
+    ) -> Result<ChatMediaJob, String> {
         let connection = self
             .connection
             .as_ref()
@@ -3741,28 +3834,58 @@ impl Worker {
                 None => return Err("This attachment has no verified encryption key. Plaintext fallback is disabled.".into()),
             }
         };
-        if self.chat_media_workers.is_none() {
-            self.chat_media_workers = Some(
-                start_chat_media_workers(self.chat_media_epoch.clone(), self.wake.clone())
-                    .map_err(|error| format!("Cannot start image previews: {error}"))?,
-            );
+        Ok(ChatMediaJob {
+            _activity: Some(shutdown::Lease::acquire(self.work.media.clone())),
+            original,
+            avatar,
+            attachment,
+            url: connection.url.clone(),
+            token: connection.session.token.clone(),
+            epoch: self.chat_media_epoch.load(Ordering::SeqCst),
+            encrypted,
+            plain: plain_files,
+        })
+    }
+
+    /// Decrypted bytes of one attachment for the Fluxer bridge, which serves
+    /// them to the page. Runs on its own thread with the transfer client's
+    /// longer timeout; at most four at a time.
+    fn queue_attachment_bytes(
+        &mut self,
+        attachment: Attachment,
+        request_id: u64,
+    ) -> Result<(), String> {
+        static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+        let job = self.chat_media_job(attachment, false, true)?;
+        let http = self.transfer_client()?;
+        if ACTIVE.fetch_add(1, Ordering::SeqCst) >= 4 {
+            ACTIVE.fetch_sub(1, Ordering::SeqCst);
+            return Err("Files are busy loading. Try again shortly.".into());
         }
-        self.chat_media_workers
-            .as_ref()
-            .expect("image workers initialized before submission")
-            .jobs
-            .try_send(ChatMediaJob {
-                _activity: Some(shutdown::Lease::acquire(self.work.media.clone())),
-                original,
-                avatar,
-                attachment,
-                url: connection.url.clone(),
-                token: connection.session.token.clone(),
-                epoch: self.chat_media_epoch.load(Ordering::SeqCst),
-                encrypted,
-                plain: plain_files,
-            })
-            .map_err(|_| "Image previews are busy. Try again shortly.".into())
+        let epoch = self.chat_media_epoch.clone();
+        let updates = self.updates.clone();
+        let ctx = self.ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("relay-attachment-bytes".into())
+            .spawn(move || {
+                let limit = relay_protocol::uploads::MAX_SUPPORTED_UPLOAD_BYTES
+                    + relay_crypto::files::FILE_OVERHEAD;
+                let result = fetch_attachment_plain(&http, &job, limit);
+                if epoch.load(Ordering::SeqCst) == job.epoch {
+                    let _ = updates.send(Update::AttachmentBytes {
+                        request_id,
+                        attachment_id: job.attachment.id.clone(),
+                        result,
+                    });
+                    ctx.request_repaint();
+                }
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
+            });
+        if let Err(error) = spawned {
+            ACTIVE.fetch_sub(1, Ordering::SeqCst);
+            return Err(format!("Cannot load the file: {error}"));
+        }
+        Ok(())
     }
 
     fn poll_chat_media_results(&self) {

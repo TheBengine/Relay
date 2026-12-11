@@ -1941,6 +1941,9 @@ impl RelayApp {
                         );
                     }
                 }
+                // Only the Fluxer bridge asks for raw file bytes; the egui
+                // window drops them (and the bytes are wiped).
+                Update::AttachmentBytes { .. } => {}
                 Update::ChatMediaFailed {
                     attachment_id,
                     error,
