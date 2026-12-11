@@ -579,7 +579,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 let emoji = polls::vote_emoji(index);
                 let has = rows
                     .iter()
-                    .any(|r| r.emoji == emoji && r.user_ids.iter().any(|id| *id == own));
+                    .any(|r| r.emoji == emoji && r.user_ids.contains(&own));
                 let wants = answer_ids.contains(&(index as i64 + 1));
                 if has != wants {
                     changes.push((emoji, wants));
