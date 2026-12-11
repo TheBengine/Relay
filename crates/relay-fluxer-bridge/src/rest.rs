@@ -158,6 +158,31 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The `Content-Type` for a file of the built client, from its extension.
+pub fn content_type(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "wasm" => "application/wasm",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "txt" => "text/plain; charset=utf-8",
+        "xml" => "application/xml",
+        _ => "application/octet-stream",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,7 +206,10 @@ mod tests {
         assert_eq!(request.query_value("limit"), Some("50"));
         assert_eq!(request.query_value("before"), Some("9"));
         assert_eq!(request.body, Value::Null);
-        assert_eq!(api(classify("GET", "/api/users/@me", b"")).path, "/users/@me");
+        assert_eq!(
+            api(classify("GET", "/api/users/@me", b"")).path,
+            "/users/@me"
+        );
         assert_eq!(api(classify("GET", "/api/v1", b"")).path, "/");
         assert_eq!(api(classify("GET", "/api/voice/x", b"")).path, "/voice/x");
     }
@@ -197,8 +225,13 @@ mod tests {
 
     #[test]
     fn discovery_media_assets_and_pages_are_told_apart() {
-        assert_eq!(classify("GET", "/.well-known/fluxer", b""), Target::Discovery);
-        assert!(matches!(classify("GET", "/media/a/b.png?size=64", b""), Target::Media(r) if r.path == "/a/b.png"));
+        assert_eq!(
+            classify("GET", "/.well-known/fluxer", b""),
+            Target::Discovery
+        );
+        assert!(
+            matches!(classify("GET", "/media/a/b.png?size=64", b""), Target::Media(r) if r.path == "/a/b.png")
+        );
         assert_eq!(
             classify("GET", "/assets/app.3f.js", b""),
             Target::Asset("assets/app.3f.js".into())
@@ -206,7 +239,10 @@ mod tests {
         assert_eq!(classify("GET", "/", b""), Target::Page);
         assert_eq!(classify("GET", "/channels/@me", b""), Target::Page);
         assert_eq!(classify("GET", "/channels/1/2", b""), Target::Page);
-        assert_eq!(classify("GET", "/apiary.js", b""), Target::Asset("apiary.js".into()));
+        assert_eq!(
+            classify("GET", "/apiary.js", b""),
+            Target::Asset("apiary.js".into())
+        );
     }
 
     #[test]
@@ -242,7 +278,12 @@ mod tests {
 
     #[test]
     fn broken_percent_escapes_do_not_panic() {
-        for query in ["/api/v1/x?a=%", "/api/v1/x?a=%2", "/api/v1/x?%zz=1", "/api/v1/x?=&&"] {
+        for query in [
+            "/api/v1/x?a=%",
+            "/api/v1/x?a=%2",
+            "/api/v1/x?%zz=1",
+            "/api/v1/x?=&&",
+        ] {
             let _ = classify("GET", query, b"");
         }
         assert_eq!(
