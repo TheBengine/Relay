@@ -96,8 +96,8 @@ silently not stick.
 | Relay | Fluxer |
 | --- | --- |
 | built-in role `member` (bits 15) | `@everyone` role, id = guild id, position 0, not editable |
-| built-in role `moderator` (15 + MESSAGES + MEMBERS + INVITES) | synthetic role "Moderator", fixed id derived from the guild, not editable, not deletable |
-| built-in role `admin` (all bits) | synthetic role "Administrator", same rules |
+| built-in role `moderator` (15 + MESSAGES + MEMBERS + INVITES) | synthetic role "Moderator", position 1001, id from the key `<server>/builtin:moderator`, not editable, not deletable |
+| built-in role `admin` (all bits) | synthetic role "Administrator", position 1002, same rules |
 | custom roles (`/api/roles`, up to 128, positions 1–1000) | ordinary roles; `hoist` false, `mentionable` false, `icon` null, `unicode_emoji` null |
 | member's built-in role (`User.role`) | the member holds the matching synthetic role id |
 | member's custom roles (`bootstrap.member_roles`) | `roles` on the member |
@@ -201,7 +201,7 @@ fragment and must never reach an HTTP address, preferences or logs
 invite code:
 
 - A link created here is kept in Rust; Fluxer gets a random handle
-  (`rlh_` + 22 url-safe characters) as `code`, and the "copy link" action
+  (`rlh_` + 32 hex characters) as `code`, and the "copy link" action
   asks Rust for the real link through the host shim (`relay.copyInvite(handle)`),
   which writes it to the clipboard from Rust.
 - A pasted `relay://join…` or browser invitation link: a relay-patch in
@@ -304,3 +304,37 @@ handover, backups, upload limits, chat-feature toggles, access check
 2. Distinct audit actions for kick and ban.
 3. A shared store for per-community notification policies outside `app.rs`, readable by the bridge.
 4. Optional: ban reason (server column + `MemberEdit.reason`), so Fluxer's ban list can show it.
+
+## 12. Wiring contract (for `crates/relay-client/src/fluxer_bridge/guild_admin.rs`)
+
+The pure layer (`relay_fluxer_bridge::guild_admin`) returns a `Plan`; the
+wiring carries it out:
+
+- `Plan::Answer(response)`: answer now.
+- `Plan::Calls { server_id, calls, mode, reply }`: one `Command::Admin` per
+  call on that community's connection, in order. `Mode::Chain` stops at the
+  first `RequestFailed` and answers it in Fluxer's error shape; `Mode::Each`
+  runs all. Then `respond(&reply, &results, ids, &view, &caps)`.
+  - A path starting with `routes::FOLLOW_UP` is completed with
+    `routes::follow_up_path(path, &first_result)` (the id of the channel the
+    first call created).
+  - A body `{ routes::COPY_FROM: "/api/assets/…" }` means: download that
+    asset (`Command::FetchAsset`) and send `{"image_base64": …}` instead.
+- `Plan::Fetch { server_id, what }`: run `what.call()`, store the result in
+  the view (channel rules or categories), route the same request again.
+- `Plan::CreateInvite`: `Command::Invite`; on `Update::Invite` build the link
+  as the egui UI does (`invitation.rs`), `Handles::register(link,
+  Origin::Created{..})`, answer `routes::handle_invite(handle, guild)`.
+- `Plan::Join { handle }`: start the join flow with the stored link.
+- `Plan::Leave`: `Command::ForgetCommunity`.
+- `Plan::NotificationSettings`: update the per-community policy on this PC,
+  answer with the new `UserGuildSettings`, dispatch
+  `USER_GUILD_SETTINGS_UPDATE`.
+- `Plan::Report`: `POST /api/reports` with `reason`, `share_evidence`,
+  `message_id`, and the decrypted message text as `evidence` only when
+  `share` is true.
+- After every `Update::Bootstrap`/`CommunityBootstrap`: `events::diff(old,
+  new)` and dispatch each event. READY/GUILD_CREATE/GUILD_SYNC guilds go
+  through `events::fill_guild`.
+- Managers: fetch `GET /api/categories` and each channel's rules when the
+  community connects, so overwrites in READY are real.
