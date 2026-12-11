@@ -123,4 +123,4 @@ jobs:
           cargo test --locked -p relay-client
       - name: New UI window builds
         shell: pwsh
-        run: cargo check --locked -p relay-client --features web-ui-loopback --bin relay-web
+        run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
