@@ -21,6 +21,7 @@ to Rust over `relay.invoke`; it never gets audio, keys or the media server.
 | 006-relay-first-join | `src/features/voice/engine/MediaEngineFacade.ts` | Before the first join, `relayBeforeFirstJoin` offers "Set up your sound" once (`RelayScreens.openSoundSetup`), same rule as egui. |
 | 007-relay-connection-line | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call `RelayConnectionLine` replaces Fluxer's latency badge (Fluxer's latency history stays empty). |
 | 008-relay-member-menu | `src/features/ui/action_menu/VoiceParticipantContextMenu.tsx` | In a Relay call the member menu gets `RelayVoiceMemberMenuItems` after Fluxer's volume group (Priority speaker, Whisper, Shout to this room, Stop whispering, Squads…). |
+| 009-relay-microphone | `src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx` | Inside Relay's window the microphone permission warm-up answers granted without asking the browser, and in a Relay room microphone on/off goes to the room's local participant (Rust) instead of capturing in the page. Found in the first Windows run: WebView2 refused `getUserMedia` and Fluxer showed "Microphone permission required" over a working Relay call. |
 
 Local media needs no patch: `RelayLocalParticipant.ts` replaces the room's
 local participant methods (`setMicrophoneEnabled`, `setCameraEnabled`,

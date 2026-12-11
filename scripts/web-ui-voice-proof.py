@@ -32,6 +32,9 @@ CLICK_LABEL = """(text => {
   return Boolean(hit);
 })"""
 
+# Relay's connection line only shows in a connected Relay call.
+CONNECTION_LINE = "Boolean(document.querySelector('[data-flx^=\"relay.call.connection-line\"]'))"
+
 HAS_TEXT = "(text => document.body && document.body.innerText.includes(text))"
 
 
@@ -61,9 +64,8 @@ def main():
         "Join voice channel": "Deltag i talekanal",
         "Mute": "Slå mikrofonen fra",
         "Unmute": "Slå mikrofonen til",
-        "Share screen": "Del skærm",
+        "Share your screen": "Del din skærm",
         "Disconnect": "Afbryd",
-        "Connected to voice": "Forbundet til taleopkald",
     }
 
     def click(text):
@@ -90,8 +92,10 @@ def main():
     time.sleep(3)
     note("open room", click(options.room))
     time.sleep(2)
-    note("join room", click("Join voice channel"))
-    connected = seen("Connected to voice", 30)
+    # Fluxer joins on the room click when it can; otherwise press its button.
+    if not page.wait_for(CONNECTION_LINE, 3):
+        note("join button", click("Join voice channel"))
+    connected = page.wait_for(CONNECTION_LINE, 30)
     note("connected", connected)
     time.sleep(3)
     page.picture(os.path.join(options.out, "v1-in-call.png"))
@@ -101,8 +105,8 @@ def main():
     time.sleep(1)
     page.picture(os.path.join(options.out, "v2-after-mute.png"))
 
-    note("share button", click("Share screen"))
-    picker = seen("Share your screen", 10)
+    note("share button", click("Share your screen"))
+    picker = page.wait_for("Boolean(document.querySelector('[data-flx=\"relay.share-picker.root\"]'))", 10)
     note("Relay picker open", picker)
     if picker:
         time.sleep(2)
