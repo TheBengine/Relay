@@ -391,6 +391,15 @@ mod window {
                 };
                 responder.respond(answer(response.status, "application/json", body));
             }
+            HttpReply::Bytes(mut media) => {
+                let body = std::mem::take(&mut *media.bytes);
+                let mut response = answer(media.status, &media.content_type, body);
+                response.headers_mut().insert(
+                    "X-Content-Type-Options",
+                    wry::http::HeaderValue::from_static("nosniff"),
+                );
+                responder.respond(response);
+            }
         });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
@@ -839,6 +848,16 @@ mod loopback {
                         .into_response()
                 }
             }
+            Ok(HttpReply::Bytes(mut media)) => (
+                StatusCode::from_u16(media.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                [
+                    (header::CONTENT_TYPE, media.content_type.clone()),
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                std::mem::take(&mut *media.bytes),
+            )
+                .into_response(),
             Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         }
     }
