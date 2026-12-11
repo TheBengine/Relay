@@ -7,9 +7,11 @@ use crate::settings_ui as controls;
 #[path = "recovery_help.rs"]
 mod recovery_help;
 // The Getting started part for the new UI (a Relay panel).
+#[cfg(feature = "web-ui")]
 #[path = "help_web_panel.rs"]
 mod web_panel;
-#[allow(unused_imports)] // Used by the relay-web wiring, not built yet.
+#[cfg(feature = "web-ui")]
+#[allow(unused_imports)] // Used by the relay-web wiring.
 pub(crate) use web_panel::getting_started;
 
 /// What the viewer can do now; decides which steps and buttons apply.

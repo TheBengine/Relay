@@ -16,6 +16,12 @@ name = "audio-bench"
 path = "src/main.rs"
 required-features = ["audio-bench"]
 
+# The new UI: Fluxer's client in a window, on this binary's module tree.
+[[bin]]
+name = "relay-web"
+path = "src/main.rs"
+required-features = ["web-ui"]
+
 [features]
 default = ["native-rtc"]
 native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc-sys", "dep:cxx"]
@@ -27,6 +33,11 @@ qa-loopback-identity = []
 qa-automation = []
 # Developer only: build the `audio-bench` binary. Never in a release.
 audio-bench = []
+# The bridge between Fluxer's client and Relay's core (bin `relay-web`).
+web-ui = ["dep:relay-fluxer-bridge"]
+# Developer only: serve the new UI on 127.0.0.1 for a browser, for tests on
+# systems without WebView2. Never part of a release build.
+web-ui-loopback = ["web-ui", "dep:axum"]
 # Developer only: also embed the comparison-only voice models (DeepFilterNet 3
 # standard and low latency, GTCRN; about 45 MB). Never in a release.
 model-lab = ["relay-audio-models/model-lab"]
@@ -40,7 +51,8 @@ serde_json = "1"
 relay-protocol = { path = "../relay-protocol" }
 relay-crypto = { path = "../relay-crypto" }
 relay-updater = { path = "../relay-updater" }
-relay-fluxer-bridge = { path = "../relay-fluxer-bridge" }
+relay-fluxer-bridge = { path = "../relay-fluxer-bridge", optional = true }
+axum = { version = "0.8", features = ["ws"], optional = true }
 zeroize = { version = "1", features = ["serde"] }
 getrandom = "0.2"
 argon2 = { version = "0.5.3", features = ["zeroize"] }
