@@ -36,6 +36,7 @@ pub(super) const AREA: Area = Area {
     on_update,
     guild,
     invoke,
+    tick,
     ..Area::NONE
 };
 
@@ -189,6 +190,10 @@ struct State {
     mention_cursor: Option<(String, Remaining)>,
     /// Saved-message lists waiting for messages to load.
     saved_lists: HashMap<u64, SavedList>,
+    /// The voice message being recorded or reviewed.
+    clip: Option<Clip>,
+    /// The voice message being uploaded and sent for `clips.send`.
+    clip_send: Option<ClipSend>,
     /// The page's requests for each GIF being loaded.
     gif_waiters: HashMap<String, Vec<Ticket>>,
     gif_queue: VecDeque<(String, u8)>,
@@ -198,6 +203,32 @@ struct State {
 /// Conversations a paged read (mention inbox) still has to go through,
 /// with where each continues.
 type Remaining = Vec<(Target, Option<u64>)>;
+
+/// A voice message take. The WebView has no microphone, so Relay records.
+enum Clip {
+    Recording {
+        recorder: crate::voice_clips::Recorder,
+        level_sent: std::time::Instant,
+    },
+    /// Stopped: the take at `voice_clip::SAMPLE_RATE` and the same as Ogg
+    /// Opus for the page's review, under `/media/clips/<token>`.
+    Recorded {
+        samples: Vec<f32>,
+        token: String,
+        ogg: Vec<u8>,
+    },
+}
+
+/// `clips.send` in flight: the upload, then the message.
+struct ClipSend {
+    invoke_id: u64,
+    operation_id: String,
+    server_id: String,
+    target: Target,
+    client_id: String,
+    /// The upload is done and the message is on its way.
+    uploaded: bool,
+}
 
 /// A page of saved messages waiting for the ones not in the cache.
 struct SavedList {
@@ -1349,6 +1380,7 @@ fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
             ))
         }
         MediaRequest::Gif(id) => return Some(gif(core, id)),
+        MediaRequest::Clip(token) => return Some(Outcome::Bytes(clip_take(&token))),
         // GIFs, saved media and voice takes come later.
         _ => return Some(Outcome::Bytes(media_failed(404))),
     };
@@ -2261,9 +2293,277 @@ fn saved_response(core: &mut Core, entries: &[local::SavedMessage]) -> Response 
     Response::ok(Value::Array(list))
 }
 
+// Voice messages (`clips.*`): Relay records, the page reviews and trims,
+// Relay cuts, encodes, encrypts and sends its own `.rvc` format.
+
+fn clips_call(core: &mut Core, id: u64, method: &str, params: &Value) {
+    use relay_fluxer_bridge::messaging::clips::{self, ClipCall};
+    let view = View::of(core);
+    let call = match clips::parse(method, params, &*core.ids(), &view) {
+        Some(Ok(call)) => call,
+        Some(Err(refused)) => return clip_answer(core, id, Err(refused.json())),
+        None => return,
+    };
+    let answer = match call {
+        ClipCall::Start => clip_start(core),
+        ClipCall::Stop => clip_stop(core),
+        ClipCall::Discard => {
+            state(|state| state.clip = None);
+            Ok(json!({}))
+        }
+        ClipCall::Send {
+            conversation,
+            start_ms,
+            end_ms,
+        } => match clip_send(core, id, conversation, start_ms, end_ms) {
+            // Answered once the message is sent.
+            Ok(()) => return,
+            Err(error) => Err(error),
+        },
+    };
+    clip_answer(core, id, answer);
+}
+
+fn clip_answer(core: &mut Core, id: u64, answer: Result<Value, Value>) {
+    core.deliver(&match answer {
+        Ok(value) => json!({"kind": "result", "id": id, "ok": true, "value": value}),
+        Err(error) => json!({"kind": "result", "id": id, "ok": false, "error": error}),
+    });
+}
+
+fn clip_error(code: &str, message: &str) -> Value {
+    json!({"code": code, "message": message, "field": null})
+}
+
+/// The microphone chosen in Relay's sound settings (`preferences.json`),
+/// or the system's default.
+fn chosen_microphone(core: &Core) -> Option<String> {
+    let text = std::fs::read_to_string(core.data_dir().join("preferences.json")).ok()?;
+    let prefs: Value = serde_json::from_str(&text).ok()?;
+    prefs["audio"]["input_device"].as_str().map(str::to_owned)
+}
+
+fn clip_start(core: &mut Core) -> Result<Value, Value> {
+    // A new take replaces the last one.
+    state(|state| state.clip = None);
+    let recorder = crate::voice_clips::Recorder::start(chosen_microphone(core))
+        .map_err(|error| clip_error("microphone", &error))?;
+    state(|state| {
+        state.clip = Some(Clip::Recording {
+            recorder,
+            level_sent: std::time::Instant::now(),
+        })
+    });
+    Ok(json!({}))
+}
+
+fn clip_stop(core: &mut Core) -> Result<Value, Value> {
+    let Some(Clip::Recording { recorder, .. }) = state(|state| state.clip.take()) else {
+        return Err(clip_error("not_recording", "Nothing is being recorded."));
+    };
+    let samples = recorder
+        .finish_samples()
+        .map_err(|error| clip_error("recording", &error))?;
+    let clip =
+        crate::voice_clips::encode(&samples).map_err(|error| clip_error("recording", &error))?;
+    let ogg = relay_fluxer_bridge::messaging::voice::to_ogg_opus(&clip);
+    let rate = u64::from(relay_protocol::voice_clip::SAMPLE_RATE);
+    let duration_ms = samples.len() as u64 * 1000 / rate;
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let answer = relay_fluxer_bridge::messaging::clips::stopped(core.origin(), &token, duration_ms);
+    state(|state| {
+        state.clip = Some(Clip::Recorded {
+            samples,
+            token,
+            ogg,
+        })
+    });
+    Ok(answer)
+}
+
+fn clip_take(token: &str) -> Bytes {
+    state(|state| match &state.clip {
+        Some(Clip::Recorded { token: t, ogg, .. }) if t == token => Bytes {
+            status: 200,
+            content_type: media::OGG_OPUS.into(),
+            bytes: zeroize::Zeroizing::new(ogg.clone()),
+        },
+        _ => media_failed(404),
+    })
+}
+
+fn clip_send(
+    core: &mut Core,
+    invoke_id: u64,
+    conversation: Conversation,
+    start_ms: u64,
+    end_ms: Option<u64>,
+) -> Result<(), Value> {
+    use relay_fluxer_bridge::messaging::clips;
+    let rate = relay_protocol::voice_clip::SAMPLE_RATE;
+    let encoded = state(|state| {
+        let Some(Clip::Recorded { samples, .. }) = &state.clip else {
+            return Err(clip_error("no_take", "Record a voice message first."));
+        };
+        let duration_ms = samples.len() as u64 * 1000 / u64::from(rate);
+        let range = clips::cut(start_ms, end_ms, duration_ms, rate).map_err(|r| r.json())?;
+        let part = &samples[range.start.min(samples.len())..range.end.min(samples.len())];
+        crate::voice_clips::encode(part)
+            .and_then(|clip| clip.encode().map_err(str::to_string))
+            .map_err(|error| clip_error("encoding", &error))
+    })?;
+    if state(|state| state.clip_send.is_some()) {
+        return Err(clip_error("busy", "A voice message is still being sent."));
+    }
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    let origin = origin(core, &server_id)
+        .ok_or_else(|| clip_error("not_connected", "Relay is not signed in to that server."))?;
+    let operation_id = uuid::Uuid::new_v4().to_string();
+    core.on_server(
+        &server_id,
+        Command::StartUploadBytes {
+            origin,
+            target: target.clone(),
+            name: crate::voice_clips::file_name(),
+            bytes: zeroize::Zeroizing::new(encoded),
+            operation_id: operation_id.clone(),
+        },
+    )
+    .map_err(|_| clip_error("not_connected", "Relay is not signed in to that server."))?;
+    state(|state| {
+        state.clip = None;
+        state.clip_send = Some(ClipSend {
+            invoke_id,
+            operation_id,
+            server_id,
+            target,
+            client_id: uuid::Uuid::new_v4().to_string(),
+            uploaded: false,
+        });
+    });
+    Ok(())
+}
+
+/// The upload of a voice message finished: send it as a message.
+fn clip_uploaded(core: &mut Core, operation_id: &str, result: &Result<String, String>) -> bool {
+    let Some(send) = state(|state| {
+        let ours = state
+            .clip_send
+            .as_ref()
+            .is_some_and(|s| s.operation_id == operation_id);
+        if ours {
+            state.clip_send.take()
+        } else {
+            None
+        }
+    }) else {
+        return false;
+    };
+    let attachment_id = match result {
+        Ok(id) => id.clone(),
+        Err(error) => {
+            clip_answer(core, send.invoke_id, Err(clip_error("upload", error)));
+            return true;
+        }
+    };
+    let Some(origin) = origin(core, &send.server_id) else {
+        clip_answer(
+            core,
+            send.invoke_id,
+            Err(clip_error(
+                "not_connected",
+                "Relay is not signed in to that server.",
+            )),
+        );
+        return true;
+    };
+    let command = Command::SendRich {
+        origin,
+        binding: None,
+        target: send.target.clone(),
+        content: String::new(),
+        attachment_ids: vec![attachment_id],
+        client_id: send.client_id.clone(),
+        reply_to_id: None,
+        mentions: Vec::new(),
+    };
+    if core.on_server(&send.server_id, command).is_err() {
+        clip_answer(
+            core,
+            send.invoke_id,
+            Err(clip_error(
+                "not_connected",
+                "Relay is not signed in to that server.",
+            )),
+        );
+        return true;
+    }
+    state(|state| {
+        state.clip_send = Some(ClipSend {
+            uploaded: true,
+            ..send
+        })
+    });
+    true
+}
+
+/// `clips.send` is answered when its message was sent or refused.
+fn clip_sent(
+    core: &mut Core,
+    client_id: Option<&str>,
+    target: Option<&Target>,
+    error: Option<&str>,
+) {
+    let Some(send) = state(|state| {
+        let ours = state.clip_send.as_ref().is_some_and(|s| {
+            s.uploaded
+                && (client_id.is_some_and(|c| c == s.client_id)
+                    || (client_id.is_none() && target == Some(&s.target)))
+        });
+        if ours {
+            state.clip_send.take()
+        } else {
+            None
+        }
+    }) else {
+        return;
+    };
+    let answer = match error {
+        None => Ok(json!({})),
+        Some(error) => Err(clip_error("send", error)),
+    };
+    clip_answer(core, send.invoke_id, answer);
+}
+
+fn tick(core: &mut Core) {
+    // The level meter of the voice message window, about 20 times a second.
+    let level = state(|state| match &mut state.clip {
+        Some(Clip::Recording {
+            recorder,
+            level_sent,
+        }) if level_sent.elapsed() >= std::time::Duration::from_millis(50) => {
+            *level_sent = std::time::Instant::now();
+            Some(recorder.level())
+        }
+        _ => None,
+    });
+    if let Some(level) = level {
+        core.deliver(&json!({
+            "kind": "event",
+            "topic": relay_fluxer_bridge::messaging::clips::TOPIC,
+            "value": relay_fluxer_bridge::messaging::clips::level_event(level),
+        }));
+    }
+}
+
 // relay.invoke: Relay-only controls of the message view.
 
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+    if method.starts_with("clips.") {
+        clips_call(core, id, method, params);
+        return true;
+    }
     let answer = match method {
         // How a community protects its messages, for the composer's notice.
         "messaging.protection" => server_of_guild(core, params).map(|server_id| {
@@ -2358,18 +2658,25 @@ fn on_update(core: &mut Core, update: &Update) {
             origin,
             target,
             client_id,
-        } => sent(core, &origin.server_id, target, client_id),
-        Update::SendFailed { target, error, .. } => send_failed(
-            core,
-            target,
-            Response::error(400, "RELAY_SEND_FAILED", error),
-        ),
+        } => {
+            clip_sent(core, Some(client_id), None, None);
+            sent(core, &origin.server_id, target, client_id)
+        }
+        Update::SendFailed { target, error, .. } => {
+            clip_sent(core, None, Some(target), Some(error));
+            send_failed(
+                core,
+                target,
+                Response::error(400, "RELAY_SEND_FAILED", error),
+            )
+        }
         Update::SendRateLimited {
             target,
             error,
             retry_after_ms,
             ..
         } => {
+            clip_sent(core, None, Some(target), Some(error));
             let mut response = Response::error(429, "RATE_LIMITED", error);
             response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
             send_failed(core, target, response)
@@ -2385,12 +2692,22 @@ fn on_update(core: &mut Core, update: &Update) {
             operation_id,
             attachment,
             ..
-        } => upload_done(core, operation_id, Ok(attachment.id.clone())),
+        } => {
+            let result = Ok(attachment.id.clone());
+            if !clip_uploaded(core, operation_id, &result) {
+                upload_done(core, operation_id, result)
+            }
+        }
         Update::UploadFailed {
             operation_id,
             error,
             ..
-        } => upload_done(core, operation_id, Err(error.clone())),
+        } => {
+            let result = Err(error.clone());
+            if !clip_uploaded(core, operation_id, &result) {
+                upload_done(core, operation_id, result)
+            }
+        }
         Update::EditFailed { message_id, error } => {
             if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
                 core.complete(ticket, Response::error(400, "RELAY_EDIT_FAILED", error));
