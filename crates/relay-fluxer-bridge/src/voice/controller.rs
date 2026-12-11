@@ -740,7 +740,7 @@ impl<E: CallEngine> CallController<E> {
                     data: json!({
                         "relay": true,
                         "token": "relay",
-                        "endpoint": "relay-voice://call",
+                        "endpoint": "wss://relay.invalid",
                         "connection_id": states::connection_id(session_id),
                         "guild_id": self.fluxer_guild,
                         "channel_id": self.fluxer_channel,

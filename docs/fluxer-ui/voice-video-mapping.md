@@ -42,7 +42,7 @@ Relay uses the same cut:
 | Media port | patch `engine/v2/VoiceEngineV2AppProductionHostPorts.ts` (`// relay-patch`) | When the room is a Relay room, `LiveKitMediaPort` calls (microphone, camera, screen, screen audio, output device) go to `relay.invoke` `call.*` instead of the LiveKit adapters, so no browser capture starts |
 | Subscription port | same patch | `setParticipantVolume` goes to `call.setUserVolume`; `setRemoteTrackSubscription` goes to `call.watch` |
 | Speaking | `RelayVoiceEngine` calls `setVoiceEngineV2ParticipantAudioLevelSpeaking()` (`engine/VoiceMediaEngineBridge.ts`) and emits `EngineEvent.ActiveSpeakersUpdate` from Rust's `call.speaking` events | The browser analysers in `VoiceEngineV2AppRemoteSpeakingAdapter` see no audio tracks and stay idle |
-| Desktop sources | foundation's `host-shim.ts`: `window.electron.getDesktopSources` | Answers from `devices.screens` (Rust `capture::enumerate_screen_sources` + `share_thumbnails`) so Fluxer's own picker lists Relay's sources |
+| Desktop sources | relay-patch at the `getDesktopSources` call site (the page runs without `window.electron`, see the foundation's host-and-rest.md) | Calls `RelayHost.call("devices.screens")`, answered from Rust `capture::enumerate_screen_sources` + `share_thumbnails`, so Fluxer's own picker lists Relay's sources. Exact edits: `ui/fluxer/relay/voice/PATCHES.md` |
 
 Four small patches inside Fluxer's files, the rest is Relay's own TypeScript.
 `packages/voice_engine_v2` (reducer, runtime, policies) is used unchanged: it keeps driving
@@ -68,7 +68,7 @@ Bridge to client:
 | --- | --- | --- |
 | VOICE_STATE_UPDATE | diff of `Bootstrap.voice_members` between consecutive `Update::Bootstrap`/`CommunityBootstrap` | `VoiceMember` maps to `VoiceStateResponse`: `user_id`, `channel_id`, `guild_id` (community), `connection_id` = `"{session_id}"`, `session_id`, `self_mute = muted`, `self_deaf = deafened`, `self_video = camera`, `self_stream = sharing`, `mute/deaf = false` (Relay has no server mute yet), `e2ee_capable = true` (Relay calls are always protected; see E2EE badge), `version` = bootstrap change sequence. A member that disappears gets `channel_id: null` |
 | READY / GUILD_CREATE `voice_states` | `Bootstrap.voice_members` | the foundation's READY builder calls `voice::voice_states(&bootstrap)` |
-| VOICE_SERVER_UPDATE | `Update::VoiceJoined` | `{relay: true, connection_id, guild_id, channel_id, token: "relay", endpoint: "relay-voice://call"}`. No real token or key is in it. Sent after Rust has started the voice session |
+| VOICE_SERVER_UPDATE | `Update::VoiceJoined` | `{relay: true, connection_id, guild_id, channel_id, token: "relay", endpoint: "wss://relay.invalid"}`. No real token or key is in it. Sent after Rust has started the voice session |
 | VOICE_STATE_UPDATE for self with `channel_id: null` | `Update::VoiceLeft`, `Update::VoiceJoinFailed`, `Update::VoiceCallFailed` | plus a `call.error` host event with Relay's error text (device not approved, consent, permission) |
 | CALL_CREATE / CALL_UPDATE / CALL_DELETE | diff of `Bootstrap.social.calls` (`PrivateCall`) | `ringing` = `[recipient_id]` while `state == "ringing"`; deleted when the call is gone or `expires_at` passed |
 | VOICE_JOIN_QUEUED, STAGE_* | Relay `stage_members` | stage: later stage, mapped in "Not in this stage" |
