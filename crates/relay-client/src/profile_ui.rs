@@ -1117,6 +1117,13 @@ impl RelayApp {
                 );
                 ui.add_space(10.0);
                 self.linked_account_label(ui, &user.id);
+                if user.role == relay_protocol::GUEST_ROLE {
+                    ui.label(
+                        RichText::new("Guest · joined with only a name")
+                            .size(font_size(12.0))
+                            .color(c_muted()),
+                    );
+                }
                 self.role_badges(ui, &user.id);
                 if self
                     .session

@@ -53,6 +53,25 @@ pub fn opens_without_account(communities: &[crate::community::SavedCommunity]) -
     communities.iter().any(|saved| saved.guest)
 }
 
+/// What the join form knows when it decides between "only a name" and an account.
+#[derive(Clone, Copy, Debug)]
+pub struct Form {
+    /// The server check said `guest_join`.
+    pub offered: bool,
+    /// Signed in to a Relay account: that account joins instead.
+    pub relay_account: bool,
+    /// The owner making the first account of a new server.
+    pub creating_server: bool,
+    /// The person chose "Use an account instead".
+    pub use_account: bool,
+}
+
+impl Form {
+    pub fn only_a_name(self) -> bool {
+        self.offered && !self.relay_account && !self.creating_server && !self.use_account
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +133,16 @@ mod tests {
         assert!(!old.guest);
         let guest = SavedCommunity { guest: true, ..Default::default() };
         assert_eq!(serde_json::to_value(guest).unwrap()["guest"], true);
+    }
+
+    #[test]
+    fn the_name_form_shows_only_where_it_can_work() {
+        let new = Form { offered: true, relay_account: false, creating_server: false, use_account: false };
+        assert!(new.only_a_name());
+        assert!(!Form { offered: false, ..new }.only_a_name(), "server says no or is older");
+        assert!(!Form { relay_account: true, ..new }.only_a_name(), "signed in to Relay");
+        assert!(!Form { creating_server: true, ..new }.only_a_name(), "the owner's own first account");
+        assert!(!Form { use_account: true, ..new }.only_a_name(), "chose an account instead");
     }
 
     #[test]

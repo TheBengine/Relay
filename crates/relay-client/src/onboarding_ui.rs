@@ -14,7 +14,11 @@ pub(super) fn join_friends_window<'a>(ctx: &egui::Context, open: &'a mut bool) -
 impl RelayApp {
     pub(super) fn login_view(&mut self, ctx: &egui::Context) {
         entry_surface::page(ctx, "simple-login-scroll", |ui| {
-            if self.needs_profile() {
+            // A waiting invitation goes straight to its server: the join form
+            // asks for the name there, so it is never asked twice.
+            let invitation_waiting =
+                self.hosting_setup.entry == LoginEntry::Join && self.login.has_invitation_input();
+            if self.needs_profile() && !invitation_waiting {
                 self.profile_step(ui);
             } else {
                 match self.hosting_setup.entry {
@@ -241,8 +245,18 @@ impl RelayApp {
         );
         ui.add_space(4.0);
         // Signed in to a Relay account, there is no account step to show.
+        let only_a_name = kind == FlowKind::Login
+            && crate::guest_join::Form {
+                offered: setup.result.as_ref().and_then(|r| r.as_ref().ok()).is_some_and(|s| s.guest_join),
+                relay_account: false,
+                creating_server: self.hosting_setup.new_host,
+                use_account: self.guests.use_account,
+            }
+            .only_a_name();
         if self.central_account.account.is_some() {
             host_setup_ui::step_line(ui, &["Invitation", "Connect"], step.min(2));
+        } else if only_a_name {
+            host_setup_ui::step_line(ui, &["Invitation", "Connect", "Name"], step);
         } else {
             host_setup_ui::step_line(ui, &["Invitation", "Connect", "Account"], step);
         }
@@ -470,6 +484,36 @@ impl RelayApp {
                     .find(|c| c.url == self.login.url)
                     .map(|c| c.name.as_str())
             });
+        let offered = self.login.setup.result.as_ref().and_then(|r| r.as_ref().ok()).is_some_and(|s| s.guest_join);
+        let form = crate::guest_join::Form {
+            offered,
+            relay_account: shared_account,
+            creating_server: self.hosting_setup.new_host,
+            use_account: self.guests.use_account,
+        };
+        if form.only_a_name() {
+            let server_name = server_name.map(str::to_owned);
+            self.guest_name_form(ui, server_name);
+            return;
+        }
+        if self.account_start.bypass && !offered && self.central_account.provider.is_some()
+            && self.login.setup.result.as_ref().is_some_and(|r| r.is_ok())
+        {
+            // Came here through "Join with only a name", but this server
+            // requires an account (or is older than guest join).
+            routing_ui::status_card(ui, |ui| {
+                ui.label(RichText::new("This server requires an account.").strong());
+                ui.add(egui::Label::new(
+                    RichText::new("Sign in to Relay, or ask the owner to let people join with only a name.").color(c_muted()),
+                ).wrap(true));
+            });
+            ui.add_space(8.0);
+            if ui.add_enabled(!self.busy, primary("Sign in to Relay").min_size(Vec2::new(ui.available_width(), 44.0))).clicked() {
+                self.account_start.bypass = false;
+                self.error = None;
+            }
+            return;
+        }
         // One heading that names the place, one quiet line that says whose
         // account this is. "Welcome back" greeted people who had never been here.
         let heading = if shared_account && self.hosting_setup.new_host {
@@ -643,10 +687,57 @@ impl RelayApp {
                 self.error = None;
             }
         });
+        if offered && self.guests.use_account && !shared_account && !self.hosting_setup.new_host
+            && ui.add_enabled_ui(!self.busy, |ui| entry_surface::text_action(ui, "Join with only a name")).inner.clicked()
+        {
+            self.guests.use_account = false;
+            self.error = None;
+        }
         if self.hosting_setup.entry == LoginEntry::Account && !self.hosting_setup.new_host {
             ui.collapsing("Use a different server", |ui| {
                 self.setup_controls(ui, FlowKind::Login);
             });
+        }
+    }
+
+    /// Joining with only a name: the server offered it and no account is in use.
+    fn guest_name_form(&mut self, ui: &mut egui::Ui, server_name: Option<String>) {
+        ui.heading(server_name.map_or("Join this server".to_owned(), |name| format!("Join {name}")));
+        ui.add_space(4.0);
+        ui.label(RichText::new("Choose the name people here will see. No password needed.").color(c_muted()));
+        if let Some(note) = &self.login.setup.route_note {
+            ui.label(RichText::new(format!("Connected · {note}")).color(c_good()));
+        }
+        ui.add_space(12.0);
+        // Errors show once, under the form, like every other join step.
+        if self.guests.name.is_empty() && !self.prefs.profile_name.is_empty() {
+            self.guests.name = self.prefs.profile_name.clone();
+        }
+        let name = field(ui, "YOUR NAME", &mut self.guests.name, false);
+        ui.label(
+            RichText::new("You join as a guest. You can keep your place later with a password.")
+                .size(font_size(12.0))
+                .color(c_muted()),
+        );
+        ui.add_space(12.0);
+        let submit = ui
+            .add_enabled(
+                !self.busy && !self.guests.name.trim().is_empty(),
+                primary(if self.busy { "Joining…" } else { "Join" }).min_size(Vec2::new(ui.available_width(), 44.0)),
+            )
+            .clicked();
+        if submit || (!self.busy && name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+            self.join_as_guest();
+        }
+        ui.add_space(12.0);
+        if ui.add_enabled_ui(!self.busy, |ui| entry_surface::text_action(ui, "Use an account instead")).inner.clicked() {
+            self.guests.use_account = true;
+            self.login.registering = true;
+            self.error = None;
+            if self.account_start.bypass && self.central_account.provider.is_some() {
+                // Back to the Relay account page, with the invitation still waiting.
+                self.account_start.bypass = false;
+            }
         }
     }
 

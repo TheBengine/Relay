@@ -400,13 +400,11 @@ impl RelayApp {
                     let landed = invite_landing
                         .map(|landing| crate::guest_join::land(&landing, &bootstrap.server_id, &bootstrap.channels))
                         .unwrap_or(crate::guest_join::Landed::Nowhere);
-                    self.guests.voice_offer = None;
                     let explicit_target = match landed {
-                        crate::guest_join::Landed::Text(id) => Some(Target::Channel(id)),
-                        // A call is joined only by the person's own click.
-                        crate::guest_join::Landed::Voice(id) => {
-                            self.guests.voice_offer = Some(id);
-                            None
+                        // A voice room opens on its own page, whose "Join Voice"
+                        // is the person's own click: the mic never turns on by itself.
+                        crate::guest_join::Landed::Text(id) | crate::guest_join::Landed::Voice(id) => {
+                            Some(Target::Channel(id))
                         }
                         crate::guest_join::Landed::Nowhere => None,
                     }

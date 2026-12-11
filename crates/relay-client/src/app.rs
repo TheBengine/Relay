@@ -115,6 +115,8 @@ mod lan_pairing_ui;
 mod main_view;
 #[path = "members_ui.rs"]
 mod members_ui;
+#[path = "guest_ui.rs"]
+mod guest_ui;
 #[path = "message_list.rs"]
 mod message_list;
 #[path = "message_preview_ui.rs"]
@@ -965,9 +967,8 @@ pub struct RelayApp {
     /// The "Join friends" form for adding another community.
     add_community: crate::connection_setup::JoinFlow,
     external_invitation: crate::invitation_launch::Pending,
-    /// Guests: the owner's switch as last read for this server, the channel an
-    /// invitation named (opened on that server's first bootstrap), and a voice
-    /// channel waiting for the person's "Join call".
+    /// Guests: the owner's switch as last read for this server, and the join
+    /// and "Keep my place" forms.
     guests: GuestState,
     #[cfg(windows)]
     invitation_inbox: Option<crate::single_instance::Inbox>,
@@ -1935,6 +1936,41 @@ impl RelayApp {
                 }
             }
         }
+    }
+
+    /// "Join" on the only-a-name form.
+    pub(super) fn join_as_guest(&mut self) {
+        let name = match crate::guest_join::valid_name(&self.guests.name) {
+            Ok(name) => name,
+            Err(error) => {
+                self.error = Some(error.into());
+                return;
+            }
+        };
+        let expected_server_id = match self
+            .login
+            .setup
+            .expected_id_with_saved(&self.login.url, &self.prefs.communities)
+        {
+            Ok(expected) => expected,
+            Err(error) => {
+                self.error = Some(error);
+                return;
+            }
+        };
+        self.error = None;
+        let request_id = self.next_request();
+        self.busy = true;
+        // A guest has no password, so a login Relay forgot is a place lost.
+        self.send(Command::RememberNextLogins { enabled: true });
+        self.send(Command::GuestJoin {
+            authority: self.login.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+            url: self.login.url.trim().into(),
+            expected_server_id,
+            name,
+            invite: self.login.invite.trim().into(),
+            request_id,
+        });
     }
 
     fn authenticate(&mut self) {
@@ -5643,8 +5679,15 @@ fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
 pub(crate) struct GuestState {
     /// (server address, enabled) from the last `GuestAccess` answer.
     pub(crate) access: Option<(String, bool)>,
-    pub(crate) voice_offer: Option<String>,
     /// "Keep my place" form fields, cleared after use.
     pub(crate) keep_username: String,
     pub(crate) keep_password: String,
+    /// The server whose switch was last asked for, so it is asked once.
+    pub(crate) access_asked: Option<String>,
+    /// The name typed on the join form.
+    pub(crate) name: String,
+    /// "Use an account instead" on a server that takes guests.
+    pub(crate) use_account: bool,
+    /// A guest pressed sign out: show the warning before anything is lost.
+    pub(crate) confirm_sign_out: bool,
 }

@@ -462,6 +462,7 @@ impl RelayApp {
                                                 false,
                                             )
                                             .clicked()
+                                            && !self.guest_sign_out_held()
                                         {
                                             self.close_settings();
                                             if self.central_account.provider.is_some() {

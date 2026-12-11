@@ -217,6 +217,28 @@ impl RelayApp {
             "join-routing" => {
                 self.login.setup.routing = Some(route_choice::Job::preview(invitation));
             }
+            "join-guest" | "join-account" => {
+                // The server answered and offers joining with only a name.
+                let address = invitation.server.clone();
+                self.login.url = address.clone();
+                self.login.invite = invitation.code.clone();
+                self.login.registering = true;
+                self.login.setup.invitation = Some(invitation);
+                if let Ok(Some(url)) = self.login.setup.begin_check(&address, 1, false) {
+                    let summary = crate::connection_setup::ServerSummary {
+                        ok: true,
+                        server_name: "The Commons".into(),
+                        server_id: "6f1c2b9e-4d4f-4c4e-9a59-2f1d6c1d0a11".into(),
+                        protocol_version: relay_protocol::API_PROTOCOL_VERSION,
+                        rtc_enabled: true,
+                        setup_required: None,
+                        guest_join: true,
+                    };
+                    self.login.setup.accept(&address, &url, 1, Ok(summary));
+                }
+                self.guests.use_account = panel == "join-account";
+                self.account_start.bypass = true;
+            }
             "join-refused" => {
                 self.login.setup.refused = Some(route_choice::Refused {
                     invitation,

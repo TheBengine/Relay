@@ -288,6 +288,8 @@ pub(super) fn connection_chooser(
 #[derive(Default)]
 pub(super) struct HostSetup {
     pub open: bool,
+    /// "Copy invitation to this channel": the next invitation names it.
+    pub invite_channel: Option<String>,
     pub hosted_address: Option<String>,
     /// Address of a signed-in server on another computer; invitations use it as is.
     direct_address: Option<String>,
@@ -691,6 +693,7 @@ impl HostSetup {
         if let Some(proof) = proof {
             invitation = invitation.with_proof(proof);
         }
+        invitation = invitation.with_channel(self.invite_channel.take().as_deref())?;
         let invitation=invitation.with_authority(authority)?.for_sharing();
         ctx.output_mut(|output| output.copied_text = invitation.browser_link());
         self.invitation = Some(invitation);

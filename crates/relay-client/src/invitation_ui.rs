@@ -382,8 +382,10 @@ impl RelayApp {
         } else {
             &self.login.url
         };
+        let channel = self.hosting_setup.invite_channel.take();
         let invitation=Invitation::new(address, &bootstrap.server_id, code).and_then(|invite|
-            invite.with_authority(crate::host_route::bootstrap_pin(&self.login.url,&bootstrap.server_id,bootstrap.host_authority.as_ref(),None)?));
+            invite.with_authority(crate::host_route::bootstrap_pin(&self.login.url,&bootstrap.server_id,bootstrap.host_authority.as_ref(),None)?))
+            .and_then(|invite| invite.with_channel(channel.as_deref()));
         match invitation {
             Ok(mut invitation) => {
                 if let Some(proof) = proof {
