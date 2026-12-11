@@ -322,6 +322,8 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
             "description": preset.description(),
         })).collect::<Vec<_>>(),
         "chain_stages": chain_stages(),
+        // What a slider's reset button returns to: a new profile's values.
+        "defaults": to_json(&AudioSettings::new_profile()),
         "limits": {
             "microphone_gain": [0.0, 4.0],
             "playback_volume": [0.0, 2.0],

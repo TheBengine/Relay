@@ -90,6 +90,8 @@ pub const METHODS: &[Method] = &[
     write("audio.settings.discard", "R13-R30", "Drop the draft"),
     write("audio.settings.reset", "R33", "Reset voice and video settings to a new profile's defaults (into the draft)"),
     write("audio.chain.preset", "R22", "Apply a voice chain preset to the draft"),
+    read("audio.ptt_key.get", "R14", "The push-to-talk key, which works while Relay is in the background"),
+    write("audio.ptt_key.set", "R14", "Change the push-to-talk key (the page sends the key's KeyboardEvent.code)"),
     action("audio.listen.start", "R30", "Start Listen to Myself with the draft"),
     action("audio.listen.stop", "R30", "Stop Listen to Myself"),
     read("audio.setup.get", "R31", "Whether guided sound setup was offered"),
