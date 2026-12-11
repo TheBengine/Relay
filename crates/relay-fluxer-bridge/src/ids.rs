@@ -139,6 +139,11 @@ impl IdMap {
             .map(|(kind, relay_id)| (*kind, relay_id.as_str()))
     }
 
+    /// The snowflake of an id seen before. Never creates one.
+    pub fn existing(&self, kind: Kind, relay_id: &str) -> Option<u64> {
+        self.by_relay.get(&(kind, relay_id.to_owned())).copied()
+    }
+
     /// Write the map if it changed: a temporary file in the same folder,
     /// flushed, then renamed over `fluxer-ids.json`.
     pub fn save(&mut self) -> std::io::Result<()> {

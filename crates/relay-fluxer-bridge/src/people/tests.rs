@@ -196,6 +196,7 @@ impl Fixture {
             path: path.into(),
             query: Vec::new(),
             body,
+            raw: Vec::new(),
         };
         let servers: Vec<&Bootstrap> = self.servers.iter().collect();
         let mut local = self.local.clone();
@@ -864,7 +865,7 @@ fn a_settings_patch_with_a_status_becomes_presence_calls() {
 #[test]
 fn guild_notification_settings_merge_per_channel_and_become_relay_policies() {
     let mut f = Fixture::new();
-    let guild = crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Community, "c1/c1", NOW_MS);
+    let guild = crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Community, "c1", NOW_MS);
     let channel =
         crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Channel, "c1/general", NOW_MS);
     let other = crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Channel, "c1/memes", NOW_MS);
@@ -1085,6 +1086,7 @@ fn mentions_become_relays_inbox_and_hiding_one_stays_local() {
             ("before".into(), "77".into()),
         ],
         body: Value::Null,
+        raw: Vec::new(),
     };
     let view_servers: Vec<&Bootstrap> = f.servers.iter().collect();
     let view = View {

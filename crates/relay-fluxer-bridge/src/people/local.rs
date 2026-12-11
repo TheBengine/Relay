@@ -338,7 +338,8 @@ pub fn policies(
             .map(|(s, rest)| (s.to_owned(), rest.to_owned()))
     };
     if guild != "@me" {
-        if let Some((server_id, _)) = ids.relay_id(Kind::Community, guild).and_then(server_of) {
+        // A guild's key is its server id (`world::Scope::guild_id`).
+        if let Some(server_id) = ids.relay_id(Kind::Community, guild) {
             out.push((Scope::Community { server_id }, policy(&settings)));
         }
     }
