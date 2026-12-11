@@ -267,6 +267,7 @@ pub fn respond(
         Reply::Invites => {
             let rows = first.and_then(Value::as_array).cloned().unwrap_or_default();
             let guild = model::properties(ids, view, caps);
+            let channel = model::landing_channel(ids, view, None);
             let list: Vec<Value> = rows
                 .iter()
                 .filter_map(|row| {
@@ -277,7 +278,7 @@ pub fn respond(
                         "code": code,
                         "type": 0,
                         "guild": {"id": guild["id"], "name": guild["name"], "icon": guild["icon"], "features": guild["features"]},
-                        "channel": null,
+                        "channel": channel,
                         "inviter": null,
                         "uses": 0,
                         "max_uses": row["remaining_uses"],

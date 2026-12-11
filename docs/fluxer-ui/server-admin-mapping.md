@@ -338,3 +338,31 @@ wiring carries it out:
   through `events::fill_guild`.
 - Managers: fetch `GET /api/categories` and each channel's rules when the
   community connects, so overwrites in READY are real.
+
+## 13. Wiring state (11 Dec 2026)
+
+`crates/relay-client/src/fluxer_bridge/guild_admin.rs` carries out the plans
+(§12) and is first in `AREAS`. Tried against a real `relay-server` on Linux
+(`relay-web --loopback`, headless Chromium, encrypted community):
+
+- Works through REST and the settings screens: community overview, roles
+  (create, rename, delete; built-ins locked), channels and categories
+  (create, edit, move into a category, delete), invites (create returns an
+  `rlh_` handle, list), bans (ban, list, unban), timeouts (set, clear, the
+  28-day limit), kick, activity log (times are the entries' own), webhooks
+  and emoji tabs, report flow, "create community" goes to the host flow.
+- Commands go through `core.on_server`, so a request for a community that is
+  not the active connection switches to it first.
+- Categories, channel rules (channel managers) and the moderator member list
+  are read when the community connects and again after every change, then the
+  guild is sent again as `GUILD_CREATE`.
+- Voice companion channels are left out of the guild's channel list.
+- Not done in the wiring yet: renaming an emoji or sticker (needs the
+  original image bytes; the core hands out decoded pixels), the decrypted
+  message copy as report evidence (lives with messaging), joining from a
+  pasted invitation (Relay's join screen), notification settings are kept
+  for this run only.
+
+Seen in the browser and still to hide with relay-patches (§9): the Webhooks
+tab in an encrypted community, AFK channel and timeout, role icon, "Delete
+my messages" and "Pause invites", Delete on the built-in roles.

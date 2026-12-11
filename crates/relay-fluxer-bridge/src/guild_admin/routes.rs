@@ -1117,16 +1117,20 @@ fn invite_route(
         let entry = handles.get(code)?.clone();
         return match request.method.as_str() {
             "GET" => {
-                let guild = match &entry.origin {
+                let known = match &entry.origin {
                     Origin::Created { server_id } => {
                         views.iter().find(|v| v.server_id() == server_id).map(|v| {
                             let caps = Capabilities::of(v.bootstrap);
-                            model::properties(ids, v, &caps)
+                            (
+                                model::properties(ids, v, &caps),
+                                model::landing_channel(ids, v, None),
+                            )
                         })
                     }
                     Origin::Pasted => None,
                 };
-                answer(Response::ok(handle_invite(code, guild)))
+                let (guild, channel) = known.unzip();
+                answer(Response::ok(handle_invite(code, guild, channel)))
             }
             "POST" => Some(Plan::Join {
                 handle: code.to_owned(),
@@ -1160,7 +1164,7 @@ fn invite_route(
 
 /// The Fluxer invite object for a handle. `guild` is known for invitations
 /// made here; a pasted one shows a placeholder until Relay has checked it.
-pub fn handle_invite(handle: &str, guild: Option<Value>) -> Value {
+pub fn handle_invite(handle: &str, guild: Option<Value>, channel: Option<Value>) -> Value {
     let guild = guild.unwrap_or_else(
         || json!({"id": "0", "name": "Relay community", "icon": null, "features": []}),
     );
@@ -1171,7 +1175,7 @@ pub fn handle_invite(handle: &str, guild: Option<Value>) -> Value {
         "code": handle,
         "type": 0,
         "guild": {"id": guild["id"], "name": guild["name"], "icon": guild["icon"], "features": guild["features"]},
-        "channel": null,
+        "channel": channel.unwrap_or_else(model::placeholder_channel),
         "inviter": null,
         "temporary": false,
         "relay": {"verifiable": encrypted},

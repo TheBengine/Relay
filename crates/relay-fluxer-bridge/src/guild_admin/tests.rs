@@ -1439,8 +1439,14 @@ fn ready_guild_gets_this_areas_fields() {
     let (_d, mut ids) = ids();
     let view = f.view();
     let cy = view.user_id(&mut ids, "cy");
-    let mut guild = json!({"properties": {"id": "x", "name": "kept by foundation", "icon": null}, "members": [{"user": {"id": cy}, "roles": []}]});
+    let companion = view.channel_id(&mut ids, "lounge-chat");
+    let mut guild = json!({"properties": {"id": "x", "name": "kept by foundation", "icon": null}, "members": [{"user": {"id": cy}, "roles": []}], "channels": [{"id": companion, "type": 0}]});
     events::fill_guild(&mut ids, &view, &mut guild);
+    assert!(guild["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["id"] != json!(companion)));
     assert_eq!(guild["id"], guild["properties"]["id"]);
     assert_eq!(guild["properties"]["name"], "Ana's place");
     assert_eq!(guild["roles"].as_array().unwrap().len(), 4);
@@ -1473,4 +1479,23 @@ fn times_round_trip() {
         parse_iso_ms("2026-12-11T11:00:00Z")
     );
     assert_eq!(parse_iso_ms("not a time"), None);
+}
+
+#[test]
+fn invitations_always_name_a_landing_channel() {
+    // Fluxer's invite list reads `invite.channel.id` without a null check.
+    let f = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let view = f.view();
+    let general = view.channel_id(&mut ids, "general");
+    let landing = model::landing_channel(&mut ids, &view, None);
+    assert_eq!(landing["id"], json!(general));
+    assert_eq!(landing["type"], json!(model::channel_type::GUILD_TEXT));
+    let forum = model::landing_channel(&mut ids, &view, Some("forum-1"));
+    assert_eq!(forum["type"], json!(model::channel_type::GUILD_FORUM));
+    // A voice companion is not a place to land.
+    let companion = model::landing_channel(&mut ids, &view, Some("lounge-chat"));
+    assert_eq!(companion["id"], json!(general));
+    let pasted = routes::handle_invite("rlh_00", None, None);
+    assert_eq!(pasted["channel"]["id"], json!("0"));
 }

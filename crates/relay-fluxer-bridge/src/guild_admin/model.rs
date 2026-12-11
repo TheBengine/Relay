@@ -252,6 +252,45 @@ pub fn type_of(view: &CommunityView, channel: &Channel) -> Option<u8> {
     }
 }
 
+/// Where a Relay invitation lands. Relay invitations are for the whole
+/// community, but Fluxer's invite objects always name a channel: the one the
+/// invitation was made in, else the system channel, else the first text
+/// channel.
+pub fn landing_channel(ids: &mut dyn Ids, view: &CommunityView, preferred: Option<&str>) -> Value {
+    let b = view.bootstrap;
+    let find = |id: &str| {
+        b.channels
+            .iter()
+            .find(|c| c.id == id && type_of(view, c).is_some())
+    };
+    let pick = preferred
+        .and_then(find)
+        .or_else(|| {
+            b.server_presentation
+                .system_channel_id
+                .as_deref()
+                .and_then(find)
+        })
+        .or_else(|| {
+            b.channels
+                .iter()
+                .find(|c| type_of(view, c) == Some(channel_type::GUILD_TEXT))
+        });
+    match pick {
+        Some(channel) => json!({
+            "id": view.channel_id(ids, &channel.id),
+            "name": channel.name,
+            "type": type_of(view, channel).unwrap_or(channel_type::GUILD_TEXT),
+        }),
+        None => placeholder_channel(),
+    }
+}
+
+/// For an invitation whose community Relay has not checked yet.
+pub fn placeholder_channel() -> Value {
+    json!({"id": "0", "name": "", "type": channel_type::GUILD_TEXT})
+}
+
 /// Relay's four channel bits from a rule's flags.
 pub fn channel_bits(read: bool, send: bool, join: bool, stream: bool) -> u32 {
     [
@@ -535,7 +574,8 @@ pub fn audit_log(
                 "guild_admin/audit/{}",
                 view.key(&entry.sequence.to_string())
             ),
-            view.now_ms,
+            // The client shows the entry's time from its id.
+            super::routes::parse_iso_ms(&entry.created_at).unwrap_or(view.now_ms),
         );
         if before.is_some_and(|b| id.parse::<u64>().is_ok_and(|n| n >= b)) {
             continue;

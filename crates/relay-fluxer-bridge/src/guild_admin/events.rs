@@ -154,6 +154,16 @@ pub fn fill_guild(ids: &mut dyn Ids, view: &CommunityView, guild: &mut Value) {
     // overwrites), add categories, keep any other channel untouched.
     let mine = model::channels(ids, view, &caps);
     let mut merged: Vec<Value> = guild["channels"].as_array().cloned().unwrap_or_default();
+    // A voice channel's text chat is part of the voice channel in Fluxer, so
+    // Relay's companion channel is not listed on its own.
+    let companions: Vec<Value> = view
+        .bootstrap
+        .channels
+        .iter()
+        .filter(|c| c.voice_parent_id.is_some())
+        .map(|c| json!(view.channel_id(ids, &c.id)))
+        .collect();
+    merged.retain(|c| !companions.contains(&c["id"]));
     for channel in mine {
         match merged.iter_mut().find(|c| c["id"] == channel["id"]) {
             Some(existing) => {
