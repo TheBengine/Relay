@@ -14,6 +14,7 @@ mod conversations;
 mod discord_bridge;
 mod discord_channel_status;
 mod discord_host;
+mod discord_live;
 mod e2ee;
 mod gifs;
 pub use gifs::GifProxy;
@@ -177,6 +178,8 @@ struct Inner {
     discord_credential: Mutex<discord_host::Store>,
     discord_activity: tokio::sync::watch::Sender<u64>,
     discord_message_status: Mutex<&'static str>,
+    discord_live_status: Mutex<&'static str>,
+    discord_live_voice_status: Mutex<&'static str>,
     #[cfg(test)]
     test_discord_proxy: Mutex<Option<String>>,
     #[cfg(test)]
@@ -585,6 +588,8 @@ impl AppState {
             discord_credential: Mutex::new(discord_credential),
             discord_activity: tokio::sync::watch::channel(0).0,
             discord_message_status: Mutex::new("off"),
+            discord_live_status: Mutex::new("off"),
+            discord_live_voice_status: Mutex::new("off"),
             #[cfg(test)]
             test_discord_proxy: Mutex::new(None),
             #[cfg(test)]
@@ -1270,6 +1275,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/media/live/{user_id}/{kind}", get(download_live_frame))
         .merge(discord_host::routes())
         .merge(discord_channel_status::routes())
+        .merge(discord_live::routes())
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -2081,6 +2087,7 @@ async fn bootstrap(
                 "discord-command-v1".into(),
                 "discord-host-credentials-v1".into(),
                 "discord-channel-status-v1".into(),
+                relay_protocol::discord_live::CAPABILITY.into(),
                 "welcome-v1".into(),
                 "profiles-v3".into(),
             "profiles-v4".into(),

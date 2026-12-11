@@ -98,6 +98,11 @@ struct Snapshot {
     desired: Option<(u64, u64, String)>,
     expires: Option<tokio::time::Instant>,
 }
+/// Whether the old standing "N people" message should exist right now.
+#[cfg(test)]
+pub(super) fn standing_message_wanted(state: &AppState, expected: &DiscordBridgeSettings) -> bool {
+    snapshot(state, expected).active
+}
 fn snapshot(state: &AppState, expected: &DiscordBridgeSettings) -> Snapshot {
     let db = lock(&state.0.db);
     let Ok(p) = settings(&db) else {
@@ -107,7 +112,9 @@ fn snapshot(state: &AppState, expected: &DiscordBridgeSettings) -> Snapshot {
             expires: None,
         };
     };
-    let content = (same_binding(&p, expected) && p.status_enabled)
+    // A live carrier owns the Discord message now; the standing one retires.
+    let standing = same_binding(&p, expected) && p.status_enabled && !crate::discord_live::active(&db);
+    let content = standing
         .then(|| public_content(state, &db, &p, true).ok().flatten())
         .flatten();
     let desired = content
@@ -126,7 +133,7 @@ fn snapshot(state: &AppState, expected: &DiscordBridgeSettings) -> Snapshot {
             }).min()
     });
     Snapshot {
-        active: same_binding(&p, expected) && p.status_enabled,
+        active: standing,
         desired,
         expires: expiry.map(|t| {
             tokio::time::Instant::now() + Duration::from_secs(t.saturating_sub(at).max(1))

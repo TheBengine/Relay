@@ -74,6 +74,7 @@ pub(super) fn snapshot(db: &Connection, viewer: &str, b: &mut Bootstrap) {
                 | "discord-command-v1"
                 | "discord-host-credentials-v1"
                 | "discord-channel-status-v1"
+                | "discord-live-v1"
                 | "welcome-v1"
                 | "custom-roles-v1"
                 | "authenticator-v1"

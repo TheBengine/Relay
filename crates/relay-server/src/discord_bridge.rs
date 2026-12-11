@@ -30,11 +30,11 @@ pub(super) fn settings(db: &Connection) -> ApiResult<DiscordBridgeSettings> {
 
 // Fail closed when a public-looking channel has any explicit ACL. Checking this
 // again on every command also catches changes made after the administrator saved.
-fn public_room(db: &Connection, channel: &str) -> ApiResult<bool> {
+pub(super) fn public_room(db: &Connection, channel: &str) -> ApiResult<bool> {
     Ok(db.query_row("SELECT EXISTS(SELECT 1 FROM channels c WHERE c.id=?1 AND c.kind='voice' AND c.visibility='public' AND c.voice_parent_id IS NULL AND NOT EXISTS(SELECT 1 FROM channel_permissions p WHERE p.channel_id=c.id) AND NOT EXISTS(SELECT 1 FROM conversations t WHERE t.channel_id=c.id))", [channel], |r| r.get(0))?)
 }
 
-fn literal(value: &str) -> String {
+pub(super) fn literal(value: &str) -> String {
     let mut out = String::new();
     for c in value.chars() {
         if "\\`*_~|><[]()#".contains(c) {
@@ -43,6 +43,15 @@ fn literal(value: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// People in the room right now: alive voice seats of signed-in members who
+/// may still join it, each person counted once.
+pub(super) fn call_count(state: &AppState, db: &Connection, channel: &str) -> usize {
+    lock(&state.0.voice).values()
+        .filter(|v| v.channel_id == channel && v.alive_at(now()) && channel_access(db, channel, &v.user.id, JOIN).is_ok()
+            && db.query_row("SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=?1 AND user_id=?2 AND expires>?3)", params![v.token_hash, v.user.id, now()], |r| r.get::<_,bool>(0)).unwrap_or(false))
+        .map(|v| &v.user.id).collect::<HashSet<_>>().len()
 }
 
 pub(super) fn public_content(
@@ -60,10 +69,7 @@ pub(super) fn public_content(
     if !public_room(db, channel)? {
         return Ok(None);
     }
-    let count = lock(&state.0.voice).values()
-        .filter(|v| v.channel_id == channel && v.alive_at(now()) && channel_access(db, channel, &v.user.id, JOIN).is_ok()
-            && db.query_row("SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=?1 AND user_id=?2 AND expires>?3)", params![v.token_hash, v.user.id, now()], |r| r.get::<_,bool>(0)).unwrap_or(false))
-        .map(|v| &v.user.id).collect::<HashSet<_>>().len();
+    let count = call_count(state, db, channel);
     Ok(Some(format!(
         "Relay · {}\n{} {} in the call\n\nHow to join\n{}",
         if markdown {
@@ -161,7 +167,7 @@ pub(super) fn same_binding(
         && current.guild_id == expected.guild_id
 }
 
-fn command_content(
+pub(super) fn command_content(
     state: &AppState,
     expected: &DiscordBridgeSettings,
     application: u64,
@@ -178,6 +184,9 @@ fn command_content(
     };
     if !same_binding(&current, expected) {
         return UNAVAILABLE.into();
+    }
+    if crate::discord_live::active(&db) {
+        return crate::discord_live::command_text(state, &db).unwrap_or_else(|| UNAVAILABLE.into());
     }
     public_content(state, &db, &current, true)
         .ok()
