@@ -1,0 +1,15 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountTab.tsx
+index 28be8b28b..8ba90498d 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountTab.tsx
+@@ -71,7 +71,9 @@ export const AccountTabContent: React.FC<AccountTabProps> = observer(({user, sho
+ 	const needsPassword = need === AccountVerificationNeeds.SET_PASSWORD;
+ 	const isClaimed = user.accountTier !== AccountTiers.UNCLAIMED;
+ 	const credentialsManaged = credentialsManagedBySso(user);
+-	const showsRecoveryKit = usesUsernameSignIn && isClaimed && !isSsoRequired();
++	// relay-patch: Relay's community recovery code lives in Relay's account panel
++	// below (it needs Relay's confirm-it's-you step), so Fluxer's kit stays hidden.
++	const showsRecoveryKit = false && usesUsernameSignIn && isClaimed && !isSsoRequired();
+ 	const email = user.email;
+ 	let emailRow: React.ReactNode;
+ 	if (usesUsernameSignIn) {

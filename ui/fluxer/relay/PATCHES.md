@@ -11,8 +11,9 @@ rows below (settings tab types, tab list, tab components, the extra sections
 in Account, Privacy and Advanced). Also done: `002-group-invitations.patch`
 (the invitations row in the DM list) and `003-add-community.patch` (the
 "Add a Server" row below; the template import button is hidden, agreed with
-the server admin thread) and `004-guild-tabs.patch` (the two server settings
-rows below). The other rows are still to be written as patches.
+the server admin thread), `004-guild-tabs.patch` (the two server settings
+rows below) and `005-hide-recovery-kit.patch` (the Recovery kit row below).
+The other rows are still to be written as patches.
 
 | Fluxer file (fluxer_app/src/...) | Change | Why |
 |---|---|---|
@@ -23,6 +24,7 @@ rows below). The other rows are still to be written as patches.
 | `features/user/components/modals/tabs/AccountSecurityTab.tsx`, `PrivacySafetyTab.tsx`, `AdvancedSettingsTab.tsx` | Render `RELAY_USER_TAB_ADDITIONS[tab]` at the end | Relay account, This PC, desktop/about panels |
 | `features/user/components/settings_utils/GuildSettingsConstants.ts` | Add `RELAY_GUILD_TABS` types to `GuildSettingsTabType` and descriptors (`adminOnly` → `Permissions.ADMINISTRATOR`) | Hosting, Hosts, Backups, File limits, Chat features, Discord sharing (agreed with the server admin thread: this thread edits the file first; done, 004) |
 | `features/user/components/settings_utils/GuildSettingsTabComponents.ts` | Map the Relay guild tab types to their components | Same |
+| `features/user/components/modals/tabs/account_security_tab/AccountTab.tsx` | Hide Fluxer's "Recovery kit" row (`showsRecoveryKit = false`) | Relay's community recovery code is in the account panel and needs confirm-it's-you; agreed with the friends/DMs thread, who leave `/users/@me/recovery-kit` unanswered (done, 005) |
 | Channel permissions tab (server admin thread's patch) | Render `<AccessCheckSection channelId=... />` at the end | R51 |
 | Notifications tab, sound section | Hide Fluxer's browser sounds; render `SoundsSection` | R36: Relay plays sounds natively |
 | "Add a Server" modal (`features/guild/components/modals/add_guild_modal/LandingView.tsx`) | "Join community" opens `RelayScreens.openFlow('join')`; "Create community" opens `openFlow('host_setup')`; template import hidden | R39, R41 (done, 003) |
