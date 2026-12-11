@@ -17,6 +17,7 @@ import {observer} from 'mobx-react-lite';
 import {createElement, useState} from 'react';
 import {FieldError, Note} from '../../components/RelayControls';
 import styles from '../../components/RelaySettings.module.css';
+import {RelayHost} from '../../host/RelayHost';
 import {TypedConfirmModal} from '../../modals/TypedConfirmModal';
 import {RelayScreens} from '../../screens';
 import type {E2eeDevice, E2eePerson, Tone} from '../../state/E2eeTypes';
@@ -384,7 +385,7 @@ export const AdvancedSection = observer(() => {
 					expected: deviceId,
 					prompt: `Type this exact device ID to confirm: ${deviceId}`,
 					confirmLabel: 'Revoke Device',
-					run: (typed: string) => RelayE2ee.call('e2ee.devices.revoke', {device_id: deviceId, typed}),
+					run: (typed: string) => RelayHost.call('e2ee.devices.revoke', {device_id: deviceId, typed}),
 				}),
 			),
 		);
@@ -397,8 +398,7 @@ export const AdvancedSection = observer(() => {
 					expected: 'RESET DEVICE',
 					prompt: 'Type RESET DEVICE to confirm.',
 					confirmLabel: 'Reset Device',
-					run: (typed: string) =>
-						RelayE2ee.call('e2ee.device.reset', {device_id: status.own?.device_id ?? '', typed}),
+					run: (typed: string) => RelayHost.call('e2ee.device.reset', {device_id: status.own?.device_id ?? '', typed}),
 				}),
 			),
 		);

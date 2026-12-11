@@ -140,17 +140,17 @@ mod tests {
     fn catalogued_but_unbuilt_is_not_available_and_unknown_is_unknown() {
         let d = dispatcher();
         let mut core = Core::default();
-        let Outgoing::Result { result: Err(e), .. } = d.handle(&mut core, &call("hosting.status", json!({})))
+        let Outgoing::Result { result: Err(e), .. } = d.handle(&mut core, &call("panel.get", json!({})))
         else {
             panic!()
         };
         assert_eq!(e.code, ErrorCode::NotAvailable);
-        let Outgoing::Result { result: Err(e), .. } = d.handle(&mut core, &call("hosting.nope", json!({})))
+        let Outgoing::Result { result: Err(e), .. } = d.handle(&mut core, &call("panel.nope", json!({})))
         else {
             panic!()
         };
         assert_eq!(e.code, ErrorCode::UnknownMethod);
-        assert!(d.missing().contains(&"hosting.status"));
+        assert!(d.missing().contains(&"panel.get"));
         assert!(!d.missing().contains(&"e2ee.status"));
     }
 

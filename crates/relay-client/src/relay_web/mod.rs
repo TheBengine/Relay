@@ -14,3 +14,5 @@
 pub(crate) mod audio;
 pub(crate) mod connections;
 pub(crate) mod e2ee;
+pub(crate) mod panel;
+pub(crate) mod video;

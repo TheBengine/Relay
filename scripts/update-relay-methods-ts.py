@@ -13,7 +13,10 @@ TARGET = ROOT / "ui/fluxer/relay/host/methods.ts"
 
 text = SOURCE.read_text(encoding="utf-8")
 methods = re.findall(r'(?:read|write|action)\("([a-z0-9_.]+)"', text)
-topics = re.findall(r'^\s*\("([a-z0-9_.]+)", "', text, re.M)
+topics_block = text[text.index("pub const TOPICS"):text.index("];", text.index("pub const TOPICS"))]
+topics = re.findall(r'^\s*\("([a-z0-9_.]+)", "', topics_block, re.M)
+panels_block = text[text.index("pub const PANELS"):text.index("];", text.index("pub const PANELS"))]
+panels = re.findall(r'^\s*\("([a-z0-9_]+)", "', panels_block, re.M)
 lines = [
     "// SPDX-License-Identifier: AGPL-3.0-or-later",
     "//",
@@ -36,6 +39,12 @@ lines = [
     "export type RelayMethod = (typeof RELAY_METHODS)[number] | OtherStreamMethod;",
     "export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices';",
     "",
+    "export const RELAY_PANELS = [",
+    *[f"\t'{p}'," for p in panels],
+    "] as const;",
+    "",
+    "export type RelayPanel = (typeof RELAY_PANELS)[number];",
+    "",
 ]
 TARGET.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-print(f"{len(methods)} methods, {len(topics)} topics")
+print(f"{len(methods)} methods, {len(topics)} topics, {len(panels)} panels")

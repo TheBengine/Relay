@@ -69,15 +69,8 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("e2ee.backup", "History backup progress"),
     ("e2ee.transfer", "History transfer progress, and an approval request on the old PC"),
     ("connection", "Connection method and the saved communities list"),
-    ("invite", "Route checks for an invitation being joined"),
-    ("hosting", "This PC's server: setup progress, status, sharing checks"),
-    ("hosts", "Hosts page state for a community, handover and copy progress"),
-    ("backup", "Community backup and restore progress"),
-    ("account", "Relay account and community link state"),
-    ("update", "Update status and download progress"),
     ("flow", "The current step of an open multi-step flow"),
-    ("help", "Service health"),
-    ("storage", "Data location move status"),
+    ("panel", "New content for an open panel"),
 ];
 
 /// The methods of the Relay-only stream. Grouped as in the inventory.
@@ -149,74 +142,30 @@ pub const METHODS: &[Method] = &[
     write("communities.set_route", "R38", "Change one community's connection method"),
     action("communities.sign_out", "R38", "Sign out of one community"),
     action("communities.remove", "R38", "Forget a saved community on this PC"),
-    action("invite.inspect", "R39 R40", "Read an invitation: community name and the routes it offers"),
-    action("invite.check", "R39", "Check the routes of an invitation from this PC"),
-    action("invite.join", "R39", "Join with the chosen route"),
-    action("invite.firewall.allow", "R39", "Ask Windows to allow Relay's account-free connection"),
-    action("invite.lan_code", "R39", "Join a server on this network with its local code"),
-    // Hosting (R41-R53).
-    read("hosting.status", "R41 R42", "This PC's server: running, reachable, sharing mode"),
-    action("hosting.check", "R41", "Network, router and firewall checks before sharing"),
-    action("hosting.create", "R41", "Create a server on this PC"),
-    action("hosting.start", "R42", "Start this PC's server"),
-    action("hosting.stop", "R42", "Stop this PC's server"),
-    action("hosting.sharing.set", "R41", "Change how friends reach this PC's server"),
-    read("hosts.get", "R43", "Co-hosts, their accepted roles and takeover protection"),
-    write("hosts.set_role", "R43", "Offer or remove a host role for a member"),
-    write("hosts.accept_role", "R43", "Accept or decline a role offered to you"),
-    confirmed(action("hosts.takeover.enable", "R43", "Turn on takeover protection")),
-    read("handover.get", "R44", "State of a move to another host"),
-    confirmed(action("handover.start", "R44", "Start moving this community to another host")),
-    action("handover.cancel", "R44", "Stop a move"),
-    read("replica.get", "R45", "The copy of this community on this PC"),
-    write("replica.set", "R45", "Keep or stop keeping a copy on this PC"),
-    read("lan.discovery.get", "R46", "Whether people on this network can find this PC's server"),
-    write("lan.discovery.set", "R46", "Turn local network discovery on or off"),
-    read("backup.list", "R47", "Community backups on the server"),
-    action("backup.create", "R47", "Create a backup on the server"),
-    action("backup.save_local", "R47", "Save a backup to this PC"),
-    confirmed(action("backup.restore", "R47", "Restore a backup (replaces the community)")),
-    read("discord.get", "R48", "Discord /relay sharing state"),
-    write("discord.set", "R48", "Turn Discord sharing on or off and set its label"),
-    read("uploads.get", "R49", "File allowances for the community and its roles"),
-    write("uploads.set", "R49", "Change file allowances"),
-    read("chat_features.get", "R50", "Host link previews and fast search"),
-    write("chat_features.set", "R50", "Turn host link previews and fast search on or off"),
+    // Tabs whose content depends on many states (hosting, hosts, account,
+    // updates, help ...) are described by Rust as panels and drawn by one
+    // component with Fluxer's controls, like the flows above. See PANELS.
+    read("panel.get", "R42 R43 R45 R46 R47 R48 R49 R50 R52 R54-R66", "The current content of a Relay panel (see PANELS)"),
+    write("panel.input", "R42 R43 R45 R46 R47 R48 R49 R50 R52 R54-R66", "Change a field of a panel"),
+    action("panel.action", "R42 R43 R45 R46 R47 R48 R49 R50 R52 R54-R66", "Press a button of a panel"),
     action("access.check", "R51", "What a person can do in a channel, and why"),
-    read("storage.get", "R52", "Where Relay keeps its data on this PC"),
-    action("storage.move", "R52", "Move Relay's data at the next start"),
-    // Account and safety (R54-R60).
-    read("account.relay.get", "R54", "Relay account state"),
-    action("account.relay.sign_in", "R54", "Sign in to the Relay account in the browser"),
-    action("account.relay.sign_out", "R54", "Sign out of the Relay account"),
-    write("account.relay.stay_signed_in", "R54", "Remember the Relay account on this PC"),
-    read("account.link.get", "R55", "Whether this community login is linked to the Relay account"),
-    action("account.link.start", "R55", "Link this community login"),
-    action("account.link.remove", "R55", "Remove the link"),
-    confirmed(action("account.recovery_code.create", "R56", "Create a community password recovery code")),
-    action("account.password.reset_with_code", "R56", "Set a new community password with a reset or recovery code"),
-    confirmed(action("account.export", "R58", "Download my data, plus readable protected messages from this PC")),
-    action("account.passkey.create", "R57", "Create a passkey with Windows Hello"),
-    read("privacy.get", "R59 R60", "Remember login, remember drafts, game activity"),
-    write("privacy.patch", "R59 R60", "Change those"),
-    action("privacy.clear_drafts", "R59", "Clear saved drafts on this PC"),
-    action("privacy.clear_outbox", "R59", "Clear saved outgoing messages on this PC"),
-    // App, help and updates (R61-R66).
-    read("update.get", "R61", "Version, update status and automatic checks"),
-    action("update.check", "R61", "Check for an update now"),
-    action("update.download", "R61", "Download and verify an update"),
-    action("update.install", "R61", "Install and reopen Relay"),
-    write("update.settings.patch", "R61", "Turn automatic checks on or off"),
-    read("help.health", "R62", "Live status per service"),
-    read("help.recovery", "R62", "Recovery help topics"),
-    action("help.report.preview", "R62", "Build a support report to read before sharing"),
-    action("help.report.save", "R62", "Save the support report as a file"),
-    read("app.desktop.get", "R63", "Start with Windows, keep running in the background"),
-    write("app.desktop.patch", "R63", "Change those"),
-    read("app.about", "R64", "Version, build details, licences"),
-    action("app.reset_appearance", "R65", "Reset appearance settings"),
-    read("app.link_previews.get", "R66", "Show link previews from communities"),
-    write("app.link_previews.set", "R66", "Change that"),
+];
+
+/// Panels: settings content Rust describes (sections of text, fields and
+/// buttons) for the page to draw. `(id, where it is shown, inventory rows)`.
+pub const PANELS: &[(&str, &str, &str)] = &[
+    ("hosting", "Server settings > Hosting", "R42 R46"),
+    ("hosts", "Server settings > Hosts (move to another host opens the handover flow)", "R43 R44 R45"),
+    ("backups", "Server settings > Backups", "R47"),
+    ("discord", "Server settings > Discord sharing", "R48"),
+    ("uploads", "Server settings > File limits", "R49"),
+    ("chat_features", "Server settings > Chat features", "R50"),
+    ("storage", "User settings > Storage", "R52"),
+    ("account", "User settings > My Account, section Relay account and community login", "R54 R55 R56 R57 R58"),
+    ("this_pc", "User settings > Privacy & safety, section This PC", "R59 R60"),
+    ("updates", "User settings > Updates", "R61"),
+    ("help", "User settings > Help", "R62"),
+    ("desktop", "User settings > Advanced, sections Desktop, About Relay, Reset", "R63 R64 R65 R66"),
 ];
 
 /// The catalogue entry for a name, if the Relay-only stream owns it.
@@ -257,6 +206,13 @@ mod tests {
     }
 
     #[test]
+    fn panel_ids_are_unique_and_name_rows() {
+        let ids: HashSet<_> = PANELS.iter().map(|(id, _, _)| *id).collect();
+        assert_eq!(ids.len(), PANELS.len());
+        assert!(PANELS.iter().all(|(_, _, rows)| rows.starts_with('R')));
+    }
+
+    #[test]
     fn topics_are_unique() {
         let names: HashSet<_> = TOPICS.iter().map(|(name, _)| *name).collect();
         assert_eq!(names.len(), TOPICS.len());
@@ -273,7 +229,7 @@ mod tests {
 
     #[test]
     fn risky_actions_ask_to_confirm_it_is_you() {
-        for name in ["e2ee.device.reset", "backup.restore", "protection.set", "account.export"] {
+        for name in ["e2ee.device.reset", "e2ee.devices.revoke", "protection.set"] {
             assert!(find(name).unwrap().confirm, "{name}");
         }
         assert!(METHODS.iter().filter(|m| m.kind == MethodKind::Read).all(|m| !m.confirm));

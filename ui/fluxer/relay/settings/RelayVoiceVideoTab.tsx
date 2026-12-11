@@ -28,6 +28,7 @@ import {
 	TroubleshootingSection,
 	VoiceChainSection,
 } from './voice/VoiceSections';
+import {LanProfileSection, SoundsSection, SquadsSection, VideoSection} from './voice/VideoSections';
 
 /** Fluxer's tab id for Voice & video; the unsaved banner is keyed by it. */
 const TAB_ID = 'voice_video';
@@ -71,7 +72,11 @@ const RelayVoiceVideoTab: React.FC = observer(() => {
 				<VoiceChainSection {...props} />
 				<QualitySection {...props} />
 				<InGameSection {...props} />
+				<SquadsSection />
 				<ConnectionsSection {...props} />
+				<LanProfileSection />
+				<VideoSection />
+				<SoundsSection />
 				<TroubleshootingSection />
 			</SettingsTabContent>
 		</SettingsTabContainer>

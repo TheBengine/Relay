@@ -24,7 +24,9 @@ export type FlowBlock =
 export type FlowField =
 	| {kind: 'text' | 'password'; id: string; label: string; value: string; placeholder?: string; max?: number; error?: string | null}
 	| {kind: 'choice'; id: string; label: string; value: string; options: Array<{value: string; label: string; description?: string; disabled?: boolean}>; error?: string | null}
-	| {kind: 'check'; id: string; label: string; description?: string; value: boolean};
+	| {kind: 'check'; id: string; label: string; description?: string; value: boolean}
+	| {kind: 'number'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string; default?: number; disabled?: boolean}
+	| {kind: 'select'; id: string; label: string; value: string; options: Array<{value: string; label: string}>};
 
 export interface FlowAction {
 	id: string;
@@ -33,6 +35,31 @@ export interface FlowAction {
 	enabled: boolean;
 	/** The action runs a Windows prompt or check that takes a while. */
 	busy?: boolean;
+	/** Ask before running; with `typed`, the person types that exact text (Rust checks it again). */
+	confirm?: {title: string; body: string; label: string; typed?: string | null} | null;
+	/** Opens a flow instead of acting in place (for example "Move to another host"). */
+	opens_flow?: {kind: FlowKind; params?: Record<string, unknown>} | null;
+}
+
+/** A Relay panel: settings content Rust describes, drawn inside a Fluxer settings tab. */
+export interface PanelSection {
+	id: string;
+	title: string;
+	description?: string | null;
+	advanced?: boolean;
+	blocks: Array<FlowBlock>;
+	fields: Array<FlowField>;
+	actions: Array<FlowAction>;
+	/** Rows such as co-hosts, backups or roles, each with its own buttons. */
+	rows?: Array<{id: string; title: string; meta?: string | null; badge?: {text: string; tone: 'good' | 'bad' | 'muted'} | null; actions: Array<FlowAction>}>;
+}
+
+export interface PanelView {
+	sections: Array<PanelSection>;
+	/** Shown above everything, for example "Connect to a community first." */
+	notice?: {title: string; text: string} | null;
+	/** Fluxer's unsaved-changes banner is shown while true (for example edited file limits). */
+	dirty?: boolean;
 }
 
 export interface FlowView {
