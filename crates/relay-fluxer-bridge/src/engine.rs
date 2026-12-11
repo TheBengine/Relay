@@ -1,0 +1,407 @@
+//! The bridge's state between the page and Relay's core: which Relay servers
+//! are signed in, which gateway connections the page has open, and which HTTP
+//! requests still wait for an answer.
+//!
+//! The engine does no I/O and has no clock. The host (the `relay-web` window
+//! or the developer server) feeds it what arrives and the time, and carries
+//! out the [`Effect`]s it queues.
+
+use crate::gateway::{Out, Session, OP_LAZY_REQUEST};
+use crate::ids::{IdMap, Kind};
+use crate::inflate::Inflate;
+use crate::world::{self, Scope};
+use crate::{lazy, Dispatch, Ids, Response};
+use relay_protocol::Bootstrap;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+
+/// A deferred answer that is not completed in this time gets a 504.
+pub const TICKET_TIMEOUT_MS: u64 = 30_000;
+
+/// One gateway connection of the page. The host chooses the numbers.
+pub type Conn = u64;
+
+/// A deferred HTTP answer. Get one from [`Engine::defer`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ticket(pub u64);
+
+/// What the host must do. Drain with [`Engine::take_effects`].
+#[derive(Debug, PartialEq)]
+pub enum Effect {
+    /// Send a text frame on a gateway connection.
+    Frame { conn: Conn, text: String },
+    /// Close a gateway connection.
+    Close {
+        conn: Conn,
+        code: u16,
+        reason: String,
+    },
+    /// Answer the HTTP request that was deferred with this ticket.
+    Answer { ticket: Ticket, response: Response },
+}
+
+/// What a client frame asks for that the engine cannot settle alone.
+#[derive(Debug, PartialEq)]
+pub enum Asked {
+    /// Check the token, then call [`Engine::ready`] or [`Engine::reject`].
+    Identify { conn: Conn, token: String },
+    /// A guild's full state was asked for (op 14 `sync`). Run the area hooks
+    /// on `guild`, then send it with [`Engine::dispatch_to`] as `GUILD_SYNC`.
+    GuildSync {
+        conn: Conn,
+        server_id: String,
+        guild: Value,
+    },
+    /// Any other opcode after READY. Offer it to the areas.
+    Op { conn: Conn, op: u8, data: Value },
+}
+
+struct Connection {
+    session: Session,
+    inflate: Inflate,
+}
+
+pub struct Engine {
+    ids: IdMap,
+    /// Signed-in Relay servers in the order they connected.
+    servers: Vec<Bootstrap>,
+    connections: BTreeMap<Conn, Connection>,
+    /// Open tickets and when they expire.
+    tickets: HashMap<u64, u64>,
+    next_ticket: u64,
+    effects: Vec<Effect>,
+}
+
+impl Engine {
+    pub fn new(ids: IdMap) -> Self {
+        Self {
+            ids,
+            servers: Vec::new(),
+            connections: BTreeMap::new(),
+            tickets: HashMap::new(),
+            next_ticket: 1,
+            effects: Vec::new(),
+        }
+    }
+
+    pub fn ids(&mut self) -> &mut IdMap {
+        &mut self.ids
+    }
+
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    // Servers
+
+    /// A server connected or sent a fresh snapshot. Returns true when the
+    /// server is new to the engine.
+    pub fn set_server(&mut self, bootstrap: Bootstrap) -> bool {
+        match self
+            .servers
+            .iter_mut()
+            .find(|known| known.server_id == bootstrap.server_id)
+        {
+            Some(known) => {
+                *known = bootstrap;
+                false
+            }
+            None => {
+                self.servers.push(bootstrap);
+                true
+            }
+        }
+    }
+
+    pub fn remove_server(&mut self, server_id: &str) -> Option<Bootstrap> {
+        let index = self
+            .servers
+            .iter()
+            .position(|known| known.server_id == server_id)?;
+        Some(self.servers.remove(index))
+    }
+
+    pub fn servers(&self) -> &[Bootstrap] {
+        &self.servers
+    }
+
+    pub fn server(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.servers
+            .iter()
+            .find(|known| known.server_id == server_id)
+    }
+
+    /// The server behind a guild snowflake.
+    pub fn server_of_guild(&self, guild_snowflake: &str) -> Option<&Bootstrap> {
+        let server_id = Ids::relay_id(&self.ids, Kind::Community, guild_snowflake)?;
+        self.server(&server_id)
+    }
+
+    /// The signed-in person as the client's own user, or `None` while no
+    /// server is signed in.
+    pub fn own_user(&mut self, now_ms: u64) -> Option<Value> {
+        let first = self.servers.first()?;
+        let scope = Scope {
+            server_id: &first.server_id,
+            own_user_id: &first.user.id,
+            now_ms,
+        };
+        Some(world::own_user(&scope, &mut self.ids, &first.user))
+    }
+
+    /// One server as a guild, before the area hooks have run on it.
+    pub fn guild(&mut self, server_id: &str, now_ms: u64) -> Option<Value> {
+        let bootstrap = self
+            .servers
+            .iter()
+            .find(|known| known.server_id == server_id)?;
+        let scope = Scope {
+            server_id: &bootstrap.server_id,
+            own_user_id: &bootstrap.user.id,
+            now_ms,
+        };
+        Some(world::guild(&scope, &mut self.ids, bootstrap))
+    }
+
+    // Gateway
+
+    /// The page opened a gateway connection.
+    pub fn open(&mut self, conn: Conn) -> std::io::Result<()> {
+        let (session, hello) = Session::open();
+        self.connections.insert(
+            conn,
+            Connection {
+                session,
+                inflate: Inflate::new()?,
+            },
+        );
+        self.put(conn, vec![hello], 0, &|_, _| true)
+            .into_iter()
+            .for_each(drop);
+        Ok(())
+    }
+
+    pub fn closed(&mut self, conn: Conn) {
+        self.connections.remove(&conn);
+    }
+
+    pub fn connections(&self) -> impl Iterator<Item = Conn> + '_ {
+        self.connections.keys().copied()
+    }
+
+    /// A text frame from the page.
+    pub fn text(
+        &mut self,
+        conn: Conn,
+        text: &str,
+        now_ms: u64,
+        online: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<Asked> {
+        let Some(connection) = self.connections.get_mut(&conn) else {
+            return Vec::new();
+        };
+        let outs = connection.session.on_frame(text);
+        self.put(conn, outs, now_ms, online)
+    }
+
+    /// A binary (compressed) frame from the page.
+    pub fn binary(
+        &mut self,
+        conn: Conn,
+        bytes: &[u8],
+        now_ms: u64,
+        online: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<Asked> {
+        let Some(connection) = self.connections.get_mut(&conn) else {
+            return Vec::new();
+        };
+        let outs = match connection.inflate.feed(bytes) {
+            Ok(text) if text.is_empty() => Vec::new(),
+            Ok(text) => connection.session.on_frame(&text),
+            // The stream cannot be picked up again. The client reconnects.
+            Err(_) => connection.session.server_lost(),
+        };
+        self.put(conn, outs, now_ms, online)
+    }
+
+    /// The token was accepted. `ready` is READY's `d` after the area hooks.
+    pub fn ready(&mut self, conn: Conn, ready: Value) {
+        let Some(connection) = self.connections.get_mut(&conn) else {
+            return;
+        };
+        let outs = connection.session.ready(ready);
+        self.put(conn, outs, 0, &|_, _| true)
+            .into_iter()
+            .for_each(drop);
+    }
+
+    /// The token was not accepted: the client signs the account out.
+    pub fn reject(&mut self, conn: Conn) {
+        let Some(connection) = self.connections.get_mut(&conn) else {
+            return;
+        };
+        let outs = connection.session.reject();
+        self.put(conn, outs, 0, &|_, _| true)
+            .into_iter()
+            .for_each(drop);
+    }
+
+    /// READY's `d` for everything that is signed in, before the area hooks.
+    /// `None` while no server is signed in.
+    pub fn build_ready(&mut self, session_id: &str, now_ms: u64) -> Option<Value> {
+        let own = self.own_user(now_ms)?;
+        let server_ids: Vec<String> = self
+            .servers
+            .iter()
+            .map(|known| known.server_id.clone())
+            .collect();
+        let guilds = server_ids
+            .iter()
+            .filter_map(|server_id| self.guild(server_id, now_ms))
+            .collect();
+        Some(world::ready(session_id, own, guilds))
+    }
+
+    /// An event for every connection that has had its READY.
+    pub fn dispatch(&mut self, dispatch: &Dispatch) {
+        let conns: Vec<Conn> = self.connections.keys().copied().collect();
+        for conn in conns {
+            self.dispatch_to(conn, dispatch);
+        }
+    }
+
+    /// An event for one connection. Dropped before its READY.
+    pub fn dispatch_to(&mut self, conn: Conn, dispatch: &Dispatch) {
+        let Some(connection) = self.connections.get_mut(&conn) else {
+            return;
+        };
+        let outs = connection.session.dispatch(dispatch);
+        self.put(conn, outs, 0, &|_, _| true)
+            .into_iter()
+            .for_each(drop);
+    }
+
+    /// Relay lost every server connection: the client shows "reconnecting".
+    pub fn server_lost(&mut self) {
+        let conns: Vec<Conn> = self.connections.keys().copied().collect();
+        for conn in conns {
+            if let Some(connection) = self.connections.get_mut(&conn) {
+                let outs = connection.session.server_lost();
+                self.put(conn, outs, 0, &|_, _| true)
+                    .into_iter()
+                    .for_each(drop);
+            }
+        }
+    }
+
+    fn put(
+        &mut self,
+        conn: Conn,
+        outs: Vec<Out>,
+        now_ms: u64,
+        online: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<Asked> {
+        let mut asked = Vec::new();
+        for out in outs {
+            match out {
+                Out::Text(text) => self.effects.push(Effect::Frame { conn, text }),
+                Out::Close { code, reason } => {
+                    self.effects.push(Effect::Close { conn, code, reason });
+                    self.connections.remove(&conn);
+                }
+                Out::Identify { token, .. } => asked.push(Asked::Identify { conn, token }),
+                Out::Op { op, data } if op == OP_LAZY_REQUEST => {
+                    asked.extend(self.lazy(conn, &data, now_ms, online));
+                }
+                Out::Op { op, data } => asked.push(Asked::Op { conn, op, data }),
+            }
+        }
+        asked
+    }
+
+    /// Op 14: member list windows are answered here, guild syncs go back to
+    /// the host so the area hooks can run on them.
+    fn lazy(
+        &mut self,
+        conn: Conn,
+        data: &Value,
+        now_ms: u64,
+        online: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<Asked> {
+        let servers = &self.servers;
+        let dispatches = lazy::answer(
+            data,
+            &mut self.ids,
+            now_ms,
+            &|server_id| {
+                servers
+                    .iter()
+                    .find(|known| known.server_id == server_id)
+                    .map(|known| (known.server_id.as_str(), known))
+            },
+            online,
+        );
+        let mut asked = Vec::new();
+        for dispatch in dispatches {
+            if dispatch.event == "GUILD_SYNC" {
+                let server_id = dispatch
+                    .data
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(|guild| Ids::relay_id(&self.ids, Kind::Community, guild));
+                if let Some(server_id) = server_id {
+                    asked.push(Asked::GuildSync {
+                        conn,
+                        server_id,
+                        guild: dispatch.data,
+                    });
+                }
+            } else {
+                self.dispatch_to(conn, &dispatch);
+            }
+        }
+        asked
+    }
+
+    // Deferred HTTP answers
+
+    /// A ticket for an answer that arrives later.
+    pub fn defer(&mut self, now_ms: u64) -> Ticket {
+        let ticket = self.next_ticket;
+        self.next_ticket += 1;
+        self.tickets.insert(ticket, now_ms + TICKET_TIMEOUT_MS);
+        Ticket(ticket)
+    }
+
+    /// Answer a deferred request. A ticket that already expired or was
+    /// answered is ignored.
+    pub fn complete(&mut self, ticket: Ticket, response: Response) {
+        if self.tickets.remove(&ticket.0).is_some() {
+            self.effects.push(Effect::Answer { ticket, response });
+        }
+    }
+
+    /// Answer every ticket that waited too long with 504. Returns the time of
+    /// the next expiry, if any ticket is still open.
+    pub fn expire(&mut self, now_ms: u64) -> Option<u64> {
+        let mut late: Vec<u64> = self
+            .tickets
+            .iter()
+            .filter(|(_, deadline)| **deadline <= now_ms)
+            .map(|(ticket, _)| *ticket)
+            .collect();
+        late.sort_unstable();
+        for ticket in late {
+            self.tickets.remove(&ticket);
+            self.effects.push(Effect::Answer {
+                ticket: Ticket(ticket),
+                response: Response::error(504, "RELAY_TIMEOUT", "Relay did not answer in time."),
+            });
+        }
+        self.tickets.values().copied().min()
+    }
+}
+
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod tests;

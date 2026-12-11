@@ -155,11 +155,22 @@ mod tests {
         assert!(doc["api_code_version"].as_u64().unwrap() >= 1);
         let endpoints = doc["endpoints"].as_object().unwrap();
         for name in [
-            "api", "api_client", "api_public", "media", "static_cdn", "marketing", "admin",
-            "invite", "gift", "webapp",
+            "api",
+            "api_client",
+            "api_public",
+            "media",
+            "static_cdn",
+            "marketing",
+            "admin",
+            "invite",
+            "gift",
+            "webapp",
         ] {
             let url = endpoints[name].as_str().unwrap();
-            assert!(url.starts_with("http://relay-app.localhost"), "{name}: {url}");
+            assert!(
+                url.starts_with("http://relay-app.localhost"),
+                "{name}: {url}"
+            );
             assert!(!url.contains("//api"), "{name}: {url}");
         }
         assert_eq!(endpoints["gateway"], "ws://relay-app.localhost/gateway");
@@ -176,7 +187,14 @@ mod tests {
         assert_eq!(doc["community"]["direct_messages_disabled"], true);
         assert_eq!(doc["community"]["friends_disabled"], true);
         assert_ne!(doc["gif"]["provider"], "");
-        for key in ["icon_url", "symbol_url", "logo_url", "wordmark_url", "favicon_url", "theme_color"] {
+        for key in [
+            "icon_url",
+            "symbol_url",
+            "logo_url",
+            "wordmark_url",
+            "favicon_url",
+            "theme_color",
+        ] {
             assert!(doc["app_public"]["branding"].get(key).is_some(), "{key}");
         }
     }

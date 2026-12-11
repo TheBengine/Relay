@@ -9,8 +9,10 @@
 //! See `docs/fluxer-bridge/extension-points.md`.
 
 pub mod discovery;
+pub mod engine;
 pub mod gateway;
 pub mod ids;
+pub mod inflate;
 pub mod lazy;
 pub mod rest;
 pub mod world;
@@ -36,7 +38,10 @@ impl Request {
     /// Path segments without the leading slash: `/guilds/1/roles` gives
     /// `["guilds", "1", "roles"]`.
     pub fn segments(&self) -> Vec<&str> {
-        self.path.split('/').filter(|part| !part.is_empty()).collect()
+        self.path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect()
     }
 
     pub fn query_value(&self, name: &str) -> Option<&str> {
@@ -77,7 +82,11 @@ impl Response {
 
     /// For a route Relay does not have. The client degrades on a 404.
     pub fn unsupported(what: &str) -> Self {
-        Self::error(404, "UNKNOWN_ROUTE", &format!("Relay does not support {what}"))
+        Self::error(
+            404,
+            "UNKNOWN_ROUTE",
+            &format!("Relay does not support {what}"),
+        )
     }
 }
 
@@ -149,8 +158,14 @@ mod tests {
             Some("general")
         );
         assert_eq!(Ids::relay_id(&map, ids::Kind::User, &flake), None);
-        assert_eq!(Ids::existing(&map, ids::Kind::Channel, "general"), Some(flake.clone()));
+        assert_eq!(
+            Ids::existing(&map, ids::Kind::Channel, "general"),
+            Some(flake.clone())
+        );
         assert_eq!(Ids::existing(&map, ids::Kind::Channel, "never seen"), None);
-        assert_eq!(Ids::relay_id(&map, ids::Kind::Channel, "not a number"), None);
+        assert_eq!(
+            Ids::relay_id(&map, ids::Kind::Channel, "not a number"),
+            None
+        );
     }
 }
