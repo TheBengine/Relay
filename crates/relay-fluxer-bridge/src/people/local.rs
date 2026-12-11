@@ -1,7 +1,7 @@
 //! What the people area keeps on this PC because Relay's servers do not
 //! store it: Fluxer's user settings and notification settings, notes on
-//! people, pinned and closed DMs, friend nicknames, hidden mentions and the
-//! first time a relationship was seen. One file per account,
+//! people, pinned and closed DMs, friend nicknames and the first time a
+//! relationship was seen. One file per account,
 //! `fluxer-people.json` beside `fluxer-ids.json`, written atomically.
 //!
 //! Notification settings are also written through to Relay's own
@@ -29,8 +29,6 @@ pub struct Local {
     pub pinned_dms: Vec<String>,
     /// Fluxer user id to the nickname the person gave a friend.
     pub nicknames: BTreeMap<String, String>,
-    /// Fluxer message ids removed from the mentions inbox.
-    pub hidden_mentions: BTreeSet<String>,
     /// DM keys (`<server id>/<peer user id>`) the person opened, with the time.
     pub opened_dms: BTreeMap<String, u64>,
     /// DM keys the person closed; a new message opens them again.

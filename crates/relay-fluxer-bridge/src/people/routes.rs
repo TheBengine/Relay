@@ -47,6 +47,9 @@ pub enum Then {
     GroupCreated { name: String },
     /// Answer with [`group_reply`] for this group, showing this name.
     GroupRenamed { channel_id: String, name: String },
+    /// The replies are each server's `GET /api/sessions`: answer with
+    /// `auth::sessions` over `(server id, reply)` pairs.
+    Sessions,
 }
 
 /// A picture change from `PATCH /users/@me`.
@@ -92,18 +95,34 @@ pub enum Plan {
         after: Vec<Dispatch>,
     },
     SaveProfile(Box<ProfileEdit>),
-    /// `Command::MentionInbox`, continuing from the page that ended with
-    /// `before` (a Fluxer message id) when given. The messaging area shapes
-    /// the messages; hidden mentions (`Local::hidden_mentions`) are dropped.
-    MentionInbox {
-        before: Option<String>,
-        limit: u32,
+    /// `Command::Auth` on the server at `host` (or the community used last
+    /// when `None`). On success answer with `auth::token_response`; when
+    /// Relay answers `auth::AUTHENTICATOR_REQUIRED`, keep the attempt in Rust
+    /// under a new ticket and answer `auth::mfa_required(ticket)`.
+    SignIn {
+        username: String,
+        host: Option<String>,
+        password: String,
+        invite: Option<String>,
     },
-    /// `Command::MarkRead` up to the newest of these Fluxer message ids, per
-    /// conversation. Answer 204.
-    MarkMentionsRead {
-        message_ids: Vec<String>,
+    /// Repeat the sign-in kept under `ticket` with this authenticator or
+    /// recovery code as `second_factor`.
+    SecondFactor {
+        ticket: String,
+        code: String,
     },
+    /// `Command::Auth` with `register: true`. Relay needs an invitation to
+    /// join a community; without one the answer is Relay's own error.
+    Register {
+        username: String,
+        host: Option<String>,
+        password: String,
+        display_name: Option<String>,
+        invite: Option<String>,
+    },
+    /// `Command::Logout`, then `AUTH_SESSION_CHANGE`. Remembered logins are
+    /// handled by Relay's own keep/forget choice, not here.
+    SignOut,
 }
 
 fn now(response: Response) -> Plan {
@@ -133,7 +152,8 @@ fn call(server_id: &str, method: Method, path: String, body: Value) -> RelayCall
 
 /// Route one REST call. `None` when the path is not this area's.
 ///
-/// Owns `/users/...` and `/relationships/...`, plus `/channels/{id}...` when
+/// Owns `/auth/...`, `/users/...` and `/relationships/...` (but not the
+/// messaging area's read-state, mention and saved-message routes), plus `/channels/{id}...` when
 /// `{id}` is a DM or group (other channels are left to the messaging area).
 /// `local` is changed in place for local-only routes; save it when the plan
 /// says `local_changed`.
@@ -234,44 +254,25 @@ pub fn route(
             }
             _ => method_not_allowed(),
         }),
-        ["users", "@me", "mentions"] if method == "GET" => {
-            let limit = request
-                .query_value("limit")
-                .and_then(|l| l.parse::<u32>().ok())
-                .unwrap_or(25)
-                .clamp(1, 100);
-            Some(Plan::MentionInbox {
-                before: request.query_value("before").map(str::to_owned),
-                limit,
-            })
-        }
-        ["users", "@me", "mentions", "read"] if method == "POST" => {
-            let message_ids = request.body["message_ids"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|id| id.as_str().map(str::to_owned))
-                .collect();
-            Some(Plan::MarkMentionsRead { message_ids })
-        }
-        ["users", "@me", "mentions", message] if method == "DELETE" => {
-            local.hidden_mentions.insert((*message).to_owned());
-            Some(Plan::Now {
-                response: Response::no_content(),
-                dispatches: vec![Dispatch {
-                    event: "RECENT_MENTION_DELETE",
-                    data: json!({ "message_id": message }),
-                }],
-                local_changed: true,
-            })
-        }
         ["users", user, "profile"] if method == "GET" => Some(profile(user, ids, view)),
         ["users", "check-tag"] => Some(now(Response::ok(json!({ "taken": false })))),
+        // Read state, the mentions inbox, saved messages and saved media
+        // belong to the messaging area.
+        ["users", "@me", "mentions" | "saved-messages" | "preload-messages", ..]
+        | ["users", _, "memes", ..]
+        | ["users", _, "favorite-gifs", ..]
+        | ["read-states", ..] => None,
+        ["auth", ..] => Some(super::auth::route(request, view)),
         ["users", ..] | ["relationships", ..] => Some(now(Response::unsupported(&format!(
             "{} {}",
             request.method, request.path
         )))),
-        ["channels", channel, rest @ ..] => {
+        // The DM or group itself and its members. Messages, typing, pins and
+        // calls in it belong to the messaging and voice areas.
+        ["channels", channel, rest @ ..]
+            if matches!(rest, [] | ["recipients", _])
+                && matches!(method, "PATCH" | "DELETE" | "PUT") =>
+        {
             let target = channels::resolve(ids, channel)?;
             Some(private_channel(
                 method,

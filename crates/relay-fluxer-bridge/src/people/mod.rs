@@ -1,6 +1,7 @@
 //! People and personal space: friends and requests, blocking, direct
 //! messages and groups, presence and custom status, profiles, avatars and
-//! banners, the mentions inbox and the ordinary user settings.
+//! banners, sign-in and sessions, and the ordinary user settings. The
+//! mentions inbox and read states belong to the messaging area.
 //!
 //! The mapping is written down in `docs/fluxer-ui/people-mapping.md`. Where
 //! Relay and Fluxer differ, Relay's behaviour wins: groups are joined by
@@ -11,6 +12,7 @@
 //! in `crates/relay-client/src/fluxer_bridge/people.rs` turns plans into
 //! `network::Command`s.
 
+pub mod auth;
 pub mod channels;
 pub mod local;
 pub mod presence;

@@ -19,7 +19,10 @@ pub fn partial(ids: &mut dyn Ids, view: &View, server_id: &str, user: &User) -> 
         "username": user.username,
         "discriminator": "0000",
         "global_name": if display.is_empty() { Value::Null } else { json!(display) },
-        "avatar": avatar_hash(user),
+        // Null until the media route serves pictures, so nothing shows a
+        // broken image; then this becomes `avatar_hash(user)` here and in
+        // `world::user` together.
+        "avatar": Value::Null,
         "avatar_color": Value::Null,
         "flags": 0,
     })
@@ -68,7 +71,7 @@ pub fn private(ids: &mut dyn Ids, view: &View, server: &Bootstrap, mfa_enabled: 
         "bio": non_empty(&user.profile.bio),
         "pronouns": non_empty(&user.profile.appearance.pronouns),
         "accent_color": user.profile.appearance.accent,
-        "banner": banner_hash(server, &user.id),
+        "banner": Value::Null,
         "banner_color": user.profile.appearance.banner,
         "is_staff": false,
         "acls": [],
@@ -119,7 +122,7 @@ pub fn profile(
         "user_profile": {
             "bio": non_empty(&user.profile.bio),
             "pronouns": non_empty(&appearance.pronouns),
-            "banner": banner_hash(server, &user.id),
+            "banner": Value::Null,
             "banner_color": appearance.banner,
             "accent_color": appearance.accent,
         },

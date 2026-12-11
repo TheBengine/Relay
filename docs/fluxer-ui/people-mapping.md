@@ -8,9 +8,9 @@ This document lists every REST call and gateway event that Fluxer's client
 (`fluxerapp/fluxer`, commit `506ff4b`, folder `fluxer_app`) uses for one area,
 and says for each how the Rust translator ("bridge") answers it from Relay.
 
-**Area:** account sign-in beyond the stage 1 proof, friends and friend requests,
+**Area:** account sign-in, friends and friend requests,
 blocking, direct messages and group DMs, presence and custom status, profiles
-and profile cards, avatars and banners, the mentions inbox, notifications, the
+and profile cards, avatars and banners, notifications, the
 quick switcher, and the ordinary user settings both apps have (appearance,
 language, notifications, keybinds).
 
@@ -253,7 +253,7 @@ WebView.
 
 | Fluxer call | Fluxer caller | Relay | Status |
 | --- | --- | --- | --- |
-| `POST /auth/login {login, password}` (username login) | `auth/commands/AuthenticationCommands.ts` | `Command::Auth {request: AuthRequest{username, password}}` for a community URL; or the Relay account sign-in (sibling thread's start page) for the Friends service | direct |
+| `POST /auth/login {login, password}` (username login) | `auth/commands/AuthenticationCommands.ts` | `Command::Auth {request: AuthRequest{username, password}}`. Fluxer's username-instance form accepts `name@host`: the host is the community's address; a bare name means the community used last. The Relay account (Friends service) signs in on Relay's own start page (sibling thread) | direct |
 | login answer `{mfa: true, ticket, totp}` then `POST /auth/login/mfa/totp {code, ticket}` | same | Relay answers `AUTHENTICATOR_REQUIRED`; the bridge returns Fluxer's MFA-required shape, then repeats `Command::Auth` with `second_factor` | direct |
 | `POST /auth/webauthn/authentication-options`, `/auth/webauthn/authenticate` (passkey sign-in) | same | `Command::PasskeySignIn {url}` (Windows Hello runs in Rust; Fluxer's browser WebAuthn is not used) | partial |
 | `POST /auth/register` | `auth/commands/AccountEntryCommands.ts` | `Command::Auth {register: true}` with the invite code (Relay sign-up needs an invite or a Relay account) | partial |
@@ -269,11 +269,10 @@ WebView.
 
 ### 2.7 Mentions inbox
 
-| Fluxer call | Fluxer caller | Relay | Status |
-| --- | --- | --- | --- |
-| `GET /users/@me/mentions?limit&before&everyone&roles&guilds&guild_id` | `notification/commands/RecentMentionCommands.ts` | `Command::MentionInbox {remaining}` → `Update::MentionInbox {messages, remaining}`; the bridge keeps `remaining` per request and turns `before` into the next page; messages decrypted in Rust and shaped by the messaging thread's message mapper | direct |
-| `DELETE /users/@me/mentions/{id}` | same | not in Relay; hidden locally (local file) | bridge |
-| `POST /users/@me/mentions/read {message_ids}` | same | `Command::MarkRead` per channel up to the newest mentioned sequence | direct |
+Moved to the messaging area (agreed 11 Dec): `/users/@me/mentions...`,
+`/read-states/...`, saved messages, saved media and
+`/users/@me/preload-messages` are answered there, together with READY's
+`read_states`. The people area returns `None` for them.
 
 ### 2.8 Media: avatars and banners
 
@@ -282,7 +281,9 @@ Fluxer loads `{media}/avatars/{user}/{hash}.webp?size=N` and
 endpoint: `hash` is the profile `version` in hex (so a new avatar is a new URL),
 bytes come from `Command::FetchAvatar` / `Command::FetchAsset` (profile banner),
 returned as PNG whatever the extension says. Default avatars are Fluxer's
-bundled images (`AvatarUtils.ts`), no server call.
+bundled images (`AvatarUtils.ts`), no server call. Until that media route
+serves pictures, `avatar` and `banner` are sent as null everywhere (agreed with
+the foundation), so nothing shows a broken image.
 
 ## 3. Gateway
 
@@ -359,12 +360,15 @@ Pure layer: `crates/relay-fluxer-bridge/src/people/` (see
 | `channels.rs` | DM and group channels, the DM list, group invitations, `CHANNEL_*` diff |
 | `presence.rs` | status mapping, presence list and diff, opcode 3 and status patches to `PUT /api/presence` per server |
 | `local.rs` | the per-account file, Fluxer's default settings, notification settings and their Relay policies |
-| `routes.rs` | `route()`: every REST route above as a `Plan` (answer now, Relay calls, save profile, mentions) |
+| `auth.rs` | `/auth/...`: sign-in with `name@host`, the TOTP step, sign-up, sign-out, sessions |
+| `routes.rs` | `route()`: every REST route above as a `Plan` (answer now, Relay calls, save profile, sign-in) |
 
-Routes under `/channels/{id}` are answered here only when `{id}` is a DM or
-group; every other channel returns `None` for the messaging area. So the
-people area must be asked before messaging in the wiring's `AREAS` list, or
-messaging must return `None` for DM and group ids.
+Route ownership (agreed with the foundation and messaging threads): each
+area answers only its own list and returns `None` for everything else. This
+area has `/auth`, `/users` (minus messaging's read-state, mention, saved and
+preload routes) and `/relationships`, and under `/channels/{id}` only the DM
+or group itself (`PATCH`, `DELETE`) and its `/recipients/{user}`. Messages,
+typing and pins in DMs and groups are messaging's.
 
 ## 7. Tests (run on Linux, no Windows PC)
 

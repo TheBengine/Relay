@@ -991,8 +991,10 @@ fn own_user_has_the_fields_that_keep_fluxers_account_prompts_quiet() {
     let (response, ..) = answered(f.route("GET", "/users/@me", Value::Null));
     let me = response.body;
     assert_eq!(me["id"], ME);
-    assert_eq!(me["avatar"], "1a");
-    assert_eq!(me["banner"], "3");
+    // Pictures stay null until the media route serves them.
+    assert_eq!(me["avatar"], Value::Null);
+    assert_eq!(users::avatar_hash(&f.servers[1].user), json!("1a"));
+    assert_eq!(users::banner_hash(&f.servers[1], "me-fs"), json!("3"));
     assert_eq!(me["required_actions"], json!([]));
     assert_eq!(me["verified"], true);
     assert_eq!(me["account_tier"], "verified");
@@ -1076,47 +1078,148 @@ fn avatars_and_banners_resolve_to_the_right_server_and_user() {
 // ---- mentions and READY ---------------------------------------------------
 
 #[test]
-fn mentions_become_relays_inbox_and_hiding_one_stays_local() {
+fn read_state_mentions_and_saved_messages_are_left_to_messaging() {
     let mut f = Fixture::new();
-    let request = Request {
-        method: "GET".into(),
-        path: "/users/@me/mentions".into(),
-        query: vec![
-            ("limit".into(), "500".into()),
-            ("before".into(), "77".into()),
-        ],
-        body: Value::Null,
-        raw: Vec::new(),
-    };
-    let view_servers: Vec<&Bootstrap> = f.servers.iter().collect();
-    let view = View {
-        servers: view_servers,
-        own_user: ME.into(),
-        now_ms: NOW_MS,
-        local: &f.local,
-    };
-    let mut local = Local::default();
-    assert_eq!(
-        route(&request, &mut f.ids, &view, &mut local),
-        Some(Plan::MentionInbox {
-            before: Some("77".into()),
-            limit: 100
-        })
-    );
-    let (_, events, _) = answered(f.route("DELETE", "/users/@me/mentions/55", Value::Null));
-    assert_eq!(events[0].data, json!({"message_id": "55"}));
-    assert!(f.local.hidden_mentions.contains("55"));
+    for (method, path) in [
+        ("GET", "/users/@me/mentions"),
+        ("DELETE", "/users/@me/mentions/55"),
+        ("POST", "/users/@me/mentions/read"),
+        ("GET", "/users/@me/saved-messages"),
+        ("DELETE", "/users/@me/saved-messages/5"),
+        ("GET", "/users/@me/memes"),
+        ("POST", "/users/@me/favorite-gifs/resolve"),
+        ("POST", "/users/@me/preload-messages"),
+        ("POST", "/read-states/ack"),
+    ] {
+        assert!(
+            f.route(method, path, Value::Null).is_none(),
+            "{method} {path}"
+        );
+    }
+}
+
+// ---- sign-in ----------------------------------------------------------------
+
+#[test]
+fn sign_in_reads_name_at_server_and_never_answers_with_a_relay_token() {
+    let mut f = Fixture::new();
     let plan = f.route(
         "POST",
-        "/users/@me/mentions/read",
-        json!({"message_ids": ["1", "2"]}),
+        "/auth/login",
+        json!({"login": "benjamin@relay.example.org", "password": "correct horse"}),
     );
     assert_eq!(
         plan,
-        Some(Plan::MarkMentionsRead {
-            message_ids: vec!["1".into(), "2".into()]
+        Some(Plan::SignIn {
+            username: "benjamin".into(),
+            host: Some("https://relay.example.org".into()),
+            password: "correct horse".into(),
+            invite: None,
         })
     );
+    let Some(Plan::SignIn { host, .. }) = f.route(
+        "POST",
+        "/auth/login",
+        json!({"email": "ben", "password": "x"}),
+    ) else {
+        panic!()
+    };
+    assert_eq!(host, None);
+    let (response, ..) = answered(f.route("POST", "/auth/login", json!({"login": "ben"})));
+    assert_eq!(response.status, 400);
+    assert_eq!(auth::parse_login("a b"), None);
+    assert_eq!(auth::parse_login("@host"), None);
+    assert_eq!(
+        auth::parse_login("me@http://10.0.0.2:8080/"),
+        Some(("me".into(), Some("http://10.0.0.2:8080".into())))
+    );
+
+    let ok = auth::token_response("handle-1", json!({"id": ME, "username": "ben"}));
+    assert_eq!(ok.body["user_id"], ME);
+    assert_eq!(ok.body["token"], "handle-1");
+}
+
+#[test]
+fn relays_second_factor_becomes_fluxers_mfa_step() {
+    let mut f = Fixture::new();
+    let mfa = auth::mfa_required("t1");
+    assert_eq!(mfa.body["mfa"], true);
+    assert_eq!(mfa.body["totp"], true);
+    assert_eq!(
+        f.route(
+            "POST",
+            "/auth/login/mfa/totp",
+            json!({"ticket": "t1", "code": " 123456 "})
+        ),
+        Some(Plan::SecondFactor {
+            ticket: "t1".into(),
+            code: "123456".into()
+        })
+    );
+    assert_eq!(
+        auth::sign_in_error(auth::AUTHENTICATOR_INVALID).body["code"],
+        "INVALID_MFA_CODE"
+    );
+    assert_eq!(
+        auth::sign_in_error("Wrong password").body["message"],
+        "Wrong password"
+    );
+}
+
+#[test]
+fn sign_up_sign_out_and_sessions() {
+    let mut f = Fixture::new();
+    let plan = f.route(
+        "POST",
+        "/auth/register",
+        json!({"username": "ben@relay.example.org", "password": "pw", "global_name": "Ben", "invite_code": "abc"}),
+    );
+    assert_eq!(
+        plan,
+        Some(Plan::Register {
+            username: "ben".into(),
+            host: Some("https://relay.example.org".into()),
+            password: "pw".into(),
+            display_name: Some("Ben".into()),
+            invite: Some("abc".into()),
+        })
+    );
+    assert_eq!(
+        f.route("POST", "/auth/logout", Value::Null),
+        Some(Plan::SignOut)
+    );
+
+    let (calls, then, _) = relay(f.route("GET", "/auth/sessions", Value::Null));
+    assert_eq!(then, Then::Sessions);
+    assert_eq!(calls.len(), 2);
+    assert!(calls
+        .iter()
+        .all(|c| c.path == "/api/sessions" && c.method == Method::Get));
+    let list = auth::sessions(&[(
+        "fs".into(),
+        json!([{"id": "h1", "created_at": NOW_MS / 1000, "expires_at": 0, "current": true}]),
+    )]);
+    assert_eq!(list[0]["id_hash"], "fs:h1");
+    assert_eq!(list[0]["current"], true);
+    assert_eq!(list[0]["approx_last_used_at"], iso(NOW_MS));
+
+    let (calls, ..) = relay(f.route(
+        "POST",
+        "/auth/sessions/logout",
+        json!({"session_id_hashes": ["fs:h1", "c1:h2"]}),
+    ));
+    assert_eq!(calls[0].path, "/api/sessions/h1");
+    assert_eq!(calls[1].server_id, "c1");
+    for bad in [
+        json!({"session_id_hashes": ["zz:h"]}),
+        json!({"session_id_hashes": ["fs:a/b"]}),
+        json!({}),
+    ] {
+        let (response, ..) = answered(f.route("POST", "/auth/sessions/logout", bad));
+        assert_eq!(response.status, 400);
+    }
+    let (response, ..) = answered(f.route("POST", "/auth/sso/start", Value::Null));
+    assert_eq!(response.status, 404);
 }
 
 #[test]
