@@ -5,7 +5,8 @@
 //! Built: `invite` for a community on another PC (the egui "Invite someone"
 //! dialog: one invitation with the device proof, the host pin, this PC's
 //! extra addresses and the iroh route, shared as a browser link). The other
-//! kinds answer `not_available` until their Rust side lands.
+//! kinds answer `not_available` until their Rust side lands. `join` (a
+//! friend's invitation, then an account there) is in `relay_only_join.rs`.
 
 use super::super::{media, Core};
 use crate::network::{CommandOrigin, Update};
@@ -16,6 +17,9 @@ use relay_fluxer_bridge::relay_host::{ApiError, Dispatcher, ErrorCode, Outgoing}
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
+
+#[path = "relay_only_join.rs"]
+mod join;
 
 enum Invite {
     Waiting,
@@ -32,6 +36,7 @@ struct InviteFlow {
 
 enum Flow {
     Invite(InviteFlow),
+    Join(Box<join::Join>),
 }
 
 #[derive(Default)]
@@ -46,11 +51,7 @@ thread_local! {
 
 pub(super) fn register(d: &mut Dispatcher<Core>) {
     d.register("flow.open", open)
-        .register("flow.input", |_, params| {
-            let id = param_str(params, "flow_id")?;
-            known(id)?;
-            Err(ApiError::field("field", "This step has nothing to fill in."))
-        })
+        .register("flow.input", flow_input)
         .register("flow.action", action)
         .register("flow.close", |_, params| {
             let id = param_str(params, "flow_id")?;
@@ -67,12 +68,30 @@ fn known(id: &str) -> Result<(), ApiError> {
     }
 }
 
+/// `flow.input {flow_id, field, value}`. Fields that change which buttons
+/// are on send the page a new view.
+fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let id = param_str(params, "flow_id")?.to_owned();
+    let field = param_str(params, "field")?;
+    let value = params.get("value").cloned().unwrap_or(Value::Null);
+    known(&id)?;
+    FLOWS.with(|flows| match flows.borrow_mut().open.get_mut(&id) {
+        Some(Flow::Join(join)) => join::input(join, field, &value),
+        _ => Err(ApiError::field("field", "This step has nothing to fill in.")),
+    })?;
+    if field == "invitation" {
+        redraw(core, &id);
+    }
+    Ok(json!({}))
+}
+
 fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let kind = param_str(params, "kind")?;
     let inner = params.get("params").cloned().unwrap_or_else(|| json!({}));
     let flow = match kind {
         "invite" => Flow::Invite(start_invite(core, &inner)?),
-        "join" | "host_setup" | "handover" | "relay_account" | "password_reset" => {
+        "join" => Flow::Join(Box::new(join::start(&inner))),
+        "host_setup" | "handover" | "relay_account" | "password_reset" => {
             return Err(ApiError::not_available(
                 "This is not available in this window yet. Use the classic Relay window for now.",
             ))
@@ -94,6 +113,30 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let id = param_str(params, "flow_id")?.to_owned();
     let action = param_str(params, "action")?;
     known(&id)?;
+    // The join flow's buttons. The flow is taken out while it runs, so the
+    // core can be used freely, and put back unless it closed.
+    let taken = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        match flows.open.remove(&id) {
+            Some(Flow::Join(join)) => Some(join),
+            Some(other) => {
+                flows.open.insert(id.clone(), other);
+                None
+            }
+            None => None,
+        }
+    });
+    if let Some(mut flow) = taken {
+        let result = join::action(core, &mut flow, action);
+        let close = matches!(result, Ok(true));
+        if close {
+            deliver(core, &id, None);
+        } else {
+            FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Join(flow)));
+            redraw(core, &id);
+        }
+        return result.map(|_| json!({}));
+    }
     match action {
         "done" => {
             FLOWS.with(|flows| flows.borrow_mut().open.remove(&id));
@@ -138,8 +181,36 @@ fn redraw(core: &Core, id: &str) {
     }
 }
 
+/// Runs `each` on every open join flow, with the flow taken out so it may use
+/// the core; redraws changed ones and ends closed ones.
+fn each_join(core: &mut Core, mut each: impl FnMut(&mut Core, &mut join::Join) -> (bool, bool)) {
+    let ids: Vec<String> = FLOWS.with(|flows| {
+        flows.borrow().open.iter().filter(|(_, f)| matches!(f, Flow::Join(_))).map(|(id, _)| id.clone()).collect()
+    });
+    for id in ids {
+        let Some(Flow::Join(mut flow)) = FLOWS.with(|flows| flows.borrow_mut().open.remove(&id)) else {
+            continue;
+        };
+        let (changed, close) = each(core, &mut flow);
+        if close {
+            deliver(core, &id, None);
+            continue;
+        }
+        FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Join(flow)));
+        if changed {
+            redraw(core, &id);
+        }
+    }
+}
+
+/// Every pass of the bridge loop: route measuring of open join flows.
+pub(super) fn tick(core: &mut Core) {
+    each_join(core, |core, flow| (join::tick(core, flow), false));
+}
+
 /// Answers from Relay's core for open flows.
 pub(super) fn on_update(core: &mut Core, update: &Update) {
+    each_join(core, |core, flow| join::on_update(core, flow, update));
     let (request, result) = match update {
         Update::Invite { request_id: Some(request_id), code, proof, .. } => (*request_id, Ok((code.clone(), proof.clone()))),
         Update::InviteFailed { request_id, error, .. } => (*request_id, Err(error.clone())),
@@ -147,10 +218,10 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
     };
     let changed = FLOWS.with(|flows| {
         let mut flows = flows.borrow_mut();
-        // One flow kind today; a `let ... else` takes the next ones.
-        let (id, Flow::Invite(invite)) = flows.open.iter_mut().find(|(_, flow)| {
+        let (id, flow) = flows.open.iter_mut().find(|(_, flow)| {
             matches!(flow, Flow::Invite(invite) if invite.request_id == request && matches!(invite.state, Invite::Waiting))
         })?;
+        let Flow::Invite(invite) = flow else { return None };
         invite.state = match result {
             Ok((code, proof)) => match invitation_link(invite, &code, proof) {
                 Ok((link, local_only)) => Invite::Ready { link, local_only },
@@ -211,6 +282,7 @@ fn invitation_link(
 fn view_of(flow: &Flow) -> FlowView {
     match flow {
         Flow::Invite(invite) => invite_view(invite),
+        Flow::Join(join) => join::view(join),
     }
 }
 

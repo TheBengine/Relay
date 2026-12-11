@@ -34,7 +34,7 @@ pub(super) const AREA: Area = Area {
     rest,
     on_update,
     invoke,
-    tick: updates::tick,
+    tick,
     ..Area::NONE
 };
 
@@ -80,6 +80,11 @@ fn dispatcher() -> Dispatcher<Core> {
     squads::register(&mut d);
     flows::register(&mut d);
     d
+}
+
+fn tick(core: &mut Core) {
+    updates::tick(core);
+    flows::tick(core);
 }
 
 /// Answers no route; a request from the page counts as the person being
