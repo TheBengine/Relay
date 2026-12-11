@@ -130,10 +130,12 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
 impl State {
     fn local(&mut self, core: &Core) -> &mut Local {
         self.local.get_or_insert_with(|| {
-            Local::open(core.data_dir()).unwrap_or_else(|error| {
+            let mut local = Local::open(core.data_dir()).unwrap_or_else(|error| {
                 eprintln!("relay-web: cannot read the people file: {error}");
                 Local::default()
-            })
+            });
+            local.system_locale = Some(system_locale().into());
+            local
         })
     }
 
@@ -143,6 +145,15 @@ impl State {
                 eprintln!("relay-web: cannot save the people file: {error}");
             }
         }
+    }
+}
+
+/// The PC's language as Fluxer names it, so dates and the clock match the
+/// interface language the page took from the same PC.
+fn system_locale() -> &'static str {
+    match crate::i18n::Language::System.resolve() {
+        crate::i18n::Locale::Danish => "da",
+        crate::i18n::Locale::English => "en-US",
     }
 }
 

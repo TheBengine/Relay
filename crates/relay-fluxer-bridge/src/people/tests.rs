@@ -807,6 +807,22 @@ fn relays_custom_status_limits_are_kept() {
 // ---- settings -------------------------------------------------------------
 
 #[test]
+fn the_pcs_language_is_the_locale_until_the_person_picks_one() {
+    let mut f = Fixture::new();
+    f.local.system_locale = Some("da".into());
+    let (response, ..) = answered(f.route("GET", "/users/@me/settings", Value::Null));
+    assert_eq!(response.body["locale"], "da");
+    assert_eq!(response.body["time_format"], 0);
+    let (response, ..) =
+        answered(f.route("PATCH", "/users/@me/settings", json!({"locale": "en-US"})));
+    assert_eq!(response.body["locale"], "en-US");
+    // Never written to the file.
+    assert!(!serde_json::to_string(&f.local)
+        .unwrap()
+        .contains("system_locale"));
+}
+
+#[test]
 fn profile_badge_preview_is_empty() {
     let mut f = Fixture::new();
     let (response, ..) = answered(f.route("POST", "/users/@me/profile-badges/preview", json!({})));

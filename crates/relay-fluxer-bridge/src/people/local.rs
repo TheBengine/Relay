@@ -35,6 +35,10 @@ pub struct Local {
     pub closed_dms: BTreeSet<String>,
     /// Fluxer user id to the first time a relationship with them was seen (ms).
     pub since: BTreeMap<String, u64>,
+    /// The PC's language as a Fluxer locale (`da`, `en-US`), used until the
+    /// person picks one. Set by the wiring; never saved.
+    #[serde(skip)]
+    pub system_locale: Option<String>,
 }
 
 impl Local {
@@ -80,6 +84,11 @@ impl Local {
     pub fn user_settings(&self, status: &str, custom_status: Value) -> Value {
         let mut settings = default_user_settings();
         if let Value::Object(target) = &mut settings {
+            // Fluxer formats dates and the clock from this locale (time
+            // format 0 follows it), so it must match the interface language.
+            if let Some(locale) = &self.system_locale {
+                target.insert("locale".into(), json!(locale));
+            }
             for (key, value) in &self.settings {
                 if target.contains_key(key) && !STATUS_KEYS.contains(&key.as_str()) {
                     target.insert(key.clone(), value.clone());
