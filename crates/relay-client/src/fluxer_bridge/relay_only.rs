@@ -26,6 +26,8 @@ mod panels;
 mod settings;
 #[path = "relay_only_squads.rs"]
 mod squads;
+#[path = "relay_only_storage.rs"]
+mod storage;
 #[path = "relay_only_updates.rs"]
 mod updates;
 
@@ -85,6 +87,10 @@ fn dispatcher() -> Dispatcher<Core> {
 fn tick(core: &mut Core) {
     updates::tick(core);
     flows::tick(core);
+    let wake = core.repaint_context().clone();
+    if let Some(view) = storage::tick(&wake) {
+        core.deliver(&Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
+    }
 }
 
 /// Answers no route; a request from the page counts as the person being
@@ -359,10 +365,10 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
 fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
-    let view = if panel == updates::PANEL {
-        updates::get(core)
-    } else {
-        panels::get(core, &panel, community.as_deref())?
+    let view = match panel.as_str() {
+        updates::PANEL => updates::get(core),
+        storage::PANEL => storage::get(),
+        _ => panels::get(core, &panel, community.as_deref())?,
     };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
 }
@@ -370,10 +376,10 @@ fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
 fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
     let community = community_of(core, params);
-    let view = if panel == updates::PANEL {
-        updates::input(core, params)?
-    } else {
-        panels::input(core, &panel, community.as_deref(), params)?
+    let view = match panel.as_str() {
+        updates::PANEL => updates::input(core, params)?,
+        storage::PANEL => storage::input(params)?,
+        _ => panels::input(core, &panel, community.as_deref(), params)?,
     };
     // Other open copies of this panel (another settings window) redraw.
     let guild = params.get("guild_id").and_then(Value::as_str);
@@ -388,6 +394,7 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let guild = params.get("guild_id").and_then(Value::as_str);
     let view = match panel.as_str() {
         updates::PANEL => updates::action(core, params)?,
+        storage::PANEL => storage::action(&core.repaint_context().clone(), params)?,
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
             let community = community_of(core, params);
