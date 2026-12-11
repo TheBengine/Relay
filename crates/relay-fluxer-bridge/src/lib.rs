@@ -12,6 +12,7 @@ pub mod discovery;
 pub mod gateway;
 pub mod guild_admin;
 pub mod ids;
+pub mod lazy;
 pub mod rest;
 pub mod world;
 
