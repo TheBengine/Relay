@@ -18,6 +18,8 @@ use relay_protocol::{Bootstrap, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_chat_features.rs"]
+mod chat_features;
 #[path = "relay_only_flows.rs"]
 mod flows;
 #[path = "relay_only_panels.rs"]
@@ -132,6 +134,7 @@ fn on_update(core: &mut Core, update: &Update) {
     flows::on_update(core, update);
     updates::on_update(update);
     uploads::on_update(core, update);
+    chat_features::on_update(core, update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -373,6 +376,7 @@ fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         updates::PANEL => updates::get(core),
         storage::PANEL => storage::get(),
         uploads::PANEL => uploads::get(core, community.as_deref(), guild.as_deref())?,
+        chat_features::PANEL => chat_features::get(core, community.as_deref(), guild.as_deref())?,
         _ => panels::get(core, &panel, community.as_deref())?,
     };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
@@ -385,6 +389,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         updates::PANEL => updates::input(core, params)?,
         storage::PANEL => storage::input(params)?,
         uploads::PANEL => uploads::input(core, community.as_deref(), params)?,
+        chat_features::PANEL => chat_features::input(core, community.as_deref(), params)?,
         _ => panels::input(core, &panel, community.as_deref(), params)?,
     };
     // Other open copies of this panel (another settings window) redraw.
@@ -404,6 +409,10 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         uploads::PANEL => {
             let community = community_of(core, params);
             uploads::action(core, community.as_deref(), params)?
+        }
+        chat_features::PANEL => {
+            let community = community_of(core, params);
+            chat_features::action(core, community.as_deref(), params)?
         }
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
