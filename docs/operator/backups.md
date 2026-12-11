@@ -31,6 +31,11 @@ Copy the whole folder, not just a `.sqlite3` file. Passwords and sign-ins are
 sealed with a key in `credential-seal/`. A database restored without that key
 works, but every member must reset their password.
 
+If you announce live calls in Discord with a webhook, its URL is in
+`discord-live/webhook.url`, so a whole-folder copy contains it too. Anyone
+with that URL can post in that Discord channel; keep the copy private, or
+delete the webhook in Discord and make a new one if a copy leaks.
+
 ## Restore
 
 **A database snapshot on the same server:** sign in as the owner and use the

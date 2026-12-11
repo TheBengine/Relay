@@ -1,6 +1,18 @@
 # Live Relay calls in Discord: design
 
-Date: 11 December 2026. Status: waiting for Benjamin's approval. Nothing is built.
+Date: 11 December 2026. Status: approved by Benjamin on 11 December 2026
+and built (see `docs/superpowers/plans/2026-12-11-discord-live-calls.md`).
+
+## Differences in the build
+
+- The link is built by the server from a server address the admin confirms
+  in the settings (prefilled from the current connection when it is public),
+  not from a template made by the client. It is a version 1 invitation; the
+  version 6 channel target arrives with the guest join work.
+- The webhook URL is a private file under the data folder on every platform,
+  not the Windows credential store.
+- A room that stops being public ends the announcement at once, without the
+  60 second grace period.
 
 ## Intent and why
 
