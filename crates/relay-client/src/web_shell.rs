@@ -11,8 +11,7 @@ use crate::fluxer_bridge::{HostEvent, Start};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-// The window that reads `client` without the loopback host lands next.
-#[cfg_attr(not(feature = "web-ui-loopback"), allow(dead_code))]
+#[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
 struct Options {
     /// The folder with the built client (`index.html`, `assets/`).
     client: PathBuf,
@@ -111,6 +110,82 @@ fn start(config: &std::path::Path) -> Start {
     }
 }
 
+/// What the bridge sends to the page outside of HTTP answers.
+#[cfg(any(windows, feature = "web-ui-loopback"))]
+enum PageOut {
+    /// A gateway text frame for one of the page's connections.
+    WsText { conn: u64, text: String },
+    WsClose {
+        conn: u64,
+        code: u16,
+        reason: String,
+    },
+    /// A `relay.invoke` result or event, as JSON text.
+    Deliver(String),
+}
+
+/// One message the page posted on its host channel (`window.ipc`): gateway
+/// traffic from `web_shell_init.js`, or a `relay.invoke` call. `send` passes
+/// an event to the bridge; `out` carries what comes back for the page.
+#[cfg(any(windows, feature = "web-ui-loopback"))]
+fn page_message(
+    send: &dyn Fn(HostEvent) -> bool,
+    out: std::sync::Arc<dyn Fn(PageOut) + Send + Sync>,
+    text: &str,
+) {
+    use base64::Engine as _;
+    let Ok(message) = serde_json::from_str::<serde_json::Value>(text) else {
+        return;
+    };
+    let conn = message.get("conn").and_then(|value| value.as_u64());
+    match (message.get("op").and_then(|value| value.as_str()), conn) {
+        (Some("ws.reset"), _) => {
+            send(HostEvent::WsReset);
+        }
+        (Some("ws.open"), Some(conn)) => {
+            let sink = Box::new(move |frame: crate::fluxer_bridge::WsOut| {
+                out(match frame {
+                    crate::fluxer_bridge::WsOut::Text(text) => PageOut::WsText { conn, text },
+                    crate::fluxer_bridge::WsOut::Close { code, reason } => {
+                        PageOut::WsClose { conn, code, reason }
+                    }
+                })
+            });
+            send(HostEvent::WsOpen { conn, sink });
+        }
+        (Some("ws.text"), Some(conn)) => {
+            if let Some(text) = message.get("text").and_then(|value| value.as_str()) {
+                send(HostEvent::WsText {
+                    conn,
+                    text: text.to_owned(),
+                });
+            }
+        }
+        (Some("ws.binary"), Some(conn)) => {
+            let bytes = message
+                .get("data")
+                .and_then(|value| value.as_str())
+                .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
+            if let Some(bytes) = bytes {
+                send(HostEvent::WsBinary { conn, bytes });
+            }
+        }
+        (Some("ws.close"), Some(conn)) => {
+            send(HostEvent::WsClosed { conn });
+        }
+        (Some("relay.invoke"), _) => {
+            send(HostEvent::Invoke {
+                json: text.to_owned(),
+            });
+        }
+        _ => {}
+    }
+}
+
+/// The script every page of the new interface starts with.
+#[cfg(any(windows, feature = "web-ui-loopback"))]
+const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
+
 pub(crate) fn run() -> i32 {
     let options = match options() {
         Ok(options) => options,
@@ -138,17 +213,17 @@ pub(crate) fn run() -> i32 {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
             let origin = format!("http://127.0.0.1:{port}");
+            let shared = loopback::shared(port, options.client.clone(), events);
             let host = Host {
                 gateway: format!("ws://127.0.0.1:{port}/gateway"),
                 origin: origin.clone(),
-                // A browser tab has no host channel; Relay-only screens need
-                // the real window.
-                deliver: Box::new(|_| {}),
+                deliver: Box::new({
+                    let shared = shared.clone();
+                    move |json| shared.to_page(PageOut::Deliver(json))
+                }),
+                token: None,
             };
-            let server = std::thread::spawn({
-                let client = options.client.clone();
-                move || loopback::serve(port, client, events)
-            });
+            let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
             drop(server);
             match result {
@@ -164,13 +239,365 @@ pub(crate) fn run() -> i32 {
             eprintln!("This build of Relay cannot serve its interface to a browser.");
             2
         }
+        #[cfg(windows)]
+        None => window::run(options.client, config, events, inbox, wake, start),
+        #[cfg(not(windows))]
         None => {
-            // The WebView2 window is the next step of the new interface. Until
-            // it lands, this binary only runs with --loopback in developer
-            // builds.
-            let _ = (inbox, wake, start, config);
-            eprintln!("The Relay window for the new interface is not built yet.");
+            let _ = (inbox, wake, start, config, events);
+            eprintln!("The Relay window needs Windows. Use --loopback in a developer build.");
             2
+        }
+    }
+}
+
+/// The page's token is kept between runs so the page stays signed in. It
+/// opens nothing by itself: only this window's own origin accepts it, and no
+/// port listens.
+#[cfg(windows)]
+fn saved_page_token(config: &std::path::Path) -> String {
+    let path = config.join("web-page-token");
+    if let Ok(saved) = std::fs::read_to_string(&path) {
+        let saved = saved.trim();
+        if saved.len() == 32 && saved.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return saved.to_owned();
+        }
+    }
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    if let Err(error) = std::fs::write(&path, &token) {
+        eprintln!("relay-web: cannot save the page token: {error}");
+    }
+    token
+}
+
+#[cfg(windows)]
+mod window {
+    //! The window: an eframe window whose whole client area is one WebView2
+    //! surface. The page's requests arrive through a custom protocol (shown
+    //! to the page as `http://relay.localhost`), its gateway frames through
+    //! the IPC channel. No port is opened.
+
+    use super::{page_message, PageOut, INIT_SCRIPT};
+    use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
+    use eframe::egui;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle, WindowHandle};
+    use relay_fluxer_bridge::rest;
+    use std::borrow::Cow;
+    use std::path::PathBuf;
+    use std::sync::{mpsc, Arc, Mutex};
+    use windows::Win32::{
+        Foundation::{HWND, RECT},
+        UI::WindowsAndMessaging::GetClientRect,
+    };
+    use wry::dpi::{PhysicalPosition, PhysicalSize};
+    use wry::http::{header::CONTENT_TYPE, Response};
+    use wry::WebViewBuilderExtWindows;
+
+    /// What the page sees as its origin. wry maps the `relay` scheme to it.
+    const ORIGIN: &str = "http://relay.localhost";
+    const SCHEME: &str = "relay";
+
+    struct Parent(raw_window_handle::Win32WindowHandle);
+    impl HasWindowHandle for Parent {
+        fn window_handle(&self) -> Result<WindowHandle<'_>, raw_window_handle::HandleError> {
+            // Captured from this app's CreationContext and kept on its UI thread.
+            Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(self.0)) })
+        }
+    }
+
+    type Events = Arc<Mutex<mpsc::Sender<HostEvent>>>;
+
+    fn send(events: &Events, event: HostEvent) -> bool {
+        events
+            .lock()
+            .map(|events| events.send(event).is_ok())
+            .unwrap_or(false)
+    }
+
+    fn answer(status: u16, content_type: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
+        Response::builder()
+            .status(status)
+            .header(CONTENT_TYPE, content_type)
+            .header("Cache-Control", "no-store")
+            .body(Cow::Owned(body))
+            .unwrap_or_else(|_| Response::new(Cow::Borrowed(&[][..])))
+    }
+
+    /// One request of the page: ask the bridge, then read a file or send JSON.
+    fn serve(
+        events: &Events,
+        client: PathBuf,
+        request: wry::http::Request<Vec<u8>>,
+        responder: wry::RequestAsyncResponder,
+    ) {
+        let method = request.method().as_str().to_owned();
+        let path_and_query = request
+            .uri()
+            .path_and_query()
+            .map(|value| value.as_str().to_owned())
+            .unwrap_or_else(|| "/".to_owned());
+        let reply = Box::new(move |reply: HttpReply| match reply {
+            // Files are read off the bridge thread so a large one cannot hold
+            // up the gateway.
+            HttpReply::File(path) => {
+                std::thread::spawn(move || {
+                    responder.respond(match std::fs::read(client.join(&path)) {
+                        Ok(bytes) => answer(200, rest::content_type(&path), bytes),
+                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                    });
+                });
+            }
+            HttpReply::Page => {
+                std::thread::spawn(move || {
+                    responder.respond(match std::fs::read_to_string(client.join("index.html")) {
+                        Ok(html) => answer(
+                            200,
+                            "text/html; charset=utf-8",
+                            rest::page(&html, ORIGIN, "relay").into_bytes(),
+                        ),
+                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                    });
+                });
+            }
+            HttpReply::Json(response) => {
+                let body = if response.body.is_null() {
+                    Vec::new()
+                } else {
+                    response.body.to_string().into_bytes()
+                };
+                responder.respond(answer(response.status, "application/json", body));
+            }
+        });
+        // If the bridge is gone the closure is dropped with the event and the
+        // page's request fails, which is all that can be done then.
+        send(
+            events,
+            HostEvent::Http {
+                method,
+                path_and_query,
+                body: request.into_body(),
+                reply,
+            },
+        );
+    }
+
+    fn script(out: PageOut) -> String {
+        match out {
+            PageOut::WsText { conn, text } => format!(
+                "window.__relayWs.text({conn},{})",
+                serde_json::Value::String(text)
+            ),
+            PageOut::WsClose { conn, code, reason } => format!(
+                "window.__relayWs.close({conn},{code},{})",
+                serde_json::Value::String(reason)
+            ),
+            PageOut::Deliver(json) => {
+                format!("window.__relayHost&&window.__relayHost.deliver({json})")
+            }
+        }
+    }
+
+    struct App {
+        parent: Parent,
+        context: wry::WebContext,
+        view: Option<wry::WebView>,
+        failed: Option<String>,
+        client: PathBuf,
+        events: Events,
+        scripts: mpsc::Receiver<String>,
+        script_sender: mpsc::Sender<String>,
+        bounds: Option<(u32, u32)>,
+        focused: bool,
+    }
+
+    impl App {
+        fn open(&mut self, ctx: &egui::Context) -> Result<wry::WebView, String> {
+            let protocol_events = self.events.clone();
+            let client = self.client.clone();
+            let ipc_events = self.events.clone();
+            let scripts = Mutex::new(self.script_sender.clone());
+            let repaint = ctx.clone();
+            let page_out: Arc<dyn Fn(PageOut) + Send + Sync> = Arc::new(move |out| {
+                if let Ok(scripts) = scripts.lock() {
+                    let _ = scripts.send(script(out));
+                }
+                repaint.request_repaint();
+            });
+            let links = ctx.clone();
+            wry::WebViewBuilder::new_with_web_context(&mut self.context)
+                .with_asynchronous_custom_protocol(
+                    SCHEME.to_owned(),
+                    move |_, request, responder| {
+                        serve(&protocol_events, client.clone(), request, responder);
+                    },
+                )
+                .with_https_scheme(false)
+                .with_initialization_script(INIT_SCRIPT)
+                .with_ipc_handler(move |request| {
+                    let events = ipc_events.clone();
+                    page_message(
+                        &move |event| send(&events, event),
+                        page_out.clone(),
+                        request.body(),
+                    )
+                })
+                .with_url(format!("{SCHEME}://localhost/"))
+                // Keep the runtime's security defaults.
+                .with_additional_browser_args("")
+                .with_devtools(cfg!(debug_assertions))
+                .with_general_autofill_enabled(false)
+                .with_autoplay(true)
+                .with_background_color((17, 18, 20, 255))
+                .with_bounds(wry::Rect {
+                    position: PhysicalPosition::new(0, 0).into(),
+                    size: PhysicalSize::new(1, 1).into(),
+                })
+                // The page never leaves its own origin. Web links open in the
+                // person's browser.
+                .with_navigation_handler(move |address| {
+                    address.starts_with(&format!("{ORIGIN}/")) || address == ORIGIN
+                })
+                .with_new_window_req_handler(move |address, _| {
+                    if address.starts_with("https://") || address.starts_with("http://") {
+                        links.open_url(egui::OpenUrl::new_tab(address));
+                    }
+                    wry::NewWindowResponse::Deny
+                })
+                .with_download_started_handler(|_, _| false)
+                // Microphone, camera and screen capture run in Rust.
+                .with_permission_handler(|_| wry::PermissionResponse::Deny)
+                .build_as_child(&self.parent)
+                .map_err(|error| format!("Relay could not open its interface: {error}"))
+        }
+
+        fn fill_window(&mut self) {
+            let Some(view) = &self.view else { return };
+            let mut client = RECT::default();
+            if unsafe { GetClientRect(HWND(self.parent.0.hwnd.get() as *mut _), &mut client) }
+                .is_err()
+            {
+                return;
+            }
+            let size = (
+                (client.right - client.left).max(1) as u32,
+                (client.bottom - client.top).max(1) as u32,
+            );
+            if self.bounds != Some(size)
+                && view
+                    .set_bounds(wry::Rect {
+                        position: PhysicalPosition::new(0, 0).into(),
+                        size: PhysicalSize::new(size.0, size.1).into(),
+                    })
+                    .is_ok()
+            {
+                self.bounds = Some(size);
+            }
+        }
+    }
+
+    impl eframe::App for App {
+        fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            if self.view.is_none() && self.failed.is_none() {
+                match self.open(ctx) {
+                    Ok(view) => self.view = Some(view),
+                    Err(error) => self.failed = Some(error),
+                }
+            }
+            self.fill_window();
+            let focused = ctx.input(|input| input.focused);
+            if focused && !self.focused {
+                if let Some(view) = &self.view {
+                    let _ = view.focus();
+                }
+            }
+            self.focused = focused;
+            while let Ok(script) = self.scripts.try_recv() {
+                if let Some(view) = &self.view {
+                    let _ = view.evaluate_script(&script);
+                }
+            }
+            egui::CentralPanel::default()
+                .frame(egui::Frame::none().fill(egui::Color32::from_rgb(17, 18, 20)))
+                .show(ctx, |ui| {
+                    if let Some(error) = &self.failed {
+                        ui.centered_and_justified(|ui| {
+                            ui.label(egui::RichText::new(error).color(egui::Color32::WHITE));
+                        });
+                    }
+                });
+        }
+
+        fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+            send(&self.events, HostEvent::Quit);
+        }
+    }
+
+    pub(super) fn run(
+        client: PathBuf,
+        config: PathBuf,
+        events: mpsc::Sender<HostEvent>,
+        inbox: mpsc::Receiver<HostEvent>,
+        wake: impl Fn() + Send + Sync + 'static,
+        start: Start,
+    ) -> i32 {
+        let events: Events = Arc::new(Mutex::new(events));
+        let (script_sender, scripts) = mpsc::channel::<String>();
+        let token = super::saved_page_token(&config);
+        let viewport = egui::ViewportBuilder::default()
+            .with_title("Relay")
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([940.0, 500.0]);
+        let options = eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            viewport,
+            ..Default::default()
+        };
+        let profile = config.join("web-profile");
+        let bridge_config = config.clone();
+        let result = eframe::run_native(
+            "Relay",
+            options,
+            Box::new(move |cc| {
+                let deliver_scripts = script_sender.clone();
+                let deliver_repaint = cc.egui_ctx.clone();
+                let host = Host {
+                    origin: ORIGIN.to_owned(),
+                    gateway: "ws://relay.localhost/gateway".to_owned(),
+                    deliver: Box::new(move |json| {
+                        let _ = deliver_scripts.send(script(PageOut::Deliver(json)));
+                        deliver_repaint.request_repaint();
+                    }),
+                    token: Some(token),
+                };
+                std::thread::spawn(move || {
+                    if let Err(error) = fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
+                    {
+                        eprintln!("relay-web: {error}");
+                    }
+                });
+                let parent = match cc.window_handle().map(|handle| handle.as_raw()) {
+                    Ok(RawWindowHandle::Win32(parent)) => parent,
+                    _ => panic!("the Relay window has no Win32 handle"),
+                };
+                Box::new(App {
+                    parent: Parent(parent),
+                    context: wry::WebContext::new(Some(profile)),
+                    view: None,
+                    failed: None,
+                    client,
+                    events,
+                    scripts,
+                    script_sender,
+                    bounds: None,
+                    focused: false,
+                })
+            }),
+        );
+        match result {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("Relay could not open its window: {error}");
+                1
+            }
         }
     }
 }
@@ -180,9 +607,10 @@ mod loopback {
     //! Developer only. The same origin the window serves, on 127.0.0.1, so a
     //! browser can show the new interface on a system without WebView2.
 
-    use crate::fluxer_bridge::{HostEvent, HttpReply, WsOut};
+    use super::{page_message, PageOut, INIT_SCRIPT};
+    use crate::fluxer_bridge::{HostEvent, HttpReply};
     use axum::body::Bytes;
-    use axum::extract::ws::{CloseFrame, Message as Frame, WebSocket, WebSocketUpgrade};
+    use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
     use axum::extract::State;
     use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
     use axum::response::{IntoResponse, Response as HttpResponse};
@@ -190,13 +618,13 @@ mod loopback {
     use axum::Router;
     use relay_fluxer_bridge::rest;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
 
-    struct Shared {
+    pub(super) struct Shared {
         client: PathBuf,
         events: Mutex<mpsc::Sender<HostEvent>>,
-        next_conn: AtomicU64,
+        /// The host channel of the page that is open, if any.
+        page: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
         /// The only `Host` and `Origin` this server answers. It refuses pages
         /// of other sites that point a browser at the port.
         authority: String,
@@ -208,6 +636,27 @@ mod loopback {
                 .lock()
                 .map(|events| events.send(event).is_ok())
                 .unwrap_or(false)
+        }
+
+        pub(super) fn to_page(&self, out: PageOut) {
+            let message = match out {
+                PageOut::WsText { conn, text } => {
+                    serde_json::json!({"kind": "ws.text", "conn": conn, "text": text})
+                }
+                PageOut::WsClose { conn, code, reason } => {
+                    serde_json::json!({"kind": "ws.close", "conn": conn, "code": code, "reason": reason})
+                }
+                PageOut::Deliver(json) => {
+                    let value =
+                        serde_json::from_str::<serde_json::Value>(&json).unwrap_or_default();
+                    serde_json::json!({"kind": "deliver", "value": value})
+                }
+            };
+            if let Ok(page) = self.page.lock() {
+                if let Some(page) = page.as_ref() {
+                    let _ = page.send(message.to_string());
+                }
+            }
         }
 
         fn allowed(&self, headers: &HeaderMap) -> bool {
@@ -222,13 +671,48 @@ mod loopback {
         }
     }
 
-    pub(super) fn serve(port: u16, client: PathBuf, events: mpsc::Sender<HostEvent>) {
-        let shared = Arc::new(Shared {
+    pub(super) fn shared(
+        port: u16,
+        client: PathBuf,
+        events: mpsc::Sender<HostEvent>,
+    ) -> Arc<Shared> {
+        Arc::new(Shared {
             client,
             events: Mutex::new(events),
-            next_conn: AtomicU64::new(1),
+            page: Mutex::new(None),
             authority: format!("127.0.0.1:{port}"),
-        });
+        })
+    }
+
+    /// `window.ipc` for a browser tab: the host channel as a WebSocket.
+    const IPC_OVER_SOCKET: &str = r#"(() => {
+  const waiting = [];
+  const socket = new WebSocket(`ws://${location.host}/__relay/host`);
+  socket.onopen = () => { for (const message of waiting.splice(0)) socket.send(message); };
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.kind === 'ws.text') window.__relayWs.text(message.conn, message.text);
+    else if (message.kind === 'ws.close') window.__relayWs.close(message.conn, message.code, message.reason);
+    else if (message.kind === 'deliver' && window.__relayHost) window.__relayHost.deliver(message.value);
+  };
+  Object.defineProperty(window, 'ipc', { value: Object.freeze({
+    postMessage: (text) => { if (socket.readyState === 1) socket.send(text); else waiting.push(text); },
+  }) });
+})();"#;
+
+    /// The page with the scripts the window would run before it.
+    fn with_host_scripts(html: &str) -> String {
+        let scripts = format!("<script nonce=\"relay\">{IPC_OVER_SOCKET}\n{INIT_SCRIPT}</script>");
+        match html.find("<head>") {
+            Some(at) => {
+                let split = at + "<head>".len();
+                format!("{}{scripts}{}", &html[..split], &html[split..])
+            }
+            None => format!("{scripts}{html}"),
+        }
+    }
+
+    pub(super) fn serve(port: u16, shared: Arc<Shared>) {
         let runtime = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -241,7 +725,7 @@ mod loopback {
         };
         runtime.block_on(async move {
             let app = Router::new()
-                .route(rest::GATEWAY_PATH, get(gateway))
+                .route("/__relay/host", get(host_channel))
                 .fallback(page)
                 .with_state(shared.clone());
             let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
@@ -297,7 +781,11 @@ mod loopback {
                 match tokio::fs::read_to_string(shared.client.join("index.html")).await {
                     Ok(html) => (
                         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                        html.replace("{{CSP_NONCE_PLACEHOLDER}}", "relay"),
+                        with_host_scripts(&rest::page(
+                            &html,
+                            &format!("http://{}", shared.authority),
+                            "relay",
+                        )),
                     )
                         .into_response(),
                     Err(_) => StatusCode::NOT_FOUND.into_response(),
@@ -321,7 +809,7 @@ mod loopback {
         }
     }
 
-    async fn gateway(
+    async fn host_channel(
         State(shared): State<Arc<Shared>>,
         headers: HeaderMap,
         upgrade: WebSocketUpgrade,
@@ -329,49 +817,41 @@ mod loopback {
         if !shared.allowed(&headers) {
             return StatusCode::FORBIDDEN.into_response();
         }
-        upgrade.on_upgrade(move |socket| serve_gateway(socket, shared))
+        upgrade.on_upgrade(move |socket| serve_host_channel(socket, shared))
     }
 
-    async fn serve_gateway(mut socket: WebSocket, shared: Arc<Shared>) {
-        let conn = shared.next_conn.fetch_add(1, Ordering::Relaxed);
-        let (sender, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<WsOut>();
-        let opened = shared.send(HostEvent::WsOpen {
-            conn,
-            sink: Box::new(move |out| {
-                let _ = sender.send(out);
-            }),
-        });
-        if !opened {
-            return;
+    /// The page's host channel. In the real window this is `window.ipc`;
+    /// here a WebSocket carries the same messages, so the same page script
+    /// and the same handling run.
+    async fn serve_host_channel(mut socket: WebSocket, shared: Arc<Shared>) {
+        let (sender, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<String>();
+        if let Ok(mut current) = shared.page.lock() {
+            *current = Some(sender);
         }
+        let out: Arc<dyn Fn(PageOut) + Send + Sync> = {
+            let shared = shared.clone();
+            Arc::new(move |out| shared.to_page(out))
+        };
         loop {
             tokio::select! {
-                out = outgoing.recv() => match out {
-                    Some(WsOut::Text(text)) => {
+                message = outgoing.recv() => match message {
+                    Some(text) => {
                         if socket.send(Frame::Text(text.into())).await.is_err() {
                             break;
                         }
-                    }
-                    Some(WsOut::Close { code, reason }) => {
-                        let _ = socket
-                            .send(Frame::Close(Some(CloseFrame { code, reason: reason.into() })))
-                            .await;
-                        break;
                     }
                     None => break,
                 },
                 incoming = socket.recv() => match incoming {
                     Some(Ok(Frame::Text(text))) => {
-                        shared.send(HostEvent::WsText { conn, text: text.as_str().to_owned() });
+                        let events = shared.clone();
+                        page_message(&move |event| events.send(event), out.clone(), text.as_str());
                     }
-                    Some(Ok(Frame::Binary(bytes))) => {
-                        shared.send(HostEvent::WsBinary { conn, bytes: bytes.to_vec() });
-                    }
-                    Some(Ok(Frame::Ping(_) | Frame::Pong(_))) => {}
+                    Some(Ok(Frame::Binary(_) | Frame::Ping(_) | Frame::Pong(_))) => {}
                     Some(Ok(Frame::Close(_))) | Some(Err(_)) | None => break,
                 },
             }
         }
-        shared.send(HostEvent::WsClosed { conn });
+        shared.send(HostEvent::WsReset);
     }
 }
