@@ -108,7 +108,7 @@ mod invitation_launch_ui;
 #[path = "invitation_ui.rs"]
 mod invitation_ui;
 #[path = "lan_host_ui.rs"]
-mod lan_host_ui;
+pub(crate) mod lan_host_ui;
 #[path = "lan_pairing_ui.rs"]
 mod lan_pairing_ui;
 #[path = "main_view.rs"]

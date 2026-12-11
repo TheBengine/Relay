@@ -24,6 +24,8 @@ mod backups;
 mod chat_features;
 #[path = "relay_only_flows.rs"]
 mod flows;
+#[path = "relay_only_hosting.rs"]
+mod hosting;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
@@ -139,6 +141,7 @@ fn on_update(core: &mut Core, update: &Update) {
     uploads::on_update(core, update);
     chat_features::on_update(core, update);
     backups::on_update(core, update);
+    hosting::on_update(core, update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -382,6 +385,7 @@ fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         uploads::PANEL => uploads::get(core, community.as_deref(), guild.as_deref())?,
         chat_features::PANEL => chat_features::get(core, community.as_deref(), guild.as_deref())?,
         backups::PANEL => backups::get(core, community.as_deref(), guild.as_deref())?,
+        hosting::PANEL => hosting::get(core, community.as_deref(), guild.as_deref())?,
         _ => panels::get(core, &panel, community.as_deref())?,
     };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
@@ -396,6 +400,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         uploads::PANEL => uploads::input(core, community.as_deref(), params)?,
         chat_features::PANEL => chat_features::input(core, community.as_deref(), params)?,
         backups::PANEL => backups::input(core, community.as_deref(), params)?,
+        hosting::PANEL => hosting::input(core, community.as_deref(), params)?,
         _ => panels::input(core, &panel, community.as_deref(), params)?,
     };
     // Other open copies of this panel (another settings window) redraw.
@@ -423,6 +428,10 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         backups::PANEL => {
             let community = community_of(core, params);
             backups::action(core, community.as_deref(), params)?
+        }
+        hosting::PANEL => {
+            let community = community_of(core, params);
+            hosting::action(core, community.as_deref(), params)?
         }
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
