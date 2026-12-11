@@ -23,6 +23,8 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     /// `Value::Null` when the call has no JSON body.
     pub body: Value,
+    /// The body as sent, for uploads that are not JSON. Empty otherwise.
+    pub raw: Vec<u8>,
 }
 
 impl Request {
@@ -117,6 +119,7 @@ mod tests {
             path: "/channels/42/messages".into(),
             query: vec![("limit".into(), "50".into())],
             body: Value::Null,
+            raw: Vec::new(),
         };
         assert_eq!(request.segments(), ["channels", "42", "messages"]);
         assert_eq!(request.query_value("limit"), Some("50"));

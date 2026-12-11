@@ -25,7 +25,7 @@ Keep your area in its own files. The only shared files you touch are the two reg
 
 ## Shared types (in `relay-fluxer-bridge`)
 
-- `Request { method, path, query, body }`: one REST call, `/api/v1` already removed. `segments()` and `query_value()` help with matching.
+- `Request { method, path, query, body, raw }`: one REST call, `/api/v1` already removed. `raw` holds the bytes of a body that is not JSON (uploads). `segments()` and `query_value()` help with matching.
 - `Response { status, body }` with `Response::ok`, `no_content`, `error(status, code, message)` and `unsupported(what)` (404 in Fluxer's error shape).
 - `Dispatch { event, data }`: one gateway event. The session adds the sequence number.
 - `trait Ids { fn snowflake(&mut self, kind, relay_id, created_ms) -> String; fn relay_id(&self, kind, snowflake) -> Option<String> }`.
@@ -59,6 +59,12 @@ pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
 - `Outcome::Now(Response)` answers at once.
 - `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.network()`, remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
 - Register by adding your module to the `AREAS` list in `fluxer_bridge/mod.rs`. Areas are asked in list order; the first `Some` wins. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/users`, `/relationships`, `/read-states`; `messaging` has `/channels`; say so in your PR if you need one outside your list.
+
+## Media and files
+
+- Media the client shows (attachments decrypted in Rust, link preview images, GIFs, voice clips) is served on the page's own origin under `/media/...`. The handler may answer later, like a REST route: wiring `media(core, request) -> Option<Outcome>`, owned by `messaging`.
+- Upload URLs the bridge hands out point at `/api/v1/...` on the same origin; the bytes arrive in `Request::raw`.
+- The WebView denies microphone and camera permission. Recording and saving files run in Rust and are reached through `relay.invoke` (`clips.*` and `files.*` belong to `messaging`).
 
 ## Sending a gateway event
 
