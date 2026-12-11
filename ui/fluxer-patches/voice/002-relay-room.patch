@@ -1,0 +1,37 @@
+diff --git a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
+index a29617c..074f587 100644
+--- a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
++++ b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
+@@ -62,6 +62,7 @@ import type {
+ 	RoomOptions,
+ 	TrackPublishOptions,
+ } from 'livekit-client';
++import {createRelayVoiceRoomForApp} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay calls
+ import {Room as LiveKitRoom, Track} from 'livekit-client';
+ import {makeObservable, observableRef} from 'mobx';
+ import type {Subscription} from 'rxjs';
+@@ -83,6 +84,7 @@ export interface VoiceServerUpdateData {
+ 	e2ee_key?: string | null;
+ 	ice_servers?: Array<Pick<RTCIceServer, 'urls'>>;
+ 	room?: string | null;
++	relay?: boolean; // relay-patch: Relay calls (see VoiceServerUpdate.ts)
+ }
+ 
+ interface VoiceConnectionState {
+@@ -532,7 +534,15 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
+ 			return;
+ 		}
+ 		const {roomOptions, e2eeKeyProvider, e2eeWorker} = createRoomOptions(e2eeKey, subscriberVideoCodecExclusions);
+-		const room = raw.ice_servers
++		// relay-patch: Relay calls get a room whose engine talks to Relay's Rust core.
++		const room = raw.relay
++			? createRelayVoiceRoomForApp(roomOptions, {
++					guildId,
++					channelId: resolvedChannelId,
++					connectionId: raw.connection_id,
++					userId: requireCurrentUserId(),
++				})
++			: raw.ice_servers
+ 			? createVoiceMeshRoom(roomOptions, {
+ 					iceServers: raw.ice_servers,
+ 					guildId,

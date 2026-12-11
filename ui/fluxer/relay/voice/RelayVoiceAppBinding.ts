@@ -32,9 +32,9 @@ export function relayHost(): RelayHostLike {
 	return host;
 }
 
-/** True inside Relay's window (its init script sets the IPC transport). */
+/** True inside Relay's window (its init script sets window.__relayWs). */
 export function isRelayShell(): boolean {
-	return Boolean((globalThis as unknown as {__relayTransport?: unknown}).__relayTransport);
+	return Boolean((globalThis as unknown as {__relayWs?: unknown}).__relayWs);
 }
 
 /** For the `relay-patch` in VoiceEngineV2AppConnectionHostAdapter. */

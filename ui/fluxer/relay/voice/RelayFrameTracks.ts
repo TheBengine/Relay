@@ -70,7 +70,7 @@ export class RelayFrameTracks {
 
 	constructor(
 		private readonly host: RelayHostLike,
-		private readonly buffers: SharedBufferSource | null,
+		buffers: SharedBufferSource | null,
 		private readonly makeGenerator: TrackGeneratorFactory = chromiumTrackGenerator,
 		private readonly makeFrame: (data: Uint8Array<ArrayBuffer>, init: VideoFrameBufferInit) => VideoFrame = (data, init) =>
 			new VideoFrame(data, init),
