@@ -11,6 +11,7 @@
 pub mod discovery;
 pub mod gateway;
 pub mod ids;
+pub mod messaging;
 pub mod rest;
 pub mod world;
 
