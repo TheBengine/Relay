@@ -50,6 +50,8 @@ cp -R "$repo/ui/fluxer/overrides/." "$source/"
 if [ -n "$(ls -A "$repo/ui/fluxer/relay" 2>/dev/null)" ]; then
 	mkdir -p "$source/fluxer_app/src/relay"
 	cp -R "$repo/ui/fluxer/relay/." "$source/fluxer_app/src/relay/"
+	# Our tests run in Relay's repository; Fluxer's app has no runner for them.
+	find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
 fi
 
 (
