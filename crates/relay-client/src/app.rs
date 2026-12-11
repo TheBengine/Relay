@@ -102,7 +102,7 @@ pub(crate) mod help_ui;
 #[path = "host_setup_ui.rs"]
 mod host_setup_ui;
 #[path = "host_ui.rs"]
-mod host_ui;
+pub(crate) mod host_ui;
 #[path = "invitation_launch_ui.rs"]
 mod invitation_launch_ui;
 #[path = "invitation_ui.rs"]
