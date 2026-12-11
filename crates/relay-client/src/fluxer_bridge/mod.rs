@@ -60,6 +60,9 @@ pub(crate) struct Area {
     /// Called on every pass of the bridge loop, at least ten times a second,
     /// for state that does not arrive as an `Update`. Keep it cheap.
     pub tick: fn(&mut Core),
+    /// Turns on the parts of the client this area serves, in the discovery
+    /// document: `|features| features.gifs = true`.
+    pub features: fn(&mut discovery::Features),
 }
 
 impl Area {
@@ -73,6 +76,7 @@ impl Area {
         op: |_, _, _| false,
         invoke: |_, _, _, _| false,
         tick: |_| {},
+        features: |_| {},
     };
 }
 
@@ -326,11 +330,17 @@ impl Core {
         reply: Box<dyn FnOnce(HttpReply) + Send>,
     ) {
         let outcome = match rest::classify(method, path_and_query, body) {
-            Target::Discovery => Outcome::Now(Response::ok(discovery::document(
-                &self.host.origin,
-                &self.host.gateway,
-                &discovery::Features::stage_one(),
-            ))),
+            Target::Discovery => {
+                let mut features = discovery::Features::stage_one();
+                for area in AREAS {
+                    (area.features)(&mut features);
+                }
+                Outcome::Now(Response::ok(discovery::document(
+                    &self.host.origin,
+                    &self.host.gateway,
+                    &features,
+                )))
+            }
             Target::Asset(path) => return reply(HttpReply::File(path)),
             Target::Page => return reply(HttpReply::Page),
             Target::Api(request) => self.route(&request, |area| area.rest),
