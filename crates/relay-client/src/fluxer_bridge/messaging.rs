@@ -1,0 +1,1753 @@
+//! Messaging: Fluxer's message routes and gateway events on Relay's core.
+//!
+//! The pure layer (`relay_fluxer_bridge::messaging`) turns a request into a
+//! `Plan`; this file sends the matching `Command`, waits for the `Update` and
+//! answers. Live changes from Relay (new, edited and deleted messages,
+//! reactions, typing, pins) become gateway events. Message text reaches this
+//! file already decrypted by Relay's core and leaves it only towards the page.
+//!
+//! Every command goes out through `Core::on_server`, which switches Relay's
+//! core to the conversation's server first when another one is active.
+
+use super::{Area, Core, Outcome};
+use crate::network::{Command, CommandOrigin, Target, Update};
+use crate::search_filters::{ContentKind, SearchFilters};
+use relay_fluxer_bridge::engine::Ticket;
+use relay_fluxer_bridge::messaging::events::{self, Place};
+use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
+use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
+use relay_fluxer_bridge::messaging::routes::{
+    Conversation, ConversationKind, Directory, Page, Plan,
+};
+use relay_fluxer_bridge::messaging::{self as area, polls, readstate, threads};
+use relay_fluxer_bridge::world::{self, iso_from_ms, Scope};
+use relay_fluxer_bridge::{Request, Response};
+use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+pub(super) const AREA: Area = Area {
+    name: "messaging",
+    rest,
+    on_update,
+    guild,
+    invoke,
+    ..Area::NONE
+};
+
+/// Most messages kept per conversation for paging, replies and reaction
+/// differences. Older ones are dropped first.
+const CACHE_PER_CONVERSATION: usize = 1_000;
+
+/// What a request id of ours is waiting for.
+enum Waiting {
+    History {
+        ticket: Ticket,
+        server_id: String,
+        page: Page,
+        limit: u32,
+    },
+    GetMessage {
+        ticket: Ticket,
+        server_id: String,
+        message_id: String,
+    },
+    /// A reaction or one part of a poll vote.
+    React {
+        group: u64,
+    },
+    Pins {
+        ticket: Ticket,
+        server_id: String,
+    },
+    Pin {
+        ticket: Ticket,
+        conversation: Conversation,
+        message_id: String,
+        pinned: bool,
+    },
+    Search {
+        ticket: Ticket,
+        server_id: String,
+        query: Box<SearchQuery>,
+    },
+    /// The newest page, read after `SentRich` to find a sent message that
+    /// no change event carried.
+    SendLookup {
+        server_id: String,
+    },
+}
+
+struct Send {
+    client_id: String,
+    ticket: Ticket,
+    server_id: String,
+    target: Target,
+}
+
+/// Several `React` commands answered as one request (a poll vote).
+struct Group {
+    ticket: Ticket,
+    left: usize,
+    error: Option<String>,
+}
+
+/// Search hits kept between pages of the same search.
+struct Hits {
+    messages: Vec<(Target, Message)>,
+    remaining: Vec<(Target, Option<u64>)>,
+    done: bool,
+}
+
+#[derive(Default)]
+struct State {
+    waiting: HashMap<u64, Waiting>,
+    sends: Vec<Send>,
+    edits: HashMap<String, (Ticket, String)>,
+    groups: HashMap<u64, Group>,
+    next_group: u64,
+    /// `<server>/<c|d>:<id>` to messages in sequence order.
+    cache: HashMap<String, Vec<Message>>,
+    /// `<server>/<message>` to how Relay protected it.
+    protections: HashMap<String, Protection>,
+    /// `<server>/<c|d>:<id>` to the Fluxer user ids typing there.
+    typing: HashMap<String, Vec<String>>,
+    searches: HashMap<String, Hits>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(|state| f(&mut state.borrow_mut()))
+}
+
+// What the pure layer needs to know, from the servers' last snapshots.
+
+struct View {
+    servers: Vec<Bootstrap>,
+    origin: String,
+    now_ms: u64,
+}
+
+impl View {
+    fn of(core: &Core) -> Self {
+        View {
+            servers: core.servers().to_vec(),
+            origin: core.origin().to_owned(),
+            now_ms: core.now_ms(),
+        }
+    }
+
+    fn server(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.servers.iter().find(|s| s.server_id == server_id)
+    }
+}
+
+impl Directory for View {
+    fn own_user_id(&self, server_id: &str) -> Option<String> {
+        self.server(server_id).map(|s| s.user.id.clone())
+    }
+    fn member(&self, server_id: &str, user_id: &str) -> Option<User> {
+        self.server(server_id).and_then(|s| member_of(s, user_id))
+    }
+    fn channel_name(&self, server_id: &str, channel_id: &str) -> Option<String> {
+        self.server(server_id)?
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)
+            .map(|c| c.name.clone())
+    }
+    fn upload_limit(&self, server_id: &str) -> Option<u64> {
+        let server = self.server(server_id)?;
+        Some(crate::network::upload_plain_limit(
+            &server.upload_limits,
+            false,
+        ))
+    }
+    fn friends_server_id(&self) -> Option<String> {
+        None
+    }
+    fn bootstrap(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.server(server_id)
+    }
+    fn now_ms(&self) -> u64 {
+        self.now_ms
+    }
+    fn media_origin(&self) -> String {
+        self.origin.clone()
+    }
+}
+
+fn member_of(server: &Bootstrap, user_id: &str) -> Option<User> {
+    if server.user.id == user_id {
+        return Some(server.user.clone());
+    }
+    server.members.iter().find(|m| m.id == user_id).cloned()
+}
+
+/// One server, for turning its messages into Fluxer JSON.
+struct ServerLookup<'a> {
+    server: &'a Bootstrap,
+    origin: &'a str,
+}
+
+impl Lookup for ServerLookup<'_> {
+    fn member(&self, user_id: &str) -> Option<User> {
+        member_of(self.server, user_id)
+    }
+    fn channel_by_name(&self, name: &str) -> Option<String> {
+        self.server
+            .channels
+            .iter()
+            .find(|c| c.name == name)
+            .map(|c| c.id.clone())
+    }
+    fn is_group(&self, _: &str) -> bool {
+        false
+    }
+    fn media_origin(&self) -> &str {
+        self.origin
+    }
+}
+
+// Keys and conversions
+
+fn target_of(conversation: &Conversation) -> Target {
+    match &conversation.kind {
+        ConversationKind::Channel(id) => Target::Channel(id.clone()),
+        ConversationKind::Direct(peer) => Target::Direct(peer.clone()),
+    }
+}
+
+fn target_key(server_id: &str, target: &Target) -> String {
+    match target {
+        Target::Channel(id) => format!("{server_id}/c:{id}"),
+        Target::Direct(id) => format!("{server_id}/d:{id}"),
+    }
+}
+
+/// Where a message lives, seen from the signed-in user.
+fn message_target(message: &Message, own_user_id: &str) -> Target {
+    match &message.channel_id {
+        Some(id) => Target::Channel(id.clone()),
+        None if message.author.id == own_user_id => {
+            Target::Direct(message.recipient_id.clone().unwrap_or_default())
+        }
+        None => Target::Direct(message.author.id.clone()),
+    }
+}
+
+fn origin(core: &Core, server_id: &str) -> Option<CommandOrigin> {
+    Some(CommandOrigin {
+        url: core.server_url(server_id)?.to_owned(),
+        server_id: server_id.to_owned(),
+        user_id: core.server(server_id)?.user.id.clone(),
+    })
+}
+
+fn server_by_url(core: &Core, url: &str) -> Option<String> {
+    core.servers()
+        .iter()
+        .map(|s| s.server_id.clone())
+        .find(|id| core.server_url(id) == Some(url))
+}
+
+fn not_connected() -> Response {
+    Response::error(
+        409,
+        "RELAY_OTHER_SERVER",
+        "Relay is connected to another server right now.",
+    )
+}
+
+fn failed(error: &str) -> Response {
+    Response::error(502, "RELAY_FAILED", error)
+}
+
+fn guild_of(core: &mut Core, server_id: &str, target: &Target) -> Option<String> {
+    let own = core.server(server_id)?.user.id.clone();
+    match target {
+        Target::Channel(_) => Some(
+            Scope {
+                server_id,
+                own_user_id: &own,
+                now_ms: core.now_ms(),
+            }
+            .guild_id(core.ids()),
+        ),
+        Target::Direct(_) => None,
+    }
+}
+
+/// Messages in Fluxer's shape, in the order given. Replies are looked up in
+/// the cache.
+fn to_json(core: &mut Core, server_id: &str, messages: &[Message]) -> Vec<Value> {
+    let Some(server) = core.server(server_id).cloned() else {
+        return Vec::new();
+    };
+    let origin = core.origin().to_owned();
+    let lookup = ServerLookup {
+        server: &server,
+        origin: &origin,
+    };
+    let now = core.now_ms();
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: now,
+    };
+    let mut out = Vec::with_capacity(messages.len());
+    for m in messages {
+        let (reply, protection) = state(|state| {
+            let reply = m.reply_to_id.as_deref().and_then(|id| {
+                let key = target_key(server_id, &message_target(m, &server.user.id));
+                state
+                    .cache
+                    .get(&key)
+                    .and_then(|list| list.iter().find(|r| r.id == id).cloned())
+            });
+            let protection = state
+                .protections
+                .get(&format!("{server_id}/{}", m.id))
+                .cloned();
+            (reply, protection)
+        });
+        if let Some(value) = message::to_fluxer(
+            &scope,
+            core.ids(),
+            &lookup,
+            m,
+            reply.as_ref(),
+            protection.as_ref(),
+        ) {
+            out.push(value);
+        }
+    }
+    out
+}
+
+fn with_guild(mut value: Value, guild: Option<&str>) -> Value {
+    if let Some(guild) = guild {
+        value["guild_id"] = json!(guild);
+    }
+    value
+}
+
+/// Puts messages in the cache and returns what was there before for each.
+fn remember(server_id: &str, own_user_id: &str, messages: &[Message]) -> Vec<Option<Message>> {
+    state(|state| {
+        messages
+            .iter()
+            .map(|m| {
+                let key = target_key(server_id, &message_target(m, own_user_id));
+                let list = state.cache.entry(key).or_default();
+                let before = match list.iter().position(|old| old.id == m.id) {
+                    Some(index) => Some(std::mem::replace(&mut list[index], m.clone())),
+                    None => {
+                        let at = list.partition_point(|old| old.sequence < m.sequence);
+                        list.insert(at, m.clone());
+                        None
+                    }
+                };
+                if list.len() > CACHE_PER_CONVERSATION {
+                    let extra = list.len() - CACHE_PER_CONVERSATION;
+                    list.drain(..extra);
+                }
+                before
+            })
+            .collect()
+    })
+}
+
+fn cached(server_id: &str, target: &Target, message_id: &str) -> Option<Message> {
+    state(|state| {
+        state
+            .cache
+            .get(&target_key(server_id, target))
+            .and_then(|list| list.iter().find(|m| m.id == message_id).cloned())
+    })
+}
+
+fn forget(server_id: &str, target: &Target, message_id: &str) {
+    state(|state| {
+        if let Some(list) = state.cache.get_mut(&target_key(server_id, target)) {
+            list.retain(|m| m.id != message_id);
+        }
+    })
+}
+
+fn own_user_id(core: &Core, server_id: &str) -> String {
+    core.server(server_id)
+        .map(|s| s.user.id.clone())
+        .unwrap_or_default()
+}
+
+/// Waits for `waiting` under a new request id after `command` was sent to
+/// the waiting request's server.
+fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Waiting) -> Outcome {
+    let ticket = match &waiting {
+        Waiting::History { ticket, .. }
+        | Waiting::GetMessage { ticket, .. }
+        | Waiting::Pins { ticket, .. }
+        | Waiting::Pin { ticket, .. }
+        | Waiting::Search { ticket, .. } => Some(*ticket),
+        Waiting::React { .. } | Waiting::SendLookup { .. } => None,
+    };
+    let server_id = match &waiting {
+        Waiting::History { server_id, .. }
+        | Waiting::GetMessage { server_id, .. }
+        | Waiting::Pins { server_id, .. }
+        | Waiting::Search { server_id, .. }
+        | Waiting::SendLookup { server_id } => server_id.clone(),
+        Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
+        Waiting::React { .. } => String::new(),
+    };
+    if let Err(response) = core.on_server(&server_id, command) {
+        if let Some(ticket) = ticket {
+            core.complete(ticket, response);
+        }
+        return ticket.map_or(Outcome::Now(failed("Relay is busy.")), Outcome::Later);
+    }
+    state(|state| state.waiting.insert(request_id, waiting));
+    match ticket {
+        Some(ticket) => Outcome::Later(ticket),
+        None => Outcome::Now(Response::no_content()),
+    }
+}
+
+// REST
+
+fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let view = View::of(core);
+    let plan = area::route(request, core.ids(), &view)?;
+    Some(run(core, plan))
+}
+
+fn run(core: &mut Core, plan: Plan) -> Outcome {
+    match plan {
+        Plan::Now(response) => Outcome::Now(response),
+        Plan::History {
+            conversation,
+            page,
+            limit,
+        } => history(core, conversation, page, limit),
+        Plan::GetMessage {
+            conversation,
+            message_id,
+        } => {
+            let server_id = conversation.server_id.clone();
+            let target = target_of(&conversation);
+            if let Some(found) = cached(&server_id, &target, &message_id) {
+                let guild = guild_of(core, &server_id, &target);
+                let value = to_json(core, &server_id, &[found]).pop();
+                return Outcome::Now(match value {
+                    Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+                    None => unknown_message(),
+                });
+            }
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(
+                core,
+                request_id,
+                Command::AroundMessage {
+                    target,
+                    message_id: message_id.clone(),
+                    request_id,
+                },
+                Waiting::GetMessage {
+                    ticket,
+                    server_id,
+                    message_id,
+                },
+            )
+        }
+        Plan::Send {
+            conversation,
+            content,
+            mentions,
+            reply_to,
+            nonce,
+            uploads,
+        } => {
+            if !uploads.is_empty() {
+                return Outcome::Now(Response::unsupported("files in the new window yet"));
+            }
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let client_id = if nonce.is_empty() {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                nonce
+            };
+            let target = target_of(&conversation);
+            let ticket = core.defer();
+            if let Err(response) = core.on_server(
+                &conversation.server_id,
+                Command::SendRich {
+                    origin,
+                    binding: None,
+                    target: target.clone(),
+                    content,
+                    attachment_ids: Vec::new(),
+                    client_id: client_id.clone(),
+                    reply_to_id: reply_to,
+                    mentions,
+                },
+            ) {
+                core.complete(ticket, response);
+                return Outcome::Later(ticket);
+            }
+            state(|state| {
+                state.sends.push(Send {
+                    client_id,
+                    ticket,
+                    server_id: conversation.server_id.clone(),
+                    target,
+                })
+            });
+            Outcome::Later(ticket)
+        }
+        Plan::Edit {
+            conversation,
+            message_id,
+            content,
+        } => {
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let ticket = core.defer();
+            // Relay edits only in the selected conversation.
+            let _ = core.on_server(
+                &conversation.server_id,
+                Command::SelectConversation(target_of(&conversation)),
+            );
+            if let Err(response) = core.on_server(
+                &conversation.server_id,
+                Command::EditMessage {
+                    origin,
+                    message_id: message_id.clone(),
+                    content: content.clone(),
+                },
+            ) {
+                core.complete(ticket, response);
+                return Outcome::Later(ticket);
+            }
+            // The cache gets the new text when Relay confirms.
+            state(|state| {
+                state.edits.insert(
+                    message_id,
+                    (ticket, format!("{}\n{content}", conversation.server_id)),
+                )
+            });
+            Outcome::Later(ticket)
+        }
+        Plan::Delete {
+            conversation,
+            message_id,
+        } => {
+            Outcome::Now(
+                match core.on_server(&conversation.server_id, Command::DeleteMessage(message_id)) {
+                    // MESSAGE_DELETE follows from Relay's change stream.
+                    Ok(()) => Response::no_content(),
+                    Err(response) => response,
+                },
+            )
+        }
+        Plan::React {
+            conversation,
+            message_id,
+            emoji,
+            active,
+        } => react(core, &conversation, &message_id, vec![(emoji, active)]),
+        Plan::Vote {
+            conversation,
+            message_id,
+            answer_ids,
+        } => {
+            let server_id = conversation.server_id.clone();
+            let own = own_user_id(core, &server_id);
+            let rows = cached(&server_id, &target_of(&conversation), &message_id)
+                .map(|m| m.reactions)
+                .unwrap_or_default();
+            let mut changes = Vec::new();
+            for index in 0..polls::MAX_OPTIONS {
+                let emoji = polls::vote_emoji(index);
+                let has = rows
+                    .iter()
+                    .any(|r| r.emoji == emoji && r.user_ids.iter().any(|id| *id == own));
+                let wants = answer_ids.contains(&(index as i64 + 1));
+                if has != wants {
+                    changes.push((emoji, wants));
+                }
+            }
+            if changes.is_empty() {
+                return Outcome::Now(Response::no_content());
+            }
+            react(core, &conversation, &message_id, changes)
+        }
+        Plan::Typing { conversation } => Outcome::Now(
+            match core.on_server(
+                &conversation.server_id,
+                Command::Typing {
+                    target: target_of(&conversation),
+                    typing: true,
+                },
+            ) {
+                Ok(()) => Response::no_content(),
+                Err(response) => response,
+            },
+        ),
+        Plan::Pins { conversation } => {
+            let ConversationKind::Channel(channel_id) = &conversation.kind else {
+                return Outcome::Now(Response::ok(json!({"items": [], "has_more": false})));
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(
+                core,
+                request_id,
+                Command::FetchPins {
+                    channel_id: channel_id.clone(),
+                    request_id,
+                },
+                Waiting::Pins {
+                    ticket,
+                    server_id: conversation.server_id.clone(),
+                },
+            )
+        }
+        Plan::Pin {
+            conversation,
+            message_id,
+            pinned,
+        } => {
+            let ConversationKind::Channel(channel_id) = &conversation.kind else {
+                return Outcome::Now(Response::unsupported("pins in direct messages"));
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            let command = Command::SetPin {
+                channel_id: channel_id.clone(),
+                message_id: message_id.clone(),
+                pinned,
+                request_id,
+            };
+            send_waiting(
+                core,
+                request_id,
+                command,
+                Waiting::Pin {
+                    ticket,
+                    conversation,
+                    message_id,
+                    pinned,
+                },
+            )
+        }
+        Plan::Ack { entries } => {
+            for entry in &entries {
+                mark_read(core, &entry.conversation, &entry.message_id);
+            }
+            Outcome::Now(inbox::ack_response(&entries))
+        }
+        Plan::Search(query) => search(core, query),
+        Plan::Previews { wants, shape } => {
+            let mut found = Vec::new();
+            for want in wants {
+                let server_id = want.conversation.server_id.clone();
+                let target = target_of(&want.conversation);
+                let newest: Vec<Message> = state(|state| {
+                    state
+                        .cache
+                        .get(&target_key(&server_id, &target))
+                        .map(|list| {
+                            list.iter()
+                                .rev()
+                                .take(want.limit as usize)
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+                let guild = guild_of(core, &server_id, &target);
+                let list = to_json(core, &server_id, &newest)
+                    .into_iter()
+                    .map(|v| with_guild(v, guild.as_deref()))
+                    .collect();
+                found.push((want.conversation, list));
+            }
+            Outcome::Now(inbox::previews_response(shape, found))
+        }
+        // Kept on this PC or not wired yet: empty answers keep the client's
+        // panels working.
+        Plan::Mentions { .. } | Plan::SavedMessages { .. } | Plan::Memes => {
+            Outcome::Now(Response::ok(json!([])))
+        }
+        Plan::ForgetMentions { .. } => Outcome::Now(Response::no_content()),
+        other => {
+            let name = format!("{other:?}");
+            let name = name
+                .split([' ', '(', '{'])
+                .next()
+                .unwrap_or("this")
+                .to_owned();
+            Outcome::Now(Response::unsupported(&format!(
+                "{name} in the new window yet"
+            )))
+        }
+    }
+}
+
+fn unknown_message() -> Response {
+    Response::error(404, "UNKNOWN_MESSAGE", "Unknown message")
+}
+
+fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) -> Outcome {
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    let sequence_of = |id: &str| cached(&server_id, &target, id).map(|m| m.sequence);
+    if page == Page::Newest {
+        // The page opened this conversation: Relay's core follows it, which
+        // also turns on typing for it.
+        let _ = core.on_server(&server_id, Command::SelectConversation(target.clone()));
+    }
+    let request_id = core.request_id();
+    let command = match &page {
+        Page::Newest => Command::History {
+            target: target.clone(),
+            before: None,
+            request_id,
+        },
+        Page::Before(id) => match sequence_of(id) {
+            Some(sequence) => Command::History {
+                target: target.clone(),
+                before: Some(sequence),
+                request_id,
+            },
+            None => return Outcome::Now(Response::ok(json!([]))),
+        },
+        Page::After(id) => {
+            let (Some(sequence), Some(origin)) = (sequence_of(id), origin(core, &server_id)) else {
+                return Outcome::Now(Response::ok(json!([])));
+            };
+            Command::HistoryAfter {
+                origin,
+                target: target.clone(),
+                after: sequence,
+                request_id,
+            }
+        }
+        Page::Around(id) => Command::AroundMessage {
+            target: target.clone(),
+            message_id: id.clone(),
+            request_id,
+        },
+    };
+    let ticket = core.defer();
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::History {
+            ticket,
+            server_id,
+            page,
+            limit,
+        },
+    )
+}
+
+fn react(
+    core: &mut Core,
+    conversation: &Conversation,
+    message_id: &str,
+    changes: Vec<(String, bool)>,
+) -> Outcome {
+    let Some(origin) = origin(core, &conversation.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.groups.insert(
+            state.next_group,
+            Group {
+                ticket,
+                left: changes.len(),
+                error: None,
+            },
+        );
+        state.next_group
+    });
+    for (emoji, active) in changes {
+        let request_id = core.request_id();
+        let command = Command::React {
+            request_id,
+            origin: origin.clone(),
+            target: target_of(conversation),
+            message_id: message_id.to_owned(),
+            target_client_id: None,
+            emoji,
+            active,
+        };
+        match core.on_server(&conversation.server_id, command) {
+            Ok(()) => state(|state| state.waiting.insert(request_id, Waiting::React { group })),
+            Err(_) => {
+                react_finished(core, group, Some("Relay is busy.".into()));
+                None
+            }
+        };
+    }
+    Outcome::Later(ticket)
+}
+
+fn react_finished(core: &mut Core, group: u64, error: Option<String>) {
+    let done = state(|state| {
+        let entry = state.groups.get_mut(&group)?;
+        entry.left = entry.left.saturating_sub(1);
+        if entry.error.is_none() {
+            entry.error = error;
+        }
+        if entry.left > 0 {
+            return None;
+        }
+        state.groups.remove(&group)
+    });
+    if let Some(done) = done {
+        core.complete(
+            done.ticket,
+            match done.error {
+                None => Response::no_content(),
+                Some(error) => Response::error(400, "RELAY_REACTION_FAILED", &error),
+            },
+        );
+    }
+}
+
+fn mark_read(core: &mut Core, conversation: &Conversation, message_id: &str) {
+    let server_id = &conversation.server_id;
+    let target = target_of(conversation);
+    let Some(message) = cached(server_id, &target, message_id) else {
+        return;
+    };
+    let Some(origin) = origin(core, server_id) else {
+        return;
+    };
+    let read = core.server(server_id).and_then(|s| {
+        s.read_states
+            .iter()
+            .find(|r| match &target {
+                Target::Channel(id) => r.channel_id.as_deref() == Some(id.as_str()),
+                Target::Direct(id) => r.peer_id.as_deref() == Some(id.as_str()),
+            })
+            .cloned()
+    });
+    if let Some(sequence) = readstate::mark_sequence(read.as_ref(), &message) {
+        let _ = core.on_server(
+            server_id,
+            Command::MarkRead {
+                origin,
+                target,
+                last_read_sequence: sequence,
+            },
+        );
+    }
+}
+
+fn search(core: &mut Core, query: Box<SearchQuery>) -> Outcome {
+    // Relay searches one server at a time: the one asked for, else the
+    // active one.
+    let active = core.active_server().map(str::to_owned);
+    let server_id = match &query.area {
+        SearchArea::Conversations(list) => list.first().map(|c| c.server_id.clone()),
+        SearchArea::Servers { server_ids, .. } => active
+            .clone()
+            .filter(|id| server_ids.contains(id))
+            .or_else(|| server_ids.first().cloned()),
+        SearchArea::Everywhere { .. } => active,
+    };
+    let Some(server_id) = server_id else {
+        return Outcome::Now(not_connected());
+    };
+    let key = format!("{server_id}|{}", query.cache_key());
+    let ready = state(|state| {
+        state
+            .searches
+            .get(&key)
+            .is_some_and(|hits| hits.done || hits.messages.len() >= query.hits_needed())
+    });
+    let ticket = core.defer();
+    if ready && query.page > 1 {
+        answer_search(core, ticket, &server_id, &query);
+        return Outcome::Later(ticket);
+    }
+    let remaining = state(|state| {
+        if query.page == 1 {
+            state.searches.remove(&key);
+        }
+        state.searches.get(&key).map(|hits| hits.remaining.clone())
+    });
+    search_more(core, ticket, server_id, query, remaining)
+}
+
+fn search_more(
+    core: &mut Core,
+    ticket: Ticket,
+    server_id: String,
+    query: Box<SearchQuery>,
+    remaining: Option<Vec<(Target, Option<u64>)>>,
+) -> Outcome {
+    let Some(origin) = origin(core, &server_id) else {
+        core.complete(ticket, not_connected());
+        return Outcome::Later(ticket);
+    };
+    let own = own_user_id(core, &server_id);
+    let mut filters = SearchFilters {
+        author_id: match &query.author {
+            Some(Author::Own) => Some(own),
+            Some(Author::Member { user_id, .. }) => Some(user_id.clone()),
+            None => None,
+        },
+        content: match query.content {
+            Content::Any => ContentKind::Any,
+            Content::File => ContentKind::File,
+            Content::Image => ContentKind::Image,
+            Content::Video => ContentKind::Video,
+            Content::Link => ContentKind::Link,
+        },
+        since: query.since_ms.map(|ms| (ms / 1000) as i64),
+        ..SearchFilters::default()
+    };
+    if let SearchArea::Conversations(list) = &query.area {
+        if let [only] = list.as_slice() {
+            match &only.kind {
+                ConversationKind::Channel(id) => filters.channel_id = Some(id.clone()),
+                ConversationKind::Direct(id) => filters.peer_id = Some(id.clone()),
+            }
+        }
+    }
+    let request_id = core.request_id();
+    let command = Command::CommunitySearch {
+        origin,
+        query: query.text.clone(),
+        filters,
+        remaining,
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::Search {
+            ticket,
+            server_id,
+            query,
+        },
+    )
+}
+
+fn search_found(
+    core: &mut Core,
+    server_id: &str,
+    query: &SearchQuery,
+    message: &Message,
+    target: &Target,
+) -> bool {
+    let inside = match &query.area {
+        SearchArea::Conversations(list) => list
+            .iter()
+            .filter(|c| c.server_id == server_id)
+            .any(|c| target_of(c) == *target),
+        SearchArea::Servers {
+            channels, directs, ..
+        }
+        | SearchArea::Everywhere { channels, directs } => match target {
+            Target::Channel(_) => *channels,
+            Target::Direct(_) => *directs,
+        },
+    };
+    let ms = message::created_ms(
+        &Scope {
+            server_id,
+            own_user_id: "",
+            now_ms: core.now_ms(),
+        },
+        message,
+    );
+    inside && query.until_ms.is_none_or(|until| ms < until)
+}
+
+fn answer_search(core: &mut Core, ticket: Ticket, server_id: &str, query: &SearchQuery) {
+    let key = format!("{server_id}|{}", query.cache_key());
+    let (hits, total) = state(|state| {
+        let Some(found) = state.searches.get(&key) else {
+            return (Vec::new(), 0);
+        };
+        let start = (query.page.max(1) as usize - 1) * query.per_page as usize;
+        let page: Vec<(Target, Message)> = found
+            .messages
+            .iter()
+            .skip(start)
+            .take(query.per_page as usize)
+            .cloned()
+            .collect();
+        (page, found.messages.len())
+    });
+    let mut messages = Vec::new();
+    for (target, hit) in &hits {
+        let guild = guild_of(core, server_id, target);
+        if let Some(value) = to_json(core, server_id, std::slice::from_ref(hit)).pop() {
+            messages.push(with_guild(value, guild.as_deref()));
+        }
+    }
+    let channels = channels_json(core, server_id);
+    core.complete(
+        ticket,
+        inbox::search_response(messages, channels, total, query.page, query.per_page),
+    );
+}
+
+fn channels_json(core: &mut Core, server_id: &str) -> Vec<Value> {
+    let Some(server) = core.server(server_id).cloned() else {
+        return Vec::new();
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let guild = scope.guild_id(core.ids());
+    server
+        .channels
+        .iter()
+        .filter_map(|c| {
+            let mut value = world::channel(&scope, core.ids(), c)?;
+            value["guild_id"] = json!(guild);
+            Some(value)
+        })
+        .collect()
+}
+
+// relay.invoke: Relay-only controls of the message view.
+
+fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+    let answer = match method {
+        // How a community protects its messages, for the composer's notice.
+        "messaging.protection" => server_of_guild(core, params).map(|server_id| {
+            let protection = core
+                .server(&server_id)
+                .map(|s| s.protection.clone())
+                .unwrap_or_default();
+            json!({
+                "level": protection.level,
+                "revision": protection.revision,
+            })
+        }),
+        // The user agreed to send without end-to-end encryption in a
+        // community that is open, for its current protection revision.
+        "messaging.allowPlain" => server_of_guild(core, params).and_then(|server_id| {
+            let revision = core.server(&server_id)?.protection.revision;
+            let origin = origin(core, &server_id)?;
+            core.on_server(
+                &server_id,
+                Command::OpenConsent {
+                    origin,
+                    revision: Some(revision),
+                },
+            )
+            .ok()?;
+            Some(json!({"revision": revision}))
+        }),
+        _ => return false,
+    };
+    core.deliver(&match answer {
+        Some(value) => json!({"kind": "result", "id": id, "ok": true, "value": value}),
+        None => json!({
+            "kind": "result", "id": id, "ok": false,
+            "error": {"code": "UNKNOWN_GUILD", "message": "Relay is not signed in to that server."}
+        }),
+    });
+    true
+}
+
+fn server_of_guild(core: &mut Core, params: &Value) -> Option<String> {
+    let guild = params["guild_id"].as_str()?;
+    relay_fluxer_bridge::Ids::relay_id(
+        &*core.ids(),
+        relay_fluxer_bridge::ids::Kind::Community,
+        guild,
+    )
+}
+
+// Gateway: the guild hook adds threads and forum posts.
+
+fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
+    let Some(server) = core.server(server_id).cloned() else {
+        return;
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    threads::adjust_guild(&scope, core.ids(), &server, guild);
+}
+
+// Updates from Relay's core
+
+fn on_update(core: &mut Core, update: &Update) {
+    match update {
+        Update::MessageProtections {
+            origin,
+            protections,
+        } => state(|state| {
+            for (id, protection) in protections {
+                state.protections.insert(
+                    format!("{}/{id}", origin.server_id),
+                    match protection {
+                        crate::e2ee::MessageProtection::Protected => Protection::Protected,
+                        crate::e2ee::MessageProtection::Recovered => Protection::Recovered,
+                        crate::e2ee::MessageProtection::Legacy => Protection::Legacy,
+                        crate::e2ee::MessageProtection::Unavailable(why) => {
+                            Protection::Unavailable(why.clone())
+                        }
+                    },
+                );
+            }
+        }),
+        Update::History {
+            page, request_id, ..
+        }
+        | Update::UnreadHistory {
+            page, request_id, ..
+        } => history_arrived(core, *request_id, &page.messages),
+        Update::SentRich {
+            origin,
+            target,
+            client_id,
+        } => sent(core, &origin.server_id, target, client_id),
+        Update::SendFailed { target, error, .. } => send_failed(
+            core,
+            target,
+            Response::error(400, "RELAY_SEND_FAILED", error),
+        ),
+        Update::SendRateLimited {
+            target,
+            error,
+            retry_after_ms,
+            ..
+        } => {
+            let mut response = Response::error(429, "RATE_LIMITED", error);
+            response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
+            send_failed(core, target, response)
+        }
+        Update::Edited(message_id) => edited(core, message_id),
+        Update::EditFailed { message_id, error } => {
+            if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
+                core.complete(ticket, Response::error(400, "RELAY_EDIT_FAILED", error));
+            }
+        }
+        Update::EditRateLimited {
+            message_id,
+            error,
+            retry_after_ms,
+            ..
+        } => {
+            if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
+                let mut response = Response::error(429, "RATE_LIMITED", error);
+                response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
+                core.complete(ticket, response);
+            }
+        }
+        Update::ReactionFinished {
+            request_id, error, ..
+        } => {
+            if let Some(Waiting::React { group }) = take_waiting(*request_id) {
+                react_finished(core, group, error.clone());
+            }
+        }
+        Update::ReactionSnapshot {
+            url,
+            target,
+            message_id,
+            rows,
+            ..
+        } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                reactions_changed(core, &server_id, target, message_id, rows);
+            }
+        }
+        Update::Changes { origin, changes } => {
+            for change in changes {
+                changed(core, &origin.server_id, change);
+            }
+        }
+        Update::Typing { url, target, state } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                typing(core, &server_id, target, &state.users);
+            }
+        }
+        Update::PinsLoaded {
+            url,
+            channel_id,
+            pins,
+            request_id,
+        } => pins_loaded(core, url, channel_id, pins, *request_id),
+        Update::PinsChanged { url, channel_id } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                let target = Target::Channel(channel_id.clone());
+                let guild = guild_of(core, &server_id, &target);
+                let channel = channel_snowflake(core, &server_id, channel_id);
+                core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
+            }
+        }
+        Update::CommunitySearch {
+            request_id,
+            messages,
+            remaining,
+            errors,
+            ..
+        } => search_arrived(core, *request_id, messages, remaining, errors),
+        Update::RequestFailed { request_id, error } => {
+            let Some(waiting) = take_waiting(*request_id) else {
+                return;
+            };
+            match waiting {
+                Waiting::History { ticket, .. }
+                | Waiting::GetMessage { ticket, .. }
+                | Waiting::Pins { ticket, .. }
+                | Waiting::Pin { ticket, .. }
+                | Waiting::Search { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::React { group } => react_finished(core, group, Some(error.clone())),
+                Waiting::SendLookup { .. } => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+fn take_waiting(request_id: u64) -> Option<Waiting> {
+    state(|state| state.waiting.remove(&request_id))
+}
+
+/// The Fluxer channel id of a conversation, for channels and direct messages.
+fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Option<String> {
+    let server = core.server(server_id)?.clone();
+    let origin = core.origin().to_owned();
+    let lookup = ServerLookup {
+        server: &server,
+        origin: &origin,
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let (channel, peer) = match target {
+        Target::Channel(id) => (Some(id.as_str()), None),
+        Target::Direct(peer) => (None, Some(peer.as_str())),
+    };
+    message::fluxer_channel(&scope, core.ids(), &lookup, channel, peer)
+}
+
+fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
+    let own = own_user_id(core, server_id);
+    Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    }
+    .channel_id(core.ids(), channel_id)
+}
+
+fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    match waiting {
+        Waiting::History {
+            ticket,
+            server_id,
+            page,
+            limit,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let mut list: Vec<Message> = messages.to_vec();
+            list.sort_by_key(|m| m.sequence);
+            let limit = limit as usize;
+            let list: Vec<Message> = match &page {
+                // The newest `limit` before the mark.
+                Page::Newest | Page::Before(_) => {
+                    list.iter().rev().take(limit).rev().cloned().collect()
+                }
+                Page::After(_) => list.into_iter().take(limit).collect(),
+                Page::Around(id) => {
+                    let middle = list.iter().position(|m| m.id == *id).unwrap_or(0);
+                    let start = middle.saturating_sub(limit / 2);
+                    list.into_iter().skip(start).take(limit).collect()
+                }
+            };
+            let guild = list
+                .first()
+                .and_then(|m| guild_of(core, &server_id, &message_target(m, &own)));
+            // The client wants the newest message first.
+            let values: Vec<Value> = to_json(core, &server_id, &list)
+                .into_iter()
+                .rev()
+                .map(|v| with_guild(v, guild.as_deref()))
+                .collect();
+            core.complete(ticket, Response::ok(Value::Array(values)));
+        }
+        Waiting::GetMessage {
+            ticket,
+            server_id,
+            message_id,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let Some(found) = messages.iter().find(|m| m.id == message_id) else {
+                return core.complete(ticket, unknown_message());
+            };
+            let guild = guild_of(core, &server_id, &message_target(found, &own));
+            let value = to_json(core, &server_id, std::slice::from_ref(found)).pop();
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+                    None => unknown_message(),
+                },
+            );
+        }
+        Waiting::SendLookup { server_id } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            for message in messages {
+                if let Some(client_id) = message.client_id.as_deref() {
+                    complete_send(core, &server_id, client_id, message);
+                }
+            }
+        }
+        other => {
+            // Not a history request: put it back.
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Message) {
+    let Some(send) = state(|state| {
+        let index = state
+            .sends
+            .iter()
+            .position(|s| s.client_id == client_id && s.server_id == server_id)?;
+        Some(state.sends.remove(index))
+    }) else {
+        return;
+    };
+    let guild = guild_of(core, server_id, &send.target);
+    match to_json(core, server_id, std::slice::from_ref(message)).pop() {
+        Some(value) => core.complete(
+            send.ticket,
+            Response::ok(with_guild(value, guild.as_deref())),
+        ),
+        None => core.complete(
+            send.ticket,
+            failed("The message was sent but cannot be shown."),
+        ),
+    }
+}
+
+fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
+    let waiting = state(|state| {
+        state
+            .sends
+            .iter()
+            .any(|s| s.client_id == client_id && s.server_id == server_id)
+    });
+    if !waiting {
+        return;
+    }
+    // Usually the change stream already brought the message. When it did
+    // not, read the newest page to find it by its client id.
+    let request_id = core.request_id();
+    let command = Command::History {
+        target: target.clone(),
+        before: None,
+        request_id,
+    };
+    if core.on_server(server_id, command).is_ok() {
+        state(|state| {
+            state.waiting.insert(
+                request_id,
+                Waiting::SendLookup {
+                    server_id: server_id.to_owned(),
+                },
+            )
+        });
+    }
+}
+
+fn send_failed(core: &mut Core, target: &Target, response: Response) {
+    let active = core.active_server().unwrap_or_default().to_owned();
+    let send = state(|state| {
+        let index = state
+            .sends
+            .iter()
+            .position(|s| s.server_id == active && s.target == *target)?;
+        Some(state.sends.remove(index))
+    });
+    if let Some(send) = send {
+        core.complete(send.ticket, response);
+    }
+}
+
+fn edited(core: &mut Core, message_id: &str) {
+    let Some((ticket, server_and_text)) = state(|state| state.edits.remove(message_id)) else {
+        return;
+    };
+    let (server_id, content) = server_and_text
+        .split_once('\n')
+        .map(|(s, c)| (s.to_owned(), c.to_owned()))
+        .unwrap_or_default();
+    let own = own_user_id(core, &server_id);
+    let found = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&format!("{server_id}/")))
+            .find_map(|(_, list)| list.iter().find(|m| m.id == message_id).cloned())
+    });
+    let Some(mut message) = found else {
+        return core.complete(ticket, Response::no_content());
+    };
+    message.content = content;
+    message.edited_at = Some(iso_from_ms(core.now_ms()));
+    remember(&server_id, &own, std::slice::from_ref(&message));
+    let guild = guild_of(core, &server_id, &message_target(&message, &own));
+    let response = match to_json(core, &server_id, std::slice::from_ref(&message)).pop() {
+        Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+        None => Response::no_content(),
+    };
+    core.complete(ticket, response);
+}
+
+fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageChange) {
+    let own = own_user_id(core, server_id);
+    if change.deleted {
+        let target = match &change.channel_id {
+            Some(id) => Target::Channel(id.clone()),
+            None if change.user_id == own => {
+                Target::Direct(change.recipient_id.clone().unwrap_or_default())
+            }
+            None => Target::Direct(change.user_id.clone()),
+        };
+        forget(server_id, &target, &change.message_id);
+        let scope = Scope {
+            server_id,
+            own_user_id: &own,
+            now_ms: core.now_ms(),
+        };
+        let Some(flake) = core.ids().existing(
+            relay_fluxer_bridge::ids::Kind::Message,
+            &scope.key(&change.message_id),
+        ) else {
+            return;
+        };
+        let Some(channel) = conversation_channel(core, server_id, &target) else {
+            return;
+        };
+        let guild = guild_of(core, server_id, &target);
+        core.dispatch(events::deleted(
+            &channel,
+            guild.as_deref(),
+            &flake.to_string(),
+        ));
+        return;
+    }
+    let Some(message) = &change.message else {
+        return;
+    };
+    let target = message_target(message, &own);
+    let before = remember(server_id, &own, std::slice::from_ref(message))
+        .pop()
+        .flatten();
+    if let Some(client_id) = message.client_id.as_deref() {
+        complete_send(core, server_id, client_id, message);
+    }
+    let guild = guild_of(core, server_id, &target);
+    match before {
+        // Only the reactions changed: reaction events, as Fluxer sends them.
+        Some(before)
+            if before.content == message.content
+                && before.edited_at == message.edited_at
+                && before.pinned_at == message.pinned_at
+                && !same_reactions(&before.reactions, &message.reactions) =>
+        {
+            reaction_events(
+                core,
+                server_id,
+                &target,
+                &message.id,
+                &before.reactions,
+                &message.reactions,
+            );
+        }
+        Some(_) => {
+            if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
+                core.dispatch(events::message_event(
+                    "MESSAGE_UPDATE",
+                    value,
+                    guild.as_deref(),
+                ));
+            }
+        }
+        None => {
+            if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
+                core.dispatch(events::message_event(
+                    "MESSAGE_CREATE",
+                    value,
+                    guild.as_deref(),
+                ));
+            }
+        }
+    }
+}
+
+fn same_reactions(a: &[Reaction], b: &[Reaction]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.emoji == y.emoji && x.user_ids == y.user_ids)
+}
+
+/// Reaction events for a `ReactionSnapshot`: the difference from the cached
+/// rows, which then take the new ones.
+fn reactions_changed(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    message_id: &str,
+    rows: &[Reaction],
+) {
+    let before = state(|state| {
+        let list = state.cache.get_mut(&target_key(server_id, target))?;
+        let message = list.iter_mut().find(|m| m.id == message_id)?;
+        Some(std::mem::replace(&mut message.reactions, rows.to_vec()))
+    });
+    if let Some(before) = before {
+        reaction_events(core, server_id, target, message_id, &before, rows);
+    }
+}
+
+fn reaction_events(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    message_id: &str,
+    before: &[Reaction],
+    after: &[Reaction],
+) {
+    let own = own_user_id(core, server_id);
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    let Some(flake) = core.ids().existing(
+        relay_fluxer_bridge::ids::Kind::Message,
+        &scope.key(message_id),
+    ) else {
+        return;
+    };
+    let Some(channel) = conversation_channel(core, server_id, target) else {
+        return;
+    };
+    let place = Place {
+        channel_id: channel,
+        guild_id: guild_of(core, server_id, target),
+        message_id: flake.to_string(),
+    };
+    let mut fluxer: HashMap<String, String> = HashMap::new();
+    for row in after.iter().chain(before) {
+        for id in &row.user_ids {
+            if !fluxer.contains_key(id) {
+                let flake = scope.user_id(core.ids(), id);
+                fluxer.insert(id.clone(), flake);
+            }
+        }
+    }
+    for dispatch in events::reaction_changes(&place, before, after, |id| {
+        fluxer.get(id).cloned().unwrap_or_default()
+    }) {
+        core.dispatch(dispatch);
+    }
+}
+
+fn typing(core: &mut Core, server_id: &str, target: &Target, users: &[relay_protocol::TypingUser]) {
+    let own = own_user_id(core, server_id);
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    let Some(channel) = conversation_channel(core, server_id, target) else {
+        return;
+    };
+    let now: Vec<(String, Value)> = users
+        .iter()
+        .filter(|u| u.user.id != own)
+        .map(|u| (scope.user_id(core.ids(), &u.user.id), Value::Null))
+        .collect();
+    let key = target_key(server_id, target);
+    let before = state(|state| {
+        state
+            .typing
+            .insert(key, now.iter().map(|(id, _)| id.clone()).collect())
+            .unwrap_or_default()
+    });
+    let guild = guild_of(core, server_id, target);
+    for dispatch in events::typing_started(
+        &channel,
+        guild.as_deref(),
+        &before,
+        &now,
+        core.now_ms() / 1000,
+    ) {
+        core.dispatch(dispatch);
+    }
+}
+
+fn pins_loaded(
+    core: &mut Core,
+    url: &str,
+    channel_id: &str,
+    pins: &[PinnedMessage],
+    request_id: u64,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let server_id = server_by_url(core, url).unwrap_or_default();
+    let own = own_user_id(core, &server_id);
+    let messages: Vec<Message> = pins.iter().map(|p| p.message.clone()).collect();
+    remember(&server_id, &own, &messages);
+    let target = Target::Channel(channel_id.to_owned());
+    let guild = guild_of(core, &server_id, &target);
+    match waiting {
+        Waiting::Pins { ticket, .. } => {
+            let values = to_json(core, &server_id, &messages);
+            let items: Vec<Value> = values
+                .into_iter()
+                .zip(pins)
+                .map(|(value, pin)| {
+                    json!({"message": with_guild(value, guild.as_deref()), "pinned_at": pin.pinned_at})
+                })
+                .collect();
+            core.complete(
+                ticket,
+                Response::ok(json!({"items": items, "has_more": false})),
+            );
+        }
+        Waiting::Pin {
+            ticket,
+            conversation,
+            message_id,
+            pinned,
+        } => {
+            core.complete(ticket, Response::no_content());
+            if let Some(mut message) = cached(&server_id, &target, &message_id) {
+                message.pinned_at = if pinned {
+                    pins.iter()
+                        .find(|p| p.message.id == message_id)
+                        .map(|p| p.pinned_at.clone())
+                        .or_else(|| Some(iso_from_ms(core.now_ms())))
+                } else {
+                    None
+                };
+                remember(&server_id, &own, std::slice::from_ref(&message));
+                if let Some(value) = to_json(core, &server_id, std::slice::from_ref(&message)).pop()
+                {
+                    core.dispatch(events::message_event(
+                        "MESSAGE_UPDATE",
+                        value,
+                        guild.as_deref(),
+                    ));
+                }
+            }
+            let newest = pins.iter().map(|p| p.pinned_at.as_str()).max();
+            core.dispatch(events::pins_changed(
+                &conversation.fluxer_id,
+                guild.as_deref(),
+                newest,
+            ));
+        }
+        other => {
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+fn search_arrived(
+    core: &mut Core,
+    request_id: u64,
+    messages: &[(Target, Message)],
+    remaining: &[(Target, Option<u64>)],
+    errors: &[String],
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Search {
+        ticket,
+        server_id,
+        query,
+    } = waiting
+    else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    if messages.is_empty() && !errors.is_empty() && remaining.is_empty() {
+        return core.complete(ticket, failed(&errors.join(" ")));
+    }
+    let own = own_user_id(core, &server_id);
+    let kept: Vec<(Target, Message)> = messages
+        .iter()
+        .filter(|(target, m)| search_found(core, &server_id, &query, m, target))
+        .cloned()
+        .collect();
+    let plain: Vec<Message> = kept.iter().map(|(_, m)| m.clone()).collect();
+    remember(&server_id, &own, &plain);
+    let key = format!("{server_id}|{}", query.cache_key());
+    let enough = state(|state| {
+        let hits = state.searches.entry(key).or_insert(Hits {
+            messages: Vec::new(),
+            remaining: Vec::new(),
+            done: false,
+        });
+        for hit in kept {
+            if !hits.messages.iter().any(|(_, m)| m.id == hit.1.id) {
+                hits.messages.push(hit);
+            }
+        }
+        if query.oldest_first {
+            hits.messages.sort_by_key(|(_, m)| m.created_at.clone());
+        } else {
+            hits.messages
+                .sort_by(|(_, a), (_, b)| b.created_at.cmp(&a.created_at));
+        }
+        hits.remaining = remaining.to_vec();
+        hits.done = remaining.is_empty();
+        hits.done || hits.messages.len() >= query.hits_needed()
+    });
+    if enough {
+        answer_search(core, ticket, &server_id, &query);
+    } else {
+        let _ = search_more(core, ticket, server_id, query, Some(remaining.to_vec()));
+    }
+}
