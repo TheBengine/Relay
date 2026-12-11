@@ -22,6 +22,8 @@ use std::cell::RefCell;
 mod panels;
 #[path = "relay_only_settings.rs"]
 mod settings;
+#[path = "relay_only_squads.rs"]
+mod squads;
 
 pub(super) const AREA: Area = Area {
     name: "relay_only",
@@ -68,6 +70,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("panel.get", panel_get)
         .register("panel.input", panel_input);
     settings::register(&mut d);
+    squads::register(&mut d);
     d
 }
 
@@ -124,7 +127,7 @@ pub(super) fn push(core: &Core, topic: &str) {
 
 /// The Relay server id behind a `guild_id` parameter, when the page passed
 /// one (server settings tabs do; user settings tabs do not).
-fn community_of(core: &mut Core, params: &Value) -> Option<String> {
+pub(super) fn community_of(core: &mut Core, params: &Value) -> Option<String> {
     let snowflake = match params.get("guild_id")? {
         Value::String(text) => text.parse::<u64>().ok()?,
         Value::Number(number) => number.as_u64()?,
@@ -362,6 +365,7 @@ mod tests {
         // Methods other threads own are left to them.
         assert_ne!(methods::owner("call.join"), Some(Owner::RelayOnly));
         assert!(d.has("audio.settings.save") && d.has("video.settings.patch"));
-        assert!(d.missing().contains(&"squads.list"), "squads are not wired yet");
+        assert!(d.has("squads.add") && d.has("panel.input"));
+        assert!(d.missing().contains(&"flow.open"), "flows are not wired yet");
     }
 }

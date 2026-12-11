@@ -21,7 +21,7 @@ pub(super) const OFF_NOTE: &str = "Turning it off restores your previous voice s
 
 /// The voice values the profile changes, as they were before it was turned on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Saved {
+pub(crate) struct Saved {
     pub packet_ms: u32,
     pub ultra_short_packets: bool,
     pub jitter_ms: u32,
@@ -75,7 +75,7 @@ fn set_lan_values(settings: &mut AudioSettings) {
 }
 
 /// True when the current values are exactly the profile's.
-pub(super) fn matches(settings: &AudioSettings) -> bool {
+pub(crate) fn matches(settings: &AudioSettings) -> bool {
     let mut lan = settings.clone();
     set_lan_values(&mut lan);
     Saved::from(&lan) == Saved::from(settings)
@@ -83,7 +83,7 @@ pub(super) fn matches(settings: &AudioSettings) -> bool {
 
 /// Turn the profile on: remember the old values once, then set the LAN ones.
 /// Turning it on again keeps the first saved values.
-pub(super) fn turn_on(settings: &mut AudioSettings, saved: &mut Option<Saved>) {
+pub(crate) fn turn_on(settings: &mut AudioSettings, saved: &mut Option<Saved>) {
     if saved.is_none() {
         *saved = Some(Saved::from(settings));
     }
@@ -91,7 +91,7 @@ pub(super) fn turn_on(settings: &mut AudioSettings, saved: &mut Option<Saved>) {
 }
 
 /// Turn it off: restore what was saved. Without saved values nothing changes.
-pub(super) fn turn_off(settings: &mut AudioSettings, saved: &mut Option<Saved>) -> bool {
+pub(crate) fn turn_off(settings: &mut AudioSettings, saved: &mut Option<Saved>) -> bool {
     match saved.take() {
         Some(previous) => {
             previous.restore(settings);
@@ -103,14 +103,14 @@ pub(super) fn turn_off(settings: &mut AudioSettings, saved: &mut Option<Saved>) 
 
 /// The profile counts as on only while saved values exist and the voice
 /// values still match it. A later manual change ends it without a restore.
-pub(super) fn is_on(settings: &AudioSettings, saved: &Option<Saved>) -> bool {
+pub(crate) fn is_on(settings: &AudioSettings, saved: &Option<Saved>) -> bool {
     saved.is_some() && matches(settings)
 }
 
 /// A hint that the profile may fit: the community's address is on this
 /// network. It never turns anything on by itself.
 /// A server on this PC itself is not a LAN party, so loopback never counts.
-pub(super) fn suggest(server_url: &str) -> bool {
+pub(crate) fn suggest(server_url: &str) -> bool {
     let Some(host) = url::Url::parse(server_url)
         .ok()
         .and_then(|url| url.host_str().map(str::to_owned))

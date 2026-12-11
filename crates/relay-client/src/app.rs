@@ -170,11 +170,11 @@ pub(crate) mod share_thumbnails;
 #[path = "support_report.rs"]
 mod support_report;
 #[path = "lan_profile.rs"]
-mod lan_profile;
+pub(crate) mod lan_profile;
 #[path = "shortcuts.rs"]
 mod shortcuts;
 #[path = "squads.rs"]
-mod squads;
+pub(crate) mod squads;
 #[path = "voice_room_ui.rs"]
 mod voice_room_ui;
 #[path = "voice_view.rs"]

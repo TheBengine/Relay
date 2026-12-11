@@ -55,7 +55,9 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
         })
         .register("video.settings.patch", video_patch)
         .register("connection.get", |_, _| Ok(connections::get(&connection_prefs(), Capabilities::current())))
-        .register("connection.patch", connection_patch);
+        .register("connection.patch", connection_patch)
+        .register("lan.profile.get", lan_get)
+        .register("lan.profile.set", lan_set);
 }
 
 /// Saved settings with the draft and the delay estimate; every audio call
@@ -168,4 +170,44 @@ fn connection_patch(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
         super::push(core, "connection");
     }
     Ok(connections::get(&prefs, capabilities))
+}
+
+// ---- LAN voice profile (R34) ----------------------------------------------------
+
+use crate::app::lan_profile;
+
+fn lan_view(core: &Core) -> Value {
+    let settings = media::audio_settings();
+    let saved: Option<lan_profile::Saved> = media::prefs_get("lan_profile");
+    let on = lan_profile::is_on(&settings, &saved);
+    let url = super::selected(core, None).map(|(_, url)| url.to_owned()).unwrap_or_default();
+    json!({
+        "on": on,
+        // Turned on, then a voice value changed by hand: egui shows "partly".
+        "partly": saved.is_some() && !on,
+        "suggested": !url.is_empty() && lan_profile::suggest(&url),
+    })
+}
+
+fn lan_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    Ok(lan_view(core))
+}
+
+/// Same as egui's `set_lan_profile`: turning on remembers the voice values
+/// once; turning off restores them. The change is saved and applied, and an
+/// open voice settings draft starts again from the new saved settings.
+fn lan_set(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let on = relay_fluxer_bridge::relay_host::dispatch::param_bool(params, "on")?;
+    let mut settings = media::audio_settings();
+    let mut saved: Option<lan_profile::Saved> = media::prefs_get("lan_profile");
+    if on {
+        lan_profile::turn_on(&mut settings, &mut saved);
+    } else if !lan_profile::turn_off(&mut settings, &mut saved) {
+        return Ok(lan_view(core));
+    }
+    media::prefs_set("lan_profile", &saved).map_err(ApiError::failed)?;
+    media::apply_audio(settings).map_err(ApiError::failed)?;
+    SETTINGS.with(|state| state.borrow_mut().draft = None);
+    super::push(core, "audio");
+    Ok(lan_view(core))
 }
