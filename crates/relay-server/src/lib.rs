@@ -3045,6 +3045,12 @@ pub async fn cleanup_loop(state: AppState) {
             "DELETE FROM uploads WHERE message_id IS NULL AND created<?1",
             [now().saturating_sub(86400)],
         );
+        drop(db);
+        // Once a minute, guests whose last session ended leave the server.
+        if ticks.is_multiple_of(6) {
+            // A paused or read-only host refuses the write, like the cleanups above.
+            let _ = guests::expire(&state);
+        }
     }
 }
 

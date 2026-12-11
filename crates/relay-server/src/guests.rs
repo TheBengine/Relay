@@ -357,3 +357,37 @@ fn taken(db: &Connection, username: &str, own: &str) -> rusqlite::Result<bool> {
 fn username_taken() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "Username is already taken")
 }
+
+/// A guest exists only through the saved login on its PC. Once its last
+/// session has ended (30 days unused, the 180-day cap, sign-out, a restore or a
+/// move to another host) nobody can ever be that guest again, so it leaves the
+/// server and its devices drop out of the encryption directory.
+pub(crate) fn expire(state: &AppState) -> ApiResult<Vec<String>> {
+    let removed = {
+        let mut db = lock(&state.0.db);
+        let tx = db.transaction()?;
+        let ids: Vec<String> = tx
+            .prepare(
+                "SELECT u.id FROM users u JOIN membership m ON m.user_id=u.id WHERE u.role=?1 AND m.status='active' AND NOT EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id AND s.expires>?2)",
+            )?
+            .query_map(params![GUEST_ROLE, now()], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for id in &ids {
+            tx.execute("UPDATE membership SET status='removed' WHERE user_id=?1", [id])?;
+            server_settings::record_system_event(&tx, id, "left")?;
+        }
+        tx.commit()?;
+        ids
+    };
+    if !removed.is_empty() {
+        let db = lock(&state.0.db);
+        for id in &removed {
+            state.remove_voice(&db, id, None)?;
+        }
+        drop(db);
+        for id in &removed {
+            state.notify("members", None, Some(id.clone()), None);
+        }
+    }
+    Ok(removed)
+}

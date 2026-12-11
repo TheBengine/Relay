@@ -543,3 +543,57 @@ async fn a_guest_keeps_their_place_with_a_password() {
         1
     );
 }
+
+#[tokio::test]
+async fn a_guest_without_a_session_is_removed() {
+    let (_temp, state, app) = open("guest expiry");
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    lock(&state.0.db)
+        .execute(
+            "INSERT INTO crypto_devices(user_id,device_id,identity,key_package,active) VALUES(?1,'guest-dev','{}','',1)",
+            [&visitor.user.id],
+        )
+        .unwrap();
+    assert!(expire(&state).unwrap().is_empty());
+    lock(&state.0.db)
+        .execute_batch("DELETE FROM sessions")
+        .unwrap();
+    assert_eq!(expire(&state).unwrap(), vec![visitor.user.id.clone()]);
+    let status: String = lock(&state.0.db)
+        .query_row("SELECT status FROM membership WHERE user_id=?1", [&visitor.user.id], |r| r.get(0))
+        .unwrap();
+    assert_eq!(status, "removed");
+    for user in [&admin.user.id, &member.user.id] {
+        let status: String = lock(&state.0.db)
+            .query_row("SELECT status FROM membership WHERE user_id=?1", [user], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "active");
+    }
+    assert_eq!(
+        count(&state, "SELECT COUNT(*) FROM community_system_events WHERE kind='left'"),
+        1
+    );
+    let fresh = signup(&app, "Fresh", &new_invite(&app, &signup_admin_again(&app).await).await).await;
+    let (_, directory) =
+        request(&app, "GET", "/api/e2ee/directory", Some(&fresh.token), Value::Null).await;
+    assert!(
+        !directory.to_string().contains("guest-dev"),
+        "{directory}"
+    );
+    assert!(expire(&state).unwrap().is_empty());
+}
+
+async fn signup_admin_again(app: &Router) -> Session {
+    let (status, value) = request(
+        app,
+        "POST",
+        "/api/login",
+        None,
+        json!({"username":"Admin","password":"a-long-test-password"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    serde_json::from_value(value).unwrap()
+}
