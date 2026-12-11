@@ -98,7 +98,7 @@ mod desktop_extras_ui;
 #[path = "handover_ui.rs"]
 mod handover_ui;
 #[path = "help_ui.rs"]
-mod help_ui;
+pub(crate) mod help_ui;
 #[path = "host_setup_ui.rs"]
 mod host_setup_ui;
 #[path = "host_ui.rs"]

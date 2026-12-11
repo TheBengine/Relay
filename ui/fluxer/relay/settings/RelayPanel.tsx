@@ -77,6 +77,10 @@ export function RelayPanel({panel, guildId, tabId}: Props) {
 			void RelayScreens.openFlow(action.opens_flow.kind, {...action.opens_flow.params, guild_id: guildId ?? null});
 			return;
 		}
+		if (action.opens_tab) {
+			void RelayScreens.openUserSettings(action.opens_tab);
+			return;
+		}
 		if (action.confirm) {
 			const {title, body, label, typed} = action.confirm;
 			ModalCommands.push(

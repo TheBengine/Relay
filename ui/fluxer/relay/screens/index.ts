@@ -67,6 +67,11 @@ export const RelayScreens = {
 		ModalCommands.push(modal(() => createElement(FlowModal, {kind, params})));
 	},
 
+	/** Any user-settings tab by its id (Fluxer's or Relay's). */
+	openUserSettings(tab: string, subtab?: string): Promise<void> {
+		return openUserSettings(tab, subtab);
+	},
+
 	/** The Voice & video settings tab. */
 	openVoiceSettings(): Promise<void> {
 		return openUserSettings('voice_video');

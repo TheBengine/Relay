@@ -10,6 +10,8 @@ use std::{
 #[cfg(windows)]
 mod handoff;
 mod release_notice;
+// The same page for the new UI (a Relay panel), reading this controller's state.
+mod web_panel;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// An automatic update restarts Relay only after this long without input.

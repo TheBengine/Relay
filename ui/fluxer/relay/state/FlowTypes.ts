@@ -39,6 +39,8 @@ export interface FlowAction {
 	confirm?: {title: string; body: string; label: string; typed?: string | null} | null;
 	/** Opens a flow instead of acting in place (for example "Move to another host"). */
 	opens_flow?: {kind: FlowKind; params?: Record<string, unknown>} | null;
+	/** Opens a user-settings tab instead (for example 'relay_encryption', 'keybinds'). */
+	opens_tab?: string | null;
 }
 
 /** A Relay panel: settings content Rust describes, drawn inside a Fluxer settings tab. */

@@ -86,15 +86,28 @@ pub(crate) struct Action {
     pub confirm: Option<Confirm>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opens_flow: Option<OpensFlow>,
+    /// Opens a user-settings tab instead of acting (for example "Open Encryption").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens_tab: Option<&'static str>,
 }
 
 impl Action {
     pub(crate) fn new(id: &str, label: &str, variant: Variant) -> Self {
-        Self { id: id.into(), label: label.into(), variant, enabled: true, busy: false, confirm: None, opens_flow: None }
+        Self { id: id.into(), label: label.into(), variant, enabled: true, busy: false, confirm: None, opens_flow: None, opens_tab: None }
     }
 
     pub(crate) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    pub(crate) fn opens_flow(mut self, kind: &'static str) -> Self {
+        self.opens_flow = Some(OpensFlow { kind, params: serde_json::Value::Object(Default::default()) });
+        self
+    }
+
+    pub(crate) fn opens_tab(mut self, tab: &'static str) -> Self {
+        self.opens_tab = Some(tab);
         self
     }
 
