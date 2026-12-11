@@ -1,7 +1,7 @@
 use super::*;
 use crate::ids::IdMap;
 use crate::messaging::message::tests::person;
-use relay_protocol::UserProfile;
+use relay_protocol::{Bootstrap, UserProfile};
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -39,6 +39,36 @@ impl Directory for Dir {
     }
     fn upload_limit(&self, _: &str) -> Option<u64> {
         Some(1_000)
+    }
+    fn friends_server_id(&self) -> Option<String> {
+        Some("friends".into())
+    }
+    fn bootstrap(&self, server_id: &str) -> Option<&Bootstrap> {
+        static BOOTSTRAP: std::sync::OnceLock<Bootstrap> = std::sync::OnceLock::new();
+        (server_id == "srv").then(|| {
+            BOOTSTRAP.get_or_init(|| {
+                let mut b: Bootstrap = serde_json::from_value(json!({
+                    "server_name": "S",
+                    "user": {"id": "u-me", "username": "me", "role": "member"},
+                    "channels": [
+                        {"id": "c-general", "name": "general", "kind": "text", "topic": ""},
+                        {"id": "t1", "name": "Lunch", "kind": "text", "topic": "", "visibility": "private"},
+                        {"id": "t2", "name": "Old", "kind": "text", "topic": "", "visibility": "private"}
+                    ],
+                    "members": [],
+                    "voice_members": []
+                }))
+                .unwrap();
+                b.conversations = vec![
+                    relay_protocol::ConversationInfo { channel_id: "t1".into(), kind: "thread".into(), owner_id: "u-bob".into(), parent_id: Some("c-general".into()), archived: false, member_ids: vec![] },
+                    relay_protocol::ConversationInfo { channel_id: "t2".into(), kind: "thread".into(), owner_id: "u-me".into(), parent_id: Some("c-general".into()), archived: true, member_ids: vec![] },
+                ];
+                b
+            })
+        })
+    }
+    fn now_ms(&self) -> u64 {
+        1_800_000_000_000
     }
 }
 
@@ -80,8 +110,8 @@ fn request(method: &str, path: &str, body: Value) -> Request {
     }
 }
 
-fn plan(f: &Fixture, method: &str, path: &str, body: Value) -> Plan {
-    route(&request(method, path, body), &f.ids, &Dir).expect("route is ours")
+fn plan(ids: &mut IdMap, method: &str, path: &str, body: Value) -> Plan {
+    route(&request(method, path, body), ids, &Dir).expect("route is ours")
 }
 
 fn general(f: &Fixture) -> Conversation {
@@ -101,15 +131,15 @@ fn status(plan: Plan) -> u16 {
 
 #[test]
 fn other_prefixes_are_not_ours() {
-    let f = fixture();
+    let mut f = fixture();
     assert_eq!(
-        route(&request("GET", "/users/@me", Value::Null), &f.ids, &Dir),
+        route(&request("GET", "/users/@me", Value::Null), &mut f.ids, &Dir),
         None
     );
     assert_eq!(
         route(
             &request("GET", "/channels/1/webhooks", Value::Null),
-            &f.ids,
+            &mut f.ids,
             &Dir
         ),
         None
@@ -117,25 +147,18 @@ fn other_prefixes_are_not_ours() {
     assert_eq!(
         route(
             &request("PATCH", &format!("/channels/{}", f.channel), Value::Null),
-            &f.ids,
+            &mut f.ids,
             &Dir
         ),
         None
     );
     assert_eq!(
-        route(
-            &request(
-                "POST",
-                &format!("/channels/{}/threads", f.channel),
-                Value::Null
-            ),
-            &f.ids,
-            &Dir
-        ),
-        None
-    );
-    assert_eq!(
-        status(plan(&f, "GET", "/channels/999/messages", Value::Null)),
+        status(plan(
+            &mut f.ids,
+            "GET",
+            "/channels/999/messages",
+            Value::Null
+        )),
         404
     );
 }
@@ -143,13 +166,13 @@ fn other_prefixes_are_not_ours() {
 #[test]
 fn channel_and_dm_ids_become_relay_conversations() {
     let f = fixture();
-    assert_eq!(conversation(&f.ids, &f.channel), Some(general(&f)));
+    assert_eq!(conversation(&f.ids, &Dir, &f.channel), Some(general(&f)));
     assert_eq!(
-        conversation(&f.ids, &f.dm).unwrap().kind,
+        conversation(&f.ids, &Dir, &f.dm).unwrap().kind,
         ConversationKind::Direct("u-bob".into())
     );
     assert_eq!(
-        conversation(&f.ids, &f.message),
+        conversation(&f.ids, &Dir, &f.message),
         None,
         "a message id is not a channel"
     );
@@ -157,10 +180,10 @@ fn channel_and_dm_ids_become_relay_conversations() {
 
 #[test]
 fn history_pages_by_relay_message_ids() {
-    let f = fixture();
+    let mut f = fixture();
     let path = |q: &str| format!("/channels/{}/messages{q}", f.channel);
     assert_eq!(
-        plan(&f, "GET", &path("?limit=500"), Value::Null),
+        plan(&mut f.ids, "GET", &path("?limit=500"), Value::Null),
         Plan::History {
             conversation: general(&f),
             page: Page::Newest,
@@ -169,7 +192,7 @@ fn history_pages_by_relay_message_ids() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "GET",
             &path(&format!("?before={}", f.message)),
             Value::Null
@@ -182,7 +205,7 @@ fn history_pages_by_relay_message_ids() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "GET",
             &path(&format!("?after={}&limit=0", f.message)),
             Value::Null
@@ -195,7 +218,7 @@ fn history_pages_by_relay_message_ids() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "GET",
             &path(&format!("?around={}&before=1", f.message)),
             Value::Null
@@ -207,14 +230,14 @@ fn history_pages_by_relay_message_ids() {
         }
     );
     assert_eq!(
-        plan(&f, "GET", &path("?before=12345"), Value::Null),
+        plan(&mut f.ids, "GET", &path("?before=12345"), Value::Null),
         Plan::Now(Response::ok(json!([])))
     );
 }
 
 #[test]
 fn sending_turns_tokens_into_relay_text_and_keeps_the_nonce() {
-    let f = fixture();
+    let mut f = fixture();
     let body = json!({
         "content": format!("hi <@{}> and <@{}> in <#{}>", f.bob, f.me, f.channel),
         "nonce": "n-1",
@@ -223,7 +246,7 @@ fn sending_turns_tokens_into_relay_text_and_keeps_the_nonce() {
     });
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "POST",
             &format!("/channels/{}/messages", f.channel),
             body
@@ -241,12 +264,12 @@ fn sending_turns_tokens_into_relay_text_and_keeps_the_nonce() {
 
 #[test]
 fn sending_a_poll_writes_relays_poll_content() {
-    let f = fixture();
+    let mut f = fixture();
     let body = json!({"poll": {"question": {"text": "Q"}, "answers": [{"poll_media": {"text": "A"}}, {"poll_media": {"text": "B"}}]}, "nonce": "n"});
     let Plan::Send {
         content, mentions, ..
     } = plan(
-        &f,
+        &mut f.ids,
         "POST",
         &format!("/channels/{}/messages", f.channel),
         body,
@@ -263,7 +286,7 @@ fn sending_a_poll_writes_relays_poll_content() {
 
 #[test]
 fn sends_relay_cannot_carry_are_refused_clearly() {
-    let f = fixture();
+    let mut f = fixture();
     let path = format!("/channels/{}/messages", f.channel);
     for body in [
         json!({"content": "  "}),
@@ -273,21 +296,30 @@ fn sends_relay_cannot_carry_are_refused_clearly() {
         json!({"content": "hi", "message_reference": {"message_id": "424242"}}),
         json!({"poll": {"question": {"text": "Q"}, "answers": [{"poll_media": {"text": "A"}}]}}),
     ] {
-        assert_eq!(status(plan(&f, "POST", &path, body.clone())), 400, "{body}");
+        assert_eq!(
+            status(plan(&mut f.ids, "POST", &path, body.clone())),
+            400,
+            "{body}"
+        );
     }
     assert_eq!(
-        status(plan(&f, "POST", &path, json!({"sticker_ids": ["1"]}))),
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &path,
+            json!({"sticker_ids": ["1"]})
+        )),
         404
     );
 }
 
 #[test]
 fn edit_delete_and_get_use_relay_ids() {
-    let f = fixture();
+    let mut f = fixture();
     let path = format!("/channels/{}/messages/{}", f.channel, f.message);
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "PATCH",
             &path,
             json!({"content": format!("now <@{}>", f.bob)})
@@ -299,30 +331,30 @@ fn edit_delete_and_get_use_relay_ids() {
         }
     );
     assert_eq!(
-        plan(&f, "DELETE", &path, Value::Null),
+        plan(&mut f.ids, "DELETE", &path, Value::Null),
         Plan::Delete {
             conversation: general(&f),
             message_id: "m1".into()
         }
     );
     assert_eq!(
-        plan(&f, "GET", &path, Value::Null),
+        plan(&mut f.ids, "GET", &path, Value::Null),
         Plan::GetMessage {
             conversation: general(&f),
             message_id: "m1".into()
         }
     );
     assert_eq!(
-        status(plan(&f, "PATCH", &path, json!({"attachments": []}))),
+        status(plan(&mut f.ids, "PATCH", &path, json!({"attachments": []}))),
         404
     );
     assert_eq!(
-        status(plan(&f, "PATCH", &path, json!({"content": ""}))),
+        status(plan(&mut f.ids, "PATCH", &path, json!({"content": ""}))),
         400
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "DELETE",
             &format!("/channels/{}/messages/77", f.channel),
             Value::Null
@@ -333,10 +365,15 @@ fn edit_delete_and_get_use_relay_ids() {
 
 #[test]
 fn reactions_decode_the_emoji_and_refuse_poll_votes() {
-    let f = fixture();
+    let mut f = fixture();
     let base = format!("/channels/{}/messages/{}/reactions", f.channel, f.message);
     assert_eq!(
-        plan(&f, "PUT", &format!("{base}/%F0%9F%91%8D/@me"), Value::Null),
+        plan(
+            &mut f.ids,
+            "PUT",
+            &format!("{base}/%F0%9F%91%8D/@me"),
+            Value::Null
+        ),
         Plan::React {
             conversation: general(&f),
             message_id: "m1".into(),
@@ -346,7 +383,7 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "DELETE",
             &format!("{base}/%F0%9F%91%8D/@me"),
             Value::Null
@@ -359,7 +396,12 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
         }
     );
     assert_eq!(
-        plan(&f, "GET", &format!("{base}/%F0%9F%91%8D"), Value::Null),
+        plan(
+            &mut f.ids,
+            "GET",
+            &format!("{base}/%F0%9F%91%8D"),
+            Value::Null
+        ),
         Plan::ReactionUsers {
             conversation: general(&f),
             message_id: "m1".into(),
@@ -368,7 +410,7 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "PUT",
             &format!("{base}/relay-poll-vote%3A0/@me"),
             Value::Null
@@ -377,7 +419,7 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "PUT",
             &format!("{base}/party%3A123/@me"),
             Value::Null
@@ -385,28 +427,33 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
         400
     );
     assert_eq!(
-        status(plan(&f, "PUT", &format!("{base}/%ZZ/@me"), Value::Null)),
+        status(plan(
+            &mut f.ids,
+            "PUT",
+            &format!("{base}/%ZZ/@me"),
+            Value::Null
+        )),
         400
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "DELETE",
             &format!("{base}/%F0%9F%91%8D/{}", f.bob),
             Value::Null
         )),
         404
     );
-    assert_eq!(status(plan(&f, "DELETE", &base, Value::Null)), 404);
+    assert_eq!(status(plan(&mut f.ids, "DELETE", &base, Value::Null)), 404);
 }
 
 #[test]
 fn polls_pins_and_typing() {
-    let f = fixture();
+    let mut f = fixture();
     let c = &f.channel;
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "PUT",
             &format!("/channels/{c}/polls/{}/answers/@me", f.message),
             json!({"answer_ids": [1, "3"]})
@@ -419,7 +466,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "GET",
             &format!("/channels/{c}/polls/{}/answers/2", f.message),
             Value::Null
@@ -432,7 +479,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "POST",
             &format!("/channels/{c}/polls/{}/expire", f.message),
             Value::Null
@@ -441,7 +488,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "GET",
             &format!("/channels/{c}/messages/pins"),
             Value::Null
@@ -452,7 +499,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "PUT",
             &format!("/channels/{c}/pins/{}", f.message),
             Value::Null
@@ -465,7 +512,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "PUT",
             &format!("/channels/{}/pins/{}", f.dm, f.message),
             Value::Null
@@ -474,7 +521,7 @@ fn polls_pins_and_typing() {
     );
     assert_eq!(
         status(plan(
-            &f,
+            &mut f.ids,
             "POST",
             &format!("/channels/{c}/pins/ack"),
             Value::Null
@@ -482,7 +529,12 @@ fn polls_pins_and_typing() {
         204
     );
     assert_eq!(
-        plan(&f, "POST", &format!("/channels/{c}/typing"), Value::Null),
+        plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/typing"),
+            Value::Null
+        ),
         Plan::Typing {
             conversation: general(&f)
         }
@@ -491,13 +543,18 @@ fn polls_pins_and_typing() {
 
 #[test]
 fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
-    let f = fixture();
+    let mut f = fixture();
     let c = &f.channel;
     let body = json!({"attachments": [{"id": "0", "filename": "cat.png", "file_size": 900, "content_type": "image/png"}, {"id": 1, "filename": "notes", "file_size": 3}]});
     let Plan::PrepareUploads {
         conversation,
         slots,
-    } = plan(&f, "POST", &format!("/channels/{c}/attachments"), body)
+    } = plan(
+        &mut f.ids,
+        "POST",
+        &format!("/channels/{c}/attachments"),
+        body,
+    )
     else {
         panic!("prepare");
     };
@@ -521,7 +578,7 @@ fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
     let mut put = request("PUT", url.strip_prefix("/api/v1").unwrap(), Value::Null);
     put.raw = vec![1, 2, 3];
     assert_eq!(
-        route(&put, &f.ids, &Dir),
+        route(&put, &mut f.ids, &Dir),
         Some(Plan::UploadBytes {
             operation_id: slots[0].operation_id.clone(),
             bytes: vec![1, 2, 3]
@@ -530,11 +587,16 @@ fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
 
     let big = json!({"attachments": [{"id": "0", "filename": "big.bin", "file_size": 1_001}]});
     assert_eq!(
-        status(plan(&f, "POST", &format!("/channels/{c}/attachments"), big)),
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/attachments"),
+            big
+        )),
         413
     );
     let done = plan(
-        &f,
+        &mut f.ids,
         "POST",
         &format!("/channels/{c}/attachments/complete"),
         json!({"uploads": [{"upload_filename": "op", "upload_id": "x"}]}),
@@ -547,7 +609,7 @@ fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
     );
     assert_eq!(
         plan(
-            &f,
+            &mut f.ids,
             "POST",
             &format!("/channels/{c}/attachments/abort"),
             json!({"uploads": [{"upload_filename": "op"}]})
@@ -560,7 +622,7 @@ fn uploads_are_planned_on_the_bridge_and_checked_against_the_limit() {
 
 #[test]
 fn fluxer_only_routes_answer_404_so_the_client_degrades() {
-    let f = fixture();
+    let mut f = fixture();
     let c = &f.channel;
     let m = &f.message;
     for (method, path) in [
@@ -574,9 +636,241 @@ fn fluxer_only_routes_answer_404_so_the_client_degrades() {
         ("POST", "/channels/messages/bulk".to_owned()),
     ] {
         assert_eq!(
-            status(plan(&f, method, &path, Value::Null)),
+            status(plan(&mut f.ids, method, &path, Value::Null)),
             404,
             "{method} {path}"
         );
     }
+}
+
+fn thread_id(f: &mut Fixture, id: &str) -> String {
+    Ids::snowflake(
+        &mut f.ids,
+        Kind::Channel,
+        &format!("srv/{id}"),
+        1_796_990_400_000,
+    )
+}
+
+fn thread_conv(fluxer: &str, id: &str) -> Conversation {
+    Conversation {
+        server_id: "srv".into(),
+        kind: ConversationKind::Channel(id.into()),
+        fluxer_id: fluxer.into(),
+    }
+}
+
+#[test]
+fn new_threads_and_forum_posts_become_relay_conversations() {
+    let mut f = fixture();
+    let c = f.channel.clone();
+    assert_eq!(
+        plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/threads"),
+            json!({"name": " Lunch ", "type": 11})
+        ),
+        Plan::CreateThread {
+            parent: general(&f),
+            name: "Lunch".into(),
+            from_message: None,
+            first: None
+        }
+    );
+    let from = plan(
+        &mut f.ids,
+        "POST",
+        &format!("/channels/{c}/messages/{}/threads", f.message),
+        json!({"name": "Re: that"}),
+    );
+    assert_eq!(
+        from,
+        Plan::CreateThread {
+            parent: general(&f),
+            name: "Re: that".into(),
+            from_message: Some("m1".into()),
+            first: None
+        }
+    );
+    let post =
+        json!({"name": "Desk", "message": {"content": format!("look <@{}>", f.bob), "nonce": "n"}});
+    let Plan::CreateThread {
+        first: Some(first), ..
+    } = plan(&mut f.ids, "POST", &format!("/channels/{c}/threads"), post)
+    else {
+        panic!("post");
+    };
+    assert_eq!(first.content, "look @bob");
+    assert_eq!(first.mentions, ["u-bob"]);
+    assert_eq!(first.nonce, "n");
+    for body in [json!({"name": ""}), json!({"name": "x".repeat(65)})] {
+        assert_eq!(
+            status(plan(
+                &mut f.ids,
+                "POST",
+                &format!("/channels/{c}/threads"),
+                body
+            )),
+            400
+        );
+    }
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/threads"),
+            json!({"name": "p", "type": 12})
+        )),
+        404
+    );
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/threads"),
+            json!({"name": "p", "applied_tags": ["1"]})
+        )),
+        404
+    );
+}
+
+#[test]
+fn forum_post_with_files_is_read_from_the_form() {
+    let mut f = fixture();
+    let c = f.channel.clone();
+    let mut raw = Vec::new();
+    raw.extend_from_slice(
+        b"--XyZ\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n",
+    );
+    raw.extend_from_slice(br#"{"name":"Desk","message":{"content":"mine"}}"#);
+    raw.extend_from_slice(b"\r\n--XyZ\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"desk.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
+    raw.extend_from_slice(&[1, 2, 3]);
+    raw.extend_from_slice(b"\r\n--XyZ--\r\n");
+    let mut request = request("POST", &format!("/channels/{c}/threads"), Value::Null);
+    request.raw = raw;
+    let Some(Plan::CreateThread {
+        name,
+        first: Some(first),
+        ..
+    }) = route(&request, &mut f.ids, &Dir)
+    else {
+        panic!("multipart post");
+    };
+    assert_eq!(name, "Desk");
+    assert_eq!(first.content, "mine");
+    assert_eq!(first.files[0].filename, "desk.jpg");
+    assert_eq!(first.files[0].bytes, [1, 2, 3]);
+}
+
+#[test]
+fn thread_settings_lists_and_follows() {
+    let mut f = fixture();
+    let t1 = thread_id(&mut f, "t1");
+    let c = f.channel.clone();
+    let Plan::Now(found) = plan(&mut f.ids, "GET", &format!("/channels/{t1}"), Value::Null) else {
+        panic!("get")
+    };
+    assert_eq!(found.body["name"], "Lunch");
+    assert_eq!(
+        plan(
+            &mut f.ids,
+            "PATCH",
+            &format!("/channels/{t1}"),
+            json!({"archived": true, "name": "Lunch 2"})
+        ),
+        Plan::UpdateThread {
+            thread: thread_conv(&t1, "t1"),
+            name: Some("Lunch 2".into()),
+            archived: Some(true)
+        }
+    );
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "PATCH",
+            &format!("/channels/{t1}"),
+            json!({"locked": true})
+        )),
+        404
+    );
+    assert_eq!(
+        route(
+            &request("PATCH", &format!("/channels/{c}"), json!({"name": "x"})),
+            &mut f.ids,
+            &Dir
+        ),
+        None,
+        "channel settings are not ours"
+    );
+    let Plan::Now(archived) = plan(
+        &mut f.ids,
+        "GET",
+        &format!("/channels/{c}/threads/archived/public"),
+        Value::Null,
+    ) else {
+        panic!("archived")
+    };
+    assert_eq!(archived.body["threads"][0]["name"], "Old");
+    let Plan::Now(search) = plan(
+        &mut f.ids,
+        "GET",
+        &format!("/channels/{c}/threads/search?name=lun&archived=false"),
+        Value::Null,
+    ) else {
+        panic!("search")
+    };
+    assert_eq!(search.body["total_results"], 1);
+    assert_eq!(
+        plan(
+            &mut f.ids,
+            "PUT",
+            &format!("/channels/{t1}/thread-members/@me"),
+            Value::Null
+        ),
+        Plan::FollowThread {
+            thread: thread_conv(&t1, "t1"),
+            follow: true
+        }
+    );
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "DELETE",
+            &format!("/channels/{t1}/thread-members/{}", f.bob),
+            Value::Null
+        )),
+        404
+    );
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/tags"),
+            json!({"name": "x"})
+        )),
+        404
+    );
+    assert_eq!(
+        plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{c}/post-data"),
+            json!({"thread_ids": [t1, "999"]})
+        ),
+        Plan::PostData {
+            forum: general(&f),
+            threads: vec![thread_conv(&t1, "t1")]
+        }
+    );
+    let dm = f.dm.clone();
+    assert_eq!(
+        status(plan(
+            &mut f.ids,
+            "POST",
+            &format!("/channels/{dm}/threads"),
+            json!({"name": "x"})
+        )),
+        404
+    );
 }

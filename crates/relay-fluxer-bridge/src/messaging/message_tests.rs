@@ -17,6 +17,9 @@ impl Lookup for Community {
             .find(|(_, n)| n == name)
             .map(|(id, _)| id.clone())
     }
+    fn is_group(&self, channel_id: &str) -> bool {
+        channel_id == "g-friends"
+    }
 }
 
 pub(crate) fn person(id: &str, name: &str) -> User {
@@ -269,5 +272,18 @@ fn direct_messages_use_the_conversation_with_the_other_person() {
     assert_eq!(
         Ids::existing(&ids, Kind::DmChannel, "srv/u-bob").as_deref(),
         a["channel_id"].as_str()
+    );
+}
+
+#[test]
+fn group_messages_use_the_group_conversation_id() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let mut message = text("m1", &bob, "hi all", "2026-12-11T12:00:00Z");
+    message.channel_id = Some("g-friends".into());
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &message, None, None).unwrap();
+    assert_eq!(
+        Ids::existing(&ids, Kind::GroupDm, "g-friends").as_deref(),
+        value["channel_id"].as_str()
     );
 }

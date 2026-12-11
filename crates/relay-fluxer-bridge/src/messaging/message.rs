@@ -21,6 +21,9 @@ pub trait Lookup {
     fn member(&self, user_id: &str) -> Option<User>;
     /// A channel of this community by name, as its Relay channel id.
     fn channel_by_name(&self, name: &str) -> Option<String>;
+    /// True for a group conversation of the Friends service, whose Fluxer
+    /// id is a `GroupDm` keyed by the channel id alone.
+    fn is_group(&self, channel_id: &str) -> bool;
 }
 
 /// How far Relay could protect and read a message (`e2ee::MessageProtection`).
@@ -60,8 +63,16 @@ pub fn snowflake(scope: &Scope, ids: &mut dyn Ids, message: &Message) -> String 
 
 /// The Fluxer channel a message is shown in: its channel, or the direct
 /// conversation with the other person.
-pub fn channel_of(scope: &Scope, ids: &mut dyn Ids, message: &Message) -> Option<String> {
+pub fn channel_of(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    lookup: &dyn Lookup,
+    message: &Message,
+) -> Option<String> {
     if let Some(channel) = message.channel_id.as_deref() {
+        if lookup.is_group(channel) {
+            return Some(ids.snowflake(Kind::GroupDm, channel, scope.now_ms));
+        }
         return Some(scope.channel_id(ids, channel));
     }
     let recipient = message.recipient_id.as_deref()?;
@@ -85,7 +96,7 @@ pub fn to_fluxer(
     reply: Option<&Message>,
     protection: Option<&Protection>,
 ) -> Option<Value> {
-    let channel = channel_of(scope, ids, message)?;
+    let channel = channel_of(scope, ids, lookup, message)?;
     let mut value = base(scope, ids, lookup, message, &channel, protection);
     if let Some(reply_id) = message.reply_to_id.as_deref().filter(|id| !id.is_empty()) {
         let loaded = reply.filter(|target| target.id == reply_id);

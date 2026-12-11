@@ -9,6 +9,8 @@ pub mod events;
 pub mod media;
 pub mod mentions;
 pub mod message;
+pub mod multipart;
 pub mod polls;
 pub mod routes;
+pub mod threads;
 pub mod voice;
