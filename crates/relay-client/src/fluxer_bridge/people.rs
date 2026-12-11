@@ -1,0 +1,929 @@
+//! The people area: sign-in, friends, blocks, DMs and groups, status,
+//! profiles and personal settings. The translation is in
+//! `relay_fluxer_bridge::people`; this file only sends what it plans to
+//! Relay's core and answers the page when Relay replies.
+//!
+//! Relay's core runs commands on one connection at a time (the server the
+//! person has open); `Core::on_server` switches it first when needed. A plan
+//! that fans out over every server (status, sessions) only reaches the open
+//! one, so it does not move the person to another server.
+
+use super::{Area, Core, Outcome};
+use crate::network::{AdminMethod, Command, CommandOrigin, ProfileAvatarChange, Update};
+use relay_fluxer_bridge::engine::Ticket;
+use relay_fluxer_bridge::ids::Kind;
+use relay_fluxer_bridge::people::{
+    self, auth, channels, presence, relationships, routes, users, AvatarChange, Local, Method,
+    Plan, ProfileEdit, RelayCall, Then, View,
+};
+use relay_fluxer_bridge::world::OWN_USER_KEY;
+use relay_fluxer_bridge::{Dispatch, Ids, Request, Response};
+use relay_protocol::{Bootstrap, ProfileAppearance, User};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use zeroize::Zeroizing;
+
+pub(super) const AREA: Area = Area {
+    name: "people",
+    rest,
+    on_update,
+    ready,
+    op,
+    invoke,
+    ..Area::NONE
+};
+
+/// A sign-in waiting for a second factor is dropped after this long.
+const SECOND_FACTOR_MS: u64 = 5 * 60 * 1_000;
+/// Calls nobody answered are forgotten after this long (the page already got
+/// a 504 after 30 s).
+const FORGET_MS: u64 = 2 * 60 * 1_000;
+/// Fluxer's avatar picker allows large files; Relay takes a PNG up to 2 MiB.
+const AVATAR_SIDE: u32 = 512;
+
+thread_local! {
+    /// The bridge runs on one thread, so the area's state lives with it.
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+#[derive(Default)]
+struct State {
+    local: Option<Local>,
+    /// Request id of each call in flight: its group and server.
+    calls: HashMap<u64, (u64, String)>,
+    groups: HashMap<u64, Pending>,
+    sign_in: Option<SignIn>,
+    second_factor: HashMap<String, Attempt>,
+    /// The lists the page was last told, for the diffs.
+    seen: Option<Seen>,
+}
+
+struct Seen {
+    relationships: Vec<Value>,
+    channels: Vec<Value>,
+    presences: Vec<Value>,
+}
+
+enum Pending {
+    Calls(Box<Calls>),
+    Profile {
+        ticket: Ticket,
+        server_id: String,
+        at_ms: u64,
+    },
+}
+
+struct Calls {
+    /// `None` for gateway op 3, which has no answer.
+    ticket: Option<Ticket>,
+    left: usize,
+    replies: Vec<(String, Value)>,
+    then: Then,
+    after: Vec<Dispatch>,
+    error: Option<String>,
+    /// The local file before the route changed it, restored on failure.
+    before: Option<Local>,
+    at_ms: u64,
+}
+
+/// A password sign-in or sign-up. The password stays in Rust, only while
+/// Relay asks for a second factor.
+struct Attempt {
+    url: String,
+    username: String,
+    password: Zeroizing<String>,
+    invite: String,
+    register: bool,
+    at_ms: u64,
+}
+
+struct SignIn {
+    ticket: Ticket,
+    request_id: u64,
+    attempt: Attempt,
+    /// The second-factor ticket this attempt answers, kept on a wrong code.
+    second_factor: Option<String>,
+}
+
+fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(|cell| work(&mut cell.borrow_mut()))
+}
+
+impl State {
+    fn local(&mut self, core: &Core) -> &mut Local {
+        self.local.get_or_insert_with(|| {
+            Local::open(core.data_dir()).unwrap_or_else(|error| {
+                eprintln!("relay-web: cannot read the people file: {error}");
+                Local::default()
+            })
+        })
+    }
+
+    fn save_local(&self, core: &Core) {
+        if let Some(local) = &self.local {
+            if let Err(error) = local.save(core.data_dir()) {
+                eprintln!("relay-web: cannot save the people file: {error}");
+            }
+        }
+    }
+}
+
+/// The snowflake the person has on every server.
+fn own_user(core: &mut Core) -> String {
+    let now = core.now_ms();
+    Ids::snowflake(core.ids(), Kind::User, OWN_USER_KEY, now)
+}
+
+/// Run `work` with a view over the core's servers and a copy of the local
+/// file. The servers are copied because the id map and the servers both live
+/// in the engine.
+fn with_view<T>(core: &mut Core, local: &Local, work: impl FnOnce(&mut Core, &View) -> T) -> T {
+    let servers: Vec<Bootstrap> = core.servers().to_vec();
+    let view = View {
+        servers: servers.iter().collect(),
+        own_user: own_user(core),
+        now_ms: core.now_ms(),
+        local,
+    };
+    work(core, &view)
+}
+
+fn origin(core: &Core, server_id: &str) -> Option<CommandOrigin> {
+    Some(CommandOrigin {
+        url: core.server_url(server_id)?.to_owned(),
+        server_id: server_id.to_owned(),
+        user_id: core.server(server_id)?.user.id.clone(),
+    })
+}
+
+fn admin_method(method: Method) -> AdminMethod {
+    match method {
+        Method::Get => AdminMethod::Get,
+        Method::Post => AdminMethod::Post,
+        Method::Put => AdminMethod::Put,
+        Method::Patch => AdminMethod::Patch,
+        Method::Delete => AdminMethod::Delete,
+    }
+}
+
+fn relay_error(error: &str) -> Response {
+    Response::error(400, "RELAY_REFUSED", error)
+}
+
+// REST
+
+fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let plan = with_state(|state| {
+        let before = state.local(core).clone();
+        let mut local = before.clone();
+        let plan = with_view(core, &before, |core, view| {
+            routes::route(request, core.ids(), view, &mut local)
+        })?;
+        let changed = to_json(&local) != to_json(&before);
+        state.local = Some(local);
+        Some((plan, changed.then_some(before)))
+    })?;
+    let (plan, before) = plan;
+    Some(carry_out(core, plan, before))
+}
+
+fn to_json(local: &Local) -> Value {
+    serde_json::to_value(local).unwrap_or(Value::Null)
+}
+
+fn carry_out(core: &mut Core, plan: Plan, before: Option<Local>) -> Outcome {
+    match plan {
+        Plan::Now {
+            response,
+            dispatches,
+            local_changed,
+        } => {
+            if local_changed || before.is_some() {
+                with_state(|state| state.save_local(core));
+            }
+            for dispatch in dispatches {
+                core.dispatch(dispatch);
+            }
+            Outcome::Now(response)
+        }
+        Plan::Relay { calls, then, after } => {
+            let ticket = core.defer();
+            start_calls(core, calls, then, after, Some(ticket), before);
+            Outcome::Later(ticket)
+        }
+        Plan::SaveProfile(edit) => save_profile(core, *edit),
+        Plan::SignIn {
+            username,
+            host,
+            password,
+            invite,
+        } => sign_in(core, username, host, password, invite, false),
+        Plan::Register {
+            username,
+            host,
+            password,
+            invite,
+            // Relay's sign-up has no display name; the person sets it in the
+            // profile afterwards.
+            display_name: _,
+        } => sign_in(core, username, host, password, invite, true),
+        Plan::SecondFactor { ticket, code } => second_factor(core, &ticket, code),
+        Plan::SignOut => Outcome::Now(match core.send(Command::Logout) {
+            Ok(()) => Response::no_content(),
+            Err(response) => response,
+        }),
+    }
+}
+
+/// Which of `calls` to send now: the ones for the open server, or else all
+/// calls for the first server named (after a switch).
+fn choose(active: Option<&str>, calls: Vec<RelayCall>) -> Vec<RelayCall> {
+    if calls
+        .iter()
+        .any(|call| Some(call.server_id.as_str()) == active)
+    {
+        return calls
+            .into_iter()
+            .filter(|call| Some(call.server_id.as_str()) == active)
+            .collect();
+    }
+    let Some(first) = calls.first().map(|call| call.server_id.clone()) else {
+        return Vec::new();
+    };
+    calls
+        .into_iter()
+        .filter(|call| call.server_id == first)
+        .collect()
+}
+
+fn start_calls(
+    core: &mut Core,
+    calls: Vec<RelayCall>,
+    then: Then,
+    after: Vec<Dispatch>,
+    ticket: Option<Ticket>,
+    before: Option<Local>,
+) {
+    let calls = choose(core.active_server(), calls);
+    if calls.is_empty() {
+        if let Some(before) = before {
+            with_state(|state| state.local = Some(before));
+        }
+        if let Some(ticket) = ticket {
+            core.complete(
+                ticket,
+                Response::error(409, "RELAY_NOT_SIGNED_IN", "Relay is not signed in there."),
+            );
+        }
+        return;
+    }
+    let group = core.request_id();
+    let at_ms = core.now_ms();
+    with_state(|state| {
+        state.groups.insert(
+            group,
+            Pending::Calls(Box::new(Calls {
+                ticket,
+                left: calls.len(),
+                replies: Vec::new(),
+                then,
+                after,
+                error: None,
+                before,
+                at_ms,
+            })),
+        )
+    });
+    for call in calls {
+        let request_id = core.request_id();
+        with_state(|state| {
+            state
+                .calls
+                .insert(request_id, (group, call.server_id.clone()))
+        });
+        send_call(core, request_id, &call);
+    }
+}
+
+fn send_call(core: &mut Core, request_id: u64, call: &RelayCall) {
+    let Some(origin) = origin(core, &call.server_id) else {
+        return answered(
+            core,
+            request_id,
+            Err("Relay is not signed in there.".into()),
+        );
+    };
+    // Switches the core to that server first when another one is open.
+    let sent = core.on_server(
+        &call.server_id,
+        Command::Admin {
+            origin,
+            method: admin_method(call.method),
+            path: call.path.clone(),
+            body: call.body.clone(),
+            request_id,
+        },
+    );
+    if let Err(response) = sent {
+        let message = response.body["message"]
+            .as_str()
+            .unwrap_or("Relay is busy.")
+            .to_owned();
+        answered(core, request_id, Err(message));
+    }
+}
+
+/// Relay answered one admin call of this area.
+fn answered(core: &mut Core, request_id: u64, result: Result<Value, String>) {
+    match INVOCATIONS.with(|map| map.borrow_mut().remove(&request_id)) {
+        Some((id, _)) => invocation_done(core, id, result),
+        None => call_done(core, request_id, result),
+    }
+}
+
+/// One call of a group came back.
+fn call_done(core: &mut Core, request_id: u64, result: Result<Value, String>) {
+    let finished = with_state(|state| {
+        let (group, server_id) = state.calls.remove(&request_id)?;
+        let Some(Pending::Calls(calls)) = state.groups.get_mut(&group) else {
+            return None;
+        };
+        match result {
+            Ok(data) => calls.replies.push((server_id, data)),
+            Err(error) => {
+                calls.error.get_or_insert(error);
+            }
+        }
+        calls.left = calls.left.saturating_sub(1);
+        if calls.left > 0 {
+            return None;
+        }
+        match state.groups.remove(&group) {
+            Some(Pending::Calls(calls)) => Some(*calls),
+            _ => None,
+        }
+    });
+    if let Some(calls) = finished {
+        finish(core, calls);
+    }
+}
+
+fn finish(core: &mut Core, calls: Calls) {
+    if let Some(error) = calls.error {
+        if let Some(before) = calls.before {
+            with_state(|state| state.local = Some(before));
+        }
+        if let Some(ticket) = calls.ticket {
+            core.complete(ticket, relay_error(&error));
+        }
+        return;
+    }
+    if calls.before.is_some() {
+        with_state(|state| state.save_local(core));
+    }
+    let local = with_state(|state| state.local(core).clone());
+    let (response, mut dispatches) = with_view(core, &local, |core, view| match &calls.then {
+        // The new lists arrive with the server's next snapshot.
+        Then::Social | Then::NoContent => (Response::no_content(), Vec::new()),
+        Then::Body(body) => (Response::ok(body.clone()), Vec::new()),
+        Then::GroupCreated { name } => {
+            let reply = calls
+                .replies
+                .first()
+                .map(|(_, reply)| reply.clone())
+                .unwrap_or(Value::Null);
+            match routes::created_group(core.ids(), view, &reply, name) {
+                Some(channel) => (
+                    Response::ok(channel.clone()),
+                    vec![Dispatch {
+                        event: "CHANNEL_CREATE",
+                        data: channel,
+                    }],
+                ),
+                None => (Response::no_content(), Vec::new()),
+            }
+        }
+        Then::GroupRenamed { channel_id, name } => {
+            match routes::group_reply(core.ids(), view, channel_id, name) {
+                Some(channel) => (
+                    Response::ok(channel.clone()),
+                    vec![Dispatch {
+                        event: "CHANNEL_UPDATE",
+                        data: channel,
+                    }],
+                ),
+                None => (Response::no_content(), Vec::new()),
+            }
+        }
+        Then::Sessions => (Response::ok(auth::sessions(&calls.replies)), Vec::new()),
+    });
+    if let Some(ticket) = calls.ticket {
+        core.complete(ticket, response);
+    }
+    dispatches.extend(calls.after);
+    for dispatch in dispatches {
+        core.dispatch(dispatch);
+    }
+}
+
+// Profile
+
+fn save_profile(core: &mut Core, edit: ProfileEdit) -> Outcome {
+    // Relay saves a profile per server; the open one gets it.
+    let active = core.active_server().map(str::to_owned);
+    let Some(server_id) = active.filter(|id| edit.servers.contains(id)) else {
+        return Outcome::Now(Response::error(
+            409,
+            "RELAY_NOT_SIGNED_IN",
+            "Open a Relay server before you change your profile.",
+        ));
+    };
+    let (Some(origin), Some(current)) = (
+        origin(core, &server_id),
+        core.server(&server_id)
+            .map(|server| server.user.profile.clone()),
+    ) else {
+        return Outcome::Now(Response::error(401, "UNAUTHORIZED", "Not signed in."));
+    };
+    let avatar = match edit.avatar {
+        AvatarChange::Keep => ProfileAvatarChange::Keep,
+        AvatarChange::Remove => ProfileAvatarChange::Remove,
+        AvatarChange::Set(bytes) => match avatar_png(&bytes) {
+            Some(png) => ProfileAvatarChange::Prepared(png),
+            None => {
+                return Outcome::Now(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "Relay could not read that picture.",
+                ))
+            }
+        },
+    };
+    if edit.banner != AvatarChange::Keep {
+        // Profile banners are pictures on Relay's media route, which is not
+        // served to the new interface yet.
+        eprintln!("relay-web: profile banner changes are not wired yet");
+    }
+    let appearance = ProfileAppearance {
+        pronouns: edit
+            .pronouns
+            .unwrap_or_else(|| current.appearance.pronouns.clone()),
+        accent: edit.accent.unwrap_or(current.appearance.accent),
+        ..current.appearance.clone()
+    };
+    let request_id = core.request_id();
+    if let Err(response) = core.send(Command::SaveProfile {
+        effect_settings: None,
+        origin,
+        display_name: edit.display_name.unwrap_or(current.display_name),
+        bio: edit.bio.unwrap_or(current.bio),
+        appearance: Some(appearance),
+        avatar,
+        request_id,
+    }) {
+        return Outcome::Now(response);
+    }
+    let ticket = core.defer();
+    let at_ms = core.now_ms();
+    with_state(|state| {
+        state.groups.insert(
+            request_id,
+            Pending::Profile {
+                ticket,
+                server_id,
+                at_ms,
+            },
+        )
+    });
+    Outcome::Later(ticket)
+}
+
+/// Fluxer sends the picture as the person picked it. Relay wants a square
+/// PNG of at most 2 MiB, like the egui crop produces.
+fn avatar_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory(bytes).ok()?;
+    let side = picture.width().min(picture.height());
+    if side == 0 {
+        return None;
+    }
+    let square = picture.crop_imm(
+        (picture.width() - side) / 2,
+        (picture.height() - side) / 2,
+        side,
+        side,
+    );
+    let square = if side > AVATAR_SIDE {
+        square.resize_exact(
+            AVATAR_SIDE,
+            AVATAR_SIDE,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        square
+    };
+    let mut png = std::io::Cursor::new(Vec::new());
+    square
+        .write_to(&mut png, image::ImageOutputFormat::Png)
+        .ok()?;
+    let png = png.into_inner();
+    (png.len() <= 2 * 1024 * 1024).then_some(png)
+}
+
+fn profile_done(core: &mut Core, request_id: u64, result: Result<User, String>) {
+    let pending = with_state(|state| match state.groups.remove(&request_id) {
+        Some(Pending::Profile {
+            ticket, server_id, ..
+        }) => Some((ticket, server_id)),
+        Some(other) => {
+            state.groups.insert(request_id, other);
+            None
+        }
+        None => None,
+    });
+    let Some((ticket, server_id)) = pending else {
+        return;
+    };
+    let user = match result {
+        Ok(user) => user,
+        Err(error) => return core.complete(ticket, relay_error(&error)),
+    };
+    let Some(mut server) = core.server(&server_id).cloned() else {
+        return core.complete(ticket, Response::no_content());
+    };
+    // The server's next snapshot carries the same change.
+    server.user = user;
+    let local = with_state(|state| state.local(core).clone());
+    let private = with_view(core, &local, |core, view| {
+        users::private(core.ids(), view, &server, false)
+    });
+    core.complete(ticket, Response::ok(private.clone()));
+    core.dispatch(Dispatch {
+        event: "USER_UPDATE",
+        data: private,
+    });
+}
+
+// Sign-in
+
+fn sign_in(
+    core: &mut Core,
+    username: String,
+    host: Option<String>,
+    password: String,
+    invite: Option<String>,
+    register: bool,
+) -> Outcome {
+    let password = Zeroizing::new(password);
+    let active = core.active_server().map(str::to_owned);
+    let url = host.or_else(|| {
+        active
+            .as_deref()
+            .or_else(|| {
+                core.servers()
+                    .first()
+                    .map(|server| server.server_id.as_str())
+            })
+            .and_then(|id| core.server_url(id))
+            .map(str::to_owned)
+    });
+    let Some(url) = url else {
+        return Outcome::Now(Response::error(
+            400,
+            "INVALID_FORM_BODY",
+            "Write your Relay name with its server, like name@relay.example.",
+        ));
+    };
+    // The core already holds this person's session on the open server (it
+    // was resumed at start): hand out the page token without a new login.
+    if !register {
+        if let Some(server) = active.as_deref().and_then(|id| core.server(id)) {
+            let same_url = core
+                .server_url(&server.server_id)
+                .is_some_and(|open| same_server(open, &url));
+            if same_url && server.user.username.eq_ignore_ascii_case(username.trim()) {
+                let server = server.clone();
+                return Outcome::Now(signed_in(core, &server));
+            }
+        }
+    }
+    let attempt = Attempt {
+        url,
+        username,
+        password,
+        invite: invite.unwrap_or_default(),
+        register,
+        at_ms: core.now_ms(),
+    };
+    let ticket = core.defer();
+    send_attempt(core, ticket, attempt, None);
+    Outcome::Later(ticket)
+}
+
+fn same_server(a: &str, b: &str) -> bool {
+    let clean = |url: &str| url.trim().trim_end_matches('/').to_ascii_lowercase();
+    clean(a) == clean(b)
+}
+
+fn send_attempt(
+    core: &mut Core,
+    ticket: Ticket,
+    attempt: Attempt,
+    second_factor: Option<(String, String)>,
+) {
+    let request_id = core.request_id();
+    let (code, ticket_name) = match second_factor {
+        Some((name, code)) => (Some(code), Some(name)),
+        None => (None, None),
+    };
+    let sent = core.send(Command::Auth {
+        authority: None,
+        url: attempt.url.clone(),
+        expected_server_id: None,
+        request: relay_protocol::AuthRequest {
+            second_factor: code,
+            initial_protection: None,
+            username: attempt.username.clone(),
+            password: attempt.password.to_string(),
+            invite: attempt.invite.clone(),
+        },
+        register: attempt.register,
+        request_id,
+    });
+    if let Err(response) = sent {
+        return core.complete(ticket, response);
+    }
+    with_state(|state| {
+        // A newer sign-in replaces one still waiting; that one gets a 504.
+        state.sign_in = Some(SignIn {
+            ticket,
+            request_id,
+            attempt,
+            second_factor: ticket_name,
+        })
+    });
+}
+
+fn second_factor(core: &mut Core, name: &str, code: String) -> Outcome {
+    let now = core.now_ms();
+    let attempt = with_state(|state| {
+        state
+            .second_factor
+            .retain(|_, attempt| now.saturating_sub(attempt.at_ms) < SECOND_FACTOR_MS);
+        state.second_factor.remove(name)
+    });
+    let Some(attempt) = attempt else {
+        return Outcome::Now(Response::error(
+            400,
+            "INVALID_FORM_BODY",
+            "This sign-in has expired. Start again.",
+        ));
+    };
+    let ticket = core.defer();
+    send_attempt(core, ticket, attempt, Some((name.to_owned(), code)));
+    Outcome::Later(ticket)
+}
+
+fn signed_in(core: &mut Core, server: &Bootstrap) -> Response {
+    let local = with_state(|state| state.local(core).clone());
+    let user = with_view(core, &local, |core, view| {
+        users::private(core.ids(), view, server, false)
+    });
+    auth::token_response(core.page_token(), user)
+}
+
+fn sign_in_failed(core: &mut Core, request_id: u64, error: &str) -> bool {
+    let Some(waiting) = with_state(|state| {
+        if state.sign_in.as_ref()?.request_id == request_id {
+            state.sign_in.take()
+        } else {
+            None
+        }
+    }) else {
+        return false;
+    };
+    let SignIn {
+        ticket,
+        attempt,
+        second_factor,
+        ..
+    } = waiting;
+    if error == auth::AUTHENTICATOR_REQUIRED || error == auth::AUTHENTICATOR_INVALID {
+        let name = second_factor.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+        let response = if error == auth::AUTHENTICATOR_REQUIRED {
+            auth::mfa_required(&name)
+        } else {
+            auth::sign_in_error(error)
+        };
+        let attempt = Attempt {
+            at_ms: core.now_ms(),
+            ..attempt
+        };
+        with_state(|state| state.second_factor.insert(name, attempt));
+        core.complete(ticket, response);
+    } else {
+        core.complete(ticket, auth::sign_in_error(error));
+    }
+    true
+}
+
+// Gateway
+
+fn ready(core: &mut Core, ready: &mut Value) {
+    let local = with_state(|state| state.local(core).clone());
+    let (seen, mut local) = with_view(core, &local, |core, view| {
+        people::ready(core.ids(), view, ready);
+        let seen = Seen {
+            relationships: ready["relationships"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            channels: ready["private_channels"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            presences: ready["presences"].as_array().cloned().unwrap_or_default(),
+        };
+        (seen, view.local.clone())
+    });
+    let now = core.now_ms();
+    let changed = relationships::remember_since(&mut local, &seen.relationships, now);
+    with_state(|state| {
+        state.local = Some(local);
+        state.seen = Some(seen);
+        if changed {
+            state.save_local(core);
+        }
+    });
+}
+
+fn op(core: &mut Core, op: u8, data: &Value) -> bool {
+    // PRESENCE_UPDATE
+    if op != 3 {
+        return false;
+    }
+    let local = with_state(|state| state.local(core).clone());
+    match with_view(core, &local, |_, view| routes::presence_update(data, view)) {
+        Ok(calls) if !calls.is_empty() => {
+            start_calls(core, calls, Then::NoContent, Vec::new(), None, None)
+        }
+        Ok(_) => {}
+        Err(error) => eprintln!("relay-web: status not sent: {error}"),
+    }
+    true
+}
+
+/// A server's snapshot changed: tell the page what changed in its lists.
+fn refresh(core: &mut Core) {
+    let Some(old) = with_state(|state| state.seen.take()) else {
+        // Before READY the page learns everything from READY itself.
+        return;
+    };
+    let local = with_state(|state| state.local(core).clone());
+    let new = with_view(core, &local, |core, view| Seen {
+        relationships: relationships::list(core.ids(), view),
+        channels: channels::list(core.ids(), view),
+        presences: presence::list(core.ids(), view),
+    });
+    let mut dispatches = relationships::diff(&old.relationships, &new.relationships);
+    dispatches.extend(channels::diff(&old.channels, &new.channels));
+    dispatches.extend(presence::diff(&old.presences, &new.presences));
+    let now = core.now_ms();
+    with_state(|state| {
+        let mut local = state.local(core).clone();
+        if relationships::remember_since(&mut local, &new.relationships, now) {
+            state.local = Some(local);
+            state.save_local(core);
+        }
+        state.seen = Some(new);
+    });
+    for dispatch in dispatches {
+        core.dispatch(dispatch);
+    }
+}
+
+fn on_update(core: &mut Core, update: &Update) {
+    match update {
+        Update::Connected { bootstrap, .. } | Update::AccountLoginComplete { bootstrap, .. } => {
+            if let Some(waiting) = with_state(|state| state.sign_in.take()) {
+                let response = signed_in(core, bootstrap);
+                core.complete(waiting.ticket, response);
+            }
+            refresh(core);
+        }
+        Update::Bootstrap(_) | Update::CommunityBootstrap { .. } => refresh(core),
+        Update::AdminResult { request_id, data } => answered(core, *request_id, Ok(data.clone())),
+        Update::RequestFailed { request_id, error } => {
+            if !sign_in_failed(core, *request_id, error) {
+                answered(core, *request_id, Err(error.clone()));
+            }
+        }
+        Update::ProfileSaved {
+            user, request_id, ..
+        } => profile_done(core, *request_id, Ok(user.clone())),
+        Update::ProfileSaveFailed {
+            request_id, error, ..
+        } => profile_done(core, *request_id, Err(error.clone())),
+        _ => {}
+    }
+    forget_old(core.now_ms());
+}
+
+fn forget_old(now: u64) {
+    let old = |at: u64| now.saturating_sub(at) > FORGET_MS;
+    INVOCATIONS.with(|map| map.borrow_mut().retain(|_, (_, at)| !old(*at)));
+    with_state(|state| {
+        state.groups.retain(|_, pending| match pending {
+            Pending::Calls(calls) => !old(calls.at_ms),
+            Pending::Profile { at_ms, .. } => !old(*at_ms),
+        });
+        let groups = &state.groups;
+        state
+            .calls
+            .retain(|_, (group, _)| groups.contains_key(group));
+        if state
+            .sign_in
+            .as_ref()
+            .is_some_and(|waiting| old(waiting.attempt.at_ms))
+        {
+            state.sign_in = None;
+        }
+        state
+            .second_factor
+            .retain(|_, attempt| now.saturating_sub(attempt.at_ms) < SECOND_FACTOR_MS);
+    });
+}
+
+// Relay-only: group invitations (Fluxer has no such screen)
+
+thread_local! {
+    /// Admin request id to the page's invoke id.
+    static INVOCATIONS: RefCell<HashMap<u64, (u64, u64)>> = RefCell::new(HashMap::new());
+}
+
+fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+    match method {
+        "people.groupInvitations" => {
+            let local = with_state(|state| state.local(core).clone());
+            let list = with_view(core, &local, |core, view| {
+                channels::invitations(core.ids(), view)
+            });
+            core.deliver(&json!({"kind": "result", "id": id, "ok": true, "value": list}));
+            true
+        }
+        "people.answerGroupInvitation" => {
+            answer_invitation(core, id, params);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn answer_invitation(core: &mut Core, id: u64, params: &Value) {
+    let refuse = |core: &mut Core, message: &str| {
+        core.deliver(&json!({
+            "kind": "result", "id": id, "ok": false,
+            "error": {"code": "BAD_REQUEST", "message": message}
+        }))
+    };
+    let accept = match params["accept"].as_bool() {
+        Some(accept) => accept,
+        None => return refuse(core, "Say whether to accept."),
+    };
+    let channel = params["channel_id"].as_str().unwrap_or_default();
+    let Some(channel_id) = Ids::relay_id(&*core.ids(), Kind::GroupDm, channel) else {
+        return refuse(core, "Unknown group.");
+    };
+    let Some(server_id) = core
+        .servers()
+        .iter()
+        .find(|server| people::is_friends_service(server))
+        .map(|server| server.server_id.clone())
+    else {
+        return refuse(core, "Sign in to your Relay account first.");
+    };
+    if channel_id.contains('/') {
+        return refuse(core, "Unknown group.");
+    }
+    let action = if accept { "accept" } else { "decline" };
+    let call = RelayCall {
+        server_id: server_id.clone(),
+        method: Method::Post,
+        path: format!("/api/group-invitations/{channel_id}/{action}"),
+        body: Value::Null,
+    };
+    let request_id = core.request_id();
+    let at = core.now_ms();
+    INVOCATIONS.with(|map| map.borrow_mut().insert(request_id, (id, at)));
+    send_call(core, request_id, &call);
+}
+
+fn invocation_done(core: &mut Core, id: u64, result: Result<Value, String>) {
+    core.deliver(&match result {
+        Ok(_) => json!({"kind": "result", "id": id, "ok": true, "value": null}),
+        Err(error) => json!({
+            "kind": "result", "id": id, "ok": false,
+            "error": {"code": "RELAY_REFUSED", "message": error}
+        }),
+    });
+}

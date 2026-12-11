@@ -100,19 +100,36 @@ impl Local {
         };
         let defaults = default_user_settings();
         let known = defaults.as_object().expect("defaults are an object");
-        if let Some(unknown) = body.keys().find(|k| !known.contains_key(*k)) {
+        if let Some(unknown) = body
+            .keys()
+            .find(|k| !known.contains_key(*k) && k.as_str() != SYNCED_BASE_HASH)
+        {
             return Err(format!("Unknown setting: {unknown}"));
         }
+        // Nothing is stored unless the whole body is valid.
+        let mut next = self.settings.clone();
         let mut changed = Vec::new();
         for (key, value) in body {
-            if STATUS_KEYS.contains(&key.as_str()) {
+            if STATUS_KEYS.contains(&key.as_str()) || key == SYNCED_BASE_HASH {
+                // Only this PC writes the snapshot, so there is no other
+                // version for the base hash to conflict with.
                 continue;
             }
-            if self.settings.get(key) != Some(value) {
-                self.settings.insert(key.clone(), value.clone());
+            let value = if key == "synced_preferences" {
+                match value {
+                    Value::Null => json!(""),
+                    Value::String(text) if text.len() <= SYNCED_MAX_ENCODED => value.clone(),
+                    _ => return Err("synced_preferences must be base64 text up to 512 KiB".into()),
+                }
+            } else {
+                value.clone()
+            };
+            if next.get(key) != Some(&value) {
+                next.insert(key.clone(), value);
                 changed.push(key.clone());
             }
         }
+        self.settings = next;
         Ok(changed)
     }
 
@@ -188,6 +205,12 @@ const STATUS_KEYS: [&str; 4] = [
 /// Fluxer's own defaults (`fluxer_api/src/api/models/UserSettings.ts`,
 /// `getDefaultUserSettings`, adult account), with Relay's choices: locale
 /// en-US until the person picks one, dark theme.
+/// Sent with `synced_preferences` for Fluxer's server-side conflict check.
+const SYNCED_BASE_HASH: &str = "synced_preferences_base_hash";
+/// Fluxer's limit: 512 KiB of protobuf as base64
+/// (`packages/schema/src/domains/user/SyncedPreferencesCodec.ts`).
+const SYNCED_MAX_ENCODED: usize = (512 * 1024_usize).div_ceil(3) * 4;
+
 pub fn default_user_settings() -> Value {
     json!({
         "status": "online",
@@ -225,7 +248,7 @@ pub fn default_user_settings() -> Value {
         "sensitive_content_guild_filter": 1,
         "allow_mature_content_on_ios": false,
         "staff_dm_access_user_ids": [],
-        "synced_preferences": Value::Null,
+        "synced_preferences": "",
         "profile_privacy": 0,
         "default_share_voice_activity": false,
         "privacy_setup_version": 0,

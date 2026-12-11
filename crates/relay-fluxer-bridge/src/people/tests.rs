@@ -807,6 +807,45 @@ fn relays_custom_status_limits_are_kept() {
 // ---- settings -------------------------------------------------------------
 
 #[test]
+fn profile_badge_preview_is_empty() {
+    let mut f = Fixture::new();
+    let (response, ..) = answered(f.route("POST", "/users/@me/profile-badges/preview", json!({})));
+    assert_eq!(
+        response.body,
+        json!({"profile_badges": [], "own_badges": []})
+    );
+}
+
+#[test]
+fn synced_preferences_are_kept_whole_and_the_base_hash_is_accepted() {
+    let mut f = Fixture::new();
+    let (response, _, changed) = answered(f.route(
+        "PATCH",
+        "/users/@me/settings",
+        json!({"synced_preferences": "CgQIARAB", "synced_preferences_base_hash": "0".repeat(64)}),
+    ));
+    assert!(changed);
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["synced_preferences"], "CgQIARAB");
+    // Clearing stores Fluxer's empty snapshot.
+    let (response, ..) = answered(f.route(
+        "PATCH",
+        "/users/@me/settings",
+        json!({"synced_preferences": null}),
+    ));
+    assert_eq!(response.body["synced_preferences"], "");
+    // A bad key refuses the whole body: the theme is not stored either.
+    let (response, ..) = answered(f.route(
+        "PATCH",
+        "/users/@me/settings",
+        json!({"theme": "light", "no_such": 1}),
+    ));
+    assert_eq!(response.status, 400);
+    let (response, ..) = answered(f.route("GET", "/users/@me/settings", Value::Null));
+    assert_eq!(response.body["theme"], "dark");
+}
+
+#[test]
 fn settings_are_fluxers_full_defaults_with_the_persons_changes_and_relay_status() {
     let mut f = Fixture::new();
     let (response, events, changed) = answered(f.route(

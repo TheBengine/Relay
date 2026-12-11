@@ -10,6 +10,7 @@
 #![allow(dead_code)]
 
 mod foundation;
+mod people;
 
 use crate::network::{Command, Network, Update};
 use eframe::egui;
@@ -75,7 +76,7 @@ impl Area {
 /// Areas are asked in this order and the first answer wins. Every area
 /// returns `None` outside its own written list of routes, so the order only
 /// breaks ties. The foundation's stand-in routes come last.
-pub(crate) const AREAS: &[Area] = &[foundation::AREA];
+pub(crate) const AREAS: &[Area] = &[people::AREA, foundation::AREA];
 
 /// What the window sends to the bridge thread.
 pub(crate) enum HostEvent {
@@ -296,7 +297,13 @@ impl Core {
             Target::Discovery => Outcome::Now(Response::ok(discovery::document(
                 &self.host.origin,
                 &self.host.gateway,
-                &discovery::Features::stage_one(),
+                &discovery::Features {
+                    // The people area answers friends, DMs and notes.
+                    friends: true,
+                    direct_messages: true,
+                    personal_notes: true,
+                    ..discovery::Features::stage_one()
+                },
             ))),
             Target::Asset(path) => return reply(HttpReply::File(path)),
             Target::Page => return reply(HttpReply::Page),

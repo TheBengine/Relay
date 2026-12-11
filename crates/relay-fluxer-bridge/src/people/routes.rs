@@ -256,6 +256,10 @@ pub fn route(
         }),
         ["users", user, "profile"] if method == "GET" => Some(profile(user, ids, view)),
         ["users", "check-tag"] => Some(now(Response::ok(json!({ "taken": false })))),
+        // Relay has no profile badges: nothing to show or hide.
+        ["users", "@me", "profile-badges", "preview"] => Some(now(Response::ok(
+            json!({ "profile_badges": [], "own_badges": [] }),
+        ))),
         // Read state, the mentions inbox, saved messages and saved media
         // belong to the messaging area.
         ["users", "@me", "mentions" | "saved-messages" | "preload-messages", ..]
