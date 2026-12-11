@@ -150,7 +150,26 @@ pub fn fill_guild(ids: &mut dyn Ids, view: &CommunityView, guild: &mut Value) {
     }
     guild["id"] = json!(view.guild_id(ids));
     guild["roles"] = json!(model::roles(ids, view, &caps));
-    guild["channels"] = json!(model::channels(ids, view, &caps));
+    // Replace the foundation's channels this area knows (types, parents,
+    // overwrites), add categories, keep any other channel untouched.
+    let mine = model::channels(ids, view, &caps);
+    let mut merged: Vec<Value> = guild["channels"].as_array().cloned().unwrap_or_default();
+    for channel in mine {
+        match merged.iter_mut().find(|c| c["id"] == channel["id"]) {
+            Some(existing) => {
+                for (key, value) in channel.as_object().into_iter().flatten() {
+                    existing[key.as_str()] = value.clone();
+                }
+            }
+            None => merged.push(channel),
+        }
+    }
+    let guild_id = view.guild_id(ids);
+    for channel in &mut merged {
+        // Without guild_id the client computes no permissions for a channel.
+        channel["guild_id"] = json!(guild_id);
+    }
+    guild["channels"] = json!(merged);
     guild["emojis"] = json!(model::emojis(ids, view));
     guild["stickers"] = json!(model::stickers(ids, view));
     if let Some(members) = guild.get_mut("members").and_then(Value::as_array_mut) {

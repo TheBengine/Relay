@@ -1448,6 +1448,15 @@ fn ready_guild_gets_this_areas_fields() {
         guild["members"][0]["roles"],
         json!([view.role_id(&mut ids, "helpers")])
     );
+    // Channels this area does not know are kept; every channel has guild_id.
+    let mut with_extra = json!({"properties": {}, "members": [], "channels": [{"id": "77", "type": 0, "name": "kept"}]});
+    events::fill_guild(&mut ids, &view, &mut with_extra);
+    let channels = with_extra["channels"].as_array().unwrap();
+    assert!(channels.iter().any(|c| c["name"] == "kept"));
+    assert!(channels.iter().all(|c| c["guild_id"] == with_extra["id"]));
+    // @everyone may see the member list (Fluxer bit 54).
+    let everyone = perms::parse(&guild["roles"][0]["permissions"]);
+    assert_ne!(everyone & fluxer::VIEW_CHANNEL_MEMBERS, 0);
     for key in ["channels", "roles", "emojis"] {
         assert!(guild[key].is_array(), "{key}");
     }
