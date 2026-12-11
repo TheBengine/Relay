@@ -6646,6 +6646,7 @@ dependencies = [
  "realfft",
  "relay-audio-models",
  "relay-crypto",
+ "relay-fluxer-bridge",
  "relay-protocol",
  "relay-server",
  "relay-updater",
@@ -6726,6 +6727,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
@@ -6738,7 +6740,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "zstd",
 ]
 
 [[package]]

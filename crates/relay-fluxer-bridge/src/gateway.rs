@@ -37,7 +37,10 @@ pub enum Out {
     Close { code: u16, reason: String },
     /// The client sent IDENTIFY with this token. The bridge checks the token,
     /// then calls `ready` or `reject`.
-    Identify { token: String, initial_guild_id: Option<String> },
+    Identify {
+        token: String,
+        initial_guild_id: Option<String>,
+    },
     /// A client opcode the session does not handle itself (presence, voice
     /// state, member requests, subscriptions). Offered to the areas.
     Op { op: u8, data: Value },
@@ -180,7 +183,10 @@ mod tests {
     #[test]
     fn hello_then_identify_then_ready() {
         let (mut session, hello) = Session::open();
-        assert_eq!(text(&hello), json!({"op": 10, "d": {"heartbeat_interval": 41250}}));
+        assert_eq!(
+            text(&hello),
+            json!({"op": 10, "d": {"heartbeat_interval": 41250}})
+        );
         let out = session.on_frame(
             r#"{"op":2,"d":{"token":"abc","flags":30,"initial_guild_id":"7","properties":{}}}"#,
         );
@@ -204,10 +210,16 @@ mod tests {
     #[test]
     fn heartbeat_is_acknowledged_in_every_state() {
         let (mut session, _) = Session::open();
-        assert_eq!(text(&session.on_frame(r#"{"op":1,"d":0}"#)[0]), json!({"op": 11}));
+        assert_eq!(
+            text(&session.on_frame(r#"{"op":1,"d":0}"#)[0]),
+            json!({"op": 11})
+        );
         let mut session = identified();
         session.ready(json!({}));
-        assert_eq!(text(&session.on_frame(r#"{"op":1,"d":5}"#)[0]), json!({"op": 11}));
+        assert_eq!(
+            text(&session.on_frame(r#"{"op":1,"d":5}"#)[0]),
+            json!({"op": 11})
+        );
     }
 
     #[test]
@@ -274,7 +286,9 @@ mod tests {
     #[test]
     fn other_client_ops_are_offered_to_areas_only_after_ready() {
         let (mut session, _) = Session::open();
-        assert!(session.on_frame(r#"{"op":14,"d":{"subscriptions":{}}}"#).is_empty());
+        assert!(session
+            .on_frame(r#"{"op":14,"d":{"subscriptions":{}}}"#)
+            .is_empty());
         let mut session = identified();
         session.ready(json!({}));
         assert_eq!(
