@@ -220,3 +220,115 @@ async fn the_server_announces_the_capability_to_admins() {
     assert_eq!(status, StatusCode::OK);
     assert!(boot["capabilities"].as_array().unwrap().contains(&json!("discord-live-v1")));
 }
+
+const HOOK: &str = "https://discord.com/api/webhooks/123456789012345678/SecretHookToken_-42";
+
+fn hook() -> relay_protocol::discord_live::WebhookUrl {
+    relay_protocol::discord_live::webhook_url(HOOK).unwrap()
+}
+
+#[test]
+fn a_saved_webhook_survives_a_restart_and_can_be_removed() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut store = secret::Store::open(temp.path());
+    assert_eq!(store.current().0, None);
+    let before = store.current().1;
+    store.save(&hook()).unwrap();
+    assert_eq!(store.current().0, Some(hook()));
+    assert_ne!(store.current().1, before, "a change must restart the carrier");
+    assert_eq!(secret::Store::open(temp.path()).current().0, Some(hook()));
+    store.remove().unwrap();
+    assert_eq!(store.current().0, None);
+    assert_eq!(secret::Store::open(temp.path()).current().0, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_webhook_file_is_readable_only_by_the_server() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    secret::Store::open(temp.path()).save(&hook()).unwrap();
+    let folder = temp.path().join("discord-live");
+    assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
+    let file = std::fs::metadata(folder.join("webhook.url")).unwrap();
+    assert_eq!(file.permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn the_environment_is_used_only_while_nothing_is_saved() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut store = secret::Store::open(temp.path());
+    let other = "https://discord.com/api/webhooks/5/FromEnvironment";
+    store.environment(Some(format!(" {other} ")));
+    assert_eq!(store.current().0.map(|u| u.id), Some(5));
+    store.save(&hook()).unwrap();
+    assert_eq!(store.current().0, Some(hook()));
+    store.remove().unwrap();
+    assert_eq!(store.current().0, None, "removing is an explicit choice that retires the environment value");
+    let mut fresh = secret::Store::open(tempfile::tempdir().unwrap().path());
+    fresh.environment(Some("not a webhook".into()));
+    assert_eq!(fresh.current().0, None);
+}
+
+fn files_containing(root: &std::path::Path, needle: &[u8], skip: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(root).unwrap().flatten() {
+        let path = entry.path();
+        if path.starts_with(skip) {
+            continue;
+        }
+        if path.is_dir() {
+            found.extend(files_containing(&path, needle, skip));
+        } else if std::fs::read(&path).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle)) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn an_admin_sets_the_webhook_but_nobody_can_read_it_back() {
+    let w = world().await;
+    let member = signup(&w.app, "PrivateMemberName", &new_invite(&w.app, &w.admin).await).await;
+    let body = json!({ "url": HOOK });
+    assert_eq!(
+        request(&w.app, "PUT", "/api/discord/live/webhook", Some(&member.token), body.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, view) = request(&w.app, "PUT", "/api/discord/live/webhook", Some(&w.admin.token), body).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["webhook_saved"], true);
+    let (_, read) = request(&w.app, "GET", "/api/discord/live", Some(&w.admin.token), Value::Null).await;
+    for text in [view.to_string(), read.to_string()] {
+        assert!(!text.contains("SecretHookToken"), "{text}");
+        assert!(!text.contains("123456789012345678"), "{text}");
+    }
+    let skip = w._temp.path().join("discord-live");
+    assert!(files_containing(w._temp.path(), b"SecretHookToken", &skip).is_empty());
+    let audited: Vec<String> = lock(&w.state.0.db)
+        .prepare("SELECT action FROM audit_log WHERE action LIKE 'discord.live.webhook.%' ORDER BY rowid")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(audited, ["discord.live.webhook.saved"]);
+    let (status, view) = request(&w.app, "DELETE", "/api/discord/live/webhook", Some(&w.admin.token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["webhook_saved"], false);
+}
+
+#[tokio::test]
+async fn a_pasted_url_that_is_not_a_discord_webhook_is_refused() {
+    let w = world().await;
+    let (status, value) = request(
+        &w.app,
+        "PUT",
+        "/api/discord/live/webhook",
+        Some(&w.admin.token),
+        json!({ "url": "https://example.org/api/webhooks/1/x" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(value["error"], "Paste the webhook URL copied from Discord");
+}

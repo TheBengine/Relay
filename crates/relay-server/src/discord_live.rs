@@ -6,6 +6,7 @@ use relay_protocol::discord_live::{
     DiscordLiveSettings, DiscordLiveView, LiveCarrier, LiveLanguage,
 };
 
+pub(crate) mod secret;
 #[cfg(test)]
 mod tests;
 
@@ -120,7 +121,7 @@ fn view(state: &AppState, db: &Connection) -> ApiResult<DiscordLiveView> {
         preview: command_text(state, db),
         status: (*lock(&state.0.discord_live_status)).into(),
         voice_status: (*lock(&state.0.discord_live_voice_status)).into(),
-        webhook_saved: false,
+        webhook_saved: lock(&state.0.discord_live_secret).current().0.is_some(),
         bot_ready: lock(&state.0.discord_credential).current().0.is_some(),
         settings: settings(db)?,
     })
@@ -175,8 +176,54 @@ async fn save_settings(
     Ok(Json(view(&state, &db)?))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WebhookInput {
+    url: zeroize::Zeroizing<String>,
+}
+
+fn webhook_changed(state: &AppState, auth: &Auth, action: &str) -> ApiResult<()> {
+    let db = lock(&state.0.db);
+    roles::audit(&db, &auth.user.id, action, KEY)?;
+    drop(db);
+    state.0.discord_changes.send_modify(|v| *v = v.wrapping_add(1));
+    Ok(())
+}
+
+async fn save_webhook(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<WebhookInput>,
+) -> ApiResult<Json<DiscordLiveView>> {
+    let auth = state.auth(&headers)?;
+    crate::discord_channel_status::authorized(&lock(&state.0.db), &auth)?;
+    let url = relay_protocol::discord_live::webhook_url(&input.url)
+        .ok_or(bad("Paste the webhook URL copied from Discord"))?;
+    lock(&state.0.discord_live_secret)
+        .save(&url)
+        .map_err(|_| bad("The webhook URL could not be saved on this host"))?;
+    webhook_changed(&state, &auth, "discord.live.webhook.saved")?;
+    let db = lock(&state.0.db);
+    Ok(Json(view(&state, &db)?))
+}
+
+async fn remove_webhook(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<DiscordLiveView>> {
+    let auth = state.auth(&headers)?;
+    crate::discord_channel_status::authorized(&lock(&state.0.db), &auth)?;
+    lock(&state.0.discord_live_secret)
+        .remove()
+        .map_err(|_| bad("The webhook URL could not be removed on this host"))?;
+    webhook_changed(&state, &auth, "discord.live.webhook.removed")?;
+    let db = lock(&state.0.db);
+    Ok(Json(view(&state, &db)?))
+}
+
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/discord/live", get(get_settings).patch(save_settings))
+        .route("/api/discord/live/webhook", axum::routing::put(save_webhook).delete(remove_webhook))
         .layer(DefaultBodyLimit::max(8 * 1024))
 }

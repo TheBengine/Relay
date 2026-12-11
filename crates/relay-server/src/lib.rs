@@ -179,6 +179,7 @@ struct Inner {
     discord_activity: tokio::sync::watch::Sender<u64>,
     discord_message_status: Mutex<&'static str>,
     discord_live_status: Mutex<&'static str>,
+    discord_live_secret: Mutex<discord_live::secret::Store>,
     discord_live_voice_status: Mutex<&'static str>,
     #[cfg(test)]
     test_discord_proxy: Mutex<Option<String>>,
@@ -589,6 +590,7 @@ impl AppState {
             discord_activity: tokio::sync::watch::channel(0).0,
             discord_message_status: Mutex::new("off"),
             discord_live_status: Mutex::new("off"),
+            discord_live_secret: Mutex::new(discord_live::secret::Store::open(data)),
             discord_live_voice_status: Mutex::new("off"),
             #[cfg(test)]
             test_discord_proxy: Mutex::new(None),
