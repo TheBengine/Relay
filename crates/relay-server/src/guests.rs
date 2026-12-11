@@ -2,7 +2,7 @@
 //! `guest` role and a password value that can never verify, so sessions,
 //! encryption devices, voice and removal work exactly as for members.
 use super::*;
-use relay_protocol::{GuestAccess, GuestJoinRequest, GUEST_ROLE};
+use relay_protocol::{AuthRequest, GuestAccess, GuestJoinRequest, GuestKeepRequest, GUEST_ROLE};
 #[cfg(test)]
 mod tests;
 
@@ -275,4 +275,85 @@ pub(crate) async fn join(
     };
     state.notify("members", None, Some(session.user.id.clone()), None);
     Ok(Json(session))
+}
+
+/// `POST /api/guest/keep`: the guest chooses a username and password and
+/// becomes an ordinary member. Same id, same session, same encryption device.
+pub(crate) async fn keep(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<GuestKeepRequest>,
+) -> ApiResult<Json<User>> {
+    let auth = state.auth(&headers)?;
+    let username = input.username.trim().to_owned();
+    let password = zeroize::Zeroizing::new(input.password);
+    validate_auth(&AuthRequest {
+        second_factor: None,
+        initial_protection: None,
+        username: username.clone(),
+        password: password.to_string(),
+        invite: String::new(),
+    })?;
+    password_policy::validate(&username, &password)?;
+    if !plain_username(&username) {
+        return Err(bad(
+            "New usernames use a–z, 0–9, dots, dashes or underscores. Your display name can use any letters.",
+        ));
+    }
+    {
+        let db = lock(&state.0.db);
+        if !is_guest(&db, &auth.user.id)? {
+            return Err(forbidden());
+        }
+        if taken(&db, &username, &auth.user.id)? {
+            return Err(username_taken());
+        }
+    }
+    let permit = state.0.password_jobs.clone().try_acquire_owned().map_err(|_| {
+        ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Sign-in service is busy. Try again shortly")
+    })?;
+    let sealing = state.clone();
+    let sealed_for = auth.user.id.clone();
+    let hash = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        Argon2::default()
+            .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+            .map(|hash| sealing.0.seal.seal_password(&sealed_for, &hash.to_string()))
+    })
+    .await
+    .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Password hashing failed"))?
+    .map_err(|_| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Password hashing failed"))?;
+    let user = {
+        let mut db = lock(&state.0.db);
+        let tx = db.transaction()?;
+        active_user(&tx, &auth.user.id)?;
+        if !is_guest(&tx, &auth.user.id)? {
+            return Err(forbidden());
+        }
+        if taken(&tx, &username, &auth.user.id)? {
+            return Err(username_taken());
+        }
+        tx.execute(
+            "UPDATE users SET username=?2,password_hash=?3,role='member' WHERE id=?1",
+            params![auth.user.id, username, hash],
+        )?;
+        roles::audit(&tx, &auth.user.id, "guest.kept", &auth.user.id)?;
+        let user = get_user(&tx, &auth.user.id)?;
+        tx.commit()?;
+        user
+    };
+    state.notify("members", None, Some(user.id.clone()), None);
+    Ok(Json(user))
+}
+
+fn taken(db: &Connection, username: &str, own: &str) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE username=?1 COLLATE NOCASE AND id!=?2)",
+        params![username, own],
+        |r| r.get(0),
+    )
+}
+
+fn username_taken() -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "Username is already taken")
 }

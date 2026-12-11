@@ -494,3 +494,52 @@ async fn a_guest_gets_no_reset_or_recovery_code() {
         request(&app, "POST", "/api/password/recovery-code", Some(&visitor.token), Value::Null).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+#[tokio::test]
+async fn a_guest_keeps_their_place_with_a_password() {
+    let (_temp, state, app) = open("guest keep");
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    lock(&state.0.db)
+        .execute(
+            "INSERT INTO crypto_devices(user_id,device_id,identity,key_package,active) VALUES(?1,'dev-1','{}','',1)",
+            [&visitor.user.id],
+        )
+        .unwrap();
+    let keep = |token: String, body: Value| {
+        let app = app.clone();
+        async move { request(&app, "POST", "/api/guest/keep", Some(&token), body).await }
+    };
+    let good = json!({"username":"visitor","password":"a-long-test-password"});
+    assert_eq!(
+        keep(visitor.token.clone(), json!({"username":"visitor","password":"too-short"})).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        keep(visitor.token.clone(), json!({"username":"member","password":"a-long-test-password"})).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(keep(member.token.clone(), good.clone()).await.0, StatusCode::FORBIDDEN);
+    let (status, user) = keep(visitor.token.clone(), good.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{user}");
+    assert_eq!(user["id"], visitor.user.id.as_str());
+    assert_eq!(user["role"], "member");
+    assert_eq!(user["username"], "visitor");
+    assert_eq!(
+        request(&app, "GET", "/api/bootstrap", Some(&visitor.token), Value::Null).await.0,
+        StatusCode::OK
+    );
+    let (status, value) = request(&app, "POST", "/api/login", None, good.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["user"]["id"], visitor.user.id.as_str());
+    assert_eq!(
+        count(&state, "SELECT COUNT(*) FROM crypto_devices WHERE device_id='dev-1' AND active=1"),
+        1
+    );
+    assert_eq!(keep(visitor.token.clone(), good).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        count(&state, "SELECT COUNT(*) FROM audit_log WHERE action='guest.kept'"),
+        1
+    );
+}

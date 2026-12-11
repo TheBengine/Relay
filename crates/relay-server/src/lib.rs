@@ -812,6 +812,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/register", post(register))
         .route("/api/login", post(login))
         .route("/api/guest", post(guests::join))
+        .route("/api/guest/keep", post(guests::keep))
         .route(
             "/api/account-login",
             get(account_identity::login::metadata).post(account_identity::login::finish),
