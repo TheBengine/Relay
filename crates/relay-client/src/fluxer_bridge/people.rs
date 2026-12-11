@@ -31,6 +31,12 @@ pub(super) const AREA: Area = Area {
     ready,
     op,
     invoke,
+    // This area answers friends, DMs and personal notes.
+    features: |features| {
+        features.friends = true;
+        features.direct_messages = true;
+        features.personal_notes = true;
+    },
     ..Area::NONE
 };
 

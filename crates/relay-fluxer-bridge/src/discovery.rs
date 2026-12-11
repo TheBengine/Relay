@@ -60,7 +60,7 @@ pub fn document(origin: &str, gateway: &str, features: &Features) -> Value {
             "premium_enabled": false,
             "stripe_serviceable": false,
             "self_hosted": true,
-            "presigned_attachment_uploads": false,
+            "presigned_attachment_uploads": true,
             "proxy_attachments_through_api": false,
             "emails_enabled": false,
             "phone_verification_enabled": false,
@@ -77,8 +77,13 @@ pub fn document(origin: &str, gateway: &str, features: &Features) -> Value {
             "email_delivery_state": "off_username_mode",
             "verification_basis": "local_credential"
         },
-        // `provider` must be a non-empty string even with GIFs off.
-        "gif": {"provider": "none", "display_name": "None", "attribution_required": false},
+        // `provider` must be a non-empty string even with GIFs off. Relay's
+        // community hosts proxy GIPHY.
+        "gif": if features.gifs {
+            json!({"provider": "giphy", "display_name": "GIPHY", "attribution_required": true})
+        } else {
+            json!({"provider": "none", "display_name": "None", "attribution_required": false})
+        },
         "sso": {
             "enabled": false,
             "enforced": false,

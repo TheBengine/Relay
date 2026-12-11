@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Builds the folder relay-web serves: Fluxer's client at a fixed commit with
+# Relay's changes, plus emoji images and notices. See ui/fluxer/UPSTREAM.md.
+#
+#   scripts/build-web-ui.sh --out <folder> [--source <fluxer checkout>] [--work <folder>]
+set -euo pipefail
+
+FLUXER_REPOSITORY="https://github.com/fluxerapp/fluxer"
+FLUXER_COMMIT="506ff4b13bdfb99083528349f93ae8c495844063"
+PNPM_VERSION="11.27.0"
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+out=""
+source=""
+work="${TMPDIR:-/tmp}/relay-web-ui"
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--out) out="$2"; shift 2 ;;
+		--source) source="$2"; shift 2 ;;
+		--work) work="$2"; shift 2 ;;
+		*) echo "unknown option: $1" >&2; exit 2 ;;
+	esac
+done
+[ -n "$out" ] || { echo "usage: $0 --out <folder> [--source <fluxer checkout>] [--work <folder>]" >&2; exit 2; }
+
+if [ -z "$source" ]; then
+	source="$work/fluxer"
+	if [ ! -d "$source/.git" ]; then
+		mkdir -p "$source"
+		git -C "$source" init --quiet
+		git -C "$source" remote add origin "$FLUXER_REPOSITORY"
+	fi
+	git -C "$source" fetch --quiet --depth 1 origin "$FLUXER_COMMIT"
+	git -C "$source" checkout --quiet --force FETCH_HEAD
+fi
+[ "$(git -C "$source" rev-parse HEAD)" = "$FLUXER_COMMIT" ] || {
+	echo "the Fluxer checkout is not at $FLUXER_COMMIT" >&2
+	exit 1
+}
+
+# Start from Fluxer's files as committed, so a second run applies cleanly.
+git -C "$source" checkout --quiet --force HEAD -- fluxer_app packages
+rm -rf "$source/fluxer_app/src/relay"
+
+while IFS= read -r patch; do
+	echo "applying ${patch#"$repo"/}"
+	git -C "$source" apply --whitespace=nowarn "$patch"
+done < <(find "$repo/ui/fluxer-patches" -name '*.patch' | LC_ALL=C sort)
+cp -R "$repo/ui/fluxer/overrides/." "$source/"
+if [ -n "$(ls -A "$repo/ui/fluxer/relay" 2>/dev/null)" ]; then
+	mkdir -p "$source/fluxer_app/src/relay"
+	cp -R "$repo/ui/fluxer/relay/." "$source/fluxer_app/src/relay/"
+	# Our tests run in Relay's repository; Fluxer's app has no runner for them.
+	find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
+fi
+
+(
+	cd "$source/fluxer_app"
+	corepack "pnpm@$PNPM_VERSION" install --frozen-lockfile --ignore-scripts --filter 'fluxer_app...'
+	bash ../tools/ci/run.sh build-app-wasm
+	# Relay's own strings are not in Fluxer's catalogues; without this the
+	# production build shows message ids for them.
+	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
+	corepack "pnpm@$PNPM_VERSION" codegen
+	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
+)
+
+rm -rf "$out"
+mkdir -p "$out/static"
+cp -R "$source/fluxer_app/dist/." "$out/"
+# Source maps are for debugging only and a fifth of the size.
+find "$out" -name '*.map' -delete
+cp -R "$source/fluxer_static/emoji" "$out/static/emoji"
+# The page shell names the product and its icons outside the bundle.
+sed -i 's#<title>Fluxer</title>#<title>Relay</title>#' "$out/index.html"
+cp "$repo/ui/fluxer/page/manifest.json" "$out/manifest.json"
+mkdir -p "$out/static/web"
+for icon in favicon-32x32 apple-touch-icon android-chrome-192x192 android-chrome-512x512; do
+	cp "$repo/crates/relay-client/assets/relay.png" "$out/static/web/$icon.png"
+done
+cp "$repo/ui/fluxer/NOTICE.md" "$out/NOTICE.md"
+cp "$source/LICENSE" "$out/LICENSE"
+printf '%s\n' "$FLUXER_COMMIT" > "$out/FLUXER_COMMIT"
+[ -f "$out/index.html" ] || { echo "the build left no index.html" >&2; exit 1; }
+echo "interface files written to $out"

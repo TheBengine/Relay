@@ -222,6 +222,8 @@ pub(crate) fn run() -> i32 {
                     move |json| shared.to_page(PageOut::Deliver(json))
                 }),
                 token: None,
+                // Nothing to close: the process ends when the bridge does.
+                close: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -269,6 +271,11 @@ fn saved_page_token(config: &std::path::Path) -> String {
     token
 }
 
+// For the areas (voice hands video frames to the WebView); no caller yet.
+#[cfg(windows)]
+#[allow(unused_imports)]
+pub(crate) use window::with_webview;
+
 #[cfg(windows)]
 mod window {
     //! The window: an eframe window whose whole client area is one WebView2
@@ -283,7 +290,7 @@ mod window {
     use relay_fluxer_bridge::rest;
     use std::borrow::Cow;
     use std::path::PathBuf;
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use windows::Win32::{
         Foundation::{HWND, RECT},
         UI::WindowsAndMessaging::GetClientRect,
@@ -305,6 +312,63 @@ mod window {
     }
 
     type Events = Arc<Mutex<mpsc::Sender<HostEvent>>>;
+
+    /// Test runs only (feature `web-ui-proof`, never in a shipped build): with
+    /// `RELAY_WEB_PROOF_PORT` set, the window stays off the desktop and the
+    /// WebView answers the DevTools protocol on that loopback port, so a
+    /// script can take pictures of it without disturbing whoever uses the PC.
+    fn proof_port() -> Option<u16> {
+        if cfg!(feature = "web-ui-proof") {
+            std::env::var("RELAY_WEB_PROOF_PORT").ok()?.parse().ok()
+        } else {
+            None
+        }
+    }
+
+    /// DWM never composites a cloaked window to the desktop or the taskbar.
+    fn cloak(parent: &raw_window_handle::Win32WindowHandle) {
+        use windows::Win32::{
+            Foundation::BOOL,
+            Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+            UI::WindowsAndMessaging::{
+                GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+            },
+        };
+        let cloak = BOOL::from(true);
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(parent.hwnd.get() as *mut _),
+                DWMWA_CLOAK,
+                (&cloak as *const BOOL).cast(),
+                std::mem::size_of::<BOOL>() as u32,
+            );
+            // A cloaked window can still be activated and would then swallow
+            // the typing of whoever uses the PC.
+            let window = HWND(parent.hwnd.get() as *mut _);
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+            SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        }
+    }
+
+    /// Work that needs the WebView itself, done on the UI thread.
+    pub(crate) type ViewTask = Box<dyn FnOnce(&wry::WebView) + Send + 'static>;
+
+    static VIEW_TASKS: OnceLock<Mutex<(mpsc::Sender<ViewTask>, egui::Context)>> = OnceLock::new();
+
+    /// Runs `run` with the window's WebView on the UI thread at its next turn.
+    /// Callable from any thread. The work is dropped quietly when there is no
+    /// window (not opened yet, failed to open, or closed).
+    #[allow(dead_code)]
+    pub(crate) fn with_webview(run: ViewTask) {
+        let Some(tasks) = VIEW_TASKS.get() else {
+            return;
+        };
+        if let Ok(tasks) = tasks.lock() {
+            if tasks.0.send(run).is_ok() {
+                tasks.1.request_repaint();
+            }
+        }
+    }
 
     fn send(events: &Events, event: HostEvent) -> bool {
         events
@@ -366,6 +430,15 @@ mod window {
                 };
                 responder.respond(answer(response.status, "application/json", body));
             }
+            HttpReply::Bytes(mut media) => {
+                let body = std::mem::take(&mut *media.bytes);
+                let mut response = answer(media.status, &media.content_type, body);
+                response.headers_mut().insert(
+                    "X-Content-Type-Options",
+                    wry::http::HeaderValue::from_static("nosniff"),
+                );
+                responder.respond(response);
+            }
         });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
@@ -405,6 +478,7 @@ mod window {
         events: Events,
         scripts: mpsc::Receiver<String>,
         script_sender: mpsc::Sender<String>,
+        view_tasks: mpsc::Receiver<ViewTask>,
         bounds: Option<(u32, u32)>,
         focused: bool,
     }
@@ -442,7 +516,10 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args("")
+                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
+                    // English, so the picture script finds its buttons on any PC.
+                    format!("--remote-debugging-port={port} --lang=en-US")
+                }))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
@@ -504,7 +581,8 @@ mod window {
             }
             self.fill_window();
             let focused = ctx.input(|input| input.focused);
-            if focused && !self.focused {
+            // A hidden test window must never take the keyboard.
+            if focused && !self.focused && proof_port().is_none() {
                 if let Some(view) = &self.view {
                     let _ = view.focus();
                 }
@@ -513,6 +591,11 @@ mod window {
             while let Ok(script) = self.scripts.try_recv() {
                 if let Some(view) = &self.view {
                     let _ = view.evaluate_script(&script);
+                }
+            }
+            while let Ok(task) = self.view_tasks.try_recv() {
+                if let Some(view) = &self.view {
+                    task(view);
                 }
             }
             egui::CentralPanel::default()
@@ -553,6 +636,8 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
+        let bridge_thread = bridge.clone();
         let result = eframe::run_native(
             "Relay",
             options,
@@ -567,17 +652,32 @@ mod window {
                         deliver_repaint.request_repaint();
                     }),
                     token: Some(token),
+                    close: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        move || {
+                            window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
                 };
-                std::thread::spawn(move || {
+                let thread = std::thread::spawn(move || {
                     if let Err(error) = fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
                     {
                         eprintln!("relay-web: {error}");
                     }
                 });
+                if let Ok(mut bridge) = bridge_thread.lock() {
+                    *bridge = Some(thread);
+                }
+                let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
+                let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
                 let parent = match cc.window_handle().map(|handle| handle.as_raw()) {
                     Ok(RawWindowHandle::Win32(parent)) => parent,
                     _ => panic!("the Relay window has no Win32 handle"),
                 };
+                if proof_port().is_some() {
+                    cloak(&parent);
+                }
                 Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
@@ -587,11 +687,16 @@ mod window {
                     events,
                     scripts,
                     script_sender,
+                    view_tasks,
                     bounds: None,
                     focused: false,
                 })
             }),
         );
+        // The window's exit told the bridge to stop; let it save its state.
+        if let Some(thread) = bridge.lock().ok().and_then(|mut bridge| bridge.take()) {
+            let _ = thread.join();
+        }
         match result {
             Ok(()) => 0,
             Err(error) => {
@@ -805,6 +910,16 @@ mod loopback {
                         .into_response()
                 }
             }
+            Ok(HttpReply::Bytes(mut media)) => (
+                StatusCode::from_u16(media.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                [
+                    (header::CONTENT_TYPE, media.content_type.clone()),
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                ],
+                std::mem::take(&mut *media.bytes),
+            )
+                .into_response(),
             Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         }
     }
