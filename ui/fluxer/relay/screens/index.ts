@@ -34,8 +34,11 @@ export const RelayScreens = {
 		return openUserSettings('relay_encryption', options.section ? `relay-e2ee-${options.section}` : undefined);
 	},
 
-	/** Compare security codes with one person. `guildId` picks the community when the person is in several. */
-	async openVerify(options: {userId: string; guildId?: string}): Promise<void> {
+	/**
+	 * Compare security codes with one person. `deviceId` narrows it to one of
+	 * their devices; `guildId` picks the community when the person is in several.
+	 */
+	async openVerify(options: {userId: string; deviceId?: string; guildId?: string}): Promise<void> {
 		const {VerifySecurityCodeModal} = await import('../modals/VerifySecurityCodeModal');
 		ModalCommands.push(modal(() => createElement(VerifySecurityCodeModal, options)));
 	},

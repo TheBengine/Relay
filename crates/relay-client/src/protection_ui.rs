@@ -339,7 +339,7 @@ impl RelayApp {
 
 /// What protects the link to the host, by route. Only the account-free iroh
 /// route, Tailscale and HTTPS encrypt it; a plain address does not.
-pub(super) fn connection_note(address: &str) -> &'static str {
+pub(crate) fn connection_note(address: &str) -> &'static str {
     use crate::connection_path::{transport_for, Transport};
     match transport_for(address) {
         Transport::Iroh => "iroh still encrypts the connection to the host.",

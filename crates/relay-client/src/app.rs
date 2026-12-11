@@ -88,7 +88,7 @@ mod durable_outbox;
 #[path = "emoji_ui.rs"]
 mod emoji_ui;
 #[path = "encryption_ui.rs"]
-mod encryption_ui;
+pub(crate) mod encryption_ui;
 #[path = "entry_surface.rs"]
 mod entry_surface;
 #[path = "game_activity_ui.rs"]
@@ -141,7 +141,7 @@ mod profile_ui;
 #[path = "reaction_ui.rs"]
 mod reaction_ui;
 #[path = "protection_ui.rs"]
-mod protection_ui;
+pub(crate) mod protection_ui;
 #[path = "quick_switch_ui.rs"]
 mod quick_switch_ui;
 #[path = "routing_ui.rs"]
