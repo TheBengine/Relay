@@ -19,13 +19,13 @@ use relay_fluxer_bridge::messaging::local::{self, Local};
 use relay_fluxer_bridge::messaging::media::{self, MediaRequest};
 use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
 use relay_fluxer_bridge::messaging::routes::{
-    self, Conversation, ConversationKind, Directory, Page, Plan,
+    self, Conversation, ConversationKind, Directory, FirstMessage, Page, Plan,
 };
 use relay_fluxer_bridge::messaging::{self as area, polls, readstate, threads};
 use relay_fluxer_bridge::world::{self, iso_from_ms, Scope};
 use relay_fluxer_bridge::{Request, Response};
 use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
@@ -113,6 +113,24 @@ enum Waiting {
         group: u64,
         server_id: String,
     },
+    /// `POST /api/conversations` for a new thread or forum post.
+    CreateThread {
+        ticket: Ticket,
+        parent: Conversation,
+        name: String,
+        first: Option<FirstMessage>,
+    },
+    /// `PATCH /api/conversations/{id}` for a thread.
+    UpdateThread {
+        ticket: Ticket,
+        thread: Conversation,
+    },
+    /// The first page of one forum post, for `post-data`.
+    PostFirst {
+        group: u64,
+        server_id: String,
+        thread: String,
+    },
     /// A GIF search or trending list.
     Gifs {
         ticket: Ticket,
@@ -190,6 +208,11 @@ struct State {
     mention_cursor: Option<(String, Remaining)>,
     /// Saved-message lists waiting for messages to load.
     saved_lists: HashMap<u64, SavedList>,
+    /// First messages of new threads, sent once Relay's core knows the
+    /// thread's channel.
+    pending_firsts: Vec<(Conversation, FirstMessage)>,
+    /// `post-data` requests waiting for first messages.
+    post_groups: HashMap<u64, PostGroup>,
     /// The voice message being recorded or reviewed.
     clip: Option<Clip>,
     /// The voice message being uploaded and sent for `clips.send`.
@@ -228,6 +251,13 @@ struct ClipSend {
     client_id: String,
     /// The upload is done and the message is on its way.
     uploaded: bool,
+}
+
+/// A `post-data` request: each forum post's first message, by Fluxer id.
+struct PostGroup {
+    ticket: Ticket,
+    found: Map<String, Value>,
+    left: usize,
 }
 
 /// A page of saved messages waiting for the ones not in the cache.
@@ -573,8 +603,11 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::Pin { ticket, .. }
         | Waiting::Search { ticket, .. }
         | Waiting::Media { ticket, .. }
-        | Waiting::Mentions { ticket, .. } => Some(*ticket),
+        | Waiting::Mentions { ticket, .. }
+        | Waiting::CreateThread { ticket, .. }
+        | Waiting::UpdateThread { ticket, .. } => Some(*ticket),
         Waiting::SavedLoad { .. }
+        | Waiting::PostFirst { .. }
         | Waiting::Gifs { .. }
         | Waiting::Gif { .. }
         | Waiting::React { .. }
@@ -588,7 +621,10 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::Search { server_id, .. }
         | Waiting::SendLookup { server_id }
         | Waiting::Mentions { server_id, .. }
+        | Waiting::PostFirst { server_id, .. }
         | Waiting::SavedLoad { server_id, .. } => server_id.clone(),
+        Waiting::CreateThread { parent, .. } => parent.server_id.clone(),
+        Waiting::UpdateThread { thread, .. } => thread.server_id.clone(),
         Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
         Waiting::React { .. } => String::new(),
         Waiting::Media { .. } | Waiting::Gifs { .. } | Waiting::Gif { .. } => String::new(),
@@ -908,6 +944,34 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
         // Kept on this PC or not wired yet: empty answers keep the client's
         // panels working.
         Plan::Gifs(query) => gifs(core, query),
+        Plan::CreateThread {
+            parent,
+            name,
+            first,
+            ..
+        } => create_thread(core, parent, name, first),
+        Plan::UpdateThread {
+            thread,
+            name,
+            archived,
+        } => update_thread(core, thread, name, archived),
+        Plan::FollowThread { thread, follow } => {
+            let key = match &thread.kind {
+                ConversationKind::Channel(id) | ConversationKind::Direct(id) => {
+                    local::message_key(&thread.server_id, id)
+                }
+            };
+            with_local(core, |local| {
+                if follow {
+                    local.followed_threads.insert(key);
+                } else {
+                    local.followed_threads.remove(&key);
+                }
+            });
+            store_local(core);
+            Outcome::Now(Response::no_content())
+        }
+        Plan::PostData { threads, .. } => post_data(core, threads),
         Plan::Mentions {
             server_id,
             before_ms,
@@ -2557,6 +2621,266 @@ fn tick(core: &mut Core) {
     }
 }
 
+// Threads and forum posts: Relay conversations of kind "thread" under a
+// text or forum channel, created and edited with Relay's conversation API.
+
+fn create_thread(
+    core: &mut Core,
+    parent: Conversation,
+    name: String,
+    first: Option<FirstMessage>,
+) -> Outcome {
+    let ConversationKind::Channel(parent_id) = &parent.kind else {
+        return Outcome::Now(Response::unsupported("threads in direct messages"));
+    };
+    let Some(origin) = origin(core, &parent.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::Admin {
+        origin,
+        method: crate::network::AdminMethod::Post,
+        path: "/api/conversations".into(),
+        body: json!({"name": name, "kind": "thread", "parent_id": parent_id, "member_ids": []}),
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::CreateThread {
+            ticket,
+            parent,
+            name,
+            first,
+        },
+    )
+}
+
+fn update_thread(
+    core: &mut Core,
+    thread: Conversation,
+    name: Option<String>,
+    archived: Option<bool>,
+) -> Outcome {
+    let ConversationKind::Channel(thread_id) = &thread.kind else {
+        return Outcome::Now(unknown_message());
+    };
+    let Some(origin) = origin(core, &thread.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let mut body = Map::new();
+    if let Some(name) = name {
+        body.insert("name".into(), json!(name));
+    }
+    if let Some(archived) = archived {
+        body.insert("archived".into(), json!(archived));
+    }
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::Admin {
+        origin,
+        method: crate::network::AdminMethod::Patch,
+        path: format!("/api/conversations/{thread_id}"),
+        body: Value::Object(body),
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::UpdateThread { ticket, thread },
+    )
+}
+
+/// The thread as Fluxer shows it, from `info` and the thread's name.
+fn thread_value(
+    core: &mut Core,
+    server_id: &str,
+    info: &relay_protocol::ConversationInfo,
+    name: Option<&str>,
+) -> Option<Value> {
+    let mut server = core.server(server_id)?.clone();
+    // A new thread is not in the snapshot until Relay's core reads it again.
+    match server.channels.iter_mut().find(|c| c.id == info.channel_id) {
+        Some(channel) => {
+            if let Some(name) = name {
+                channel.name = name.to_owned();
+            }
+        }
+        None => server.channels.push(relay_protocol::Channel {
+            id: info.channel_id.clone(),
+            name: name.unwrap_or_default().to_owned(),
+            kind: "text".into(),
+            ..Default::default()
+        }),
+    }
+    server
+        .conversations
+        .retain(|c| c.channel_id != info.channel_id);
+    server.conversations.push(info.clone());
+    let own = server.user.id.clone();
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    threads::thread_json(&scope, core.ids(), &server, info)
+}
+
+fn admin_result(core: &mut Core, request_id: u64, data: &Value) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    match waiting {
+        Waiting::CreateThread {
+            ticket,
+            parent,
+            name,
+            first,
+        } => {
+            let Ok(info) = serde_json::from_value::<relay_protocol::ConversationInfo>(data.clone())
+            else {
+                return core.complete(ticket, failed("Relay's server gave an unreadable answer."));
+            };
+            let value = thread_value(core, &parent.server_id, &info, Some(&name));
+            if let Some(first) = first {
+                let fluxer_id = channel_snowflake(core, &parent.server_id, &info.channel_id);
+                let thread = Conversation {
+                    server_id: parent.server_id.clone(),
+                    kind: ConversationKind::Channel(info.channel_id.clone()),
+                    fluxer_id,
+                };
+                state(|state| state.pending_firsts.push((thread, first)));
+                send_pending_firsts(core, &parent.server_id);
+            }
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(value),
+                    None => failed("The thread was made, but Relay could not show it yet."),
+                },
+            );
+        }
+        Waiting::UpdateThread { ticket, thread } => {
+            let info =
+                serde_json::from_value::<relay_protocol::ConversationInfo>(data.clone()).ok();
+            let ConversationKind::Channel(thread_id) = &thread.kind else {
+                return;
+            };
+            let info = info.or_else(|| {
+                core.server(&thread.server_id)
+                    .and_then(|s| threads::conversation(s, thread_id).cloned())
+            });
+            let value = info.and_then(|info| thread_value(core, &thread.server_id, &info, None));
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(value),
+                    None => Response::no_content(),
+                },
+            );
+        }
+        other => {
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+/// Sends the first message of new threads whose channel Relay's core now
+/// knows (it must, to encrypt for the thread).
+fn send_pending_firsts(core: &mut Core, server_id: &str) {
+    let known: Vec<String> = core
+        .server(server_id)
+        .map(|s| s.channels.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default();
+    let ready: Vec<(Conversation, FirstMessage)> = state(|state| {
+        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut state.pending_firsts)
+            .into_iter()
+            .partition(|(thread, _)| {
+                thread.server_id == server_id
+                    && matches!(&thread.kind, ConversationKind::Channel(id) if known.contains(id))
+            });
+        state.pending_firsts = waiting;
+        ready
+    });
+    for (thread, first) in ready {
+        // The page learns of the message from MESSAGE_CREATE.
+        let _ = run(
+            core,
+            Plan::Send {
+                conversation: thread,
+                content: first.content,
+                mentions: first.mentions,
+                reply_to: None,
+                nonce: first.nonce,
+                uploads: Vec::new(),
+            },
+        );
+    }
+}
+
+fn post_data(core: &mut Core, threads: Vec<Conversation>) -> Outcome {
+    if threads.is_empty() {
+        return Outcome::Now(Response::ok(json!({"threads": {}})));
+    }
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.next_group
+    });
+    state(|state| {
+        state.post_groups.insert(
+            group,
+            PostGroup {
+                ticket,
+                found: Map::new(),
+                left: threads.len(),
+            },
+        )
+    });
+    for thread in threads {
+        let target = target_of(&thread);
+        let Some(origin) = origin(core, &thread.server_id) else {
+            post_first(core, group, thread.fluxer_id, None);
+            continue;
+        };
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::HistoryAfter {
+                origin,
+                target,
+                after: 0,
+                request_id,
+            },
+            Waiting::PostFirst {
+                group,
+                server_id: thread.server_id.clone(),
+                thread: thread.fluxer_id,
+            },
+        );
+    }
+    Outcome::Later(ticket)
+}
+
+fn post_first(core: &mut Core, group: u64, thread: String, first: Option<Value>) {
+    let done = state(|state| {
+        let entry = state.post_groups.get_mut(&group)?;
+        entry.found.insert(thread, json!({"first_message": first}));
+        entry.left = entry.left.saturating_sub(1);
+        if entry.left > 0 {
+            return None;
+        }
+        state.post_groups.remove(&group)
+    });
+    if let Some(entry) = done {
+        core.complete(entry.ticket, Response::ok(json!({"threads": entry.found})));
+    }
+}
+
 // relay.invoke: Relay-only controls of the message view.
 
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
@@ -2767,6 +3091,9 @@ fn on_update(core: &mut Core, update: &Update) {
                 core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
             }
         }
+        Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
+        Update::Bootstrap(bootstrap) => send_pending_firsts(core, &bootstrap.server_id),
+        Update::Connected { bootstrap, .. } => send_pending_firsts(core, &bootstrap.server_id),
         Update::MentionInbox {
             request_id,
             messages,
@@ -2793,7 +3120,10 @@ fn on_update(core: &mut Core, update: &Update) {
                 Waiting::React { group } => react_finished(core, group, Some(error.clone())),
                 Waiting::SendLookup { .. } => {}
                 Waiting::Media { ticket, .. } => core.complete_bytes(ticket, media_failed(404)),
-                Waiting::Mentions { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::Mentions { ticket, .. }
+                | Waiting::CreateThread { ticket, .. }
+                | Waiting::UpdateThread { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::PostFirst { group, thread, .. } => post_first(core, group, thread, None),
                 Waiting::SavedLoad { group, .. } => saved_loaded(core, group),
                 Waiting::Gif { id, .. } => {
                     state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
@@ -2854,6 +3184,22 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
         return;
     };
     match waiting {
+        Waiting::PostFirst {
+            group,
+            server_id,
+            thread,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let first = messages.iter().min_by_key(|m| m.sequence).cloned();
+            let value = first.and_then(|m| {
+                let guild = guild_of(core, &server_id, &message_target(&m, &own));
+                to_json(core, &server_id, &[m])
+                    .pop()
+                    .map(|v| with_guild(v, guild.as_deref()))
+            });
+            post_first(core, group, thread, value);
+        }
         Waiting::SavedLoad { group, server_id } => {
             let own = own_user_id(core, &server_id);
             remember(&server_id, &own, messages);
