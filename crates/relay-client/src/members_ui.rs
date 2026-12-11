@@ -134,7 +134,9 @@ impl RelayApp {
                         }
                         self.user_interactions(ui, user, &response);
                         if response.clicked() {
-                            self.open_profile(user.clone());
+                            self.open_profile_beside(user.clone(), response.rect);
+                        } else if self.profile_card_wants_anchor(&user.id) {
+                            self.profile_ui.card_anchor = Some(response.rect);
                         }
                     }
                 }

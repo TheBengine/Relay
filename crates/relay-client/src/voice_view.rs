@@ -734,7 +734,7 @@ impl RelayApp {
                 for (member, response) in members.iter().zip(people) {
                     let display = profile_ui::display_name(&member.user);
                     if response.clicked() {
-                        self.open_profile(member.user.clone());
+                        self.open_profile_beside(member.user.clone(), response.rect);
                     }
                     response.on_hover_text(display).context_menu(|ui| {
                         if ui.button("View profile").clicked() {

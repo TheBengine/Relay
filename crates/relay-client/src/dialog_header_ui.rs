@@ -20,6 +20,13 @@ pub(in crate::app) fn dialog_header(ui: &mut egui::Ui, title: &str) -> bool {
         });
     });
     ui.separator();
+    close || escape_closes(ui)
+}
+
+/// True when Escape was pressed while this window is the top one. Escape is
+/// consumed, so nothing behind the window also reacts. For windows that draw
+/// no header of their own, such as the profile popout.
+pub(in crate::app) fn escape_closes(ui: &mut egui::Ui) -> bool {
     // egui keeps hidden windows in its layer order (`top_layer_id` returns
     // them too), so only a *visible* window above this one keeps Escape.
     let layer = ui.layer_id();
@@ -31,11 +38,7 @@ pub(in crate::app) fn dialog_header(ui: &mut egui::Ui, title: &str) -> bool {
             .skip(1)
             .any(|other| other.order == layer.order && visible.contains(&other))
     });
-    if !covered && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-    {
-        close = true;
-    }
-    close
+    !covered && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
 #[cfg(test)]

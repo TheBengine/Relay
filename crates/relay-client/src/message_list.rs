@@ -859,13 +859,28 @@ impl RelayApp {
                         }
                         if !grouped && !self.compact {
                             ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(profile_ui::display_name(&message.author))
-                                        .size(font_size(crate::appearance::MESSAGE_TEXT))
-                                        .family(egui::FontFamily::Name("Relay Semibold".into()))
-                                        .strong()
-                                        .color(self.member_role_color(&message.author)),
+                                // The name opens the profile, like the avatar.
+                                let name = ui.add(
+                                    egui::Label::new(
+                                        RichText::new(profile_ui::display_name(&message.author))
+                                            .size(font_size(crate::appearance::MESSAGE_TEXT))
+                                            .family(egui::FontFamily::Name("Relay Semibold".into()))
+                                            .strong()
+                                            .color(self.member_role_color(&message.author)),
+                                    )
+                                    .sense(Sense::click()),
                                 );
+                                if name.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    ui.painter().hline(
+                                        name.rect.x_range(),
+                                        name.rect.bottom() - 1.0,
+                                        Stroke::new(1.0_f32, self.member_role_color(&message.author)),
+                                    );
+                                }
+                                if name.clicked() {
+                                    self.open_profile_beside(message.author.clone(), name.rect);
+                                }
                                 super::host_chat_ui::webhook_badge(ui, &message.author);
                                 if !self.compact {
                                     ui.label(
@@ -1151,7 +1166,7 @@ impl RelayApp {
                                         .iter()
                                         .find(|(range, _)| range.contains(&index))
                                     {
-                                        clicked_reference = Some(reference.clone());
+                                        clicked_reference = Some((reference.clone(), position));
                                     } else if has_spoilers {
                                         self.revealed_spoiler_message = if spoilers_revealed {
                                             None
@@ -1402,14 +1417,18 @@ impl RelayApp {
         }
         // Last, so the row above was drawn in full before the view changes.
         match clicked_reference {
-            Some(composer_ui::Reference::Channel(id)) => self.select(Target::Channel(id)),
-            Some(composer_ui::Reference::Member(id)) => {
+            Some((composer_ui::Reference::Channel(id), _)) => self.select(Target::Channel(id)),
+            Some((composer_ui::Reference::Member(id), position)) => {
                 let member = self
                     .bootstrap
                     .as_ref()
                     .and_then(|b| b.members.iter().find(|member| member.id == id).cloned());
                 if let Some(member) = member {
-                    self.open_profile(member);
+                    // Beside the line of text that was clicked.
+                    self.open_profile_beside(
+                        member,
+                        Rect::from_center_size(position, Vec2::new(0.0, 22.0)),
+                    );
                 }
             }
             None => {}

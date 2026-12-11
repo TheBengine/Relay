@@ -362,16 +362,35 @@ impl RelayApp {
                     });
                 egui::TopBottomPanel::bottom("profile-footer")
                     .show_separator_line(false)
-                    .frame(
-                        // A box that floats in the column, as in Fluxer and Discord.
-                        egui::Frame::none()
+                    .frame(egui::Frame::none())
+                    .show_inside(ui, |ui| {
+                        // A floating box, as in Fluxer and Discord, that also
+                        // runs under the server rail when the rail is beside
+                        // this column. The panel keeps the column's own width
+                        // and only reserves the box's height.
+                        let slot = ui.max_rect();
+                        let reach = user_box_reach(slot.left());
+                        let outer = Rect::from_min_max(
+                            Pos2::new(slot.left() - reach + USER_BOX_MARGIN, slot.top() + USER_BOX_MARGIN),
+                            Pos2::new(slot.right() - USER_BOX_MARGIN, slot.bottom()),
+                        );
+                        let mut wide = ui.child_ui(outer, Layout::top_down(Align::Min));
+                        let mut clip = ui.clip_rect();
+                        clip.min.x = clip.min.x.min(outer.left() - 1.0);
+                        wide.set_clip_rect(clip);
+                        let boxed = egui::Frame::none()
                             .fill(c_card())
                             .stroke(Stroke::new(1.0_f32, c_line()))
                             .rounding(crate::appearance::RADIUS_LG)
-                            .outer_margin(Margin::same(8.0))
-                            .inner_margin(Margin::symmetric(8.0, 10.0)),
-                    )
-                    .show_inside(ui, |ui| {
+                            .inner_margin(Margin {
+                                // Puts your avatar under the middle of the rail.
+                                left: if reach > 0.0 { 10.0 } else { 8.0 },
+                                right: 8.0,
+                                top: 10.0,
+                                bottom: 10.0,
+                            })
+                            .show(&mut wide, |ui| {
+                        ui.set_min_width(ui.max_rect().width());
                         let transfer_count = self.uploads.len() + usize::from(self.update_ui.has_transfer());
                         if transfer_count > 0 {
                             if ui
@@ -659,6 +678,18 @@ impl RelayApp {
                                 self.settings_open = true;
                             }
                         });
+                            });
+                        let boxed = boxed.response.rect;
+                        ui.allocate_rect(
+                            Rect::from_min_max(
+                                slot.min,
+                                Pos2::new(slot.right(), boxed.bottom() + USER_BOX_MARGIN),
+                            ),
+                            Sense::hover(),
+                        );
+                        if reach > 0.0 {
+                            note_user_box_top(ui.ctx(), boxed.top() - USER_BOX_MARGIN);
+                        }
                     });
                 egui::ScrollArea::vertical()
                     .id_source("channel-navigation")

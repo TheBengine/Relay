@@ -183,6 +183,120 @@ mod voice_view;
 thread_local! {
     static UI_PALETTE: std::cell::Cell<Palette> = std::cell::Cell::new(crate::appearance::palette(Theme::Dark));
     static UI_FONT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+    /// Seconds a hover or selection change takes to fade. Zero (the default,
+    /// so tests see final colours at once) means no motion; the running app
+    /// sets it every frame from the reduced-motion preference.
+    static UI_MOTION: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+/// How far the fade of `id` towards `on` has come, from 0 to 1 with an
+/// ease-in-out curve. Rows and buttons use it so hover fills fade in and
+/// out over `MOTION_FAST` instead of switching.
+fn fade(ctx: &egui::Context, id: egui::Id, on: bool) -> f32 {
+    let seconds = UI_MOTION.with(|motion| motion.get());
+    if seconds <= 0.0 {
+        return if on { 1.0 } else { 0.0 };
+    }
+    let t = ctx.animate_bool_with_time(id, on, seconds);
+    t * t * (3.0 - 2.0 * t)
+}
+/// `target` approached over `MOTION_FAST`, for sizes that slide (the rail's
+/// selection bar). Jumps straight there when motion is off.
+fn glide(ctx: &egui::Context, id: egui::Id, target: f32) -> f32 {
+    let seconds = UI_MOTION.with(|motion| motion.get());
+    if seconds <= 0.0 {
+        return target;
+    }
+    ctx.animate_value_with_time(id, target, seconds)
+}
+/// A server icon's corner radius: a circle at rest (`lit` 0), 30 % rounded
+/// when selected or pointed at (`lit` 1).
+fn rail_rounding(lit: f32) -> f32 {
+    use crate::appearance::{RAIL_ICON, RAIL_SELECTED_ROUNDING};
+    let circle = RAIL_ICON / 2.0;
+    circle + (RAIL_ICON * RAIL_SELECTED_ROUNDING - circle) * lit.clamp(0.0, 1.0)
+}
+/// How tall the bar at the rail's edge is beside a server: long for the open
+/// one, medium under the pointer, a dot for unread, none otherwise.
+fn rail_bar_height(selected: bool, hovered: bool, unread: bool) -> f32 {
+    if selected {
+        40.0
+    } else if hovered {
+        20.0
+    } else if unread {
+        8.0
+    } else {
+        0.0
+    }
+}
+/// Paints that bar on the rail's left edge, level with `slot`.
+fn rail_bar(ui: &egui::Ui, slot: Rect, id: egui::Id, selected: bool, hovered: bool, unread: bool) {
+    let height = glide(
+        ui.ctx(),
+        id.with("bar"),
+        rail_bar_height(selected, hovered, unread),
+    );
+    if height < 0.5 {
+        return;
+    }
+    // Slots are centred in the rail, so its edge is half a rail to the left.
+    // The server list scrolls and clips at its own left side; let the bar
+    // out to the rail's edge but keep the vertical clipping.
+    let left = slot.center().x - crate::appearance::RAIL_WIDTH / 2.0;
+    let mut clip = ui.clip_rect();
+    clip.min.x = clip.min.x.min(left);
+    ui.painter().with_clip_rect(clip).rect_filled(
+        Rect::from_min_max(
+            Pos2::new(left, slot.center().y - height / 2.0),
+            Pos2::new(left + 5.0, slot.center().y + height / 2.0),
+        ),
+        egui::Rounding {
+            nw: 0.0,
+            sw: 0.0,
+            ne: 3.0,
+            se: 3.0,
+        },
+        c_text(),
+    );
+}
+/// The gap around the user box at the bottom left.
+const USER_BOX_MARGIN: f32 = 8.0;
+/// How far the user box reaches left of the channel column: the width of the
+/// server rail when the column starts right after it, nothing otherwise.
+fn user_box_reach(column_left: f32) -> f32 {
+    let rail = crate::appearance::RAIL_WIDTH;
+    if (column_left - rail).abs() < 1.0 {
+        rail
+    } else {
+        0.0
+    }
+}
+fn user_box_top_id() -> egui::Id {
+    egui::Id::new("user-box-top")
+}
+/// The channel column tells the rail, drawn before it in the next frame,
+/// where the user box under both of them begins.
+fn note_user_box_top(ctx: &egui::Context, top: f32) {
+    let frame = ctx.frame_nr();
+    ctx.data_mut(|data| data.insert_temp(user_box_top_id(), (frame, top)));
+}
+/// The top of a user box that lay under the rail in the previous frame, so
+/// the rail can keep its servers above it. None once the box is gone.
+fn user_box_top(ctx: &egui::Context) -> Option<f32> {
+    let frame = ctx.frame_nr();
+    ctx.data(|data| data.get_temp::<(u64, f32)>(user_box_top_id()))
+        .filter(|(noted, _)| noted + 1 >= frame)
+        .map(|(_, top)| top)
+}
+/// `from` blended towards `to` by `t` (0 to 1), channel by channel.
+fn mix(from: Color32, to: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let channel = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color32::from_rgba_premultiplied(
+        channel(from.r(), to.r()),
+        channel(from.g(), to.g()),
+        channel(from.b(), to.b()),
+        channel(from.a(), to.a()),
+    )
 }
 macro_rules! palette_color {
     ($name:ident, $field:ident) => {
@@ -4246,14 +4360,19 @@ fn channel_row_glyph(
             },
         )
     });
-    if selected || response.hovered() || response.has_focus() {
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
         ui.painter().rect_filled(
             r,
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
             } else {
-                c_card()
+                mix(Color32::TRANSPARENT, c_card(), lit)
             },
         );
     }
@@ -4316,7 +4435,7 @@ fn channel_row_glyph(
         if selected || unread > 0 {
             c_text()
         } else {
-            c_muted()
+            mix(c_muted(), c_text(), lit)
         },
     );
     if unread > 0 {
@@ -4361,7 +4480,12 @@ fn user_row(
             },
         )
     });
-    if selected || response.hovered() || response.has_focus() {
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
         // Selected uses the same fill as a selected channel; hover stays lighter.
         ui.painter().rect_filled(
             rect.shrink2(Vec2::new(0.0, 1.0)),
@@ -4369,7 +4493,7 @@ fn user_row(
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
             } else {
-                c_card()
+                mix(Color32::TRANSPARENT, c_card(), lit)
             },
         );
     }
@@ -4395,7 +4519,7 @@ fn user_row(
         if selected || unread > 0 {
             c_text()
         } else {
-            c_muted()
+            mix(c_muted(), c_text(), lit)
         },
     );
     if unread > 0 {
@@ -4454,14 +4578,19 @@ fn group_row(
             group_row_label(name, members, unread, mentions, draft),
         )
     });
-    if selected || response.hovered() || response.has_focus() {
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if selected || lit > 0.0 {
         ui.painter().rect_filled(
             rect.shrink2(Vec2::new(0.0, 1.0)),
             6.0,
             if selected {
                 UI_PALETTE.with(|palette| palette.get().selection)
             } else {
-                c_card()
+                mix(Color32::TRANSPARENT, c_card(), lit)
             },
         );
     }
@@ -4977,8 +5106,14 @@ fn icon_button_sized(
     tooltip: &str,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    if response.hovered() || selected || response.has_focus() {
-        ui.painter().rect_filled(rect, 7.0, c_card());
+    let lit = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || selected || response.has_focus(),
+    );
+    if lit > 0.0 {
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(Color32::TRANSPARENT, c_card(), lit));
     }
     if response.has_focus() {
         ui.painter()
@@ -5009,18 +5144,25 @@ fn icon_button_at(
     tooltip: &str,
 ) -> egui::Response {
     let response = ui.interact(rect, id, Sense::click());
-    if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 7.0, c_card());
+    let lit = fade(
+        ui.ctx(),
+        id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    if lit > 0.0 {
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(Color32::TRANSPARENT, c_card(), lit));
     }
     if response.has_focus() {
         ui.painter()
             .rect_stroke(rect, 7.0, Stroke::new(1.0_f32, c_accent()));
     }
+    let hover = fade(ui.ctx(), id.with("hover"), response.hovered());
     draw_icon(
         ui.painter(),
         Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
         shape,
-        if response.hovered() { c_text() } else { c_muted() },
+        mix(c_muted(), c_text(), hover),
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
     response.on_hover_text(tooltip)

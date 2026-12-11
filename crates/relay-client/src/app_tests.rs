@@ -1431,3 +1431,40 @@ fn header_shows_a_hash_only_for_plain_text_channels() {
     assert!(matches!(header_mark(Some("forum")), Some(Icon::Chat)));
     assert!(matches!(header_mark(Some("announcement")), Some(Icon::Megaphone)));
 }
+
+#[test]
+fn fades_are_instant_without_motion_and_blend_between_their_ends() {
+    // Tests, and the app with reduced motion on, run with motion at zero:
+    // a hover fill is fully there or fully gone, with no frames in between.
+    let ctx = egui::Context::default();
+    let id = egui::Id::new("fade-test");
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        assert_eq!(fade(ctx, id, true), 1.0);
+        assert_eq!(fade(ctx, id, false), 0.0);
+        assert_eq!(glide(ctx, id.with("size"), 40.0), 40.0);
+        assert_eq!(glide(ctx, id.with("size"), 8.0), 8.0);
+    });
+    let (from, to) = (Color32::from_rgb(10, 20, 30), Color32::from_rgb(110, 220, 130));
+    assert_eq!(mix(from, to, 0.0), from);
+    assert_eq!(mix(from, to, 1.0), to);
+    assert_eq!(mix(from, to, 0.5), Color32::from_rgb(60, 120, 80));
+    assert_eq!(mix(from, to, 7.0), to);
+    // A hover fill fades in from nothing.
+    assert_eq!(mix(Color32::TRANSPARENT, to, 0.0), Color32::TRANSPARENT);
+}
+
+#[test]
+fn rail_icons_are_circles_at_rest_and_the_bar_tells_the_states_apart() {
+    use crate::appearance::RAIL_ICON;
+    assert_eq!(rail_rounding(0.0), RAIL_ICON / 2.0);
+    assert!((rail_rounding(1.0) - RAIL_ICON * 0.3).abs() < 0.001);
+    assert!(rail_rounding(0.5) < rail_rounding(0.0) && rail_rounding(0.5) > rail_rounding(1.0));
+    let open = rail_bar_height(true, false, false);
+    let pointed = rail_bar_height(false, true, false);
+    let unread = rail_bar_height(false, false, true);
+    assert!(open > pointed && pointed > unread && unread > 0.0);
+    assert_eq!(rail_bar_height(false, false, false), 0.0);
+    // The open server keeps its long bar under the pointer and with unread.
+    assert_eq!(rail_bar_height(true, true, true), open);
+    assert!(open <= RAIL_ICON);
+}

@@ -43,6 +43,17 @@ pub const MEMBER_LIST_WIDTH: f32 = 264.0;
 /// keeps the narrower column on small windows.
 pub const SIDEBAR_WIDTH: f32 = 320.0;
 pub const SIDEBAR_WIDTH_NARROW: f32 = 240.0;
+/// Fluxer's server rail: 4.5rem wide, a 3rem slot per server holding a 2.75rem icon, with
+/// 0.375rem between slots. The icon is a circle, and 30 % rounded while it is
+/// selected or pointed at.
+pub const RAIL_WIDTH: f32 = 72.0;
+pub const RAIL_SLOT: f32 = 48.0;
+pub const RAIL_ICON: f32 = 44.0;
+pub const RAIL_GAP: f32 = 6.0;
+pub const RAIL_SELECTED_ROUNDING: f32 = 0.3;
+/// How long hover and selection changes fade, from Fluxer's
+/// `background-color 120ms ease`. Reduced motion turns it off.
+pub const MOTION_FAST: f32 = 0.12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

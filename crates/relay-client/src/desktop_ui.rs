@@ -193,11 +193,20 @@ impl RelayApp {
         }
     }
 
+    /// A dialog is open and everything behind it is switched off. The profile
+    /// popout is not one: the app behind it stays live, and a press there
+    /// closes it.
     pub(super) fn modal_open(&self) -> bool {
-        self.add_community_open || self.invitation_overlay_open()
+        self.add_community_open
+            || self.dialog_open()
+            || (self.profile_ui.card.is_some() && self.profile_ui.card_anchor.is_none())
     }
 
     pub(super) fn invitation_overlay_open(&self) -> bool {
+        self.dialog_open() || self.profile_ui.card.is_some()
+    }
+
+    fn dialog_open(&self) -> bool {
         self.settings_open
             || self.server_actions.removal_open()
             || self.quick_switch
@@ -210,7 +219,6 @@ impl RelayApp {
             || self.online_gifs.message_preview_open()
             || self.stream_preview.is_some()
             || self.transfers_open
-            || self.profile_ui.card.is_some()
             || self.pins.open
             || self.admin_ui.modal_open()
             // The first-time sound setup is a dialog too: nothing opens over it.
