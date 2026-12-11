@@ -35,6 +35,7 @@ pub(super) const AREA: Area = Area {
     media,
     on_update,
     guild,
+    ready,
     invoke,
     tick,
     ..Area::NONE
@@ -130,6 +131,12 @@ enum Waiting {
         group: u64,
         server_id: String,
         thread: String,
+    },
+    /// The newest page of an unread channel, read after READY so the
+    /// channel can show as unread.
+    Newest {
+        server_id: String,
+        channel_id: String,
     },
     /// A GIF search or trending list.
     Gifs {
@@ -607,6 +614,7 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::CreateThread { ticket, .. }
         | Waiting::UpdateThread { ticket, .. } => Some(*ticket),
         Waiting::SavedLoad { .. }
+        | Waiting::Newest { .. }
         | Waiting::PostFirst { .. }
         | Waiting::Gifs { .. }
         | Waiting::Gif { .. }
@@ -622,6 +630,7 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
         | Waiting::SendLookup { server_id }
         | Waiting::Mentions { server_id, .. }
         | Waiting::PostFirst { server_id, .. }
+        | Waiting::Newest { server_id, .. }
         | Waiting::SavedLoad { server_id, .. } => server_id.clone(),
         Waiting::CreateThread { parent, .. } => parent.server_id.clone(),
         Waiting::UpdateThread { thread, .. } => thread.server_id.clone(),
@@ -2948,6 +2957,180 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
         now_ms: core.now_ms(),
     };
     threads::adjust_guild(&scope, core.ids(), &server, guild);
+    // The newest message the bridge holds per channel, so unread channels
+    // show as unread when the page compares it with its read state.
+    let Some(channels) = guild.get_mut("channels").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for channel in channels {
+        let Some(flake) = channel["id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(key) = relay_fluxer_bridge::Ids::relay_id(
+            &*core.ids(),
+            relay_fluxer_bridge::ids::Kind::Channel,
+            &flake,
+        ) else {
+            continue;
+        };
+        let Some((_, channel_id)) = key.split_once('/') else {
+            continue;
+        };
+        if let Some(newest) = newest_cached(server_id, &Target::Channel(channel_id.to_owned())) {
+            channel["last_message_id"] = json!(message::snowflake(&scope, core.ids(), &newest));
+        }
+    }
+}
+
+fn newest_cached(server_id: &str, target: &Target) -> Option<Message> {
+    state(|state| {
+        state
+            .cache
+            .get(&target_key(server_id, target))
+            .and_then(|list| list.last().cloned())
+    })
+}
+
+/// READY's `read_states`, from Relay's read marks. Unread channels of the
+/// open community whose newest message is not known yet are read, and the
+/// page told with `CHANNEL_UPDATE`.
+fn ready(core: &mut Core, ready: &mut Value) {
+    let origin = core.origin().to_owned();
+    let active = core.active_server().map(str::to_owned);
+    let servers = core.servers().to_vec();
+    let mut entries = Vec::new();
+    let mut loads = Vec::new();
+    for server in &servers {
+        let server_id = server.server_id.as_str();
+        let lookup = ServerLookup {
+            server_id,
+            server,
+            origin: &origin,
+        };
+        let scope = Scope {
+            server_id,
+            own_user_id: &server.user.id,
+            now_ms: core.now_ms(),
+        };
+        for read in &server.read_states {
+            let target = match (&read.channel_id, &read.peer_id) {
+                (Some(id), _) => Target::Channel(id.clone()),
+                (None, Some(peer)) => Target::Direct(peer.clone()),
+                (None, None) => continue,
+            };
+            let known: Vec<Message> = state(|state| {
+                state
+                    .cache
+                    .get(&target_key(server_id, &target))
+                    .cloned()
+                    .unwrap_or_default()
+            });
+            let last = readstate::last_read(read, &known);
+            let conversation_id = match &target {
+                Target::Channel(id) | Target::Direct(id) => id,
+            };
+            let pins_key = local::message_key(server_id, conversation_id);
+            let pins_seen = with_local(core, |local| local.pins_seen.get(&pins_key).copied());
+            if let Some(entry) = readstate::read_state_json(
+                &scope,
+                core.ids(),
+                &lookup,
+                read,
+                last,
+                known.last(),
+                pins_seen,
+            ) {
+                entries.push(entry);
+            }
+            if read.unread_count > 0 && known.is_empty() && active.as_deref() == Some(server_id) {
+                if let Target::Channel(id) = &target {
+                    loads.push((server_id.to_owned(), id.clone()));
+                }
+            }
+        }
+    }
+    if let Some(list) = ready.get_mut("read_states").and_then(Value::as_array_mut) {
+        list.extend(entries);
+    } else {
+        ready["read_states"] = Value::Array(entries);
+    }
+    for (server_id, channel_id) in loads {
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::History {
+                target: Target::Channel(channel_id.clone()),
+                before: None,
+                request_id,
+            },
+            Waiting::Newest {
+                server_id,
+                channel_id,
+            },
+        );
+    }
+}
+
+/// Tells the page a channel's newest message, after it was read.
+fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
+    let Some(server) = core.server(server_id).cloned() else {
+        return;
+    };
+    let Some(channel) = server.channels.iter().find(|c| c.id == channel_id) else {
+        return;
+    };
+    let Some(newest) = newest_cached(server_id, &Target::Channel(channel_id.to_owned())) else {
+        return;
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let Some(mut value) = world::channel(&scope, core.ids(), channel) else {
+        return;
+    };
+    if let Some(kind) = threads::channel_type(&server, channel_id) {
+        value["type"] = json!(kind);
+    }
+    value["last_message_id"] = json!(message::snowflake(&scope, core.ids(), &newest));
+    let channel_flake = value["id"].clone();
+    core.dispatch(relay_fluxer_bridge::Dispatch {
+        event: "CHANNEL_UPDATE",
+        data: value,
+    });
+    // Where reading stopped, now that the page can know that message.
+    let Some(read) = server
+        .read_states
+        .iter()
+        .find(|r| r.channel_id.as_deref() == Some(channel_id))
+    else {
+        return;
+    };
+    let known: Vec<Message> = state(|state| {
+        state
+            .cache
+            .get(&target_key(
+                server_id,
+                &Target::Channel(channel_id.to_owned()),
+            ))
+            .cloned()
+            .unwrap_or_default()
+    });
+    if let Some(last) = readstate::last_read(read, &known) {
+        let message_id = message::snowflake(&scope, core.ids(), last);
+        core.dispatch(relay_fluxer_bridge::Dispatch {
+            event: "MESSAGE_ACK",
+            data: json!({
+                "channel_id": channel_flake,
+                "message_id": message_id,
+                "mention_count": read.mention_count,
+                "manual": false,
+                "version": read.last_read_sequence,
+            }),
+        });
+    }
 }
 
 // Updates from Relay's core
@@ -3124,6 +3307,7 @@ fn on_update(core: &mut Core, update: &Update) {
                 | Waiting::CreateThread { ticket, .. }
                 | Waiting::UpdateThread { ticket, .. } => core.complete(ticket, failed(error)),
                 Waiting::PostFirst { group, thread, .. } => post_first(core, group, thread, None),
+                Waiting::Newest { .. } => {}
                 Waiting::SavedLoad { group, .. } => saved_loaded(core, group),
                 Waiting::Gif { id, .. } => {
                     state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
@@ -3184,6 +3368,14 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
         return;
     };
     match waiting {
+        Waiting::Newest {
+            server_id,
+            channel_id,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            channel_newest_changed(core, &server_id, &channel_id);
+        }
         Waiting::PostFirst {
             group,
             server_id,
