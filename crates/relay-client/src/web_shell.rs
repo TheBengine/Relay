@@ -11,10 +11,66 @@ use crate::fluxer_bridge::{HostEvent, Start};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+/// The installed interface files. A shipped Relay carries them as one
+/// archive (`web.zip`), so the updater checks a single file; a developer
+/// build can point at the folder the build script wrote.
+#[derive(Clone)]
+pub(crate) struct Client(std::sync::Arc<ClientFiles>);
+
+enum ClientFiles {
+    Folder(PathBuf),
+    Archive(std::sync::Mutex<zip::ZipArchive<std::fs::File>>),
+}
+
+impl Client {
+    fn open(path: &std::path::Path) -> Result<Self, String> {
+        let missing = || {
+            format!(
+                "Relay's interface files are missing: no index.html in {}",
+                path.display()
+            )
+        };
+        let files = if path.is_file() {
+            let file = std::fs::File::open(path).map_err(|_| missing())?;
+            ClientFiles::Archive(std::sync::Mutex::new(
+                zip::ZipArchive::new(file).map_err(|_| missing())?,
+            ))
+        } else {
+            ClientFiles::Folder(path.to_owned())
+        };
+        let client = Self(std::sync::Arc::new(files));
+        if client.read("index.html").is_none() {
+            return Err(missing());
+        }
+        Ok(client)
+    }
+
+    /// One file, by its path inside the client (`assets/app.js`).
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        match &*self.0 {
+            ClientFiles::Folder(folder) => std::fs::read(folder.join(path)).ok(),
+            ClientFiles::Archive(archive) => {
+                use std::io::Read;
+                let mut archive = archive.lock().ok()?;
+                let mut file = archive.by_name(path).ok()?;
+                let mut bytes = Vec::with_capacity(file.size() as usize);
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            }
+        }
+    }
+
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn page(&self) -> Option<String> {
+        String::from_utf8(self.read("index.html")?).ok()
+    }
+}
+
 #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
 struct Options {
-    /// The folder with the built client (`index.html`, `assets/`).
-    client: PathBuf,
+    /// The built client (`index.html`, `assets/`): a folder or one archive.
+    client: Client,
     /// Serve on this loopback port for a browser. Developer builds only.
     loopback: Option<u16>,
 }
@@ -31,17 +87,16 @@ fn options() -> Result<Options, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("RELAY_WEB_CLIENT").map(PathBuf::from))
         .or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(|folder| folder.join("web")))
+            let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+            let archive = folder.join("web.zip");
+            Some(if archive.is_file() {
+                archive
+            } else {
+                folder.join("web")
+            })
         })
         .ok_or("Relay could not find its interface files.")?;
-    if !client.join("index.html").is_file() {
-        return Err(format!(
-            "Relay's interface files are missing: no index.html in {}",
-            client.display()
-        ));
-    }
+    let client = Client::open(&client)?;
     let loopback = match value("--loopback") {
         Some(port) => Some(
             port.parse::<u16>()
@@ -283,7 +338,7 @@ mod window {
     //! to the page as `http://relay.localhost`), its gateway frames through
     //! the IPC channel. No port is opened.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
     use eframe::egui;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle, WindowHandle};
@@ -389,7 +444,7 @@ mod window {
     /// One request of the page: ask the bridge, then read a file or send JSON.
     fn serve(
         events: &Events,
-        client: PathBuf,
+        client: Client,
         request: wry::http::Request<Vec<u8>>,
         responder: wry::RequestAsyncResponder,
     ) {
@@ -404,21 +459,21 @@ mod window {
             // up the gateway.
             HttpReply::File(path) => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read(client.join(&path)) {
-                        Ok(bytes) => answer(200, rest::content_type(&path), bytes),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                    responder.respond(match client.read(&path) {
+                        Some(bytes) => answer(200, rest::content_type(&path), bytes),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
             HttpReply::Page => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read_to_string(client.join("index.html")) {
-                        Ok(html) => answer(
+                    responder.respond(match client.page() {
+                        Some(html) => answer(
                             200,
                             "text/html; charset=utf-8",
                             rest::page(&html, ORIGIN, "relay").into_bytes(),
                         ),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
@@ -474,7 +529,7 @@ mod window {
         context: wry::WebContext,
         view: Option<wry::WebView>,
         failed: Option<String>,
-        client: PathBuf,
+        client: Client,
         events: Events,
         scripts: mpsc::Receiver<String>,
         script_sender: mpsc::Sender<String>,
@@ -615,7 +670,7 @@ mod window {
     }
 
     pub(super) fn run(
-        client: PathBuf,
+        client: Client,
         config: PathBuf,
         events: mpsc::Sender<HostEvent>,
         inbox: mpsc::Receiver<HostEvent>,
@@ -712,7 +767,7 @@ mod loopback {
     //! Developer only. The same origin the window serves, on 127.0.0.1, so a
     //! browser can show the new interface on a system without WebView2.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{HostEvent, HttpReply};
     use axum::body::Bytes;
     use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
@@ -722,11 +777,10 @@ mod loopback {
     use axum::routing::get;
     use axum::Router;
     use relay_fluxer_bridge::rest;
-    use std::path::PathBuf;
     use std::sync::{mpsc, Arc, Mutex};
 
     pub(super) struct Shared {
-        client: PathBuf,
+        client: Client,
         events: Mutex<mpsc::Sender<HostEvent>>,
         /// The host channel of the page that is open, if any.
         page: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
@@ -778,7 +832,7 @@ mod loopback {
 
     pub(super) fn shared(
         port: u16,
-        client: PathBuf,
+        client: Client,
         events: mpsc::Sender<HostEvent>,
     ) -> Arc<Shared> {
         Arc::new(Shared {
@@ -876,26 +930,24 @@ mod loopback {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
         match answer.await {
-            Ok(HttpReply::File(path)) => match tokio::fs::read(shared.client.join(&path)).await {
-                Ok(bytes) => {
+            Ok(HttpReply::File(path)) => match shared.client.read(&path) {
+                Some(bytes) => {
                     ([(header::CONTENT_TYPE, rest::content_type(&path))], bytes).into_response()
                 }
-                Err(_) => StatusCode::NOT_FOUND.into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
             },
-            Ok(HttpReply::Page) => {
-                match tokio::fs::read_to_string(shared.client.join("index.html")).await {
-                    Ok(html) => (
-                        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                        with_host_scripts(&rest::page(
-                            &html,
-                            &format!("http://{}", shared.authority),
-                            "relay",
-                        )),
-                    )
-                        .into_response(),
-                    Err(_) => StatusCode::NOT_FOUND.into_response(),
-                }
-            }
+            Ok(HttpReply::Page) => match shared.client.page() {
+                Some(html) => (
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    with_host_scripts(&rest::page(
+                        &html,
+                        &format!("http://{}", shared.authority),
+                        "relay",
+                    )),
+                )
+                    .into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
+            },
             Ok(HttpReply::Json(response)) => {
                 let status = StatusCode::from_u16(response.status)
                     .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
