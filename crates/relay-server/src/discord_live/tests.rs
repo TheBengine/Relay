@@ -561,3 +561,301 @@ async fn a_silent_discord_gives_up_without_hanging_the_host() {
     assert_eq!(r.create(&hook_target(), &sample(false), "n").await, Err(rest::Failure::Unknown));
     assert!(started.elapsed() < Duration::from_secs(12));
 }
+
+// ---- The live call supervisor ----
+
+async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    let started = std::time::Instant::now();
+    while !ok() {
+        assert!(started.elapsed() < Duration::from_secs(8), "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn enter(w: &World, key: u64, who: &Session) {
+    join(w, key, who);
+    w.state.0.discord_activity.send_modify(|v| *v = v.wrapping_add(1));
+}
+
+fn leave(w: &World, key: u64) {
+    lock(&w.state.0.voice).remove(&key);
+    w.state.0.discord_activity.send_modify(|v| *v = v.wrapping_add(1));
+}
+
+fn status(w: &World) -> &'static str {
+    *lock(&w.state.0.discord_live_status)
+}
+
+fn invite_rows(w: &World) -> Vec<(i64, i64, String)> {
+    lock(&w.state.0.db)
+        .prepare("SELECT expires, remaining_uses, label FROM invites WHERE label='Discord live call'")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+fn record_saved(w: &World) -> bool {
+    lock(&w.state.0.db)
+        .query_row("SELECT COUNT(*) FROM metadata WHERE key='discord-live-message-v1'", [], |r| r.get::<_, i64>(0))
+        .unwrap()
+        == 1
+}
+
+struct Live {
+    w: World,
+    d: Discord,
+    task: tokio::task::JoinHandle<()>,
+}
+
+async fn start_live(s: impl FnOnce(&World) -> DiscordLiveSettings) -> Live {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    lock(&w.state.0.discord_live_secret).save(&hook()).unwrap();
+    let settings = s(&w);
+    assert_eq!(save(&w, &w.admin.token, &settings).await.0, StatusCode::OK);
+    let task = tokio::spawn(run::run(w.state.clone()));
+    Live { w, d, task }
+}
+
+fn linked(w: &World) -> DiscordLiveSettings {
+    DiscordLiveSettings {
+        link_enabled: true,
+        link_server: "https://relay.example.org".into(),
+        join_text: String::new(),
+        ..live(&w.room)
+    }
+}
+
+#[tokio::test]
+async fn a_live_call_posts_once_counts_people_and_disappears_after_the_call() {
+    let l = start_live(linked).await;
+    let (w, d) = (&l.w, &l.d);
+    let second = signup(&w.app, "PrivateMemberName", &new_invite(&w.app, &w.admin).await).await;
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    let post = &d.calls("POST")[0];
+    assert_eq!(post["path"], "/api/v10/webhooks/123456789012345678/SecretHookToken_-42");
+    assert_eq!(post["body"]["flags"], 4100);
+    let text = post["body"]["content"].as_str().unwrap().to_owned();
+    assert!(text.starts_with("🔴 **Live now on Relay** · Friday games\n1 person in the call\n[Join in Relay](https://thebengine.github.io/Relay/#v=1&server=https%3A%2F%2Frelay.example.org&server_id="), "{text}");
+    let code = text.rsplit("&invite=").next().unwrap().trim_end_matches(')');
+    let rows = invite_rows(w);
+    assert_eq!(rows.len(), 1);
+    let (expires, uses, _) = rows[0].clone();
+    assert_eq!(uses, 25);
+    assert!((expires - now() as i64 - 7200).abs() <= 5, "{expires}");
+    let hash: String = lock(&w.state.0.db)
+        .query_row("SELECT code_hash FROM invites WHERE label='Discord live call'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(hash, token_hash(code), "the posted code is the server-made invite");
+    assert!(record_saved(w));
+    until("live status", || status(w) == "live").await;
+
+    enter(w, 2, &second);
+    until("the edit", || !d.calls("PATCH").is_empty()).await;
+    assert!(d.calls("PATCH")[0]["body"]["content"].as_str().unwrap().contains("2 people in the call"));
+
+    leave(w, 1);
+    leave(w, 2);
+    until("the delete", || !d.calls("DELETE").is_empty()).await;
+    assert_eq!(d.calls("DELETE")[0]["path"], "/api/v10/webhooks/123456789012345678/SecretHookToken_-42/messages/55555");
+    let (expires, _, _) = invite_rows(w)[0].clone();
+    assert!(expires <= now() as i64 + 1800, "the code stops working 30 minutes after the call");
+    until("the record cleared", || !record_saved(w)).await;
+    assert_eq!(d.calls("POST").len(), 1);
+    until("idle status", || status(w) == "idle").await;
+}
+
+#[tokio::test]
+async fn rejoining_inside_the_grace_period_keeps_the_same_message() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    leave(w, 1);
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    enter(w, 1, &w.admin);
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(d.calls("DELETE").is_empty());
+    assert_eq!(d.calls("POST").len(), 1);
+}
+
+#[tokio::test]
+async fn without_the_link_switch_the_message_has_no_address_and_no_invite() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    let text = d.calls("POST")[0]["body"]["content"].as_str().unwrap().to_owned();
+    assert!(!text.contains("http") && !text.contains("Join in Relay"), "{text}");
+    assert!(invite_rows(w).is_empty());
+}
+
+#[tokio::test]
+async fn a_message_deleted_by_hand_is_not_posted_again_during_that_call() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    let second = signup(&w.app, "PrivateMemberName", &new_invite(&w.app, &w.admin).await).await;
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    d.set(Mode::Gone);
+    enter(w, 2, &second);
+    until("the failed edit", || status(w) == "message_removed").await;
+    d.set(Mode::Normal);
+    leave(w, 2);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(d.calls("POST").len(), 1, "no repost in the same call");
+    leave(w, 1);
+    until("the call to end", || !record_saved(w)).await;
+    assert!(d.calls("DELETE").is_empty(), "nothing left to delete");
+    enter(w, 1, &w.admin);
+    until("the next call's post", || d.calls("POST").len() == 2).await;
+}
+
+#[tokio::test]
+async fn a_deleted_webhook_stops_posting_until_the_settings_change() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    d.set(Mode::Gone);
+    enter(w, 1, &w.admin);
+    until("the webhook check", || status(w) == "webhook_gone").await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(d.calls("GET").len(), 1, "no retry loop against a deleted webhook");
+    assert!(d.writes().is_empty());
+    assert!(!record_saved(w));
+    d.set(Mode::Normal);
+    let mut changed = live(&w.room);
+    changed.label = "Saturday games".into();
+    assert_eq!(save(w, &w.admin.token, &changed).await.0, StatusCode::OK);
+    until("a fresh attempt", || d.calls("POST").len() == 1).await;
+}
+
+#[tokio::test]
+async fn a_room_made_private_ends_the_announcement_at_once() {
+    let l = start_live(linked).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    lock(&w.state.0.db)
+        .execute("INSERT INTO channel_permissions VALUES(?1,'role','member',15)", [&w.room])
+        .unwrap();
+    w.state.0.discord_activity.send_modify(|v| *v = v.wrapping_add(1));
+    until("the delete", || !d.calls("DELETE").is_empty()).await;
+    assert!(invite_rows(w)[0].0 <= now() as i64 + 1800);
+}
+
+#[tokio::test]
+async fn switching_the_carrier_off_during_a_call_removes_the_message() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    let off = DiscordLiveSettings { carrier: LiveCarrier::Off, ..live(&w.room) };
+    assert_eq!(save(w, &w.admin.token, &off).await.0, StatusCode::OK);
+    until("the delete", || !d.calls("DELETE").is_empty()).await;
+    until("off status", || status(w) == "off").await;
+}
+
+#[tokio::test]
+async fn stopping_the_host_removes_the_message_and_ends_the_task() {
+    let l = start_live(linked).await;
+    let (w, d) = (&l.w, &l.d);
+    enter(w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    w.state.request_shutdown();
+    tokio::time::timeout(Duration::from_secs(5), l.task).await.unwrap().unwrap();
+    assert_eq!(d.calls("DELETE").len(), 1);
+    assert!(invite_rows(w)[0].0 <= now() as i64 + 1800);
+    assert!(!record_saved(w));
+}
+
+#[tokio::test]
+async fn a_message_left_by_a_crash_is_removed_at_the_next_start() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    lock(&w.state.0.discord_live_secret).save(&hook()).unwrap();
+    assert_eq!(save(&w, &w.admin.token, &live(&w.room)).await.0, StatusCode::OK);
+    lock(&w.state.0.db)
+        .execute(
+            "INSERT INTO invites(code_hash,expires,remaining_uses,label) VALUES('left-over',?1,25,'Discord live call')",
+            [now() + 7000],
+        )
+        .unwrap();
+    lock(&w.state.0.db)
+        .execute(
+            "INSERT INTO metadata(key,value) VALUES('discord-live-message-v1',?1)",
+            [json!({"carrier":"webhook","target":123456789012345678u64,"message":55555,"invite":"left-over","creating":false}).to_string()],
+        )
+        .unwrap();
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    until("the delete", || !d.calls("DELETE").is_empty()).await;
+    assert_eq!(d.calls("DELETE")[0]["path"], "/api/v10/webhooks/123456789012345678/SecretHookToken_-42/messages/55555");
+    until("the record cleared", || !record_saved(&w)).await;
+    assert!(invite_rows(&w)[0].0 <= now() as i64 + 1800);
+    assert!(d.calls("POST").is_empty());
+}
+
+#[tokio::test]
+async fn with_the_carrier_off_nothing_is_sent_and_nothing_listens() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    lock(&w.state.0.discord_live_secret).save(&hook()).unwrap();
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    enter(&w, 1, &w.admin);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(lock(&d.calls).is_empty());
+    assert_eq!(w.state.0.discord_activity.receiver_count(), 0);
+    assert_eq!(status(&w), "off");
+}
+
+#[tokio::test]
+async fn a_rate_limit_is_waited_out_before_the_next_request() {
+    let l = start_live(|w| live(&w.room)).await;
+    let (w, d) = (&l.w, &l.d);
+    d.set(Mode::Limited);
+    enter(w, 1, &w.admin);
+    until("the first request", || !lock(&d.calls).is_empty()).await;
+    d.set(Mode::Normal);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(lock(&d.calls).len(), 1, "Discord asked for 1.5 s");
+    until("the post after the wait", || d.calls("POST").len() == 1).await;
+}
+
+#[tokio::test]
+async fn the_bot_carrier_posts_a_button_in_the_configured_text_channel() {
+    let w = world().await;
+    let d = Discord::start(&w.state).await;
+    lock(&w.state.0.discord_credential).environment(Some("fixture-only-loopback-token".into()));
+    let old = DiscordBridgeSettings { enabled: false, status_enabled: false, ..bridge(&w.room) };
+    lock(&w.state.0.db)
+        .execute("INSERT INTO metadata(key,value) VALUES('discord-bridge-v1',?1)", [serde_json::to_string(&old).unwrap()])
+        .unwrap();
+    let s = DiscordLiveSettings { carrier: LiveCarrier::Bot, ..linked(&w) };
+    assert_eq!(save(&w, &w.admin.token, &s).await.0, StatusCode::OK);
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    enter(&w, 1, &w.admin);
+    until("the post", || d.calls("POST").len() == 1).await;
+    let post = &d.calls("POST")[0];
+    assert_eq!(post["path"], "/api/v10/channels/33333/messages");
+    assert_eq!(post["auth"], "Bot fixture-only-loopback-token");
+    let url = post["body"]["components"][0]["components"][0]["url"].as_str().unwrap();
+    assert!(url.starts_with("https://thebengine.github.io/Relay/#v=1&server=https%3A%2F%2Frelay.example.org"));
+    assert_eq!(post["body"]["nonce"].as_str().unwrap().len(), 20);
+}
+
+#[tokio::test]
+async fn the_bot_carrier_without_a_text_channel_asks_for_the_bot_setup() {
+    let w = world().await;
+    let _d = Discord::start(&w.state).await;
+    let s = DiscordLiveSettings { carrier: LiveCarrier::Bot, ..live(&w.room) };
+    assert_eq!(save(&w, &w.admin.token, &s).await.0, StatusCode::OK);
+    let _task = tokio::spawn(run::run(w.state.clone()));
+    enter(&w, 1, &w.admin);
+    until("needs_bot", || status(&w) == "needs_bot").await;
+    lock(&w.state.0.discord_live_secret).remove().unwrap();
+    let s = DiscordLiveSettings { carrier: LiveCarrier::Webhook, ..live(&w.room) };
+    assert_eq!(save(&w, &w.admin.token, &s).await.0, StatusCode::OK);
+    until("needs_webhook", || status(&w) == "needs_webhook").await;
+}

@@ -2991,6 +2991,13 @@ async fn download_live_frame(
     Ok(response)
 }
 
+/// Run only on the community host: announces live calls in Discord once an
+/// administrator chooses a carrier. `webhook` is `RELAY_DISCORD_WEBHOOK_URL`.
+pub async fn run_discord_live(state: AppState, webhook: Option<String>) {
+    lock(&state.0.discord_live_secret).environment(webhook);
+    discord_live::run::run(state).await;
+}
+
 /// Run only on the community host. The token is never part of an API response.
 pub async fn run_discord_bridge(state: AppState, token: Option<String>) {
     discord_bridge::run(state, token).await;

@@ -7,6 +7,7 @@ use relay_protocol::discord_live::{
 };
 
 pub(crate) mod rest;
+pub(crate) mod run;
 pub(crate) mod secret;
 #[cfg(test)]
 mod tests;

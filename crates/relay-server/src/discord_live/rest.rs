@@ -4,6 +4,7 @@ use crate::AppState;
 use std::time::Duration;
 use zeroize::Zeroizing;
 
+#[derive(Clone)]
 pub(crate) enum Target {
     Bot { token: Zeroizing<String>, channel: u64, guild: u64 },
     Webhook { id: u64, token: Zeroizing<String> },
