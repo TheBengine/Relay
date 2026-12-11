@@ -18,6 +18,8 @@ use relay_protocol::{Bootstrap, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_account.rs"]
+mod account;
 #[path = "relay_only_backups.rs"]
 mod backups;
 #[path = "relay_only_chat_features.rs"]
@@ -100,6 +102,7 @@ fn tick(core: &mut Core) {
     updates::tick(core);
     flows::tick(core);
     backups::tick(core);
+    account::tick(core);
     let wake = core.repaint_context().clone();
     if let Some(view) = storage::tick(&wake) {
         core.deliver(&Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
@@ -148,6 +151,7 @@ fn on_update(core: &mut Core, update: &Update) {
     hosting::on_update(core, update);
     hosts::on_update(core, update);
     discord::on_update(core, update);
+    account::on_update(core, update);
     match update {
         Update::CryptoStatus { status } => {
             STATE.with(|state| {
@@ -394,6 +398,7 @@ fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         hosting::PANEL => hosting::get(core, community.as_deref(), guild.as_deref())?,
         hosts::PANEL => hosts::get(core, community.as_deref(), guild.as_deref())?,
         discord::PANEL => discord::get(core, community.as_deref(), guild.as_deref())?,
+        account::PANEL => account::get(core, community.as_deref(), guild.as_deref())?,
         _ => panels::get(core, &panel, community.as_deref())?,
     };
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
@@ -411,6 +416,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         hosting::PANEL => hosting::input(core, community.as_deref(), params)?,
         hosts::PANEL => hosts::input(core, community.as_deref(), params)?,
         discord::PANEL => discord::input(core, community.as_deref(), params)?,
+        account::PANEL => account::input(core, community.as_deref(), params)?,
         _ => panels::input(core, &panel, community.as_deref(), params)?,
     };
     // Other open copies of this panel (another settings window) redraw.
@@ -450,6 +456,10 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         discord::PANEL => {
             let community = community_of(core, params);
             discord::action(core, community.as_deref(), params)?
+        }
+        account::PANEL => {
+            let community = community_of(core, params);
+            account::action(core, community.as_deref(), params)?
         }
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
