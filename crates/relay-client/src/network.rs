@@ -2721,6 +2721,7 @@ impl Worker {
             Command::Resume { .. }
                 | Command::SwitchCommunity { .. }
                 | Command::Auth { .. }
+                | Command::GuestJoin { .. }
                 | Command::ResetPassword { .. }
                 | Command::AccountLoginBegin { .. }
                 | Command::AccountLoginFinish { .. }
@@ -2769,6 +2770,7 @@ impl Worker {
         // W-01: no password or saved login to a plain-HTTP address on another
         // machine without the person's acknowledgement for that exact address.
         if let Command::Auth { url, .. }
+        | Command::GuestJoin { url, .. }
         | Command::ResetPassword { url, .. }
         | Command::Resume { url, .. } = &command
         {
@@ -2776,6 +2778,11 @@ impl Worker {
         }
         match &command {
             Command::Auth {
+                url,
+                expected_server_id,
+                ..
+            }
+            | Command::GuestJoin {
                 url,
                 expected_server_id,
                 ..
@@ -2862,6 +2869,7 @@ impl Worker {
         }
         match &command {
             Command::Auth { url, .. }
+            | Command::GuestJoin { url, .. }
             | Command::ResetPassword { url, .. }
             | Command::AccountLoginBegin { url, .. }
             | Command::AccountLoginFinish { url, .. }
@@ -2924,6 +2932,7 @@ impl Worker {
         let barrier = matches!(
             &command,
             Command::Auth { .. }
+                | Command::GuestJoin { .. }
                 | Command::ResetPassword { .. }
                 | Command::AccountLoginFinish { .. }
                 | Command::Resume { .. }

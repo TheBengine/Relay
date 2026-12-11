@@ -118,7 +118,12 @@ impl Drop for Attempt {
 pub(super) struct State {
     pub(super) pending: Option<Attempt>,
     pub(super) home: bool,
+    /// Test fixtures only: no Relay account at all, and the account-only
+    /// login guard is off.
     pub(super) bypass: bool,
+    /// "Join with only a name" on the sign-in page: the join form opens
+    /// without a Relay account. The account-only login guard stays on.
+    pub(super) guest_join: bool,
     /// Signing in opens Relay itself once; the start page below is only
     /// shown when that cannot happen or fails.
     pub(super) entered: bool,
@@ -148,6 +153,7 @@ impl Default for State {
             pending: None,
             home: true,
             bypass: false,
+            guest_join: false,
             entered: false,
             auto: None,
             hosting_error: None,
@@ -296,7 +302,9 @@ impl RelayApp {
     /// Relay opens without a Relay account for a guest: one who chose "Join
     /// with only a name" now, or whose guest place is kept on this PC.
     pub(super) fn account_gate_lifted(&self) -> bool {
-        self.account_start.bypass || crate::guest_join::opens_without_account(&self.prefs.communities)
+        self.account_start.bypass
+            || self.account_start.guest_join
+            || crate::guest_join::opens_without_account(&self.prefs.communities)
     }
     pub(super) fn signed_in_shell(&self) -> bool {
         signed_shell_allowed(self.central_account.account.is_some(),
@@ -496,7 +504,7 @@ impl RelayApp {
                     if entry_surface::text_action(ui, "Join with only a name").clicked() {
                         // The join form asks the server; one that requires an
                         // account says so there and offers sign-in again.
-                        self.account_start.bypass = true;
+                        self.account_start.guest_join = true;
                     }
                 }
                 if let Some(error) = self.central_account.error {

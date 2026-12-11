@@ -237,7 +237,7 @@ impl RelayApp {
                     self.login.setup.accept(&address, &url, 1, Ok(summary));
                 }
                 self.guests.use_account = panel == "join-account";
-                self.account_start.bypass = true;
+                self.account_start.guest_join = true;
             }
             "join-refused" => {
                 self.login.setup.refused = Some(route_choice::Refused {

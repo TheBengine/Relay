@@ -1853,25 +1853,20 @@ impl RelayApp {
                 app.login.password = password;
                 app.authenticate();
             }
-        } else if app.central_account.provider.is_none()
-            && app.prefs.remember_session
-            && app
-                .prefs
-                .communities
-                .iter()
-                .any(|saved| saved.url == app.login.url)
-        {
+        } else if let Some((url, expected_server_id)) = crate::guest_join::resume_at_start(
+            crate::guest_join::StartFacts {
+                account_service: app.central_account.provider.is_some(),
+                relay_identity_saved: app.prefs.last_relay_identity.is_some(),
+                remember: app.prefs.remember_session,
+            },
+            &app.login.url,
+            &app.prefs.communities,
+        ) {
+            // Without the account service, the last server; with it and no
+            // Relay account, a kept guest place, which has no other way back.
+            app.login.url = url.clone();
             app.busy = true;
-            app.send(Command::Resume {
-                url: app.login.url.clone(),
-                expected_server_id: app
-                    .prefs
-                    .communities
-                    .iter()
-                    .find(|saved| saved.url == app.login.url)
-                    .map(|saved| saved.server_id.clone())
-                    .filter(|id| !id.is_empty()),
-            });
+            app.send(Command::Resume { url, expected_server_id });
         }
         // Hidden startup must always leave a way back into Relay. If Explorer's
         // notification area is unavailable, show the window instead.

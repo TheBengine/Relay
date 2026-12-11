@@ -496,7 +496,7 @@ impl RelayApp {
             self.guest_name_form(ui, server_name);
             return;
         }
-        if self.account_start.bypass && !offered && self.central_account.provider.is_some()
+        if self.account_start.guest_join && !offered && self.central_account.provider.is_some()
             && self.login.setup.result.as_ref().is_some_and(|r| r.is_ok())
         {
             // Came here through "Join with only a name", but this server
@@ -509,7 +509,7 @@ impl RelayApp {
             });
             ui.add_space(8.0);
             if ui.add_enabled(!self.busy, primary("Sign in to Relay").min_size(Vec2::new(ui.available_width(), 44.0))).clicked() {
-                self.account_start.bypass = false;
+                self.account_start.guest_join = false;
                 self.error = None;
             }
             return;
@@ -734,9 +734,9 @@ impl RelayApp {
             self.guests.use_account = true;
             self.login.registering = true;
             self.error = None;
-            if self.account_start.bypass && self.central_account.provider.is_some() {
+            if self.account_start.guest_join && self.central_account.provider.is_some() {
                 // Back to the Relay account page, with the invitation still waiting.
-                self.account_start.bypass = false;
+                self.account_start.guest_join = false;
             }
         }
     }

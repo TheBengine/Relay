@@ -496,6 +496,8 @@ impl RelayApp {
                     self.sync_open_consent();
                     let guest = self.session.as_ref().is_some_and(|s| s.user.role == relay_protocol::GUEST_ROLE);
                     if guest {
+                        // The kept guest place now opens Relay by itself.
+                        self.account_start.guest_join = false;
                         // A guest never typed a username; the server chose it.
                         self.login.username = self.session.as_ref().unwrap().user.username.clone();
                     }
@@ -2117,6 +2119,14 @@ impl RelayApp {
                 Update::GuestKept { origin, user } => {
                     // The next bootstrap refresh brings the new role and name.
                     self.busy = false;
+                    if self.command_origin().as_ref() == Some(&origin) {
+                        // The place is kept now: no "Keep your place" card,
+                        // no guest sign-out warning.
+                        if let Some(session) = &mut self.session {
+                            session.user.role = user.role.clone();
+                            session.user.username = user.username.clone();
+                        }
+                    }
                     if let Some(saved) = self.prefs.communities.iter_mut().find(|s| s.url == origin.url) {
                         saved.guest = false;
                         saved.username = user.username.clone();

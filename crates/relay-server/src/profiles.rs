@@ -136,12 +136,15 @@ pub async fn update_profile(
             [&auth.user.id],
         )?;
         let previous = get_user(&tx, &auth.user.id)?;
-        // A guest chose its name when joining; it may not later take one in use.
-        if previous.role == relay_protocol::GUEST_ROLE
+        // A guest chose its name when joining; a new one follows the same
+        // rules and may not take one in use.
+        let guest_rename = previous.role == relay_protocol::GUEST_ROLE
             && !input.display_name.is_empty()
-            && input.display_name != previous.profile.display_name
-            && crate::guests::name_in_use(&tx, &input.display_name, Some(&auth.user.id))?
-        {
+            && input.display_name != previous.profile.display_name;
+        if guest_rename {
+            crate::guests::valid_name(&input.display_name)?;
+        }
+        if guest_rename && crate::guests::name_in_use(&tx, &input.display_name, Some(&auth.user.id))? {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "That name is already in use here. Choose another.",

@@ -121,6 +121,7 @@ impl RelayApp {
                 self.prefs.profile_name = account.handle.clone();
                 self.account_start.home = true;
                 self.account_start.bypass = false;
+                self.account_start.guest_join = false;
                 self.save_preferences();
             }
         }

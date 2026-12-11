@@ -597,3 +597,53 @@ async fn signup_admin_again(app: &Router) -> Session {
     assert_eq!(status, StatusCode::OK, "{value}");
     serde_json::from_value(value).unwrap()
 }
+
+#[tokio::test]
+async fn invisible_characters_never_make_a_lookalike_name() {
+    let (_temp, state, app) = open("guest lookalikes");
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Benjamin", &new_invite(&app, &admin).await).await;
+    let _ = member;
+    let invite = {
+        let (_, value) = request(&app, "POST", "/api/invites", Some(&admin.token), json!({"max_uses":5})).await;
+        value["code"].as_str().unwrap().to_owned()
+    };
+    // Joining: invisible or default-ignorable code points are refused.
+    for name in ["Ben\u{2060}jamin", "Ben\u{ad}jamin", "Benj\u{34f}amin", "Ben\u{200b}jamin"] {
+        assert_eq!(guest(&app, name, &invite).await.0, StatusCode::BAD_REQUEST, "{name:?}");
+    }
+    // Compatibility forms of a name in use count as that name.
+    assert_eq!(guest(&app, "\u{ff22}enjamin", &invite).await.0, StatusCode::CONFLICT);
+    // An emoji with its presentation selector is still a fine name.
+    assert_eq!(guest(&app, "Heart \u{2764}\u{fe0f}", &invite).await.0, StatusCode::OK);
+    let visitor = join(&app, &admin, "Visitor").await;
+    // Renaming: the same rules as joining.
+    for name in ["Ben\u{200b}jamin", "Ben\u{2060}jamin", "\u{ff22}enjamin"] {
+        let (status, value) = request(
+            &app,
+            "PUT",
+            "/api/profile",
+            Some(&visitor.token),
+            json!({"display_name":name,"bio":""}),
+        )
+        .await;
+        assert!(status.is_client_error(), "{name:?} {value}");
+    }
+    let _ = state;
+}
+
+#[tokio::test]
+async fn without_a_valid_invitation_the_name_check_says_nothing() {
+    let (_temp, state, app) = open("guest probing");
+    let admin = signup(&app, "Admin", "").await;
+    signup(&app, "Benjamin", &new_invite(&app, &admin).await).await;
+    for name in ["Benjamin", "Nobody Here"] {
+        let (status, value) = guest(&app, name, "not-a-real-invitation").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{name} {value}");
+    }
+    let invite = new_invite(&app, &admin).await;
+    assert_eq!(guest(&app, "Benjamin", &invite).await.0, StatusCode::CONFLICT);
+    // The refusal did not spend the invitation.
+    assert_eq!(guest(&app, "Somebody", &invite).await.0, StatusCode::OK);
+    let _ = state;
+}

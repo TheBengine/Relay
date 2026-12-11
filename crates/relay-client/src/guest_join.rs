@@ -38,8 +38,15 @@ pub fn valid_name(input: &str) -> Result<String, &'static str> {
     let length = name.chars().count();
     if !(2..=32).contains(&length)
         || name.chars().any(|c| {
+            // The server's rule: no character that is drawn as nothing, except
+            // an emoji's presentation selector.
             c.is_control()
-                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}' | '\u{feff}')
+                || matches!(c,
+                    '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+                    | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+                    | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+                    | '\u{e0000}'..='\u{e0fff}')
         })
     {
         return Err("Use a name of 2 to 32 characters.");
@@ -70,6 +77,37 @@ impl Form {
     pub fn only_a_name(self) -> bool {
         self.offered && !self.relay_account && !self.creating_server && !self.use_account
     }
+}
+
+/// What the app knows at start about how saved logins come back.
+#[derive(Clone, Copy, Debug)]
+pub struct StartFacts {
+    /// This copy has the Relay account service.
+    pub account_service: bool,
+    /// A Relay account is remembered; restoring it reopens servers itself.
+    pub relay_identity_saved: bool,
+    /// "Keep me signed in".
+    pub remember: bool,
+}
+
+/// The saved login to reopen at start, as (address, expected server id).
+/// A guest place always comes back: it has no password to sign in with.
+pub fn resume_at_start(
+    facts: StartFacts,
+    last_url: &str,
+    communities: &[crate::community::SavedCommunity],
+) -> Option<(String, Option<String>)> {
+    let found = if !facts.account_service {
+        communities.iter().find(|saved| facts.remember && saved.url == last_url)
+    } else if !facts.relay_identity_saved {
+        communities
+            .iter()
+            .filter(|saved| saved.guest)
+            .max_by_key(|saved| saved.url == last_url)
+    } else {
+        None
+    }?;
+    Some((found.url.clone(), Some(found.server_id.clone()).filter(|id| !id.is_empty())))
 }
 
 #[cfg(test)]
@@ -146,10 +184,31 @@ mod tests {
     }
 
     #[test]
+    fn the_start_reopens_a_kept_guest_place() {
+        use crate::community::SavedCommunity;
+        let a = SavedCommunity { url: "https://a.invalid".into(), server_id: "id-a".into(), ..Default::default() };
+        let g = SavedCommunity { url: "https://g.invalid".into(), server_id: "id-g".into(), guest: true, ..Default::default() };
+        let saved = [a.clone(), g.clone()];
+        let open = |service, identity, remember, last: &str| {
+            resume_at_start(StartFacts { account_service: service, relay_identity_saved: identity, remember }, last, &saved)
+        };
+        // Without the account service: the last server, if logins are remembered.
+        assert_eq!(open(false, false, true, &a.url), Some((a.url.clone(), Some("id-a".into()))));
+        assert_eq!(open(false, false, false, &a.url), None);
+        // With it and no Relay account to restore: the guest place, always.
+        assert_eq!(open(true, false, false, &a.url), Some((g.url.clone(), Some("id-g".into()))));
+        assert_eq!(open(true, false, true, &g.url), Some((g.url.clone(), Some("id-g".into()))));
+        // A Relay account being restored reopens servers itself.
+        assert_eq!(open(true, true, true, &g.url), None);
+        assert_eq!(resume_at_start(StartFacts { account_service: true, relay_identity_saved: false, remember: true }, &a.url, &[a.clone()]), None);
+    }
+
+    #[test]
     fn names_follow_the_server_rule() {
         assert_eq!(valid_name("  Søren K ").unwrap(), "Søren K");
         assert_eq!(valid_name("🎮🎮").unwrap(), "🎮🎮");
-        for bad in ["", "a", " b ", "new\nline", "evil\u{202e}name", "zero\u{200b}width"] {
+        assert!(valid_name("Heart \u{2764}\u{fe0f}").is_ok());
+        for bad in ["", "a", " b ", "new\nline", "evil\u{202e}name", "zero\u{200b}width", "word\u{2060}joiner", "soft\u{ad}hyphen"] {
             assert!(valid_name(bad).is_err(), "{bad:?}");
         }
         assert!(valid_name(&"x".repeat(32)).is_ok());

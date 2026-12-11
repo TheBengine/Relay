@@ -211,3 +211,32 @@ fn a_saved_login_is_not_offered_to_a_different_server_at_the_same_address() {
         assert!(client.worker.connection.is_none(), "{case}");
     }
 }
+
+#[test]
+fn joining_as_a_guest_on_a_plain_http_lan_address_sends_no_invitation_until_acknowledged() {
+    let (_, _, pin, _) = crate::host_route::tests::fixture();
+    let server_id = pin.server_id.clone();
+    let server = MockHttp::with_request(move |request| match request.path.as_str() {
+        "/api/health" => summary(&server_id),
+        _ => Reply::json(401, json!({"error": "fixture refuses"})),
+    });
+    let mut client = TestWorker::new();
+    let url = lan_address(&mut client.worker, &server);
+    let guest_join = |url: &str| Command::GuestJoin {
+        authority: None,
+        url: url.into(),
+        expected_server_id: None,
+        name: "Visitor".into(),
+        invite: "guest-invitation-code".into(),
+        request_id: 7,
+    };
+    let refused = client.worker.handle(guest_join(&url));
+    assert_eq!(refused.unwrap_err(), crate::cleartext::CONSENT_NEEDED);
+    assert!(
+        !server.requests.lock().unwrap().iter().any(|r| r.path == "/api/guest"),
+        "the invitation left before the acknowledgement"
+    );
+    client.worker.handle(Command::AllowUnencrypted { url: url.clone() }).unwrap();
+    let _ = client.worker.handle(guest_join(&url));
+    assert!(server.requests.lock().unwrap().iter().any(|r| r.path == "/api/guest"));
+}

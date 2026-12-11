@@ -111,19 +111,35 @@ pub(crate) fn valid_name(input: &str) -> ApiResult<String> {
     let name = input.trim();
     let length = name.chars().count();
     if !(2..=32).contains(&length)
-        || name.chars().any(|c| {
-            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}' | '\u{feff}')
-        })
+        || name.chars().any(|c| c.is_control() || (invisible(c) && !matches!(c, '\u{fe00}'..='\u{fe0f}')))
     {
         return Err(bad("Use a name of 2 to 32 characters."));
     }
     Ok(name.to_owned())
 }
 
+/// Unicode's default-ignorable code points: drawn as nothing, so a name
+/// holding one looks like the same name without it.
+fn invisible(c: char) -> bool {
+    matches!(c,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// The form two names are compared in: compatibility forms folded (NFKC),
+/// invisible code points dropped, case ignored.
+fn skeleton(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    name.trim().nfkc().filter(|c| !invisible(*c)).collect::<String>().to_lowercase()
+}
+
 /// Whether a member who has not been removed already uses this name, as a
 /// username or as a display name, ignoring case.
 pub(crate) fn name_in_use(db: &Connection, name: &str, except_user: Option<&str>) -> ApiResult<bool> {
-    let wanted = name.trim().to_lowercase();
+    let wanted = skeleton(name);
     let mut query = db.prepare(
         "SELECT u.id,u.username,COALESCE(p.display_name,'') FROM users u JOIN membership m ON m.user_id=u.id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE m.status!='removed'",
     )?;
@@ -134,7 +150,7 @@ pub(crate) fn name_in_use(db: &Connection, name: &str, except_user: Option<&str>
             continue;
         }
         for used in [row.get::<_, String>(1)?, row.get::<_, String>(2)?] {
-            if !used.is_empty() && used.trim().to_lowercase() == wanted {
+            if !used.is_empty() && skeleton(&used) == wanted {
                 return Ok(true);
             }
         }
@@ -223,6 +239,17 @@ pub(crate) async fn join(
                 "This server requires an account.",
             ));
         }
+        // The invitation is checked before anything about names or seats, so
+        // nobody without one learns who is here. It is spent only at the end.
+        let invite = token_hash(input.invite.trim());
+        let valid: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM invites WHERE code_hash=?1 AND expires>?2 AND remaining_uses>0)",
+            params![invite, now()],
+            |r| r.get(0),
+        )?;
+        if !valid {
+            return Err(forbidden());
+        }
         if name_in_use(&tx, &name, None)? {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
@@ -240,7 +267,6 @@ pub(crate) async fn join(
                 "This server has too many guests right now. Ask the owner, or join with an account.",
             ));
         }
-        let invite = token_hash(input.invite.trim());
         let redeemed = tx.execute(
             "UPDATE invites SET remaining_uses=remaining_uses-1 WHERE code_hash=?1 AND expires>?2 AND remaining_uses>0",
             params![invite, now()],
