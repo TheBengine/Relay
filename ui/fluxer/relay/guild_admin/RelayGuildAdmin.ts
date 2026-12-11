@@ -155,9 +155,37 @@ export type RelayMissing =
 	| 'delete_my_messages'
 	| 'report_community'
 	| 'join_messages'
-	| 'message_history_threshold';
+	| 'message_history_threshold'
+	| 'ban_options'
+	| 'invite_to_friends'
+	| 'link_and_media_channels'
+	| 'voice_channel_settings'
+	| 'channel_safety'
+	| 'channel_kind_change';
 
 export function relayOffers(_feature: RelayMissing): boolean {
 	// The new window only shows Relay communities.
 	return false;
+}
+
+interface RelayHostLike {
+	call(method: string, params?: Record<string, unknown>): Promise<unknown>;
+}
+
+/**
+ * Copy an invitation made here. The page only knows its `rlh_` handle; Rust
+ * writes the real link to the clipboard, so the link never enters the page.
+ * Goes through the Relay-only channel (`window.__relayHost`, from
+ * ui/fluxer/relay/host/RelayHost.ts) to `guild_admin.copyInvite`.
+ */
+export async function relayCopyInvite(handle: string | null | undefined): Promise<boolean> {
+	const host = (globalThis as unknown as {__relayHost?: RelayHostLike}).__relayHost;
+	if (!handle || !host) return false;
+	try {
+		await host.call('guild_admin.copyInvite', {handle});
+		return true;
+	} catch (error) {
+		console.error('[relay] could not copy the invitation', error);
+		return false;
+	}
 }

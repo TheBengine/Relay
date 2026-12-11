@@ -1,0 +1,108 @@
+diff --git a/fluxer_app/src/features/invite/components/modals/InviteModal.tsx b/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
+index aa4f3c9..b6d37b0 100644
+--- a/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
++++ b/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {isRelayGuild, relayCopyInvite, relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {showDmActionErrorModal} from '@app/features/app/components/alerts/DmActionErrorModal';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+@@ -320,7 +321,11 @@ const InviteModalContent = observer(function InviteModalContent({
+ 	}
+ 	const hideInviteLinks = StreamerMode.shouldHideInviteLinks;
+ 	const displayedInviteUrl = hideInviteLinks && inviteUrl ? i18n._(LINK_HIDDEN_WHILE_SHARING_DESCRIPTOR) : inviteUrl;
+-	const handleCopy = useCopyLinkHandler(inviteUrl, true);
++	const fluxerCopy = useCopyLinkHandler(inviteUrl, true);
++	// relay-patch: the page holds a handle; Rust copies the real Relay invitation
++	const relayInvite = isRelayGuild(guild.id);
++	const handleCopy = relayInvite ? () => relayCopyInvite(invite?.code) : fluxerCopy;
++	const shownInviteUrl = relayInvite && invite ? 'Relay invitation link' : displayedInviteUrl;
+ 	const {
+ 		sendingTo,
+ 		sentTo: sentInvites,
+@@ -402,7 +407,8 @@ const InviteModalContent = observer(function InviteModalContent({
+ 								</p>
+ 							</div>
+ 						)}
+-						<div className={selectorStyles.headerSearch} data-flx="invite.invite-modal.div">
++						{/* relay-patch: Relay invitations are passed on by copying them */}
++						{relayOffers('invite_to_friends') && (<div className={selectorStyles.headerSearch} data-flx="invite.invite-modal.div">
+ 							<Input
+ 								value={searchQuery}
+ 								onChange={(e) => setSearchQuery(e.target.value)}
+@@ -418,7 +424,7 @@ const InviteModalContent = observer(function InviteModalContent({
+ 								className={selectorStyles.headerSearchInput}
+ 								data-flx="invite.invite-modal.input.set-search-query"
+ 							/>
+-						</div>
++						</div>)}
+ 					</>
+ 				)}
+ 			</Modal.Header>
+@@ -433,7 +439,12 @@ const InviteModalContent = observer(function InviteModalContent({
+ 						steps={INVITE_MODAL_VIEW_ORDER}
+ 						data-flx="invite.invite-modal.stepped-carousel"
+ 					>
+-						{!showAdvanced ? (
++						{!showAdvanced && !relayOffers('invite_to_friends') ? (
++							// relay-patch: no friend list to send to; the link is copied below
++							<p className={styles.expirationText} data-flx="invite.invite-modal.relay-copy-hint">
++								<Trans>Copy the invitation below and send it to your friend in any chat.</Trans>
++							</p>
++						) : !showAdvanced ? (
+ 							<RecipientList
+ 								recipients={recipients}
+ 								sendingTo={sendingTo}
+@@ -537,14 +548,15 @@ const InviteModalContent = observer(function InviteModalContent({
+ 								<Trans>Or send an invite link to a friend:</Trans>
+ 							)
+ 						}
+-						value={displayedInviteUrl}
++						value={shownInviteUrl /* relay-patch */}
+ 						onCopy={handleCopy}
+ 						copyDisabled={hideInviteLinks}
+ 						onInputClick={hideInviteLinks ? undefined : (e) => e.currentTarget.select()}
+ 						inputProps={{placeholder: i18n._(INVITE_LINK_DESCRIPTOR)}}
+ 						data-flx="invite.invite-modal.copy-link-section"
+ 					>
+-						{isUsingVanityUrl || maxAge === '0' ? (
++						{/* relay-patch: Relay sets an invitation's lifetime and uses itself; no options to edit */}
++						{relayInvite ? null : isUsingVanityUrl || maxAge === '0' ? (
+ 							<p className={styles.expirationText} data-flx="invite.invite-modal.expiration-text">
+ 								<Trans>This invite link never expires.</Trans>{' '}
+ 								{!isUsingVanityUrl && (
+diff --git a/fluxer_app/src/features/moderation/components/modals/BanMemberModal.tsx b/fluxer_app/src/features/moderation/components/modals/BanMemberModal.tsx
+index 97529ff..3f34ecf 100644
+--- a/fluxer_app/src/features/moderation/components/modals/BanMemberModal.tsx
++++ b/fluxer_app/src/features/moderation/components/modals/BanMemberModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+@@ -183,6 +184,13 @@ export const BanMemberModal: React.FC<{guildId: string; targetUser: User}> = obs
+ 							data-flx="moderation.ban-member-modal.video-still"
+ 						/>
+ 					) : null}
++					{/* relay-patch: a Relay ban has no duration, no message clean-up and no reason */}
++					{!relayOffers('ban_options') && (
++						<p data-flx="moderation.ban-member-modal.relay-ban-hint">
++							<Trans>They are removed from this community and cannot come back until you lift the ban.</Trans>
++						</p>
++					)}
++					{relayOffers('ban_options') && (<>
+ 					<div data-flx="moderation.ban-member-modal.div">
+ 						<FormCombobox<number>
+ 							label={i18n._(BAN_DURATION_DESCRIPTOR)}
+@@ -257,6 +265,7 @@ export const BanMemberModal: React.FC<{guildId: string; targetUser: User}> = obs
+ 						disabled={isBanning}
+ 						data-flx="moderation.ban-member-modal.input.set-reason.text"
+ 					/>
++					</>)}
+ 				</div>
+ 			</Modal.Content>
+ 			<Modal.Footer data-flx="moderation.ban-member-modal.modal-footer">

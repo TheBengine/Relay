@@ -387,8 +387,22 @@ my messages" and "Pause invites", Delete on the built-in roles.
   Moderator and Administrator roles are locked.
 - `003-community-menus`: no "Delete my messages" or "Report community".
 
+- `004-ban-and-invite-windows`: the ban window drops duration, "delete
+  message history" and the reason (Relay's ban takes none of them) and says
+  in one line what a ban does. The invite window shows "Relay invitation
+  link" instead of the secret link, copies it through
+  `window.__relayHost.call('guild_admin.copyInvite', {handle})` (the link is
+  read on the Rust side and goes straight to the clipboard), drops the friend
+  search (Relay can't send an invitation to a friend) and hides expiry and
+  "Edit invite link".
+- `005-channel-windows`: "Create channel" offers Text, Voice and
+  Announcement only (no Link or Media channels); channel settings hide the
+  voice section (bitrate, user limit, region), the safety section (age
+  restriction), the advanced section and the announcement switch.
+
 Seen in headless Chromium against a real server (pictures in the project
-files, `fluxer-ui/server-admin/`). Still to do: two-state channel overwrites,
-ban modal (reason, delete messages, duration), invite options, channel types
-and channel settings fields, webhook avatars, member menu items, "leave on
-this PC only" wording.
+files, `fluxer-ui/server-admin/`). Copying an invitation needs the Relay-only
+area's `RelayHost.ts` (`window.__relayHost`); without it the button does
+nothing. Still to do: two-state channel overwrites, webhook avatars, member
+menu items, "leave on this PC only" wording, the empty space left in the
+invite window.
