@@ -166,6 +166,48 @@ Initial attestation delivery gets at most one extra attempt after a transport er
 - The secret is kept by the host only in the protected device state, for unused invitations, and is removed once the invitation is used or expired.
 
 
+## Guests: joining with only a name
+
+Someone with an invitation can join a server with only a name: no password and
+no Relay account. This was decided by the owner of the project on
+11 December 2026 and is on by default on every server, existing ones included.
+The owner switches it off under **Server settings > Invites > Let people join
+with only a name**. Switched off, `POST /api/guest` answers 403 with code
+`guests_off`.
+
+- **A guest is an ordinary member for encryption.** The guest's Relay makes its
+  own device keys and publishes them in the device directory like any member.
+  There is no shared guest key and no change to MLS, call keys or history.
+  Invitation-based verification works for guests exactly as for members.
+- **The invitation is still the only door.** A guest join redeems the
+  invitation like a normal sign-up, so guest join does not let in anyone an
+  invitation would not.
+- **What a guest may do.** Read, send, join voice and stream (permissions 15),
+  and the channel rules for members apply. A guest can never invite, manage
+  channels, members or roles, or be given a role before keeping their place.
+  Members list and profile card show "Guest".
+- **Names.** A guest cannot take a display name already in use on the server,
+  also when changing it later. The server chooses the login name
+  (`name-1234`); the guest never types it.
+- **Limits.** At most 50 guests on a server, and no guest joins once the
+  server has 64 members, the size where every member can still share one
+  encrypted conversation.
+- **Keeping the place.** A guest can choose a username and password
+  (**Server settings > Overview > Keep your place**) and becomes a member. A
+  guest has no password, so there are no reset or recovery codes for guests.
+- **Removal.** A guest with no live session is removed by the server (checked
+  every minute). That also happens after a restore or a host move. Removing a
+  guest removes their devices from the directory, so their devices leave the
+  community's encrypted conversations at the next key change. Signing out as a
+  guest loses the place and the messages on that PC; Relay warns first.
+- **First start.** On the very first start, Relay reads the clipboard once to
+  find an invitation, so a friend who copied one on the download page goes
+  straight to the join form.
+- **Invitation to a channel.** Version 6 invitations may name a channel (`ch`).
+  After joining, Relay opens that channel. A voice channel is shown; the person
+  joins the call with their own click, and the microphone never turns on by
+  itself.
+
 ## Turning end-to-end encryption off for a community
 
 The current server creation flow recommends end-to-end encryption and preselects protected mode. A creator can choose open mode, and existing communities keep their settings. The steps below describe the original rollout for text and files. Open-mode support for later features has its own behavior.
