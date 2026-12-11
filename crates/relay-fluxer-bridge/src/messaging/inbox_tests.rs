@@ -1,5 +1,6 @@
 use super::*;
 use crate::ids::IdMap;
+use crate::messaging::message::tests::ORIGIN;
 use crate::messaging::routes::tests::{fixture, general, request, status, Dir, Fixture};
 use crate::messaging::routes::ConversationKind;
 
@@ -493,11 +494,11 @@ fn saved_media_is_the_local_folder() {
         width: Some(4),
         height: Some(3),
     };
-    let meme = meme_json(&mut f.ids, &saved);
+    let meme = meme_json(&mut f.ids, ORIGIN, &saved);
     assert_eq!(meme["name"], "cat");
     assert_eq!(meme["user_id"], f.me);
     let id = meme["id"].as_str().unwrap().to_owned();
-    assert_eq!(meme["url"], media::saved_url(&id));
+    assert_eq!(meme["url"], media::saved_url(ORIGIN, &id));
     assert_eq!(
         plan(
             &mut f.ids,
@@ -569,16 +570,16 @@ fn gifs_go_through_relays_backend_and_never_to_giphy_from_the_page() {
         width: None,
         height: Some(150),
     }];
-    let list = gifs_response(&GifQuery::Trending, &gifs).body;
+    let list = gifs_response(ORIGIN, &GifQuery::Trending, &gifs).body;
     assert_eq!(list[0]["url"], "https://giphy.com/gifs/abc123");
-    assert_eq!(list[0]["src"], "/media/gifs/abc123");
+    assert_eq!(list[0]["src"], format!("{ORIGIN}/media/gifs/abc123"));
     assert_eq!(list[0]["height"], 150);
     assert!(!list.to_string().contains("giphy.com/media"));
-    let featured = gifs_response(&GifQuery::Featured, &gifs).body;
+    let featured = gifs_response(ORIGIN, &GifQuery::Featured, &gifs).body;
     assert_eq!(featured["categories"], json!([]));
     assert_eq!(featured["gifs"][0]["id"], "abc123");
     assert_eq!(
-        gifs_response(&GifQuery::Suggest("c".into()), &gifs).body,
+        gifs_response(ORIGIN, &GifQuery::Suggest("c".into()), &gifs).body,
         json!(["Cat"])
     );
 }
@@ -611,5 +612,8 @@ fn giphy_links_and_favourites() {
         json!({"urls": ["https://giphy.com/gifs/abc", "https://example.com/x.gif"]}),
     ));
     assert_eq!(resolved["entries"].as_array().unwrap().len(), 1);
-    assert_eq!(resolved["entries"][0]["proxy_url"], "/media/gifs/abc");
+    assert_eq!(
+        resolved["entries"][0]["proxy_url"],
+        format!("{ORIGIN}/media/gifs/abc")
+    );
 }

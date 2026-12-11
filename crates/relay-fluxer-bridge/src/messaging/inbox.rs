@@ -186,9 +186,9 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
             Some(file) => Plan::DeleteMeme { file },
             None => Plan::Now(unknown_meme()),
         },
-        ("POST", ["users", "@me", "favorite-gifs", "resolve"]) => {
-            Plan::Now(Response::ok(resolve_favorite_gifs(&request.body["urls"])))
-        }
+        ("POST", ["users", "@me", "favorite-gifs", "resolve"]) => Plan::Now(Response::ok(
+            resolve_favorite_gifs(&directory.media_origin(), &request.body["urls"]),
+        )),
         ("GET", ["gifs", kind]) => {
             let q = request.query_value("q").unwrap_or("").trim().to_owned();
             match *kind {
@@ -656,7 +656,7 @@ pub struct SavedFile {
 }
 
 /// A saved-media file as Fluxer's `FavoriteMemeResponse`.
-pub fn meme_json(ids: &mut dyn Ids, saved: &SavedFile) -> Value {
+pub fn meme_json(ids: &mut dyn Ids, origin: &str, saved: &SavedFile) -> Value {
     let id = ids.snowflake(
         Kind::Other,
         &format!("{SAVED_MEDIA_KEY}{}", saved.file),
@@ -681,7 +681,7 @@ pub fn meme_json(ids: &mut dyn Ids, saved: &SavedFile) -> Value {
         "width": saved.width,
         "height": saved.height,
         "duration": null,
-        "url": media::saved_url(&id),
+        "url": media::saved_url(origin, &id),
         "is_gifv": false,
         "gif_slug": null,
         "gif_provider": null,
@@ -722,10 +722,10 @@ pub fn gif_id(link: &str) -> Option<String> {
 
 /// A GIF as Fluxer's `Gif`. Every picture URL is on the bridge's origin, so
 /// the WebView never contacts GIPHY.
-pub fn gif_json(gif: &GifItem) -> Value {
+pub fn gif_json(origin: &str, gif: &GifItem) -> Value {
     let width = gif.width.unwrap_or(GIF_WIDTH);
     let height = gif.height.unwrap_or(GIF_WIDTH);
-    let src = media::gif_url(&gif.id);
+    let src = media::gif_url(origin, &gif.id);
     let format = json!({"src": src, "proxy_src": src, "width": width, "height": height});
     json!({
         "id": gif.id,
@@ -743,8 +743,8 @@ pub fn gif_json(gif: &GifItem) -> Value {
 }
 
 /// The answer to a GIF plan.
-pub fn gifs_response(query: &GifQuery, gifs: &[GifItem]) -> Response {
-    let list: Vec<Value> = gifs.iter().map(gif_json).collect();
+pub fn gifs_response(origin: &str, query: &GifQuery, gifs: &[GifItem]) -> Response {
+    let list: Vec<Value> = gifs.iter().map(|gif| gif_json(origin, gif)).collect();
     match query {
         GifQuery::Featured => Response::ok(json!({"categories": [], "gifs": list})),
         GifQuery::Suggest(_) => Response::ok(json!(gifs
@@ -758,12 +758,12 @@ pub fn gifs_response(query: &GifQuery, gifs: &[GifItem]) -> Response {
 
 /// Favourite GIFs live in the client's own settings; resolving only turns
 /// GIPHY links into the bridge's picture URLs. Other links are left out.
-pub fn resolve_favorite_gifs(urls: &Value) -> Value {
+pub fn resolve_favorite_gifs(origin: &str, urls: &Value) -> Value {
     let entries: Vec<Value> = id_list(urls)
         .take(500)
         .filter_map(|url| {
             let id = gif_id(url)?;
-            let src = media::gif_url(&id);
+            let src = media::gif_url(origin, &id);
             let format =
                 json!({"src": src, "proxy_src": src, "width": GIF_WIDTH, "height": GIF_WIDTH});
             Some(json!({

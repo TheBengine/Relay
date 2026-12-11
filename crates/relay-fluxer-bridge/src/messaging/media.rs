@@ -18,20 +18,28 @@ pub enum MediaRequest {
     Saved(String),
 }
 
-pub fn attachment_url(snowflake: &str) -> String {
-    format!("/media/attachments/{snowflake}")
+// The client passes media URLs through `new URL(...)` to add size options
+// (`messaging/utils/MediaProxyUtils.ts`), so they must be absolute: `origin`
+// is the page's own origin, as in the discovery document.
+
+fn url(origin: &str, kind: &str, id: &str) -> String {
+    format!("{}/media/{kind}/{id}", origin.trim_end_matches('/'))
 }
 
-pub fn preview_url(hash: &str) -> String {
-    format!("/media/previews/{hash}")
+pub fn attachment_url(origin: &str, snowflake: &str) -> String {
+    url(origin, "attachments", snowflake)
 }
 
-pub fn gif_url(id: &str) -> String {
-    format!("/media/gifs/{id}")
+pub fn preview_url(origin: &str, hash: &str) -> String {
+    url(origin, "previews", hash)
 }
 
-pub fn saved_url(snowflake: &str) -> String {
-    format!("/media/saved/{snowflake}")
+pub fn gif_url(origin: &str, id: &str) -> String {
+    url(origin, "gifs", id)
+}
+
+pub fn saved_url(origin: &str, snowflake: &str) -> String {
+    url(origin, "saved", snowflake)
 }
 
 /// Reads a media path, with or without the `/media` prefix (the request
@@ -129,12 +137,12 @@ mod tests {
             assert_eq!(parse(bad), None, "{bad}");
         }
         assert_eq!(
-            parse(&saved_url("7")),
+            parse(&saved_url("", "7")),
             Some(MediaRequest::Saved("7".into()))
         );
         assert_eq!(parse("/media/saved/x"), None);
         assert_eq!(
-            parse(&attachment_url("42")),
+            parse(&attachment_url("", "42")),
             Some(MediaRequest::Attachment("42".into()))
         );
     }

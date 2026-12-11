@@ -44,6 +44,8 @@ pub trait Directory {
     /// The last bootstrap of a server, for threads and channel kinds.
     fn bootstrap(&self, server_id: &str) -> Option<&Bootstrap>;
     fn now_ms(&self) -> u64;
+    /// The page's own origin, for media URLs (see `media`).
+    fn media_origin(&self) -> String;
 }
 
 /// The first message of a new thread or forum post.

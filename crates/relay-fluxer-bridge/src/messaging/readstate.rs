@@ -79,6 +79,9 @@ mod tests {
         fn is_group(&self, channel: &str) -> bool {
             channel == "g-friends"
         }
+        fn media_origin(&self) -> &str {
+            ""
+        }
     }
 
     const SCOPE: Scope = Scope {

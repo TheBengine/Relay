@@ -20,7 +20,12 @@ impl Lookup for Community {
     fn is_group(&self, channel_id: &str) -> bool {
         channel_id == "g-friends"
     }
+    fn media_origin(&self) -> &str {
+        ORIGIN
+    }
 }
+
+pub(crate) const ORIGIN: &str = "http://127.0.0.1:47800";
 
 pub(crate) fn person(id: &str, name: &str) -> User {
     User {
@@ -214,7 +219,11 @@ fn voice_messages_get_the_flag_and_an_ogg_url() {
     let voice = &value["attachments"][0];
     assert_eq!(voice["content_type"], media::OGG_OPUS);
     let id = voice["id"].as_str().unwrap();
-    assert_eq!(voice["url"], media::attachment_url(id));
+    assert_eq!(voice["url"], media::attachment_url(ORIGIN, id));
+    assert!(voice["url"]
+        .as_str()
+        .unwrap()
+        .starts_with("http://127.0.0.1:47800/media/"));
     assert_eq!(value["attachments"][1]["content_type"], "image/png");
     assert!(
         !value.to_string().contains("/api/uploads"),

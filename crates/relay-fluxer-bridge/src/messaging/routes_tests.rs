@@ -70,6 +70,9 @@ impl Directory for Dir {
     fn now_ms(&self) -> u64 {
         1_800_000_000_000
     }
+    fn media_origin(&self) -> String {
+        crate::messaging::message::tests::ORIGIN.into()
+    }
 }
 
 pub(crate) fn fixture() -> Fixture {

@@ -24,6 +24,8 @@ pub trait Lookup {
     /// True for a group conversation of the Friends service, whose Fluxer
     /// id is a `GroupDm` keyed by the channel id alone.
     fn is_group(&self, channel_id: &str) -> bool;
+    /// The page's own origin, for media URLs (see `media`).
+    fn media_origin(&self) -> &str;
 }
 
 /// How far Relay could protect and read a message (`e2ee::MessageProtection`).
@@ -198,7 +200,13 @@ fn base(
         if media::is_voice(attachment) {
             flags |= voice::VOICE_MESSAGE_FLAG;
         }
-        attachments.push(attachment_json(scope, ids, attachment, created));
+        attachments.push(attachment_json(
+            scope,
+            ids,
+            lookup.media_origin(),
+            attachment,
+            created,
+        ));
     }
     let own = scope.own_user_id;
     let mut object = Map::new();
@@ -259,11 +267,12 @@ fn channel_names(text: &str) -> Vec<String> {
 pub fn attachment_json(
     scope: &Scope,
     ids: &mut dyn Ids,
+    origin: &str,
     attachment: &Attachment,
     created_ms: u64,
 ) -> Value {
     let id = ids.snowflake(Kind::Attachment, &scope.key(&attachment.id), created_ms);
-    let url = media::attachment_url(&id);
+    let url = media::attachment_url(origin, &id);
     let voice = media::is_voice(attachment);
     let content_type = if voice {
         media::OGG_OPUS.to_owned()
