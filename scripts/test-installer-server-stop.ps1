@@ -36,6 +36,10 @@ foreach($name in @('server-runtime.json','managed-instance.json')){
 $other=[pscustomobject]@{ProcessId=4567;ExecutablePath=(Join-Path $root 'other\relay-server.exe');CommandLine='server --data INVALID'}
 $plans=@(Get-SetupServerPlans $root @($process,$other))
 Assert-Stop ($plans.Count -eq 1 -and $plans[0].Process.ProcessId -eq 1234) 'Another installation was inspected.'
+Assert-Stop (-not (Test-SetupStackClosing $root $data)) 'A server without a stack record waited for a video server.'
+'{"stack_id":"fixture"}' | Set-Content -LiteralPath (Join-Path $data 'stack-instance.json') -Encoding UTF8
+Assert-Stop (-not (Test-SetupStackClosing $root $data)) 'A video server from another installation was waited for.'
+Remove-Item -LiteralPath (Join-Path $data 'stack-instance.json')
 [IO.File]::WriteAllText((Join-Path $data 'managed-instance.json'),'{invalid')
 Assert-Stop (Refused {Get-SetupServerPlans $root @($process)}) 'Malformed identity accepted.'
 Write-Output "Installer stop identity checks: $checks passed."

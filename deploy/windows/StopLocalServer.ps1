@@ -101,6 +101,25 @@ function Get-SetupServerPlans([string]$InstallDirectory, $Processes) {
     }
 }
 
+# The app runs its local server as a stack: after the Relay server exits, the
+# stack's supervisor stops this installation's video server (livekit-server.exe)
+# within about a second and then removes stack-instance.json. Setup refused to
+# continue while that video server was still running, so the first Install
+# click after a stop usually failed. Wait for it too; nothing is killed here.
+function Test-SetupStackClosing([string]$InstallDirectory, [string]$Data) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Data 'stack-instance.json'))) { return $false }
+    $install = Get-SetupDirectPath $InstallDirectory
+    $video = @(
+        (Get-SetupComparablePath (Join-Path $install 'livekit-server.exe')),
+        (Get-SetupComparablePath (Join-Path $install 'dist\livekit-server.exe'))
+    )
+    foreach ($process in @(Get-Process -Name 'livekit-server' -ErrorAction SilentlyContinue)) {
+        $path = try { $process.Path } catch { $null }
+        if ($path -and ($video -contains (Get-SetupComparablePath $path))) { return $true }
+    }
+    return $false
+}
+
 function Stop-SetupServers([string]$InstallDirectory, [string]$StopBinary) {
     $binary = Get-SetupDirectPath $StopBinary
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The stop helper is missing.' }
@@ -116,11 +135,15 @@ function Stop-SetupServers([string]$InstallDirectory, [string]$StopBinary) {
         while ((Get-Date) -lt $deadline) {
             $running = Get-Process -Id $id -ErrorAction SilentlyContinue
             $record = Test-Path -LiteralPath (Join-Path $plan.Data 'server-runtime.json')
-            if (-not $running -and -not $record) { break }
-            Start-Sleep -Milliseconds 200
+            if (-not $running -and -not $record -and
+                -not (Test-SetupStackClosing $InstallDirectory $plan.Data)) { break }
+            Start-Sleep -Milliseconds 100
         }
         if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
             throw 'Shutdown was requested but the server is still closing. No process was killed.'
+        }
+        if (Test-SetupStackClosing $InstallDirectory $plan.Data) {
+            throw 'The server stopped but its video server is still closing. No process was killed.'
         }
     }
     return $plans.Count
