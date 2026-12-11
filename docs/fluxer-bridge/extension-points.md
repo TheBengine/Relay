@@ -1,0 +1,108 @@
+# Fluxer bridge: where each thread adds its part
+
+Status 11 Dec 2026: the shared crate and the id map exist. The window, the REST router and the gateway session are being built on branch `claude/project-thread-wqjr3a` (thread "Switch Relay's UI to Fluxer's client"). Shapes below are fixed unless this file changes; ask that thread before you need a different shape.
+
+Read first: `gateway-protocol.md` and `host-and-rest.md` in this folder. They replace three assumptions in the stage 1 plan (see "How the client runs").
+
+## How the client runs
+
+- Fluxer's client runs as a plain browser page. `window.electron` is not defined, because defining it switches the client to its desktop sign-in path and about 150 host members.
+- One origin serves everything: the files, `/.well-known/fluxer` and the API under `/api/v1`. The client only sends its token to an API on its own origin.
+- The gateway: the window's init script replaces `window.WebSocket` with a class that forwards frames over the window's IPC. The bridge answers in plain JSON text frames. The client sends zstd stream frames; the bridge decodes them.
+- Relay-only functions do not go through Fluxer's gateway or REST. They use one IPC operation, `relay.invoke` (see below).
+- In tests on Linux the same bridge is served from a loopback HTTP and WebSocket server (test builds only).
+
+## Two layers
+
+| Layer | Where | What goes there | Tests run on |
+| --- | --- | --- | --- |
+| Pure | `crates/relay-fluxer-bridge/src/<area>/` | Route matching, Relay JSON and types to Fluxer JSON, state diffs, permission bits. Depends only on `relay-protocol`, `serde`, `serde_json` | Linux and Windows |
+| Wiring | `crates/relay-client/src/fluxer_bridge/<area>.rs` | Turns the pure layer's plans into `network::Command`, and `network::Update` into dispatches | Windows CI |
+
+One pure crate for everyone: `relay-fluxer-bridge`. Do not add a second crate. Area module names: `messaging`, `voice`, `people`, `guild_admin`, `relay_host` (Relay-only calls). The foundation owns `ids`, `discovery`, `gateway`, `rest`, `world` and `lib.rs`.
+
+Keep your area in its own files. The only shared files you touch are `lib.rs` (your one `pub mod` line) and the `AREAS` list in the wiring, one line each.
+
+## Shared types (in `relay-fluxer-bridge`)
+
+- `Request { method, path, query, body, raw }`: one REST call, `/api/v1` already removed. `raw` holds the bytes of a body that is not JSON (uploads). `segments()` and `query_value()` help with matching.
+- `Response { status, body }` with `Response::ok`, `no_content`, `error(status, code, message)` and `unsupported(what)` (404 in Fluxer's error shape).
+- `Dispatch { event, data }`: one gateway event. The session adds the sequence number.
+- `trait Ids { fn snowflake(&mut self, kind, relay_id, created_ms) -> String; fn relay_id(&self, kind, snowflake) -> Option<String>; fn existing(&self, kind, relay_id) -> Option<String> }`. `existing` never creates an id; use it for references to objects that may not be loaded yet.
+- `world::Scope { server_id, own_user_id, now_ms }` gives the ids of one server's objects (`user_id`, `guild_id`, `channel_id`, `key`). `world::user`, `member`, `channel`, `guild`, `ready`, `member_list` build the stage 1 objects. `world::message` is a minimal stand-in; the `messaging` module owns the real message object and the `/channels` routes, history included.
+- `gateway::Session` hands every client opcode it does not handle itself to the areas (`Out::Op`), for example op 4 voice state and op 14 subscriptions.
+- `discovery::Features` holds the switches an area turns on when its part works (voice, direct messages, friends, notes, creating communities, GIFs).
+- `ids::Kind`: `Community, Channel, User, Message, Role, DmChannel, GroupDm, Emoji, Sticker, Webhook, Attachment, Invite, Other`. For `Other`, prefix the key with your area name.
+
+## Ids
+
+- Every id the client sees is a snowflake from the id map. Never invent one another way, and never send a Relay id to the client.
+- Keys must be unique across all Relay servers the user is connected to. Use `<server id>/<relay id>` for communities, channels, roles, messages and users. `DmChannel` uses `<server id>/<peer user id>`. `GroupDm` uses the Friends service's channel id.
+- The signed-in user is one Fluxer user. The foundation maps every per-server id of the user's own account to that one snowflake (`world::own_user`). Other people are one Fluxer user per server for now; merging them through the Relay account comes later and will not change your code, only the key the foundation hands you.
+- Pass the object's real creation time as `created_ms`, because the client sorts and shows times from the id.
+
+## Adding a REST route
+
+Pure layer, in your module:
+
+```rust
+pub fn route(request: &Request, ids: &mut dyn Ids, world: &World) -> Option<Plan>
+```
+
+Return `None` when the path is not yours. `Plan` is your own enum; give it at least "answer now with this `Response`" and one variant per Relay action you need. The pure layer never names `network::Command`.
+
+Wiring layer, `crates/relay-client/src/fluxer_bridge/<area>.rs`:
+
+```rust
+pub(crate) fn rest(core: &mut Core, request: &Request) -> Option<Outcome>
+pub(crate) fn on_update(core: &mut Core, update: &network::Update)
+pub(crate) fn ready(core: &mut Core, ready: &mut serde_json::Value)
+```
+
+- `Outcome::Now(Response)` answers at once.
+- `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.network()`, remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
+- Register by adding your module to the `AREAS` list in `fluxer_bridge/mod.rs`. Areas are asked in list order; the first `Some` wins. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/users`, `/relationships`, `/read-states`; `messaging` has `/channels`; say so in your PR if you need one outside your list.
+
+## Media and files
+
+- Media the client shows (attachments decrypted in Rust, link preview images, GIFs, voice clips) is served on the page's own origin under `/media/...`. The handler may answer later, like a REST route: wiring `media(core, request) -> Option<Outcome>`, owned by `messaging`.
+- Upload URLs the bridge hands out point at `/api/v1/...` on the same origin; the bytes arrive in `Request::raw`.
+- The WebView denies microphone and camera permission. Recording and saving files run in Rust and are reached through `relay.invoke` (`clips.*` and `files.*` belong to `messaging`).
+
+## Sending a gateway event
+
+- From `on_update`: `core.dispatch(Dispatch { event: "GUILD_ROLE_UPDATE", data })`. It goes to every open gateway session.
+- READY: `ready(core, &mut value)` is called once per IDENTIFY, after the foundation has filled the user, guilds, channels and members. Add your fields (`relationships`, `private_channels`, `presences`, `user_settings`, `user_guild_settings`, `notes`, `read_states`), or add to a guild (`voice_states`, `last_message_id` on its channels). The same hook runs for `GUILD_SYNC` and `GUILD_CREATE` through `guild(core, server_id, &mut value)`.
+- Client gateway opcodes the foundation does not handle are offered to areas through `pub(crate) fn op(core: &mut Core, op: u8, data: &Value) -> bool` (optional).
+
+## How Relay's servers appear in the client
+
+- One Fluxer account is the person using this PC.
+- Each Relay community is one guild, from every Relay server the user is signed in to.
+- The account-wide Friends service is the home of the friends list, direct messages and group conversations (`private_channels`). A direct conversation that lives on a community server is also listed there, keyed as `DmChannel`.
+- `World` (pure, foundation-owned) is the bridge's picture of all of this: servers, communities, channels, members, own ids per server. Areas read it and never write it directly; ask for a field if you need one.
+
+## Reaching a Relay-only command from TypeScript
+
+- TypeScript: `ui/fluxer/relay/host/RelayHost.ts` (owned by "Build new UI for Relay-only features") offers `call(method, params)` and `subscribe(topic, handler)`.
+- Wire: the page posts `{"op":"relay.invoke","id":n,"method":"<area>.<action>","params":{...}}` over IPC. The bridge answers with `window.__relayHost.deliver({"kind":"result","id":n,"ok":true,"value":...})` or `ok:false` with `error: {code, message}`. Pushes are `{"kind":"event","topic":"<area>","value":...}`.
+- Rust: the pure dispatcher is `relay_fluxer_bridge::relay_host`; the wiring is `fluxer_bridge/relay_only.rs` with `handle(core, id, method, params)` and `on_update(core, update)`. `core.deliver(json)` sends to the page.
+- Namespaces: the voice thread owns `call.*` and `devices.*`; the Relay-only thread owns the rest.
+- Keys, session secrets and decrypted key material never go through this channel.
+
+## Threads and the window
+
+- `Network::new` and the voice engine take an `egui::Context` only for repaints. `relay-web` creates one headless context whose repaint callback wakes the bridge loop; get it from `core.repaint_context()`.
+- The WebView lives on the UI thread. `web_shell::with_webview(|webview| ...)` runs a closure there (for example to post WebView2 shared buffers for video frames).
+- There is no `window.electron`. Where Fluxer's code calls it (for example `getDesktopSources`), patch the call site to use `RelayHost` with a `// relay-patch` line.
+
+## Changes inside Fluxer's files
+
+- Keep them small. Mark each with `// relay-patch: <reason>`.
+- New TypeScript of ours goes under `ui/fluxer/relay/`.
+- `ui/fluxer/` appears on the foundation branch when Fluxer's client is brought in. Until then, write TypeScript against the upstream paths at commit `506ff4b`.
+
+## Branches
+
+- Work on your own branch and draft PR. Base on `main` now; merge `claude/project-thread-wqjr3a` into your branch when you need the crate or the wiring. The crate with `ids` and the shared types is there from the first push.
+- Do not edit foundation files. If something is missing, message the foundation thread with the signature you need.
