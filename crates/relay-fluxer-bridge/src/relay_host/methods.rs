@@ -65,7 +65,6 @@ const fn confirmed(mut method: Method) -> Method {
 pub const TOPICS: &[(&str, &str)] = &[
     ("audio", "Saved and draft voice settings changed, delay estimate, live meters while a settings page or call is open"),
     ("audio.diagnostics", "Live call diagnostics while the Troubleshooting tab is open"),
-    ("audio.compare", "Progress of a voice model comparison"),
     ("e2ee", "Encryption readiness, people, devices and security-code changes"),
     ("e2ee.backup", "History backup progress"),
     ("e2ee.transfer", "History transfer progress, and an approval request on the old PC"),
@@ -84,7 +83,7 @@ pub const TOPICS: &[(&str, &str)] = &[
 pub const METHODS: &[Method] = &[
     // Voice and video settings (R13-R36). Edits change a draft that Listen to
     // Myself plays live; `save` applies the draft to calls, as in the egui UI.
-    read("audio.catalog", "R17 R19 R20 R22 R24", "Choices with labels and descriptions: noise models, strengths, voice chain presets, receive latency, packet lengths, loss recovery, automatic volume models"),
+    read("audio.catalog", "R17 R19 R20 R22 R24", "Choices with labels and descriptions: noise models (also the comparison models of Compare voice models), strengths, voice chain presets and stage sliders, receive latency, packet lengths, loss recovery, automatic volume models"),
     read("audio.settings.get", "R13-R30", "Saved and draft voice settings, whether the draft differs, and the delay estimate for the draft"),
     write("audio.settings.patch", "R13-R30", "Merge a change into the draft; answers like get"),
     write("audio.settings.save", "R13-R30", "Apply the draft to calls and save it"),
@@ -93,8 +92,6 @@ pub const METHODS: &[Method] = &[
     write("audio.chain.preset", "R22", "Apply a voice chain preset to the draft"),
     action("audio.listen.start", "R30", "Start Listen to Myself with the draft"),
     action("audio.listen.stop", "R30", "Stop Listen to Myself"),
-    action("audio.compare.start", "R19", "Compare voice models on your own voice"),
-    action("audio.compare.stop", "R19", "Stop a comparison"),
     read("audio.setup.get", "R31", "Whether guided sound setup was offered"),
     write("audio.setup.done", "R31", "Remember that guided sound setup was finished or skipped"),
     action("audio.diagnostics.watch", "R33", "Turn live diagnostics events on or off"),
@@ -265,6 +262,26 @@ mod tests {
             assert!(find(name).unwrap().confirm, "{name}");
         }
         assert!(METHODS.iter().filter(|m| m.kind == MethodKind::Read).all(|m| !m.confirm));
+    }
+
+    /// `ui/fluxer/relay/host/methods.ts` lists exactly these methods and
+    /// topics, in the same order, so the page cannot call a name Rust lacks.
+    #[test]
+    fn typescript_mirror_lists_the_same_methods() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/fluxer/relay/host/methods.ts");
+        let text = std::fs::read_to_string(path).expect("methods.ts");
+        let quoted = |section: &str| -> Vec<String> {
+            let start = text.find(section).expect(section);
+            let body = &text[start..];
+            let body = &body[..body.find("] as const").unwrap()];
+            body.lines()
+                .filter_map(|line| line.trim().strip_prefix('\'')?.strip_suffix("',").map(str::to_owned))
+                .collect()
+        };
+        let methods: Vec<String> = METHODS.iter().map(|m| m.name.to_owned()).collect();
+        assert_eq!(quoted("RELAY_METHODS = ["), methods);
+        let topics: Vec<String> = TOPICS.iter().map(|(t, _)| (*t).to_owned()).collect();
+        assert_eq!(quoted("RELAY_TOPICS = ["), topics);
     }
 
     /// Every inventory row that names a method namespace has at least one
