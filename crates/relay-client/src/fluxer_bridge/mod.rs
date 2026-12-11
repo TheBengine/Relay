@@ -31,6 +31,10 @@ pub(crate) enum Outcome {
     /// The answer arrives with a later `Update`. Get the ticket from
     /// [`Core::defer`] and call [`Core::complete`] when it is there.
     Later(Ticket),
+    /// A binary answer that is known now. For a later one, return `Later`
+    /// and call [`Core::complete_bytes`].
+    #[allow(dead_code)]
+    Bytes(Bytes),
 }
 
 /// The hooks of one area. Give only the ones you need:
@@ -120,6 +124,16 @@ pub(crate) enum HttpReply {
     /// `index.html`: the client routes by path.
     Page,
     Json(Response),
+    Bytes(Bytes),
+}
+
+/// A binary answer, for media decrypted in Rust. It stays in memory: it is
+/// wiped when dropped, and the host hands it to the page without a file.
+/// The copy the WebView receives is outside our reach.
+pub(crate) struct Bytes {
+    pub(crate) status: u16,
+    pub(crate) content_type: String,
+    pub(crate) bytes: zeroize::Zeroizing<Vec<u8>>,
 }
 
 pub(crate) enum WsOut {
@@ -262,6 +276,15 @@ impl Core {
         self.engine.complete(ticket, response);
     }
 
+    /// Like `complete`, with a binary answer. Does nothing when the ticket has
+    /// already been answered or has timed out.
+    #[allow(dead_code)]
+    pub(crate) fn complete_bytes(&mut self, ticket: Ticket, bytes: Bytes) {
+        if let Some(reply) = self.waiting.remove(&ticket) {
+            reply(HttpReply::Bytes(bytes));
+        }
+    }
+
     /// A gateway event for every open connection of the page.
     pub(crate) fn dispatch(&mut self, dispatch: Dispatch) {
         self.engine.dispatch(&dispatch);
@@ -305,6 +328,7 @@ impl Core {
         };
         match outcome {
             Outcome::Now(response) => reply(HttpReply::Json(response)),
+            Outcome::Bytes(bytes) => reply(HttpReply::Bytes(bytes)),
             Outcome::Later(ticket) => {
                 self.waiting.insert(ticket, reply);
             }
