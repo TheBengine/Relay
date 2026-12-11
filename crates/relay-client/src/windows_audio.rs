@@ -1,8 +1,12 @@
 //! Event-driven WASAPI shared-mode streams. All COM objects stay on their owner
 //! thread; unsupported devices/formats are rejected before CPAL fallback opens.
 use crate::audio_wake::Event;
+use crate::output_fill::{OutputFill, Step};
 use std::{
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc, Arc,
+    },
     thread::{self, JoinHandle},
 };
 use windows::{
@@ -30,6 +34,9 @@ pub(crate) struct PeriodInfo {
     pub min_frames: u32,
     pub fundamental_frames: u32,
     pub buffer_frames: u32,
+    /// Output only: frames kept queued in that buffer when the stream starts
+    /// (`output_fill.rs`). Zero for a microphone.
+    pub queued_frames: u32,
     /// What the driver reports for the stream's own latency (100 ns units).
     pub stream_latency_hns: i64,
     pub sample_rate: u32,
@@ -48,9 +55,22 @@ impl PeriodInfo {
 }
 type CaptureCallback = Box<dyn FnMut(&[f32]) + Send>;
 type RenderCallback = Box<dyn FnMut(&mut [f32]) + Send>;
+/// How an output stream keeps the device buffer filled (`output_fill.rs`).
+#[derive(Default)]
+pub(crate) struct RenderFill {
+    /// Keep one period queued instead of the whole buffer.
+    pub short: bool,
+    /// Receives what the stream keeps queued now, in microseconds; it grows
+    /// if Windows ever finds the queue empty.
+    pub queued_us: Option<Arc<AtomicU32>>,
+    /// How often the short fill has had to grow. A stream starts from this
+    /// (`OutputFill::resume`) and raises it, so a PC that needs more queued
+    /// has one missed pass, not one in every call.
+    pub learned: Option<Arc<AtomicU32>>,
+}
 enum Callback {
     Capture(CaptureCallback),
-    Render(RenderCallback),
+    Render(RenderCallback, RenderFill),
 }
 pub(crate) struct Stream {
     stop: Arc<Event>,
@@ -85,7 +105,25 @@ impl Stream {
             name,
             rate,
             channels,
-            Callback::Render(Box::new(callback)),
+            Callback::Render(Box::new(callback), RenderFill::default()),
+            Box::new(error),
+        )
+    }
+    /// Like `output`, with a choice of how much sound stays queued in the
+    /// device buffer.
+    pub(crate) fn output_with_fill(
+        name: String,
+        rate: u32,
+        channels: u16,
+        fill: RenderFill,
+        callback: impl FnMut(&mut [f32]) + Send + 'static,
+        error: impl FnMut(String) + Send + 'static,
+    ) -> std::result::Result<Self, String> {
+        Self::open(
+            name,
+            rate,
+            channels,
+            Callback::Render(Box::new(callback), fill),
             Box::new(error),
         )
     }
@@ -329,12 +367,26 @@ fn run(
         let frames = client.GetBufferSize()?;
         let samples = frames_to_samples(frames, channels).ok_or_else(invalid)?;
         client.SetEventHandle(audio_event.0)?;
+        let mut fill = match &callback {
+            Callback::Render(_, choice) => {
+                let learned = choice.learned.as_ref().map_or(0, |cell| cell.load(Ordering::Acquire));
+                Some(OutputFill::new(choice.short, selected, frames, rate).resume(learned))
+            }
+            Callback::Capture(_) => None,
+        };
+        let queued_us = |frames: u32| (u64::from(frames) * 1_000_000 / u64::from(rate.max(1))) as u32;
+        if let (Some(fill), Callback::Render(_, RenderFill { queued_us: Some(report), .. })) =
+            (&fill, &callback)
+        {
+            report.store(queued_us(fill.target()), Ordering::Release);
+        }
         let info = PeriodInfo {
             engine_frames: selected,
             default_frames: default,
             min_frames: min,
             fundamental_frames: fundamental,
             buffer_frames: frames,
+            queued_frames: fill.as_ref().map_or(0, OutputFill::target),
             // Diagnostic only: a driver that cannot say reports zero.
             stream_latency_hns: client.GetStreamLatency().unwrap_or(0),
             sample_rate: rate,
@@ -357,9 +409,11 @@ fn run(
         {
             return Ok(());
         }
-        if let Some(output) = &output {
-            output.GetBuffer(frames)?;
-            output.ReleaseBuffer(frames, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
+        if let (Some(output), Some(fill)) = (&output, &fill) {
+            // Silence for Windows' first passes: as much as stays queued later.
+            let prefill = fill.target();
+            output.GetBuffer(prefill)?;
+            output.ReleaseBuffer(prefill, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
         }
         client.Start()?;
         let _running = Running(&client);
@@ -401,14 +455,34 @@ fn run(
                         drop(lease);
                     }
                 }
-                Callback::Render(callback) => {
+                Callback::Render(callback, choice) => {
                     let output = output.as_ref().unwrap();
-                    let available = frames
-                        .checked_sub(client.GetCurrentPadding()?)
-                        .ok_or_else(invalid)?;
-                    if available == 0 {
-                        continue;
+                    let fill = fill.as_mut().unwrap();
+                    let padding = client.GetCurrentPadding()?;
+                    if padding > frames {
+                        return Err(invalid());
                     }
+                    let available = match fill.on_event(padding) {
+                        Step::Render(available) => available,
+                        Step::Wait => continue,
+                        Step::Pad(extra) => {
+                            // Windows took a pass before this refill. Keep one
+                            // more period queued from here on.
+                            output.GetBuffer(extra)?;
+                            output.ReleaseBuffer(extra, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
+                            if let Some(report) = &choice.queued_us {
+                                report.store(queued_us(fill.target()), Ordering::Release);
+                            }
+                            if let Some(learned) = &choice.learned {
+                                learned.fetch_max(fill.raised(), Ordering::AcqRel);
+                            }
+                            eprintln!(
+                                "WASAPI output: a pass found the queue empty; keeping {} frames queued",
+                                fill.target()
+                            );
+                            continue;
+                        }
+                    };
                     let count = frames_to_samples(available, channels).ok_or_else(invalid)?;
                     let data = output.GetBuffer(available)?;
                     let _lease = RenderLease(output, available);
@@ -445,6 +519,7 @@ mod tests {
             min_frames: 120,
             fundamental_frames: 120,
             buffer_frames: 240,
+            queued_frames: 240,
             stream_latency_hns: 25_000,
             sample_rate: 48000,
             channels: 2,
@@ -646,6 +721,82 @@ mod tests {
             assert!(steady.len() > 50);
         }
     }
+    /// Opens the default speakers twice, 10 s each, playing only silence:
+    /// with the full fill and with the short fill (`output_fill.rs`). Prints
+    /// what each keeps queued and checks that the short fill holds less, asks
+    /// for one period per event and never had to grow. Opens no microphone.
+    /// `RELAY_MEASURE_OUTPUT` picks a device by name.
+    #[test]
+    #[ignore = "Opens the real default speakers, silent; run by hand to check the short fill"]
+    fn actual_short_fill_keeps_less_queued_than_the_full_fill_without_missed_passes() {
+        use std::{sync::Mutex, time::Duration};
+        let (mut name, rate, channels) = default_endpoint(false);
+        if let Ok(chosen) = std::env::var("RELAY_MEASURE_OUTPUT") {
+            name = chosen;
+        }
+        let mut results = Vec::new();
+        for short in [false, true] {
+            let queued = Arc::new(AtomicU32::new(0));
+            let sizes: Arc<Mutex<Vec<usize>>> = Arc::new(Mutex::new(Vec::with_capacity(8192)));
+            let record = sizes.clone();
+            let errors = Arc::new(Mutex::new(Vec::new()));
+            let failures = errors.clone();
+            let stream = Stream::output_with_fill(
+                name.clone(),
+                rate,
+                channels,
+                RenderFill {
+                    short,
+                    queued_us: Some(queued.clone()),
+                    learned: None,
+                },
+                move |data| {
+                    data.fill(0.0);
+                    record.lock().unwrap().push(data.len() / channels as usize);
+                },
+                move |error: String| failures.lock().unwrap().push(error),
+            )
+            .unwrap();
+            let info = stream.info;
+            let at_start = queued.load(Ordering::Acquire);
+            stream.play().unwrap();
+            thread::sleep(Duration::from_secs(10));
+            drop(stream);
+            assert!(errors.lock().unwrap().is_empty(), "{:?}", errors.lock().unwrap());
+            let at_end = queued.load(Ordering::Acquire);
+            let sizes = sizes.lock().unwrap();
+            // Skip the first events: start-up.
+            let steady = &sizes[sizes.len().min(20)..];
+            assert!(steady.len() > 100, "only {} events", sizes.len());
+            println!(
+                "{} fill on \"{name}\": period {} frames ({:.3} ms), buffer {} frames ({:.3} ms), \
+                 queued {} frames ({:.3} ms at start, {:.3} ms after 10 s), {} events, \
+                 {}..={} frames per event",
+                if short { "short" } else { "full" },
+                info.engine_frames,
+                info.period_ms(),
+                info.buffer_frames,
+                info.frames_ms(info.buffer_frames),
+                info.queued_frames,
+                at_start as f32 / 1000.0,
+                at_end as f32 / 1000.0,
+                steady.len(),
+                steady.iter().min().unwrap(),
+                steady.iter().max().unwrap(),
+            );
+            assert_eq!(at_start, at_end, "the fill had to grow: Windows found the queue empty");
+            assert!(steady.iter().all(|frames| *frames == info.engine_frames as usize));
+            results.push(info);
+        }
+        let (full, short) = (results[0], results[1]);
+        assert_eq!(full.queued_frames, full.buffer_frames);
+        assert!(short.queued_frames <= full.queued_frames);
+        println!(
+            "the short fill keeps {:.3} ms less sound queued",
+            full.frames_ms(full.queued_frames - short.queued_frames)
+        );
+    }
+
     #[test]
     fn untrusted_driver_sizes_are_bounded_before_slices_or_allocations() {
         assert_eq!(frames_to_samples(480, 2), Some(960));

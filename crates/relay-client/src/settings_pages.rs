@@ -1566,6 +1566,11 @@ impl RelayApp {
         {
             ui.checkbox(&mut self.prefs.audio.low_latency_device, "Use the shortest supported Windows audio period").on_hover_text("Relay asks the device for its smallest supported shared audio period. If the device cannot use it, Relay automatically uses the normal audio driver. Other apps can keep playing audio.");
             controls::description(ui, "The actual device period appears in Troubleshooting during a call. Device timing is separate from the settings estimate.");
+            ui.add_enabled(
+                self.prefs.audio.low_latency_device,
+                egui::Checkbox::new(&mut self.prefs.audio.short_output_buffer, "Keep less sound waiting in the Windows output buffer"),
+            ).on_hover_text("Relay keeps one audio period queued in the Windows output buffer (never less than 2.5 ms) instead of filling the whole buffer, about two periods. You hear everyone that much sooner: 8 ms on a typical USB audio interface. The sound itself is unchanged. If Windows ever finds the buffer empty, Relay keeps one more period until you restart Relay or change the output device. Switch this off to fill the whole buffer again.");
+            controls::description(ui, "Needs the shortest Windows audio period above. Troubleshooting shows how much is kept during a call.");
         }
         let direct_response = ui.checkbox(&mut self.prefs.audio.direct_voice_enabled, "Use a direct connection when faster").on_hover_text("Both participants must enable this. Your network address is shared with the other participant. Encrypted voice returns to the server if the direct route fails. If a server permission update is lost, it can take up to half a second to apply.");
         if ui
@@ -1846,7 +1851,8 @@ impl RelayApp {
                 ("Speakers", stats.output_timing),
             ] {
                 if let Some(timing) = timing {
-                    ui.label(format!("{label}: {:.2} ms shared audio period (default {:.2} ms); device buffer {:.2} ms", timing.period_ms, timing.default_period_ms, timing.buffer_ms));
+                    let queued = timing.queued_ms.map_or(String::new(), |ms| format!(", {ms:.2} ms of it kept filled"));
+                    ui.label(format!("{label}: {:.2} ms shared audio period (default {:.2} ms); device buffer {:.2} ms{queued}", timing.period_ms, timing.default_period_ms, timing.buffer_ms));
                 } else {
                     ui.label(format!(
                         "{label}: compatibility audio driver; device timing unavailable"

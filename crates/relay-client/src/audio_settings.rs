@@ -278,6 +278,11 @@ pub struct AudioSettings {
     pub local_voice_gateways: bool,
     /// Prefer the smallest supported Windows shared-mode audio period.
     pub low_latency_device: bool,
+    /// Keep one audio period queued in the Windows output buffer instead of
+    /// filling it (`output_fill.rs`): the same sound, heard sooner. On for new
+    /// profiles and for files written before it existed (decided 11 Dec
+    /// 2026); a profile that switched it off keeps that.
+    pub short_output_buffer: bool,
     pub overlay_enabled: bool,
     pub overlay_x: f32,
     pub overlay_y: f32,
@@ -349,6 +354,7 @@ impl Default for AudioSettings {
             direct_voice_enabled: false,
             local_voice_gateways: false,
             low_latency_device: true,
+            short_output_buffer: true,
             overlay_enabled: false,
             overlay_x: 24.0,
             overlay_y: 24.0,
@@ -1274,6 +1280,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_short_output_buffer_is_on_unless_switched_off_and_is_saved() {
+        use super::AudioSettings;
+        // New profiles and files written before the setting existed.
+        assert!(AudioSettings::default().short_output_buffer);
+        assert!(AudioSettings::new_profile().short_output_buffer);
+        for text in [r#"{}"#, r#"{"low_latency_device":true}"#] {
+            let old: AudioSettings = serde_json::from_str(text).unwrap();
+            assert!(old.short_output_buffer, "{text}");
+        }
+        // Switching it off is kept.
+        let chosen = AudioSettings { short_output_buffer: false, ..Default::default() };
+        let text = serde_json::to_string(&chosen).unwrap();
+        assert!(text.contains(r#""short_output_buffer":false"#), "{text}");
+        let back: AudioSettings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, chosen);
+        assert!(!back.short_output_buffer);
     }
 
     #[test]
