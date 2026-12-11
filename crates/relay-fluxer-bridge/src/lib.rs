@@ -12,6 +12,7 @@ pub mod discovery;
 pub mod gateway;
 pub mod ids;
 pub mod rest;
+pub mod world;
 
 use serde_json::Value;
 
@@ -95,6 +96,9 @@ pub trait Ids {
     fn snowflake(&mut self, kind: ids::Kind, relay_id: &str, created_ms: u64) -> String;
     /// The Relay id behind a snowflake the client sent, if it is of `kind`.
     fn relay_id(&self, kind: ids::Kind, snowflake: &str) -> Option<String>;
+    /// The snowflake of a Relay id that has been seen before, without
+    /// creating one. Use it for references to objects that may not be loaded.
+    fn existing(&self, kind: ids::Kind, relay_id: &str) -> Option<String>;
 }
 
 impl Ids for ids::IdMap {
@@ -108,6 +112,10 @@ impl Ids for ids::IdMap {
             Some((found, id)) if found == kind => Some(id.to_owned()),
             _ => None,
         }
+    }
+
+    fn existing(&self, kind: ids::Kind, relay_id: &str) -> Option<String> {
+        ids::IdMap::existing(self, kind, relay_id).map(|value| value.to_string())
     }
 }
 
@@ -140,6 +148,8 @@ mod tests {
             Some("general")
         );
         assert_eq!(Ids::relay_id(&map, ids::Kind::User, &flake), None);
+        assert_eq!(Ids::existing(&map, ids::Kind::Channel, "general"), Some(flake.clone()));
+        assert_eq!(Ids::existing(&map, ids::Kind::Channel, "never seen"), None);
         assert_eq!(Ids::relay_id(&map, ids::Kind::Channel, "not a number"), None);
     }
 }
