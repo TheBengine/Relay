@@ -19,6 +19,10 @@ mod windows_audio;
 
 #[cfg(windows)]
 mod account_webview;
+#[cfg(feature = "web-ui")]
+mod fluxer_bridge;
+#[cfg(feature = "web-ui")]
+mod web_shell;
 mod adaptive_audio;
 mod arrival_delay;
 #[cfg(feature = "native-rtc")]
@@ -175,6 +179,11 @@ fn main() -> eframe::Result<()> {
     tls_crypto::initialize();
     // A Relay restarted by this process re-reads its data location itself.
     data_location::forget_inherited();
+    // The new UI is this binary's module tree with its own window.
+    #[cfg(feature = "web-ui")]
+    if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
+        std::process::exit(web_shell::run());
+    }
     let original_args: Vec<_> = std::env::args_os().collect();
     let args: Vec<String> = original_args
         .iter()

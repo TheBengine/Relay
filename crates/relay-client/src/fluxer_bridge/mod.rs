@@ -1,0 +1,574 @@
+//! The wiring between Fluxer's client (running in the `relay-web` window) and
+//! Relay's core. The pure translation lives in `relay-fluxer-bridge`; this
+//! module owns the `Network`, runs on one thread and is the only place where
+//! the two meet.
+//!
+//! Each area of the UI has its own file here and registers in [`AREAS`].
+//! `docs/fluxer-bridge/extension-points.md` is the contract.
+
+// The Core API is written for the area modules, which land in their own PRs.
+#![allow(dead_code)]
+
+mod foundation;
+
+use crate::network::{Command, Network, Update};
+use eframe::egui;
+use relay_fluxer_bridge::engine::{Asked, Conn, Effect, Engine, Ticket};
+use relay_fluxer_bridge::ids::IdMap;
+use relay_fluxer_bridge::rest::{self, Target};
+use relay_fluxer_bridge::{discovery, Dispatch, Request, Response};
+use relay_protocol::Bootstrap;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// What a route handler returns.
+pub(crate) enum Outcome {
+    /// The answer is known.
+    Now(Response),
+    /// The answer arrives with a later `Update`. Get the ticket from
+    /// [`Core::defer`] and call [`Core::complete`] when it is there.
+    Later(Ticket),
+}
+
+/// The hooks of one area. Give only the ones you need:
+/// `Area { name: "people", rest: people::rest, ..Area::NONE }`.
+pub(crate) struct Area {
+    pub name: &'static str,
+    /// A request under `/api/v1`. Return `None` when the path is not yours.
+    pub rest: fn(&mut Core, &Request) -> Option<Outcome>,
+    /// A request under `/media`.
+    pub media: fn(&mut Core, &Request) -> Option<Outcome>,
+    /// Every update from Relay's core, after the foundation has seen it.
+    pub on_update: fn(&mut Core, &Update),
+    /// READY's `d`, once per IDENTIFY, after the foundation has filled it.
+    pub ready: fn(&mut Core, &mut Value),
+    /// One guild of READY, `GUILD_CREATE` or `GUILD_SYNC`. The second
+    /// argument is the Relay server id.
+    pub guild: fn(&mut Core, &str, &mut Value),
+    /// A client gateway opcode the foundation does not handle.
+    pub op: fn(&mut Core, u8, &Value) -> bool,
+    /// `relay.invoke` from the page: request id, method, params. Answer with
+    /// [`Core::deliver`]. Return false when the method is not yours.
+    pub invoke: fn(&mut Core, u64, &str, &Value) -> bool,
+}
+
+impl Area {
+    pub(crate) const NONE: Area = Area {
+        name: "",
+        rest: |_, _| None,
+        media: |_, _| None,
+        on_update: |_, _| {},
+        ready: |_, _| {},
+        guild: |_, _, _| {},
+        op: |_, _, _| false,
+        invoke: |_, _, _, _| false,
+    };
+}
+
+/// Areas are asked in this order and the first answer wins. Every area
+/// returns `None` outside its own written list of routes, so the order only
+/// breaks ties. The foundation's stand-in routes come last.
+pub(crate) const AREAS: &[Area] = &[foundation::AREA];
+
+/// What the window sends to the bridge thread.
+pub(crate) enum HostEvent {
+    /// A request for the page's origin: a file, the discovery document, the
+    /// API or media.
+    Http {
+        method: String,
+        path_and_query: String,
+        body: Vec<u8>,
+        reply: Box<dyn FnOnce(HttpReply) + Send>,
+    },
+    /// The page opened a gateway connection. `sink` carries frames back.
+    WsOpen {
+        conn: Conn,
+        sink: Box<dyn Fn(WsOut) + Send>,
+    },
+    WsText {
+        conn: Conn,
+        text: String,
+    },
+    WsBinary {
+        conn: Conn,
+        bytes: Vec<u8>,
+    },
+    WsClosed {
+        conn: Conn,
+    },
+    /// A `relay.invoke` message from the page, as JSON text.
+    Invoke {
+        json: String,
+    },
+    /// Relay's core has updates waiting.
+    Wake,
+    Quit,
+}
+
+pub(crate) enum HttpReply {
+    /// A file of the built client, as a path inside its folder.
+    File(String),
+    /// `index.html`: the client routes by path.
+    Page,
+    Json(Response),
+}
+
+pub(crate) enum WsOut {
+    Text(String),
+    Close { code: u16, reason: String },
+}
+
+/// Where the bridge sends what is not an answer to a request.
+pub(crate) struct Host {
+    /// The page's origin, like `http://127.0.0.1:47800`.
+    pub origin: String,
+    /// The gateway address the page is told to use.
+    pub gateway: String,
+    /// Runs `window.__relayHost.deliver(<json>)` in the page.
+    pub deliver: Box<dyn Fn(String) + Send>,
+}
+
+pub(crate) struct Core {
+    engine: Engine,
+    network: Network,
+    repaint: egui::Context,
+    host: Host,
+    /// The page's token for this run. It never leaves this PC and names no
+    /// Relay session: the sessions stay in Relay's core.
+    token: String,
+    /// The server URL behind each signed-in server id.
+    urls: HashMap<String, String>,
+    sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
+    waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
+    next_request: u64,
+    unknown: HashSet<String>,
+}
+
+impl Core {
+    /// Send a command to Relay's core.
+    pub(crate) fn network(&self) -> &Network {
+        &self.network
+    }
+
+    /// Send a command and report a refusal as a 503 answer.
+    pub(crate) fn send(&self, command: Command) -> Result<(), Response> {
+        self.network
+            .send(command)
+            .map_err(|error| Response::error(503, "RELAY_BUSY", &error))
+    }
+
+    /// The signed-in Relay servers with their last snapshot.
+    pub(crate) fn servers(&self) -> &[Bootstrap] {
+        self.engine.servers()
+    }
+
+    pub(crate) fn server(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.engine.server(server_id)
+    }
+
+    /// The URL of a signed-in server, as `CommandOrigin` wants it.
+    pub(crate) fn server_url(&self, server_id: &str) -> Option<&str> {
+        self.urls.get(server_id).map(String::as_str)
+    }
+
+    pub(crate) fn ids(&mut self) -> &mut IdMap {
+        self.engine.ids()
+    }
+
+    pub(crate) fn engine(&mut self) -> &mut Engine {
+        &mut self.engine
+    }
+
+    /// The page's origin. Media URLs must be absolute on it.
+    pub(crate) fn origin(&self) -> &str {
+        &self.host.origin
+    }
+
+    pub(crate) fn now_ms(&self) -> u64 {
+        now_ms()
+    }
+
+    /// A request id for a `Command` that no other area uses.
+    pub(crate) fn request_id(&mut self) -> u64 {
+        self.next_request += 1;
+        self.next_request
+    }
+
+    pub(crate) fn defer(&mut self) -> Ticket {
+        self.engine.defer(now_ms())
+    }
+
+    pub(crate) fn complete(&mut self, ticket: Ticket, response: Response) {
+        self.engine.complete(ticket, response);
+    }
+
+    /// A gateway event for every open connection of the page.
+    pub(crate) fn dispatch(&mut self, dispatch: Dispatch) {
+        self.engine.dispatch(&dispatch);
+    }
+
+    /// A `relay.invoke` result or event for the page.
+    pub(crate) fn deliver(&self, message: &Value) {
+        (self.host.deliver)(message.to_string());
+    }
+
+    /// The headless context whose repaint requests wake the bridge. Pass it
+    /// where Relay's core or the voice engine wants an `egui::Context`.
+    pub(crate) fn repaint_context(&self) -> &egui::Context {
+        &self.repaint
+    }
+
+    /// The token the page must present. Only the sign-in route hands it out.
+    pub(crate) fn page_token(&self) -> &str {
+        &self.token
+    }
+
+    // The host's side
+
+    fn http(
+        &mut self,
+        method: &str,
+        path_and_query: &str,
+        body: &[u8],
+        reply: Box<dyn FnOnce(HttpReply) + Send>,
+    ) {
+        let outcome = match rest::classify(method, path_and_query, body) {
+            Target::Discovery => Outcome::Now(Response::ok(discovery::document(
+                &self.host.origin,
+                &self.host.gateway,
+                &discovery::Features::stage_one(),
+            ))),
+            Target::Asset(path) => return reply(HttpReply::File(path)),
+            Target::Page => return reply(HttpReply::Page),
+            Target::Api(request) => self.route(&request, |area| area.rest),
+            Target::Media(request) => self.route(&request, |area| area.media),
+        };
+        match outcome {
+            Outcome::Now(response) => reply(HttpReply::Json(response)),
+            Outcome::Later(ticket) => {
+                self.waiting.insert(ticket, reply);
+            }
+        }
+    }
+
+    fn route(
+        &mut self,
+        request: &Request,
+        hook: fn(&Area) -> fn(&mut Core, &Request) -> Option<Outcome>,
+    ) -> Outcome {
+        for area in AREAS {
+            if let Some(outcome) = hook(area)(self, request) {
+                return outcome;
+            }
+        }
+        let shape = rest::route_shape(request);
+        if self.unknown.insert(shape.clone()) {
+            eprintln!("relay-web: no route for {shape}");
+        }
+        Outcome::Now(rest::unknown_route(request))
+    }
+
+    fn online(&self) -> impl Fn(&str, &str) -> bool {
+        let online: HashSet<(String, String)> = self
+            .engine
+            .servers()
+            .iter()
+            .flat_map(|server| {
+                let own = (server.server_id.clone(), server.user.id.clone());
+                server
+                    .presence
+                    .iter()
+                    .filter(|presence| !matches!(presence.status.as_str(), "offline" | "invisible"))
+                    .map(|presence| (server.server_id.clone(), presence.user_id.clone()))
+                    .chain(std::iter::once(own))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        move |server: &str, user: &str| online.contains(&(server.to_owned(), user.to_owned()))
+    }
+
+    fn gateway(&mut self, asked: Vec<Asked>) {
+        for ask in asked {
+            match ask {
+                Asked::Identify { conn, token } => self.identify(conn, &token),
+                Asked::GuildSync {
+                    conn,
+                    server_id,
+                    mut guild,
+                } => {
+                    for area in AREAS {
+                        (area.guild)(self, &server_id, &mut guild);
+                    }
+                    self.engine.dispatch_to(
+                        conn,
+                        &Dispatch {
+                            event: "GUILD_SYNC",
+                            data: guild,
+                        },
+                    );
+                }
+                Asked::Op { op, data, .. } => {
+                    let taken = AREAS.iter().any(|area| (area.op)(self, op, &data));
+                    if !taken && self.unknown.insert(format!("op {op}")) {
+                        eprintln!("relay-web: no handler for gateway op {op}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn identify(&mut self, conn: Conn, token: &str) {
+        if token != self.token {
+            return self.engine.reject(conn);
+        }
+        let now = now_ms();
+        let session = format!("relay-{}", uuid::Uuid::new_v4().simple());
+        let Some(mut ready) = self.engine.build_ready(&session, now) else {
+            // Nobody is signed in to a Relay server: the page must sign in again.
+            return self.engine.reject(conn);
+        };
+        let server_ids: Vec<String> = self
+            .engine
+            .servers()
+            .iter()
+            .map(|server| server.server_id.clone())
+            .collect();
+        if let Some(guilds) = ready.get_mut("guilds").and_then(Value::as_array_mut) {
+            for (server_id, guild) in server_ids.iter().zip(guilds.iter_mut()) {
+                for area in AREAS {
+                    (area.guild)(self, server_id, guild);
+                }
+            }
+        }
+        for area in AREAS {
+            (area.ready)(self, &mut ready);
+        }
+        self.engine.ready(conn, ready);
+    }
+
+    /// A server connected or sent a new snapshot: tell the page.
+    fn server_changed(&mut self, url: Option<&str>, bootstrap: Bootstrap) {
+        let server_id = bootstrap.server_id.clone();
+        if let Some(url) = url {
+            self.urls.insert(server_id.clone(), url.to_owned());
+        }
+        self.engine.set_server(bootstrap);
+        let Some(mut guild) = self.engine.guild(&server_id, now_ms()) else {
+            return;
+        };
+        for area in AREAS {
+            (area.guild)(self, &server_id, &mut guild);
+        }
+        // The client treats a GUILD_CREATE for a guild it knows as a refresh.
+        self.engine.dispatch(&Dispatch {
+            event: "GUILD_CREATE",
+            data: guild,
+        });
+    }
+
+    fn update(&mut self, update: Update) {
+        match &update {
+            Update::Connected { url, bootstrap, .. }
+            | Update::AccountLoginComplete { url, bootstrap, .. } => {
+                self.server_changed(Some(url), (**bootstrap).clone());
+            }
+            Update::Bootstrap(bootstrap) => self.server_changed(None, bootstrap.clone()),
+            // The page reconnects and waits; READY is refused until a server
+            // is back.
+            Update::Disconnected => {
+                eprintln!("relay-web: Relay lost its server connection");
+                self.engine.server_lost()
+            }
+            _ => {}
+        }
+        for area in AREAS {
+            (area.on_update)(self, &update);
+        }
+    }
+
+    fn invoke(&mut self, json: &str) {
+        let Ok(message) = serde_json::from_str::<Value>(json) else {
+            return;
+        };
+        if message.get("op").and_then(Value::as_str) != Some("relay.invoke") {
+            return;
+        }
+        let (Some(id), Some(method)) = (
+            message.get("id").and_then(Value::as_u64),
+            message.get("method").and_then(Value::as_str),
+        ) else {
+            return;
+        };
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        if !AREAS
+            .iter()
+            .any(|area| (area.invoke)(self, id, method, &params))
+        {
+            self.deliver(&serde_json::json!({
+                "kind": "result", "id": id, "ok": false,
+                "error": {"code": "UNKNOWN_METHOD", "message": format!("Relay has no method {method}")}
+            }));
+        }
+    }
+
+    fn carry_out(&mut self) {
+        for effect in self.engine.take_effects() {
+            match effect {
+                Effect::Frame { conn, text } => {
+                    if let Some(sink) = self.sinks.get(&conn) {
+                        sink(WsOut::Text(text));
+                    }
+                }
+                Effect::Close { conn, code, reason } => {
+                    eprintln!("relay-web: closing gateway connection {conn}: {code} {reason}");
+                    if let Some(sink) = self.sinks.remove(&conn) {
+                        sink(WsOut::Close { code, reason });
+                    }
+                }
+                Effect::Answer { ticket, response } => {
+                    if let Some(reply) = self.waiting.remove(&ticket) {
+                        reply(HttpReply::Json(response));
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// What to do when the bridge starts, before the page asks for anything.
+pub(crate) enum Start {
+    /// Open the saved session of this server, like the egui app does.
+    Resume {
+        url: String,
+        expected_server_id: Option<String>,
+    },
+    /// Sign in with a password (smoke runs; never saved).
+    Password {
+        url: String,
+        username: String,
+        password: String,
+    },
+    Nothing,
+}
+
+/// Runs the bridge until `HostEvent::Quit` or until every sender is gone.
+/// `data_dir` holds the id map. `wake` must send `HostEvent::Wake` into
+/// `events`.
+pub(crate) fn run(
+    events: mpsc::Receiver<HostEvent>,
+    wake: impl Fn() + Send + Sync + 'static,
+    host: Host,
+    data_dir: &Path,
+    start: Start,
+) -> Result<(), String> {
+    let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
+    let repaint = egui::Context::default();
+    repaint.set_request_repaint_callback(move |_| wake());
+    let mut core = Core {
+        engine: Engine::new(ids),
+        network: Network::with_call_alerts(repaint.clone(), None),
+        repaint,
+        host,
+        token: uuid::Uuid::new_v4().simple().to_string(),
+        urls: HashMap::new(),
+        sinks: HashMap::new(),
+        waiting: HashMap::new(),
+        next_request: 1 << 40,
+        unknown: HashSet::new(),
+    };
+    let started = match start {
+        Start::Resume {
+            url,
+            expected_server_id,
+        } => core.network.send(Command::Resume {
+            url,
+            expected_server_id,
+        }),
+        Start::Password {
+            url,
+            username,
+            password,
+        } => {
+            let request_id = core.request_id();
+            core.network.send(Command::Auth {
+                authority: None,
+                url,
+                expected_server_id: None,
+                request: relay_protocol::AuthRequest {
+                    second_factor: None,
+                    initial_protection: None,
+                    username,
+                    password,
+                    invite: String::new(),
+                },
+                register: false,
+                request_id,
+            })
+        }
+        Start::Nothing => Ok(()),
+    };
+    if let Err(error) = started {
+        eprintln!("relay-web: could not start the saved session: {error}");
+    }
+    let mut last_save = now_ms();
+    loop {
+        // Updates can arrive without a wake when the core's queue was full.
+        let event = match events.recv_timeout(Duration::from_millis(250)) {
+            Ok(event) => Some(event),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+        let online = core.online();
+        match event {
+            Some(HostEvent::Http {
+                method,
+                path_and_query,
+                body,
+                reply,
+            }) => core.http(&method, &path_and_query, &body, reply),
+            Some(HostEvent::WsOpen { conn, sink }) => {
+                if core.engine.open(conn).is_ok() {
+                    core.sinks.insert(conn, sink);
+                }
+            }
+            Some(HostEvent::WsText { conn, text }) => {
+                let asked = core.engine.text(conn, &text, now_ms(), &online);
+                core.gateway(asked);
+            }
+            Some(HostEvent::WsBinary { conn, bytes }) => {
+                let asked = core.engine.binary(conn, &bytes, now_ms(), &online);
+                core.gateway(asked);
+            }
+            Some(HostEvent::WsClosed { conn }) => {
+                core.engine.closed(conn);
+                core.sinks.remove(&conn);
+            }
+            Some(HostEvent::Invoke { json }) => core.invoke(&json),
+            Some(HostEvent::Quit) => break,
+            Some(HostEvent::Wake) | None => {}
+        }
+        while let Ok(update) = core.network.try_update() {
+            core.update(update);
+        }
+        core.engine.expire(now_ms());
+        core.carry_out();
+        if now_ms().saturating_sub(last_save) > 5_000 {
+            last_save = now_ms();
+            if let Err(error) = core.engine.ids().save() {
+                eprintln!("relay-web: cannot save the id map: {error}");
+            }
+        }
+    }
+    let _ = core.engine.ids().save();
+    Ok(())
+}
