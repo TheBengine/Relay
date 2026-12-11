@@ -53,7 +53,9 @@ impl Directory for Dir {
                     "channels": [
                         {"id": "c-general", "name": "general", "kind": "text", "topic": ""},
                         {"id": "t1", "name": "Lunch", "kind": "text", "topic": "", "visibility": "private"},
-                        {"id": "t2", "name": "Old", "kind": "text", "topic": "", "visibility": "private"}
+                        {"id": "t2", "name": "Old", "kind": "text", "topic": "", "visibility": "private"},
+                        {"id": "v-lounge", "name": "Lounge", "kind": "voice", "topic": ""},
+                        {"id": "c-lounge-chat", "name": "Lounge chat", "kind": "text", "topic": "", "voice_parent_id": "v-lounge"}
                     ],
                     "members": [],
                     "voice_members": []
@@ -178,6 +180,21 @@ fn channel_and_dm_ids_become_relay_conversations() {
         conversation(&f.ids, &Dir, &f.message),
         None,
         "a message id is not a channel"
+    );
+}
+
+#[test]
+fn a_voice_channels_text_is_its_companion_channel() {
+    let mut f = fixture();
+    let voice = Ids::snowflake(&mut f.ids, Kind::Channel, "srv/v-lounge", 1_796_990_400_000);
+    let found = conversation(&f.ids, &Dir, &voice).unwrap();
+    assert_eq!(
+        found.kind,
+        ConversationKind::Channel("c-lounge-chat".into())
+    );
+    assert_eq!(
+        found.fluxer_id, voice,
+        "the page keeps its voice channel id"
     );
 }
 

@@ -224,6 +224,14 @@ impl Lookup for ServerLookup<'_> {
     fn media_origin(&self) -> &str {
         self.origin
     }
+    fn voice_parent(&self, channel_id: &str) -> Option<String> {
+        self.server
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)?
+            .voice_parent_id
+            .clone()
+    }
 }
 
 // Keys and conversions

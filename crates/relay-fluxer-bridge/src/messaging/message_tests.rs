@@ -20,6 +20,9 @@ impl Lookup for Community {
     fn is_group(&self, channel_id: &str) -> bool {
         channel_id == "g-friends"
     }
+    fn voice_parent(&self, channel_id: &str) -> Option<String> {
+        (channel_id == "c-lounge-chat").then(|| "v-lounge".to_owned())
+    }
     fn media_origin(&self) -> &str {
         ORIGIN
     }
@@ -101,6 +104,15 @@ fn plain_message_has_every_required_field() {
         (flake >> crate::ids::TIMESTAMP_SHIFT) + crate::ids::EPOCH_MS,
         1_796_990_400_250
     );
+}
+
+#[test]
+fn a_voice_companions_messages_show_in_the_voice_channel() {
+    let (_dir, mut ids) = map();
+    let mut message = text("m1", &person("u-bob", "bob"), "hi", "2026-12-11T12:00:00Z");
+    message.channel_id = Some("c-lounge-chat".into());
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &message, None, None).unwrap();
+    assert_eq!(value["channel_id"], SCOPE.channel_id(&mut ids, "v-lounge"));
 }
 
 #[test]

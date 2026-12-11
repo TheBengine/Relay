@@ -624,6 +624,17 @@ pub fn conversation(
         Some((server.to_owned(), id.to_owned()))
     };
     if let Some((server_id, id)) = ids.relay_id(Kind::Channel, channel).and_then(split) {
+        // A voice channel's text lives in its companion text channel.
+        let id = directory
+            .bootstrap(&server_id)
+            .and_then(|server| {
+                server
+                    .channels
+                    .iter()
+                    .find(|c| c.voice_parent_id.as_deref() == Some(id.as_str()))
+            })
+            .map(|companion| companion.id.clone())
+            .unwrap_or(id);
         return Some(Conversation {
             server_id,
             kind: ConversationKind::Channel(id),

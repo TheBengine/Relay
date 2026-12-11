@@ -26,6 +26,12 @@ pub trait Lookup {
     fn is_group(&self, channel_id: &str) -> bool;
     /// The page's own origin, for media URLs (see `media`).
     fn media_origin(&self) -> &str;
+    /// For a voice channel's companion text channel, the voice channel.
+    /// Fluxer shows a voice channel's text inside the voice channel, so the
+    /// companion's messages are shown there.
+    fn voice_parent(&self, _channel_id: &str) -> Option<String> {
+        None
+    }
 }
 
 /// How far Relay could protect and read a message (`e2ee::MessageProtection`).
@@ -95,6 +101,9 @@ pub fn fluxer_channel(
     if let Some(channel) = channel {
         if lookup.is_group(channel) {
             return Some(ids.snowflake(Kind::GroupDm, channel, scope.now_ms));
+        }
+        if let Some(voice) = lookup.voice_parent(channel) {
+            return Some(scope.channel_id(ids, &voice));
         }
         return Some(scope.channel_id(ids, channel));
     }
