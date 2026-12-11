@@ -817,6 +817,51 @@ impl std::fmt::Debug for AuthRequest {
     }
 }
 
+/// The built-in role of a member who joined with only a name. A guest has a
+/// member's rights and never more, and cannot sign in with a password.
+pub const GUEST_ROLE: &str = "guest";
+
+/// Joining with a valid invitation and a name, when the server allows guests.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestJoinRequest {
+    pub name: String,
+    pub invite: String,
+}
+
+impl std::fmt::Debug for GuestJoinRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GuestJoinRequest")
+            .field("name", &self.name)
+            .field("invite", &"[redacted]")
+            .finish()
+    }
+}
+
+/// A guest keeps their place: the same member becomes an ordinary account.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestKeepRequest {
+    pub username: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for GuestKeepRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GuestKeepRequest")
+            .field("username", &self.username)
+            .field("password", &"[redacted]")
+            .finish()
+    }
+}
+
+/// The owner's switch: may people join this server with only a name?
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct GuestAccess {
+    pub enabled: bool,
+}
+
 pub const AUTHENTICATOR_REQUIRED: &str = "Enter your authenticator code or a recovery code.";
 /// The server answers a risky action with this (code `confirmation_required`)
 /// until the session confirms the account again through `/api/account/confirm`.
@@ -1213,5 +1258,18 @@ mod chosen_video_tests {
         assert_eq!(old.chosen_screen, None);
         let text = serde_json::to_string(&old).unwrap();
         assert!(!text.contains("chosen"), "nothing extra is sent without a choice");
+    }
+}
+
+#[cfg(test)]
+mod guest_tests {
+    use super::{GuestJoinRequest, GuestKeepRequest};
+
+    #[test]
+    fn guest_requests_never_print_secrets() {
+        let join = format!("{:?}", GuestJoinRequest { name: "Ann".into(), invite: "SECRET".into() });
+        assert!(join.contains("Ann") && !join.contains("SECRET"), "{join}");
+        let keep = format!("{:?}", GuestKeepRequest { username: "ann".into(), password: "SECRET-password".into() });
+        assert!(keep.contains("ann") && !keep.contains("SECRET"), "{keep}");
     }
 }
