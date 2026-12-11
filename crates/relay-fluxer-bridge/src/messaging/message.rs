@@ -4,7 +4,7 @@
 //! The text is what Relay's core has already decrypted. Relay-only facts that
 //! Fluxer has no field for travel in a `relay` object, which Fluxer's
 //! schemas ignore and Relay's own components read.
-use super::{media, mentions, polls::RelayPoll, voice};
+use super::{embeds, media, mentions, polls::RelayPoll, voice};
 use crate::ids::Kind;
 use crate::world::{self, Scope};
 use crate::Ids;
@@ -228,7 +228,10 @@ fn base(
     object.insert("tts".into(), json!(false));
     object.insert("mentions".into(), json!(mention_users));
     object.insert("mention_roles".into(), json!([]));
-    object.insert("embeds".into(), json!([]));
+    let embeds: Vec<Value> = embeds::gif_embed(lookup.media_origin(), &message.content)
+        .into_iter()
+        .collect();
+    object.insert("embeds".into(), json!(embeds));
     object.insert("attachments".into(), json!(attachments));
     object.insert(
         "reactions".into(),

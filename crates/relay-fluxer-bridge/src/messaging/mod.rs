@@ -5,6 +5,7 @@
 //! types and Fluxer JSON in, Fluxer JSON, gateway events and plans out. The
 //! half that sends `network::Command`s lives in
 //! `crates/relay-client/src/fluxer_bridge/messaging.rs`.
+pub mod embeds;
 pub mod events;
 pub mod inbox;
 pub mod local;
