@@ -4,7 +4,7 @@
 //! the same conditions; keep the two in step.
 
 use super::*;
-use crate::relay_web::panel::{Action, Block, PanelView, Section, Variant};
+use crate::relay_web::panel::{Action, Block, Field, PanelView, Section, Variant};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
 
 impl Controller {
@@ -109,6 +109,21 @@ impl Controller {
             section.blocks.push(Block::Error { text: error.clone() });
         }
         PanelView { sections: vec![section], ..Default::default() }
+    }
+
+    /// The panel plus the "Automatically check for updates" switch the egui
+    /// Advanced page shows under it (field `automatic_update_checks`).
+    pub(crate) fn web_panel_with_auto(&self, in_call: bool, hosting: bool, busy_work: bool, automatic_checks: bool) -> PanelView {
+        let mut view = self.web_panel(in_call, hosting, busy_work);
+        if let Some(section) = view.sections.first_mut() {
+            section.fields.push(Field::check(
+                "automatic_update_checks",
+                "Automatically check for updates",
+                "Check after startup and every six hours. An installed copy then downloads and verifies a new version by itself and restarts after two minutes without use, never during a call or with an unsent message. Later or Cancel stops this until Relay starts again; Update and restart installs at once.",
+                automatic_checks,
+            ));
+        }
+        view
     }
 
     #[cfg(windows)]

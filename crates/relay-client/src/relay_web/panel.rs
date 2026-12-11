@@ -241,6 +241,69 @@ pub(crate) fn this_pc(state: &ThisPc) -> PanelView {
     PanelView { sections: vec![remember, clear], ..Default::default() }
 }
 
+/// What the "desktop" panel shows (R63-R66): the egui Advanced page's
+/// window behaviour, link previews, reset and About sections.
+pub(crate) struct Desktop {
+    /// `crate::startup::status()`: None when this copy cannot start with Windows.
+    pub startup: Option<(bool, Option<String>)>,
+    pub close_to_tray: bool,
+    pub tray_available: bool,
+    pub host_link_previews: bool,
+    pub build_label: String,
+    pub build_details: String,
+    pub build_json: String,
+    /// The current community address as the egui page shows it.
+    pub address: String,
+}
+
+/// `panel.get {panel: "desktop"}`. Fields: `start_with_windows`,
+/// `close_to_tray`, `host_link_previews`. Action: `reset_appearance`.
+pub(crate) fn desktop(state: &Desktop) -> PanelView {
+    let mut window = Section::new("relay-desktop-window", "Window behavior", Some("Choose when Relay starts and what happens when you close it."));
+    if let Some((enabled, error)) = &state.startup {
+        window.fields.push(Field::check("start_with_windows", "Start Relay with Windows", "Start quietly in the notification area when you sign in to this PC.", *enabled));
+        if let Some(error) = error {
+            window.blocks.push(Block::Error { text: error.clone() });
+        }
+    }
+    window.fields.push(Field::check(
+        "close_to_tray",
+        "Keep Relay running in the background",
+        "The close button hides Relay in the notification area (hidden icons). Calls and hosted servers keep running. Right-click its icon and choose Quit Relay to stop everything.",
+        state.close_to_tray,
+    ));
+    if !state.tray_available {
+        window.blocks.push(Block::Note { text: "The notification-area icon is unavailable. Closing the window will quit Relay.".into() });
+    }
+    window.blocks.push(Block::Note { text: "When you quit, the window disappears immediately while your servers finish shutting down in the background.".into() });
+
+    let mut previews = Section::new("relay-desktop-link-previews", "Link Previews", Some("Communities that turn this on fetch a title and picture for links, so your PC never contacts the site."));
+    previews.fields.push(Field::Check { id: "host_link_previews".into(), label: "Show link previews from communities".into(), description: None, value: state.host_link_previews });
+
+    let mut reset = Section::new("relay-desktop-reset", "Reset appearance", Some("Appearance, saved community addresses and optional drafts stay on this PC."));
+    reset.advanced = true;
+    reset.blocks.push(Block::Note { text: "This resets themes, text sizes, message layout and motion preferences.".into() });
+    reset.actions.push(Action::new("reset_appearance", "Reset appearance settings", Variant::Secondary).confirm(
+        "Reset appearance settings?",
+        "This resets themes, text sizes, message layout and motion preferences.",
+        "Reset",
+        None,
+    ));
+
+    let mut about = Section::new("relay-desktop-about", "About Relay", Some("A native Rust desktop app with self-hosted communities."));
+    about.advanced = true;
+    about.blocks.push(Block::Text { text: state.build_label.clone() });
+    about.blocks.push(Block::Code { text: state.build_details.clone(), copy: Some(state.build_json.clone()) });
+    about.blocks.push(Block::Link { text: "Emoji artwork: Twemoji (CC BY 4.0)".into(), url: "https://github.com/jdecked/twemoji".into() });
+    about.blocks.push(Block::Note { text: "Twemoji by Twitter and contributors / jdecked. Artwork resized and packed for Relay. Unicode 17 data; emoji shortcodes by iamcal/emoji-data (MIT).".into() });
+    about.blocks.push(Block::Note { text: "This window shows Fluxer's client (fluxerapp/fluxer, AGPL-3.0-or-later), adapted for Relay.".into() });
+    about.blocks.push(Block::Link { text: "Relay source code: GNU AGPL v3 (AGPL-3.0-or-later)".into(), url: "https://github.com/TheBengine/Relay".into() });
+    if !state.address.is_empty() {
+        about.blocks.push(Block::Note { text: state.address.clone() });
+    }
+    PanelView { sections: vec![window, previews, reset, about], ..Default::default() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +318,26 @@ mod tests {
         assert_eq!(field["value"], "");
         let action = serde_json::to_value(Action::new("go", "Go", Variant::Danger).confirm("Sure?", "b", "Yes", Some("RESET"))).unwrap();
         assert_eq!(action, json!({"id": "go", "label": "Go", "variant": "danger", "enabled": true, "confirm": {"title": "Sure?", "body": "b", "label": "Yes", "typed": "RESET"}}));
+    }
+
+    #[test]
+    fn desktop_hides_start_with_windows_when_unsupported_and_names_licences() {
+        let state = Desktop {
+            startup: None,
+            close_to_tray: true,
+            tray_available: false,
+            host_link_previews: false,
+            build_label: "Relay 1.0.0".into(),
+            build_details: "commit abc".into(),
+            build_json: "{}".into(),
+            address: String::new(),
+        };
+        let view = serde_json::to_value(desktop(&state)).unwrap();
+        let text = view.to_string();
+        assert!(!text.contains("start_with_windows"));
+        assert!(text.contains("notification-area icon is unavailable"));
+        assert!(text.contains("AGPL-3.0-or-later"));
+        assert!(text.contains("Twemoji"));
     }
 
     #[test]
