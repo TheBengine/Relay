@@ -4,7 +4,7 @@
 // lock badge, a "verify" button or a first voice join never builds its own
 // copy. Agreed hooks:
 //   messaging:   openEncryption, openVerify (from send-wait bars and badges)
-//   friends/DMs: openVerify (profile card), openEncryption
+//   friends/DMs: openVerify (profile card), openEncryption, openGroupInvitations
 //   voice:       openSoundSetup (first voice join), openSquads (voice member menu)
 
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -70,6 +70,12 @@ export const RelayScreens = {
 	/** Any user-settings tab by its id (Fluxer's or Relay's). */
 	openUserSettings(tab: string, subtab?: string): Promise<void> {
 		return openUserSettings(tab, subtab);
+	},
+
+	/** Accept or decline invitations to Friends groups (the DM list row opens it). */
+	async openGroupInvitations(): Promise<void> {
+		const {GroupInvitationsModal} = await import('../modals/GroupInvitationsModal');
+		ModalCommands.push(modal(() => createElement(GroupInvitationsModal)));
 	},
 
 	/** The Voice & video settings tab. */

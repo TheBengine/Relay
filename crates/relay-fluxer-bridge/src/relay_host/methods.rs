@@ -15,6 +15,8 @@ pub enum Owner {
     Voice,
     /// "Move messaging to the new UI": `clips.*`, `files.*`.
     Messaging,
+    /// "Move friends and DMs to new UI": `people.*` (group invitations).
+    People,
 }
 
 /// Namespaces other streams own. Their methods are listed in their own
@@ -24,6 +26,7 @@ pub const OTHER_NAMESPACES: &[(&str, Owner)] = &[
     ("devices.", Owner::Voice),
     ("clips.", Owner::Messaging),
     ("files.", Owner::Messaging),
+    ("people.", Owner::People),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,6 +227,7 @@ mod tests {
         assert_eq!(owner("call.join"), Some(Owner::Voice));
         assert_eq!(owner("devices.list"), Some(Owner::Voice));
         assert_eq!(owner("clips.record"), Some(Owner::Messaging));
+        assert_eq!(owner("people.groupInvitations"), Some(Owner::People));
         assert_eq!(owner("audio.unknown"), None);
     }
 

@@ -4,7 +4,7 @@
 // crates/relay-fluxer-bridge/src/relay_host/methods.rs by
 // scripts/update-relay-methods-ts.py; the Rust test
 // `typescript_mirror_lists_the_same_methods` fails when the two differ.
-// Other streams own call.*, devices.* (voice) and clips.*, files.* (messaging).
+// Other streams own call.*, devices.* (voice), clips.*, files.* (messaging) and people.* (friends and DMs).
 
 export const RELAY_METHODS = [
 	'audio.catalog',
@@ -87,10 +87,10 @@ export const RELAY_TOPICS = [
 	'panel',
 ] as const;
 
-type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}`;
+type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}` | `people.${string}`;
 
 export type RelayMethod = (typeof RELAY_METHODS)[number] | OtherStreamMethod;
-export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices';
+export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'people';
 
 export const RELAY_PANELS = [
 	'hosting',
