@@ -10,7 +10,9 @@
 #![allow(dead_code)]
 
 mod foundation;
+mod media;
 mod relay_only;
+mod voice;
 
 use crate::network::{Command, Network, Update};
 use eframe::egui;
@@ -54,6 +56,9 @@ pub(crate) struct Area {
     /// `relay.invoke` from the page: request id, method, params. Answer with
     /// [`Core::deliver`]. Return false when the method is not yours.
     pub invoke: fn(&mut Core, u64, &str, &Value) -> bool,
+    /// Once per pass of the bridge loop (at least every 250 ms), after the
+    /// updates: for state that changes without an update (who is speaking).
+    pub tick: fn(&mut Core),
 }
 
 impl Area {
@@ -66,13 +71,14 @@ impl Area {
         guild: |_, _, _| {},
         op: |_, _, _| false,
         invoke: |_, _, _, _| false,
+        tick: |_| {},
     };
 }
 
 /// Areas are asked in this order and the first answer wins. Every area
 /// returns `None` outside its own written list of routes, so the order only
 /// breaks ties. The foundation's stand-in routes come last.
-pub(crate) const AREAS: &[Area] = &[relay_only::AREA, foundation::AREA];
+pub(crate) const AREAS: &[Area] = &[voice::AREA, relay_only::AREA, foundation::AREA];
 
 /// What the window sends to the bridge thread.
 pub(crate) enum HostEvent {
@@ -473,6 +479,7 @@ pub(crate) fn run(
     start: Start,
 ) -> Result<(), String> {
     let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
+    media::open(data_dir);
     let repaint = egui::Context::default();
     repaint.set_request_repaint_callback(move |_| wake());
     let mut core = Core {
@@ -560,6 +567,9 @@ pub(crate) fn run(
         }
         while let Ok(update) = core.network.try_update() {
             core.update(update);
+        }
+        for area in AREAS {
+            (area.tick)(&mut core);
         }
         core.engine.expire(now_ms());
         core.carry_out();

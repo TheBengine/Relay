@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Relay's screen share picker. Opened instead of Fluxer's picker in a Relay
+// call (relay-patch in features/voice/components/modals/ScreenSharePickerModal.tsx
+// openScreenSharePickerModal and openScreenShareSourceSwitcherModal).
+// Fluxer's own picker reads window.electron and native audio add-ons that do
+// not exist here; capture, application sound and layered VP9 run in Rust.
+// Built from Fluxer's Modal, SegmentedTabs, PickerGrid and Switch so it looks
+// the same.
+
+import * as Modal from '@app/features/app/components/dialogs/Modal';
+import {Button} from '@app/features/ui/button/Button';
+import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {Switch} from '@app/features/ui/components/form/FormSwitch';
+import {type SegmentedTab, SegmentedTabs} from '@app/features/ui/segmented_tabs/SegmentedTabs';
+import {PickerGrid} from '@app/features/voice/components/modals/screen_share_picker_modal/PickerGrid';
+import type {PickerCard} from '@app/features/voice/components/modals/screen_share_picker_modal/shared';
+import {msg} from '@lingui/core/macro';
+import {useLingui} from '@lingui/react/macro';
+import {AppWindowIcon, MonitorIcon} from '@phosphor-icons/react';
+import {observer} from 'mobx-react-lite';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {relayCallState} from '../RelayCallState';
+import type {RelayHostLike} from '../RelayHostLike';
+import {setRelayScreenChoice} from '../RelayMediaPort';
+import {allowsApplicationAudio, type RelayShareLists, type RelayShareSource, relayShareLists} from '../RelayShareSources';
+
+const TITLE_DESCRIPTOR = msg({message: 'Share your screen', comment: 'Relay share picker title.'});
+const APPS_DESCRIPTOR = msg({message: 'Applications', comment: 'Relay share picker tab listing windows.'});
+const SCREENS_DESCRIPTOR = msg({message: 'Screens', comment: 'Relay share picker tab listing whole screens.'});
+const APP_AUDIO_DESCRIPTOR = msg({
+	message: 'Share application sound',
+	comment: 'Relay share picker switch. Sends the shared window’s own sound; only for windows.',
+});
+const APP_AUDIO_HINT_DESCRIPTOR = msg({
+	message: 'Only the sound of the window you share. Your voice and other apps are not included.',
+	comment: 'Relay share picker switch description.',
+});
+const LAYERED_DESCRIPTOR = msg({
+	message: 'Layered video (VP9)',
+	comment: 'Relay share picker switch. One layered VP9 stream so slow viewers get a smaller layer.',
+});
+const LAYERED_HINT_DESCRIPTOR = msg({
+	message: 'Viewers on slow connections get a smaller picture instead of stutter. Uses the software encoder.',
+	comment: 'Relay share picker switch description.',
+});
+const GO_LIVE_DESCRIPTOR = msg({message: 'Go Live', comment: 'Relay share picker button that starts sharing.'});
+const SWITCH_DESCRIPTOR = msg({message: 'Switch', comment: 'Relay share picker button that changes the shared source.'});
+const SHARE_LABEL_DESCRIPTOR = msg({message: 'Share', comment: 'Relay share picker card action label.'});
+const LOAD_FAILED_DESCRIPTOR = msg({
+	message: 'Relay could not list your screens and windows.',
+	comment: 'Relay share picker error when the source list failed.',
+});
+
+type Tab = 'apps' | 'displays';
+
+function toCards(sources: ReadonlyArray<RelayShareSource>, tab: Tab): Array<PickerCard> {
+	return sources.map((source) => ({
+		id: source.id,
+		title: source.name,
+		thumbnailSrc: source.thumbnailDataUrl,
+		badgeSrc: source.appIconDataUrl,
+		placeholderIcon: tab === 'apps' ? AppWindowIcon : MonitorIcon,
+	}));
+}
+
+interface Props {
+	host: RelayHostLike;
+	mode: 'start' | 'switch';
+}
+
+export const RelaySharePicker = observer(({host, mode}: Props) => {
+	const {i18n} = useLingui();
+	const [lists, setLists] = useState<RelayShareLists | null>(null);
+	const [failed, setFailed] = useState(false);
+	const [tab, setTab] = useState<Tab>('apps');
+	const [selected, setSelected] = useState<string | null>(null);
+	const [applicationAudio, setApplicationAudio] = useState(relayCallState.share.applicationAudio);
+	const [layered, setLayered] = useState(relayCallState.share.layered);
+	const [starting, setStarting] = useState(false);
+
+	useEffect(() => {
+		let live = true;
+		host
+			.call('devices.screens', {thumbnails: true})
+			.then((answer) => {
+				if (!live) return;
+				const next = relayShareLists(answer);
+				setLists(next);
+				if (next.windows.length === 0 && next.screens.length > 0) setTab('displays');
+			})
+			.catch(() => live && setFailed(true));
+		return () => {
+			live = false;
+		};
+	}, [host]);
+
+	const cards = useMemo(
+		() => (lists ? toCards(tab === 'apps' ? lists.windows : lists.screens, tab) : []),
+		[lists, tab],
+	);
+	const tabs: Array<SegmentedTab<Tab>> = [
+		{id: 'apps', label: i18n._(APPS_DESCRIPTOR)},
+		{id: 'displays', label: i18n._(SCREENS_DESCRIPTOR)},
+	];
+	const audioAllowed = allowsApplicationAudio(selected);
+
+	const share = useCallback(async () => {
+		if (!selected || starting) return;
+		setStarting(true);
+		try {
+			const choice = {sourceId: selected, applicationAudio: audioAllowed && applicationAudio, layered};
+			setRelayScreenChoice(choice);
+			// Switching is a new start in Rust: it replaces the running share.
+			await host.call('call.startScreen', choice);
+			ModalCommands.pop();
+		} catch {
+			// Rust sends the reason as a `call` error event; the call view shows it.
+		} finally {
+			setStarting(false);
+		}
+	}, [selected, starting, audioAllowed, applicationAudio, layered, host]);
+
+	return (
+		<Modal.Root size="large" centered onClose={ModalCommands.pop} data-flx="relay.share-picker.root">
+			<Modal.Header title={i18n._(TITLE_DESCRIPTOR)} data-flx="relay.share-picker.header" />
+			<Modal.Content data-flx="relay.share-picker.content">
+				<SegmentedTabs
+					semantics="tabs"
+					ariaLabel={i18n._(TITLE_DESCRIPTOR)}
+					tabs={tabs}
+					selectedTab={tab}
+					onTabChange={(next: Tab) => {
+						setTab(next);
+						setSelected(null);
+					}}
+					data-flx="relay.share-picker.tabs"
+				/>
+				{failed ? (
+					<p role="alert" data-flx="relay.share-picker.error">
+						{i18n._(LOAD_FAILED_DESCRIPTOR)}
+					</p>
+				) : (
+					<PickerGrid
+						cards={cards}
+						activeTab={tab}
+						activeShareLabel={i18n._(SHARE_LABEL_DESCRIPTOR)}
+						pendingSelectionId={starting ? selected : null}
+						selectedCardId={selected}
+						devicePreviewsEnabled={false}
+						onSelect={setSelected}
+						onPreviewImageError={() => undefined}
+						data-flx="relay.share-picker.grid"
+					/>
+				)}
+				<Switch
+					label={i18n._(APP_AUDIO_DESCRIPTOR)}
+					description={i18n._(APP_AUDIO_HINT_DESCRIPTOR)}
+					value={audioAllowed && applicationAudio}
+					disabled={!audioAllowed}
+					onChange={setApplicationAudio}
+					data-flx="relay.share-picker.application-audio"
+				/>
+				<Switch
+					label={i18n._(LAYERED_DESCRIPTOR)}
+					description={i18n._(LAYERED_HINT_DESCRIPTOR)}
+					value={layered}
+					onChange={setLayered}
+					data-flx="relay.share-picker.layered"
+				/>
+			</Modal.Content>
+			<Modal.Footer data-flx="relay.share-picker.footer">
+				<Button
+					disabled={!selected}
+					submitting={starting}
+					onClick={() => void share()}
+					data-flx="relay.share-picker.go-live"
+				>
+					{i18n._(mode === 'switch' ? SWITCH_DESCRIPTOR : GO_LIVE_DESCRIPTOR)}
+				</Button>
+			</Modal.Footer>
+		</Modal.Root>
+	);
+});
+
+/** For the relay-patch in openScreenSharePickerModal / openScreenShareSourceSwitcherModal. */
+export function openRelaySharePicker(host: RelayHostLike, mode: 'start' | 'switch' = 'start'): void {
+	ModalCommands.push(ModalCommands.modal(() => <RelaySharePicker host={host} mode={mode} />));
+}

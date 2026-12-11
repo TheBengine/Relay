@@ -16,6 +16,7 @@ pub mod inflate;
 pub mod lazy;
 pub mod relay_host;
 pub mod rest;
+pub mod voice;
 pub mod world;
 
 use serde_json::Value;

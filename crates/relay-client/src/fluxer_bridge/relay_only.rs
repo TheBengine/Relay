@@ -19,6 +19,9 @@ use relay_protocol::{Bootstrap, ProtectionLevel, PERMISSION_INVITES};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_settings.rs"]
+mod settings;
+
 pub(super) const AREA: Area = Area {
     name: "relay_only",
     on_update,
@@ -62,6 +65,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("communities.list", communities_list)
         .register("communities.switch", communities_switch)
         .register("panel.get", panel_get);
+    settings::register(&mut d);
     d
 }
 
@@ -110,7 +114,7 @@ fn on_update(core: &mut Core, update: &Update) {
     }
 }
 
-fn push(core: &Core, topic: &str) {
+pub(super) fn push(core: &Core, topic: &str) {
     core.deliver(&Outgoing::event(topic, Value::Null).to_json());
 }
 
@@ -271,24 +275,42 @@ fn protection_set(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
 
 // ---- communities ----------------------------------------------------------------
 
-/// The signed-in communities of this window. Saved logins that are not
-/// signed in come with the shared preference access.
+/// Saved communities (no secrets) and any signed-in one that is not saved,
+/// with the egui Connections page's fields. `connected`: signed in in this
+/// window; `current`: the one the Relay settings are about.
 fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
-    let current = selected(core, None).map(|(_, url)| url.to_owned());
-    let list: Vec<Value> = core
+    let current = selected(core, None).map(|(_, url)| url.to_owned()).unwrap_or_default();
+    let signed_in: Vec<(&Bootstrap, &str)> = core
         .servers()
         .iter()
-        .filter_map(|bootstrap| {
-            let url = core.server_url(&bootstrap.server_id)?;
-            Some(json!({
+        .filter_map(|b| Some((b, core.server_url(&b.server_id)?)))
+        .collect();
+    let saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
+    let mut list = match crate::relay_web::connections::communities(&saved, &current) {
+        Value::Object(mut object) => match object.remove("communities") {
+            Some(Value::Array(list)) => list,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    for entry in &mut list {
+        let url = entry["url"].as_str().unwrap_or_default().to_owned();
+        entry["connected"] = json!(signed_in.iter().any(|(_, u)| *u == url));
+        entry["current"] = json!(url == current);
+    }
+    for (bootstrap, url) in &signed_in {
+        if !saved.iter().any(|community| community.url == *url) {
+            list.push(json!({
                 "url": url,
+                "server_id": bootstrap.server_id,
                 "name": bootstrap.server_name,
                 "username": bootstrap.user.username,
-                "current": current.as_deref() == Some(url),
-                "signed_in": true,
-            }))
-        })
-        .collect();
+                "connected": true,
+                "current": *url == current,
+                "account_free": false,
+            }));
+        }
+    }
     Ok(json!({ "communities": list }))
 }
 
@@ -341,6 +363,7 @@ mod tests {
         }
         // Methods other threads own are left to them.
         assert_ne!(methods::owner("call.join"), Some(Owner::RelayOnly));
-        assert!(d.missing().contains(&"audio.settings.get"), "audio waits for the shared engine");
+        assert!(d.has("audio.settings.save") && d.has("video.settings.patch"));
+        assert!(d.missing().contains(&"squads.list"), "squads are not wired yet");
     }
 }
