@@ -614,10 +614,16 @@ fn plain_http_allowed(core: &Core, join: &mut Join, allow_plain: bool) -> Result
     Ok(true)
 }
 
-/// The checked server lets people join with only a name.
+/// The checked server lets people join with only a name. The server asks a
+/// guest for an invitation, so signing in by a server's address alone never
+/// offers it: that path opens on the username and password.
 fn guests_welcome(join: &Join) -> bool {
-    matches!(&join.form.setup.result, Some(Ok(server)) if server.guest_join)
+    !join.form.invite.trim().is_empty()
+        && matches!(&join.form.setup.result, Some(Ok(server)) if server.guest_join)
 }
+
+/// A refused guest join: a guest has no password, so say what is missing.
+const GUEST_REFUSED: &str = "This server lets guests in only with an invitation. Ask a member for an invitation link, or sign in with an account.";
 
 /// Whether the account step shows the only-a-name form (egui `guest_join::Form`).
 fn only_a_name(join: &Join) -> bool {
@@ -765,6 +771,7 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
             if matches!(join.step, Step::Signing) && join.auth_request == Some(*request_id) =>
         {
             join.auth_request = None;
+            let was_guest = only_a_name(join);
             if crate::guest_join::refusal_wants_account(error) {
                 // The owner switched guests off since the check: the account
                 // form, with the error above it.
@@ -772,7 +779,11 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
                 join.form.registering = true;
             }
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
-            join.error = Some(friendly(error, join.form.registering));
+            join.error = Some(if was_guest && error.trim() == "Access denied" {
+                GUEST_REFUSED.into()
+            } else {
+                friendly(error, join.form.registering)
+            });
             join.form.password.clear();
             join.step = Step::Account;
             (true, false)
@@ -1217,7 +1228,12 @@ fn account_view(join: &Join, view: &mut FlowView) {
         view.title = if join.account_ok { "Open a server on this PC" } else { "Host a server on this PC" }.into();
     }
     if let Some(note) = &join.form.setup.route_note {
-        view.blocks.push(Block::Success { text: note.clone() });
+        // Plain HTTP is a warning, not a success: nothing on the way is encrypted.
+        view.blocks.push(if note.contains("not encrypted") {
+            Block::Warning { title: "Not encrypted".into(), text: note.clone() }
+        } else {
+            Block::Success { text: note.clone() }
+        });
     }
     view.blocks.push(Block::Text {
         text: if registering && join.own_server {
@@ -1449,6 +1465,7 @@ mod tests {
     fn a_server_that_welcomes_guests_asks_only_for_a_name() {
         let mut j = join(Step::Account);
         j.form.registering = true;
+        j.form.invite = "invite-code".into();
         j.form.setup.result = Some(Ok(welcoming(true)));
         j.guest_name = String::new();
         let v = view(&j);
@@ -1469,6 +1486,21 @@ mod tests {
         // The first account of a server made on this PC is never a guest.
         j.own_server = true;
         assert!(!view(&j).fields.iter().any(|f| f.id() == "guest_name"));
+    }
+
+    #[test]
+    fn signing_in_by_address_opens_on_username_and_password() {
+        // "Sign in to a server": no invitation, so no guest form, and the
+        // first button is Sign in, even on a server that welcomes guests.
+        let mut j = join(Step::Account);
+        j.form.registering = false;
+        j.form.setup.result = Some(Ok(welcoming(true)));
+        let v = view(&j);
+        assert_eq!(v.title, "Sign in to Game night");
+        assert!(!v.fields.iter().any(|f| f.id() == "guest_name"));
+        assert!(v.fields.iter().any(|f| f.id() == "password"));
+        assert!(!v.actions.iter().any(|a| a.id == "only_a_name"));
+        assert!(v.actions.iter().any(|a| a.id == "submit" && a.label == "Sign in"));
     }
 
     #[test]

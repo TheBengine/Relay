@@ -39,10 +39,18 @@ pub(super) fn this_pc_view() -> PanelView {
     view
 }
 
+/// Start with Windows: registered only on Windows (`crate::startup`).
+fn startup_status() -> Option<(bool, Option<String>)> {
+    #[cfg(windows)]
+    return crate::startup::status();
+    #[cfg(not(windows))]
+    None
+}
+
 fn desktop(address: &str) -> PanelView {
     let build = crate::build_metadata::current();
     let state = Desktop {
-        startup: crate::startup::status(),
+        startup: startup_status(),
         close_to_tray: pref_on("close_to_tray"),
         tray_available: crate::web_shell::tray_available(),
         host_link_previews: pref_on("host_link_previews"),
@@ -117,10 +125,13 @@ pub(super) fn input(core: &Core, panel_id: &str, community: Option<&str>, params
         let value = raw
             .as_bool()
             .ok_or_else(|| ApiError::field(field, "Expected on or off."))?;
-        if crate::startup::status().is_none() {
+        if startup_status().is_none() {
             return Err(ApiError::field(field, "Start with Windows is available only in the installed Relay app."));
         }
+        #[cfg(windows)]
         crate::startup::set_enabled(value);
+        #[cfg(not(windows))]
+        let _ = value;
         return get(core, panel_id, community);
     }
     if !SWITCHES.contains(&(panel_id, field)) {
