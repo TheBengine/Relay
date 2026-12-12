@@ -58,6 +58,11 @@ pub(super) struct Join {
     /// "Forgot your password?": a reset or recovery code and a new password
     /// instead of the password.
     resetting: bool,
+    /// The first account on a server just created on this PC (the
+    /// `host_setup` flow): no invitation to change, and the protection chosen
+    /// there goes with the registration.
+    own_server: bool,
+    initial_protection: Option<relay_protocol::ProtectionLevel>,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -75,6 +80,8 @@ pub(super) fn start(params: &Value) -> Join {
         remember: media::prefs_get::<bool>("remember_session").unwrap_or(true),
         factor_required: false,
         resetting: false,
+        own_server: false,
+        initial_protection: None,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
@@ -103,6 +110,26 @@ pub(super) fn start_saved(core: &mut Core, params: &Value, resetting: bool) -> R
     check(core, &mut join, false);
     Ok(join)
 }
+
+/// The account step for the server this PC just started (egui: LocalReady
+/// fills the login form with the local address). `setup_required` is the
+/// server's own answer: `Some(true)` means no account exists yet, so the
+/// first one is registered (and becomes the owner).
+pub(super) fn start_local(
+    core: &mut Core,
+    setup_required: Option<bool>,
+    protection: relay_protocol::ProtectionLevel,
+) -> Join {
+    let mut join = start(&Value::Null);
+    join.own_server = true;
+    join.form.url = LOCAL_URL.into();
+    join.form.registering = setup_required != Some(false);
+    join.initial_protection = Some(protection);
+    check(core, &mut join, false);
+    join
+}
+
+pub(super) const LOCAL_URL: &str = "http://127.0.0.1:4580";
 
 /// Starts measuring or deciding the route, as `start_joining_with_prefs`.
 fn begin(core: &mut Core, join: &mut Join, invitation: Invitation, prefs: ConnectionPrefs) {
@@ -322,7 +349,10 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
         request: AuthRequest {
             second_factor: (!join.form.registering && !join.form.second_factor.trim().is_empty())
                 .then(|| join.form.second_factor.trim().to_owned()),
-            initial_protection: None,
+            // As egui: only for the first account of a server created here.
+            initial_protection: join
+                .initial_protection
+                .filter(|_| join.form.registering && crate::local_host::is_local_url(&join.form.url)),
             username: join.form.username.trim().into(),
             password: join.form.password.clone(),
             invite: join.form.invite.trim().into(),
@@ -440,8 +470,18 @@ fn text_field(id: &str, label: &str, value: &str, placeholder: Option<&str>, max
 }
 
 pub(super) fn view(join: &Join) -> FlowView {
-    let mut view = FlowView { title: "Join a friend's server".into(), ..Default::default() };
-    let another = || Action::new("another", "Use another invitation", Variant::Secondary);
+    let title = if join.own_server { "Create your server" } else { "Join a friend's server" };
+    let mut view = FlowView { title: title.into(), ..Default::default() };
+    let own = join.own_server;
+    // On this PC's own server there is no invitation to swap; its dialog
+    // offers Cancel instead.
+    let another = || {
+        if own {
+            Action::new("cancel_own", "Cancel", Variant::Secondary)
+        } else {
+            Action::new("another", "Use another invitation", Variant::Secondary)
+        }
+    };
     match &join.step {
         Step::Paste => {
             view.blocks.push(Block::Text { text: "Paste the invitation your friend sent you.".into() });
@@ -488,7 +528,12 @@ pub(super) fn view(join: &Join) -> FlowView {
         Step::Checking => match &join.form.setup.result {
             Some(Err(error)) => {
                 let unreachable = error.contains("Cannot reach") || error == crate::network::SERVER_TIMEOUT;
-                if unreachable {
+                if unreachable && own {
+                    view.blocks.push(Block::Warning {
+                        title: "Your server didn't respond".into(),
+                        text: "It may still be starting. Try again in a moment.".into(),
+                    });
+                } else if unreachable {
                     view.blocks.push(Block::Warning {
                         title: "Your friend's server didn't respond".into(),
                         text: "Ask your friend to open Relay. Under their server's name it should say \"Friends can join\".".into(),
@@ -500,7 +545,8 @@ pub(super) fn view(join: &Join) -> FlowView {
                 view.actions.push(Action::new("retry", "Try again", Variant::Primary));
             }
             _ => {
-                view.blocks.push(Block::Status { text: "Connecting to your friend's server…".into(), busy: true });
+                let text = if own { "Connecting to your new server…" } else { "Connecting to your friend's server…" };
+                view.blocks.push(Block::Status { text: text.into(), busy: true });
                 view.actions.push(another());
             }
         },
@@ -535,7 +581,9 @@ fn account_view(join: &Join, view: &mut FlowView) {
         view.blocks.push(Block::Success { text: note.clone() });
     }
     view.blocks.push(Block::Text {
-        text: if registering {
+        text: if registering && join.own_server {
+            "Create the first account. It owns and manages this server."
+        } else if registering {
             "Choose a username and password for this server."
         } else {
             "Use the username and password you made on this server."
@@ -573,6 +621,8 @@ fn account_view(join: &Join, view: &mut FlowView) {
         "submit",
         if signing {
             "Connecting…"
+        } else if registering && join.own_server {
+            "Create account"
         } else if registering {
             "Create account and join"
         } else {

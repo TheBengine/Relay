@@ -100,7 +100,7 @@ mod handover_ui;
 #[path = "help_ui.rs"]
 pub(crate) mod help_ui;
 #[path = "host_setup_ui.rs"]
-mod host_setup_ui;
+pub(crate) mod host_setup_ui;
 #[path = "host_ui.rs"]
 pub(crate) mod host_ui;
 #[path = "invitation_launch_ui.rs"]
@@ -147,7 +147,7 @@ mod quick_switch_ui;
 #[path = "routing_ui.rs"]
 mod routing_ui;
 #[path = "server_creation.rs"]
-mod server_creation;
+pub(crate) mod server_creation;
 #[path = "server_menu.rs"]
 mod server_menu;
 #[path = "settings_pages.rs"]

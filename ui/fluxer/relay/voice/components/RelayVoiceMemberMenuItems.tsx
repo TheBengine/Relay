@@ -68,9 +68,8 @@ export const RelayVoiceMemberMenuItems = observer(({userId, currentUserId, roomU
 						onClose();
 					}}
 					data-flx="relay.voice-member-menu.whisper"
-				>
-					{i18n._(WHISPER_DESCRIPTOR, {key: whisper.key || 'F8'})}
-				</MenuItem>
+					label={i18n._(WHISPER_DESCRIPTOR, {key: whisper.key || 'F8'})}
+				/>
 			)}
 			{whisper.enabled && (
 				<MenuItem
@@ -79,9 +78,8 @@ export const RelayVoiceMemberMenuItems = observer(({userId, currentUserId, roomU
 						onClose();
 					}}
 					data-flx="relay.voice-member-menu.shout"
-				>
-					{i18n._(SHOUT_DESCRIPTOR, {key: whisper.key || 'F8'})}
-				</MenuItem>
+					label={i18n._(SHOUT_DESCRIPTOR, {key: whisper.key || 'F8'})}
+				/>
 			)}
 			{whisper.enabled && whisperingHere && (
 				<MenuItem
@@ -90,9 +88,8 @@ export const RelayVoiceMemberMenuItems = observer(({userId, currentUserId, roomU
 						onClose();
 					}}
 					data-flx="relay.voice-member-menu.stop-whisper"
-				>
-					{i18n._(STOP_WHISPER_DESCRIPTOR)}
-				</MenuItem>
+					label={i18n._(STOP_WHISPER_DESCRIPTOR)}
+				/>
 			)}
 			<MenuItem
 				onClick={() => {
@@ -100,9 +97,8 @@ export const RelayVoiceMemberMenuItems = observer(({userId, currentUserId, roomU
 					void RelayScreens.openSquads({userId});
 				}}
 				data-flx="relay.voice-member-menu.squads"
-			>
-				{i18n._(SQUADS_DESCRIPTOR)}
-			</MenuItem>
+				label={i18n._(SQUADS_DESCRIPTOR)}
+			/>
 		</MenuGroup>
 	);
 });

@@ -36,6 +36,8 @@ export const RELAY_METHODS = [
 	'sounds.patch',
 	'sounds.import',
 	'sounds.preview',
+	'sounds.play',
+	'sounds.stop',
 	'e2ee.status',
 	'e2ee.people',
 	'e2ee.verify.get',
@@ -60,6 +62,7 @@ export const RELAY_METHODS = [
 	'e2ee.transfer.cancel',
 	'protection.get',
 	'protection.set',
+	'screens.take',
 	'flow.open',
 	'flow.input',
 	'flow.action',
@@ -84,6 +87,7 @@ export const RELAY_TOPICS = [
 	'connection',
 	'flow',
 	'panel',
+	'screens',
 ] as const;
 
 type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}` | `messaging.${string}` | `people.${string}`;

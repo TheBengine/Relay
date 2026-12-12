@@ -44,6 +44,8 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
         .register("sounds.patch", patch)
         .register("sounds.preview", preview)
         .register("sounds.import", import)
+        .register("sounds.play", play)
+        .register("sounds.stop", stop)
         .register("audio.ptt_key.get", |_, _| Ok(ptt_view(media::ptt_key())))
         .register("audio.ptt_key.set", ptt_set);
 }
@@ -216,7 +218,82 @@ fn import(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     })
 }
 
+// ---- sounds the page asks for (R36, Fluxer patch 007) ---------------------------
+
+/// The Relay cue for a Fluxer sound. The voice area plays mute, deafen, other
+/// people joining or leaving the room and the end of a call from call events,
+/// so those stay silent here; Relay has no camera, screen or viewer sounds.
+fn cue_for(sound: &str) -> Option<AudioCue> {
+    match sound {
+        "message" | "direct-message" | "same-channel-message" => Some(AudioCue::Message),
+        "incoming-ring" => Some(AudioCue::Ring),
+        _ => None,
+    }
+}
+
+/// As the classic call alerts: the ring repeats every 3 s, at most 45 s.
+const RING_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
+const RING_LIMIT: std::time::Duration = std::time::Duration::from_secs(45);
+
+thread_local! {
+    /// A looping ring: (started, last played).
+    static RINGING: std::cell::Cell<Option<(std::time::Instant, std::time::Instant)>> = const { std::cell::Cell::new(None) };
+}
+
+fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let sound = params.get("sound").and_then(Value::as_str).ok_or_else(|| ApiError::field("sound", "Which sound?"))?;
+    let looping = params.get("loop").and_then(Value::as_bool).unwrap_or(false);
+    let Some(cue) = cue_for(sound) else {
+        return Ok(json!({ "played": false }));
+    };
+    if looping && cue == AudioCue::Ring {
+        let now = std::time::Instant::now();
+        if RINGING.with(std::cell::Cell::get).is_some() {
+            return Ok(json!({ "played": true }));
+        }
+        RINGING.with(|r| r.set(Some((now, now))));
+        core.repaint_context().request_repaint_after(RING_EVERY);
+    }
+    // A new engine gets the person's own sounds before its first cue.
+    let ready = LIBRARY.with(|library| library.borrow().engine_ready);
+    let settings = (!ready).then(|| hydrated(core));
+    let played = media::with_engine(|engine| {
+        if let Some(settings) = settings {
+            engine.configure(settings);
+        }
+        engine.play_tone(cue)
+    });
+    if !ready && played.is_ok() {
+        LIBRARY.with(|library| library.borrow_mut().engine_ready = true);
+    }
+    Ok(json!({ "played": played.and_then(|result| result).is_ok() }))
+}
+
+fn stop(_: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let sound = params.get("sound").and_then(Value::as_str);
+    if sound.is_none() || sound == Some("incoming-ring") {
+        RINGING.with(|r| r.set(None));
+    }
+    Ok(json!({}))
+}
+
+fn ring_tick(core: &Core) {
+    let Some((started, last)) = RINGING.with(std::cell::Cell::get) else {
+        return;
+    };
+    if started.elapsed() >= RING_LIMIT {
+        RINGING.with(|r| r.set(None));
+        return;
+    }
+    if last.elapsed() >= RING_EVERY {
+        RINGING.with(|r| r.set(Some((started, std::time::Instant::now()))));
+        let _ = media::if_engine(|engine| engine.play_tone(AudioCue::Ring));
+    }
+    core.repaint_context().request_repaint_after(RING_EVERY);
+}
+
 pub(super) fn tick(core: &mut Core) {
+    ring_tick(core);
     // Give an engine that exists the custom samples, once.
     let ready = LIBRARY.with(|library| library.borrow().engine_ready);
     if !ready && media::if_engine(|_| ()).is_some() {
@@ -341,6 +418,16 @@ fn ptt_set(_: &mut Core, params: &Value) -> Result<Value, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_sounds_map_to_relay_cues_and_leave_the_voice_areas_alone() {
+        assert_eq!(cue_for("direct-message"), Some(AudioCue::Message));
+        assert_eq!(cue_for("incoming-ring"), Some(AudioCue::Ring));
+        for voice in ["mute", "unmute", "deaf", "undeaf", "user-join", "user-leave", "user-move", "voice-disconnect"] {
+            assert_eq!(cue_for(voice), None, "{voice} is played from call events");
+        }
+        assert_eq!(cue_for("camera-on"), None);
+    }
 
     #[test]
     fn browser_key_codes_become_the_keys_the_hook_listens_for() {

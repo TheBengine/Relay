@@ -75,6 +75,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("connection", "Connection method and the saved communities list"),
     ("flow", "The current step of an open multi-step flow"),
     ("panel", "New content for an open panel"),
+    ("screens", "Relay asks the page to open a screen (a relay:// link opens the join flow); read it with screens.take"),
 ];
 
 /// The methods of the Relay-only stream. Grouped as in the inventory.
@@ -110,6 +111,8 @@ pub const METHODS: &[Method] = &[
     write("sounds.patch", "R36", "Choose sounds, volume and join sounds"),
     action("sounds.import", "R36", "Add a WAV file to the local sound library"),
     action("sounds.preview", "R36", "Play one event sound"),
+    action("sounds.play", "R36", "Play Relay's sound for a Fluxer sound that is due (patch 007); a looping ring repeats until sounds.stop"),
+    action("sounds.stop", "R36", "Stop a looping sound (the incoming ring), or all with no name"),
     // Encryption (R1-R11).
     read("e2ee.status", "R1 R2 R6", "Readiness for the selected community and the open-mode choice"),
     read("e2ee.people", "R3", "People with their verification state and pending security-code changes"),
@@ -136,6 +139,7 @@ pub const METHODS: &[Method] = &[
     read("protection.get", "R9", "A community's message protection mode and who has agreed"),
     confirmed(write("protection.set", "R9", "Turn end-to-end encryption off or on for a community")),
     // Connections and joining (R37-R40).
+    action("screens.take", "R40", "The next screen Relay asked to open ({kind, params} of a flow), or null"),
     action("flow.open", "R39 R40 R41 R44 R54 R56", "Start a multi-step Relay flow (join, invite, host setup, handover, Relay account, password reset); answers with its first step"),
     write("flow.input", "R39 R41 R44 R54 R56", "Type into or choose in a field of the current step"),
     action("flow.action", "R39 R41 R44 R54 R56", "Press a button of the current step"),

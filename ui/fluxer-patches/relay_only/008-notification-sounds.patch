@@ -1,0 +1,32 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
+index 7caac908c..6625b3e56 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
+@@ -17,6 +17,9 @@ import {
+ 	MENTION_PREFERENCE_SECTION_TITLE_DESCRIPTOR,
+ 	TEXT_TO_SPEECH_NOTIFICATIONS_DESCRIPTOR,
+ } from '@app/features/user/utils/UserMessageDescriptors';
++// relay-patch: Relay's own event sounds replace Fluxer's (R36), see src/relay/PATCHES.md.
++import {RelayHost} from '@app/relay/host/RelayHost';
++import {SoundsSection as RelaySoundsSection} from '@app/relay/settings/voice/VideoSections';
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+ import {observer} from 'mobx-react-lite';
+@@ -62,6 +65,9 @@ const NotificationsSections = observer(({inline}: {inline: boolean}) => {
+ 			>
+ 				<MentionPreferenceTabContent data-flx={`${flx}.mention-preference-tab-content`} />
+ 			</SettingsSection>
++			{RelayHost.connected ? (
++				<RelaySoundsSection id="sounds" />
++			) : (
+ 			<SettingsSection id="sounds" title={i18n._(SOUNDS_DESCRIPTOR)} data-flx={`${flx}.sounds`}>
+ 				<Sounds
+ 					soundSettings={soundSettings}
+@@ -80,6 +86,7 @@ const NotificationsSections = observer(({inline}: {inline: boolean}) => {
+ 					data-flx={`${flx}.sounds--2`}
+ 				/>
+ 			</SettingsSection>
++			)}
+ 			<SettingsSection
+ 				id="text-to-speech"
+ 				title={i18n._(

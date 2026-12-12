@@ -20,6 +20,8 @@ use std::collections::HashMap;
 
 #[path = "relay_only_join.rs"]
 mod join;
+#[path = "relay_only_host_setup.rs"]
+mod host;
 
 enum Invite {
     Waiting,
@@ -29,6 +31,9 @@ enum Invite {
 
 struct InviteFlow {
     origin: CommandOrigin,
+    /// For a server on this PC: the address friends use (its iroh address),
+    /// since the origin is 127.0.0.1.
+    address: Option<String>,
     host_authority: Option<relay_protocol::handover::RoutePin>,
     request_id: u64,
     state: Invite,
@@ -37,6 +42,7 @@ struct InviteFlow {
 enum Flow {
     Invite(InviteFlow),
     Join(Box<join::Join>),
+    Host(Box<host::HostSetup>),
 }
 
 #[derive(Default)]
@@ -75,11 +81,13 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let field = param_str(params, "field")?;
     let value = params.get("value").cloned().unwrap_or(Value::Null);
     known(&id)?;
-    FLOWS.with(|flows| match flows.borrow_mut().open.get_mut(&id) {
-        Some(Flow::Join(join)) => join::input(join, field, &value),
+    let host = FLOWS.with(|flows| match flows.borrow_mut().open.get_mut(&id) {
+        Some(Flow::Join(join)) => join::input(join, field, &value).map(|_| false),
+        Some(Flow::Host(host)) => host::input(host, field, &value).map(|_| true),
         _ => Err(ApiError::field("field", "This step has nothing to fill in.")),
     })?;
-    if field == "invitation" {
+    // The host choices change the notes under them.
+    if field == "invitation" || (host && matches!(field, "protection" | "route")) {
         redraw(core, &id);
     }
     Ok(json!({}))
@@ -89,11 +97,15 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let kind = param_str(params, "kind")?;
     let inner = params.get("params").cloned().unwrap_or_else(|| json!({}));
     let flow = match kind {
-        "invite" => Flow::Invite(start_invite(core, &inner)?),
+        "invite" => {
+            let community = super::community_of(core, &inner);
+            Flow::Invite(start_invite_for(core, community)?)
+        }
         "join" => Flow::Join(Box::new(join::start(&inner))),
         "password_reset" => Flow::Join(Box::new(join::start_saved(core, &inner, true)?)),
         "sign_in" => Flow::Join(Box::new(join::start_saved(core, &inner, false)?)),
-        "host_setup" | "handover" | "relay_account" => {
+        "host_setup" => Flow::Host(Box::new(host::start())),
+        "handover" | "relay_account" => {
             return Err(ApiError::not_available(
                 "This is not available in this window yet. Use the classic Relay window for now.",
             ))
@@ -128,6 +140,38 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             None => None,
         }
     });
+    let host = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        match flows.open.remove(&id) {
+            Some(Flow::Host(host)) => Some(host),
+            Some(other) => {
+                flows.open.insert(id.clone(), other);
+                None
+            }
+            None => None,
+        }
+    });
+    if let Some(mut flow) = host {
+        let outcome = host::action(core, &mut flow, action);
+        match &outcome {
+            Ok(host::Outcome::Close) => deliver(core, &id, None),
+            Ok(host::Outcome::Invite(server_id)) => match start_invite_for(core, Some(server_id.clone())) {
+                Ok(invite) => {
+                    FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Invite(invite)));
+                    redraw(core, &id);
+                }
+                Err(error) => {
+                    FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Host(flow)));
+                    return Err(error);
+                }
+            },
+            Ok(host::Outcome::Stay) | Err(_) => {
+                FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Host(flow)));
+                redraw(core, &id);
+            }
+        }
+        return outcome.map(|_| json!({}));
+    }
     if let Some(mut flow) = taken {
         let result = join::action(core, &mut flow, action);
         let close = matches!(result, Ok(true));
@@ -183,14 +227,20 @@ fn redraw(core: &Core, id: &str) {
     }
 }
 
-/// Runs `each` on every open join flow, with the flow taken out so it may use
-/// the core; redraws changed ones and ends closed ones.
-fn each_join(core: &mut Core, mut each: impl FnMut(&mut Core, &mut join::Join) -> (bool, bool)) {
+/// Runs `each` on every open join and host flow, with the flow taken out so
+/// it may use the core; redraws changed ones and ends closed ones.
+fn each_flow(core: &mut Core, mut each: impl FnMut(&mut Core, &mut Flow) -> (bool, bool)) {
     let ids: Vec<String> = FLOWS.with(|flows| {
-        flows.borrow().open.iter().filter(|(_, f)| matches!(f, Flow::Join(_))).map(|(id, _)| id.clone()).collect()
+        flows
+            .borrow()
+            .open
+            .iter()
+            .filter(|(_, f)| matches!(f, Flow::Join(_) | Flow::Host(_)))
+            .map(|(id, _)| id.clone())
+            .collect()
     });
     for id in ids {
-        let Some(Flow::Join(mut flow)) = FLOWS.with(|flows| flows.borrow_mut().open.remove(&id)) else {
+        let Some(mut flow) = FLOWS.with(|flows| flows.borrow_mut().open.remove(&id)) else {
             continue;
         };
         let (changed, close) = each(core, &mut flow);
@@ -198,7 +248,7 @@ fn each_join(core: &mut Core, mut each: impl FnMut(&mut Core, &mut join::Join) -
             deliver(core, &id, None);
             continue;
         }
-        FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Join(flow)));
+        FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), flow));
         if changed {
             redraw(core, &id);
         }
@@ -207,12 +257,20 @@ fn each_join(core: &mut Core, mut each: impl FnMut(&mut Core, &mut join::Join) -
 
 /// Every pass of the bridge loop: route measuring of open join flows.
 pub(super) fn tick(core: &mut Core) {
-    each_join(core, |core, flow| (join::tick(core, flow), false));
+    each_flow(core, |core, flow| match flow {
+        Flow::Join(join) => (join::tick(core, join), false),
+        Flow::Host(host) => (host::tick(core, host), false),
+        Flow::Invite(_) => (false, false),
+    });
 }
 
 /// Answers from Relay's core for open flows.
 pub(super) fn on_update(core: &mut Core, update: &Update) {
-    each_join(core, |core, flow| join::on_update(core, flow, update));
+    each_flow(core, |core, flow| match flow {
+        Flow::Join(join) => join::on_update(core, join, update),
+        Flow::Host(host) => host::on_update(core, host, update),
+        Flow::Invite(_) => (false, false),
+    });
     let (request, result) = match update {
         Update::Invite { request_id: Some(request_id), code, proof, .. } => (*request_id, Ok((code.clone(), proof.clone()))),
         Update::InviteFailed { request_id, error, .. } => (*request_id, Err(error.clone())),
@@ -240,24 +298,35 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
 
 // ---- invite ----------------------------------------------------------------------
 
-fn start_invite(core: &mut Core, params: &Value) -> Result<InviteFlow, ApiError> {
-    let community = super::community_of(core, params);
+fn start_invite_for(core: &mut Core, community: Option<String>) -> Result<InviteFlow, ApiError> {
     let (bootstrap, url) = super::selected(core, community.as_deref())
         .ok_or_else(|| ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."))?;
     if !bootstrap.has_permission(relay_protocol::PERMISSION_INVITES) {
         return Err(ApiError::not_available("You cannot invite people to this community."));
     }
-    if crate::local_host::is_local_url(url) {
-        // egui opens the host's sharing setup here instead.
-        return Err(ApiError::not_available(
-            "This community runs on this PC. Inviting friends to it needs the sharing setup, which is not in this window yet. Use the classic Relay window for now.",
-        ));
-    }
+    // A server on this PC is invited to by the way it is shared (egui
+    // `invitation_draft`): without accounts (iroh) works here; Tailscale
+    // sharing needs its access link, which the classic window makes.
+    let address = if crate::local_host::is_local_url(url) {
+        if crate::local_host::shared_address(&bootstrap.server_id).is_some() {
+            return Err(ApiError::not_available(
+                "This server is shared through Tailscale. Inviting to it needs the Tailscale access link, which is in the classic Relay window for now.",
+            ));
+        }
+        let route = crate::iroh_route::hosted_status(&bootstrap.server_id).ok_or_else(|| {
+            ApiError::not_available(
+                "Friends cannot reach this server yet. Turn on sharing without extra accounts first: create the server in this window, or use the classic Relay window.",
+            )
+        })?;
+        Some(route.address())
+    } else {
+        None
+    };
     let origin = super::origin_of(bootstrap, url);
     let host_authority = bootstrap.host_authority.clone();
     let request_id = core.request_id();
     send(core, crate::network::Command::Invite { origin: origin.clone(), request_id: Some(request_id) })?;
-    Ok(InviteFlow { origin, host_authority, request_id, state: Invite::Waiting })
+    Ok(InviteFlow { origin, address, host_authority, request_id, state: Invite::Waiting })
 }
 
 /// The same link the egui dialog copies.
@@ -268,12 +337,17 @@ fn invitation_link(
 ) -> Result<(String, bool), String> {
     let origin = &invite.origin;
     let pin = crate::host_route::bootstrap_pin(&origin.url, &origin.server_id, invite.host_authority.as_ref(), None)?;
-    let offer = media::prefs_get::<ConnectionPrefs>("connection").unwrap_or_default().offer;
-    let mut invitation = crate::invitation::Invitation::new(&origin.url, &origin.server_id, code)?.with_authority(pin)?;
+    let server = invite.address.as_deref().unwrap_or(&origin.url);
+    let mut invitation = crate::invitation::Invitation::new(server, &origin.server_id, code)?.with_authority(pin)?;
     if let Some(proof) = proof {
         invitation = invitation.with_proof(proof);
     }
-    let mut invitation = invitation.with_alternatives(&offer)?;
+    // This PC's extra addresses belong to remote servers' invitations only;
+    // a server on this PC is reached by its own sharing route.
+    if invite.address.is_none() {
+        let offer = media::prefs_get::<ConnectionPrefs>("connection").unwrap_or_default().offer;
+        invitation = invitation.with_alternatives(&offer)?;
+    }
     if let Some(route) = crate::iroh_route::hosted_status(&origin.server_id) {
         invitation = invitation.with_iroh(route.to_invitation()?);
     }
@@ -285,6 +359,7 @@ fn view_of(flow: &Flow) -> FlowView {
     match flow {
         Flow::Invite(invite) => invite_view(invite),
         Flow::Join(join) => join::view(join),
+        Flow::Host(host) => host::view(host),
     }
 }
 
@@ -320,6 +395,7 @@ mod tests {
     fn flow(state: Invite) -> InviteFlow {
         InviteFlow {
             origin: CommandOrigin { url: "https://relay.example".into(), server_id: "759d7267-21d3-43f0-a557-f294f6a2bb6b".into(), user_id: "u1".into() },
+            address: None,
             host_authority: None,
             request_id: 7,
             state,
