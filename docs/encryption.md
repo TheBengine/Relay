@@ -184,7 +184,10 @@ with only a name**. Switched off, `POST /api/guest` answers 403 with code
   invitation would not.
 - **What a guest may do.** Read, send, join voice and stream (permissions 15),
   and the channel rules for members apply. A guest can never invite, manage
-  channels, members or roles, or be given a role before keeping their place.
+  channels, members or roles, be given a role or a hosting role (co-host,
+  data copy) before keeping their place. A guest has no password, so password
+  change, authenticator, passkeys and account linking are refused; downloading
+  their own data needs no confirmation, since the session is their only key.
   Members list and profile card show "Guest".
 - **Names.** A guest cannot take a display name already in use on the server,
   also when changing it later. The server chooses the login name

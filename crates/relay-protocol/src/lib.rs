@@ -820,6 +820,9 @@ impl std::fmt::Debug for AuthRequest {
 /// The built-in role of a member who joined with only a name. A guest has a
 /// member's rights and never more, and cannot sign in with a password.
 pub const GUEST_ROLE: &str = "guest";
+/// The server's answer to a guest join while the owner has guests switched
+/// off (code `guests_off`). Apps show the account form after it.
+pub const GUESTS_OFF_MESSAGE: &str = "This server requires an account.";
 
 /// Joining with a valid invitation and a name, when the server allows guests.
 #[derive(Clone, Serialize, Deserialize)]

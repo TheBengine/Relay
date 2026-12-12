@@ -979,6 +979,11 @@ impl RelayApp {
                     }
                 }
                 Update::RequestFailed { request_id, error } => {
+                    if crate::guest_join::refusal_wants_account(&error) {
+                        // The error stays visible above the account form.
+                        self.guests.use_account = true;
+                        self.login.registering = true;
+                    }
                     if self.replica_request_failed(request_id, &error) {
                         continue;
                     }
@@ -1833,6 +1838,10 @@ impl RelayApp {
                     request_id,
                     error,
                 } => {
+                    if !self.hosting_setup.open {
+                        // The failed invitation took its channel with it.
+                        self.hosting_setup.invite_channel = None;
+                    }
                     if self.command_origin().as_ref() == Some(&origin)
                         && self.hosting_setup.fail_invitation_copy(request_id)
                     {

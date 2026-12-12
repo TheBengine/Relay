@@ -1383,6 +1383,8 @@ impl RelayApp {
         if !open {
             self.hosting_setup.auto_share = false;
             self.hosting_setup.cancel_invitation_copy();
+            // A channel picked for this window never rides on a later invitation.
+            self.hosting_setup.invite_channel = None;
         }
     }
 }

@@ -236,7 +236,7 @@ pub(crate) async fn join(
             return Err(ApiError::coded(
                 StatusCode::FORBIDDEN,
                 "guests_off",
-                "This server requires an account.",
+                relay_protocol::GUESTS_OFF_MESSAGE,
             ));
         }
         // The invitation is checked before anything about names or seats, so
@@ -406,13 +406,21 @@ pub(crate) fn expire(state: &AppState) -> ApiResult<Vec<String>> {
         ids
     };
     if !removed.is_empty() {
+        // One guest's voice cleanup failing never keeps the others' removal
+        // from being announced; the first error is reported afterward.
+        let mut first_error = None;
         let db = lock(&state.0.db);
         for id in &removed {
-            state.remove_voice(&db, id, None)?;
+            if let Err(error) = state.remove_voice(&db, id, None) {
+                first_error.get_or_insert(error);
+            }
         }
         drop(db);
         for id in &removed {
             state.notify("members", None, Some(id.clone()), None);
+        }
+        if let Some(error) = first_error {
+            return Err(error);
         }
     }
     Ok(removed)

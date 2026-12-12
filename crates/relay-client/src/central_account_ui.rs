@@ -52,7 +52,7 @@ impl RelayApp {
         }
         urls.sort();
         urls.dedup();
-        urls
+        crate::guest_join::without_guest_places(urls, &self.prefs.communities)
     }
 
     pub(super) fn stay_signed_in_control(&mut self, ui: &mut egui::Ui) {

@@ -110,6 +110,31 @@ pub fn resume_at_start(
     Some((found.url.clone(), Some(found.server_id.clone()).filter(|id| !id.is_empty())))
 }
 
+/// A refused join that means "use an account here": the owner switched
+/// guests off after the server check said they were welcome.
+pub fn refusal_wants_account(error: &str) -> bool {
+    error == relay_protocol::GUESTS_OFF_MESSAGE
+}
+
+/// The saved logins a Relay account owns: guest places are left out, so
+/// signing out of Relay or changing "Stay signed in" never touches them.
+pub fn without_guest_places(
+    mut urls: Vec<String>,
+    communities: &[crate::community::SavedCommunity],
+) -> Vec<String> {
+    urls.retain(|url| !communities.iter().any(|saved| saved.guest && saved.url == *url));
+    urls
+}
+
+/// The second line of "Remove saved server?".
+pub fn removal_text(guest: bool) -> &'static str {
+    if guest {
+        "You joined as a guest. Removing it signs you out, and your place and your messages on this PC are gone. To keep them, choose Keep your place under Server settings > Overview first."
+    } else {
+        "This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the server again later."
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +226,30 @@ mod tests {
         // A Relay account being restored reopens servers itself.
         assert_eq!(open(true, true, true, &g.url), None);
         assert_eq!(resume_at_start(StartFacts { account_service: true, relay_identity_saved: false, remember: true }, &a.url, &[a.clone()]), None);
+    }
+
+    #[test]
+    fn a_server_that_switched_guests_off_sends_people_to_the_account_form() {
+        assert!(refusal_wants_account("This server requires an account."));
+        assert!(!refusal_wants_account("That name is already in use here. Choose another."));
+    }
+
+    #[test]
+    fn signing_out_of_relay_leaves_guest_places_alone() {
+        use crate::community::SavedCommunity;
+        let saved = [
+            SavedCommunity { url: "https://a.invalid".into(), ..Default::default() },
+            SavedCommunity { url: "https://g.invalid".into(), guest: true, ..Default::default() },
+        ];
+        let urls = vec!["https://a.invalid".to_owned(), "https://g.invalid".to_owned(), "https://people.invalid".to_owned()];
+        assert_eq!(without_guest_places(urls, &saved), ["https://a.invalid", "https://people.invalid"]);
+    }
+
+    #[test]
+    fn removing_a_guest_place_says_what_is_lost() {
+        assert!(removal_text(false).contains("are kept"));
+        let guest = removal_text(true);
+        assert!(guest.contains("as a guest") && guest.contains("gone") && !guest.contains("are kept"));
     }
 
     #[test]

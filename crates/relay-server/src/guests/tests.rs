@@ -647,3 +647,62 @@ async fn without_a_valid_invitation_the_name_check_says_nothing() {
     assert_eq!(guest(&app, "Somebody", &invite).await.0, StatusCode::OK);
     let _ = state;
 }
+
+#[tokio::test]
+async fn a_guest_has_no_password_to_change_or_secure() {
+    let (_temp, state, app) = open("guest account");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let calls = [
+        ("PATCH", "/api/password", json!({"current_password":"","new_password":"a-long-new-passphrase-1"})),
+        ("PATCH", "/api/password", json!({"current_password":NO_PASSWORD,"new_password":"a-long-new-passphrase-1"})),
+        ("POST", "/api/authenticator", json!({"action":"setup","password":""})),
+        ("POST", "/api/passkeys/register/options", json!({})),
+        ("POST", "/api/account-link", json!({"action":"challenge","password":""})),
+    ];
+    for (method, path, body) in calls {
+        let (status, value) = request(&app, method, path, Some(&visitor.token), body).await;
+        assert!(status.is_client_error(), "{method} {path}: {status} {value}");
+    }
+    assert_eq!(
+        count(&state, &format!("SELECT COUNT(*) FROM users WHERE role='guest' AND password_hash='{NO_PASSWORD}'")),
+        1
+    );
+    assert_eq!(count(&state, "SELECT COUNT(*) FROM passkeys"), 0);
+}
+
+#[tokio::test]
+async fn hosting_roles_are_never_offered_to_a_guest() {
+    let (_temp, _state, app) = open("guest hosting");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let (status, value) = request(
+        &app,
+        "POST",
+        "/api/hosting/offers",
+        Some(&admin.token),
+        json!({"user_id":visitor.user.id,"roles":["replica"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(value["error"], KEEP_PLACE_FIRST);
+}
+
+#[tokio::test]
+async fn a_guest_can_download_their_own_data() {
+    use tower::ServiceExt;
+    let (_temp, _state, app) = open("guest export");
+    let admin = signup(&app, "Admin", "").await;
+    let visitor = join(&app, &admin, "Visitor").await;
+    let response = app
+        .clone()
+        .oneshot(
+            axum::http::Request::get("/api/account/export")
+                .header("authorization", format!("Bearer {}", visitor.token))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}

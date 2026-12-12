@@ -441,7 +441,14 @@ pub(super) async fn export(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let auth = state.auth(&headers)?;
-    require_confirmation(&lock(&state.0.db), &auth)?;
+    {
+        // A guest has no password to confirm with, and their session is
+        // already their only key: it reads everything the export holds.
+        let db = lock(&state.0.db);
+        if !crate::guests::is_guest(&db, &auth.user.id)? {
+            require_confirmation(&db, &auth)?;
+        }
+    }
     let permit = EXPORTS.try_acquire().map_err(|_| {
         ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
