@@ -274,7 +274,16 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
     match (action, &join.step) {
         ("join", Step::Paste) => match Invitation::parse(&join.text) {
             Ok(invitation) => begin(core, join, invitation, connection_prefs()),
-            Err(error) => join.error = Some(error),
+            // A server's own address (the owner, or anyone with an account
+            // there): sign in to it, as the classic start page allows.
+            Err(error) => match normalize_url(&join.text) {
+                Ok(url) => {
+                    join.form.url = url;
+                    join.form.registering = false;
+                    check(core, join, false);
+                }
+                Err(_) => join.error = Some(error),
+            },
         },
         ("cancel", Step::Routing(_)) | ("another", Step::Refused(_) | Step::Private | Step::Checking | Step::Account) => {
             join.form.setup.edited(&mut join.form.invite);
@@ -707,8 +716,10 @@ pub(super) fn view(join: &Join) -> FlowView {
     };
     match &join.step {
         Step::Paste => {
-            view.blocks.push(Block::Text { text: "Paste the invitation your friend sent you.".into() });
-            view.fields.push(text_field("invitation", "Invitation", &join.text, Some("https://… or relay://…"), 8192));
+            view.blocks.push(Block::Text {
+                text: "Paste the invitation your friend sent you, or the address of a server where you already have an account.".into(),
+            });
+            view.fields.push(text_field("invitation", "Invitation or server address", &join.text, Some("https://… or relay://…"), 8192));
             view.blocks.push(Block::Note { text: "Relay checks the connection before you sign in.".into() });
             let mut join_button = Action::new("join", "Join server", Variant::Primary);
             join_button.enabled = !join.text.trim().is_empty();
