@@ -26,6 +26,8 @@ mod account;
 mod backups;
 #[path = "relay_only_chat_features.rs"]
 mod chat_features;
+#[path = "relay_only_diagnostics.rs"]
+mod diagnostics;
 #[path = "relay_only_discord.rs"]
 mod discord;
 #[path = "relay_only_flows.rs"]
@@ -107,6 +109,7 @@ fn dispatcher() -> Dispatcher<Core> {
     settings::register(&mut d);
     squads::register(&mut d);
     history::register(&mut d);
+    diagnostics::register(&mut d);
     sounds::register(&mut d);
     flows::register(&mut d);
     d
@@ -117,6 +120,7 @@ fn tick(core: &mut Core) {
     flows::tick(core);
     access::tick(core);
     history::tick(core);
+    diagnostics::tick(core);
     backups::tick(core);
     account::tick(core);
     sounds::tick(core);
@@ -690,6 +694,6 @@ mod tests {
         assert!(d.has("sounds.import") && d.has("audio.ptt_key.set"));
         // access.check answers later, outside the dispatcher (relay_only_access.rs).
         let missing: Vec<&str> = d.missing().into_iter().filter(|m| *m != access::METHOD && methods::owner(m) == Some(Owner::RelayOnly)).collect();
-        assert_eq!(missing, vec!["audio.diagnostics.watch"], "every catalogued method has a handler");
+        assert!(missing.is_empty(), "every catalogued method has a handler, missing: {missing:?}");
     }
 }
