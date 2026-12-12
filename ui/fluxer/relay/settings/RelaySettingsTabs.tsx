@@ -22,6 +22,7 @@ import {
 } from '@phosphor-icons/react';
 import type React from 'react';
 import {createElement} from 'react';
+import {RELAY_ADMIN_GUILD_TABS, type RelayAdminGuildTabType} from '../guild_admin/RelayAdminTabs';
 import type {RelayPanel as PanelId} from '../host/methods';
 import RelayConnectionsTab from './RelayConnectionsTab';
 import RelayEncryptionTab from './RelayEncryptionTab';
@@ -74,7 +75,8 @@ export type RelayGuildTabType =
 	| 'relay_backups'
 	| 'relay_uploads'
 	| 'relay_chat_features'
-	| 'relay_discord';
+	| 'relay_discord'
+	| RelayAdminGuildTabType;
 
 export interface RelayGuildTab {
 	type: RelayGuildTabType;
@@ -94,6 +96,8 @@ export const RELAY_GUILD_TABS: Array<RelayGuildTab> = [
 	{type: 'relay_uploads', category: 'guild_settings', label: 'File limits', icon: FileArrowUpIcon, adminOnly: true, component: panelTab('uploads', 'relay_uploads')}, // R49
 	{type: 'relay_chat_features', category: 'integrations', label: 'Chat features', icon: SparkleIcon, adminOnly: true, component: panelTab('chat_features', 'relay_chat_features')}, // R50
 	{type: 'relay_discord', category: 'integrations', label: 'Discord sharing', icon: DiscordLogoIcon, adminOnly: true, component: panelTab('discord', 'relay_discord')}, // R48
+	// The server admin thread's tabs (reports ...), filled in guild_admin/RelayAdminTabs.ts.
+	...RELAY_ADMIN_GUILD_TABS,
 ];
 
 /** Entry points outside settings, for the patch list. */

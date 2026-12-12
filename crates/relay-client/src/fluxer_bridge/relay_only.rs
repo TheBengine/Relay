@@ -400,6 +400,11 @@ fn open_mode_accept(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
     store_consent(&server_id, &url, accepted.then_some(bootstrap.protection.revision))?;
     sync_consent(core, &server_id, true);
     push(core, "e2ee");
+    // The messaging area's composer bar shows the same standing; it asks
+    // `messaging.protection` again on this event.
+    if let Some(guild) = core.ids().existing(Kind::Community, &server_id) {
+        core.deliver(&Outgoing::event("messaging.protection", json!({ "guild_id": guild.to_string() })).to_json());
+    }
     Ok(json!({}))
 }
 
