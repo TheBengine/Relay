@@ -202,7 +202,7 @@ not use), voice messages (messaging thread), region selection.
 - Audio cues (mute, unmute, deafen, someone joins or leaves the room, call ended) are played by
   Rust (`MediaEngine::play_tone`, join/leave from `sound_cues::room_change` on each snapshot);
   Fluxer's matching sounds are skipped inside Relay's window (patch 010) so nothing plays twice.
-  Fluxer's ring for an incoming private call still plays in the page for now.
+  The incoming-call ring and message sounds are the Relay-only patch relay_only/007.
 - The audio processing button next to the call status opens Relay's Voice & Video settings
   (patch 011); Relay's noise suppression stays on.
 - Join refused for permission, consent or approval keeps Relay's message text.

@@ -22,7 +22,7 @@ to Rust over `relay.invoke`; it never gets audio, keys or the media server.
 | 007-relay-connection-line | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call `RelayConnectionLine` replaces Fluxer's latency badge (Fluxer's latency history stays empty). |
 | 008-relay-member-menu | `src/features/ui/action_menu/VoiceParticipantContextMenu.tsx` | In a Relay call the member menu gets `RelayVoiceMemberMenuItems` after Fluxer's volume group (Priority speaker, Whisper, Shout to this room, Stop whispering, Squads…). |
 | 009-relay-microphone | `src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx` | Inside Relay's window the microphone permission warm-up answers granted without asking the browser, and in a Relay room microphone on/off goes to the room's local participant (Rust) instead of capturing in the page. Found in the first Windows run: WebView2 refused `getUserMedia` and Fluxer showed "Microphone permission required" over a working Relay call. |
-| 010-relay-call-sounds | `src/features/notification/utils/SoundUtils.ts` | Inside Relay's window Fluxer does not play the sounds Relay's Rust core already plays through Relay's output device and sound settings: mute, unmute, deafen, undeafen, someone joins, leaves or is moved, call ended. Fluxer's ring for an incoming private call and its camera, screen share and viewer blips stay (Relay has no sound of its own for those in this window). |
+| 010-relay-call-sounds | `src/features/notification/utils/SoundUtils.ts` | Inside Relay's window Fluxer does not play the sounds Relay's Rust core already plays through Relay's output device and sound settings: mute, unmute, deafen, undeafen, someone joins, leaves or is moved, call ended. The other page sounds are handled by the Relay-only patch relay_only/007 on `Sound.ts` (messages and the incoming-call ring through Rust, the rest silent); this patch stays as a second guard. |
 | 011-relay-voice-settings-button | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call the audio processing button shows as on (Relay's noise suppression is always on) and opens Relay's Voice & Video settings instead of Fluxer's audio processing dialog. |
 
 Local media needs no patch: `RelayLocalParticipant.ts` replaces the room's
@@ -53,10 +53,9 @@ old app does.
 ## Still to do
 
 - Hide in Relay mode: Fluxer's push-to-talk keybinding page and region menu,
-  entrance sounds (Relay's own custom join sounds are not played in this
-  window yet), stage channels, soundboard, camera effects, voice messages.
-- An incoming private call rings with Fluxer's sound in the page, not with
-  Relay's ring through Relay's output device.
+  entrance sounds, stage channels, soundboard, camera effects, voice messages.
+- Custom join sounds (the egui app's per-person join sound, which replaces
+  the plain join cue) are not played in this window yet.
 
 ## Not edited
 
