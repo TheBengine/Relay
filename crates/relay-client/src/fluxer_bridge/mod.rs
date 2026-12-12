@@ -117,6 +117,11 @@ pub(crate) enum HostEvent {
     Invoke {
         json: String,
     },
+    /// An invitation link Relay was started with, or one a second start
+    /// handed over. It waits for `Core::take_invitations`.
+    Invitation {
+        link: String,
+    },
     /// Relay's core has updates waiting.
     Wake,
     Quit,
@@ -181,6 +186,9 @@ pub(crate) struct Core {
     /// The server that connected last, to return to when a switch fails.
     home: Option<String>,
     quitting: bool,
+    /// Invitation links nobody has taken yet. The link is a capability, so
+    /// it is never printed.
+    invitations: Vec<String>,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -260,6 +268,14 @@ impl Core {
             Ok(()) => self.switching = Some((server_id.to_owned(), Vec::new(), now_ms())),
             Err(_) => eprintln!("relay-web: could not connect to a joined server"),
         }
+    }
+
+    /// Invitation links that arrived from outside (a `relay://` link opened
+    /// in Windows, or the one Relay was started with), oldest first. The
+    /// area that owns the join screen takes them in its `tick` hook; they
+    /// wait here until it does, so none is lost before the page is ready.
+    pub(crate) fn take_invitations(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.invitations)
     }
 
     /// The signed-in Relay servers with their last snapshot.
@@ -683,6 +699,7 @@ pub(crate) fn run(
         switching: None,
         home: None,
         quitting: false,
+        invitations: Vec::new(),
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
@@ -769,6 +786,12 @@ pub(crate) fn run(
                 }
             }
             Some(HostEvent::Invoke { json }) => core.invoke(&json),
+            Some(HostEvent::Invitation { link }) => {
+                // A few are plenty; more than that is not a person clicking.
+                if core.invitations.len() < 8 {
+                    core.invitations.push(link);
+                }
+            }
             Some(HostEvent::Quit) => break,
             Some(HostEvent::Wake) | None => {}
         }
