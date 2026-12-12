@@ -77,7 +77,7 @@ fn help(community: Option<&Bootstrap>) -> PanelView {
     let signed_in = community.is_some();
     let can_invite = community.is_some_and(|b| b.has_permission(PERMISSION_INVITES));
     PanelView {
-        sections: crate::app::help_ui::getting_started(signed_in, can_invite),
+        sections: crate::help_web_panel::getting_started(signed_in, can_invite),
         ..Default::default()
     }
 }

@@ -7,17 +7,21 @@
 //! does not change devices, noise filtering, push-to-talk, video or which
 //! server you use. On Wi-Fi or over the internet these values cause more
 //! dropouts, which the description says plainly.
-use super::*;
 use crate::audio_settings::AudioSettings;
+use serde::{Deserialize, Serialize};
 
-pub(super) const PACKET_MS: u32 = 5;
-pub(super) const JITTER_MS: u32 = 5;
-pub(super) const BITRATE_KBPS: u32 = 128;
+pub(crate) const PACKET_MS: u32 = 5;
+pub(crate) const JITTER_MS: u32 = 5;
+pub(crate) const BITRATE_KBPS: u32 = 128;
 
-pub(super) const TITLE: &str = "LAN profile";
-pub(super) const SUMMARY: &str = "For a LAN party where everyone is on the same wired local network. Sends voice in 5 ms packets with a fixed 5 ms receive buffer, at 128 kbps, directly between PCs. On Wi-Fi or over the internet this causes more dropouts, so turn it off when you leave.";
-pub(super) const DIRECT_NOTE: &str = "Direct voice lets the other PCs in the call see this PC's local network address.";
-pub(super) const OFF_NOTE: &str = "Turning it off restores your previous voice settings exactly.";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const TITLE: &str = "LAN profile";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const SUMMARY: &str = "For a LAN party where everyone is on the same wired local network. Sends voice in 5 ms packets with a fixed 5 ms receive buffer, at 128 kbps, directly between PCs. On Wi-Fi or over the internet this causes more dropouts, so turn it off when you leave.";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const DIRECT_NOTE: &str = "Direct voice lets the other PCs in the call see this PC's local network address.";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const OFF_NOTE: &str = "Turning it off restores your previous voice settings exactly.";
 
 /// The voice values the profile changes, as they were before it was turned on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,64 +125,6 @@ pub(crate) fn suggest(server_url: &str) -> bool {
     let loopback = bare.eq_ignore_ascii_case("localhost")
         || bare.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
     !loopback && crate::connection_path::is_same_network(&host)
-}
-
-impl RelayApp {
-    pub(super) fn set_lan_profile(&mut self, on: bool) {
-        let mut settings = self.prefs.audio.clone();
-        if on {
-            turn_on(&mut settings, &mut self.prefs.lan_profile);
-        } else if !turn_off(&mut settings, &mut self.prefs.lan_profile) {
-            return;
-        }
-        self.prefs.audio = settings;
-        self.apply_audio_settings();
-        self.notice = Some((
-            if on { "LAN profile on" } else { "LAN profile off; previous voice settings restored" }.into(),
-            Instant::now(),
-        ));
-    }
-
-    pub(super) fn lan_profile_on(&self) -> bool {
-        is_on(&self.prefs.audio, &self.prefs.lan_profile)
-    }
-
-    /// Settings section: one switch, what it changes, and when it fits.
-    pub(super) fn lan_profile_section(&mut self, ui: &mut egui::Ui) {
-        crate::settings_ui::section_heading(ui, TITLE, SUMMARY);
-        let mut on = self.lan_profile_on();
-        let before = on;
-        crate::settings_ui::switch_row(
-            ui,
-            "lan-profile",
-            "Use the LAN profile for voice",
-            "Shortcut: Ctrl + Shift + L while Relay is focused.",
-            &mut on,
-        );
-        if on != before {
-            self.set_lan_profile(on);
-        }
-        let caption = |text: &str| {
-            egui::Label::new(
-                RichText::new(text)
-                    .size(font_size(crate::appearance::TEXT_CAPTION))
-                    .color(c_muted()),
-            )
-            .wrap(true)
-        };
-        ui.add(caption(DIRECT_NOTE));
-        if self.prefs.lan_profile.is_some() && !self.lan_profile_on() {
-            ui.add(caption("You changed a voice setting after turning the LAN profile on, so it is no longer fully applied. Turn it off to restore your earlier values."));
-            if ui.add(secondary("Restore earlier voice settings")).clicked() {
-                self.set_lan_profile(false);
-            }
-        } else {
-            ui.add(caption(OFF_NOTE));
-        }
-        if !self.lan_profile_on() && self.session.is_some() && suggest(&self.login.url) {
-            ui.add(caption("This community's server is on your local network, so the LAN profile may suit this call."));
-        }
-    }
 }
 
 #[cfg(test)]

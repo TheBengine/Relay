@@ -11,7 +11,7 @@
 //! panel once the Replica role is accepted.
 
 use super::super::{media, Core};
-use crate::app::host_ui;
+use crate::host_status as host_ui;
 use crate::network::{AdminMethod, Command, CommandOrigin, ReplicaTokenAction, ReplicaTokenOutcome, Update};
 use crate::relay_web::panel::{Action, Badge, Block, Choice, Field, PanelView, Row, Section, Variant};
 use crate::replica_copy::{self as copy, Choice as ReplicaChoice, Controller as ReplicaController, Fault as ReplicaFault, Phase as ReplicaPhase, Tone as ReplicaTone, View as ReplicaView};

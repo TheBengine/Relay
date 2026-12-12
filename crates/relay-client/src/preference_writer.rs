@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code))]
 //! Preferences are protected before any disk write. Rapid edits replace pending
 //! snapshots, but a confirmed snapshot is an ordered, non-coalescing barrier.
 use eframe::egui;

@@ -7,10 +7,7 @@
     windows_subsystem = "windows"
 )]
 
-mod accessible_input;
-#[cfg(feature = "qa-automation")]
-mod qa_automation;
-mod file_pick;
+mod access_check;
 mod audio_wake;
 mod audio_model_lab;
 mod build_metadata;
@@ -22,6 +19,8 @@ mod account_webview;
 #[cfg(feature = "web-ui")]
 mod fluxer_bridge;
 #[cfg(feature = "web-ui")]
+mod help_web_panel;
+#[cfg(feature = "web-ui")]
 mod preferences_file;
 #[cfg(feature = "web-ui")]
 mod web_shell;
@@ -29,7 +28,12 @@ mod adaptive_audio;
 mod arrival_delay;
 #[cfg(feature = "native-rtc")]
 mod adaptive_video;
-mod app;
+mod host_status;
+mod lan_host;
+mod lan_profile;
+mod preference_writer;
+mod server_creation;
+mod squads;
 mod passkeys;
 mod appearance;
 #[cfg(feature = "native-rtc")]
@@ -98,7 +102,6 @@ mod host_locator;
 mod host_locator_ack;
 mod host_locator_outbox;
 mod host_locator_renewal;
-mod installation_recovery_ui;
 #[cfg(windows)]
 mod instance_identity;
 mod guest_join;
@@ -117,7 +120,6 @@ mod media;
 mod message_format;
 #[cfg(windows)]
 mod native_invitation_wake;
-mod native_render_probe;
 mod network;
 mod dpdfnet;
 mod noise_suppressor;
@@ -136,7 +138,6 @@ mod route_choice;
 mod rtc;
 mod safety_number;
 mod search_filters;
-mod settings_ui;
 mod service_health;
 mod video_quality;
 #[cfg(test)]
@@ -236,11 +237,7 @@ fn main() -> eframe::Result<()> {
         invitation_launch::Intent::Invitation(invite) => Some(invite),
     };
     if initial.is_some() && (!personal || !cfg!(windows)) {
-        invitation_launch::failed("Open Relay and paste the invitation in Join friends.");
-    }
-    if let Err(error) = native_render_probe::path_from_args(&args) {
-        eprintln!("Cannot enable native render probe: {error}");
-        std::process::exit(2);
+        invitation_launch::failed("Open Relay and paste the invitation in Join with an invitation.");
     }
     #[cfg(windows)]
     match url_protocol::operation(&args) {

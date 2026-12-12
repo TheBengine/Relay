@@ -52,6 +52,20 @@ pub fn retained_consent(protection: &CommunityProtection, accepted: Option<u64>)
     accepted.filter(|revision| *revision == protection.revision)
 }
 
+/// What protects the link to the host, by route. Only the account-free iroh
+/// route, Tailscale and HTTPS encrypt it; a plain address does not.
+pub(crate) fn connection_note(address: &str) -> &'static str {
+    use crate::connection_path::{transport_for, Transport};
+    match transport_for(address) {
+        Transport::Iroh => "iroh still encrypts the connection to the host.",
+        Transport::Tailscale => "Tailscale still encrypts the connection to the host.",
+        Transport::Direct if address.starts_with("https://") || address.starts_with("wss://") => {
+            "HTTPS still encrypts the connection to the host."
+        }
+        Transport::Direct => "This plain address does not encrypt the connection to the host either.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,5 +175,12 @@ mod tests {
             serde_json::json!({"level": "off", "revision": 1})
         )
         .is_err());
+    }
+
+    #[test]
+    fn only_routes_that_encrypt_say_so() {
+        assert!(connection_note("http://127.0.0.1:4595").contains("does not encrypt"));
+        assert!(connection_note("https://relay.example.com").starts_with("HTTPS"));
+        assert!(connection_note("http://7c2308a6837001a0b9a58960d92cf679692751af52710add936cce0f1c7e8b58.iroh:4580").starts_with("iroh"));
     }
 }

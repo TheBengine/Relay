@@ -16,9 +16,8 @@ name = "audio-bench"
 path = "src/main.rs"
 required-features = ["audio-bench"]
 
-# Developer entry to the new UI: always opens it, and takes the loopback and
-# picture-taking features. The shipped `relay` opens the same window by
-# itself (see `web_shell::preferred`). Its tests are the `relay` tests.
+# Developer entry to the Relay window, taking the loopback and picture-taking
+# features. The shipped `relay` opens the same window. Its tests are `relay`'s.
 [[bin]]
 name = "relay-web"
 path = "src/main.rs"
@@ -32,8 +31,6 @@ native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc
 iroh-route = []
 # QA only: owned loopback HTTP identity/Friends service. Never in a release.
 qa-loopback-identity = []
-# QA only: accessibility SetValue enters text into egui fields. Never in a release.
-qa-automation = []
 # Developer only: build the `audio-bench` binary. Never in a release.
 audio-bench = []
 # The bridge between Fluxer's client and Relay's core (bin `relay-web`).
@@ -64,12 +61,12 @@ argon2 = { version = "0.5.3", features = ["zeroize"] }
 sha2 = "0.10"
 # HMAC-SHA256 for invitation-based device verification (R3.2); already locked at 0.12.1.
 hmac = "0.12"
-qrcodegen = "=1.8.0"
 openidconnect = { version = "=4.0.1", default-features = false, features = ["reqwest-blocking"] }
 subtle = "2"
-eframe = { version = "0.27.2", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-# Clipboard text and bounded decoded image copies.
-arboard = { version = "3.6.1", default-features = false, features = ["image-data"] }
+# Host window for WebView2 (`web_shell.rs`) and repaint wake tokens.
+eframe = { version = "0.27.2", default-features = false, features = ["default_fonts", "glow"] }
+# Clipboard text for invitations and sharing.
+arboard = { version = "3.6.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # "Download my data": add this PC's readable messages to the server's archive.

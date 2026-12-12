@@ -6,7 +6,7 @@
 //! Administrators only, as in egui.
 
 use super::super::Core;
-use crate::app::lan_host_ui::{self, Standing};
+use crate::lan_host::{self, Standing};
 use crate::network::{AdminMethod, Command, Update};
 use crate::relay_web::panel::{Action, Block, Field, PanelView, Section, Variant};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode, Outgoing};
@@ -126,20 +126,20 @@ fn view(bootstrap: &Bootstrap, state: &Hosting, local: Option<&Local>) -> PanelV
     status.actions.push(Action::new("refresh", "Refresh hosting status", Variant::Secondary).enabled(!busy));
     let mut sections = vec![status];
 
-    let lan_state = local.and_then(|local| local.lan.map(|(choice, actual)| (choice, lan_host_ui::standing(choice, actual, local.tailscale))));
+    let lan_state = local.and_then(|local| local.lan.map(|(choice, actual)| (choice, lan_host::standing(choice, actual, local.tailscale))));
     if let Some((choice, standing)) = lan_state {
         let mut lan = Section::new("relay-hosting-lan", "Find on my local network", None);
         lan.fields.push(Field::Check { id: "lan".into(), label: "Let people on my local network find this community".into(), description: None, value: choice });
-        let headline = lan_host_ui::headline(standing).to_owned();
+        let headline = lan_host::headline(standing).to_owned();
         lan.blocks.push(if standing == Standing::On { Block::Success { text: headline } } else { Block::Text { text: headline } });
         if let Some(error) = &state.lan_error {
             lan.blocks.push(Block::Error { text: error.clone() });
         }
-        lan.blocks.push(Block::Note { text: lan_host_ui::WHEN_IT_APPLIES.into() });
+        lan.blocks.push(Block::Note { text: lan_host::WHEN_IT_APPLIES.into() });
         sections.push(lan);
         let mut about = Section::new("relay-hosting-lan-about", "What local network discovery changes", None);
         about.advanced = true;
-        about.blocks.push(Block::Text { text: lan_host_ui::WHAT_IT_DOES.into() });
+        about.blocks.push(Block::Text { text: lan_host::WHAT_IT_DOES.into() });
         sections.push(about);
     }
 

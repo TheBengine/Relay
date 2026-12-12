@@ -454,169 +454,6 @@ impl Controller {
         false
     }
 
-    /// Shared by the signed-out screens and the main app. An installed copy
-    /// downloads and restarts by itself while the person is away; other copies
-    /// show the manual installer path. One short line per state.
-    pub fn show_banner(&mut self, ctx: &egui::Context, in_call: bool, hosting: bool, busy: bool) {
-        let visible = self.notice.is_some()
-            || matches!(
-                self.state,
-                State::Available(_) | State::Downloading | State::Cancelling | State::Ready(_)
-            )
-            || self.install_error.is_some()
-            || (matches!(self.state, State::Failed) && self.last_available.is_some());
-        if !visible || self.banner_hidden {
-            return;
-        }
-        egui::TopBottomPanel::top("relay-update-banner")
-            .frame(
-                egui::Frame::none()
-                    .fill(ctx.style().visuals.faint_bg_color)
-                    .inner_margin(egui::Margin::symmetric(12.0, 6.0)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if let Some(notice) = &self.notice {
-                        ui.label(format!("Relay {} is available.", notice.tag));
-                        if ui
-                            .button("Download update")
-                            .on_hover_text("Open this release on GitHub, then run Relay-Setup.exe")
-                            .clicked()
-                        {
-                            ctx.open_url(egui::OpenUrl::new_tab(&notice.url));
-                        }
-                    } else if let Some(error) = self.install_error.clone() {
-                        ui.label(error);
-                        if let State::Ready(ready) = &self.state {
-                            let ready = ready.clone();
-                            if ui.button("Show download").clicked()
-                                && ready.download_directory().and_then(show_folder).is_err()
-                            {
-                                self.failed();
-                            }
-                        }
-                    } else {
-                        self.banner_line(ui, in_call, hosting, busy);
-                    }
-                    if !self.preparing_install()
-                        && ui
-                            .small_button("Later")
-                            .on_hover_text("Hide this until Relay starts again")
-                            .clicked()
-                    {
-                        self.postpone();
-                    }
-                });
-            });
-    }
-
-    fn banner_line(&mut self, ui: &mut egui::Ui, in_call: bool, hosting: bool, busy: bool) {
-        let ctx = ui.ctx().clone();
-        let waiting_for = if in_call {
-            Some("after your call")
-        } else if busy {
-            Some("when pending work is done")
-        } else {
-            None
-        };
-        match &self.state {
-            State::Available(release) => {
-                let version = release.version.clone();
-                if self.updates_in_place(release) && !self.auto_postponed {
-                    ui.label(format!(
-                        "Relay {version} is available. It updates {}.",
-                        waiting_for.unwrap_or("in a moment")
-                    ));
-                } else {
-                    ui.label(format!("Relay {version} is available."));
-                    if update_button(ui, !in_call, "Download update")
-                        .on_hover_text("Download and verify the installer. Relay stays open.")
-                        .clicked()
-                    {
-                        self.download(&ctx, false);
-                    }
-                }
-            }
-            State::Downloading | State::Cancelling => {
-                let version = self
-                    .download_release
-                    .as_ref()
-                    .map(|release| release.version.clone())
-                    .unwrap_or_default();
-                if matches!(self.state, State::Downloading) {
-                    ui.label(format!("Relay {version} update"));
-                    self.show_download_progress(ui, 260.0);
-                } else {
-                    ui.spinner();
-                    ui.label("Cancelling download…");
-                }
-                if matches!(self.state, State::Downloading) && ui.small_button("Cancel").clicked() {
-                    self.auto_postponed = true;
-                    self.cancel_download();
-                }
-            }
-            State::Ready(ready) => {
-                let ready = ready.clone();
-                let version = ready.release().version.clone();
-                if self.preparing_install() {
-                    ui.spinner();
-                    ui.label(format!("Updating to Relay {version}. Relay restarts by itself."));
-                    #[cfg(windows)]
-                    if ui.small_button("Cancel").clicked() {
-                        self.auto_postponed = true;
-                        self.cancel_install();
-                    }
-                } else if self.updates_in_place(ready.release()) {
-                    ui.label(match waiting_for {
-                        Some(reason) => format!("Relay {version} is ready. It restarts {reason}."),
-                        None => format!("Relay {version} is ready. It restarts when you're not using it."),
-                    });
-                    #[cfg(windows)]
-                    if update_button(ui, install_allowed(in_call, hosting, busy, true), "Restart now")
-                        .on_hover_text("Update and reopen Relay now. Servers hosted on this PC pause briefly.")
-                        .clicked()
-                    {
-                        self.install_when_idle = false;
-                        self.approve_install(&ctx);
-                    }
-                } else {
-                    #[cfg(windows)]
-                    if self.can_hand_off(ready.release()) {
-                        ui.label(format!("Relay {version} is downloaded."));
-                        if update_button(
-                            ui,
-                            install_allowed(in_call, hosting, busy, false),
-                            "Install and reopen Relay",
-                        )
-                        .clicked()
-                        {
-                            self.approve_install(&ctx);
-                        }
-                        if hosting {
-                            ui.weak("Stop local hosting first");
-                        }
-                    } else {
-                        ui.label(format!(
-                            "Relay {version} is downloaded. Run the installer to update this copy."
-                        ));
-                    }
-                    #[cfg(not(windows))]
-                    ui.label(format!("Relay {version} is downloaded."));
-                    if ui.button("Show download").clicked()
-                        && ready.download_directory().and_then(show_folder).is_err()
-                    {
-                        self.failed();
-                    }
-                }
-            }
-            State::Failed => {
-                ui.label("The update couldn't be verified. Relay will try again later.");
-                ui.hyperlink_to("View releases", RELEASES_URL);
-            }
-            _ => {}
-        }
-    }
-
     /// Relay's own update step: download, then wait for the person to be away.
     fn automatic_step(&mut self, ctx: &egui::Context, in_call: bool, busy: bool) {
         if self.auto_postponed
@@ -641,6 +478,7 @@ impl Controller {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn postpone(&mut self) {
         self.banner_hidden = true;
         self.auto_postponed = true;
@@ -649,55 +487,12 @@ impl Controller {
         }
     }
 
-    /// The app reports an unsent message so an automatic restart never drops it.
-    fn show_download_progress(&self, ui: &mut egui::Ui, width: f32) {
-        let snapshot = self.worker.as_ref().and_then(Worker::download_progress);
-        let (fraction, label) = download_progress_label(snapshot);
-        ui.add(egui::ProgressBar::new(fraction).desired_width(width).text(label));
-        // Keep a stalled connection visibly distinct from verification. This
-        // timer exists only while a download is displayed; it starts no IO.
-        ui.ctx().request_repaint_after(Duration::from_secs(1));
-    }
-
-    pub(super) fn has_transfer(&self) -> bool {
-        matches!(self.state, State::Downloading | State::Cancelling | State::Ready(_))
-            || (matches!(self.state, State::Failed) && self.last_available.is_some())
-    }
-
-    /// The same update operation appears beside ordinary file downloads.
-    pub(super) fn show_transfer(&mut self, ui: &mut egui::Ui) -> bool {
-        if !self.has_transfer() {
-            return false;
-        }
-        ui.strong("Relay update");
-        match &self.state {
-            State::Downloading => {
-                self.show_download_progress(ui, ui.available_width().min(460.0));
-                if ui.small_button("Cancel download").clicked() {
-                    self.auto_postponed = true;
-                    self.cancel_download();
-                }
-            }
-            State::Cancelling => { ui.label("Cancelling download…"); }
-            State::Ready(_) => {
-                ui.label(if self.preparing_install() {
-                    "Preparing installation…"
-                } else {
-                    "Download verified. Ready to install."
-                });
-            }
-            State::Failed => { ui.label("Update failed. Open Settings → Advanced → Updates to try again."); }
-            _ => {}
-        }
-        ui.separator();
-        true
-    }
-
-    /// The person used a window that has no egui input (the relay-web page).
+    /// The person used the web window.
     pub(crate) fn note_input(&mut self) {
         self.last_input = Instant::now();
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_unsent_draft(&mut self, unsent: bool) {
         self.unsent_draft = unsent;
     }
@@ -748,148 +543,6 @@ impl Controller {
         }
         self.waiting = None;
     }
-
-    pub fn show(&mut self, ui: &mut egui::Ui, in_call: bool, hosting: bool, busy_work: bool) {
-        crate::settings_ui::section_heading(
-            ui,
-            "Updates",
-            "Choose when to download a new version of Relay.",
-        );
-        if self.notices_enabled {
-            let message = if self.notice_job.is_some() {
-                "Checking GitHub for a newer release…"
-            } else if self.notice_failed {
-                "Couldn't check GitHub. You can try again or view the releases."
-            } else if self.notice.is_some() {
-                "A new Relay preview is available."
-            } else if self.notice_checked {
-                "No newer published build was found."
-            } else {
-                "Relay can check GitHub for a newer preview."
-            };
-            ui.label(message);
-            if let Some(notice) = &self.notice {
-                ui.label(&notice.tag);
-                if ui
-                    .button("Download update")
-                    .on_hover_text("Open this release on GitHub")
-                    .clicked()
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(&notice.url));
-                }
-            }
-            crate::settings_ui::description(ui, "For this preview, updates open on GitHub and you run the installer. Automatic installation will be available once signed updates are configured.");
-            let can_check =
-                self.notice_job.is_none() && self.retry_at.is_none_or(|at| Instant::now() >= at);
-            if update_button(ui, can_check, "Check for updates").clicked() {
-                self.check(ui.ctx());
-            }
-            ui.hyperlink_to("View all releases", RELEASES_URL);
-            if let Some(at) = self.retry_at.filter(|at| *at > Instant::now()) {
-                ui.ctx()
-                    .request_repaint_after(at.saturating_duration_since(Instant::now()));
-            }
-            return;
-        }
-        let message = match &self.state {
-            State::Disabled => "Online updates aren't available in this build. Use a new Relay installer to update.",
-            State::Unavailable => "Relay couldn't safely prepare updates. Use a new Relay installer to update.",
-            State::Idle => "Ready to check for updates.",
-            State::Checking => "Checking for updates…",
-            State::Current => "You're up to date.",
-            State::Available(_) => "A new version is available.",
-            State::Downloading => "Downloading and checking the update…",
-            State::Cancelling => "Stopping the update operation…",
-            State::Ready(ready) if self.updates_in_place(ready.release()) => "Update ready. Relay restarts by itself when you're not using it.",
-            State::Ready(_) => "Download verified. Run the installer to finish this update.",
-            State::Failed => "Couldn't check or verify the update. Try again in a moment.",
-        };
-        ui.label(message);
-        if matches!(self.state, State::Downloading) {
-            self.show_download_progress(ui, ui.available_width().min(400.0));
-        }
-        if matches!(self.state, State::Disabled | State::Unavailable) {
-            ui.hyperlink_to("View releases", RELEASES_URL);
-        }
-        if let State::Available(release) = &self.state {
-            ui.label(format!("Relay {}", release.version));
-            if !release.notes.is_empty() {
-                crate::settings_ui::description(ui, &release.notes);
-            }
-        }
-        let busy = matches!(
-            self.state,
-            State::Checking | State::Downloading | State::Cancelling
-        );
-        #[cfg(windows)]
-        let busy = busy || self.preparing_install();
-        let can_check =
-            self.worker.is_some() && !busy && self.retry_at.is_none_or(|at| Instant::now() >= at);
-        if update_button(ui, can_check, "Check for updates").clicked() {
-            self.check(ui.ctx());
-        }
-        if let State::Available(release) = &self.state {
-            let restart = self.updates_in_place(release);
-            if in_call {
-                crate::settings_ui::description(ui, "Leave the call before downloading an update.");
-            }
-            if restart {
-                if update_button(ui, install_allowed(in_call, hosting, busy_work, true), "Update and restart").clicked() {
-                    self.download(ui.ctx(), true);
-                }
-                crate::settings_ui::description(ui, "Relay also does this by itself when you're not using it. Servers hosted on this PC pause briefly.");
-                if busy_work { ui.label("Finish pending work to update."); }
-            }
-            if update_button(ui, !in_call, if restart { "Download only" } else { "Download update" }).clicked() {
-                self.download(ui.ctx(), false);
-            }
-        }
-        if matches!(self.state, State::Checking | State::Downloading)
-            && ui.button("Cancel").clicked()
-        {
-            self.cancel_download();
-        }
-        if let State::Ready(ready) = &self.state {
-            let ready = ready.clone();
-            #[cfg(windows)]
-            if self.can_hand_off(ready.release()) {
-                match install_controls(ui, in_call, hosting, busy_work, self.updates_in_place(ready.release()), self.preparing_install()) {
-                    InstallChoice::Start => {
-                        self.approve_install(ui.ctx());
-                    }
-                    InstallChoice::Cancel => {
-                        self.cancel_install();
-                    }
-                    InstallChoice::None => {}
-                }
-            }
-            if in_call {
-                crate::settings_ui::description(ui, "Leave the call before installing an update.");
-            }
-            if busy_work {
-                crate::settings_ui::description(ui, "Finish pending work before updating.");
-            } else if hosting && !self.updates_in_place(ready.release()) {
-                crate::settings_ui::description(
-                    ui,
-                    "Stop your local server normally and wait for other operations before installing.",
-                );
-            }
-            if !self.preparing_install() && ui.button("Show download").clicked()
-                && ready.download_directory().and_then(show_folder).is_err()
-            {
-                self.failed();
-            }
-        }
-        if let Some(error) = &self.install_error {
-            ui.label(error);
-        }
-        if matches!(self.state, State::Failed) {
-            if let Some(deadline) = self.retry_at.filter(|deadline| *deadline > Instant::now()) {
-                ui.ctx()
-                    .request_repaint_after(deadline.saturating_duration_since(Instant::now()));
-            }
-        }
-    }
 }
 
 fn in_place_update(release: &Release) -> bool {
@@ -922,40 +575,6 @@ pub(crate) fn install_allowed(in_call: bool, hosting: bool, busy: bool, in_place
     !in_call && !busy && (!hosting || in_place)
 }
 
-#[cfg(windows)]
-#[derive(Debug, PartialEq, Eq)]
-enum InstallChoice {
-    None,
-    Start,
-    Cancel,
-}
-
-#[cfg(windows)]
-fn install_controls(
-    ui: &mut egui::Ui,
-    in_call: bool,
-    hosting: bool,
-    busy: bool,
-    in_place: bool,
-    preparing: bool,
-) -> InstallChoice {
-    if preparing {
-        ui.label("Preparing update… Relay will close when the installer is ready.");
-        if ui.button("Cancel installation").clicked() {
-            return InstallChoice::Cancel;
-        }
-    } else if update_button(
-        ui,
-        install_allowed(in_call, hosting, busy, in_place),
-        if in_place { "Update and restart" } else { "Install and reopen Relay" },
-    )
-    .clicked()
-    {
-        return InstallChoice::Start;
-    }
-    InstallChoice::None
-}
-
 fn download_progress_label(
     snapshot: Option<(relay_updater::DownloadProgress, Duration)>,
 ) -> (f32, String) {
@@ -978,19 +597,6 @@ fn download_progress_label(
         }
     };
     (fraction, label)
-}
-
-fn update_button(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response {
-    let response = ui.add_enabled(enabled, egui::Button::new(label));
-    // egui 0.27 does not publish a disabled Button's state to AccessKit.
-    ui.ctx().accesskit_node_builder(response.id, |builder| {
-        if response.enabled() {
-            builder.clear_disabled();
-        } else {
-            builder.set_disabled();
-        }
-    });
-    response
 }
 
 fn update_directory(channel: &str, profile: Option<PathBuf>) -> Result<PathBuf, String> {
@@ -1048,30 +654,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transfers_include_update_and_keep_cancellation_visible_until_worker_finishes() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut controller = Controller::inactive(State::Downloading);
-        controller.download_release = Some(Box::new(v2_release()));
-        assert!(controller.has_transfer());
-        let output = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| { assert!(controller.show_transfer(ui)); });
-        });
-        let names: Vec<_> = output.platform_output.accesskit_update.unwrap().nodes
-            .into_iter().filter_map(|(_, n)| n.name().map(str::to_owned)).collect();
-        assert!(names.iter().any(|n| n == "Relay update"));
-        assert!(names.iter().any(|n| n == "Cancel download"));
-        controller.cancel_download();
-        assert!(controller.has_transfer());
-        controller.apply(Ok(Outcome::Cancelled));
-        assert!(!controller.has_transfer());
-        assert!(matches!(controller.state, State::Available(_)));
-        controller.last_available = Some(v2_release().sequence);
-        controller.failed();
-        assert!(controller.has_transfer(), "A failed download must remain visible");
-    }
-
-    #[test]
     fn download_progress_distinguishes_transfer_stall_and_verification() {
         use relay_updater::{DownloadPhase, DownloadProgress};
         let progress = DownloadProgress { phase: DownloadPhase::Downloading, received: 25_000_000, total: 100_000_000 };
@@ -1092,26 +674,6 @@ mod tests {
             installer_sha256: "0".repeat(64), installer_bytes: 123,
             notes: String::new(), handoff: Some("in-place-v2".into()),
         }
-    }
-
-    fn banner_names(controller: &mut Controller, in_call: bool) -> Vec<String> {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let output = ctx.run(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0))),
-                ..Default::default()
-            },
-            |ctx| controller.show_banner(ctx, in_call, false, false),
-        );
-        output
-            .platform_output
-            .accesskit_update
-            .unwrap()
-            .nodes
-            .iter()
-            .filter_map(|(_, node)| node.name().map(str::to_owned))
-            .collect()
     }
 
     #[test]
@@ -1147,23 +709,10 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_that_cannot_update_itself_offers_only_the_installer_path() {
-        let mut controller = Controller::inactive(State::Available(Box::new(v2_release())));
-        controller.in_place = false;
-        let names = banner_names(&mut controller, false);
-        assert!(names.iter().any(|n| n == "Download update"));
-        assert!(!names.iter().any(|n| n == "Update and restart" || n == "Restart now"));
-        assert!(!names.iter().any(|n| n.contains("cannot be updated")));
-    }
-
-    #[test]
-    fn an_installed_copy_shows_one_quiet_line_and_later_stops_automatic_updates() {
+    fn an_installed_copy_updates_when_free_and_postpone_stops_automatic_updates() {
         let ctx = egui::Context::default();
         let mut controller = Controller::inactive(State::Available(Box::new(v2_release())));
         controller.in_place = true;
-        let names = banner_names(&mut controller, true);
-        assert!(names.iter().any(|n| n == "Relay 0.10.1 is available. It updates after your call."));
-        assert!(!names.iter().any(|n| n == "Download update" || n == "Update and restart"));
         // During a call Relay neither downloads nor asks to install.
         controller.automatic_step(&ctx, true, false);
         assert!(controller.install_consent.is_none() && !controller.install_when_idle);
@@ -1175,6 +724,47 @@ mod tests {
         controller.install_when_idle = false;
         controller.automatic_step(&ctx, false, false);
         assert!(!controller.install_when_idle, "Later holds until Relay starts again");
+    }
+
+    #[cfg(feature = "web-ui")]
+    #[test]
+    fn web_panel_respects_portable_in_place_disabled_and_call_guards() {
+        let mut portable = Controller::inactive(State::Available(Box::new(v2_release())));
+        portable.in_place = false;
+        let actions: Vec<_> = portable
+            .web_panel(false, false, false)
+            .sections
+            .into_iter()
+            .flat_map(|s| s.actions)
+            .collect();
+        assert!(actions.iter().any(|a| a.id == "download" && a.label == "Download update" && a.enabled));
+        assert!(!actions.iter().any(|a| a.id == "update_restart"));
+
+        let mut in_place = Controller::inactive(State::Available(Box::new(v2_release())));
+        in_place.in_place = true;
+        let in_call_actions: Vec<_> = in_place
+            .web_panel(true, true, false)
+            .sections
+            .into_iter()
+            .flat_map(|s| s.actions)
+            .collect();
+        assert!(in_call_actions.iter().any(|a| a.id == "update_restart" && !a.enabled));
+        let hosting_only_actions: Vec<_> = in_place
+            .web_panel(false, true, false)
+            .sections
+            .into_iter()
+            .flat_map(|s| s.actions)
+            .collect();
+        assert!(hosting_only_actions.iter().any(|a| a.id == "update_restart" && a.enabled));
+
+        let disabled = Controller::inactive(State::Disabled);
+        let disabled_actions: Vec<_> = disabled
+            .web_panel(false, false, false)
+            .sections
+            .into_iter()
+            .flat_map(|s| s.actions)
+            .collect();
+        assert!(disabled_actions.iter().any(|a| a.id == "check" && !a.enabled));
     }
 
     #[cfg(windows)]
@@ -1193,8 +783,6 @@ mod tests {
             let mut controller = Controller::inactive(State::Downloading);
             controller.install_consent = Some(Box::new(release.clone()));
             controller.download_release = Some(Box::new(release.clone()));
-            // Hosting alone is covered by the user's v2 approval, but neither
-            // call intent nor unsent work may be ignored during the download.
             assert!(controller.consent_allowed(false, true, false));
             assert!(!controller.tick(&ctx, in_call, true, busy, false, || {
                 panic!("A call or pending work must not shut down Relay")
@@ -1210,34 +798,13 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
-    fn update_and_restart_control_allows_local_hosting_but_blocks_calls_and_work() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut target = None;
-        for (call, work, invoke, expected) in [
-            (false, false, false, InstallChoice::None),
-            (true, false, true, InstallChoice::None),
-            (false, true, true, InstallChoice::None),
-            (false, false, true, InstallChoice::Start),
-        ] {
-            let events = if invoke { vec![egui::Event::AccessKitActionRequest(
-                egui::accesskit::ActionRequest { target: target.unwrap(),
-                    action: egui::accesskit::Action::Default, data: None }
-            )] } else { Vec::new() };
-            let mut action = InstallChoice::None;
-            let output = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    action = install_controls(ui, call, true, work, true, false);
-                });
-            });
-            let nodes = output.platform_output.accesskit_update.unwrap().nodes;
-            let (id, button) = nodes.iter().find(|(_, node)| node.name() == Some("Update and restart")).unwrap();
-            target = Some(*id);
-            assert_eq!(button.is_disabled(), call || work);
-            assert_eq!(action, expected);
-        }
+    fn install_allowed_blocks_calls_work_and_non_in_place_hosting() {
+        assert!(install_allowed(false, false, false, false));
+        assert!(!install_allowed(true, false, false, true));
+        assert!(!install_allowed(false, false, true, true));
+        assert!(!install_allowed(false, true, false, false));
+        assert!(install_allowed(false, true, false, true));
     }
 
     #[test]
@@ -1255,76 +822,6 @@ mod tests {
         });
         assert!(controller.notice_job.is_none());
         assert!(controller.next_check > Instant::now());
-    }
-
-    #[test]
-    fn preview_banner_opens_only_the_release_page_and_later_hides_it() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut controller = Controller::inactive(State::Disabled);
-        controller.notices_enabled = true;
-        controller.notice = Some(release_notice::Notice {
-            tag: "v0.10.0-preview.20261026.1".into(),
-            url: "https://github.com/TheBengine/Relay/releases/tag/v0.10.0-preview.20261026.1"
-                .into(),
-            version: "0.10.0".into(),
-            sequence: "20261026080000".into(),
-            prerelease: true,
-        });
-        let render = |controller: &mut Controller, action: Option<egui::accesskit::NodeId>| {
-            let events = action
-                .map(|target| {
-                    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
-                        target,
-                        action: egui::accesskit::Action::Default,
-                        data: None,
-                    })
-                })
-                .into_iter()
-                .collect();
-            ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(360.0, 800.0),
-                    )),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| controller.show_banner(ctx, false, false, false),
-            )
-        };
-        let first = render(&mut controller, None);
-        let nodes = first.platform_output.accesskit_update.unwrap().nodes;
-        let download = nodes
-            .iter()
-            .find(|(_, n)| n.name() == Some("Download update"))
-            .unwrap()
-            .0;
-        let later = nodes
-            .iter()
-            .find(|(_, n)| n.name() == Some("Later"))
-            .unwrap()
-            .0;
-        let clicked = render(&mut controller, Some(download));
-        assert_eq!(
-            clicked.platform_output.open_url.unwrap().url,
-            controller.notice.as_ref().unwrap().url
-        );
-        assert!(controller.worker.is_none());
-        assert!(!controller.preparing_install());
-        assert!(matches!(controller.state, State::Disabled));
-        render(&mut controller, Some(later));
-        assert!(controller.banner_hidden);
-        let hidden = render(&mut controller, None);
-        assert!(hidden.platform_output.open_url.is_none());
-        assert!(!hidden
-            .platform_output
-            .accesskit_update
-            .unwrap()
-            .nodes
-            .iter()
-            .any(|(_, n)| n.name() == Some("Download update")));
     }
 
     #[test]
@@ -1360,164 +857,6 @@ mod tests {
         assert!(!controller.banner_hidden);
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn real_install_controls_block_calls_host_operations_and_require_explicit_action() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut target = None;
-        // Invocations from a former enabled frame must also be blocked when
-        // a call/host/other operation becomes active before the next frame.
-        for (call, host_or_pending, preparing, invoke, expected) in [
-            (false, false, false, false, InstallChoice::None),
-            (true, false, false, true, InstallChoice::None),
-            (false, true, false, true, InstallChoice::None),
-            (true, true, false, true, InstallChoice::None),
-            (false, false, false, true, InstallChoice::Start),
-            (false, false, true, false, InstallChoice::None),
-            (true, true, true, true, InstallChoice::Cancel),
-        ] {
-            let label = if preparing {
-                "Cancel installation"
-            } else {
-                "Install and reopen Relay"
-            };
-            let mut events = vec![];
-            // Refresh the cancellation target when changing controls.
-            if preparing && !invoke {
-                target = None;
-            }
-            if invoke {
-                events.push(egui::Event::AccessKitActionRequest(
-                    egui::accesskit::ActionRequest {
-                        target: target.unwrap(),
-                        action: egui::accesskit::Action::Default,
-                        data: None,
-                    },
-                ));
-            }
-            let mut action = InstallChoice::None;
-            let output = ctx.run(
-                egui::RawInput {
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        action = install_controls(ui, call, host_or_pending, false, false, preparing);
-                    });
-                },
-            );
-            let update = output.platform_output.accesskit_update.unwrap();
-            let (id, button) = update
-                .nodes
-                .iter()
-                .find(|(_, node)| node.name() == Some(label))
-                .unwrap();
-            target = Some(*id);
-            assert_eq!(
-                button.is_disabled(),
-                !preparing && (call || host_or_pending)
-            );
-            assert_eq!(action, expected);
-        }
-    }
-
-    #[test]
-    fn disabled_update_buttons_publish_their_state_and_ignore_accessibility_invocation() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut target = None;
-        let mut clicked = false;
-        for (enabled, scope_enabled, invoke, expected) in [
-            (false, true, false, false),
-            (false, true, true, false),
-            (true, true, true, true),
-            (true, false, true, false),
-        ] {
-            let events = if invoke {
-                vec![egui::Event::AccessKitActionRequest(
-                    egui::accesskit::ActionRequest {
-                        target: egui::accesskit::NodeId(target.unwrap()),
-                        action: egui::accesskit::Action::Default,
-                        data: None,
-                    },
-                )]
-            } else {
-                vec![]
-            };
-            let output = ctx.run(
-                egui::RawInput {
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        ui.add_enabled_ui(scope_enabled, |ui| {
-                            let response = update_button(ui, enabled, "Download update");
-                            target = Some(response.id.value());
-                            clicked = response.clicked();
-                        });
-                    });
-                },
-            );
-            let node = &output
-                .platform_output
-                .accesskit_update
-                .unwrap()
-                .nodes
-                .into_iter()
-                .find(|(id, _)| id.0 == target.unwrap())
-                .unwrap()
-                .1;
-            assert_eq!(node.name(), Some("Download update"));
-            assert_eq!(node.is_disabled(), !(enabled && scope_enabled));
-            assert_eq!(clicked, expected);
-        }
-    }
-
-    #[test]
-    fn unconfigured_check_is_disabled_in_the_actual_settings_page() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        let mut controller = Controller::inactive(State::Disabled);
-        let mut target = None;
-        for invoke in [false, true] {
-            let events = if invoke {
-                vec![egui::Event::AccessKitActionRequest(
-                    egui::accesskit::ActionRequest {
-                        target: target.unwrap(),
-                        action: egui::accesskit::Action::Default,
-                        data: None,
-                    },
-                )]
-            } else {
-                vec![]
-            };
-            let output = ctx.run(
-                egui::RawInput {
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        controller.show(ui, false, false, false);
-                    });
-                },
-            );
-            let update = output.platform_output.accesskit_update.unwrap();
-            let (id, button) = update
-                .nodes
-                .iter()
-                .find(|(_, node)| node.name() == Some("Check for updates"))
-                .unwrap();
-            target = Some(*id);
-            assert!(button.is_disabled());
-            assert!(matches!(controller.state, State::Disabled));
-            assert!(controller.worker.is_none());
-        }
-    }
-
     #[test]
     fn missing_publisher_never_resolves_personal_paths_or_starts_a_worker() {
         let ctx = egui::Context::default();
@@ -1537,6 +876,7 @@ mod tests {
         assert!(matches!(controller.state, State::Disabled));
         assert!(controller.worker.is_none());
     }
+
     #[test]
     fn cancellation_intent_discards_late_results_and_failure_has_a_retry_deadline() {
         let mut controller = Controller::inactive(State::Disabled);

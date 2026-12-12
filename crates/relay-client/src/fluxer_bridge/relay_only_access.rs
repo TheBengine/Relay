@@ -7,7 +7,7 @@
 //! the 30 s limit in `tick`) instead of through the dispatcher.
 
 use super::super::Core;
-use crate::app::admin_ui::access_check;
+use crate::access_check;
 use crate::network::{AdminMethod, Command, Update};
 use relay_fluxer_bridge::ids::Kind;
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode, Outgoing};

@@ -3,7 +3,7 @@
 use crate::invitation::Invitation;
 
 const INVALID: &str =
-    "This invitation could not be opened. Open Relay and paste it in Join friends.";
+    "This invitation could not be opened. Open Relay and paste it in Join with an invitation.";
 
 /// Only static explanations reach this UI, never a bearer link or raw argv.
 pub fn failed(message: &'static str) -> ! {
@@ -77,11 +77,10 @@ pub fn parse(args: &[String]) -> Result<Intent, &'static str> {
 /// scopes retain their existing isolation and never publish a URL handler.
 pub fn personal(args: &[String], storage_override: bool) -> Result<bool, String> {
     let explicit = crate::profile_paths::requested_root(args)?.is_some();
-    let qa = args.iter().skip(1).any(|arg| {
-        arg.starts_with("--capture")
-            || arg.starts_with("--native-render-probe")
-            || arg.starts_with("--dev-profile-owner")
-    });
+    let qa = args
+        .iter()
+        .skip(1)
+        .any(|arg| arg.starts_with("--dev-profile-owner"));
     Ok(!explicit && !storage_override && !qa)
 }
 
@@ -255,14 +254,7 @@ mod tests {
             false
         )
         .unwrap());
-        for flag in [
-            "--capture",
-            "--capture-authenticated",
-            "--native-render-probe",
-            "--dev-profile-owner",
-        ] {
-            assert!(!personal(&arguments(&[flag]), false).unwrap());
-        }
+        assert!(!personal(&arguments(&["--dev-profile-owner"]), false).unwrap());
         for values in [
             vec!["--profile-dir"],
             vec!["--profile-dir=invalid"],

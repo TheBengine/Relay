@@ -23,8 +23,7 @@
 
 use super::super::super::{media, Core};
 use super::join;
-use crate::app::host_setup_ui::Choice;
-use crate::app::server_creation as words;
+use crate::server_creation::{self as words, Choice};
 use crate::network::{Command, Update};
 use crate::relay_web::panel::{self, Action, Block, Field, FlowView, Variant};
 use relay_fluxer_bridge::relay_host::ApiError;
