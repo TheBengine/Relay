@@ -124,9 +124,13 @@ fn ordinary_start(
     failed_version: Option<&str>,
 ) -> bool {
     // Tools, tests and picture runs pass flags of their own and keep the
-    // classic window; only these belong to an ordinary start.
+    // classic window; only these belong to an ordinary start. The installer
+    // opens Relay after an install or update with `--wait-for-installer=`
+    // (Relay.iss), which is an ordinary start too.
     let ordinary = args.iter().skip(1).all(|arg| {
-        matches!(arg.as_str(), "--start-in-tray" | "--background") || !arg.starts_with('-')
+        matches!(arg.as_str(), "--start-in-tray" | "--background")
+            || arg.starts_with("--wait-for-installer=")
+            || !arg.starts_with('-')
     });
     let opted_out = classic_asked
         || preferences
@@ -147,9 +151,8 @@ pub(crate) fn preferred(args: &[String]) -> bool {
         return false;
     }
     let config = config_dir();
-    let preferences = std::fs::read(config.join("preferences.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"))
+        .map(serde_json::Value::Object);
     let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
     if !ordinary_start(
         args,
@@ -198,6 +201,34 @@ mod start_tests {
             false,
             Some(&other),
             Some("0.0.1-other")
+        ));
+    }
+
+    #[test]
+    fn the_start_after_an_install_or_update_opens_the_new_window() {
+        // Relay.iss: "Open Relay" on the last page and the restart after an
+        // update both start `relay.exe --wait-for-installer=<identity>`.
+        assert!(ordinary_start(
+            &args(&["--wait-for-installer=1234:5678:9"]),
+            false,
+            None,
+            None
+        ));
+        // The installer's helper starts still do their job in the classic
+        // code path.
+        assert!(!ordinary_start(
+            &args(&["--register-windows-startup", "--wait-for-installer=1:2:3"]),
+            false,
+            None,
+            None
+        ));
+        // A chosen classic window stays chosen after an update.
+        let classic = serde_json::json!({"classic_ui": true});
+        assert!(!ordinary_start(
+            &args(&["--wait-for-installer=1:2:3"]),
+            false,
+            Some(&classic),
+            None
         ));
     }
 
@@ -253,9 +284,8 @@ fn start(config: &std::path::Path) -> Start {
             password,
         };
     }
-    let Some(preferences) = std::fs::read(config.join("preferences.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+    let Some(preferences) =
+        crate::preferences_file::read_or_none(&config.join("preferences.json"))
     else {
         return Start::Nothing;
     };
@@ -988,9 +1018,7 @@ mod window {
         let ending = Arc::new(AtomicBool::new(false));
         // The same choice as in the classic window's settings; on unless the
         // person turned it off.
-        let close_to_tray = std::fs::read(config.join("preferences.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        let close_to_tray = crate::preferences_file::read_or_none(&config.join("preferences.json"))
             .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
             .unwrap_or(true);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));

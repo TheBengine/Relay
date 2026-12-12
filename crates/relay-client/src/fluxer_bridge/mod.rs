@@ -653,9 +653,8 @@ pub(crate) enum Start {
 /// The servers the person has joined, from `preferences.json`: id, address
 /// and name. Entries without an id (never connected) are left out.
 fn saved_servers(config: &Path) -> Vec<(String, String, String)> {
-    let Some(preferences) = std::fs::read(config.join("preferences.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    let Some(preferences) =
+        crate::preferences_file::read_or_none(&config.join("preferences.json"))
     else {
         return Vec::new();
     };

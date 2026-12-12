@@ -22,6 +22,8 @@ mod account_webview;
 #[cfg(feature = "web-ui")]
 mod fluxer_bridge;
 #[cfg(feature = "web-ui")]
+mod preferences_file;
+#[cfg(feature = "web-ui")]
 mod web_shell;
 mod adaptive_audio;
 mod arrival_delay;

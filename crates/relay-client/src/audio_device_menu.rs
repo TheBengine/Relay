@@ -19,7 +19,7 @@ impl RelayApp {
         }
         let opened = ui.memory(|memory| memory.is_popup_open(popup_id));
         if response.hovered() || response.has_focus() || opened {
-            ui.painter().rect_filled(rect, 4.0, c_card());
+            ui.painter().rect_filled(rect, 4.0, user_panel_hover());
             if response.has_focus() {
                 ui.painter()
                     .rect_stroke(rect, 4.0, Stroke::new(1.0_f32, c_accent()));

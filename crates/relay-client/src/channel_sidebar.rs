@@ -178,7 +178,7 @@ impl RelayApp {
             .show_inside(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if let Some(account) = &self.central_account.account { ui.label(format!("@{}", account.handle)); }
-                    if icon_button_sized(ui, 24.0, Icon::Settings, false, "User settings").clicked() { self.settings_open = true; }
+                    if user_panel_button(ui, 24.0, Icon::Settings, false, "User settings").clicked() { self.settings_open = true; }
                 });
             });
         ui.label(RichText::new("Direct messages").strong().size(font_size(16.0)));
@@ -644,7 +644,7 @@ impl RelayApp {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             self.self_profile_button(ui, &b.user);
-                            if icon_button_sized(
+                            if user_panel_button(
                                 ui,
                                 24.0,
                                 Icon::Mic,
@@ -660,7 +660,7 @@ impl RelayApp {
                                 self.toggle_mute();
                             }
                             self.audio_device_menu(ui, true);
-                            if icon_button_sized(
+                            if user_panel_button(
                                 ui,
                                 24.0,
                                 Icon::Headphones,
@@ -672,7 +672,7 @@ impl RelayApp {
                                 self.toggle_deafen();
                             }
                             self.audio_device_menu(ui, false);
-                            if icon_button_sized(ui, 24.0, Icon::Settings, false, "User settings")
+                            if user_panel_button(ui, 24.0, Icon::Settings, false, "User settings")
                                 .clicked()
                             {
                                 self.settings_open = true;

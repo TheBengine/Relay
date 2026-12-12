@@ -257,7 +257,7 @@ impl RelayApp {
             self.profile_ui.menu_page = page;
         }
         if response.hovered() || self.profile_ui.menu_anchor.is_some() {
-            ui.painter().rect_filled(rect, 5.0, c_card());
+            ui.painter().rect_filled(rect, 5.0, user_panel_hover());
         }
         let avatar = Rect::from_min_size(rect.min + Vec2::new(2.0, 2.0), Vec2::splat(32.0));
         let texture = self.avatar_texture(user);

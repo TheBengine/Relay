@@ -135,7 +135,7 @@ mod outbox_lifecycle_tests;
 #[path = "people_ui.rs"]
 mod people_ui;
 #[path = "preference_writer.rs"]
-mod preference_writer;
+pub(crate) mod preference_writer;
 #[path = "private_call_ui.rs"]
 mod private_call_ui;
 #[path = "profile_ui.rs"]
@@ -5190,6 +5190,66 @@ fn icon_button_sized(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
     response.on_hover_text(tooltip)
 }
+/// The fill behind a hovered control in the user panel. The panel itself is
+/// `c_card()`, so the hover takes a little of the text colour instead, as
+/// Fluxer's user area does.
+fn user_panel_hover() -> Color32 {
+    mix(c_card(), c_text(), 0.12)
+}
+
+/// Mute, deafen and settings in the user panel. Hover lights the button up;
+/// `off` (muted or deafened) paints it red with a line through the icon.
+fn user_panel_button(
+    ui: &mut egui::Ui,
+    size: f32,
+    shape: Icon,
+    off: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let hover = fade(
+        ui.ctx(),
+        response.id.with("lit"),
+        response.hovered() || response.has_focus(),
+    );
+    let (rest, lit) = if off {
+        (mix(c_card(), c_bad(), 0.12), mix(c_card(), c_bad(), 0.24))
+    } else {
+        (c_card(), user_panel_hover())
+    };
+    let fill = mix(rest, lit, hover);
+    if off || hover > 0.0 {
+        ui.painter().rect_filled(rect, 7.0, fill);
+    }
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, 7.0, Stroke::new(1.0_f32, c_accent()));
+    }
+    let color = if off {
+        c_bad()
+    } else {
+        mix(c_muted(), c_text(), hover)
+    };
+    let icon = rect.shrink((size - 16.0) * 0.5);
+    draw_icon(ui.painter(), icon, shape, color);
+    if off {
+        strike_through(ui.painter(), icon, fill, color);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tooltip));
+    response.on_hover_text(tooltip)
+}
+
+/// A slash from the top left to the bottom right of `icon`, with a gap in
+/// `behind` on each side so it reads apart from the glyph (Discord's and
+/// Fluxer's muted look).
+fn strike_through(p: &egui::Painter, icon: Rect, behind: Color32, color: Color32) {
+    let inset = icon.width() * 0.04;
+    let from = icon.left_top() + Vec2::splat(inset);
+    let to = icon.right_bottom() - Vec2::splat(inset);
+    p.line_segment([from, to], Stroke::new(4.5_f32, behind));
+    p.line_segment([from, to], Stroke::new(1.8_f32, color));
+}
+
 /// An icon button painted in `rect`, for rows that lay themselves out by hand.
 /// It does not move the layout cursor.
 fn icon_button_at(
