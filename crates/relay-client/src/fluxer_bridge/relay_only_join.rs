@@ -577,6 +577,9 @@ fn account_view(join: &Join, view: &mut FlowView) {
         (None, true) => "Create your account".into(),
         (None, false) => "Sign in".into(),
     };
+    if join.own_server {
+        view.title = "Create your server".into();
+    }
     if let Some(note) = &join.form.setup.route_note {
         view.blocks.push(Block::Success { text: note.clone() });
     }

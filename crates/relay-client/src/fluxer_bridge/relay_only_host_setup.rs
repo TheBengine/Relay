@@ -288,12 +288,15 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
             .collect(),
         error: None,
     });
+    // The words under each way, so they sit with the choice: egui shows
+    // the iroh disclosure and the Tailscale requirements in the same place.
     let route_about = |route: Choice| match route {
-        Choice::Iroh => words::route_about(route).to_owned(),
+        Choice::Iroh if !iroh_available => format!("{} {}", words::route_about(route), words::IROH_UNAVAILABLE),
+        Choice::Iroh => format!("{} {}", words::route_about(route), words::route_note(route).unwrap_or_default()),
         Choice::Tailscale => format!(
-            "{} {} Setting up Tailscale is in the classic Relay window for now; it continues there after the server is made.",
+            "{} {} Setting up Tailscale is in the classic Relay window for now; it continues there once the server is made.",
             words::route_about(route),
-            words::TAILSCALE_REQUIREMENTS[0],
+            words::TAILSCALE_REQUIREMENTS.join(" "),
         ),
     };
     view.fields.push(Field::Choice {
@@ -309,19 +312,6 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
             .collect(),
         error: None,
     });
-    match host.route {
-        Choice::Iroh if !iroh_available => view.blocks.push(Block::Note { text: words::IROH_UNAVAILABLE.into() }),
-        Choice::Iroh => {
-            if let Some(note) = words::route_note(host.route) {
-                view.blocks.push(Block::Note { text: note.into() });
-            }
-        }
-        Choice::Tailscale => {
-            for line in &words::TAILSCALE_REQUIREMENTS[1..] {
-                view.blocks.push(Block::Note { text: format!("• {line}") });
-            }
-        }
-    }
     view.blocks.push(Block::Note {
         text: "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account, and opening an older server kept on this PC, are in the classic Relay window for now.".into(),
     });
@@ -402,7 +392,10 @@ mod tests {
         host.protection = ProtectionLevel::Open;
         host.route = Choice::Tailscale;
         let view = super::view(&host);
-        assert!(view.blocks.iter().any(|b| matches!(b, Block::Note { text } if text.contains("own Tailscale account"))));
+        let tailscale_words = view.fields.iter().any(|f| {
+            matches!(f, Field::Choice { options, .. } if options.iter().any(|o| o.description.as_deref().is_some_and(|d| d.contains("own Tailscale account"))))
+        });
+        assert!(tailscale_words);
     }
 
     #[test]
