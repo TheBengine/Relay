@@ -384,7 +384,7 @@ pub(super) fn tick(core: &mut Core) {
             (url, needs_cleanup, signature)
         });
         if let Some(url) = url {
-            core.repaint_context().open_url(eframe::egui::OpenUrl::new_tab(url.as_str()));
+            core.open_in_browser(url.as_str());
         }
         let cleaning = ACCOUNT.with(|account| account.borrow().cleaning.is_some());
         if needs_cleanup && !cleaning {
