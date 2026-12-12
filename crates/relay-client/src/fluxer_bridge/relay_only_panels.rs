@@ -11,7 +11,7 @@
 //! classic window) and Reset appearance (Fluxer's own Appearance tab applies).
 
 use super::super::{media, Core};
-use crate::relay_web::panel::{self, Desktop, PanelView, ThisPc};
+use crate::relay_web::panel::{self, Action, Block, Desktop, Field, PanelView, ThisPc, Variant};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
 use relay_protocol::{Bootstrap, PERMISSION_INVITES};
 use serde_json::{json, Value};
@@ -53,7 +53,36 @@ fn desktop(address: &str) -> PanelView {
     };
     let mut view = panel::desktop(&state);
     view.sections.retain(|section| section.id != "relay-desktop-reset");
+    // Which window Relay opens at start (`web_shell::preferred` reads it).
+    let classic = media::prefs_get::<bool>(CLASSIC_UI).unwrap_or(false);
+    if let Some(window) = view.sections.iter_mut().find(|section| section.id == "relay-desktop-window") {
+        window.fields.push(Field::Check {
+            id: CLASSIC_UI.into(),
+            label: "Use the classic interface".into(),
+            description: Some("Relay opens in the earlier window from the next start. Turn it off there under Settings, then start Relay again to come back.".into()),
+            value: classic,
+        });
+        if classic {
+            window.blocks.push(Block::Note { text: "Start Relay again to open the classic interface.".into() });
+            window.actions.push(Action::new(QUIT, "Quit Relay now", Variant::Secondary));
+        }
+    }
     view
+}
+
+/// The top-level preference that picks the classic window at start.
+const CLASSIC_UI: &str = "classic_ui";
+const QUIT: &str = "quit_for_classic";
+
+/// `panel.action` on Desktop: "Quit Relay now" after choosing the classic
+/// interface. The person starts Relay again themselves.
+pub(super) fn desktop_action(core: &mut Core, params: &Value) -> Result<PanelView, ApiError> {
+    let action = params.get("action").and_then(Value::as_str).unwrap_or_default();
+    if action != QUIT || !media::prefs_get::<bool>(CLASSIC_UI).unwrap_or(false) {
+        return Err(ApiError::field("action", "This button is not available now."));
+    }
+    core.quit();
+    Ok(desktop(""))
 }
 
 fn help(community: Option<&Bootstrap>) -> PanelView {
@@ -85,6 +114,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ("this_pc", "remember_drafts"),
     ("desktop", "close_to_tray"),
     ("desktop", "host_link_previews"),
+    ("desktop", CLASSIC_UI),
 ];
 
 /// `panel.input {panel, field, value}`: answers the new view.
@@ -131,6 +161,6 @@ mod tests {
         let (sections, fields) = ids(&desktop("http://127.0.0.1:1"));
         assert!(!sections.iter().any(|s| s == "relay-desktop-reset"));
         assert!(sections.iter().any(|s| s == "relay-desktop-about"));
-        assert_eq!(fields, ["close_to_tray", "host_link_previews"]);
+        assert_eq!(fields, ["close_to_tray", "classic_ui", "host_link_previews"]);
     }
 }

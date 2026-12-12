@@ -690,6 +690,7 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             let community = community_of(core, params);
             account::action(core, community.as_deref(), params)?
         }
+        "desktop" => panels::desktop_action(core, params)?,
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
             let community = community_of(core, params);
