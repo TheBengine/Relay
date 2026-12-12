@@ -992,9 +992,13 @@ fn webhook_secret_path_is_returned_once_and_hooks_are_edited_by_id() {
         "webhook": {"id": "hook-1", "channel_id": "general", "name": "CI", "user_id": "u", "created_by": "ana", "created_at": "2026-12-11T10:00:00.000Z", "last_used_at": null},
         "token": "t0k3n", "path": "/api/hooks/hook-1/t0k3n",
     });
-    let reply = respond(&Reply::Webhook, &[Ok(secret)], &mut ids, &view, &caps);
+    let mut reply = respond(&Reply::Webhook, &[Ok(secret)], &mut ids, &view, &caps);
     assert_eq!(reply.body["name"], "CI");
-    assert_eq!(reply.body["relay_path"], "/api/hooks/hook-1/t0k3n");
+    let (taken_id, path) = super::plan::take_webhook_secret(&mut reply).unwrap();
+    assert_eq!(path, "/api/hooks/hook-1/t0k3n");
+    assert_eq!(Some(taken_id.as_str()), reply.body["id"].as_str());
+    assert!(reply.body.get(super::plan::WEBHOOK_SECRET_FIELD).is_none());
+    assert!(!reply.body.to_string().contains("t0k3n"));
     assert_eq!(
         reply.body["channel_id"],
         json!(view.channel_id(&mut ids, "general"))
@@ -1015,6 +1019,65 @@ fn webhook_secret_path_is_returned_once_and_hooks_are_edited_by_id() {
             json!({"name": "Builds"})
         )
     );
+    let renew = relay_calls(run(
+        &f,
+        &mut ids,
+        "POST",
+        &format!("/webhooks/{hook}/relay-secret"),
+        Value::Null,
+    ));
+    assert_eq!(
+        renew[0],
+        RelayCall::new(Method::Post, "/api/webhooks/hook-1/token", Value::Null)
+    );
+    // A listed webhook never carries a secret.
+    let mut listed = respond(
+        &Reply::Webhooks { channel: None },
+        &[Ok(
+            json!([{"id": "hook-1", "channel_id": "general", "name": "CI", "created_by": "ana"}]),
+        )],
+        &mut ids,
+        &view,
+        &caps,
+    );
+    assert!(super::plan::take_webhook_secret(&mut listed).is_none());
+}
+
+#[test]
+fn invite_limits_only_in_open_communities() {
+    let encrypted = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let general = encrypted.view().channel_id(&mut ids, "general");
+    let path = format!("/channels/{general}/invites");
+    let limited = json!({"max_age": 3600, "max_uses": 5});
+    assert_eq!(
+        answered(run(&encrypted, &mut ids, "POST", &path, limited.clone())).status,
+        400
+    );
+    let open_f = Fixture::new(open(bootstrap()));
+    let general = open_f.view().channel_id(&mut ids, "general");
+    let path = format!("/channels/{general}/invites");
+    match run(&open_f, &mut ids, "POST", &path, limited) {
+        Some(Plan::CreateInvite { limits, .. }) => assert_eq!(limits, Some((5, 3600))),
+        other => panic!("expected an invite command, got {other:?}"),
+    }
+    // Relay has no unlimited, never-expiring or temporary invitations.
+    for body in [
+        json!({"max_age": 0}),
+        json!({"max_uses": 0}),
+        json!({"max_age": 31 * 86_400}),
+        json!({"temporary": true}),
+    ] {
+        assert_eq!(
+            answered(run(&open_f, &mut ids, "POST", &path, body.clone())).status,
+            400,
+            "{body}"
+        );
+    }
+    match run(&open_f, &mut ids, "POST", &path, json!({"max_uses": 10})) {
+        Some(Plan::CreateInvite { limits, .. }) => assert_eq!(limits, Some((10, 86_400))),
+        other => panic!("expected an invite command, got {other:?}"),
+    }
 }
 
 #[test]
@@ -1027,11 +1090,12 @@ fn invitation_links_stay_in_rust() {
         &mut ids,
         "POST",
         &format!("/channels/{general}/invites"),
-        json!({"max_age": 3600}),
+        json!({}),
     ) {
         Some(Plan::CreateInvite {
             server_id,
             channel_id,
+            limits: None,
         }) => assert_eq!(
             (server_id.as_str(), channel_id.as_str()),
             ("srv", "general")
@@ -1231,7 +1295,7 @@ fn emoji_uploads_strip_data_urls_and_report_each_result() {
 }
 
 #[test]
-fn emoji_rename_copies_then_removes_and_delete_uses_the_name() {
+fn emoji_rename_is_one_call_and_delete_uses_the_name() {
     let f = Fixture::new(bootstrap());
     let (_d, mut ids) = ids();
     let g = guild(&f, &mut ids);
@@ -1246,14 +1310,13 @@ fn emoji_rename_copies_then_removes_and_delete_uses_the_name() {
         &format!("/guilds/{g}/emojis/{wave}"),
         json!({"name": "hello"}),
     ));
-    assert_eq!(rename[0].path, "/api/assets/emoji/hello");
     assert_eq!(
-        rename[0].body,
-        json!({(routes::COPY_FROM): "/api/assets/emoji/wave?v=3"})
-    );
-    assert_eq!(
-        rename[1],
-        RelayCall::new(Method::Delete, "/api/assets/emoji/wave", Value::Null)
+        rename,
+        vec![RelayCall::new(
+            Method::Patch,
+            "/api/assets/emoji/wave",
+            json!({"name": "hello"})
+        )]
     );
     let delete = relay_calls(run(
         &f,
@@ -1557,4 +1620,53 @@ fn page_admin_permissions_match_expand() {
     }
     let encrypted = Capabilities::of(&bootstrap());
     assert_eq!(page, perms::expand(PERMISSION_ALL, &encrypted));
+}
+
+#[test]
+fn report_queue_names_people_and_resolves_by_id() {
+    let f = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let calls = relay_calls(run(
+        &f,
+        &mut ids,
+        "GET",
+        &format!("/guilds/{g}/relay-reports"),
+        Value::Null,
+    ));
+    assert_eq!(
+        calls,
+        vec![RelayCall::new(Method::Get, "/api/reports", Value::Null)]
+    );
+    let view = f.view();
+    let caps = Capabilities::of(&f.bootstrap);
+    let rows = json!([{
+        "id": "r1", "reporter_id": "bo", "reported_id": "gone", "reason": "spam",
+        "evidence": "", "created_at": "2026-12-11T10:00:00Z", "resolved": false,
+        "message_id": "m1", "channel_id": "general",
+    }]);
+    let list = respond(&Reply::Reports, &[Ok(rows)], &mut ids, &view, &caps).body;
+    assert_eq!(list[0]["reporter"]["username"], "bo");
+    assert_eq!(list[0]["reported"]["username"], "Former member");
+    assert_eq!(list[0]["channel_name"], "general");
+    assert_eq!(list[0]["about_message"], true);
+    let calls = relay_calls(run(
+        &f,
+        &mut ids,
+        "POST",
+        &format!("/guilds/{g}/relay-reports/r1/resolve"),
+        Value::Null,
+    ));
+    assert_eq!(
+        calls,
+        vec![RelayCall::new(Method::Put, "/api/reports/r1", Value::Null)]
+    );
+    let bad = answered(run(
+        &f,
+        &mut ids,
+        "POST",
+        &format!("/guilds/{g}/relay-reports/..%2F/resolve"),
+        Value::Null,
+    ));
+    assert_eq!(bad.status, 400);
 }

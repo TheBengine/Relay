@@ -6,6 +6,8 @@
 // the full list: docs/fluxer-ui/server-admin-mapping.md sections 3 and 9.
 
 import Guilds from '@app/features/guild/state/Guilds';
+import {http} from '@app/features/platform/transport/RestTransport';
+import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 
 /** Guild features the bridge sets (`guild_admin::caps`). */
@@ -189,3 +191,111 @@ export async function relayCopyInvite(handle: string | null | undefined): Promis
 		return false;
 	}
 }
+
+/**
+ * What one invitation allows, after "Copy the invitation below…". An invitation
+ * to an end-to-end encrypted community works once for 24 hours and carries a
+ * one-time secret that lets the friend's Relay check that the link came from
+ * this device. An open community's invitation has the limits chosen in the
+ * window (`relayInviteLimitsChoosable`).
+ */
+export function relayInviteTerms(guildId: string, uses = 1, seconds = 86400): string {
+	const set = features(guildId);
+	if (set?.has(RELAY_FEATURE_ENCRYPTED)) {
+		return 'It works once, for one person, for 24 hours, and lets their Relay check that the invitation came from you.';
+	}
+	const who = uses === 1 ? 'once, for one person' : `for ${uses} people`;
+	return `It works ${who}, for ${relayDuration(seconds)}.`;
+}
+
+/** Only an open community's invitations can work more than once or longer. */
+export function relayInviteLimitsChoosable(guildId: string): boolean {
+	return features(guildId)?.has(RELAY_FEATURE_OPEN) === true;
+}
+
+function relayDuration(seconds: number): string {
+	const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+	if (seconds % 86400 === 0) return plural(seconds / 86400, 'day').replace(/^1 day$/, '24 hours');
+	if (seconds % 3600 === 0) return plural(seconds / 3600, 'hour');
+	return plural(Math.max(1, Math.round(seconds / 60)), 'minute');
+}
+
+/**
+ * Leaving a Relay community only removes it from this PC (Relay has no
+ * self-leave on the server; the bridge sends `ForgetCommunity`). Same words as
+ * the Network tab's "Remove from this PC".
+ */
+export const RELAY_LEAVE = {
+	menu: 'Remove from this PC',
+	title: (name: string) => (name ? `Remove ${name} from this PC?` : 'Remove this community from this PC?'),
+	body:
+		'This signs you out here and removes the saved connection. You stay a member: the people who run the community still see you in its member list. Your account, messages and encryption keys are kept, and you can add the community again later with an invitation.',
+	toast: 'Removed from this PC',
+	failedTitle: 'Could not remove the community',
+	failedBody:
+		'If this is the only community you are signed in to here, use Log out in your account menu instead. Otherwise try again in a moment.',
+};
+
+/**
+ * Webhooks (open communities only). Relay shows a webhook's secret address
+ * once, when it is made or given a new secret. Rust keeps it in memory and
+ * copies it (`guild_admin.copyWebhook`); the page never holds it. Relay
+ * webhooks have no picture of their own.
+ */
+export const RELAY_WEBHOOK = {
+	addressLabel: 'Webhook address',
+	addressNote:
+		'The address contains a secret, so Relay only keeps it on this PC until you close Relay. Copy it into the service that should post here. If it is lost, make a new secret: you get a new address and the old one stops working.',
+	copy: 'Copy address',
+	renew: 'New secret',
+	renewConfirm: 'Make new secret',
+	renewWarning: 'Anything that uses the old address stops posting here until you give it the new one.',
+	copied: 'Webhook address copied',
+	renewed: 'New address copied. The old one no longer works.',
+	renewFailed: 'Relay could not make a new secret. Try again in a moment.',
+};
+
+export async function relayCopyWebhook(webhookId: string): Promise<boolean> {
+	const host = (globalThis as unknown as {__relayHost?: RelayHostLike}).__relayHost;
+	if (!host) return false;
+	try {
+		await host.call('guild_admin.copyWebhook', {webhook_id: webhookId});
+		ToastCommands.success(RELAY_WEBHOOK.copied);
+		return true;
+	} catch (error) {
+		const message = (error as {message?: string})?.message;
+		ToastCommands.error(message || 'Relay could not copy the address.');
+		return false;
+	}
+}
+
+export async function relayRenewWebhook(webhookId: string): Promise<boolean> {
+	try {
+		await http.post(`/webhooks/${webhookId}/relay-secret`);
+	} catch (error) {
+		console.error('[relay] could not replace the webhook secret', error);
+		ToastCommands.error(RELAY_WEBHOOK.renewFailed);
+		return false;
+	}
+	const host = (globalThis as unknown as {__relayHost?: RelayHostLike}).__relayHost;
+	try {
+		await host?.call('guild_admin.copyWebhook', {webhook_id: webhookId});
+		ToastCommands.success(RELAY_WEBHOOK.renewed);
+	} catch {
+		ToastCommands.success('New secret made. Use Copy address to copy it.');
+	}
+	return true;
+}
+
+/**
+ * Channel permissions. A Relay channel rule for a role or member is a full
+ * list of what is allowed in that channel; everything else is denied, so the
+ * permission buttons have two states (allow, deny) and no "inherit". Every
+ * community in Relay's window is a Relay community.
+ */
+export function relayTwoStateRules(): boolean {
+	return true;
+}
+
+export const RELAY_CHANNEL_RULE_NOTE =
+	"In Relay, this channel's rule replaces the usual permissions here: anything not allowed is denied.";

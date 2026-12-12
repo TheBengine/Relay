@@ -359,11 +359,10 @@ wiring carries it out:
   are read when the community connects and again after every change, then the
   guild is sent again as `GUILD_CREATE`.
 - Voice companion channels are left out of the guild's channel list.
-- Not done in the wiring yet: renaming an emoji or sticker (needs the
-  original image bytes; the core hands out decoded pixels), the decrypted
-  message copy as report evidence (lives with messaging), joining from a
-  pasted invitation (Relay's join screen), notification settings are kept
-  for this run only.
+- Not done in the wiring yet: the decrypted message copy as report evidence
+  (lives with messaging), joining from a pasted invitation (Relay's join
+  screen). Emoji/sticker rename and saved notification settings are done
+  (§15).
 
 Seen in the browser and still to hide with relay-patches (§9): the Webhooks
 tab in an encrypted community, AFK channel and timeout, role icon, "Delete
@@ -403,6 +402,56 @@ my messages" and "Pause invites", Delete on the built-in roles.
 Seen in headless Chromium against a real server (pictures in the project
 files, `fluxer-ui/server-admin/`). Copying an invitation needs the Relay-only
 area's `RelayHost.ts` (`window.__relayHost`); without it the button does
-nothing. Still to do: two-state channel overwrites, webhook avatars, member
-menu items, "leave on this PC only" wording, the empty space left in the
-invite window.
+nothing. The items left open here were done on 12 Dec (§15).
+
+## 15. Finished on 12 Dec 2026
+
+Everything below was tried in headless Chromium against a real
+`relay-server` (pictures: project files `fluxer-ui/server-admin/round2/`).
+
+- **Emoji and sticker rename.** New server route
+  `PATCH /api/assets/{emoji|sticker}/{name}` `{name}` renames in place: same
+  id, version + 1, audit `asset.renamed` (Fluxer type 61), 409 when the name
+  is taken. The bridge sends one call; the old copy-then-delete plan is gone.
+- **Pictures.** `/media/emojis`, `/media/stickers`, `/media/icons`,
+  `/media/banners` are served from the active server through the new
+  `Command::FetchAssetBytes` / `Update::AssetBytes` (only asset paths, 4 at
+  once, 3 MiB cap) and kept in a 64 MiB memory cache
+  (`fluxer_bridge/guild_images.rs`). Icon and banner are fetched when the
+  guild is built. Discovery limits: 250 emoji and 250 stickers.
+- **Expression windows** (`006`): no "allow cloning" switch; upload texts
+  say Relay's sizes (128 and 320 px, no animation); a sticker's edit window
+  has the name only.
+- **Open or encrypted** (`007`, `RelayKindMark.tsx`): a lock before the
+  community name (green: end-to-end encrypted, red: not) with a tooltip, a
+  notice at the top of Overview and in the invite window.
+- **Leave** (`007`): "Remove from this PC" in the menus and the dialog, with
+  Relay's own words; it calls the Relay-only area's `remove_community`.
+- **Invites** (`004`): the window keeps only the text it needs (no friend
+  list, no empty space). Encrypted: "works once, for one person, for 24
+  hours" and no options. Open: "Edit invite link" offers expiry (30 minutes
+  to 7 days) and uses (1 to 100); the bridge sends them with the new
+  `Command::InviteWith`. "Never" and "No limit" are not offered; the bridge
+  refuses them (400).
+- **Reports**: a Reports tab (Relay-only tab list `RelayAdminTabs.ts`, needs
+  Kick members). Each open report shows who, about whom, the reason, what the
+  reporter shared and the server's copy of the message, with "Mark
+  resolved". Routes `GET /guilds/{g}/relay-reports` and
+  `POST /guilds/{g}/relay-reports/{id}/resolve`.
+- **Webhooks** (`008`, open communities only): no avatar picture or upload.
+  The secret address never reaches the page: the bridge lifts it out of the
+  create and new-secret answers (`plan::take_webhook_secret`) and keeps
+  server URL + path in memory for this run. "Copy address" copies it from
+  Rust (`guild_admin.copyWebhook`); "New secret" (asks once more) calls
+  `POST /webhooks/{id}/relay-secret` → `POST /api/webhooks/{id}/token` and
+  copies the new address.
+- **Channel permissions** (`009`): allow and deny only, no "inherit", with
+  the line "this channel's rule replaces the usual permissions here". A
+  permission that @everyone has no rule for shows neither button lit.
+- **Notification settings** are saved in
+  `<data dir>/fluxer-guild-notifications.json` and sent back in READY's
+  `user_guild_settings`.
+
+Still open: report evidence from the decrypted message (messaging area),
+member right-click menu items Relay can't do, a ban reason and separate
+kick/ban log entries on the server.

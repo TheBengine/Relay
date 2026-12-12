@@ -24,15 +24,66 @@ use relay_protocol::{
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use zeroize::Zeroizing;
+
+#[path = "guild_images.rs"]
+mod images;
 
 pub(super) const AREA: Area = Area {
     name: "guild_admin",
     rest,
+    media: images::media,
     on_update,
+    ready,
     guild,
     invoke,
+    features,
     ..Area::NONE
 };
+
+#[path = "guild_notifications.rs"]
+mod notifications;
+
+fn load_notifications(core: &Core) {
+    if STATE.with(|state| state.borrow().notifications_loaded) {
+        return;
+    }
+    let saved = notifications::load(core.data_dir());
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.notifications_loaded = true;
+        for (server_id, settings) in saved {
+            state.notifications.entry(server_id).or_insert(settings);
+        }
+    });
+}
+
+/// Saved notification settings go back to the page with READY.
+fn ready(core: &mut Core, ready: &mut Value) {
+    load_notifications(core);
+    let saved: Vec<(String, Value)> = STATE.with(|state| {
+        state
+            .borrow()
+            .notifications
+            .iter()
+            .map(|(server, settings)| (server.clone(), settings.clone()))
+            .collect()
+    });
+    let known: Vec<String> = core.servers().iter().map(|b| b.server_id.clone()).collect();
+    let entries = saved
+        .into_iter()
+        .filter(|(server, _)| known.contains(server))
+        .map(|(server, settings)| (guild_id(core, &server), settings))
+        .collect();
+    notifications::fill_ready(ready, entries);
+}
+
+/// Relay's server keeps at most 250 emoji and 250 stickers per community
+/// (`relay-server` assets.rs).
+fn features(features: &mut relay_fluxer_bridge::discovery::Features) {
+    features.limits.insert("max_guild_emojis", 250);
+    features.limits.insert("max_guild_stickers", 250);
+}
 
 /// What this area keeps per community beyond the core's last `Bootstrap`.
 #[derive(Default)]
@@ -88,8 +139,13 @@ struct State {
     pending: HashMap<u64, Pending>,
     /// Invitation links by handle. Memory only, never logged.
     handles: Handles,
-    /// Per-community notification settings, this run only (mapping §11).
+    /// Per-community notification settings by server id, saved on this PC
+    /// (mapping §11). Read from disk on first use.
     notifications: HashMap<String, Value>,
+    notifications_loaded: bool,
+    /// Webhook addresses by webhook snowflake, kept from the one answer that
+    /// shows them (made or new secret). Memory only, never sent to the page.
+    webhook_addresses: HashMap<String, Zeroizing<String>>,
 }
 
 thread_local! {
@@ -265,6 +321,7 @@ fn carry_out(
         Plan::CreateInvite {
             server_id,
             channel_id,
+            limits,
         } => {
             // Relay's invitations are for the whole community; the channel
             // only says where the dialog was opened.
@@ -272,13 +329,19 @@ fn carry_out(
                 return finish(core, existing, not_connected());
             };
             let request_id = core.request_id();
-            if let Err(response) = core.on_server(
-                &server_id,
-                Command::Invite {
+            let command = match limits {
+                Some((max_uses, expires_in)) => Command::InviteWith {
+                    origin,
+                    request_id,
+                    max_uses,
+                    expires_in,
+                },
+                None => Command::Invite {
                     origin,
                     request_id: Some(request_id),
                 },
-            ) {
+            };
+            if let Err(response) = core.on_server(&server_id, command) {
                 return finish(core, existing, response);
             }
             let ticket = ticket(core, existing);
@@ -293,19 +356,20 @@ fn carry_out(
             Outcome::Later(ticket)
         }
         Plan::Leave { server_id } => {
-            let Some(url) = core.server_url(&server_id).map(str::to_owned) else {
-                return finish(core, existing, not_connected());
-            };
-            let guild_id = guild_id(core, &server_id);
-            if let Err(response) = core.send(Command::ForgetCommunity { url }) {
-                return finish(core, existing, response);
+            // Relay has no self-leave on the server: "Remove from this PC",
+            // the same as the Network tab (forgets the sign-in, drops the
+            // guild, switches away from it, refuses the last one).
+            match super::relay_only::remove_community(core, &server_id) {
+                Ok(()) => {
+                    STATE.with(|state| state.borrow_mut().communities.remove(&server_id));
+                    finish(core, existing, Response::no_content())
+                }
+                Err(error) => finish(
+                    core,
+                    existing,
+                    Response::error(400, "RELAY_CANNOT_REMOVE", &error.message),
+                ),
             }
-            core.dispatch(Dispatch {
-                event: "GUILD_DELETE",
-                data: json!({"id": guild_id}),
-            });
-            STATE.with(|state| state.borrow_mut().communities.remove(&server_id));
-            finish(core, existing, Response::no_content())
         }
         // Joining needs Relay's own join screen (account on that server,
         // device check); it is not part of Fluxer's invite page.
@@ -320,21 +384,19 @@ fn carry_out(
         ),
         Plan::NotificationSettings { server_id, body } => {
             let guild_id = guild_id(core, &server_id);
-            let settings = STATE.with(|state| {
+            load_notifications(core);
+            let (settings, all) = STATE.with(|state| {
                 let mut state = state.borrow_mut();
                 let entry = state
                     .notifications
                     .entry(server_id)
                     .or_insert_with(|| json!({}));
-                if let (Some(saved), Some(changes)) = (entry.as_object_mut(), body.as_object()) {
-                    for (key, value) in changes {
-                        saved.insert(key.clone(), value.clone());
-                    }
-                }
+                notifications::merge(entry, &body);
                 let mut settings = entry.clone();
                 settings["guild_id"] = json!(guild_id);
-                settings
+                (settings, state.notifications.clone())
             });
+            notifications::save(core, &all);
             core.dispatch(Dispatch {
                 event: "USER_GUILD_SETTINGS_UPDATE",
                 data: settings.clone(),
@@ -381,13 +443,6 @@ fn start_calls(
         .unwrap_or_else(not_connected);
         return finish(core, existing, response);
     };
-    if copies_asset(first) {
-        return finish(
-            core,
-            existing,
-            Response::unsupported("renaming an emoji or sticker in this window"),
-        );
-    }
     match send_call(core, &server_id, first) {
         Ok(request_id) => {
             let ticket = ticket(core, existing);
@@ -407,12 +462,6 @@ fn start_calls(
         }
         Err(response) => finish(core, existing, response),
     }
-}
-
-/// A rename copies the old image first; the core hands out decoded pixels
-/// only, so this window cannot do it yet.
-fn copies_asset(call: &RelayCall) -> bool {
-    call.body.get(routes::COPY_FROM).is_some()
 }
 
 fn pend(request_id: u64, pending: Pending) {
@@ -440,6 +489,7 @@ fn guild_id(core: &mut Core, server_id: &str) -> String {
 
 fn on_update(core: &mut Core, update: &Update) {
     match update {
+        Update::AssetBytes { .. } => images::on_update(core, update),
         Update::AdminResult { request_id, data } => {
             if let Some(pending) = take(*request_id) {
                 answered(core, pending, Ok(data.clone()));
@@ -551,6 +601,13 @@ fn next_call(core: &mut Core, mut running: Box<Running>) {
             plan::respond(&running.reply, &running.results, core.ids(), view, &caps)
         })
         .unwrap_or_else(not_connected);
+        let mut response = response;
+        if let Some((hook, path)) = plan::take_webhook_secret(&mut response) {
+            if let Some(base) = core.server_url(&server_id) {
+                let address = Zeroizing::new(format!("{}{path}", base.trim_end_matches('/')));
+                STATE.with(|state| state.borrow_mut().webhook_addresses.insert(hook, address));
+            }
+        }
         core.complete(running.ticket, response);
         if mutated {
             // Categories, channel rules and the moderator member list are not
@@ -736,6 +793,7 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
     with_view(core, server_id, |core, view| {
         events::fill_guild(core.ids(), view, guild)
     });
+    images::prefetch(core, server_id);
 }
 
 // relay.invoke
@@ -759,6 +817,27 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
                     .map(|_| json!({"copied": true}))
                     .map_err(|_| ("CLIPBOARD", "Relay could not use the clipboard.")),
                 None => Err(("UNKNOWN_INVITE", "This invitation is no longer here.")),
+            }
+        }
+        // Copy a webhook's address, kept from when it was made or renewed.
+        "guild_admin.copyWebhook" => {
+            let hook = params["webhook_id"].as_str().unwrap_or_default();
+            let address = STATE.with(|state| {
+                state
+                    .borrow()
+                    .webhook_addresses
+                    .get(hook)
+                    .map(|a| a.to_string())
+            });
+            match address {
+                Some(address) => arboard::Clipboard::new()
+                    .and_then(|mut clipboard| clipboard.set_text(address))
+                    .map(|_| json!({"copied": true}))
+                    .map_err(|_| ("CLIPBOARD", "Relay could not use the clipboard.")),
+                None => Err((
+                    "NO_WEBHOOK_ADDRESS",
+                    "Relay shows a webhook's address only right after it is made. Make a new secret to get a new address.",
+                )),
             }
         }
         // A pasted invitation: check it, keep it, hand back a handle.

@@ -225,6 +225,31 @@ fn guild_route(
             Value::Null,
             Reply::Invites,
         ),
+        // Relay-only: the moderators' report queue (Reports tab).
+        ("GET", ["relay-reports"]) => one(
+            view,
+            Method::Get,
+            "/api/reports".into(),
+            Value::Null,
+            Reply::Reports,
+        ),
+        ("POST", ["relay-reports", id, "resolve"]) => {
+            if id.is_empty()
+                || id.len() > 64
+                || !id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+            {
+                return bad("Unknown report");
+            }
+            one(
+                view,
+                Method::Put,
+                format!("/api/reports/{id}"),
+                Value::Null,
+                Reply::NoContent,
+            )
+        }
         ("GET", ["webhooks"]) => {
             if !caps.webhooks {
                 return answer(Response::ok(json!([])));
@@ -864,33 +889,14 @@ fn rename_expression(
     if !valid_expression_name(kind, name) {
         return bad("Use a name of 2 to 32 letters, digits or _");
     }
-    // Relay names are the key: copy under the new name, then remove the old.
-    // The wiring downloads the old image for the first call's body
-    // (`COPY_FROM` marker) because this layer has no network.
-    one_then(
+    // Relay renames in place (same id and image), so the snowflake stays.
+    one(
         view,
-        vec![
-            RelayCall::new(
-                Method::Put,
-                format!("/api/assets/{kind}/{name}"),
-                json!({COPY_FROM: asset.url}),
-            ),
-            RelayCall::new(
-                Method::Delete,
-                format!("/api/assets/{kind}/{}", asset.name),
-                Value::Null,
-            ),
-        ],
+        Method::Patch,
+        format!("/api/assets/{kind}/{}", asset.name),
+        json!({"name": name}),
         Reply::Expression { kind },
     )
-}
-
-/// Body key for an asset upload whose image is the asset at this Relay path:
-/// the wiring fetches it and sends `{image_base64}` instead.
-pub const COPY_FROM: &str = "relay_copy_from";
-
-fn one_then(view: &CommunityView, list: Vec<RelayCall>, reply: Reply) -> Option<Plan> {
-    calls(view, list, reply)
 }
 
 fn delete_expression(
@@ -1016,10 +1022,14 @@ fn channel_route(
             overwrite(ids, view, relay_id, target, method == "DELETE", body)
         }
         (_, ["permissions", _]) => missing("permissions on a category"),
-        ("POST", ["invites"]) => Some(Plan::CreateInvite {
-            server_id: view.server_id().to_owned(),
-            channel_id: relay_id.to_owned(),
-        }),
+        ("POST", ["invites"]) => match invite_limits(&caps, body) {
+            Ok(limits) => Some(Plan::CreateInvite {
+                server_id: view.server_id().to_owned(),
+                channel_id: relay_id.to_owned(),
+                limits,
+            }),
+            Err(message) => bad(message),
+        },
         ("GET", ["invites"]) => one(view, Method::Get, "/api/invites".into(), Value::Null, Reply::Invites),
         ("GET", ["webhooks"]) if caps.webhooks => one(
             view,
@@ -1219,6 +1229,14 @@ fn webhook_route(
             Value::Null,
             Reply::NoContent,
         ),
+        // Relay-only: a new secret retires the old address.
+        ("POST", ["relay-secret"]) => one(
+            view,
+            Method::Post,
+            format!("/api/webhooks/{relay}/token"),
+            Value::Null,
+            Reply::Webhook,
+        ),
         _ => missing("this webhook action"),
     }
 }
@@ -1328,4 +1346,34 @@ pub fn parse_iso_ms(text: &str) -> Option<u64> {
     let total =
         ((days * 24 + hour) * 60 + minute - offset_minutes) * 60_000 + second * 1000 + millis;
     u64::try_from(total).ok()
+}
+
+/// Limits from Fluxer's invite window (`max_uses`, `max_age` in seconds).
+/// Without either, Relay's default: one use for 24 hours. Only an open
+/// community takes others; Relay has no unlimited or never-expiring
+/// invitations and no temporary membership.
+pub fn invite_limits(
+    caps: &Capabilities,
+    body: &Value,
+) -> Result<Option<(u32, u64)>, &'static str> {
+    if body["temporary"].as_bool() == Some(true) {
+        return Err("Relay has no temporary membership");
+    }
+    let uses = body["max_uses"].as_u64();
+    let age = body["max_age"].as_u64();
+    if uses.is_none() && age.is_none() {
+        return Ok(None);
+    }
+    if caps.encrypted {
+        return Err("Invitations to an end-to-end encrypted community work once and for 24 hours");
+    }
+    let uses = uses.unwrap_or(1);
+    let age = age.unwrap_or(86_400);
+    if !(1..=1000).contains(&uses) {
+        return Err("Choose 1 to 1000 uses");
+    }
+    if !(60..=30 * 86_400).contains(&age) {
+        return Err("Choose a lifetime from 1 minute to 30 days");
+    }
+    Ok(Some((uses as u32, age)))
 }

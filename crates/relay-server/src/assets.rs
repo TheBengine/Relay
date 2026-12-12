@@ -223,6 +223,71 @@ pub(super) async fn download(
     )
         .into_response())
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AssetRename {
+    name: String,
+}
+/// Renames an emoji or sticker in place: same id and image, new name, next
+/// version (so cached copies under the old address are not reused).
+pub(super) async fn rename(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((kind, name)): Path<(String, String)>,
+    Json(input): Json<AssetRename>,
+) -> ApiResult<Json<MediaAsset>> {
+    let auth = state.auth(&headers)?;
+    if !matches!(kind.as_str(), "emoji" | "sticker") {
+        return Err(bad("Only emoji and stickers can be renamed"));
+    }
+    let result = {
+        let mut db = lock(&state.0.db);
+        let tx = db.transaction()?;
+        require_edit(&tx, &auth, &kind, &name)?;
+        require_edit(&tx, &auth, &kind, &input.name)?;
+        let (asset_id, version): (String, u64) = tx
+            .query_row(
+                "SELECT id,version FROM presentation_assets WHERE kind=?1 AND name=?2",
+                params![kind, name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(missing)?;
+        if input.name != name {
+            let taken = tx
+                .query_row(
+                    "SELECT 1 FROM presentation_assets WHERE kind=?1 AND name=?2",
+                    params![kind, input.name],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if taken {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "Another image already has this name",
+                ));
+            }
+            let version = version
+                .checked_add(1)
+                .ok_or_else(|| bad("Image version exhausted"))?;
+            tx.execute(
+                "UPDATE presentation_assets SET name=?3,version=?4 WHERE kind=?1 AND name=?2",
+                params![kind, name, input.name, version],
+            )?;
+            roles::audit(&tx, &auth.user.id, "asset.renamed", &asset_id)?;
+        }
+        let result = tx.query_row(
+            "SELECT id,kind,name,owner_id,version FROM presentation_assets WHERE id=?1",
+            params![asset_id],
+            row_asset,
+        )?;
+        tx.commit()?;
+        result
+    };
+    state.notify("members", None, None, None);
+    Ok(Json(result))
+}
 pub(super) async fn remove(
     State(state): State<AppState>,
     headers: HeaderMap,

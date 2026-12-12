@@ -533,6 +533,7 @@ pub fn audit_action(action: &str) -> Option<u16> {
         "webhook.updated" | "webhook.secret_replaced" => 51,
         "webhook.deleted" => 52,
         "asset.saved" => 60,
+        "asset.renamed" => 61,
         "asset.removed" => 62,
         "message.deleted" => 72,
         "message.pinned" => 74,

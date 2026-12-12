@@ -174,6 +174,14 @@ pub enum Command {
     FetchAsset {
         asset: MediaAsset,
     },
+    /// A community image as stored (`MediaAsset::url`), for the Fluxer
+    /// bridge to serve to its page. Answered by `Update::AssetBytes`. Runs
+    /// beside the command worker.
+    FetchAssetBytes {
+        origin: CommandOrigin,
+        path: String,
+        request_id: u64,
+    },
     Auth {
         authority: Option<handover::RoutePin>,
         url: String,
@@ -249,6 +257,18 @@ pub enum Command {
     Invite {
         origin: CommandOrigin,
         request_id: Option<u64>,
+    },
+    /// An invitation with its own limits, for an open community (the Fluxer
+    /// bridge's invite window). An end-to-end encrypted community's
+    /// invitation carries a one-time device check, so it always works once;
+    /// there this is refused. Answered like `Invite`.
+    InviteWith {
+        origin: CommandOrigin,
+        request_id: u64,
+        /// 1 to 1000.
+        max_uses: u32,
+        /// Seconds, 60 to 30 days.
+        expires_in: u64,
     },
     /// Sent once after joining through a link that carries device verification:
     /// proves, with the link's one-time secret, that this device came with that
@@ -946,6 +966,12 @@ pub enum Update {
     AdminResult {
         request_id: u64,
         data: serde_json::Value,
+    },
+    /// Answer to `Command::FetchAssetBytes`: the image as the server stores
+    /// it (PNG).
+    AssetBytes {
+        request_id: u64,
+        result: Result<Vec<u8>, String>,
     },
     ReplicaToken {
         origin: CommandOrigin,
@@ -2288,6 +2314,20 @@ impl Worker {
             }
             return;
         }
+        if let Command::FetchAssetBytes {
+            origin,
+            path,
+            request_id,
+        } = command
+        {
+            if let Err(error) = self.queue_asset_bytes(origin, path, request_id) {
+                self.emit(Update::AssetBytes {
+                    request_id,
+                    result: Err(error),
+                });
+            }
+            return;
+        }
         if let Command::FetchAvatar { user } = command {
             let id = avatar_attachment_id(&user);
             if let Err(error) = self.queue_avatar(user) {
@@ -3184,49 +3224,15 @@ impl Worker {
             }
             Command::RevokeLanPairing {origin,id} => {self.revoke_lan_pairing(&origin,&id);}
             Command::Invite { origin, request_id } => {
-                let result =
-                    (|| -> Result<(String, Option<crate::invite_proof::InviteProof>), String> {
-                        self.command_connection(&origin)?;
-                        // A verifiable invitation needs this device's encryption keys. If
-                        // they are not ready the invitation is created as before, without.
-                        let verifiable =
-                            !self.connection.as_ref().is_some_and(|c| c.chat.is_open())
-                                && self.ensure_crypto().is_ok();
-                        let body = if verifiable {
-                            // One use, stated explicitly; the server's default lifetime is 24 hours.
-                            serde_json::json!({"max_uses": 1})
-                        } else {
-                            serde_json::json!({})
-                        };
-                        let value: serde_json::Value = self.post("/api/invites", &body)?;
-                        let code: String = value["code"].as_str().unwrap_or_default().into();
-                        let proof = if verifiable {
-                            self.issue_invitation_proof(&value)
-                        } else {
-                            None
-                        };
-                        self.publish_invitation_locator(&code);
-                        Ok((code, proof))
-                    })();
-                match result {
-                    Ok((code, proof)) => self.emit(Update::Invite {
-                        origin,
-                        code,
-                        request_id,
-                        proof,
-                    }),
-                    Err(error) => {
-                        if let Some(request_id) = request_id {
-                            self.emit(Update::InviteFailed {
-                                origin,
-                                request_id,
-                                error,
-                            });
-                        } else {
-                            return Err(error);
-                        }
-                    }
-                }
+                self.create_invite(origin, request_id, None)?;
+            }
+            Command::InviteWith {
+                origin,
+                request_id,
+                max_uses,
+                expires_in,
+            } => {
+                self.create_invite(origin, Some(request_id), Some((max_uses, expires_in)))?;
             }
             Command::React {
                 request_id,
@@ -5160,6 +5166,10 @@ fn spawn_events_with_alerts(
     });
 }
 
+#[path = "network_asset_bytes.rs"]
+mod asset_bytes;
+#[path = "network_invites.rs"]
+mod invites;
 #[path = "network_background_crypto.rs"]
 mod background_crypto;
 #[path = "network_call_alerts.rs"]

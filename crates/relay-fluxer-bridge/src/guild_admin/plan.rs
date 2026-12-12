@@ -96,6 +96,10 @@ pub enum Plan {
     CreateInvite {
         server_id: String,
         channel_id: String,
+        /// Uses and lifetime in seconds chosen in an open community's invite
+        /// window (`network::Command::InviteWith`); `None` keeps Relay's one
+        /// use for 24 hours (`network::Command::Invite`).
+        limits: Option<(u32, u64)>,
     },
     /// `network::Command::ForgetCommunity`: leave on this PC only.
     Leave { server_id: String },
@@ -127,6 +131,9 @@ pub enum Reply {
     },
     /// `GET /api/invites`.
     Invites,
+    /// Relay's report queue for moderators (`GET /api/reports`), for the
+    /// Relay-only Reports tab.
+    Reports,
     /// `GET /api/members` then `GET /api/audit-log`.
     Bans,
     AuditLog(AuditQuery),
@@ -166,6 +173,20 @@ fn asset_json(ids: &mut dyn Ids, view: &CommunityView, asset: &MediaAsset) -> Va
         value["user"] = model::user_partial(ids, view, owner);
     }
     value
+}
+
+/// Field of a webhook answer that carries Relay's secret webhook path
+/// (`/api/hooks/{id}/{token}`). Never sent to the page.
+pub const WEBHOOK_SECRET_FIELD: &str = "relay_secret_path";
+
+/// Take the secret path out of a webhook answer: `(webhook snowflake, path)`.
+/// The wiring keeps it in memory so "Copy address" works without the page
+/// ever holding the secret.
+pub fn take_webhook_secret(response: &mut Response) -> Option<(String, String)> {
+    let body = response.body.as_object_mut()?;
+    let path = body.remove(WEBHOOK_SECRET_FIELD)?;
+    let id = body.get("id")?.as_str()?.to_owned();
+    Some((id, path.as_str()?.to_owned()))
 }
 
 /// Fluxer's answer once every call of a plan has run. `results` holds one
@@ -292,6 +313,38 @@ pub fn respond(
                 .collect();
             Response::ok(json!(list))
         }
+        Reply::Reports => {
+            let rows: Vec<relay_protocol::UserReport> = first
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let person = |ids: &mut dyn Ids, id: &str| match view.member(id) {
+                Some(user) => model::user_partial(ids, view, user),
+                None => json!({"id": null, "username": "Former member", "global_name": null}),
+            };
+            let list: Vec<Value> = rows
+                .iter()
+                .map(|report| {
+                    let channel = report
+                        .channel_id
+                        .as_deref()
+                        .and_then(|id| view.bootstrap.channels.iter().find(|c| c.id == id))
+                        .map(|c| c.name.clone());
+                    json!({
+                        "id": report.id,
+                        "reporter": person(ids, &report.reporter_id),
+                        "reported": person(ids, &report.reported_id),
+                        "reason": report.reason,
+                        "evidence": report.evidence,
+                        "message_copy": report.message_copy,
+                        "about_message": report.message_id.is_some(),
+                        "channel_name": channel,
+                        "created_at": report.created_at,
+                        "resolved": report.resolved,
+                    })
+                })
+                .collect();
+            Response::ok(json!(list))
+        }
         Reply::Bans => {
             let members: Vec<AdminMember> = results
                 .first()
@@ -333,8 +386,9 @@ pub fn respond(
                 };
                 let mut out = model::webhook(ids, view, hook);
                 if let Some(path) = value["path"].as_str() {
-                    // Shown once; Fluxer's "copy URL" reads `url`.
-                    out["relay_path"] = json!(path);
+                    // Shown once. The wiring lifts it out with
+                    // `take_webhook_secret` before the page sees the answer.
+                    out[WEBHOOK_SECRET_FIELD] = json!(path);
                 }
                 Response::ok(out)
             }
