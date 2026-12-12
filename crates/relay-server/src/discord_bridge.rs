@@ -329,6 +329,30 @@ impl EventHandler for Handler {
     }
 }
 
+/// Returns when a change notice means the connection under way no longer
+/// fits: the sharing settings name another application or server, sharing
+/// was turned off, or the token changed. Other notices use the same channel
+/// (a status text, a retry request) and must not abandon a connection that
+/// is still being set up: the next attempt would wait out the five-second
+/// pause between attempts for nothing.
+async fn binding_changed(
+    state: &AppState,
+    changes: &mut tokio::sync::watch::Receiver<u64>,
+    policy: &DiscordBridgeSettings,
+    credential_revision: u64,
+) {
+    loop {
+        if changes.changed().await.is_err() {
+            return;
+        }
+        let keep = settings(&lock(&state.0.db)).is_ok_and(|p| same_binding(&p, policy))
+            && lock(&state.0.discord_credential).revision() == credential_revision;
+        if !keep {
+            return;
+        }
+    }
+}
+
 pub(super) async fn run(state: AppState, token: Option<String>) {
     lock(&state.0.discord_credential).environment(token);
     let mut changes = state.0.discord_changes.subscribe();
@@ -364,7 +388,7 @@ pub(super) async fn run(state: AppState, token: Option<String>) {
                 let http = http_for(&state, token);
                 let allowance = tokio::select! {
                     _ = state.shutdown_requested() => break,
-                    _ = changes.changed() => continue,
+                    _ = binding_changed(&state, &mut changes, &policy, credential_revision) => continue,
                     result = tokio::time::timeout(Duration::from_secs(10), http.get_bot_gateway()) => result,
                 };
                 if !matches!(allowance, Ok(Ok(ref a)) if a.session_start_limit.remaining > 0 && a.session_start_limit.max_concurrency > 0)
@@ -394,7 +418,7 @@ pub(super) async fn run(state: AppState, token: Option<String>) {
                     });
                 let built = tokio::select! {
                     _ = state.shutdown_requested() => break,
-                    _ = changes.changed() => continue,
+                    _ = binding_changed(&state, &mut changes, &policy, credential_revision) => continue,
                     result = builder => result,
                 };
                 match built {
