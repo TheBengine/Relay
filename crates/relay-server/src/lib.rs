@@ -869,6 +869,7 @@ pub fn router(state: AppState) -> Router {
             "/api/assets/{kind}/{name}",
             get(assets::download)
                 .put(assets::upload)
+                .patch(assets::rename)
                 .delete(assets::remove)
                 .layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )

@@ -1,0 +1,47 @@
+diff --git a/fluxer_app/src/features/voice/events/VoiceServerUpdate.ts b/fluxer_app/src/features/voice/events/VoiceServerUpdate.ts
+index e1d88e8..4f903d0 100644
+--- a/fluxer_app/src/features/voice/events/VoiceServerUpdate.ts
++++ b/fluxer_app/src/features/voice/events/VoiceServerUpdate.ts
+@@ -24,7 +24,21 @@ interface VoiceServerUpdateP2pPayload {
+ 	channel_id?: string;
+ }
+ 
+-type VoiceServerUpdatePayload = VoiceServerUpdateSfuPayload | VoiceServerUpdateP2pPayload;
++// relay-patch: Relay calls run in Relay's Rust core; the bridge marks them `relay: true`.
++interface VoiceServerUpdateRelayPayload {
++	relay: true;
++	p2p?: undefined;
++	token: string;
++	endpoint: string;
++	connection_id: string;
++	guild_id?: string;
++	channel_id?: string;
++}
++
++type VoiceServerUpdatePayload =
++	| VoiceServerUpdateSfuPayload
++	| VoiceServerUpdateP2pPayload
++	| VoiceServerUpdateRelayPayload; // relay-patch: Relay calls
+ 
+ const logger = new Logger('VoiceServerUpdate');
+ 
+@@ -36,6 +50,19 @@ export function handleVoiceServerUpdate(data: VoiceServerUpdatePayload, _context
+ 		});
+ 		return;
+ 	}
++	if ('relay' in data) {
++		// relay-patch: Relay calls never reach a media server from the page.
++		engine.handleVoiceServerUpdate({
++			token: data.token,
++			endpoint: data.endpoint,
++			connection_id: data.connection_id,
++			guild_id: data.guild_id,
++			channel_id: data.channel_id,
++			e2ee_key: null,
++			relay: true,
++		});
++		return;
++	}
+ 	if (data.p2p === true) {
+ 		engine.handleVoiceServerUpdate({
+ 			token: VOICE_MESH_TOKEN,

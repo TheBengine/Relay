@@ -891,6 +891,11 @@ fn host_calls_parse_and_reject_bad_params() {
     assert!(parse("devices.select", &json!({"kind": "speaker"})).is_err());
     assert!(parse("call.setWhisperTargets", &json!({"users": vec!["1"; 101]})).is_err());
     assert_eq!(
+        parse("call.userVolumes", &json!({"users": ["5", 6, "7"]})),
+        Ok(Some(HostCall::UserVolumes(vec!["5".into(), "7".into()])))
+    );
+    assert!(parse("call.userVolumes", &json!({})).is_err());
+    assert_eq!(
         parse("call.frameAck", &json!({"stream": "5:camera", "slot": 2})),
         Ok(Some(HostCall::FrameAck {
             stream: "5:camera".into(),

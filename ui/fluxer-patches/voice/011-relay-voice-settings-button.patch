@@ -1,0 +1,38 @@
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+@@ -40,6 +40,7 @@
+ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime'; // relay-patch: Relay calls
+ import {RelayConnectionLine} from '@app/relay/voice/components/RelayConnectionLine'; // relay-patch: Relay calls
+ import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom'; // relay-patch: Relay calls
++import {RelayScreens} from '@app/relay/screens'; // relay-patch: Relay's voice settings
+ import StageOptimisticRoles from '@app/features/voice/state/StageOptimisticRoles';
+ import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+ import {readEffectiveNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionRuntime';
+@@ -121,17 +122,24 @@
+ 	const isConnecting = MediaEngine.connecting;
+ 	const storeIsConnected = MediaEngine.connected;
+ 	const voiceSettings = VoiceSettings;
+-	const processingMode = getActiveVoiceProcessingMode(voiceSettings);
++	// relay-patch: in a Relay call the Rust voice chain does the processing
++	// (noise suppression always on); the button opens Relay's voice settings.
++	const relayCall = isRelayVoiceRoom(VoiceRuntime.room);
++	const processingMode = relayCall ? 'voice' : getActiveVoiceProcessingMode(voiceSettings);
+ 	const noiseSuppressionBackend = readEffectiveNoiseSuppressionBackend();
+ 	const isProcessingActive = isAudioProcessingActive(processingMode, noiseSuppressionBackend);
+ 	const showVoiceConnectionId = voiceSettings.showVoiceConnectionId;
+ 	const openNoiseSuppressionModal = useCallback(() => {
++		if (relayCall) {
++			void RelayScreens.openUserSettings('voice_video'); // relay-patch
++			return;
++		}
+ 		ModalCommands.push(
+ 			modal(() => (
+ 				<AudioProcessingModal data-flx="voice.voice-connection-status.open-noise-suppression-modal.audio-processing-modal" />
+ 			)),
+ 		);
+-	}, []);
++	}, [relayCall]);
+ 	const noiseSuppressionTooltip = getAudioProcessingTooltip(i18n, processingMode, noiseSuppressionBackend);
+ 	const currentLatency = MediaEngine.currentLatency;
+ 	const latencyHistory = MediaEngine.latencyHistory.slice(-30);

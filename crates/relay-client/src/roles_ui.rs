@@ -409,6 +409,7 @@ fn audit_sentence(actor: &str, action: &str, target: Option<&str>) -> String {
         "server.updated" => ("changed the server settings", false),
         "server.protection" => ("changed the server's encryption setting", false),
         "asset.saved" => ("uploaded an emoji or image", false),
+        "asset.renamed" => ("renamed an emoji or sticker", false),
         "asset.removed" => ("removed an emoji or image", false),
         "event.saved" => ("saved an event", false),
         "event.deleted" => ("deleted an event", false),

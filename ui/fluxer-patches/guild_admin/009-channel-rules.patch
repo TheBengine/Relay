@@ -1,0 +1,48 @@
+diff --git a/fluxer_app/src/features/app/components/dialogs/shared/PermissionComponents.tsx b/fluxer_app/src/features/app/components/dialogs/shared/PermissionComponents.tsx
+index 8626cd8..bf88f53 100644
+--- a/fluxer_app/src/features/app/components/dialogs/shared/PermissionComponents.tsx
++++ b/fluxer_app/src/features/app/components/dialogs/shared/PermissionComponents.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayTwoStateRules} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import styles from '@app/features/app/components/dialogs/shared/PermissionComponents.module.css';
+ import PermissionLayout from '@app/features/permissions/state/PermissionLayout';
+ import type * as PermissionUtils from '@app/features/permissions/utils/PermissionUtils';
+@@ -76,6 +77,8 @@ export const PermissionStateButtons: React.FC<{
+ 					data-flx="app.permission-components.permission-state-buttons.x-icon"
+ 				/>
+ 			</button>
++			{/* relay-patch: a Relay channel rule allows or denies; there is no "inherit" */}
++			{relayTwoStateRules() ? null : <>
+ 			<div
+ 				className={styles.stateDivider}
+ 				data-flx="app.permission-components.permission-state-buttons.state-divider"
+@@ -94,6 +97,7 @@ export const PermissionStateButtons: React.FC<{
+ 					data-flx="app.permission-components.permission-state-buttons.minus-icon"
+ 				/>
+ 			</button>
++			</>}
+ 			<div
+ 				className={styles.stateDivider}
+ 				data-flx="app.permission-components.permission-state-buttons.state-divider--2"
+diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/channel_permissions_tab/PermissionEditorPanel.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/channel_permissions_tab/PermissionEditorPanel.tsx
+index 2ee8eed..e2981e1 100644
+--- a/fluxer_app/src/features/channel/components/modals/channel_tabs/channel_permissions_tab/PermissionEditorPanel.tsx
++++ b/fluxer_app/src/features/channel/components/modals/channel_tabs/channel_permissions_tab/PermissionEditorPanel.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {RELAY_CHANNEL_RULE_NOTE, relayTwoStateRules} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {
+ 	PermissionOverwriteCategory,
+ 	type PermissionState,
+@@ -71,6 +72,8 @@ export const PermissionEditorPanel: React.FC<PermissionEditorPanelProps> = obser
+ 		} else {
+ 			subtleText = <Trans>Configure overrides for this member</Trans>;
+ 		}
++		// relay-patch: say how a Relay channel rule works
++		if (relayTwoStateRules() && !isEveryoneSelected) subtleText = RELAY_CHANNEL_RULE_NOTE;
+ 		return (
+ 			<>
+ 				{isMobile && (

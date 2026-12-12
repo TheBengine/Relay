@@ -1,0 +1,129 @@
+diff --git a/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts b/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
+index bba6402..1f5bb17 100644
+--- a/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
++++ b/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++// relay-patch: the Relay window needs no desktop-notification nag.
++import {RelayNotifications} from '@app/relay/people/RelayNotifications';
+ import {
+ 	type AppLayoutState,
+ 	type NagbarConditions,
+@@ -125,7 +127,7 @@ export const useNagbarConditions = (): NagbarConditions => {
+ 					sessionId: voiceConnectionContext.connectionId,
+ 				});
+ 	const shouldShowDesktopNotification = (() => {
+-		if (isDesktop() || !NotificationUtils.hasNotification()) return false;
++		if (isDesktop() || RelayNotifications.available || !NotificationUtils.hasNotification()) return false; // relay-patch
+ 		if (typeof Notification !== 'undefined') {
+ 			if (Notification.permission === 'granted') return false;
+ 			if (Notification.permission === 'denied') return false;
+diff --git a/fluxer_app/src/features/notification/utils/NotificationUtils.ts b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+index 8eed5a3..fcb1391 100644
+--- a/fluxer_app/src/features/notification/utils/NotificationUtils.ts
++++ b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+@@ -16,6 +16,8 @@ import Sound from '@app/features/ui/state/Sound';
+ import {getElectronAPI, hasUnavailableElectronNativeContext, isDesktop} from '@app/features/ui/utils/NativeUtils';
+ import {isInstalledIOSPwa, isInstalledPwa, isMobileOrTablet} from '@app/features/ui/utils/PwaUtils';
+ import Users from '@app/features/user/state/Users';
++// relay-patch: the Relay window shows notifications natively from Rust.
++import {RelayNotifications} from '@app/relay/people/RelayNotifications';
+ import type {I18n, MessageDescriptor} from '@lingui/core';
+ import {msg} from '@lingui/core/macro';
+ 
+@@ -51,6 +53,12 @@ function setDesktopNotificationClickHandlerInitialized(): void {
+ 
+ export function ensureDesktopNotificationClickHandler(): void {
+ 	if (hasInitializedDesktopNotificationClickHandler()) return;
++	// relay-patch: clicks on Relay's native notifications open their address.
++	if (RelayNotifications.available) {
++		setDesktopNotificationClickHandlerInitialized();
++		RelayNotifications.onClick((url) => void openNotificationTarget(null, url));
++		return;
++	}
+ 	const electronApi = getElectronAPI();
+ 	if (!electronApi) return;
+ 	setDesktopNotificationClickHandlerInitialized();
+@@ -98,6 +106,7 @@ async function resolveNativeNotificationIcon(icon: string | undefined): Promise<
+ }
+ 
+ export function hasNotification(): boolean {
++	if (RelayNotifications.available) return true; // relay-patch: native notifications
+ 	if (hasUnavailableElectronNativeContext()) return false;
+ 	if (isDesktop()) return true;
+ 	return typeof Notification !== 'undefined' && !isInsecureBrowserContext();
+@@ -108,6 +117,7 @@ export function isMacOSDesktopNotification(): boolean {
+ }
+ 
+ export async function isGranted(): Promise<boolean> {
++	if (RelayNotifications.available) return true; // relay-patch: native notifications
+ 	if (hasUnavailableElectronNativeContext()) return false;
+ 	if (isDesktop()) return true;
+ 	return typeof Notification !== 'undefined' && Notification.permission === 'granted';
+@@ -217,7 +227,8 @@ export async function requestPermission(i18n: I18n): Promise<void> {
+ 		});
+ 		return;
+ 	}
+-	if (isDesktop()) {
++	// relay-patch: Relay needs no browser permission for its native notifications.
++	if (isDesktop() || RelayNotifications.available) {
+ 		await applyGrantedPermission(i18n);
+ 		return;
+ 	}
+@@ -346,6 +357,15 @@ export async function showNotification({
+ 		if (playSound) {
+ 			playNotificationSoundIfEnabled();
+ 		}
++		// relay-patch: shown by Relay's Rust core, never through the browser.
++		if (RelayNotifications.available) {
++			const nativeNotificationId = await RelayNotifications.show({
++				title,
++				body: subtitle ? `${subtitle}\n${body}` : body,
++				url,
++			});
++			return {browserNotification: null, nativeNotificationId};
++		}
+ 		const electronApi = getElectronAPI();
+ 		if (electronApi) {
+ 			try {
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx b/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
+index 207b5f4..2c2b3a9 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++// relay-patch: the Relay window shows notifications natively from Rust.
++import {RelayNotifications} from '@app/relay/people/RelayNotifications';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import {
+ 	ENABLE_NOTIFICATIONS_DESCRIPTOR,
+@@ -97,7 +99,8 @@ export const Notifications: FC<NotificationsProps> = observer(
+ 				NotificationCommands.permissionDenied(i18n, true);
+ 				return;
+ 			}
+-			if (typeof Notification === 'undefined') {
++			// relay-patch: no browser permission; Relay shows the notifications.
++			if (typeof Notification === 'undefined' || RelayNotifications.available) {
+ 				void NotificationUtils.requestPermission(i18n);
+ 				return;
+ 			}
+@@ -152,7 +155,7 @@ export const Notifications: FC<NotificationsProps> = observer(
+ 		}
+ 		let notificationsLabel: string;
+ 		let notificationsDescription: string;
+-		if (isDesktop()) {
++		if (isDesktop() || RelayNotifications.available) { // relay-patch: native notifications
+ 			notificationsLabel = i18n._(ENABLE_DESKTOP_NOTIFICATIONS_DESCRIPTOR);
+ 			notificationsDescription = i18n._(USES_THE_OS_NOTIFICATION_CENTER_FOR_PER_CHANNEL_DESCRIPTOR);
+ 		} else if (isPwa) {
+@@ -164,7 +167,7 @@ export const Notifications: FC<NotificationsProps> = observer(
+ 			notificationsLabel = i18n._(ENABLE_BROWSER_NOTIFICATIONS_DESCRIPTOR);
+ 			notificationsDescription = i18n._(GET_NOTIFIED_WHEN_YOU_RECEIVE_MESSAGES_YOU_MAY_2_DESCRIPTOR);
+ 		}
+-		const notificationsBlocked = isInsecureBrowserContext();
++		const notificationsBlocked = !RelayNotifications.available && isInsecureBrowserContext(); // relay-patch
+ 		if (notificationsBlocked) {
+ 			notificationsDescription = i18n._(FEATURE_NEEDS_HTTPS_DESCRIPTOR);
+ 		}

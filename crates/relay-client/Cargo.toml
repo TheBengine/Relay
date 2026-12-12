@@ -37,7 +37,7 @@ qa-automation = []
 # Developer only: build the `audio-bench` binary. Never in a release.
 audio-bench = []
 # The bridge between Fluxer's client and Relay's core (bin `relay-web`).
-web-ui = ["dep:relay-fluxer-bridge"]
+web-ui = ["dep:relay-fluxer-bridge", "dep:webview2-com", "dep:windows-core-wv"]
 # Developer only: serve the new UI on 127.0.0.1 for a browser, for tests on
 # systems without WebView2. Never part of a release build.
 web-ui-loopback = ["web-ui", "dep:axum"]
@@ -122,6 +122,10 @@ winit = { version = "=0.29.15", default-features = false, features = ["rwh_06"] 
 # Display the actual Relay identity page inside the app; credentials stay in its HTTPS form.
 wry = { version = "=0.57.0", default-features = false }
 raw-window-handle = "=0.6.2"
+# relay-web: call video into the page through WebView2 shared buffers. Same
+# versions wry 0.57 uses, so its WebView2 handles can be cast.
+webview2-com = { version = "=0.39.1", optional = true }
+windows-core-wv = { package = "windows-core", version = "=0.62.2", optional = true }
 audiopus_sys = { version = "0.2.2", optional = true, features = ["livekit-opus"] }
 windows-core = "0.58"
 nokhwa = { version = "0.10.10", default-features = false, features = ["input-msmf"] }

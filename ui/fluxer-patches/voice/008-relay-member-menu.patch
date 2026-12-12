@@ -1,0 +1,32 @@
+diff --git a/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
+index d7fc183..be68f74 100644
+--- a/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
++++ b/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
+@@ -24,6 +24,9 @@ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
+ import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShareSource';
+ import {resolveDisplayShareEnvironment} from '@app/features/voice/utils/ScreenShareEnvironment';
+ import type {StageRole} from '@app/features/voice/utils/StageUtils';
++import {RelayVoiceMemberMenuItems} from '@app/relay/voice/components/RelayVoiceMemberMenuItems'; // relay-patch: Relay calls
++import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom'; // relay-patch: Relay calls
++import {ME} from '@fluxer/constants/src/AppConstants'; // relay-patch: Relay calls
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+@@ -240,6 +243,17 @@ export const VoiceParticipantContextMenu: React.FC<VoiceParticipantContextMenuPr
+ 					groups={leadingGroups}
+ 					data-flx="ui.action-menu.voice-participant-context-menu.data-menu-renderer"
+ 				/>
++				{isRelayVoiceRoom(VoiceRuntime.room) && VoiceRuntime.channelId && (
++					// relay-patch: priority speaker, whisper and squads live in Relay's Rust core.
++					<RelayVoiceMemberMenuItems
++						userId={user.id}
++						currentUserId={isCurrentUser ? user.id : null}
++						roomUserIds={Object.values(
++							VoiceRuntime.getAllVoiceStatesInChannel(VoiceRuntime.guildId ?? ME, VoiceRuntime.channelId),
++						).map((state) => state.user_id)}
++						onClose={onClose}
++					/>
++				)}
+ 				{auxiliaryMenu}
+ 				{guildManagementMenu}
+ 				<DataMenuRenderer

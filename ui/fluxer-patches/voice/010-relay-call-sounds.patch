@@ -1,0 +1,41 @@
+diff --git a/fluxer_app/src/features/notification/utils/SoundUtils.ts b/fluxer_app/src/features/notification/utils/SoundUtils.ts
+index faca649d..5aeeeac8 100644
+--- a/fluxer_app/src/features/notification/utils/SoundUtils.ts
++++ b/fluxer_app/src/features/notification/utils/SoundUtils.ts
+@@ -20,6 +20,8 @@ import viewerJoinSound from '@app/media/sounds/viewer-join.mp3';
+ import viewerLeaveSound from '@app/media/sounds/viewer-leave.mp3';
+ import voiceDisconnectSound from '@app/media/sounds/voice-disconnect.mp3';
+ import type {ValueOf} from '@fluxer/constants/src/ValueOf';
++// relay-patch: Relay's Rust core plays its own call sounds in Relay's window.
++import {isRelayShell} from '@app/relay/voice/RelayShell';
+ 
+ const logger = new Logger('SoundUtils');
+ export const BASE_SOUND_VOLUME = 0.4;
+@@ -90,6 +92,19 @@ const CALL_RELATED_SOUND_TYPES = new Set<SoundType>([
+ 	SoundType.ScreenShareStop,
+ ]);
+ const isCallRelatedSound = (type: SoundType): boolean => CALL_RELATED_SOUND_TYPES.has(type);
++// relay-patch: sounds Relay's Rust core already plays through Relay's own
++// output device and sound settings (mute, deafen, someone joins or leaves,
++// call ended). Playing Fluxer's too would sound twice.
++const RELAY_PLAYED_SOUND_TYPES = new Set<SoundType>([
++	SoundType.Deaf,
++	SoundType.Undeaf,
++	SoundType.Mute,
++	SoundType.Unmute,
++	SoundType.UserJoin,
++	SoundType.UserLeave,
++	SoundType.UserMove,
++	SoundType.VoiceDisconnect,
++]);
+ 
+ interface AudioInstance {
+ 	audio: HTMLAudioElement;
+@@ -462,6 +477,7 @@ export async function playSound(
+ 	onAutoplayBlocked?: () => void,
+ 	signal?: AbortSignal,
+ ): Promise<HTMLAudioElement | null> {
++	if (RELAY_PLAYED_SOUND_TYPES.has(type) && isRelayShell()) return null; // relay-patch
+ 	const activeSound = activeSounds.get(type);
+ 	if (loop && activeSound && !activeSound.audio.paused) {
+ 		return null;

@@ -16,6 +16,9 @@ pub enum HostCall {
         user: String,
         volume: f32,
     },
+    /// The volumes Relay saved for these Fluxer user snowflakes, so Fluxer's
+    /// slider starts where the person left it (also in the old app).
+    UserVolumes(Vec<String>),
     /// Relay extra: talk only to these people (empty = everyone).
     SetWhisperTargets(Vec<String>),
     /// Relay extra: this person stays loud while others are ducked. Saved per
@@ -111,6 +114,7 @@ pub fn parse(method: &str, params: &Value) -> Result<Option<HostCall>, String> {
                 volume: volume.clamp(0.0, 2.0) as f32,
             }
         }
+        "call.userVolumes" => HostCall::UserVolumes(users(params)?),
         "call.setWhisperTargets" => HostCall::SetWhisperTargets(users(params)?),
         "call.setPriority" => HostCall::SetPriority {
             user: text(params, "userId").ok_or("userId is required")?,

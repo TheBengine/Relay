@@ -1,0 +1,53 @@
+diff --git a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx
+index 9692f976..55c15918 100644
+--- a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx
++++ b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx
+@@ -11,6 +11,9 @@ import Guilds from '@app/features/guild/state/Guilds';
+ import Keybind from '@app/features/input/state/InputKeybind';
+ import {getVoiceContextEntranceSoundScope} from '@app/features/notification/utils/EntranceSoundScopes';
+ import {handleMediaPermissionBlocked} from '@app/features/permissions/system/commands/MacPermissionsModalCommands';
++// relay-patch: in Relay's window the microphone belongs to Relay's Rust core.
++import {isRelayShell} from '@app/relay/voice/RelayVoiceAppBinding';
++import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom';
+ import MediaPermission from '@app/features/permissions/system/state/MediaPermission';
+ import {ensureNativePermission} from '@app/features/permissions/system/utils/NativePermissions';
+ import {http} from '@app/features/platform/transport/RestTransport';
+@@ -360,6 +363,11 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
+ 			'prepareMicrophonePermissionForConnect pre-condition: permission helper present',
+ 		);
+ 		this.transitionMediaState({type: 'permission.warmup.start'});
++		if (isRelayShell()) {
++			// relay-patch: Rust captures the microphone; the page never asks the browser for it.
++			this.transitionMediaState({type: 'permission.warmup.granted'});
++			return true;
++		}
+ 		if (isInsecureBrowserContext()) {
+ 			this.transitionMediaState({type: 'permission.warmup.unavailable'});
+ 			return true;
+@@ -892,6 +900,13 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
+ 			await this.enforceSpeakPermissionMute(room);
+ 			return;
+ 		}
++		if (isRelayVoiceRoom(room)) {
++			// relay-patch: the room's local participant hands the microphone to Rust.
++			await room.localParticipant.setMicrophoneEnabled(true);
++			this.transitionMediaState({type: 'microphone.enable.success'});
++			this.transitionMicrophoneFailureLatch({type: 'microphone.enableSucceeded'});
++			return;
++		}
+ 		if (this.hasMicrophonePublication(room)) {
+ 			if (this.hasLiveMicrophonePublication(room)) {
+ 				logger.debug('Microphone track already published, skipping duplicate publish');
+@@ -1033,6 +1048,12 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
+ 			type: 'microphone.disable.request',
+ 			hasPublication: this.hasMicrophonePublication(room),
+ 		});
++		if (isRelayVoiceRoom(room)) {
++			// relay-patch: muting goes to Rust through the room's local participant.
++			await room.localParticipant.setMicrophoneEnabled(false);
++			this.transitionMediaState({type: 'microphone.disable.success'});
++			return;
++		}
+ 		try {
+ 			const participant = room.localParticipant;
+ 			const microphonePublications = getLocalMicrophonePublications(participant);

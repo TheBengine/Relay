@@ -1,0 +1,224 @@
+diff --git a/fluxer_app/src/features/app/components/dialogs/shared/DesktopEntitySettingsView.tsx b/fluxer_app/src/features/app/components/dialogs/shared/DesktopEntitySettingsView.tsx
+index 2595efd..eed302a 100644
+--- a/fluxer_app/src/features/app/components/dialogs/shared/DesktopEntitySettingsView.tsx
++++ b/fluxer_app/src/features/app/components/dialogs/shared/DesktopEntitySettingsView.tsx
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {SettingsModalHeader} from '@app/features/app/components/dialogs/components/SettingsModalHeader';
+ import {
+@@ -216,7 +217,8 @@ export const DesktopEntitySettingsView = observer(function DesktopEntitySettings
+ 						)}
+ 					</AnimatePresence>
+ 				</SettingsModalSidebarNav>
+-				{thresholdTargetId && (
++				{/* relay-patch: Relay shows new members the whole history their access allows */}
++				{thresholdTargetId && relayOffers('message_history_threshold') && (
+ 					<SettingsModalSidebarFooter data-flx="app.desktop-entity-settings-view.settings-modal-sidebar-footer">
+ 						<Button
+ 							variant="secondary"
+diff --git a/fluxer_app/src/features/guild/components/modals/GuildSettingsModal.tsx b/fluxer_app/src/features/guild/components/modals/GuildSettingsModal.tsx
+index 0c853b3..5cca7d0 100644
+--- a/fluxer_app/src/features/guild/components/modals/GuildSettingsModal.tsx
++++ b/fluxer_app/src/features/guild/components/modals/GuildSettingsModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayHidesGuildTab} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {Routes} from '@app/app/Routes';
+ import {DesktopGuildSettingsView} from '@app/features/app/components/dialogs/components/DesktopGuildSettingsView';
+ import {MobileGuildSettingsView} from '@app/features/app/components/dialogs/components/MobileGuildSettingsView';
+@@ -42,6 +43,7 @@ export const GuildSettingsModal: React.FC<GuildSettingsModalProps> = observer(
+ 			const guildSettingsTabs = getGuildSettingsTabs(i18n);
+ 			if (!guild) return guildSettingsTabs;
+ 			return guildSettingsTabs.filter((tab) => {
++				if (relayHidesGuildTab(tab.type)) return false; // relay-patch: nothing in it exists in Relay
+ 				if (tab.permission) {
+ 					const perms = Array.isArray(tab.permission) ? tab.permission : [tab.permission];
+ 					if (!perms.some((p) => Permission.can(p, {guildId}))) {
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
+index 021b668..a3713a8 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import modalI18n from '@app/app/I18n';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import {StatusSlate} from '@app/features/app/components/dialogs/shared/StatusSlate';
+@@ -66,7 +67,8 @@ const GuildInvitesTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 					</Trans>
+ 				</p>
+ 			</div>
+-			{canManageGuild && (
++			{/* relay-patch: Relay invitations cannot be paused */}
++			{canManageGuild && relayOffers('pause_invites') && (
+ 				<DisableInvitesButton guildId={guildId} data-flx="guild.guild-tabs.guild-invites-tab.disable-invites-button" />
+ 			)}
+ 			{fetchStatus === 'pending' && (
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildRolesTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildRolesTab.tsx
+index cd6c3fd..97396e1 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildRolesTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildRolesTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayIsBuiltinRole} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import modalI18n from '@app/app/I18n';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+@@ -227,6 +228,7 @@ const GuildRolesTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 	const isRoleLocked = useCallback(
+ 		(role: GuildRole): boolean => {
+ 			if (!guild || !currentUser) return true;
++			if (relayIsBuiltinRole(role)) return true; // relay-patch: Relay's built-in roles are fixed
+ 			if (guild.isOwner(currentUser.id)) return false;
+ 			if (role.isEveryone) return false;
+ 			if (!canManageRoles) return true;
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+index b3ee80c..e548205 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+@@ -15,6 +15,7 @@ import {OwnerCrownSection} from '@app/features/guild/components/modals/guild_tab
+ import {OwnerTransferSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/OwnerTransferSection';
+ import {SystemWelcomeSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection';
+ import {TextChannelNamesSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/TextChannelNamesSection';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import type {FormInputs} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
+ import {GUILD_OVERVIEW_TAB_ID, useGuildOverviewData} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
+ import * as UnsavedChangesCommands from '@app/features/ui/commands/UnsavedChangesCommands';
+@@ -138,30 +139,39 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 					computeAspectRatioFromBase64={computeAspectRatioFromBase64}
+ 					data-flx="guild.guild-tabs.guild-overview-tab.branding-section"
+ 				/>
+-				<IdleSettingsSection
+-					form={form}
+-					canManageGuild={canManageGuild}
+-					voiceChannels={voiceChannels as Array<ChannelLike>}
+-					data-flx="guild.guild-tabs.guild-overview-tab.idle-settings-section"
+-				/>
++				{/* relay-patch: Relay has no AFK channel */}
++				{relayOffers('afk_channel') && (
++					<IdleSettingsSection
++						form={form}
++						canManageGuild={canManageGuild}
++						voiceChannels={voiceChannels as Array<ChannelLike>}
++						data-flx="guild.guild-tabs.guild-overview-tab.idle-settings-section"
++					/>
++				)}
+ 				<SystemWelcomeSection
+ 					form={form}
+ 					canManageGuild={canManageGuild}
+ 					textChannels={textChannels as Array<ChannelLike>}
+ 					data-flx="guild.guild-tabs.guild-overview-tab.system-welcome-section"
+ 				/>
+-				<GuildVisitsSection
+-					guildId={guildId}
+-					canManageGuild={canManageGuild}
+-					data-flx="guild.guild-tabs.guild-overview-tab.guild-visits-section"
+-				/>
+-				<DefaultNotificationsSection
+-					form={form}
+-					canManageGuild={canManageGuild}
+-					guildId={guildId}
+-					data-flx="guild.guild-tabs.guild-overview-tab.default-notifications-section"
+-				/>
+-				<SettingsSection
++				{/* relay-patch: Relay has no guild visits and no community-wide notification default */}
++				{relayOffers('guild_visits') && (
++					<GuildVisitsSection
++						guildId={guildId}
++						canManageGuild={canManageGuild}
++						data-flx="guild.guild-tabs.guild-overview-tab.guild-visits-section"
++					/>
++				)}
++				{relayOffers('default_notifications') && (
++					<DefaultNotificationsSection
++						form={form}
++						canManageGuild={canManageGuild}
++						guildId={guildId}
++						data-flx="guild.guild-tabs.guild-overview-tab.default-notifications-section"
++					/>
++				)}
++				{/* relay-patch: channel name style and owner crown do not exist in Relay */}
++				{relayOffers('text_channel_names') && (<SettingsSection
+ 					id="guild-overview-advanced"
+ 					title={i18n._(ADVANCED_DESCRIPTOR)}
+ 					isAdvanced
+@@ -179,8 +189,11 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 						canManageGuild={canManageGuild}
+ 						data-flx="guild.guild-tabs.guild-overview-tab.owner-crown-section"
+ 					/>
+-				</SettingsSection>
+-				<OwnerTransferSection guildId={guildId} data-flx="guild.guild-tabs.guild-overview-tab.owner-transfer-section" />
++				</SettingsSection>)}
++				{/* relay-patch: a Relay community has no owner to hand over */}
++				{relayOffers('owner_transfer') && (
++					<OwnerTransferSection guildId={guildId} data-flx="guild.guild-tabs.guild-overview-tab.owner-transfer-section" />
++				)}
+ 			</Form>
+ 		</div>
+ 	);
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx
+index 041508b..f337114 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+ import {SettingsSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/components/GuildOverviewTabSettingsSection';
+ import type {ChannelLike} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/GuildOverviewTypes';
+@@ -75,7 +76,8 @@ export const SystemWelcomeSection: React.FC<{
+ 				)}
+ 				data-flx="guild.guild-tabs.guild-overview-tab.system-welcome-section.controller"
+ 			/>
+-			<Controller
++			{/* relay-patch: Relay posts no join messages to switch off */}
++			{relayOffers('join_messages') && (<Controller
+ 				name="suppress_join_notifications"
+ 				control={form.control}
+ 				render={({field}) => (
+@@ -88,7 +90,7 @@ export const SystemWelcomeSection: React.FC<{
+ 					/>
+ 				)}
+ 				data-flx="guild.guild-tabs.guild-overview-tab.system-welcome-section.controller--2"
+-			/>
++			/>)}
+ 		</SettingsSection>
+ 	);
+ };
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleEditor.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleEditor.tsx
+index a2f982a..29833a1 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleEditor.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleEditor.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {PermissionRoleCategory} from '@app/features/app/components/dialogs/shared/PermissionComponents';
+ import {LayoutToggleButtons} from '@app/features/channel/components/modals/channel_tabs/channel_permissions_tab/LayoutToggleButtons';
+ import styles from '@app/features/guild/components/modals/guild_tabs/GuildRolesTab.module.css';
+@@ -212,7 +213,8 @@ export const RoleEditor: React.FC<RoleEditorProps> = observer(
+ 										/>
+ 									</div>
+ 								</div>
+-								{!selectedRoleWithUpdates.isEveryone && (
++								{/* relay-patch: Relay roles have no icon */}
++								{!selectedRoleWithUpdates.isEveryone && relayOffers('role_icon') && (
+ 									<RoleIconField
+ 										key={selectedRoleWithUpdates.id}
+ 										role={selectedRoleWithUpdates}
+@@ -221,7 +223,8 @@ export const RoleEditor: React.FC<RoleEditorProps> = observer(
+ 										data-flx="guild.guild-tabs.guild-roles-tab.role-editor.role-icon-field"
+ 									/>
+ 								)}
+-								{!selectedRoleWithUpdates.isEveryone && (
++								{/* relay-patch: Relay roles are not listed separately or mentioned */}
++								{!selectedRoleWithUpdates.isEveryone && relayOffers('role_display_options') && (
+ 									<div className={styles.settingsGroup} data-flx="guild.guild-tabs.guild-roles-tab.settings-group">
+ 										<Switch
+ 											label={i18n._(SHOW_THIS_ROLE_SEPARATELY_DESCRIPTOR)}
