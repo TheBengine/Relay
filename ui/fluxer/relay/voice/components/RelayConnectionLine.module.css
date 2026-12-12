@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.line {
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 16px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--text-secondary);
+}
+.good {
+	color: var(--status-online);
+}
+.fair {
+	color: var(--status-idle);
+}
+.poor {
+	color: var(--status-danger);
+}
+.unknown {
+	color: var(--text-secondary);
+}

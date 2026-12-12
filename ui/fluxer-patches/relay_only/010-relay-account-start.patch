@@ -1,0 +1,23 @@
+diff --git a/fluxer_app/src/features/auth/components/pages/LoginPage.tsx b/fluxer_app/src/features/auth/components/pages/LoginPage.tsx
+index 066ce65ae..ef25ba078 100644
+--- a/fluxer_app/src/features/auth/components/pages/LoginPage.tsx
++++ b/fluxer_app/src/features/auth/components/pages/LoginPage.tsx
+@@ -24,6 +24,7 @@ import {hasPurchaseIntent} from '@app/features/premium/state/PurchaseIntent';
+ import {getPremiumProductName} from '@app/features/premium/utils/PremiumUtils';
+ import {SteppedCarousel} from '@app/features/ui/stepped_carousel/SteppedCarousel';
+ import {useFluxerDocumentTitle} from '@app/features/window/hooks/useFluxerDocumentTitle';
++import {RelayAccountStart} from '@app/relay/screens/RelayAccountStart';
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+ import {observer} from 'mobx-react-lite';
+@@ -80,7 +81,9 @@ const LoginPage = observer(function LoginPage({onBackActionChange}: LoginPagePro
+ 			inviteCode={null}
+ 			desktopHandoff={isHandoff}
+ 			excludeCurrentUser={false}
+-			extraTopContent={null}
++			extraTopContent={
++				<RelayAccountStart runtimeSnapshot={runtimeTarget.snapshot} onLoginComplete={runtimeTarget.reset} />
++			}
+ 			forgotPasswordAction={null}
+ 			showTitle={true}
+ 			title={

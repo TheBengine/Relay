@@ -1,0 +1,44 @@
+diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx b/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
+index 52084e6bf..413050587 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
++++ b/fluxer_app/src/features/user/components/settings_utils/SettingsConstants.tsx
+@@ -171,7 +171,7 @@ export function getCategoryLabel(category: UserSettingsTabCategories): React.Rea
+ 	}
+ }
+ 
+-import {RELAY_USER_TABS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
++import {RELAY_HIDDEN_USER_TABS, RELAY_USER_TABS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
+ 
+ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
+ 	{
+@@ -336,6 +336,10 @@ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
+ 		icon: PaletteIcon,
+ 	},
+ ];
++// relay-patch: Fluxer tabs that have nothing behind them in Relay's window.
++for (const tab of ALL_TABS_DESCRIPTORS) {
++	if (RELAY_HIDDEN_USER_TABS.includes(tab.type)) tab.isVisible = () => false;
++}
+ // relay-patch: Relay-only tabs, each after the tab it names.
+ for (const relayTab of RELAY_USER_TABS) {
+ 	const at = ALL_TABS_DESCRIPTORS.findIndex((tab) => tab.type === relayTab.after);
+diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
+index 1e384638f..6c1860f1a 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
+@@ -46,6 +46,7 @@ import type {
+ import {subscriptionsIndex} from '@app/features/user/components/settings_utils/search_index/SubscriptionsIndex';
+ import {themesIndex} from '@app/features/user/components/settings_utils/search_index/ThemesIndex';
+ import {voiceVideoIndex} from '@app/features/user/components/settings_utils/search_index/VoiceVideoIndex';
++import {RELAY_HIDDEN_USER_TABS} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
+ import type {I18n} from '@lingui/core';
+ 
+ export interface SettingsSearchResult {
+@@ -55,6 +56,7 @@ export interface SettingsSearchResult {
+ }
+ 
+ function isSearchableDescriptorVisible(item: SearchableSettingDescriptor): boolean {
++	if (RELAY_HIDDEN_USER_TABS.includes(item.tabType)) return false; // relay-patch
+ 	return !item.isVisible || item.isVisible();
+ }
+ 
