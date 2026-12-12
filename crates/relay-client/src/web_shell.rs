@@ -86,15 +86,7 @@ fn options() -> Result<Options, String> {
     let client = value("--client")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("RELAY_WEB_CLIENT").map(PathBuf::from))
-        .or_else(|| {
-            let folder = std::env::current_exe().ok()?.parent()?.to_owned();
-            let archive = folder.join("web.zip");
-            Some(if archive.is_file() {
-                archive
-            } else {
-                folder.join("web")
-            })
-        })
+        .or_else(default_client)
         .ok_or("Relay could not find its interface files.")?;
     let client = Client::open(&client)?;
     let loopback = match value("--loopback") {
@@ -105,6 +97,141 @@ fn options() -> Result<Options, String> {
         None => None,
     };
     Ok(Options { client, loopback })
+}
+
+/// The interface files a shipped Relay carries beside its program: one
+/// archive, or a folder in a developer build.
+fn default_client() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    let archive = folder.join("web.zip");
+    Some(if archive.is_file() {
+        archive
+    } else {
+        folder.join("web")
+    })
+}
+
+/// Written when the new window could not show its page, so the next start of
+/// this version opens the classic window instead of failing again.
+const FAILED_MARK: &str = "web-window-failed";
+
+/// The pure part of [`preferred`]: an ordinary start, not opted out, and the
+/// new window did not fail in this version.
+fn ordinary_start(
+    args: &[String],
+    classic_asked: bool,
+    preferences: Option<&serde_json::Value>,
+    failed_version: Option<&str>,
+) -> bool {
+    // Tools, tests and picture runs pass flags of their own and keep the
+    // classic window; only these belong to an ordinary start.
+    let ordinary = args.iter().skip(1).all(|arg| {
+        matches!(arg.as_str(), "--start-in-tray" | "--background") || !arg.starts_with('-')
+    });
+    let opted_out = classic_asked
+        || preferences
+            .and_then(|preferences| preferences.get("classic_ui"))
+            .and_then(|value| value.as_bool())
+            == Some(true);
+    ordinary && !opted_out && failed_version != Some(env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether `relay` opens the new interface. The classic window stays the
+/// reserve: it opens when the person asked for it (`--classic`,
+/// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
+/// the start carries tool or test flags, when the interface files or
+/// WebView2 are missing, and after the new window failed in this version.
+pub(crate) fn preferred(args: &[String]) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let config = config_dir();
+    let preferences = std::fs::read(config.join("preferences.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
+    if !ordinary_start(
+        args,
+        std::env::var_os("RELAY_CLASSIC_UI").is_some(),
+        preferences.as_ref(),
+        failed.as_deref().map(str::trim),
+    ) {
+        return false;
+    }
+    let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
+    files && webview_installed()
+}
+
+#[cfg(windows)]
+fn webview_installed() -> bool {
+    wry::webview_version().is_ok()
+}
+
+#[cfg(not(windows))]
+fn webview_installed() -> bool {
+    false
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::ordinary_start;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        std::iter::once("relay.exe")
+            .chain(list.iter().copied())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn an_ordinary_start_opens_the_new_window() {
+        assert!(ordinary_start(&args(&[]), false, None, None));
+        assert!(ordinary_start(
+            &args(&["--start-in-tray"]),
+            false,
+            None,
+            None
+        ));
+        assert!(ordinary_start(
+            &args(&["relay://join?v=5"]),
+            false,
+            None,
+            None
+        ));
+        let other = serde_json::json!({"classic_ui": false, "close_to_tray": true});
+        assert!(ordinary_start(
+            &args(&[]),
+            false,
+            Some(&other),
+            Some("0.0.1-other")
+        ));
+    }
+
+    #[test]
+    fn the_classic_window_is_the_reserve() {
+        // Asked for on the command line or in the environment.
+        assert!(!ordinary_start(&args(&["--classic"]), false, None, None));
+        assert!(!ordinary_start(&args(&[]), true, None, None));
+        // Chosen in the settings.
+        let chosen = serde_json::json!({"classic_ui": true});
+        assert!(!ordinary_start(&args(&[]), false, Some(&chosen), None));
+        // Tools, tests and picture runs.
+        assert!(!ordinary_start(
+            &args(&["--capture", "out.png"]),
+            false,
+            None,
+            None
+        ));
+        assert!(!ordinary_start(
+            &args(&["--profile", "qa"]),
+            false,
+            None,
+            None
+        ));
+        // The new window failed in this version.
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(!ordinary_start(&args(&[]), false, None, Some(version)));
+    }
 }
 
 fn config_dir() -> PathBuf {
@@ -712,7 +839,17 @@ mod window {
             if self.view.is_none() && self.failed.is_none() {
                 match self.open(ctx) {
                     Ok(view) => self.view = Some(view),
-                    Err(error) => self.failed = Some(error),
+                    Err(error) => {
+                        // The next start of this version opens the classic
+                        // window; an update tries the new one again.
+                        let _ = std::fs::write(
+                            self.placement_file.with_file_name(super::FAILED_MARK),
+                            env!("CARGO_PKG_VERSION"),
+                        );
+                        self.failed = Some(format!(
+                            "{error}\n\nClose Relay and start it again: it will open in the classic window."
+                        ));
+                    }
                 }
             }
             self.fill_window();

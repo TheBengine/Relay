@@ -14,9 +14,9 @@ param(
     [switch]$WithoutNativeRtc,
     # Leaves out the account-free connection (relay-iroh.exe) and its route.
     [switch]$WithoutIroh,
-    # Also builds the new interface window (relay-web.exe) and puts it in dist
-    # with this archive of interface files, made by scripts/build-web-ui.sh
-    # --archive. Nothing starts relay-web.exe yet: the launcher is unchanged.
+    # The new interface's files: the web.zip made by scripts/build-web-ui.sh
+    # --archive. It is put in dist beside relay.exe, which then starts in the
+    # new window. Without it relay.exe opens the classic window.
     [string]$WebUiArchive
 )
 $ErrorActionPreference = 'Stop'
@@ -87,10 +87,8 @@ try {
     Push-Location $packageRoot
     try {
         $cargoArguments=@('build','--workspace','--locked','--target',$Target)
-        $cargoFeatures=@()
-        if($WithoutNativeRtc){$cargoArguments+='--no-default-features'}else{$cargoFeatures+='relay-client/native-rtc'}
-        if($WebUiArchive){$cargoFeatures+='relay-client/web-ui'}
-        if($cargoFeatures.Count -gt 0){$cargoArguments+=@('--features',($cargoFeatures -join ','))}
+        # The new interface is compiled in either way; it is a default feature.
+        if($WithoutNativeRtc){$cargoArguments+=@('--no-default-features','--features','relay-client/web-ui')}else{$cargoArguments+=@('--features','relay-client/native-rtc')}
         if(-not $DebugBuild){$cargoArguments+='--release'}
         & cargo @cargoArguments
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE." }
@@ -103,9 +101,8 @@ try {
     }
     $webUiNames=@()
     if($WebUiArchive){
-        Copy-Item -LiteralPath (Join-Path $BuildDirectory "$Target\$profile\relay-web.exe") -Destination $dist -Force
         Copy-Item -LiteralPath $WebUiArchive -Destination (Join-Path $dist 'web.zip') -Force
-        $webUiNames=@('dist\relay-web.exe','dist\web.zip')
+        $webUiNames=@('dist\web.zip')
     }
     & (Join-Path $PSScriptRoot 'build-network-helper.ps1') -OutputPath (Join-Path $dist 'relay-network.exe') -GoExecutable $goSettings.Executable -GoModuleCache $goSettings.ModuleCache -GoBuildCache $goSettings.BuildCache | Out-Null
     if(-not $WithoutNativeRtc){
@@ -122,9 +119,7 @@ try {
     if(-not $DebugBuild){
         # Programs a member opens must be Windows GUI programs (subsystem 2):
         # a console program would open a terminal window next to Relay.
-        $guiPrograms=@('Relay.exe','dist\relay.exe')
-        if($WebUiArchive){$guiPrograms+='dist\relay-web.exe'}
-        foreach($guiProgram in $guiPrograms){
+        foreach($guiProgram in @('Relay.exe','dist\relay.exe')){
             $image=[IO.File]::ReadAllBytes((Join-Path $publicationStage $guiProgram))
             $header=[BitConverter]::ToInt32($image,0x3C)
             $subsystem=[BitConverter]::ToUInt16($image,$header+24+68)
