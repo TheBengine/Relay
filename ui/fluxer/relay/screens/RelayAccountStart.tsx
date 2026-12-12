@@ -14,8 +14,9 @@ import {loginWithPassword} from '@app/features/auth/state/AuthFlow';
 import {Button} from '@app/features/ui/button/Button';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {RelayHost} from '../host/RelayHost';
+import type {PanelView} from '../state/FlowTypes';
 import {RelayScreens} from './index';
 
 const OPEN_FAILED = msg({
@@ -35,7 +36,20 @@ export function RelayAccountStart({
 }) {
 	const {i18n} = useLingui();
 	const [error, setError] = useState<string | null>(null);
-	if (!RelayHost.connected) return null;
+	// Shown only when this copy of Relay has an account service: the Account
+	// panel lists the "relay-account" section then.
+	const [available, setAvailable] = useState(false);
+	useEffect(() => {
+		if (!RelayHost.connected) return;
+		let live = true;
+		RelayHost.call<PanelView>('panel.get', {panel: 'account', guild_id: null})
+			.then((view) => live && setAvailable(view.sections.some((section) => section.id === 'relay-account' && section.fields.length > 0)))
+			.catch(() => undefined);
+		return () => {
+			live = false;
+		};
+	}, []);
+	if (!RelayHost.connected || !available) return null;
 	const finish = async (done: Record<string, unknown>) => {
 		const login = typeof done.login === 'string' ? done.login : null;
 		if (!login || !runtimeSnapshot) return;

@@ -83,7 +83,7 @@ pub(super) fn input(flow: &mut RelayAccount, field: &str, value: &Value) -> Resu
 pub(super) fn action(core: &mut Core, flow: &mut RelayAccount, id: &str) -> Result<Outcome, ApiError> {
     flow.error = None;
     match (id, &flow.step) {
-        ("sign_in", Step::Account) => {
+        ("sign_in", Step::Account) if account::with_controller(|c| c.provider.is_some()) => {
             let ctx = core.repaint_context().clone();
             let stay = media::prefs_get::<bool>("stay_signed_in").unwrap_or(true);
             account::with_controller(|controller| controller.start_remembered(ctx, stay));
@@ -169,11 +169,18 @@ pub(super) fn view(flow: &RelayAccount) -> FlowView {
     let mut view = FlowView { title: "Continue with my Relay account".into(), ..Default::default() };
     match &flow.step {
         Step::Account => {
-            let (waiting, error) = account::with_controller(|c| (c.waiting() || c.resuming(), c.error));
+            let (waiting, error, service) =
+                account::with_controller(|c| (c.waiting() || c.resuming(), c.error, c.provider.is_some()));
             view.blocks.push(Block::Text {
                 text: "Your Relay account signs you in to your communities without a password for each.".into(),
             });
-            if waiting {
+            if !service {
+                view.blocks.push(Block::Warning {
+                    title: "No Relay account service here".into(),
+                    text: "This copy of Relay has no Relay account service set up. Sign in with your username, or join with an invitation.".into(),
+                });
+                view.actions.push(Action::new("join", "Join with an invitation", Variant::Primary));
+            } else if waiting {
                 view.blocks.push(Block::Status { text: "Confirm in your browser that it's you…".into(), busy: true });
                 view.actions.push(Action::new("cancel_sign_in", "Cancel", Variant::Secondary));
             } else {
