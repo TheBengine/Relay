@@ -179,11 +179,6 @@ fn main() -> eframe::Result<()> {
     tls_crypto::initialize();
     // A Relay restarted by this process re-reads its data location itself.
     data_location::forget_inherited();
-    // The new UI is this binary's module tree with its own window.
-    #[cfg(feature = "web-ui")]
-    if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
-        std::process::exit(web_shell::run());
-    }
     let original_args: Vec<_> = std::env::args_os().collect();
     let args: Vec<String> = original_args
         .iter()
@@ -321,6 +316,13 @@ fn main() -> eframe::Result<()> {
         }
     }
     relay_updater::initialize_tls_provider();
+    // The new UI is this binary's module tree with its own window. It starts
+    // here so the profile, the single-instance owner and the data location
+    // are set up exactly as for the classic window.
+    #[cfg(feature = "web-ui")]
+    if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
+        std::process::exit(web_shell::run());
+    }
     let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))
         .expect("The bundled Relay icon must be a valid PNG")
         .into_rgba8();

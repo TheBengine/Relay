@@ -222,6 +222,8 @@ pub(crate) fn run() -> i32 {
                     move |json| shared.to_page(PageOut::Deliver(json))
                 }),
                 token: None,
+                // Nothing to close: the process ends when the bridge does.
+                close: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -310,6 +312,43 @@ mod window {
     }
 
     type Events = Arc<Mutex<mpsc::Sender<HostEvent>>>;
+
+    /// Test runs only (feature `web-ui-proof`, never in a shipped build): with
+    /// `RELAY_WEB_PROOF_PORT` set, the window stays off the desktop and the
+    /// WebView answers the DevTools protocol on that loopback port, so a
+    /// script can take pictures of it without disturbing whoever uses the PC.
+    fn proof_port() -> Option<u16> {
+        if cfg!(feature = "web-ui-proof") {
+            std::env::var("RELAY_WEB_PROOF_PORT").ok()?.parse().ok()
+        } else {
+            None
+        }
+    }
+
+    /// DWM never composites a cloaked window to the desktop or the taskbar.
+    fn cloak(parent: &raw_window_handle::Win32WindowHandle) {
+        use windows::Win32::{
+            Foundation::BOOL,
+            Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK},
+            UI::WindowsAndMessaging::{
+                GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+            },
+        };
+        let cloak = BOOL::from(true);
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(parent.hwnd.get() as *mut _),
+                DWMWA_CLOAK,
+                (&cloak as *const BOOL).cast(),
+                std::mem::size_of::<BOOL>() as u32,
+            );
+            // A cloaked window can still be activated and would then swallow
+            // the typing of whoever uses the PC.
+            let window = HWND(parent.hwnd.get() as *mut _);
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+            SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        }
+    }
 
     /// Work that needs the WebView itself, done on the UI thread.
     pub(crate) type ViewTask = Box<dyn FnOnce(&wry::WebView) + Send + 'static>;
@@ -477,7 +516,10 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args("")
+                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
+                    // English, so the picture script finds its buttons on any PC.
+                    format!("--remote-debugging-port={port} --lang=en-US")
+                }))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
@@ -539,7 +581,8 @@ mod window {
             }
             self.fill_window();
             let focused = ctx.input(|input| input.focused);
-            if focused && !self.focused {
+            // A hidden test window must never take the keyboard.
+            if focused && !self.focused && proof_port().is_none() {
                 if let Some(view) = &self.view {
                     let _ = view.focus();
                 }
@@ -593,6 +636,8 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
+        let bridge_thread = bridge.clone();
         let result = eframe::run_native(
             "Relay",
             options,
@@ -607,19 +652,32 @@ mod window {
                         deliver_repaint.request_repaint();
                     }),
                     token: Some(token),
+                    close: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        move || {
+                            window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
                 };
-                std::thread::spawn(move || {
+                let thread = std::thread::spawn(move || {
                     if let Err(error) = fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
                     {
                         eprintln!("relay-web: {error}");
                     }
                 });
+                if let Ok(mut bridge) = bridge_thread.lock() {
+                    *bridge = Some(thread);
+                }
                 let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
                 let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
                 let parent = match cc.window_handle().map(|handle| handle.as_raw()) {
                     Ok(RawWindowHandle::Win32(parent)) => parent,
                     _ => panic!("the Relay window has no Win32 handle"),
                 };
+                if proof_port().is_some() {
+                    cloak(&parent);
+                }
                 Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
@@ -635,6 +693,10 @@ mod window {
                 })
             }),
         );
+        // The window's exit told the bridge to stop; let it save its state.
+        if let Some(thread) = bridge.lock().ok().and_then(|mut bridge| bridge.take()) {
+            let _ = thread.join();
+        }
         match result {
             Ok(()) => 0,
             Err(error) => {
