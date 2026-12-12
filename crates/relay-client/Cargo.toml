@@ -36,8 +36,7 @@ qa-loopback-identity = []
 qa-automation = []
 # Developer only: build the `audio-bench` binary. Never in a release.
 audio-bench = []
-# The new interface: Fluxer's client in a WebView2 window with the bridge to
-# Relay's core. `relay` starts in it when its files (web.zip) are installed.
+# The bridge between Fluxer's client and Relay's core (bin `relay-web`).
 web-ui = ["dep:relay-fluxer-bridge"]
 # Developer only: serve the new UI on 127.0.0.1 for a browser, for tests on
 # systems without WebView2. Never part of a release build.

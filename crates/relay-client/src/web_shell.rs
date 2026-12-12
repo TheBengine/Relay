@@ -139,8 +139,9 @@ fn ordinary_start(
 /// Whether `relay` opens the new interface. The classic window stays the
 /// reserve: it opens when the person asked for it (`--classic`,
 /// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
-/// the start carries tool or test flags, when the interface files or
-/// WebView2 are missing, and after the new window failed in this version.
+/// the start carries tool or test flags, when the interface files are
+/// missing, and after the new window failed in this version (for example
+/// because WebView2 is not installed).
 pub(crate) fn preferred(args: &[String]) -> bool {
     if !cfg!(windows) {
         return false;
@@ -159,17 +160,10 @@ pub(crate) fn preferred(args: &[String]) -> bool {
         return false;
     }
     let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
-    files && webview_installed()
-}
-
-#[cfg(windows)]
-fn webview_installed() -> bool {
-    wry::webview_version().is_ok()
-}
-
-#[cfg(not(windows))]
-fn webview_installed() -> bool {
-    false
+    // WebView2 is part of Windows 11 and of current Windows 10. Where it is
+    // missing the window fails to open its page, leaves its mark, and the
+    // next start opens the classic window.
+    files
 }
 
 #[cfg(test)]
