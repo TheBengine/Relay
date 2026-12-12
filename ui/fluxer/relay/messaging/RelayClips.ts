@@ -9,7 +9,7 @@
 // encrypts it in Rust as a Relay voice message, the same format the egui
 // client sends. The Rust side is crates/relay-fluxer-bridge/src/messaging/clips.rs.
 
-import {RelayHost} from '@relay/host/RelayHost';
+import {RelayHost} from '@app/relay/host/RelayHost';
 
 // clips.* belongs to messaging, so it is not in the Relay-only method list.
 type ClipMethod = 'clips.start' | 'clips.stop' | 'clips.send' | 'clips.discard';

@@ -215,6 +215,19 @@ fn a_voice_channel_without_text_shows_no_messages_and_takes_none() {
 }
 
 #[test]
+fn a_forum_posts_starter_message_is_its_oldest() {
+    let mut f = fixture();
+    let path = format!(
+        "/channels/{}/messages?limit=50&around={}",
+        f.channel, f.channel
+    );
+    let Plan::History { page, .. } = plan(&mut f.ids, "GET", &path, Value::Null) else {
+        panic!("history");
+    };
+    assert_eq!(page, Page::Oldest);
+}
+
+#[test]
 fn history_pages_by_relay_message_ids() {
     let mut f = fixture();
     let path = |q: &str| format!("/channels/{}/messages{q}", f.channel);

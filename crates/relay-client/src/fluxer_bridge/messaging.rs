@@ -29,6 +29,8 @@ use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
+#[path = "messaging_protection.rs"]
+mod protection;
 #[path = "messaging_saved.rs"]
 mod saved;
 
@@ -233,6 +235,8 @@ struct State {
     gif_waiters: HashMap<String, Vec<Ticket>>,
     gif_queue: VecDeque<(String, u8)>,
     gif_reads: usize,
+    /// Conversations whose composer shows why a send waits (`target_key`).
+    waited: std::collections::HashSet<String>,
 }
 
 /// Conversations a paged read (mention inbox) still has to go through,
@@ -1184,6 +1188,17 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
             },
             None => return Outcome::Now(Response::ok(json!([]))),
         },
+        Page::Oldest => {
+            let Some(origin) = origin(core, &server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            Command::HistoryAfter {
+                origin,
+                target: target.clone(),
+                after: 0,
+                request_id,
+            }
+        }
         Page::After(id) => {
             let (Some(sequence), Some(origin)) = (sequence_of(id), origin(core, &server_id)) else {
                 return Outcome::Now(Response::ok(json!([])));
@@ -2993,31 +3008,16 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     }
     let answer = match method {
         // How a community protects its messages, for the composer's notice.
-        "messaging.protection" => server_of_guild(core, params).map(|server_id| {
-            let protection = core
-                .server(&server_id)
-                .map(|s| s.protection.clone())
-                .unwrap_or_default();
-            json!({
-                "level": protection.level,
-                "revision": protection.revision,
-            })
-        }),
+        "messaging.protection" => server_of_guild(core, params)
+            .and_then(|server_id| protection::describe(core, &server_id)),
         // The user agreed to send without end-to-end encryption in a
         // community that is open, for its current protection revision.
-        "messaging.allowPlain" => server_of_guild(core, params).and_then(|server_id| {
-            let revision = core.server(&server_id)?.protection.revision;
-            let origin = origin(core, &server_id)?;
-            core.on_server(
-                &server_id,
-                Command::OpenConsent {
-                    origin,
-                    revision: Some(revision),
-                },
-            )
-            .ok()?;
-            Some(json!({"revision": revision}))
-        }),
+        "messaging.allowPlain" => {
+            server_of_guild(core, params).and_then(|server_id| protection::allow(core, &server_id))
+        }
+        // The user takes that agreement back.
+        "messaging.keepEncrypted" => server_of_guild(core, params)
+            .and_then(|server_id| protection::keep_encrypted(core, &server_id)),
         _ => return false,
     };
     core.deliver(&match answer {
@@ -3264,6 +3264,11 @@ fn on_update(core: &mut Core, update: &Update) {
             clip_sent(core, Some(client_id), None, None);
             sent(core, &origin.server_id, target, client_id)
         }
+        Update::SendWaiting {
+            target,
+            origin,
+            wait,
+        } => send_waiting_for(core, &origin.server_id, target, *wait),
         Update::SendFailed { target, error, .. } => {
             clip_sent(core, None, Some(target), Some(error));
             send_failed(
@@ -3382,7 +3387,10 @@ fn on_update(core: &mut Core, update: &Update) {
             }
         }
         Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
-        Update::Bootstrap(bootstrap) => send_pending_firsts(core, &bootstrap.server_id),
+        Update::Bootstrap(bootstrap) => {
+            protection::sync(core, &bootstrap.server_id);
+            send_pending_firsts(core, &bootstrap.server_id)
+        }
         Update::Connected { bootstrap, .. } => send_pending_firsts(core, &bootstrap.server_id),
         Update::MentionInbox {
             request_id,
@@ -3523,7 +3531,7 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
                 Page::Newest | Page::Before(_) => {
                     list.iter().rev().take(limit).rev().cloned().collect()
                 }
-                Page::After(_) => list.into_iter().take(limit).collect(),
+                Page::After(_) | Page::Oldest => list.into_iter().take(limit).collect(),
                 Page::Around(id) => {
                     let middle = list.iter().position(|m| m.id == *id).unwrap_or(0);
                     let start = middle.saturating_sub(limit / 2);
@@ -3601,6 +3609,16 @@ fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Me
 }
 
 fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
+    // A message went out: the conversation no longer waits.
+    if state(|state| state.waited.remove(&target_key(server_id, target))) {
+        if let Some(channel) = conversation_channel(core, server_id, target) {
+            core.deliver(&json!({
+                "kind": "event",
+                "topic": relay_fluxer_bridge::messaging::waits::TOPIC,
+                "value": {"channel_id": channel},
+            }));
+        }
+    }
     let waiting = state(|state| {
         state
             .sends
@@ -3627,6 +3645,40 @@ fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
                 },
             )
         });
+    }
+}
+
+/// Relay held a send back until encryption is ready: the page's send is
+/// answered as failed with the reason (it can be sent again), and the
+/// conversation gets a `messaging.sendWait` event for its notice.
+fn send_waiting_for(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    wait: crate::network::SendWait,
+) {
+    use crate::network::SendWait;
+    use relay_fluxer_bridge::messaging::waits::Wait;
+    let wait = match wait {
+        SendWait::DeviceApproval => Wait::DeviceApproval,
+        SendWait::KeyRotation => Wait::KeyRotation,
+        SendWait::KeyUpdates => Wait::KeyUpdates,
+        SendWait::PeerUnavailable => Wait::PeerUnavailable,
+        SendWait::KeyChangeReview => Wait::KeyChangeReview,
+    };
+    let peer = match target {
+        Target::Direct(peer) => core
+            .server(server_id)
+            .and_then(|s| s.members.iter().find(|m| m.id == *peer))
+            .map(|m| m.username.clone()),
+        _ => None,
+    };
+    let (headline, _) = wait.text(peer.as_deref());
+    clip_sent(core, None, Some(target), Some(&headline));
+    send_failed(core, target, wait.response(peer.as_deref()));
+    if let Some(channel) = conversation_channel(core, server_id, target) {
+        state(|state| state.waited.insert(target_key(server_id, target)));
+        core.deliver(&wait.event(&channel, peer.as_deref()));
     }
 }
 

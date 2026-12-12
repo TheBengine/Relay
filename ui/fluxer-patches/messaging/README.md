@@ -11,6 +11,8 @@ Fluxer root) and this folder goes away.
 | `0001-polls-without-end.patch` | `features/messaging/utils/PollUtils.ts`, `features/channel/components/Poll.tsx`, `features/channel/components/MessageActionMenu.tsx`, `features/messaging/components/modals/poll/PollForm.tsx` | Relay polls stay open. The bridge sends a far-future `expiry` (Fluxer requires one); without the patch the poll shows millions of days left and its timer overflows `setTimeout`. The form hides duration, anonymous voting and answer emoji, which Relay's poll format does not carry; "End poll now" is hidden. |
 | `0002-voice-messages-in-rust.patch` | `features/voice/components/VoiceMessageComposerModal.tsx` | The WebView has no microphone. The voice message window records through `ui/fluxer/relay/messaging/RelayClips.ts` (`clips.*` over `relay.invoke`), reviews and trims the take as Ogg Opus as before, and sends it as Relay's `.rvc` voice message, cut and encrypted in Rust. In a plain browser (no Relay core) it records as upstream does. |
 | `0003-speech-on-this-pc-only.patch` | `features/voice/utils/TtsSpeechUtils.ts` | "Speak message" and spoken notifications use only voices installed on this PC. WebView2 also lists online voices ("... Online (Natural)"), which send the decrypted text to a speech service. With no local voice the text is not spoken. |
+| `0004-protection-marks.patch` | `features/messaging/records/MessagingMessage.ts`, `features/channel/components/UserMessage.tsx` | The message keeps the bridge's `relay` field (Fluxer's model drops unknown fields) and the header shows `RelayProtectionMark` beside the time: nothing for end-to-end encrypted messages, an open lock for messages sent without end-to-end encryption, and marks for recovered or unreadable messages. |
+| `0005-composer-bars.patch` | `features/channel/components/ChannelTextarea.tsx` | `RelayComposerNotices` above the text box: why a message waits (device approval, key change, safety number review), and the consent bar when the owner turned off end-to-end encryption (keep encryption, accept and continue, details). |
 
 Not patched, on purpose:
 
@@ -25,5 +27,11 @@ Not patched, on purpose:
   shows only in Fluxer's mobile layout, which Relay's desktop window does not
   use.
 
-New TypeScript of ours: `ui/fluxer/relay/messaging/RelayClips.ts` (imports
-`@relay/host/RelayHost` from the Relay-only features branch).
+New TypeScript of ours in `ui/fluxer/relay/messaging/` (copied to
+`fluxer_app/src/relay/messaging/`, imported as `@app/relay/messaging/...`):
+`RelayClips.ts` (voice message recording), `RelayMessaging.ts` (MobX store for
+send waits and the community's encryption standing, fed by the events
+`messaging.sendWait` and `messaging.protection`), `RelayProtectionMark.tsx`,
+`RelayComposerNotices.tsx` and `RelayMessaging.module.css`. They use
+`@app/relay/host/RelayHost` and `@app/relay/screens` from the Relay-only
+features branch.

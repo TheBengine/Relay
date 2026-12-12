@@ -64,6 +64,9 @@ pub struct FirstMessage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
     Newest,
+    /// From the start: a forum post's starter message, which Fluxer asks
+    /// for by the post's own id.
+    Oldest,
     Before(String),
     After(String),
     Around(String),
@@ -699,7 +702,11 @@ fn history(request: &Request, ids: &mut dyn Ids, conversation: Conversation) -> 
         .clamp(1, 100);
     let anchor = |name: &str| request.query_value(name).filter(|v| !v.is_empty());
     let page = if let Some(id) = anchor("around") {
-        message(ids, &conversation, id).map(Page::Around)
+        if id == conversation.fluxer_id {
+            Some(Page::Oldest)
+        } else {
+            message(ids, &conversation, id).map(Page::Around)
+        }
     } else if let Some(id) = anchor("before") {
         message(ids, &conversation, id).map(Page::Before)
     } else if let Some(id) = anchor("after") {

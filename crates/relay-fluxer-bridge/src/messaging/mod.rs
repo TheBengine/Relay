@@ -19,6 +19,7 @@ pub mod readstate;
 pub mod routes;
 pub mod threads;
 pub mod voice;
+pub mod waits;
 
 use crate::{Ids, Request};
 

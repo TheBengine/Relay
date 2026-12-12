@@ -141,6 +141,7 @@ pub fn answer(
             let limit = limit as usize;
             let slice: Vec<&Message> = match page {
                 Page::Newest => all.iter().rev().take(limit).rev().copied().collect(),
+                Page::Oldest => all.iter().take(limit).copied().collect(),
                 Page::Before(id) => {
                     let end = at(&id).unwrap_or(0);
                     all[end.saturating_sub(limit)..end].to_vec()
