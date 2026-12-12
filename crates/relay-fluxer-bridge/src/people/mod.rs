@@ -111,6 +111,35 @@ impl<'a> View<'a> {
     }
 }
 
+/// A notification the page asks Relay to show, cleaned: control characters
+/// dropped (line breaks kept), title and body cut to what Windows shows.
+/// `None` when the title is empty or the address is not inside the page.
+pub fn notification(
+    title: &str,
+    body: &str,
+    url: Option<&str>,
+) -> Option<(String, String, String)> {
+    let clean = |text: &str, limit: usize| -> String {
+        text.chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .take(limit)
+            .collect()
+    };
+    let title = clean(title, 128);
+    if title.trim().is_empty() {
+        return None;
+    }
+    let url = url.unwrap_or_default();
+    let inside = url.is_empty()
+        || (url.len() <= 512
+            && url.starts_with('/')
+            && !url.starts_with("//")
+            && url
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/@-_.?=&".contains(&b)));
+    inside.then(|| (title, clean(body, 256), url.to_owned()))
+}
+
 pub fn is_friends_service(bootstrap: &Bootstrap) -> bool {
     bootstrap.capabilities.iter().any(|c| c == FRIENDS_SERVICE)
 }

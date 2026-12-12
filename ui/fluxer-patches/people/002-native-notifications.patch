@@ -1,0 +1,68 @@
+diff --git a/fluxer_app/src/features/notification/utils/NotificationUtils.ts b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+index 8eed5a3..fcb1391 100644
+--- a/fluxer_app/src/features/notification/utils/NotificationUtils.ts
++++ b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+@@ -16,6 +16,8 @@ import Sound from '@app/features/ui/state/Sound';
+ import {getElectronAPI, hasUnavailableElectronNativeContext, isDesktop} from '@app/features/ui/utils/NativeUtils';
+ import {isInstalledIOSPwa, isInstalledPwa, isMobileOrTablet} from '@app/features/ui/utils/PwaUtils';
+ import Users from '@app/features/user/state/Users';
++// relay-patch: the Relay window shows notifications natively from Rust.
++import {RelayNotifications} from '@app/relay/people/RelayNotifications';
+ import type {I18n, MessageDescriptor} from '@lingui/core';
+ import {msg} from '@lingui/core/macro';
+ 
+@@ -51,6 +53,12 @@ function setDesktopNotificationClickHandlerInitialized(): void {
+ 
+ export function ensureDesktopNotificationClickHandler(): void {
+ 	if (hasInitializedDesktopNotificationClickHandler()) return;
++	// relay-patch: clicks on Relay's native notifications open their address.
++	if (RelayNotifications.available) {
++		setDesktopNotificationClickHandlerInitialized();
++		RelayNotifications.onClick((url) => void openNotificationTarget(null, url));
++		return;
++	}
+ 	const electronApi = getElectronAPI();
+ 	if (!electronApi) return;
+ 	setDesktopNotificationClickHandlerInitialized();
+@@ -98,6 +106,7 @@ async function resolveNativeNotificationIcon(icon: string | undefined): Promise<
+ }
+ 
+ export function hasNotification(): boolean {
++	if (RelayNotifications.available) return true; // relay-patch: native notifications
+ 	if (hasUnavailableElectronNativeContext()) return false;
+ 	if (isDesktop()) return true;
+ 	return typeof Notification !== 'undefined' && !isInsecureBrowserContext();
+@@ -108,6 +117,7 @@ export function isMacOSDesktopNotification(): boolean {
+ }
+ 
+ export async function isGranted(): Promise<boolean> {
++	if (RelayNotifications.available) return true; // relay-patch: native notifications
+ 	if (hasUnavailableElectronNativeContext()) return false;
+ 	if (isDesktop()) return true;
+ 	return typeof Notification !== 'undefined' && Notification.permission === 'granted';
+@@ -217,7 +227,8 @@ export async function requestPermission(i18n: I18n): Promise<void> {
+ 		});
+ 		return;
+ 	}
+-	if (isDesktop()) {
++	// relay-patch: Relay needs no browser permission for its native notifications.
++	if (isDesktop() || RelayNotifications.available) {
+ 		await applyGrantedPermission(i18n);
+ 		return;
+ 	}
+@@ -346,6 +357,15 @@ export async function showNotification({
+ 		if (playSound) {
+ 			playNotificationSoundIfEnabled();
+ 		}
++		// relay-patch: shown by Relay's Rust core, never through the browser.
++		if (RelayNotifications.available) {
++			const nativeNotificationId = await RelayNotifications.show({
++				title,
++				body: subtitle ? `${subtitle}\n${body}` : body,
++				url,
++			});
++			return {browserNotification: null, nativeNotificationId};
++		}
+ 		const electronApi = getElectronAPI();
+ 		if (electronApi) {
+ 			try {

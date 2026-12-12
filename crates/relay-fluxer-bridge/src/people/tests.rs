@@ -1342,3 +1342,29 @@ fn base64_pictures_decode_and_garbage_does_not() {
     assert_eq!(decode_data_url("data:image/png,raw"), None);
     assert_eq!(decode_data_url(""), None);
 }
+
+#[test]
+fn notifications_from_the_page_are_cleaned_and_stay_inside_the_page() {
+    let (title, body, url) =
+        super::notification("Bob\u{7}", "hi\nthere\u{1b}", Some("/channels/@me/12")).unwrap();
+    assert_eq!(
+        (title.as_str(), body.as_str(), url.as_str()),
+        ("Bob", "hi\nthere", "/channels/@me/12")
+    );
+    assert_eq!(
+        super::notification("x", &"y".repeat(400), None)
+            .unwrap()
+            .1
+            .len(),
+        256
+    );
+    assert!(super::notification(" ", "body", None).is_none());
+    for bad in [
+        "https://evil.example/",
+        "//evil.example/x",
+        "/channels/<script>",
+        "javascript:alert(1)",
+    ] {
+        assert!(super::notification("t", "b", Some(bad)).is_none(), "{bad}");
+    }
+}

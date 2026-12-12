@@ -31,6 +31,7 @@ pub(super) const AREA: Area = Area {
     ready,
     op,
     invoke,
+    tick,
     // This area answers friends, DMs and personal notes.
     features: |features| {
         features.friends = true;
@@ -63,6 +64,11 @@ struct State {
     second_factor: HashMap<String, Attempt>,
     /// The lists the page was last told, for the diffs.
     seen: Option<Seen>,
+    /// Relay's native notifications, made on the first `people.notify`.
+    notifications: Option<crate::notifications::Notifications>,
+    /// The page address behind each notification still on screen, newest last.
+    notified: std::collections::VecDeque<(u64, String)>,
+    next_notification: u64,
 }
 
 struct Seen {
@@ -92,7 +98,7 @@ enum Pending {
         left: usize,
         error: Option<String>,
         /// The saved user, from `ProfileSaved`.
-        user: Option<User>,
+        user: Option<Box<User>>,
     },
 }
 
@@ -662,7 +668,7 @@ fn profile_step(core: &mut Core, group: u64, result: Result<Option<User>, String
             return None;
         };
         match result {
-            Ok(Some(saved)) => *user = Some(saved),
+            Ok(Some(saved)) => *user = Some(Box::new(saved)),
             Ok(None) => {}
             Err(message) => {
                 error.get_or_insert(message);
@@ -694,7 +700,7 @@ fn profile_step(core: &mut Core, group: u64, result: Result<Option<User>, String
     };
     // The server's next snapshot carries the same change.
     if let Some(user) = user {
-        server.user = user;
+        server.user = *user;
     }
     let local = with_state(|state| state.local(core).clone());
     let private = with_view(core, &local, |core, view| {
@@ -1024,6 +1030,19 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
             answer_invitation(core, id, params);
             true
         }
+        "people.notify" => {
+            let answer = match notify(core, params) {
+                Ok(shown) => {
+                    json!({"kind": "result", "id": id, "ok": true, "value": {"id": shown}})
+                }
+                Err((code, message)) => json!({
+                    "kind": "result", "id": id, "ok": false,
+                    "error": {"code": code, "message": message}
+                }),
+            };
+            core.deliver(&answer);
+            true
+        }
         _ => false,
     }
 }
@@ -1075,4 +1094,102 @@ fn invocation_done(core: &mut Core, id: u64, result: Result<Value, String>) {
             "error": {"code": "RELAY_REFUSED", "message": error}
         }),
     });
+}
+
+/// Notifications Relay keeps an address for. Windows shows at most eight.
+const NOTIFIED_MAX: usize = 16;
+/// The prefix of the stand-in target that names a page notification.
+const NOTIFICATION_TARGET: &str = "fluxer-notification:";
+
+/// Shows a notification the page decided on (Fluxer's own rules: the
+/// person's notification settings, mutes, mentions, focus) as Relay's native
+/// Windows notification. The page already shows this text, so nothing secret
+/// passes here. `url` is the page address to open on a click.
+fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'static str)> {
+    let Some((title, body, url)) = people::notification(
+        params["title"].as_str().unwrap_or_default(),
+        params["body"].as_str().unwrap_or_default(),
+        params["url"].as_str(),
+    ) else {
+        return Err((
+            "bad_request",
+            "A notification needs a title and a page address.",
+        ));
+    };
+    let Some(origin) = core.active_server().and_then(|id| origin(core, id)) else {
+        return Err(("not_signed_in", "Relay is not signed in."));
+    };
+    let notifications = notifications(core);
+    let id = with_state(|state| {
+        state.next_notification += 1;
+        let id = state.next_notification;
+        state.notified.push_back((id, url));
+        while state.notified.len() > NOTIFIED_MAX {
+            state.notified.pop_front();
+        }
+        id
+    });
+    notifications
+        .show(crate::notifications::Notification {
+            title,
+            body,
+            origin,
+            target: crate::network::Target::Channel(format!("{NOTIFICATION_TARGET}{id}")),
+            guard: None,
+            background_only: false,
+        })
+        .map_err(|_| ("failed", "Windows could not show this notification."))?;
+    Ok(id.to_string())
+}
+
+/// Relay's notification sender, allowed to speak for the signed-in servers.
+fn notifications(core: &Core) -> crate::notifications::Notifications {
+    let mut notifications = with_state(|state| state.notifications.clone()).unwrap_or_else(|| {
+        let made = crate::notifications::Notifications::new(core.repaint_context().clone());
+        let wake = core.repaint_context().clone();
+        made.set_click_wake(move || wake.request_repaint());
+        with_state(|state| state.notifications = Some(made.clone()));
+        made
+    });
+    let accounts = core
+        .servers()
+        .iter()
+        .filter_map(|server| origin(core, &server.server_id))
+        .collect();
+    notifications.set_accounts(accounts);
+    notifications
+}
+
+/// A click on one of the page's notifications opens its address.
+fn tick(core: &mut Core) {
+    let Some(notifications) = with_state(|state| state.notifications.clone()) else {
+        return;
+    };
+    for click in notifications.clicked() {
+        let crate::network::Target::Channel(target) = &click.target else {
+            continue;
+        };
+        let Some(id) = target
+            .strip_prefix(NOTIFICATION_TARGET)
+            .and_then(|id| id.parse::<u64>().ok())
+        else {
+            continue;
+        };
+        let url = with_state(|state| {
+            state
+                .notified
+                .iter()
+                .find(|(shown, _)| *shown == id)
+                .map(|(_, url)| url.clone())
+        });
+        let Some(url) = url else { continue };
+        core.deliver(&json!({
+            "kind": "event",
+            "topic": "people",
+            "value": {"notification_click": {"url": (!url.is_empty()).then_some(url)}},
+        }));
+    }
+    while let Some(error) = notifications.take_error() {
+        eprintln!("relay-web: notifications: {error}");
+    }
 }
