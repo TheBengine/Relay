@@ -140,3 +140,32 @@
   // Connections of an earlier page load are gone.
   post({ op: 'ws.reset' });
 })();
+
+// Relay never touches game controllers or other devices from this window.
+// Chromium starts reading every connected controller (XInput, raw HID,
+// Windows.Gaming.Input) as soon as a page asks for gamepads or listens for
+// them, and some controllers change mode when read. So the page sees no
+// Gamepad API, WebHID, WebUSB, Web Serial, Web Bluetooth or Web MIDI. The
+// window's responses also carry a Permissions-Policy that turns them off.
+(() => {
+  'use strict';
+  const hide = (target, name) => {
+    try {
+      Object.defineProperty(target, name, { configurable: true, enumerable: false, get: () => undefined, set: () => {} });
+    } catch {
+      // Already gone in this runtime.
+    }
+  };
+  for (const name of ['getGamepads', 'requestMIDIAccess', 'hid', 'usb', 'serial', 'bluetooth']) {
+    hide(Navigator.prototype, name);
+    hide(navigator, name);
+  }
+  const blocked = new Set(['gamepadconnected', 'gamepaddisconnected']);
+  const add = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (type, listener, options) {
+    if (this === window && blocked.has(String(type))) return undefined;
+    return add.call(this, type, listener, options);
+  };
+  hide(window, 'ongamepadconnected');
+  hide(window, 'ongamepaddisconnected');
+})();

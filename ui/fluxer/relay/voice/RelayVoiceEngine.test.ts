@@ -177,6 +177,44 @@ describe('RelayVoiceEngine', () => {
 		await room.disconnect();
 	});
 
+	it('shows our own screen share as a tile while Rust shares, and keeps it through still frames', async () => {
+		const {room, emit, tracks, ended} = await connected([me, alice()]);
+		const local = room.localParticipant;
+		const published: Array<Track.Source> = [];
+		const unpublished: Array<Track.Source> = [];
+		room.on(RoomEvent.LocalTrackPublished, (pub) => published.push(pub.source));
+		room.on(RoomEvent.LocalTrackUnpublished, (pub) => unpublished.push(pub.source));
+		expect(local.getTrackPublication(Track.Source.ScreenShare)).toBeUndefined();
+
+		emit('call', {type: 'state', phase: 'connected', muted: false, deafened: false, camera: false, sharing: true});
+		const publication = local.getTrackPublication(Track.Source.ScreenShare);
+		expect(publication?.trackSid).toBe(relayTrackSid('relay-1', 'screen_share'));
+		expect(publication?.track?.mediaStreamTrack).toBe(tracks.get('10:screen'));
+		expect(published).toEqual([Track.Source.ScreenShare]);
+
+		// No new frames for a while (a still screen): the tile stays.
+		emit('call', {type: 'stream', stream: '10:screen', userId: '10', source: 'screen_share', active: true});
+		emit('call', {type: 'stream', stream: '10:screen', userId: '10', source: 'screen_share', active: false});
+		expect(local.getTrackPublication(Track.Source.ScreenShare)).toBeDefined();
+		expect(ended).not.toContain('10:screen');
+
+		emit('call', {type: 'state', phase: 'connected', muted: false, deafened: false, camera: false, sharing: false});
+		expect(local.getTrackPublication(Track.Source.ScreenShare)).toBeUndefined();
+		expect(unpublished).toEqual([Track.Source.ScreenShare]);
+		expect(ended).toContain('10:screen');
+		await room.disconnect();
+	});
+
+	it('shows our own camera too and removes our tiles when the call ends', async () => {
+		const {room, emit, ended} = await connected([me]);
+		emit('call', {type: 'state', phase: 'connected', camera: true, sharing: true});
+		expect(room.localParticipant.getTrackPublication(Track.Source.Camera)).toBeDefined();
+		expect(room.localParticipant.getTrackPublication(Track.Source.ScreenShare)).toBeDefined();
+		await room.disconnect();
+		expect(room.localParticipant.getTrackPublication(Track.Source.Camera)).toBeUndefined();
+		expect(ended).toEqual(expect.arrayContaining(['10:camera', '10:screen']));
+	});
+
 	it('reports speaking from Rust for us and for others', async () => {
 		const {room, emit, speaking} = await connected([me, alice()]);
 		const changes: Array<Array<string>> = [];

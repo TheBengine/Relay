@@ -15,7 +15,11 @@ import {
 	EngineEvent,
 	type InternalRoomOptions,
 	JoinResponse,
+	type LocalParticipant,
 	type LocalTrack,
+	LocalTrackPublication,
+	LocalVideoTrack,
+	ParticipantEvent,
 	ParticipantInfo,
 	ParticipantInfo_State,
 	ParticipantPermission,
@@ -197,6 +201,14 @@ interface SpeakingEvent {
 	users: ReadonlyArray<string>;
 }
 
+interface StateEvent {
+	type: 'state';
+	camera?: unknown;
+	sharing?: unknown;
+}
+
+type OwnSource = 'camera' | 'screen_share';
+
 const rooms = new WeakSet<Room>();
 
 export class RelayVoiceEngine extends RTCEngine {
@@ -208,6 +220,9 @@ export class RelayVoiceEngine extends RTCEngine {
 	/** Streams Rust is decoding now: `<user>:camera` / `<user>:screen`. */
 	private readonly liveStreams = new Set<string>();
 	private speaking = new Set<string>();
+	/** What Rust says we send now (the `state` event), and our own tiles for it. */
+	private ownWanted: Record<OwnSource, boolean> = {camera: false, screen_share: false};
+	private readonly own = new Map<OwnSource, LocalTrackPublication>();
 
 	constructor(
 		options: InternalRoomOptions,
@@ -273,11 +288,14 @@ export class RelayVoiceEngine extends RTCEngine {
 	start(room: Room): void {
 		if (this.lifecycle !== 'joined' || this.room) return;
 		this.room = room;
+		const local = this.deps.local?.();
+		this.ownWanted = {camera: local?.camera === true, screen_share: local?.sharing === true};
 		this.disposers = [
 			this.deps.subscribeRoster(this.syncRoster),
 			this.deps.host.subscribe('call', this.onCallEvent),
 		];
 		this.syncRoster();
+		this.syncOwn();
 	}
 
 	override async createSender(track: LocalTrack, _opts: TrackPublishOptions): Promise<RTCRtpSender> {
@@ -322,9 +340,23 @@ export class RelayVoiceEngine extends RTCEngine {
 		const event = value as {type?: unknown};
 		if (event?.type === 'stream') this.onStream(value as StreamEvent);
 		if (event?.type === 'speaking') this.onSpeaking(value as SpeakingEvent);
+		if (event?.type === 'state') this.onState(value as StateEvent);
 	};
 
+	private onState(event: StateEvent): void {
+		this.ownWanted = {camera: event.camera === true, screen_share: event.sharing === true};
+		this.syncOwn();
+	}
+
 	private onStream(event: StreamEvent): void {
+		if (event.userId === this.target.userId) {
+			// Our own camera or screen: Rust's preview of what it sends. The
+			// tile follows Rust's state, not the frames: a still screen sends
+			// no new frames for a while, and that must not end the share.
+			if (event.active) this.liveStreams.add(event.stream);
+			else this.liveStreams.delete(event.stream);
+			return;
+		}
 		if (event.active) {
 			this.liveStreams.add(event.stream);
 		} else {
@@ -426,6 +458,49 @@ export class RelayVoiceEngine extends RTCEngine {
 		}
 	}
 
+	/**
+	 * Our own camera and screen share as local publications, so Fluxer shows
+	 * our own tiles (Discord shows your own stream too). The pictures are
+	 * Rust's preview of what it sends; nothing is sent from the page.
+	 */
+	private syncOwn(): void {
+		const participant = this.room?.localParticipant;
+		if (!participant) return;
+		for (const source of ['camera', 'screen_share'] as const) {
+			const publication = this.own.get(source);
+			if (this.ownWanted[source] && !publication) this.publishOwn(participant, source);
+			else if (!this.ownWanted[source] && publication) this.unpublishOwn(participant, source, publication);
+		}
+	}
+
+	private publishOwn(participant: LocalParticipant, source: OwnSource): void {
+		const stream = relayStreamKey(this.target.userId, source);
+		const track = new LocalVideoTrack(this.deps.frames.track(stream), undefined, true);
+		track.source = TRACK_SOURCE[source];
+		const info = new TrackInfo({
+			sid: relayTrackSid(this.target.connectionId, source),
+			type: Track.kindToProto(Track.Kind.Video),
+			source: Track.sourceToProto(TRACK_SOURCE[source]),
+			name: source,
+		});
+		const publication = new LocalTrackPublication(Track.Kind.Video, info, track);
+		track.sid = info.sid;
+		this.own.set(source, publication);
+		participant.addTrackPublication(publication);
+		participant.emit(ParticipantEvent.LocalTrackPublished, publication);
+	}
+
+	private unpublishOwn(participant: LocalParticipant, source: OwnSource, publication: LocalTrackPublication): void {
+		this.own.delete(source);
+		participant.trackPublications.delete(publication.trackSid);
+		participant.videoTrackPublications.delete(publication.trackSid);
+		participant.emit(ParticipantEvent.LocalTrackUnpublished, publication);
+		const track = publication.track;
+		publication.setTrack(undefined);
+		track?.stop();
+		this.deps.frames.end(relayStreamKey(this.target.userId, source));
+	}
+
 	private emitInfo(peer: Peer, state: ParticipantInfo_State): void {
 		peer.version += 1;
 		const info = new ParticipantInfo({
@@ -449,6 +524,12 @@ export class RelayVoiceEngine extends RTCEngine {
 
 	private stop(): void {
 		for (const dispose of this.disposers.splice(0)) dispose();
+		const local = this.room?.localParticipant;
+		for (const [source, publication] of Array.from(this.own)) {
+			if (local) this.unpublishOwn(local, source, publication);
+		}
+		this.own.clear();
+		this.ownWanted = {camera: false, screen_share: false};
 		for (const identity of this.speaking) this.deps.setSpeaking?.(identity, false);
 		this.speaking.clear();
 		for (const stream of this.liveStreams) this.deps.frames.end(stream);

@@ -742,11 +742,20 @@ mod window {
             .unwrap_or(false)
     }
 
+    /// Game controllers, HID, USB, serial, Bluetooth and MIDI are off for
+    /// the page. Chromium starts reading every controller as soon as a page
+    /// asks for gamepads, and Relay must never touch other devices.
+    const PERMISSIONS_POLICY: &str =
+        "gamepad=(), hid=(), usb=(), serial=(), bluetooth=(), midi=()";
+
     fn answer(status: u16, content_type: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
         Response::builder()
             .status(status)
             .header(CONTENT_TYPE, content_type)
             .header("Cache-Control", "no-store")
+            // The window never talks to game controllers or other devices
+            // (see web_shell_init.js); the browser enforces it too.
+            .header("Permissions-Policy", PERMISSIONS_POLICY)
             .body(Cow::Owned(body))
             .unwrap_or_else(|_| Response::new(Cow::Borrowed(&[][..])))
     }
