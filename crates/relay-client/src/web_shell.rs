@@ -773,10 +773,13 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
-                    // English, so the picture script finds its buttons on any PC.
-                    format!("--remote-debugging-port={port} --lang=en-US")
-                }))
+                // English whatever the PC's language: Relay's own texts are
+                // English, and before sign-in the page picks its language
+                // from the browser.
+                .with_additional_browser_args(proof_port().map_or_else(
+                    || "--lang=en-US".to_owned(),
+                    |port| format!("--remote-debugging-port={port} --lang=en-US"),
+                ))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
