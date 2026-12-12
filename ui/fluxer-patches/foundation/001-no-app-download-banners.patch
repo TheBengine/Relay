@@ -1,0 +1,20 @@
+diff --git a/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts b/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
+index bba6402e..d6aa3071 100644
+--- a/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
++++ b/fluxer_app/src/features/app/components/layout/app_layout/AppLayoutHooks.ts
+@@ -199,11 +199,15 @@ export const useNagbarConditions = (): NagbarConditions => {
+ 	const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+ 	const isDesktopBrowser = !isNativeDesktop && !hasBrokenElectronNativeContext && !isMobileDevice;
+ 	const canShowDesktopDownload = (() => {
++		// relay-patch: Relay is the desktop app; there is nothing to download.
++		if (isDesktopBrowser) return false;
+ 		if (nagbarState.forceHideDesktopDownload) return false;
+ 		if (nagbarState.forceDesktopDownload) return true;
+ 		return isDesktopBrowser && syncedDismissalsLoaded && !nagbarState.desktopDownloadDismissed;
+ 	})();
+ 	const canShowMobileApp = (() => {
++		// relay-patch: Relay has no phone apps and does not point at Fluxer's.
++		if (syncedDismissalsLoaded) return false;
+ 		if (nagbarState.forceHideMobileApp) return false;
+ 		if (nagbarState.forceMobileApp) return true;
+ 		if (hasBrokenElectronNativeContext) return false;

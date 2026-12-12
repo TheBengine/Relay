@@ -50,6 +50,8 @@ def main():
     parser.add_argument('--webrtc-sdk', required=True, help='LK_CUSTOM_WEBRTC SDK used for the client (LICENSE.md)')
     parser.add_argument('--output', required=True, help='New, empty payload folder')
     parser.add_argument('--without-iroh', action='store_true', help='Leave out relay-iroh.exe')
+    parser.add_argument('--web-ui', help='web.zip from scripts/build-web-ui.sh --archive: relay.exe then starts '
+                                         'in the new interface. Without it the classic window opens.')
     args = parser.parse_args()
     binaries, helpers, output = Path(args.binaries), Path(args.helpers), Path(args.output)
     if output.exists() and any(output.iterdir()):
@@ -60,6 +62,11 @@ def main():
               'dist/relay-server.exe': binaries / 'relay-server.exe',
               'LAES-MIG.txt': ROOT / 'deploy/windows/LAES-MIG.txt',
               'licenses/LICENSE-libwebrtc.md': Path(args.webrtc_sdk) / 'LICENSE.md'}
+    if args.web_ui:
+        # Fluxer's client (AGPL-3.0-or-later) with Relay's changes; the notice
+        # names its source and commit.
+        copies['dist/web.zip'] = Path(args.web_ui)
+        copies['licenses/NOTICE-fluxer-client.md'] = ROOT / 'ui/fluxer/NOTICE.md'
     for name in HELPERS + (() if args.without_iroh else OPTIONAL_HELPERS):
         copies['dist/' + name] = helpers / 'dist' / name
     for name in RUNTIME_SCRIPTS:

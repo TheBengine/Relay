@@ -46,6 +46,10 @@ jobs:
         run: cargo clippy --locked -p relay-server --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked -p relay-server
+      - name: New UI bridge clippy
+        run: cargo clippy --locked -p relay-fluxer-bridge -p relay-fluxer-dev --all-targets -- -D warnings
+      - name: New UI bridge tests
+        run: cargo test --locked -p relay-fluxer-bridge
 
   docker:
     name: Docker image (Linux host)
@@ -117,3 +121,6 @@ jobs:
           $env:RELAY_TEST_WORK_ROOT = Join-Path $task 'work'
           New-Item -ItemType Directory -Force -Path $env:RELAY_PROFILE_DIR, $env:RELAY_TEST_WORK_ROOT | Out-Null
           cargo test --locked -p relay-client
+      - name: New UI window builds
+        shell: pwsh
+        run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
