@@ -452,6 +452,11 @@ Everything below was tried in headless Chromium against a real
   `<data dir>/fluxer-guild-notifications.json` and sent back in READY's
   `user_guild_settings`.
 
-Still open: report evidence from the decrypted message (messaging area),
-member right-click menu items Relay can't do, a ban reason and separate
-kick/ban log entries on the server.
+The member right-click menu was checked: it offers only what works
+(profile, mention, note and block from the people area, report, timeout,
+kick, ban, Roles with Moderator). Fluxer greys out Administrator for an
+administrator because the role is not below their own highest; Relay itself
+would allow it, so this is stricter than Relay, never looser.
+
+Still open: report evidence from the decrypted message (messaging area), a
+ban reason and separate kick/ban log entries on the server.
