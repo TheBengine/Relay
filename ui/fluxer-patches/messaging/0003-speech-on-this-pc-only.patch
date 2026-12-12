@@ -1,0 +1,26 @@
+diff --git a/fluxer_app/src/features/voice/utils/TtsSpeechUtils.ts b/fluxer_app/src/features/voice/utils/TtsSpeechUtils.ts
+index e6b7b0f..fc09dfc 100644
+--- a/fluxer_app/src/features/voice/utils/TtsSpeechUtils.ts
++++ b/fluxer_app/src/features/voice/utils/TtsSpeechUtils.ts
+@@ -256,7 +256,12 @@ export function speak(utterance: SpeechSynthesisUtterance, voice: SpeechSynthesi
+ 	if (!synthesisSupported) {
+ 		return;
+ 	}
+-	utterance.voice = voice;
++	// relay-patch: online voices send the text to a speech service; only voices on this PC may read messages.
++	const localVoice = voice?.localService ? voice : (getVoices()[0] ?? null);
++	if (localVoice === null) {
++		return;
++	}
++	utterance.voice = localVoice;
+ 	window.speechSynthesis.resume();
+ 	window.speechSynthesis.speak(utterance);
+ 	startNativeKeepAlive();
+@@ -275,5 +280,6 @@ export function getVoices(): Array<SpeechSynthesisVoice> {
+ 	if (!synthesisSupported) {
+ 		return [];
+ 	}
+-	return window.speechSynthesis.getVoices();
++	// relay-patch: only voices on this PC; online voices send the text to a speech service.
++	return window.speechSynthesis.getVoices().filter((voice) => voice.localService);
+ }

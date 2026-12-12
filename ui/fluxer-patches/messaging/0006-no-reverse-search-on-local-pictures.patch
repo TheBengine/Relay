@@ -1,0 +1,35 @@
+diff --git a/fluxer_app/src/features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx b/fluxer_app/src/features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx
+index dd1401a8..266f67c4 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx
+@@ -110,8 +110,10 @@ export const ReverseImageSearchMenuItems: React.FC<ReverseImageSearchMenuItemsPr
+ 			return null;
+ 		}
+ 		const state = getSearchProviderMenuState(ReverseImageSearch);
++		// relay-patch: pictures in Relay's window are served decrypted from the
++		// window's own local address, which a search engine cannot open.
+ 		const searchItems =
+-			state.enabledEngines.length > 0 ? (
++			state.enabledEngines.length > 0 && !imageUrl.startsWith(window.location.origin) ? (
+ 				<SearchProviderContextMenuItems
+ 					state={state}
+ 					defaultLabel={renderDefaultLabel}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/SearchMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/SearchMenuData.tsx
+index 47b3c6c7..00e31e7c 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/SearchMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/SearchMenuData.tsx
+@@ -100,7 +100,13 @@ export function buildReverseImageSearchMenuGroups(
+ 			},
+ 		});
+ 	}
+-	if (state.enabledEngines.length > 0 && !isApiAttachmentUrl(imageUrl)) {
++	// relay-patch: pictures in Relay's window are served decrypted from the
++	// window's own local address, which a search engine cannot open.
++	if (
++		state.enabledEngines.length > 0 &&
++		!isApiAttachmentUrl(imageUrl) &&
++		!imageUrl.startsWith(window.location.origin)
++	) {
+ 		const handleDefault = () => {
+ 			const defaultEngine = ReverseImageSearch.defaultEngine;
+ 			if (defaultEngine) {

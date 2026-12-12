@@ -1,0 +1,63 @@
+diff --git a/fluxer_app/src/features/channel/components/UserMessage.tsx b/fluxer_app/src/features/channel/components/UserMessage.tsx
+index d6cc2be..cacc2e1 100644
+--- a/fluxer_app/src/features/channel/components/UserMessage.tsx
++++ b/fluxer_app/src/features/channel/components/UserMessage.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {RelayProtectionMark} from '@app/relay/messaging/RelayProtectionMark'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {SILENT_MENTION} from '@app/features/app/config/I18nDisplayConstants';
+ import {UserTag} from '@app/features/channel/components/ChannelUserTag';
+@@ -443,6 +444,7 @@ export const UserMessage = observer(() => {
+ 								</span>
+ 								{formattedDate}
+ 							</TimestampWithTooltip>
++							<RelayProtectionMark message={message} /> {/* relay-patch: Relay's protection mark */}
+ 						</span>
+ 					</AuthorHeading>
+ 					<div className={styles.messageText} data-flx="channel.user-message.message-text">
+@@ -556,6 +558,7 @@ export const UserMessage = observer(() => {
+ 					</span>
+ 					{formattedDate}
+ 				</TimestampWithTooltip>
++				<RelayProtectionMark message={message} /> {/* relay-patch: Relay's protection mark */}
+ 			</span>
+ 			{(message.flags & MessageFlags.SUPPRESS_NOTIFICATIONS) !== 0 && (
+ 				<Tooltip
+diff --git a/fluxer_app/src/features/messaging/models/MessagingMessage.ts b/fluxer_app/src/features/messaging/models/MessagingMessage.ts
+index 6dc5ecc..b42adba 100644
+--- a/fluxer_app/src/features/messaging/models/MessagingMessage.ts
++++ b/fluxer_app/src/features/messaging/models/MessagingMessage.ts
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import type {RelayMessageMark} from '@app/relay/messaging/RelayMessaging'; // relay-patch
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import Authentication from '@app/features/auth/state/Authentication';
+ import Channels from '@app/features/channel/state/Channels';
+@@ -181,6 +182,8 @@ export class Message {
+ 	readonly _favoriteMemeId?: string;
+ 	readonly _pollRequest?: MessageCreatePoll;
+ 	readonly stickers?: ReadonlyArray<MessageStickerItem>;
++	// relay-patch: how Relay protected the message (lock marks), from the bridge's `relay` field
++	readonly relay?: RelayMessageMark;
+ 
+ 	constructor(message: MessageInput, options?: MessageRecordOptions) {
+ 		this.instanceId = options?.instanceId ?? RuntimeConfig.localInstanceDomain;
+@@ -259,6 +262,7 @@ export class Message {
+ 		this._favoriteMemeId = message._favoriteMemeId;
+ 		this._pollRequest = message._pollRequest;
+ 		this.stickers = message.stickers ? Object.freeze(message.stickers) : undefined;
++		this.relay = (message as {relay?: RelayMessageMark}).relay; // relay-patch: keep Relay's protection mark
+ 	}
+ 
+ 	hasFlag(flag: number): boolean {
+@@ -553,6 +557,7 @@ export class Message {
+ 			_allowedMentions: this._allowedMentions,
+ 			_favoriteMemeId: this._favoriteMemeId,
+ 			_pollRequest: this._pollRequest,
++			...(this.relay ? {relay: this.relay} : {}), // relay-patch: updates keep Relay's protection mark
+ 		};
+ 	}
+ 

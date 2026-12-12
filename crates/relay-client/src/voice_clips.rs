@@ -375,7 +375,16 @@ impl Recorder {
     }
 
     /// Stops and returns the encoded clip, ready to attach.
-    pub(crate) fn finish(mut self) -> Result<Vec<u8>, String> {
+    pub(crate) fn finish(self) -> Result<Vec<u8>, String> {
+        encode(&self.finish_samples()?)?
+            .encode()
+            .map_err(str::to_string)
+    }
+
+    /// Stops and returns the take at `SAMPLE_RATE`, mono, for a window that
+    /// lets the user trim it before it is encoded (the new window's voice
+    /// message review).
+    pub(crate) fn finish_samples(mut self) -> Result<Vec<f32>, String> {
         let samples = self.halt();
         if let Some(error) = self.error() {
             return Err(error);
@@ -384,7 +393,7 @@ impl Recorder {
         if (samples.len() as u64 * 1000 / SAMPLE_RATE as u64) < MIN_MESSAGE_MS as u64 {
             return Err("The recording was too short.".into());
         }
-        encode(&samples)?.encode().map_err(str::to_string)
+        Ok(samples)
     }
 }
 
