@@ -1,0 +1,20 @@
+{
+  "name": "Relay",
+  "short_name": "Relay",
+  "description": "Relay is a free and open source chat and voice app for friends, groups and communities.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1a181e",
+  "background_color": "#111214",
+  "lang": "en",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/static/web/android-chrome-192x192.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
