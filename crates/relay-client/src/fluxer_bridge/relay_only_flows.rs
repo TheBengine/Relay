@@ -22,6 +22,8 @@ use std::collections::HashMap;
 mod join;
 #[path = "relay_only_host_setup.rs"]
 mod host;
+#[path = "relay_only_handover.rs"]
+mod handover;
 
 enum Invite {
     Waiting,
@@ -43,6 +45,7 @@ enum Flow {
     Invite(InviteFlow),
     Join(Box<join::Join>),
     Host(Box<host::HostSetup>),
+    Move(Box<handover::Handover>),
 }
 
 #[derive(Default)]
@@ -84,10 +87,11 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let host = FLOWS.with(|flows| match flows.borrow_mut().open.get_mut(&id) {
         Some(Flow::Join(join)) => join::input(join, field, &value).map(|_| false),
         Some(Flow::Host(host)) => host::input(host, field, &value).map(|_| true),
+        Some(Flow::Move(_)) => handover::input(field, &value).map(|_| true),
         _ => Err(ApiError::field("field", "This step has nothing to fill in.")),
     })?;
     // The host choices change the notes under them.
-    if field == "invitation" || (host && matches!(field, "protection" | "route")) {
+    if field == "invitation" || host {
         redraw(core, &id);
     }
     Ok(json!({}))
@@ -105,7 +109,8 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         "password_reset" => Flow::Join(Box::new(join::start_saved(core, &inner, true)?)),
         "sign_in" => Flow::Join(Box::new(join::start_saved(core, &inner, false)?)),
         "host_setup" => Flow::Host(Box::new(host::start())),
-        "handover" | "relay_account" => {
+        "handover" => Flow::Move(Box::new(handover::start(core, &inner)?)),
+        "relay_account" => {
             return Err(ApiError::not_available(
                 "This is not available in this window yet. Use the classic Relay window for now.",
             ))
@@ -140,6 +145,27 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             None => None,
         }
     });
+    let moving = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        match flows.open.remove(&id) {
+            Some(Flow::Move(flow)) => Some(flow),
+            Some(other) => {
+                flows.open.insert(id.clone(), other);
+                None
+            }
+            None => None,
+        }
+    });
+    if let Some(mut flow) = moving {
+        let result = handover::action(core, &mut flow, action);
+        if matches!(result, Ok(true)) {
+            deliver(core, &id, None);
+        } else {
+            FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Move(flow)));
+            redraw(core, &id);
+        }
+        return result.map(|_| json!({}));
+    }
     let host = FLOWS.with(|flows| {
         let mut flows = flows.borrow_mut();
         match flows.open.remove(&id) {
@@ -235,7 +261,7 @@ fn each_flow(core: &mut Core, mut each: impl FnMut(&mut Core, &mut Flow) -> (boo
             .borrow()
             .open
             .iter()
-            .filter(|(_, f)| matches!(f, Flow::Join(_) | Flow::Host(_)))
+            .filter(|(_, f)| matches!(f, Flow::Join(_) | Flow::Host(_) | Flow::Move(_)))
             .map(|(id, _)| id.clone())
             .collect()
     });
@@ -260,7 +286,7 @@ pub(super) fn tick(core: &mut Core) {
     each_flow(core, |core, flow| match flow {
         Flow::Join(join) => (join::tick(core, join), false),
         Flow::Host(host) => (host::tick(core, host), false),
-        Flow::Invite(_) => (false, false),
+        Flow::Invite(_) | Flow::Move(_) => (false, false),
     });
 }
 
@@ -269,6 +295,7 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
     each_flow(core, |core, flow| match flow {
         Flow::Join(join) => join::on_update(core, join, update),
         Flow::Host(host) => host::on_update(core, host, update),
+        Flow::Move(flow) => (handover::on_update(core, flow, update), false),
         Flow::Invite(_) => (false, false),
     });
     let (request, result) = match update {
@@ -360,6 +387,7 @@ fn view_of(flow: &Flow) -> FlowView {
         Flow::Invite(invite) => invite_view(invite),
         Flow::Join(join) => join::view(join),
         Flow::Host(host) => host::view(host),
+        Flow::Move(flow) => handover::view(flow),
     }
 }
 

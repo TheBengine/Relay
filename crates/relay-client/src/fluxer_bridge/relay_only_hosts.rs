@@ -52,6 +52,18 @@ thread_local! {
     static HOSTS: RefCell<HashMap<String, Hosts>> = RefCell::new(HashMap::new());
 }
 
+/// What the Hosts tab last loaded says about finishing a move (egui
+/// `hosting_view().abilities.planned_handover`); false until it loaded.
+pub(super) fn planned_handover(bootstrap: &Bootstrap) -> bool {
+    HOSTS.with(|hosts| {
+        hosts
+            .borrow()
+            .get(&scope(bootstrap))
+            .and_then(|state| state.view.as_ref())
+            .is_some_and(|(_, view)| view.abilities.planned_handover)
+    })
+}
+
 fn scope(bootstrap: &Bootstrap) -> String {
     format!("{}|{}", bootstrap.server_id, bootstrap.user.id)
 }
@@ -130,15 +142,14 @@ fn accepted_flags(state: &Hosts, view: &HostingView) -> [bool; 2] {
 fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> PanelView {
     let mut sections = Vec::new();
     let mut top = Section::new("relay-hosts", "Running now", Some("Who runs this community, and who has agreed to help."));
-    if bootstrap.capabilities.iter().any(|c| c == "handover-preparation-v1") {
-        top.blocks.push(Block::Note {
-            text: "Moving this community to another PC is done from the classic Relay window for now.".into(),
-        });
+    let movable = bootstrap.capabilities.iter().any(|c| c == "handover-preparation-v1");
+    if movable {
+        top.actions.push(Action::new("move", "Move this community…", Variant::Secondary).opens_flow("handover"));
     }
     if bootstrap.host_paused {
         top.blocks.push(Block::Warning {
             title: "Hosting is paused".into(),
-            text: "This community is being moved to another host. Finish or cancel the move in the classic Relay window.".into(),
+            text: "This community is being moved to another host. Open the move to finish or cancel it.".into(),
         });
         return PanelView { sections: vec![top], ..Default::default() };
     }
