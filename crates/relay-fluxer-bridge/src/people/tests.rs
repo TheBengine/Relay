@@ -1368,3 +1368,10 @@ fn notifications_from_the_page_are_cleaned_and_stay_inside_the_page() {
         assert!(super::notification("t", "b", Some(bad)).is_none(), "{bad}");
     }
 }
+
+#[test]
+fn fluxers_privacy_review_counts_as_done() {
+    let settings = local::default_user_settings();
+    assert_eq!(settings["privacy_setup_version"], 1);
+    assert!(settings["privacy_setup_completed_at"].is_string());
+}

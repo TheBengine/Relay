@@ -220,6 +220,11 @@ const SYNCED_BASE_HASH: &str = "synced_preferences_base_hash";
 /// (`packages/schema/src/domains/user/SyncedPreferencesCodec.ts`).
 const SYNCED_MAX_ENCODED: usize = (512 * 1024_usize).div_ceil(3) * 4;
 
+/// Fluxer asks for a privacy review (a red dot on the settings gear) while
+/// `privacy_setup_version` is below its `PRIVACY_SETUP_VERSION` (1 at
+/// 506ff4b). Relay's privacy choices are its own, so the review counts as done.
+const PRIVACY_SETUP_DONE: &str = "2026-01-01T00:00:00.000Z";
+
 pub fn default_user_settings() -> Value {
     json!({
         "status": "online",
@@ -260,8 +265,8 @@ pub fn default_user_settings() -> Value {
         "synced_preferences": "",
         "profile_privacy": 0,
         "default_share_voice_activity": false,
-        "privacy_setup_version": 0,
-        "privacy_setup_completed_at": Value::Null,
+        "privacy_setup_version": 1,
+        "privacy_setup_completed_at": PRIVACY_SETUP_DONE,
     })
 }
 
