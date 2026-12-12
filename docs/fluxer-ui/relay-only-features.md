@@ -1,10 +1,8 @@
 # Relay-only features in the Fluxer UI
 
-Inventory made on 11 December 2026 from Relay `main` (a984783, the egui UI in
-`crates/relay-client/src`) against Fluxer's client (`fluxerapp/fluxer`
-`fluxer_app`, commit 506ff4b). It lists every function that the egui UI has and
-Fluxer's client either does not have or has in a form that cannot drive Relay.
-Each row says where it goes in the new UI and which work stream owns it.
+Inventory made on 11 December 2026 from Relay `main` (a984783, tag `ui-egui-final`) against Fluxer's client (`fluxerapp/fluxer` `fluxer_app`, commit 506ff4b). It lists every function that Relay had in the former egui UI and where it lives in the Fluxer-based Relay window.
+
+Status (12 Dec 2026): the former egui UI has been removed and `relay.exe` ships only this window. All core Relay-only features (including local server auto-restore & Start/Stop, Tailscale join/host/invite, Windows Hello passkeys, first-account creation from Relay account, replica copy management, owner guest-access switch, game activity sharing, Start with Windows & tray settings, clipboard invite on first start, guest resume, whisper/ducking/join sounds/taskbar badge, and native Windows repair/WebView2 dialogs) are implemented here. Only **R39 LAN first-use pairing UI** (G13) and **R67 scheduled events** (G14) remain open pending a product decision.
 
 The rule from Benjamin (11 Dec 2026): every function only Relay has stays and
 gets proper UI in the new client. Nothing here is dropped. Where a function is
@@ -73,7 +71,7 @@ inside the same tab, in Fluxer's style. Audio never runs in the WebView.
 | ID | Function | Relay source | Fluxer has | New UI | Owner |
 | --- | --- | --- | --- | --- | --- |
 | R37 | How to connect: Automatic, direct address, Tailscale, iroh account-free; allow http sign-in over the internet | `connection_route_settings`, `route_choice.rs` | No | New settings tab **Connections** (App settings group) replacing Fluxer's linked-accounts tab label clash: Fluxer's "Connections" is renamed "Linked accounts" | R · `connection.*` |
-| R38 | Your communities: saved servers, add a community, sign out of one community, remove one from this PC. A joined community keeps the connection it was joined with (as in the classic window): to change it, remove it and join again with an invitation | `connections_page`, `admin_ui.rs` | Server list only | Same tab, list section | R |
+| R38 | Your communities: saved servers, add a community, sign out of one community, remove one from this PC. A joined community keeps the connection it was joined with: to change it, remove it and join again with an invitation | `relay_only_settings.rs` | Server list only | Same tab, list section | R |
 | R39 | Join with an invitation that offers several routes; route choice; firewall check; Tailscale connect; LAN first-use pairing code | `routing_ui.rs`, `invitation*.rs`, `firewall_check.rs`, `tailscale_connect.rs`, `lan_pairing_ui.rs` | Invite accept modal | Fluxer's InviteAcceptModal plus a Relay **route step** | R · `invite.*` |
 | R40 | relay:// links and invitations from another app instance | `invitation_launch*.rs`, `url_protocol*.rs` | Deep links | Same route step | R (UI), F (link delivery) |
 
@@ -117,8 +115,8 @@ inside the same tab, in Fluxer's style. Audio never runs in the WebView.
 | R64 | About Relay, licences (Twemoji, AGPL), build details | `advanced_page` | About | Advanced tab section | R |
 | R65 | Reset appearance and local preferences | `advanced_page` | No | Advanced tab section | R |
 | R66 | Show link previews from communities (host-made previews) | `advanced_page` | Link settings | Fluxer's Chat settings links section | R |
-| R67 | Scheduled events in a community | `conversations_ui.rs` `events_page` | No | Owner to agree (M or A); listed so it is not lost | open |
-| R68 | Installation repair window | `installation_recovery_ui.rs` | No | Stays native: it runs before any profile or WebView exists | R (no change) |
+| R67 | Scheduled events in a community | `conversations_ui.rs` (in tag `ui-egui-final`) | No | Open pending product decision (G14) | open |
+| R68 | Installation repair & WebView2 dialogs | `web_shell.rs` (`show_installation_repair_dialog`) | No | Native Windows `MessageBoxW` dialogs before the WebView exists | R (done) |
 
 ## Fluxer screens that cover Relay functions as they are
 

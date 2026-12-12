@@ -290,15 +290,14 @@ Phosphor `LockSimple` / `LockSimpleOpen`.
    (keep encryption / accept and continue / details) until the person
    decides, then a one-line "Not end-to-end encrypted" reminder.
    `messaging.protection`, `messaging.allowPlain`, `messaging.keepEncrypted`
-   write the same preference as the classic window and the Encryption tab;
+   write the same preference as the Encryption tab;
    handing the stored choice to the core after a start is the Relay-only
    area's (`e2ee.open_mode.*`).
 4. **Community search off** notice (above).
 
 ## Changes Relay's core needs
 
-Small and inside `network.rs` / `network_v2.rs`; the egui UI keeps working
-unchanged.
+Small and inside `network.rs` / `network_v2.rs`.
 
 1. **Upload from bytes.** Done: `Command::StartUploadBytes {origin, target,
    name, bytes: Zeroizing<Vec<u8>>, operation_id}` beside `StartUpload`
@@ -311,7 +310,7 @@ unchanged.
    attachment_id, result: Result<Zeroizing<Vec<u8>>, String>}`. Download and
    decrypt are shared with image previews (`fetch_attachment_plain`), on the
    transfer client's 120 s timeout, at most four at once, up to Relay's 25 MiB
-   file limit. The egui window ignores the update.
+   file limit.
 3. ~~Voice clip as Ogg Opus~~: done in the pure layer
    (`messaging::voice::to_ogg_opus`, tested against a strict Ogg reader).
 4. **GIF backend without egui.** Done: `online_gifs::Blocking {browse,

@@ -12,7 +12,7 @@
 
 This is an **unsigned preview**. Real audio hardware, extended streaming and calls between different homes still need practical acceptance. Local synthetic media tests do not establish that these work on every PC or network.
 
-Relay starts quietly with Windows after installation or an update. Turn this off in **Settings > Advanced > Start Relay with Windows**. Your choice is kept across later updates.
+Relay starts quietly with Windows after installation or an update. Turn this off in **Settings > Desktop > Start Relay with Windows**. Your choice is kept across later updates.
 
 Personalize your profile with built-in avatars, banners, color themes and effects in **Settings > Profiles**. In **Voice & Video**, choose Automatic, Balanced or Save data for your next stream. Adaptive quality follows connection pressure within the selected limits; audio and transport add some traffic.
 
@@ -22,13 +22,16 @@ For a new PC, open Encryption > Backup and recovery to request history from a PC
 
 ## Get started
 
-1. **Sign in or create a Relay account.** No invitation is needed. Sign-in opens inside the app, with a browser option available.
-2. **Choose Friends, or create/join a server.** Friends lets you message and call without sharing a community. End-to-end encryption is on by default for new servers. You can turn it off during creation; existing servers keep their settings.
-3. **Invite your friends.** Open **Invite friends**, choose a reachable connection and copy the invitation, then send the link. Your friend signs in with their Relay account and joins your server.
+1. **Choose how to start in Relay:**
+   - **Join with an invitation** if a friend sent you an invitation link or code.
+   - **Sign in to a server** if you already have an account on a server and know its address.
+   - **Continue with my Relay account** to use Friends and private messages across servers.
+   - **Host a server on this PC** to start your own community on your computer. End-to-end encryption is on by default for new servers; you can turn it off during creation, and existing servers keep their settings.
+2. **Invite your friends.** Open **Invite friends**, choose a reachable connection and copy the invitation, then send the link. Your friend opens the link or pastes it into **Join with an invitation**.
 
 **Just visiting?** With an invitation, a friend can also join with only a name: no password and no Relay account. They show as **Guest**, cannot invite others, and can keep their place later under **Server settings > Overview** by choosing a username and password. Guest places that nobody uses go away after 30 days. The owner can switch this off under **Server settings > Invites > Let people join with only a name**. To send a friend straight to a channel, right-click it and choose **Copy invitation to this channel**.
 
-With an HTTPS invitation and Relay installed, your friend chooses **Open Relay** in the browser. Already have a `relay://` invitation? The [invitation page](https://thebengine.github.io/Relay/) can turn it into a clickable link. Pasting the original invitation in **Join friends** remains available.
+With an HTTPS invitation and Relay installed, your friend chooses **Open Relay** in the browser. Already have a `relay://` invitation? The [invitation page](https://thebengine.github.io/Relay/) can turn it into a clickable link. Pasting the original invitation in **Join with an invitation** remains available.
 
 **Keep the host computer on.** Closing or updating the host interrupts access while its server is stopped. A private LAN address alone will not connect a friend in another home.
 
@@ -39,7 +42,7 @@ With an HTTPS invitation and Relay installed, your friend chooses **Open Relay**
 - **With Tailscale:** both friends sign in with their own Tailscale accounts and accept sharing. A separate Tailscale app is not required.
 - **Direct address:** for the same network or a server that is already reachable. Public hosting can require additional network configuration.
 
-Use **Invite friends → Change connection** to change the route, then copy a new invitation. Relay can choose between routes included in an invitation. If a browser does not open the app, use **Join friends** and paste the invitation.
+Use **Invite friends → Change connection** to change the route, then copy a new invitation. Relay can choose between routes included in an invitation. If a browser does not open the app, use **Join with an invitation** and paste the invitation.
 
 </details>
 

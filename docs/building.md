@@ -18,8 +18,10 @@ Install Rust stable MSVC, Visual Studio C++ Build Tools with a Windows SDK, CMak
 When tools are already configured on a permitted local `PATH`, set `GOMODCACHE` and `GOCACHE` explicitly, then run:
 
 ```powershell
-.\scripts\build.ps1 -SfuCacheDirectory 'C:\prepared\relay-sfu'
+.\scripts\build.ps1 -SfuCacheDirectory 'C:\prepared\relay-sfu' -WebUiArchive 'C:\prepared\web.zip'
 ```
+
+`-WebUiArchive` is required: build `web.zip` with `scripts/build-web-ui.sh --out <dir> --archive <web.zip>` first. The installer requires `dist/web.zip` and checks for / installs the Microsoft Edge WebView2 Evergreen Runtime.
 
 For the prepared tools on this Windows workspace, this single command uses explicit paths, an isolated Cargo target, and a separate output folder:
 

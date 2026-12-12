@@ -1,23 +1,24 @@
 Relay - get started with friends
 
 Your account and servers
-1. Open Relay. Sign in or choose Create account; no invitation is required.
-2. The account form opens inside Relay when WebView2 is available.
-   You can also choose to sign in with your browser.
-3. Choose Create a server, or join with a friend's invitation.
-4. Server encryption is on by default (recommended). You can turn it off when creating a server.
+1. Open Relay and choose one of the four starting paths:
+   - Join with an invitation (paste a friend's invitation link or code)
+   - Sign in to a server (connect with a server address and username/password)
+   - Continue with my Relay account (for Friends and private messages)
+   - Host a server on this PC (create a server directly on your computer)
+2. Server encryption is on by default (recommended). You can turn it off when creating a server.
 
 Invite a friend
 1. Open Invite friends > Share and copy invitation.
-2. Relay prepares the iroh connection and copies the invitation.
+2. Relay prepares the connection and copies the invitation.
 3. Send the invitation privately to your friend.
 4. Keep Relay and the host PC running while friends use your server.
 Advanced connection choices include Tailscale and direct addresses.
 Copy invitation is also available for an already prepared connection.
 
-Join friends
+Join with an invitation
 Open the invitation link in a browser and allow it to open the installed Relay.
-You can also paste the invitation in Join friends and choose Join server.
+You can also paste the invitation in Join with an invitation and choose Join server.
 If connection fails, ask the host to keep Relay open, then choose Try again.
 A local network address alone cannot reach a friend in another home.
 If a protected conversation requests confirmation, follow Settings > Encryption.
@@ -25,7 +26,7 @@ Keep device keys; an account password cannot restore lost private keys.
 
 Closing and updating
 Relay starts quietly with Windows after installation or an update.
-Turn this off in Settings > Advanced > Start Relay with Windows.
+Turn this off in Settings > Desktop > Start Relay with Windows.
 The cross hides Relay in the Windows notification area by default.
 Right-click its icon > Quit Relay to exit. Hosted servers finish closing.
 Installed Relay updates itself when idle (Settings > Advanced > Updates).

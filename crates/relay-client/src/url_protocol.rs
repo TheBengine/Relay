@@ -206,7 +206,7 @@ pub fn operation(args: &[String]) -> Result<Option<Operation>, &'static str> {
     } else if args.len() == 2 && args[1] == UNREGISTER {
         Ok(Some(Operation::Unregister))
     } else {
-        Err("Relay could not update invitation links. Open Relay and paste the invitation in Join friends.")
+        Err("Relay could not update invitation links. Open Relay and paste the invitation in Join with an invitation.")
     }
 }
 
