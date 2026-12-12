@@ -160,10 +160,11 @@ impl State {
 }
 
 /// The window's language as Fluxer names it. Benjamin chose English for the
-/// whole window whatever the PC's language (12 Dec), so dates and the clock
-/// follow `en-US` until the person picks another language in Settings.
+/// whole window whatever the PC's language, with a 24-hour clock and the day
+/// before the month (12 Dec): British English gives exactly that. The
+/// person's own pick in Settings still wins.
 fn system_locale() -> &'static str {
-    "en-US"
+    "en-GB"
 }
 
 /// The snowflake the person has on every server.
