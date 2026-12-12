@@ -64,6 +64,7 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut serde_json::Value)
 fn op(core: &mut Core, op: u8, data: &serde_json::Value) -> bool
 fn invoke(core: &mut Core, id: u64, method: &str, params: &serde_json::Value) -> bool
 fn tick(core: &mut Core)
+fn features(features: &mut discovery::Features)
 ```
 
 - Register with two lines in `fluxer_bridge/mod.rs`: `mod <area>;` and your `AREA` in the `AREAS` list, before `foundation::AREA`. Give only the hooks you need.
@@ -72,12 +73,18 @@ fn tick(core: &mut Core)
 - Relay's core holds one active server connection. For a command that belongs to one server use `core.on_server(server_id, command)`: it switches to that server first when needed and sends the command once the server is connected. It answers 503 `RELAY_BUSY` when a switch to another server is already running, and drops a queued command after 30 s. `core.active_server()` names the connected server.
 - `tick` runs about every 100 ms on the bridge thread, for timeouts of your own.
 - `core.data_dir()` is the folder for small files of your area (the config folder of this install).
+- `features` turns on the parts of the client your area serves in the discovery document (`|features| features.gifs = true`). Do not edit the discovery call in `mod.rs`.
+- A binary answer (media decrypted in Rust): `Outcome::Bytes(Bytes { status, content_type, bytes })` when it is known now, or `Outcome::Later(ticket)` and `core.complete_bytes(ticket, bytes)`. `bytes` is a `Zeroizing<Vec<u8>>`; it is sent from memory with `Cache-Control: no-store` and `nosniff`. There are no Range requests yet.
+- `core.quit()` ends Relay cleanly: the bridge finishes its loop turn, saves its state and stops, then the window closes.
 - `core.request_id()` gives a `request_id` for a `Command` that no other area uses.
 - The bridge runs on one thread. Keep your pending requests in a `thread_local!` map in your file, or ask for a field on `Core`.
 - `Core` also has: `servers()` and `server(id)` (last `Bootstrap` per signed-in server), `server_url(id)`, `ids()`, `engine()`, `origin()` (media URLs must be absolute on it), `now_ms()`, `dispatch(Dispatch)`, `deliver(&json)`, `repaint_context()`, `page_token()`.
 - Areas are asked in list order; the first `Some` wins. Every area returns `None` outside its own written list of routes. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/auth`, `/users`, `/relationships`; `messaging` has `/channels` (except the call routes), `/read-states`, `/search/messages`, `/gifs`; `voice` has `/channels/{id}/call*`, `/rtc-regions`, `/streams`, `/guilds/{id}/voice-states`.
 - The foundation's stand-ins (`POST /auth/login`, `GET /users/@me`, newest page of `GET /channels/{id}/messages`) are asked last, so claiming the path replaces them.
 - Build and try on Linux: `cargo build -p relay-client --no-default-features --features eframe/x11,web-ui-loopback --bin relay-web`, then run it with `--client <web folder from scripts/build-web-ui.sh> --loopback <port>` and `RELAY_TEST_SERVER`, `RELAY_TEST_USERNAME`, `RELAY_TEST_PASSWORD` set for a relay-server you started. Client unit tests still run only on Windows, so keep logic in the pure crate.
+- On Linux set `RELAY_CRYPTO_DIR` and `RELAY_CONFIG_DIR` to writable folders for such a run; without the first, the sign-in at start fails without a message.
+- `relay-web` starts after the classic startup steps in `main.rs` (installation check, single instance for the personal profile, profile paths, chosen data location, updater TLS), so `data_location::managed()` and friends are set as in the classic window.
+- Pictures of the real window on Windows without showing it: build with the feature `web-ui-proof` and set `RELAY_WEB_PROOF_PORT=<port>`. The window is then cloaked and never takes focus, the page is English, and `python scripts/web-ui-proof.py --port <port> --out <folder> --username .. --password .. --community ..` signs in and takes pictures over the DevTools protocol. The feature is never in a shipped build.
 - The loopback run is for development only and is not in the shipped build. It injects the same init script as the window, so gateway frames and `relay.invoke` travel over one host channel (`/__relay/host`) exactly as they travel over IPC in WebView2.
 - Seen in the browser: when HELLO arrives before the client's wasm library is ready, the client logs "Gateway outbound compression failed", reconnects and sends plain text frames. The bridge takes both.
 
@@ -123,7 +130,7 @@ Fluxer's source is not kept in Relay's repository (Benjamin, 11 December 2026). 
 - applies `ui/fluxer-patches/<area>/NNN-name.patch` in name order. A patch is in `git diff` format with paths from Fluxer's repository root. Keep patches small and mark each changed place with `// relay-patch: <reason>`.
 - copies `ui/fluxer/overrides/` over Fluxer's tree (whole-file replacements, used for Relay's own artwork),
 - copies `ui/fluxer/relay/` to `fluxer_app/src/relay/`, so our own TypeScript is imported as `@app/relay/...`,
-- builds, and writes the web folder without source maps, with `static/emoji`, `NOTICE.md`, `LICENSE` and `FLUXER_COMMIT`.
+- builds, and writes the web folder without source maps, with `static/emoji`, `NOTICE.md`, `LICENSE` and `FLUXER_COMMIT`. With `--archive <web.zip>` it also packs the folder into the one file a shipped Relay carries beside `relay-web`. `relay-web --client` takes the folder or the archive; without the option it looks for `web.zip`, then `web`, beside the program.
 
 ## Branches
 
