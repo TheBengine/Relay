@@ -90,7 +90,7 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 	};
 	const bluetoothOutput = devices?.outputs.find((d) => d.name === draft.output_device)?.bluetooth;
 	return (
-		<SettingsSection id="relay-input-output" title={<Trans>Input and output</Trans>} data-flx="relay.voice.input-output">
+		<SettingsSection id="audio" title={<Trans>Input and output</Trans>} data-flx="relay.voice.input-output">
 			<ChoiceRow<string>
 				id="input-device"
 				label={<Trans>Input device</Trans>}

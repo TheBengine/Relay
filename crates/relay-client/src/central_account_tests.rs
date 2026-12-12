@@ -1290,6 +1290,7 @@ fn persistent_signin_asks_for_a_long_lived_login_whether_or_not_it_is_advertised
                 None,
                 false,
                 Some(persistence),
+                None,
             )
         });
         let Event::Browser(url) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
