@@ -11,7 +11,7 @@
 
 use super::super::{media, Core};
 use crate::network::Command;
-use crate::relay_web::panel::{self, Action, Block, Desktop, Field, PanelView, ThisPc, Variant};
+use crate::relay_web::panel::{self, Desktop, Field, PanelView, ThisPc};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
 use relay_protocol::{Bootstrap, PERMISSION_INVITES};
 use serde_json::{json, Value};
@@ -63,36 +63,7 @@ fn desktop(address: &str) -> PanelView {
             badge,
         ));
     }
-    // Which window Relay opens at start (`web_shell::preferred` reads it).
-    let classic = media::prefs_get::<bool>(CLASSIC_UI).unwrap_or(false);
-    if let Some(window) = view.sections.iter_mut().find(|section| section.id == "relay-desktop-window") {
-        window.fields.push(Field::Check {
-            id: CLASSIC_UI.into(),
-            label: "Use the classic interface".into(),
-            description: Some("Relay opens in the earlier window from the next start. Turn it off there under Settings, then start Relay again to come back.".into()),
-            value: classic,
-        });
-        if classic {
-            window.blocks.push(Block::Note { text: "Start Relay again to open the classic interface.".into() });
-            window.actions.push(Action::new(QUIT, "Quit Relay now", Variant::Secondary));
-        }
-    }
     view
-}
-
-/// The top-level preference that picks the classic window at start.
-const CLASSIC_UI: &str = "classic_ui";
-const QUIT: &str = "quit_for_classic";
-
-/// `panel.action` on Desktop: "Quit Relay now" after choosing the classic
-/// interface. The person starts Relay again themselves.
-pub(super) fn desktop_action(core: &mut Core, params: &Value) -> Result<PanelView, ApiError> {
-    let action = params.get("action").and_then(Value::as_str).unwrap_or_default();
-    if action != QUIT || !media::prefs_get::<bool>(CLASSIC_UI).unwrap_or(false) {
-        return Err(ApiError::field("action", "This button is not available now."));
-    }
-    core.quit();
-    Ok(desktop(""))
 }
 
 /// `panel.action` on This PC: game activity stop button.
@@ -132,7 +103,6 @@ const SWITCHES: &[(&str, &str)] = &[
     ("desktop", "close_to_tray"),
     ("desktop", "taskbar_badge"),
     ("desktop", "host_link_previews"),
-    ("desktop", CLASSIC_UI),
 ];
 
 /// `panel.input {panel, field, value}`: answers the new view.
@@ -200,9 +170,11 @@ mod tests {
 
     #[test]
     fn desktop_leaves_out_the_egui_appearance_reset() {
-        let (sections, fields) = ids(&desktop("http://127.0.0.1:1"));
+        let view = desktop("http://127.0.0.1:1");
+        let (sections, fields) = ids(&view);
         assert!(!sections.iter().any(|s| s == "relay-desktop-reset"));
         assert!(sections.iter().any(|s| s == "relay-desktop-about"));
-        assert_eq!(fields, ["close_to_tray", "taskbar_badge", "classic_ui", "host_link_previews"]);
+        assert_eq!(fields, ["close_to_tray", "taskbar_badge", "host_link_previews"]);
+        assert!(!serde_json::to_string(&view).unwrap().to_lowercase().contains("classic"));
     }
 }

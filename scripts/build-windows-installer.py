@@ -29,10 +29,9 @@ RECOVERY_APP_ID = '68e09dab-cada-4de3-b9d3-e2a9bdb8036c'
 RECOVERY_APP_NAME = 'Relay Recovery Fixture'
 RECOVERY_PROBES = ('temp', 'intent', 'payload', 'committed', 'done')
 BINARY_NAMES = {'relay.exe', 'relay-server.exe', 'livekit-server.exe'}
-DISTRIBUTION_BINARIES = {'Relay.exe', 'dist/relay.exe', 'dist/relay-server.exe', 'dist/livekit-server.exe', 'dist/relay-network.exe'}
-# Present only in a build which includes the account-free connection, or the
-# new interface's files (one archive that relay.exe reads beside itself).
-OPTIONAL_BINARIES = {'dist/relay-iroh.exe', 'dist/web.zip'}
+DISTRIBUTION_BINARIES = {'Relay.exe', 'dist/relay.exe', 'dist/relay-server.exe', 'dist/livekit-server.exe', 'dist/relay-network.exe', 'dist/web.zip'}
+# Present only in a build which includes the account-free connection.
+OPTIONAL_BINARIES = {'dist/relay-iroh.exe'}
 DISTRIBUTION_GUIDE = 'LAES-MIG.txt'
 INTERNAL_DOCUMENTATION = frozenset(name.casefold() for name in (
     'LAES-MIG.md', 'DISCORD.md', 'NATIVE-KONTROL.md', 'RESSOURCER.md',

@@ -111,151 +111,112 @@ fn default_client() -> Option<PathBuf> {
     })
 }
 
-/// Written when the new window could not show its page, so the next start of
-/// this version opens the classic window instead of failing again.
-const FAILED_MARK: &str = "web-window-failed";
+const DOWNLOAD_PAGE_URL: &str = "https://github.com/TheBengine/Relay/releases/latest";
+const WEBVIEW2_DOWNLOAD_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
-/// The pure part of [`preferred`]: an ordinary start, not opted out, and the
-/// new window did not fail in this version.
-fn ordinary_start(
-    args: &[String],
-    classic_asked: bool,
-    preferences: Option<&serde_json::Value>,
-    failed_version: Option<&str>,
-) -> bool {
-    // Tools, tests and picture runs pass flags of their own and keep the
-    // classic window; only these belong to an ordinary start. The installer
-    // opens Relay after an install or update with `--wait-for-installer=`
-    // (Relay.iss), which is an ordinary start too.
-    let ordinary = args.iter().skip(1).all(|arg| {
-        matches!(arg.as_str(), "--start-in-tray" | "--background")
-            || arg.starts_with("--wait-for-installer=")
-            || !arg.starts_with('-')
-    });
-    let opted_out = classic_asked
-        || preferences
-            .and_then(|preferences| preferences.get("classic_ui"))
-            .and_then(|value| value.as_bool())
-            == Some(true);
-    ordinary && !opted_out && failed_version != Some(env!("CARGO_PKG_VERSION"))
+/// Opens a native Windows prompt with Yes/No and opens `url` via `ShellExecuteW`
+/// (no console window) if the person chooses Yes.
+fn show_native_link_dialog(title: &str, message: &str, url: &str, quiet: bool) {
+    eprintln!("{message}");
+    if quiet {
+        return;
+    }
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, IDYES, MB_ICONERROR, MB_YESNO, SW_SHOWNORMAL,
+        };
+        let body: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
+        let caption: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        if MessageBoxW(
+            None,
+            PCWSTR(body.as_ptr()),
+            PCWSTR(caption.as_ptr()),
+            MB_ICONERROR | MB_YESNO,
+        ) == IDYES
+        {
+            let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+            let target: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+            let _ = ShellExecuteW(
+                None,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(target.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (title, url);
 }
 
-/// Whether `relay` opens the new interface. The classic window stays the
-/// reserve: it opens when the person asked for it (`--classic`,
-/// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
-/// the start carries tool or test flags, when the interface files are
-/// missing, and after the new window failed in this version (for example
-/// because WebView2 is not installed).
-pub(crate) fn preferred(args: &[String]) -> bool {
-    if !cfg!(windows) {
-        return false;
+/// Native repair dialog shown when installation startup verification fails (G15).
+pub(crate) fn show_installation_repair_dialog(quiet: bool) {
+    show_native_link_dialog(
+        "Relay — Installation needs repair",
+        "Installation needs repair. Run the Relay installer again.\n\nOpen the Relay download page now?",
+        DOWNLOAD_PAGE_URL,
+        quiet,
+    );
+}
+
+/// Cleans up legacy classic-interface keys from `preferences.json` through the
+/// protected `preferences_file` helper (never overwriting an unreadable file)
+/// and deletes any stale `web-window-failed` mark from Relay 2.0.x.
+fn migrate_from_classic(config: &std::path::Path) {
+    let failed_mark = config.join("web-window-failed");
+    if failed_mark.exists() {
+        let _ = std::fs::remove_file(&failed_mark);
     }
-    let config = config_dir();
-    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"))
-        .map(serde_json::Value::Object);
-    let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
-    if !ordinary_start(
-        args,
-        std::env::var_os("RELAY_CLASSIC_UI").is_some(),
-        preferences.as_ref(),
-        failed.as_deref().map(str::trim),
-    ) {
-        return false;
+    let prefs_path = config.join("preferences.json");
+    if let Ok(Some(mut map)) = crate::preferences_file::read(&prefs_path) {
+        if map.remove("classic_ui").is_some() {
+            if let Err(error) = crate::preferences_file::write(&prefs_path, &map) {
+                eprintln!("relay-web: could not clean up legacy classic_ui preference: {error}");
+            }
+        }
     }
-    let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
-    // WebView2 is part of Windows 11 and of current Windows 10. Where it is
-    // missing the window fails to open its page, leaves its mark, and the
-    // next start opens the classic window.
-    files
 }
 
 #[cfg(test)]
-mod start_tests {
-    use super::ordinary_start;
+mod migration_tests {
+    use super::migrate_from_classic;
+    use serde_json::json;
 
-    fn args(list: &[&str]) -> Vec<String> {
-        std::iter::once("relay.exe")
-            .chain(list.iter().copied())
-            .map(str::to_owned)
-            .collect()
+    #[test]
+    fn upgrade_removes_classic_ui_and_failed_mark_while_keeping_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs_path = dir.path().join("preferences.json");
+        let mark_path = dir.path().join("web-window-failed");
+        let mut prefs = serde_json::Map::new();
+        prefs.insert("classic_ui".into(), json!(true));
+        prefs.insert("close_to_tray".into(), json!(false));
+        prefs.insert("server".into(), json!("https://friends.example"));
+        crate::preferences_file::write(&prefs_path, &prefs).unwrap();
+        std::fs::write(&mark_path, "2.0.1").unwrap();
+
+        migrate_from_classic(dir.path());
+
+        assert!(!mark_path.exists());
+        let after = crate::preferences_file::read(&prefs_path).unwrap().unwrap();
+        assert!(!after.contains_key("classic_ui"));
+        assert_eq!(after.get("close_to_tray"), Some(&json!(false)));
+        assert_eq!(after.get("server"), Some(&json!("https://friends.example")));
     }
 
     #[test]
-    fn an_ordinary_start_opens_the_new_window() {
-        assert!(ordinary_start(&args(&[]), false, None, None));
-        assert!(ordinary_start(
-            &args(&["--start-in-tray"]),
-            false,
-            None,
-            None
-        ));
-        assert!(ordinary_start(
-            &args(&["relay://join?v=5"]),
-            false,
-            None,
-            None
-        ));
-        let other = serde_json::json!({"classic_ui": false, "close_to_tray": true});
-        assert!(ordinary_start(
-            &args(&[]),
-            false,
-            Some(&other),
-            Some("0.0.1-other")
-        ));
-    }
+    fn upgrade_never_overwrites_an_unreadable_preferences_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs_path = dir.path().join("preferences.json");
+        let corrupt = b"RLYPREF1 unreadable bytes";
+        std::fs::write(&prefs_path, corrupt).unwrap();
 
-    #[test]
-    fn the_start_after_an_install_or_update_opens_the_new_window() {
-        // Relay.iss: "Open Relay" on the last page and the restart after an
-        // update both start `relay.exe --wait-for-installer=<identity>`.
-        assert!(ordinary_start(
-            &args(&["--wait-for-installer=1234:5678:9"]),
-            false,
-            None,
-            None
-        ));
-        // The installer's helper starts still do their job in the classic
-        // code path.
-        assert!(!ordinary_start(
-            &args(&["--register-windows-startup", "--wait-for-installer=1:2:3"]),
-            false,
-            None,
-            None
-        ));
-        // A chosen classic window stays chosen after an update.
-        let classic = serde_json::json!({"classic_ui": true});
-        assert!(!ordinary_start(
-            &args(&["--wait-for-installer=1:2:3"]),
-            false,
-            Some(&classic),
-            None
-        ));
-    }
+        migrate_from_classic(dir.path());
 
-    #[test]
-    fn the_classic_window_is_the_reserve() {
-        // Asked for on the command line or in the environment.
-        assert!(!ordinary_start(&args(&["--classic"]), false, None, None));
-        assert!(!ordinary_start(&args(&[]), true, None, None));
-        // Chosen in the settings.
-        let chosen = serde_json::json!({"classic_ui": true});
-        assert!(!ordinary_start(&args(&[]), false, Some(&chosen), None));
-        // Tools, tests and picture runs.
-        assert!(!ordinary_start(
-            &args(&["--capture", "out.png"]),
-            false,
-            None,
-            None
-        ));
-        assert!(!ordinary_start(
-            &args(&["--profile", "qa"]),
-            false,
-            None,
-            None
-        ));
-        // The new window failed in this version.
-        let version = env!("CARGO_PKG_VERSION");
-        assert!(!ordinary_start(&args(&[]), false, None, Some(version)));
+        assert_eq!(std::fs::read(&prefs_path).unwrap(), corrupt);
     }
 }
 
@@ -547,10 +508,19 @@ fn page_message(
 const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
 
 pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
+    let quiet = std::env::args().any(|arg| arg == "--background")
+        || (cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some());
     let options = match options() {
         Ok(options) => options,
         Err(error) => {
-            eprintln!("{error}");
+            show_native_link_dialog(
+                "Relay — Interface files missing",
+                &format!(
+                    "{error}\n\nReinstall Relay to restore its interface files.\n\nOpen the Relay download page now?"
+                ),
+                DOWNLOAD_PAGE_URL,
+                quiet || std::env::args().any(|arg| arg == "--loopback"),
+            );
             return 2;
         }
     };
@@ -559,6 +529,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
         eprintln!("Relay cannot use its data folder: {error}");
         return 2;
     }
+    migrate_from_classic(&config);
     let (events, inbox) = mpsc::channel::<HostEvent>();
     let wake = {
         let events = std::sync::Mutex::new(events.clone());
@@ -1039,15 +1010,17 @@ mod window {
                 match self.open(ctx) {
                     Ok(view) => self.view = Some(view),
                     Err(error) => {
-                        // The next start of this version opens the classic
-                        // window; an update tries the new one again.
-                        let _ = std::fs::write(
-                            self.placement_file.with_file_name(super::FAILED_MARK),
-                            env!("CARGO_PKG_VERSION"),
+                        let message = "Relay needs Microsoft Edge WebView2. Install it, then start Relay again.";
+                        super::show_native_link_dialog(
+                            "Relay — Microsoft Edge WebView2 required",
+                            &format!(
+                                "{message}\n\nOpen Microsoft's WebView2 download page now?"
+                            ),
+                            super::WEBVIEW2_DOWNLOAD_URL,
+                            proof_port().is_some(),
                         );
-                        self.failed = Some(format!(
-                            "{error}\n\nClose Relay and start it again: it will open in the classic window."
-                        ));
+                        self.failed = Some(format!("{message}\n\n({error})"));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
             }

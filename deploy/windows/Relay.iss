@@ -974,9 +974,53 @@ begin
 end;
 #endif
 
+function WebView2Installed: Boolean;
+var Version: String;
+const ClientKey = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+begin
+  Result := False;
+  if RegQueryStringValue(HKLM32, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+    Result := True; exit;
+  end;
+  if RegQueryStringValue(HKLM64, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+    Result := True; exit;
+  end;
+  if RegQueryStringValue(HKCU, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+    Result := True; exit;
+  end;
+end;
+
+procedure EnsureWebView2Installed;
+var Bootstrapper, Error: String; ResultCode: Integer;
+begin
+  if WebView2Installed then exit;
+  Log('Microsoft Edge WebView2 Runtime is missing; installing Evergreen Runtime.');
+  try
+    DownloadTemporaryFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', 'MicrosoftEdgeWebview2Setup.exe', '', nil);
+    Bootstrapper := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
+    if not InstallationRegularPath(Bootstrapper, False, Error) then begin
+      Log('WebView2 bootstrapper path check failed: ' + Error);
+      exit;
+    end;
+    if not Exec(Bootstrapper, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin
+      Log('WebView2 bootstrapper could not start: ' + SysErrorMessage(ResultCode));
+    end else begin
+      Log('WebView2 bootstrapper exited with code ' + IntToStr(ResultCode));
+    end;
+  except
+    Log('WebView2 download or install failed: ' + GetExceptionMessage);
+  end;
+  if not WebView2Installed then begin
+    Log('Microsoft Edge WebView2 Runtime is still not detected after setup.');
+    if not WizardSilent then
+      MsgBox('Relay needs Microsoft Edge WebView2 Runtime, which could not be installed automatically. Install Microsoft Edge WebView2, then start Relay.', mbInformation, MB_OK);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then InstallationBegin;
+  if CurStep = ssPostInstall then EnsureWebView2Installed;
   if CurStep = ssDone then begin
     InstallationFinish;
 #if Str(RelayRegisterStartup) == "1"

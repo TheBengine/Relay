@@ -205,7 +205,11 @@ fn main() -> eframe::Result<()> {
             eprintln!("{}", installation.diagnostic());
             std::process::exit(2);
         }
-        return installation_recovery_ui::run(&args);
+        #[cfg(feature = "web-ui")]
+        web_shell::show_installation_repair_dialog(args.iter().any(|arg| arg == "--background"));
+        #[cfg(not(feature = "web-ui"))]
+        eprintln!("Installation needs repair. Run the Relay installer again.");
+        std::process::exit(2);
     }
     if original_args.iter().any(|arg| arg.to_str().is_none()) {
         eprintln!("Relay could not read its startup request.");
@@ -321,61 +325,19 @@ fn main() -> eframe::Result<()> {
         }
     }
     relay_updater::initialize_tls_provider();
-    // The new UI is this binary's module tree with its own window. It starts
-    // here so the profile, the single-instance owner and the data location
-    // are set up exactly as for the classic window.
-    #[cfg(feature = "web-ui")]
-    if option_env!("CARGO_BIN_NAME") == Some("relay-web") || web_shell::preferred(&args) {
+    #[cfg(all(feature = "web-ui", any(windows, feature = "web-ui-loopback")))]
+    {
         std::process::exit(web_shell::run(launch));
     }
-    let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))
-        .expect("The bundled Relay icon must be a valid PNG")
-        .into_rgba8();
-    let (width, height) = icon.dimensions();
-    let capture_only = args.iter().any(|argument| argument == "--capture");
-    let size = args
-        .iter()
-        .position(|a| a == "--size")
-        .and_then(|i| args.get(i + 1))
-        .and_then(|s| s.split_once('x'))
-        .and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?]))
-        .filter(|s| s[0].is_finite() && s[1].is_finite() && s[0] >= 940.0 && s[1] >= 650.0)
-        .unwrap_or([1320.0, 850.0]);
-    let position = args
-        .iter()
-        .position(|arg| arg == "--position")
-        .and_then(|index| args.get(index + 1))
-        .and_then(|value| value.split_once(','))
-        .and_then(|(x, y)| Some(egui::pos2(x.parse().ok()?, y.parse().ok()?)))
-        .filter(|position| position.x.is_finite() && position.y.is_finite());
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Relay")
-        .with_decorations(false)
-        .with_resizable(true)
-        .with_icon(egui::IconData {
-            rgba: icon.into_raw(),
-            width,
-            height,
-        })
-        .with_active(!capture_only && !start_in_tray && !args.iter().any(|arg| arg == "--background"))
-        .with_visible(!capture_only && !start_in_tray)
-        .with_inner_size(size)
-        .with_min_inner_size([940.0, 650.0]);
-    if let Some(position) = position {
-        viewport = viewport.with_position(position);
+    #[cfg(not(all(feature = "web-ui", any(windows, feature = "web-ui-loopback"))))]
+    {
+        let _ = launch;
+        eprintln!("The Relay app runs on Windows. Developers: relay-web --loopback");
+        std::process::exit(2);
     }
-    let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
-        viewport,
-        ..Default::default()
-    };
-    eframe::run_native(
-        "Relay",
-        options,
-        Box::new(move |cc| Box::new(app::RelayApp::new(cc, launch))),
-    )
 }
 
+#[allow(unused_imports)]
 use eframe::egui;
 
 mod thread_priority;
