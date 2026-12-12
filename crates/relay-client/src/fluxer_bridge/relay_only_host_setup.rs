@@ -129,6 +129,9 @@ pub(super) struct HostSetup {
     opened: bool,
     pub(super) step: Step,
     error: Option<String>,
+    /// Landing + login details captured once the owner signed in, handed to
+    /// the start page when this flow (or the post-setup invite dialog) ends.
+    pub(super) done_info: Option<Value>,
 }
 
 fn route_value(route: Choice) -> &'static str {
@@ -155,6 +158,7 @@ pub(super) fn start() -> HostSetup {
         opened: false,
         step: Step::Choose,
         error: None,
+        done_info: None,
     }
 }
 
@@ -443,6 +447,7 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
             let (changed, done) = join::on_update(core, join, update);
             match signed_in_to.filter(|_| done) {
                 Some(server_id) => {
+                    host.done_info = join.landing.take();
                     signed_in(core, host, server_id);
                     (true, false)
                 }
@@ -533,6 +538,9 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
     let iroh_available = crate::iroh_route::available();
     let older = older_servers();
     if !older.is_empty() {
+        view.blocks.push(Block::Note {
+            text: "This is a server running on this computer. To sign in to a server somewhere else, use Sign in to a server.".into(),
+        });
         let options = older
             .iter()
             .map(|s| {
@@ -547,12 +555,16 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
             .collect();
         view.fields.push(Field::Choice {
             id: "older".into(),
-            label: "Other servers on this PC".into(),
+            label: "Servers hosted on this PC".into(),
             value: host.older.clone(),
             options,
             error: None,
         });
-        view.actions.push(Action::new("open_older", "Open chosen server", Variant::Secondary).enabled(!host.older.is_empty()));
+        view.actions.push(Action::new("open_older", "Open local server", Variant::Secondary).enabled(!host.older.is_empty()));
+    } else {
+        view.blocks.push(Block::Note {
+            text: "This is for running a server on this computer. To sign in to a server somewhere else, close this and choose Sign in to a server.".into(),
+        });
     }
     view.blocks.push(Block::Text {
         text: "Your existing servers are kept. One local server runs at a time on this PC.".into(),
@@ -602,7 +614,11 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
 }
 
 pub(super) fn view(host: &HostSetup) -> FlowView {
-    let title = if host.opened || matches!(host.step, Step::Opening { .. }) { "Open your server" } else { "Create your server" };
+    let title = if host.opened || matches!(host.step, Step::Opening { .. }) {
+        "Open a server on this PC"
+    } else {
+        "Host a server on this PC"
+    };
     let mut view = FlowView { title: title.into(), ..Default::default() };
     match &host.step {
         Step::Choose => choose_view(host, &mut view),
@@ -799,6 +815,9 @@ mod tests {
         assert!(shown.actions.iter().any(|a| a.id == "tailscale_sign_in"));
         assert!(!serde_json::to_string(&shown).unwrap().to_lowercase().contains("classic"));
         let choose = view(&start());
-        assert!(!serde_json::to_string(&choose).unwrap().to_lowercase().contains("classic"));
+        let choose_json = serde_json::to_string(&choose).unwrap();
+        assert!(!choose_json.to_lowercase().contains("classic"));
+        assert!(choose_json.contains("Sign in to a server"));
+        assert_eq!(choose.title, "Host a server on this PC");
     }
 }

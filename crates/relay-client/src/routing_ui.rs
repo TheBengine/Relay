@@ -230,6 +230,7 @@ impl RelayApp {
                         server_name: "The Commons".into(),
                         server_id: "6f1c2b9e-4d4f-4c4e-9a59-2f1d6c1d0a11".into(),
                         protocol_version: relay_protocol::API_PROTOCOL_VERSION,
+                        version: None,
                         rtc_enabled: true,
                         setup_required: None,
                         guest_join: true,

@@ -143,9 +143,35 @@ pub(super) struct Join {
     guest_pending: bool,
     /// The plain-http question came from the passkey sign-in button.
     passkey_pending: bool,
+    /// Opened from "Sign in to a server" (server address first, not an invitation).
+    direct_sign_in: bool,
+    /// When the user typed an address without a scheme, try https:// first and
+    /// fall back to this http:// address if https:// cannot connect.
+    fallback_http: Option<String>,
+    /// True once the fallback from https:// to http:// ran.
+    tried_https: bool,
     /// Where the page goes once the dialog closes after joining: the new
-    /// community, and the invitation's channel when it named one.
+    /// community, its channel when named, and `login` so the start page can
+    /// finish signing in to the session the core already holds.
     pub(super) landing: Option<Value>,
+}
+
+fn parse_server_address(raw: &str) -> Result<(String, Option<String>), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Enter a server address or paste an invitation.".into());
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("Enter a server address without spaces, or paste an invitation.".into());
+    }
+    let has_scheme = trimmed.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+        || trimmed.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://"));
+    if has_scheme {
+        return normalize_url(trimmed).map(|url| (url, None));
+    }
+    let https = normalize_url(&format!("https://{trimmed}"))?;
+    let http = normalize_url(&format!("http://{trimmed}")).ok();
+    Ok((https, http))
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -172,6 +198,9 @@ pub(super) fn start(params: &Value) -> Join {
         use_account: false,
         guest_pending: false,
         passkey_pending: false,
+        direct_sign_in: false,
+        fallback_http: None,
+        tried_https: false,
         landing: None,
     };
     join.text = text;
@@ -183,13 +212,28 @@ pub(super) fn start(params: &Value) -> Join {
 }
 
 /// `flow.open {kind: "password_reset", params: {url}}` for a saved community,
-/// and `kind: "sign_in"` (`resetting` false) to sign in to it again.
+/// and `kind: "sign_in"` (`resetting` false) either for a saved community
+/// (`params.url`) or from the start screen ("Sign in to a server", no `url`).
 pub(super) fn start_saved(core: &mut Core, params: &Value, resetting: bool) -> Result<Join, ApiError> {
-    let url = params.get("url").and_then(Value::as_str).ok_or_else(|| ApiError::field("url", "Which community?"))?;
+    let url = params
+        .get("url")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|u| !u.is_empty());
+    let Some(url) = url else {
+        if resetting {
+            return Err(ApiError::field("url", "Which community?"));
+        }
+        let mut join = start(params);
+        join.direct_sign_in = true;
+        join.form.registering = false;
+        return Ok(join);
+    };
     let url = normalize_url(url).map_err(|error| ApiError::field("url", error))?;
     let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
     let entry = saved.iter().find(|s| normalize_url(&s.url).ok().as_deref() == Some(url.as_str()));
     let mut join = start(params);
+    join.direct_sign_in = !resetting;
     join.form.url = url;
     join.form.registering = false;
     join.resetting = resetting;
@@ -341,22 +385,34 @@ pub(super) fn input(join: &mut Join, field: &str, value: &Value) -> Result<(), A
 pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<bool, ApiError> {
     match (action, &join.step) {
         ("join", Step::Paste) => match Invitation::parse(&join.text) {
-            Ok(invitation) => begin(core, join, invitation, connection_prefs()),
-            // A server's own address (the owner, or anyone with an account
-            // there): sign in to it, as the classic start page allows.
-            Err(error) => match normalize_url(&join.text) {
-                Ok(url) => {
+            Ok(invitation) => {
+                join.fallback_http = None;
+                join.tried_https = false;
+                begin(core, join, invitation, connection_prefs());
+            }
+            // A server address (with or without http:// / https://): try HTTPS
+            // first when no scheme was given, then fall back to HTTP with
+            // plain-http consent before any password is sent.
+            Err(invite_error) => match parse_server_address(&join.text) {
+                Ok((url, fallback_http)) => {
+                    join.form.setup.edited(&mut join.form.invite);
                     join.form.url = url;
+                    join.fallback_http = fallback_http;
+                    join.tried_https = false;
                     join.form.registering = false;
                     check(core, join, false);
                 }
-                Err(_) => join.error = Some(error),
+                Err(addr_error) => {
+                    join.error = Some(if join.direct_sign_in { addr_error } else { invite_error });
+                }
             },
         },
         ("cancel", Step::Routing(_)) | ("another", Step::Refused(_) | Step::Private(_) | Step::Checking | Step::Account) => {
             join.form.setup.edited(&mut join.form.invite);
             join.form.password.clear();
             join.form.url.clear();
+            join.fallback_http = None;
+            join.tried_https = false;
             join.error = None;
             join.step = Step::Paste;
         }
@@ -673,7 +729,35 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
                 }
             }
             if join.form.setup.verified_for(&join.form.url) {
+                join.fallback_http = None;
+                if join.form.setup.route_note.is_none()
+                    && join.form.setup.invitation.is_none()
+                    && !join.own_server
+                {
+                    join.form.setup.route_note = if join.form.url.starts_with("https://") {
+                        Some("Connected over HTTPS (encrypted).".into())
+                    } else if join.tried_https {
+                        Some("HTTPS was not available; connected over HTTP (not encrypted).".into())
+                    } else if join.form.url.starts_with("http://") {
+                        Some("Connected over HTTP (not encrypted).".into())
+                    } else {
+                        None
+                    };
+                }
                 join.step = Step::Account;
+            } else if let Some(Err(error)) = &join.form.setup.result {
+                let version_or_pin = error.contains("Relay ")
+                    || error.contains("older version")
+                    || error.contains("newer version")
+                    || error.contains("different community");
+                if !version_or_pin {
+                    if let Some(http_url) = join.fallback_http.take() {
+                        join.form.setup.edited(&mut join.form.invite);
+                        join.form.url = http_url;
+                        join.tried_https = true;
+                        check(core, join, true);
+                    }
+                }
             }
             (true, false)
         }
@@ -688,7 +772,7 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
                 join.form.registering = true;
             }
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
-            join.error = Some(friendly(error));
+            join.error = Some(friendly(error, join.form.registering));
             join.form.password.clear();
             join.step = Step::Account;
             (true, false)
@@ -696,7 +780,7 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
         Update::Error(error) if matches!(join.step, Step::Signing) => {
             // As `authenticator_ui::required`.
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
-            join.error = Some(friendly(error));
+            join.error = Some(friendly(error, join.form.registering));
             join.form.password.clear();
             join.step = Step::Account;
             (true, false)
@@ -748,15 +832,20 @@ fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protoco
             eprintln!("relay-web: the invitation proof was not sent: {:?}", refused.body);
         }
     }
-    join.landing = Some(landing(core, &bootstrap.server_id, join.form.setup.invitation.as_ref().and_then(|i| i.channel.as_deref())));
+    join.landing = Some(landing(
+        core,
+        &bootstrap.server_id,
+        join.form.setup.invitation.as_ref().and_then(|i| i.channel.as_deref()),
+        &bootstrap.user.username,
+        url,
+    ));
     join.form.password.clear();
 }
 
 /// `done.open` for the page: the community's guild id, and the channel's when
-/// the invitation named one. The ids are the ones the community's guild will
-/// carry, so the page can go there as soon as it has arrived. A voice channel
-/// is only shown; joining the call stays the person's own click.
-fn landing(core: &mut Core, server_id: &str, channel: Option<&str>) -> Value {
+/// the invitation named one, plus `login` (`username@url`) so the start page
+/// can enter the session the core already opened without asking for a password.
+fn landing(core: &mut Core, server_id: &str, channel: Option<&str>, username: &str, url: &str) -> Value {
     use relay_fluxer_bridge::ids::Kind;
     let now = core.now_ms();
     let guild = core.ids().snowflake(Kind::Community, server_id, now);
@@ -765,13 +854,26 @@ fn landing(core: &mut Core, server_id: &str, channel: Option<&str>) -> Value {
     if let Some(channel) = channel {
         open["channel_id"] = Value::String(channel.to_string());
     }
-    serde_json::json!({ "open": open })
+    serde_json::json!({ "open": open, "login": format!("{username}@{url}") })
 }
 
-fn friendly(error: &str) -> String {
-    match error {
+fn friendly(error: &str, registering: bool) -> String {
+    let trimmed = error.trim();
+    match trimmed {
         relay_protocol::AUTHENTICATOR_REQUIRED => "Enter the code from your authenticator app.".into(),
         relay_protocol::AUTHENTICATOR_INVALID => "That authenticator code didn't work. Try the newest code.".into(),
+        "Access denied" if registering => {
+            "This server only lets people with an invitation create an account. If you already have an account, sign in.".into()
+        }
+        "Access denied" => {
+            "Access denied. Check your username and password, or ask the server owner for help.".into()
+        }
+        other if other.eq_ignore_ascii_case("Incorrect username or password") => {
+            "Wrong username or password. Check for typos and try again, or choose Forgot your password?.".into()
+        }
+        other if other.contains("Cannot reach") || other == crate::network::SERVER_TIMEOUT => {
+            "Could not reach this server. Check the address, port and firewall, and make sure the server is running.".into()
+        }
         other => other.to_owned(),
     }
 }
@@ -875,32 +977,49 @@ fn text_field(id: &str, label: &str, value: &str, placeholder: Option<&str>, max
 }
 
 pub(super) fn view(join: &Join) -> FlowView {
-    let title = match (join.own_server, join.account_ok) {
-        (true, true) => "Open your server",
-        (true, false) => "Create your server",
-        _ => "Join a friend's server",
+    let title = match (join.own_server, join.account_ok, join.direct_sign_in) {
+        (true, true, _) => "Open a server on this PC",
+        (true, false, _) => "Host a server on this PC",
+        (false, _, true) => "Sign in to a server",
+        (false, _, false) => "Join with an invitation",
     };
     let mut view = FlowView { title: title.into(), ..Default::default() };
     let own = join.own_server;
+    let direct = join.direct_sign_in;
     // On this PC's own server there is no invitation to swap; its dialog
     // offers Cancel instead.
     let another = || {
         if own {
             Action::new("cancel_own", "Cancel", Variant::Secondary)
+        } else if direct {
+            Action::new("another", "Use another address", Variant::Secondary)
         } else {
             Action::new("another", "Use another invitation", Variant::Secondary)
         }
     };
     match &join.step {
         Step::Paste => {
-            view.blocks.push(Block::Text {
-                text: "Paste the invitation your friend sent you, or the address of a server where you already have an account.".into(),
-            });
-            view.fields.push(text_field("invitation", "Invitation or server address", &join.text, Some("https://… or relay://…"), 8192));
-            view.blocks.push(Block::Note { text: "Relay checks the connection before you sign in.".into() });
-            let mut join_button = Action::new("join", "Join server", Variant::Primary);
-            join_button.enabled = !join.text.trim().is_empty();
-            view.actions.push(join_button);
+            if direct {
+                view.blocks.push(Block::Text {
+                    text: "Enter the address of the server where you already have an account, or paste an invitation link.".into(),
+                });
+                view.fields.push(text_field("invitation", "Server address", &join.text, Some("myserver.example or 1.2.3.4:4580"), 8192));
+                view.blocks.push(Block::Note {
+                    text: "Relay tries HTTPS first, then HTTP if needed, and checks the server before you sign in.".into(),
+                });
+                let mut button = Action::new("join", "Continue", Variant::Primary);
+                button.enabled = !join.text.trim().is_empty();
+                view.actions.push(button);
+            } else {
+                view.blocks.push(Block::Text {
+                    text: "Paste the invitation your friend sent you, or the address of a server where you already have an account.".into(),
+                });
+                view.fields.push(text_field("invitation", "Invitation or server address", &join.text, Some("https://… or relay://…"), 8192));
+                view.blocks.push(Block::Note { text: "Relay checks the connection before you sign in.".into() });
+                let mut join_button = Action::new("join", "Join server", Variant::Primary);
+                join_button.enabled = !join.text.trim().is_empty();
+                view.actions.push(join_button);
+            }
         }
         Step::Routing(job) => {
             let waited = job.waited();
@@ -1039,10 +1158,15 @@ pub(super) fn view(join: &Join) -> FlowView {
                         title: "Your server didn't respond".into(),
                         text: "It may still be starting. Try again in a moment.".into(),
                     });
+                } else if unreachable && join.form.setup.invitation.is_none() {
+                    view.blocks.push(Block::Warning {
+                        title: "Could not reach this server".into(),
+                        text: "Check the address and port, make sure the server is running, and check your firewall or VPN. If the server uses Tailscale, make sure Tailscale is connected.".into(),
+                    });
                 } else if unreachable {
                     view.blocks.push(Block::Warning {
                         title: "Your friend's server didn't respond".into(),
-                        text: "Ask your friend to open Relay. Under their server's name it should say \"Friends can join\".".into(),
+                        text: "Ask your friend to open Relay (under their server's name it should say \"Friends can join\"), or check the address, port and firewall.".into(),
                     });
                 } else {
                     view.blocks.push(Block::Warning { title: "Relay could not connect".into(), text: error.clone() });
@@ -1051,7 +1175,13 @@ pub(super) fn view(join: &Join) -> FlowView {
                 view.actions.push(Action::new("retry", "Try again", Variant::Primary));
             }
             _ => {
-                let text = if own { "Connecting to your new server…" } else { "Connecting to your friend's server…" };
+                let text = if own {
+                    "Connecting to your server on this PC…"
+                } else if direct {
+                    "Connecting to the server…"
+                } else {
+                    "Connecting to your friend's server…"
+                };
                 view.blocks.push(Block::Status { text: text.into(), busy: true });
                 view.actions.push(another());
             }
@@ -1084,14 +1214,14 @@ fn account_view(join: &Join, view: &mut FlowView) {
         (None, false) => "Sign in".into(),
     };
     if join.own_server {
-        view.title = if join.account_ok { "Open your server" } else { "Create your server" }.into();
+        view.title = if join.account_ok { "Open a server on this PC" } else { "Host a server on this PC" }.into();
     }
     if let Some(note) = &join.form.setup.route_note {
         view.blocks.push(Block::Success { text: note.clone() });
     }
     view.blocks.push(Block::Text {
         text: if registering && join.own_server {
-            "Create the first account. It owns and manages this server."
+            "This is a new, empty server on this PC. Create the first account — it owns and manages this server."
         } else if registering {
             "Choose a username and password for this server."
         } else {
@@ -1152,7 +1282,7 @@ fn account_view(join: &Join, view: &mut FlowView) {
         if signing {
             "Connecting…"
         } else if registering && join.own_server {
-            "Create account"
+            "Create the first account"
         } else if registering {
             "Create account and join"
         } else {
@@ -1356,5 +1486,37 @@ mod tests {
         j.form.password = "secret-password".into();
         let text = serde_json::to_string(&view(&j)).unwrap();
         assert!(!text.contains("secret-password"));
+    }
+
+    #[test]
+    fn bare_server_address_tries_https_then_http() {
+        let (https, http) = parse_server_address("1.2.3.4:4580").unwrap();
+        assert_eq!(https, "https://1.2.3.4:4580");
+        assert_eq!(http.as_deref(), Some("http://1.2.3.4:4580"));
+
+        let (explicit, fallback) = parse_server_address("http://127.0.0.1:4580").unwrap();
+        assert_eq!(explicit, "http://127.0.0.1:4580");
+        assert!(fallback.is_none());
+
+        assert!(parse_server_address("has space").is_err());
+    }
+
+    #[test]
+    fn friendly_errors_explain_sign_up_refused_and_wrong_password() {
+        let refused = friendly("Access denied", true);
+        assert!(refused.contains("invitation") && refused.contains("sign in"));
+        let wrong = friendly("Incorrect username or password", false);
+        assert!(wrong.contains("Wrong username or password"));
+    }
+
+    #[test]
+    fn new_local_server_explicitly_says_new_empty_server() {
+        let mut j = join(Step::Account);
+        j.own_server = true;
+        j.form.registering = true;
+        let v = view(&j);
+        let text = serde_json::to_string(&v).unwrap();
+        assert!(text.contains("new, empty server"));
+        assert!(v.actions.iter().any(|a| a.id == "submit" && a.label == "Create the first account"));
     }
 }

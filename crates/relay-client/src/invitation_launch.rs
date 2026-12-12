@@ -331,6 +331,7 @@ mod tests {
                 server_name: "Old result".into(),
                 server_id: old.server_id,
                 protocol_version: relay_protocol::API_PROTOCOL_VERSION,
+                version: None,
                 rtc_enabled: true,
                 setup_required: None, guest_join: false,
             }),

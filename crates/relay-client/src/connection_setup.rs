@@ -10,6 +10,9 @@ pub struct ServerSummary {
     pub server_name: String,
     pub server_id: String,
     pub protocol_version: u32,
+    /// Optional human-readable Relay version from `/api/health` (e.g. "0.10.0").
+    #[serde(default)]
+    pub version: Option<String>,
     pub rtc_enabled: bool,
     /// Optional hint from a local server; it is not permission to register.
     #[serde(default)]
@@ -30,8 +33,19 @@ impl ServerSummary {
         {
             return Err("This address did not return a valid Relay community.".into());
         }
-        if self.protocol_version != relay_protocol::API_PROTOCOL_VERSION {
-            return Err("This server uses an incompatible Relay version.".into());
+        if self.protocol_version < relay_protocol::API_PROTOCOL_VERSION {
+            let label = self
+                .version
+                .as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && v.len() <= 32 && !v.chars().any(char::is_control));
+            return Err(match label {
+                Some(v) => format!("This server runs Relay {v}. Ask the owner to update it."),
+                None => "This server runs an older version of Relay. Ask the owner to update it.".into(),
+            });
+        }
+        if self.protocol_version > relay_protocol::API_PROTOCOL_VERSION {
+            return Err("This server runs a newer version of Relay. Update your Relay app.".into());
         }
         if expected.is_some_and(|id| id != self.server_id) {
             return Err("This address belongs to a different community than the invitation. Ask the host for a new invitation.".into());
@@ -508,9 +522,27 @@ mod tests {
             server_name: "Friends".into(),
             server_id: server_id.into(),
             protocol_version: relay_protocol::API_PROTOCOL_VERSION,
+            version: None,
             rtc_enabled: true,
             setup_required: None, guest_join: false,
         }
+    }
+
+    #[test]
+    fn incompatible_server_version_gives_a_plain_next_step() {
+        let mut old = summary("4be44aef-8c98-4db6-a9d5-81c2eb311330");
+        old.protocol_version = relay_protocol::API_PROTOCOL_VERSION.saturating_sub(1);
+        old.version = Some("0.10.0".into());
+        assert_eq!(
+            old.validate(None).unwrap_err(),
+            "This server runs Relay 0.10.0. Ask the owner to update it."
+        );
+        old.version = None;
+        assert!(old.validate(None).unwrap_err().contains("older version of Relay"));
+
+        let mut newer = summary("4be44aef-8c98-4db6-a9d5-81c2eb311330");
+        newer.protocol_version = relay_protocol::API_PROTOCOL_VERSION + 1;
+        assert!(newer.validate(None).unwrap_err().contains("Update your Relay app"));
     }
 
     #[test]
@@ -774,6 +806,7 @@ mod authority_flow_tests {
             server_name: "Owned".into(),
             server_id: pin.server_id.clone(),
             protocol_version: relay_protocol::API_PROTOCOL_VERSION,
+            version: None,
             rtc_enabled: true,
             setup_required: None, guest_join: false,
         };
@@ -831,7 +864,7 @@ mod authority_flow_tests {
         flow.setup.begin_check(&source, 19, true).unwrap();
         flow.accept_checked(&source, 19, Ok(ServerSummary {
             ok: true, server_name: "Owned".into(), server_id: pin.server_id.clone(),
-            protocol_version: relay_protocol::API_PROTOCOL_VERSION, rtc_enabled: true, setup_required: None, guest_join: false,
+            protocol_version: relay_protocol::API_PROTOCOL_VERSION, version: None, rtc_enabled: true, setup_required: None, guest_join: false,
         }), Some(next.address()));
         let found = flow.setup.invitation.as_ref().unwrap();
         assert!(flow.setup.verified_for(&next.address()));

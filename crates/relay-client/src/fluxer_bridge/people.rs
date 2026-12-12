@@ -734,29 +734,41 @@ fn sign_in(
             })
             .and_then(|id| core.server_url(id))
             .map(str::to_owned)
+            .or_else(|| {
+                super::media::prefs_get::<String>("server").filter(|s| !s.trim().is_empty())
+            })
+            .or_else(|| {
+                super::media::prefs_get::<Vec<crate::community::SavedCommunity>>("communities")
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|c| !c.url.trim().is_empty())
+                    .map(|c| c.url)
+            })
     });
     let Some(url) = url else {
         return Outcome::Now(Response::error(
             400,
             "INVALID_FORM_BODY",
-            "Write your Relay name with its server, like name@relay.example.",
+            "Choose Sign in to a server to enter a server address.",
         ));
     };
     // The Relay-only start page signed in through Relay's core (Relay
-    // account or saved session) and asks for that session: hand out the page
-    // token only when the open server is that account. The marker never
-    // reaches a server, so it cannot count as a wrong password there.
+    // account, join, sign in or host setup) and asks for that session: hand
+    // out the page token only when an open server matches that account. The
+    // marker never reaches a server, so it cannot count as a wrong password.
     if password.as_str() == auth::RELAY_SESSION {
+        let matches_account = |server: &&Bootstrap| {
+            !register
+                && core
+                    .server_url(&server.server_id)
+                    .is_some_and(|open| same_server(open, &url))
+                && server.user.username.eq_ignore_ascii_case(username.trim())
+        };
         let open = active
             .as_deref()
             .and_then(|id| core.server(id))
-            .filter(|server| {
-                !register
-                    && core
-                        .server_url(&server.server_id)
-                        .is_some_and(|open| same_server(open, &url))
-                    && server.user.username.eq_ignore_ascii_case(username.trim())
-            })
+            .filter(|server| matches_account(server))
+            .or_else(|| core.servers().iter().find(|server| matches_account(server)))
             .cloned();
         return Outcome::Now(match open {
             Some(server) => signed_in(core, &server),
@@ -878,9 +890,28 @@ fn sign_in_failed(core: &mut Core, request_id: u64, error: &str) -> bool {
         with_state(|state| state.second_factor.insert(name, attempt));
         core.complete(ticket, response);
     } else {
-        core.complete(ticket, auth::sign_in_error(error));
+        let message = friendly_auth_error(error, attempt.register);
+        core.complete(ticket, auth::sign_in_error(&message));
     }
     true
+}
+
+fn friendly_auth_error(error: &str, register: bool) -> String {
+    let trimmed = error.trim();
+    if trimmed == "Access denied" {
+        return if register {
+            "This server only lets people with an invitation create an account. If you already have an account, sign in.".into()
+        } else {
+            "Access denied. Check your username and password, or ask the server owner for help.".into()
+        };
+    }
+    if trimmed.eq_ignore_ascii_case("Incorrect username or password") {
+        return "Wrong username or password. Check for typos and try again, or choose Forgot your password?.".into();
+    }
+    if trimmed.contains("Cannot reach") || trimmed == crate::network::SERVER_TIMEOUT {
+        return "Could not reach this server. Check the address, port and firewall, and make sure the server is running.".into();
+    }
+    trimmed.to_owned()
 }
 
 // Gateway

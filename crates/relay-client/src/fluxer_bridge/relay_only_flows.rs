@@ -55,6 +55,9 @@ struct InviteFlow {
     /// "Copy invitation to this channel": the channel the link opens, as
     /// (Relay channel id, name).
     channel: Option<(String, String)>,
+    /// Optional login/open payload carried over from `host_setup` so closing
+    /// the post-setup invite modal still enters the new server from the start page.
+    after_done: Option<Value>,
 }
 
 enum Flow {
@@ -275,9 +278,13 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     if let Some(mut flow) = host {
         let outcome = host::action(core, &mut flow, action);
         match &outcome {
-            Ok(host::Outcome::Close) => deliver(core, &id, None),
+            Ok(host::Outcome::Close) => match flow.done_info.take() {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            },
             Ok(host::Outcome::Invite(server_id)) => match start_invite_for(core, Some(server_id.clone()), None) {
-                Ok(invite) => {
+                Ok(mut invite) => {
+                    invite.after_done = flow.done_info.take();
                     FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Invite(invite)));
                     redraw(core, &id);
                 }
@@ -309,8 +316,14 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     }
     match action {
         "done" => {
-            FLOWS.with(|flows| flows.borrow_mut().open.remove(&id));
-            deliver(core, &id, None);
+            let after_done = FLOWS.with(|flows| match flows.borrow_mut().open.remove(&id) {
+                Some(Flow::Invite(mut invite)) => invite.after_done.take(),
+                _ => None,
+            });
+            match after_done {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            }
         }
         "open_tailscale_sharing" => {
             let page = FLOWS.with(|flows| {
@@ -587,11 +600,12 @@ fn start_invite_for(
                 error: None,
             },
             channel,
+            after_done: None,
         });
     }
     let request_id = core.request_id();
     send(core, crate::network::Command::Invite { origin: origin.clone(), request_id: Some(request_id) })?;
-    Ok(InviteFlow { origin, address, network_share: None, host_authority, request_id, state: Invite::Waiting, channel })
+    Ok(InviteFlow { origin, address, network_share: None, host_authority, request_id, state: Invite::Waiting, channel, after_done: None })
 }
 
 /// The same link the egui dialog copies.
@@ -739,6 +753,7 @@ mod tests {
             request_id: 7,
             state,
             channel: None,
+            after_done: None,
         }
     }
 
