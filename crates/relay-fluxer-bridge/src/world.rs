@@ -216,6 +216,56 @@ pub fn guild(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Value {
     })
 }
 
+/// A server the person has joined but Relay has not connected to in this
+/// run: its name in the rail, no channels. Selecting it asks for a sync, and
+/// the host connects then. `own` is the person's user from a connected server.
+pub fn placeholder_guild(
+    ids: &mut dyn Ids,
+    server_id: &str,
+    name: &str,
+    own: Value,
+    now_ms: u64,
+) -> Value {
+    let guild_id = ids.snowflake(Kind::Community, server_id, now_ms);
+    let joined = iso_from_ms(snowflake_ms(&guild_id));
+    json!({
+        "id": guild_id,
+        "properties": {
+            "id": guild_id,
+            "name": name,
+            "icon": null,
+            "vanity_url_code": null,
+            // The client only compares this with the user's own id.
+            "owner_id": guild_id,
+            "system_channel_id": null,
+            "features": []
+        },
+        "channels": [],
+        "roles": [{
+            "id": guild_id,
+            "name": "@everyone",
+            "color": 0,
+            "position": 0,
+            "permissions": (VIEW_CHANNEL | READ_MESSAGE_HISTORY).to_string(),
+            "hoist": false,
+            "mentionable": false,
+            "icon": null,
+            "unicode_emoji": null
+        }],
+        "member_count": 1,
+        "members": [{
+            "user": own,
+            "roles": [],
+            "joined_at": joined,
+            "nick": null,
+            "mute": false,
+            "deaf": false
+        }],
+        "emojis": [],
+        "joined_at": joined
+    })
+}
+
 /// READY's `d`. `guilds` come from `guild`, one per connected server.
 pub fn ready(session_id: &str, own_user: Value, guilds: Vec<Value>) -> Value {
     json!({
