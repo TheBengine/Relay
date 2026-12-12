@@ -90,7 +90,11 @@ PY
 	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
 	rename_product
 	corepack "pnpm@$PNPM_VERSION" codegen
-	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
+	# Shown in the settings footer: Relay's own version instead of Fluxer's
+	# "Canary ... dev" label for an unlabelled build.
+	relay_version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)"
+	BUILD_CHANNEL=stable BUILD_VERSION="${relay_version:-dev}" \
+		corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )
 
 rm -rf "$out"
