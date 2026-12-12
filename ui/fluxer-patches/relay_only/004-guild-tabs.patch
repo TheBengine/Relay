@@ -1,5 +1,5 @@
 diff --git a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
-index e363c1ad2..1f72eeaf8 100644
+index e363c1ad2..1326ec93d 100644
 --- a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
 +++ b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
 @@ -4,6 +4,7 @@ import {
@@ -39,13 +39,13 @@ index e363c1ad2..1f72eeaf8 100644
  		...tab,
  		label: getGuildSettingsTabLabel(i18n, tab.type),
  	}));
-+	// relay-patch: Relay's tabs, owner/administrator ones behind ADMINISTRATOR
++	// relay-patch: Relay's tabs; a tab names its permission, else owner/administrator ones sit behind ADMINISTRATOR
 +	const relayTabs: Array<GuildSettingsTab> = RELAY_GUILD_TABS.map((tab) => ({
 +		type: tab.type,
 +		category: tab.category,
 +		label: tab.label,
 +		icon: tab.icon,
-+		permission: tab.adminOnly ? Permissions.ADMINISTRATOR : undefined,
++		permission: tab.permission ?? (tab.adminOnly ? Permissions.ADMINISTRATOR : undefined),
 +	}));
 +	return [...fluxerTabs, ...relayTabs];
  };

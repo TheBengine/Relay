@@ -85,6 +85,8 @@ export interface RelayGuildTab {
 	icon: Icon;
 	/** Only the community's owner/administrators see it (the panel says why if not). */
 	adminOnly: boolean;
+	/** The Fluxer permission that shows the tab (for example moderators' tabs); wins over adminOnly. */
+	permission?: bigint;
 	component: TabComponent;
 }
 

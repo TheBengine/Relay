@@ -498,7 +498,20 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
 /// also takes it off this PC, as the classic "Remove from this device…".
 /// Neither touches the server, the account, messages or encryption keys.
 fn communities_leave(core: &mut Core, params: &Value, remove: bool) -> Result<Value, ApiError> {
-    let url = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "url")?;
+    let url = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "url")?.to_owned();
+    leave(core, &url, remove)?;
+    Ok(json!({}))
+}
+
+/// "Remove from this PC" for other areas (Fluxer's "Leave community" route):
+/// `community` is a signed-in server id or a community address.
+#[allow(dead_code)] // called by the server admin area once both branches are in main
+pub(super) fn remove_community(core: &mut Core, community: &str) -> Result<(), ApiError> {
+    let url = core.server_url(community).map(str::to_owned).unwrap_or_else(|| community.to_owned());
+    leave(core, &url, true)
+}
+
+fn leave(core: &mut Core, url: &str, remove: bool) -> Result<(), ApiError> {
     let url = crate::community::normalize_url(url).map_err(|error| ApiError::field("url", error))?;
     let mut saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
     let same = |other: &str| crate::community::normalize_url(other).ok().as_deref() == Some(url.as_str());
@@ -550,7 +563,7 @@ fn communities_leave(core: &mut Core, params: &Value, remove: bool) -> Result<Va
     });
     push(core, "connection");
     push(core, "e2ee");
-    Ok(json!({}))
+    Ok(())
 }
 
 /// Takes a signed-out server off the page: Fluxer drops a guild on a
