@@ -279,6 +279,7 @@ pub(crate) fn run() -> i32 {
                 token: None,
                 // Nothing to close: the process ends when the bridge does.
                 close: Box::new(|| {}),
+                show: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -345,6 +346,7 @@ mod window {
     use relay_fluxer_bridge::rest;
     use std::borrow::Cow;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use windows::Win32::{
         Foundation::{HWND, RECT},
@@ -536,6 +538,14 @@ mod window {
         view_tasks: mpsc::Receiver<ViewTask>,
         bounds: Option<(u32, u32)>,
         focused: bool,
+        /// The notification area icon. Absent in a hidden test run.
+        tray: Option<crate::tray::Tray>,
+        /// Closing the window keeps Relay running behind that icon.
+        close_to_tray: bool,
+        /// Set by the bridge: bring the window to the front.
+        show: Arc<AtomicBool>,
+        /// Set by the bridge: Relay is ending, so a close is a real close.
+        ending: Arc<AtomicBool>,
     }
 
     impl App {
@@ -635,6 +645,31 @@ mod window {
                 }
             }
             self.fill_window();
+            if self.show.swap(false, Ordering::SeqCst) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                if let Some(tray) = &self.tray {
+                    tray.prepare_show();
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            if ctx.input(|input| input.viewport().close_requested()) {
+                let hide = self.close_to_tray
+                    && !self.ending.load(Ordering::SeqCst)
+                    && self
+                        .tray
+                        .as_ref()
+                        .is_some_and(|tray| tray.available() && !tray.quitting());
+                if let Some(tray) = &self.tray {
+                    if hide {
+                        // Calls and messages go on; the icon brings Relay back.
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                        tray.hide();
+                    } else {
+                        tray.begin_exit();
+                    }
+                }
+            }
             let focused = ctx.input(|input| input.focused);
             // A hidden test window must never take the keyboard.
             if focused && !self.focused && proof_port().is_none() {
@@ -691,6 +726,16 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let show = Arc::new(AtomicBool::new(false));
+        let ending = Arc::new(AtomicBool::new(false));
+        let start_in_tray = std::env::args().any(|arg| arg == "--start-in-tray");
+        // The same choice as in the classic window's settings; on unless the
+        // person turned it off.
+        let close_to_tray = std::fs::read(config.join("preferences.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
+            .unwrap_or(true);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
@@ -709,8 +754,18 @@ mod window {
                     token: Some(token),
                     close: Box::new({
                         let window = cc.egui_ctx.clone();
+                        let ending = ending.clone();
                         move || {
+                            ending.store(true, Ordering::SeqCst);
                             window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
+                    show: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        let show = show.clone();
+                        move || {
+                            show.store(true, Ordering::SeqCst);
                             window.request_repaint();
                         }
                     }),
@@ -745,6 +800,15 @@ mod window {
                     view_tasks,
                     bounds: None,
                     focused: false,
+                    // A hidden test run has no icon and closes for real.
+                    tray: if proof_port().is_none() {
+                        crate::tray::Tray::bind(cc, start_in_tray).ok()
+                    } else {
+                        None
+                    },
+                    close_to_tray,
+                    show,
+                    ending,
                 })
             }),
         );

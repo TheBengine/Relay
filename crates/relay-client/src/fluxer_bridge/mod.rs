@@ -158,6 +158,8 @@ pub(crate) struct Host {
     pub token: Option<String>,
     /// Closes the window. The bridge has stopped by the time it is closed.
     pub close: Box<dyn Fn() + Send>,
+    /// Brings the window to the front, also from the notification area.
+    pub show: Box<dyn Fn() + Send>,
 }
 
 pub(crate) struct Core {
@@ -277,6 +279,13 @@ impl Core {
 
     pub(crate) fn defer(&mut self) -> Ticket {
         self.engine.defer(now_ms())
+    }
+
+    /// Brings Relay's window to the front, for example when a notification
+    /// was clicked. Works when the window sits in the notification area.
+    #[allow(dead_code)]
+    pub(crate) fn show_window(&self) {
+        (self.host.show)();
     }
 
     /// Ends Relay: the bridge finishes this turn of its loop, saves the id
