@@ -119,6 +119,9 @@ fn dispatcher() -> Dispatcher<Core> {
 }
 
 fn tick(core: &mut Core) {
+    for link in core.take_invitations() {
+        open_invitation(core, &link);
+    }
     updates::tick(core);
     flows::tick(core);
     access::tick(core);
@@ -212,8 +215,8 @@ pub(super) fn push(core: &Core, topic: &str) {
 // ---- screens Relay opens (R40) -------------------------------------------------
 
 /// Opens the join flow for a relay:// link or invitation that started Relay
-/// or came from a second copy of it. For the window's startup code.
-#[allow(dead_code)] // called by the foundation's startup once it passes links on
+/// or came from a second copy of it (the foundation queues those links;
+/// `tick` takes them).
 pub(crate) fn open_invitation(core: &Core, link: &str) {
     open_screen(core, json!({ "kind": "join", "params": { "invitation": link } }));
 }
