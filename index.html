@@ -9,7 +9,7 @@
   <title>Relay · Your friends. Your server.</title>
   <link rel="icon" type="image/svg+xml" href="./relay.svg">
   <link rel="stylesheet" href="./style.css?v=20261025-english-landing">
-  <script type="module" src="./page.mjs?v=20261025-english-landing"></script>
+  <script type="module" src="./page.mjs?v=20261211-invite-v6"></script>
 </head>
 <body>
   <header><a class="brand" href="./" aria-label="Relay home"><img src="./relay.svg" width="36" height="36" alt="">Relay</a><a class="quiet" href="https://github.com/TheBengine/Relay" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></header>
@@ -23,9 +23,10 @@
         <p class="caption" id="launch-status" role="status" aria-live="polite">Choose “Open Relay” if your browser asks.</p>
         <div class="divider"></div>
         <p class="small-title">New here?</p>
-        <p class="body">Install Relay, then return to this page to open your invitation.</p>
-        <a class="secondary" href="https://github.com/TheBengine/Relay/releases/download/v1.0.0/Relay-Setup.exe" rel="noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
+        <p class="body">Install and open Relay. It finds this invitation by itself. If it does not, return to this page and choose “Open Relay”.</p>
+        <a id="download-invited" class="secondary" href="https://github.com/TheBengine/Relay/releases/download/v1.0.0/Relay-Setup.exe" rel="noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
         <p class="caption">Free · Windows 10 &amp; 11 · Unsigned installer</p>
+        <p id="download-status" class="caption" role="status" aria-live="polite"></p>
         <details id="open-help"><summary>App not opening?</summary>
           <p class="body">Open Relay, choose <strong>Join a server</strong> (or <strong>Join friends</strong>), and paste your invitation. You do not need to reinstall the app.</p>
           <button id="copy-native" class="secondary" type="button">Copy invitation</button>

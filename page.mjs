@@ -1,4 +1,4 @@
-import { fromFragment, fromNative, browserLink } from './invitation.mjs?v=20261025';
+import { fromFragment, fromNative, browserLink } from './invitation.mjs?v=20261211';
 const element = id => document.getElementById(id);
 let native = null;
 let generation = 0;
@@ -34,6 +34,7 @@ function showInvitation() {
   element('open-help').open = false;
   element('copy-status').textContent = '';
   element('share-status').textContent = '';
+  element('download-status').textContent = '';
   element('launch-status').textContent = 'Choose “Open Relay” if your browser asks.';
   if (!location.hash) return;
   try {
@@ -88,6 +89,18 @@ element('open-relay').addEventListener('click', () => {
   if (!native) return;
   element('launch-status').textContent = 'Choose “Open Relay” in your browser’s dialog. You can also copy the invitation and paste it in the app.';
   offerManualJoin(generation);
+});
+// A newly installed Relay looks at the clipboard once, at its very first start,
+// for an invitation. The download itself goes on whether or not the copy works.
+element('download-invited').addEventListener('click', async () => {
+  if (!native) return;
+  const current = generation;
+  let copied = true;
+  try { await navigator.clipboard.writeText(browserLink(native)); } catch { copied = false; }
+  if (current !== generation) return;
+  element('download-status').textContent = copied
+    ? 'Invitation copied, so Relay can find it. Copy nothing else until Relay has opened.'
+    : 'The invitation could not be copied. After installing, return to this page and choose “Open Relay”.';
 });
 element('copy-native').addEventListener('click', () => native && copy(native, 'copy-status', true));
 element('copy-web').addEventListener('click', () => native && copy(browserLink(native), 'share-status', true));

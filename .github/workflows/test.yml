@@ -1,0 +1,15 @@
+name: Check invitation page
+on:
+  pull_request:
+    branches: [gh-pages]
+permissions:
+  contents: read
+jobs:
+  invitation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Invitation rules match the app
+        run: node --test .github/tests/*.test.mjs
