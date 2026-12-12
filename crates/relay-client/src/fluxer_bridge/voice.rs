@@ -34,6 +34,7 @@ pub(super) const AREA: Area = Area {
     op,
     invoke,
     tick,
+    features: |features| features.voice = true,
     ..Area::NONE
 };
 
@@ -247,6 +248,9 @@ struct Voice {
     /// only on its active server, and the page may have switched away to
     /// read another server, so call commands go out with `Core::on_server`.
     call_server: Option<String>,
+    /// Who sat in which voice room at the last snapshot, for the join and
+    /// leave sounds (`sound_cues::room_change`, as the egui app plays them).
+    room_snapshot: Option<Bootstrap>,
     last_line: Option<Instant>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
@@ -272,6 +276,7 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             extras: ExtrasTracker::default(),
             private_requests: HashMap::new(),
             call_server: None,
+            room_snapshot: None,
             last_line: None,
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
@@ -718,7 +723,56 @@ fn server_changed(core: &mut Core, server_id: &str) {
         }
         let outs = voice.call.on_calls(&bootstrap.social.calls, now);
         apply(core, voice, outs);
+        room_sound(core, voice, &bootstrap);
     });
+}
+
+/// Someone joined or left the room we are in: Relay's join or leave sound,
+/// through Relay's output device and sound settings. Fluxer's own sounds for
+/// this are silenced in Relay's window (patch 010). Custom join sounds of
+/// the egui app are not played here yet.
+fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
+    let next = Bootstrap {
+        server_id: bootstrap.server_id.clone(),
+        instance_id: bootstrap.instance_id.clone(),
+        user: bootstrap.user.clone(),
+        voice_members: bootstrap.voice_members.clone(),
+        ..Bootstrap::default()
+    };
+    let previous = voice.room_snapshot.replace(next);
+    if voice.call.server_id() != Some(bootstrap.server_id.as_str()) {
+        return;
+    }
+    let Some(channel) = voice.call.channel() else {
+        return;
+    };
+    apply_saved_volumes(core, voice, bootstrap, channel);
+    let Some(previous) = previous else {
+        return;
+    };
+    // room_change ignores other servers, our own join or leave and reconnects.
+    if let Some(cue) = crate::sound_cues::room_change(&previous, bootstrap, channel) {
+        let _ = media::with_engine(|engine| engine.play_tone(cue));
+    }
+}
+
+/// The volumes saved per person (here or in the old app) for everyone in
+/// the call's room, as the egui app applies them on every snapshot.
+fn apply_saved_volumes(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap, channel: &str) {
+    let mut members = bootstrap
+        .voice_members
+        .iter()
+        .filter(|member| member.channel_id == channel && member.user.id != bootstrap.user.id)
+        .peekable();
+    if members.peek().is_none() {
+        return;
+    }
+    let saved: HashMap<String, f32> = media::prefs_get("peer_volumes").unwrap_or_default();
+    for member in members {
+        if let Some(volume) = saved.get(&peer_key(core, &bootstrap.server_id, &member.user.id)) {
+            voice.call.set_user_volume(&member.user.id, *volume);
+        }
+    }
 }
 
 // ---- relay.invoke ----
@@ -778,6 +832,20 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
                 media::prefs_get("peer_volumes").unwrap_or_default();
             volumes.insert(peer_key(core, &server_id, &user_id), volume);
             media::prefs_set("peer_volumes", &volumes)?;
+        }
+        HostCall::UserVolumes(users) => {
+            let saved: HashMap<String, f32> = media::prefs_get("peer_volumes").unwrap_or_default();
+            let mut volumes = serde_json::Map::new();
+            for user in users {
+                // Someone Relay does not know has no saved volume.
+                let Ok((server_id, user_id)) = relay_user(core, &user) else {
+                    continue;
+                };
+                if let Some(volume) = saved.get(&peer_key(core, &server_id, &user_id)) {
+                    volumes.insert(user, json!(volume));
+                }
+            }
+            return Ok(json!({ "volumes": volumes }));
         }
         HostCall::SetWhisperTargets(users) => {
             let mut peers = Vec::new();

@@ -22,6 +22,8 @@ to Rust over `relay.invoke`; it never gets audio, keys or the media server.
 | 007-relay-connection-line | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call `RelayConnectionLine` replaces Fluxer's latency badge (Fluxer's latency history stays empty). |
 | 008-relay-member-menu | `src/features/ui/action_menu/VoiceParticipantContextMenu.tsx` | In a Relay call the member menu gets `RelayVoiceMemberMenuItems` after Fluxer's volume group (Priority speaker, Whisper, Shout to this room, Stop whispering, Squads…). |
 | 009-relay-microphone | `src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx` | Inside Relay's window the microphone permission warm-up answers granted without asking the browser, and in a Relay room microphone on/off goes to the room's local participant (Rust) instead of capturing in the page. Found in the first Windows run: WebView2 refused `getUserMedia` and Fluxer showed "Microphone permission required" over a working Relay call. |
+| 010-relay-call-sounds | `src/features/notification/utils/SoundUtils.ts` | Inside Relay's window Fluxer does not play the sounds Relay's Rust core already plays through Relay's output device and sound settings: mute, unmute, deafen, undeafen, someone joins, leaves or is moved, call ended. Fluxer's ring for an incoming private call and its camera, screen share and viewer blips stay (Relay has no sound of its own for those in this window). |
+| 011-relay-voice-settings-button | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call the audio processing button shows as on (Relay's noise suppression is always on) and opens Relay's Voice & Video settings instead of Fluxer's audio processing dialog. |
 
 Local media needs no patch: `RelayLocalParticipant.ts` replaces the room's
 local participant methods (`setMicrophoneEnabled`, `setCameraEnabled`,
@@ -33,21 +35,28 @@ path in Fluxer that turns a microphone, camera or share on ends in Rust.
 With the patches applied to a full Fluxer checkout at 506ff4b, and the
 `ui/fluxer/relay` folders of this branch and the Relay-only branch copied to
 `fluxer_app/src/relay`, `tsc --noEmit` reports no error in any patched file
-or in `src/relay/` other than the `*.test.ts` files (vitest is not installed
-in Fluxer's app). The remaining errors are files Fluxer generates during its
-own build (translations, SVG masks, wasm bindings).
+or in `src/relay/` (the build script leaves out the `*.test.ts` files; after
+a full build, with Fluxer's generated files in place, `tsc` reports no error
+at all; checked again with patches 010 and 011).
+
+## Per-person volume
+
+Fluxer's volume slider only writes its own `ParticipantVolume` store, which
+sets the volume of livekit tracks the page plays; a Relay call has none.
+`RelayParticipantVolume.ts` (started from `RelayVoiceAppBinding`) asks Rust
+for the volume Relay saved for each person in the call (`call.userVolumes`,
+the same value the old app uses), sets the slider to it, and sends every
+slider move or local mute to Rust (`call.setUserVolume`). Rust also applies
+the saved volumes to everyone in the call's room on every snapshot, as the
+old app does.
 
 ## Still to do
 
-- Fluxer's noise suppression button next to the call status opens Fluxer's
-  own audio processing dialog; in a Relay call it should open Relay's voice
-  settings instead.
-- Turn off in Relay mode: Fluxer's join/leave/mute sounds (Rust plays Relay's
-  cues), its push-to-talk keybinding page and region menu, entrance sounds,
-  stage channels, soundboard, camera effects, voice messages.
-- Per-person volume: Fluxer's slider keeps its own saved value; Relay keeps one
-  per server and person in Rust. Changes already reach Rust through the
-  subscription port; the slider still starts from Fluxer's value.
+- Hide in Relay mode: Fluxer's push-to-talk keybinding page and region menu,
+  entrance sounds (Relay's own custom join sounds are not played in this
+  window yet), stage channels, soundboard, camera effects, voice messages.
+- An incoming private call rings with Fluxer's sound in the page, not with
+  Relay's ring through Relay's output device.
 
 ## Not edited
 

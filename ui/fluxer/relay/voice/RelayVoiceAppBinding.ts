@@ -6,12 +6,14 @@
 
 import {setVoiceEngineV2ParticipantAudioLevelSpeaking} from '@app/features/voice/engine/VoiceMediaEngineBridge';
 import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
+import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {Room, RoomOptions} from 'livekit-client';
 import {RelayHost} from '../host/RelayHost';
 import {relayCallState} from './RelayCallState';
 import {RelayFrameTracks, type SharedBufferSource} from './RelayFrameTracks';
 import type {RelayHostLike} from './RelayHostLike';
+import {RelayParticipantVolumeSync} from './RelayParticipantVolume';
 import type {RelayRosterEntry, RelayVoiceTarget} from './RelayVoiceEngine';
 import {createRelayVoiceRoom} from './RelayVoiceRoom';
 
@@ -28,18 +30,37 @@ function frameTracks(): RelayFrameTracks {
 	return frames;
 }
 
+let volumes: {sync: RelayParticipantVolumeSync; target: RelayVoiceTarget} | null = null;
+
+/** Per-person volume follows Relay's saved values for everyone in the call. */
+function followVolumes(target: RelayVoiceTarget): void {
+	const learn = () => {
+		if (!volumes) return;
+		const {guildId, channelId} = volumes.target;
+		const people = Object.values(voiceEngineV2AppVoiceStateAdapter.getAllVoiceStatesInChannel(guildId ?? ME, channelId))
+			.map((state) => state.user_id)
+			.filter((id) => id !== volumes?.target.userId);
+		void volumes.sync.learn(people);
+	};
+	if (!volumes) {
+		volumes = {sync: new RelayParticipantVolumeSync(host, ParticipantVolume), target};
+		volumes.sync.start();
+		voiceEngineV2AppVoiceStateAdapter.subscribe(learn);
+	}
+	volumes.target = target;
+	learn();
+}
+
 export function relayHost(): RelayHostLike {
 	return host;
 }
 
-/** True inside Relay's window (its init script sets window.__relayWs). */
-export function isRelayShell(): boolean {
-	return Boolean((globalThis as unknown as {__relayWs?: unknown}).__relayWs);
-}
+export {isRelayShell} from './RelayShell';
 
 /** For the `relay-patch` in VoiceEngineV2AppConnectionHostAdapter. */
 export function createRelayVoiceRoomForApp(roomOptions: RoomOptions, target: RelayVoiceTarget): Room {
 	relayCallState.start(host);
+	followVolumes(target);
 	return createRelayVoiceRoom(roomOptions, target, {
 		host,
 		frames: frameTracks(),
