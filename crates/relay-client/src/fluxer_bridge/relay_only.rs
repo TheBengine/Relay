@@ -495,8 +495,15 @@ fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
     };
     for entry in &mut list {
         let url = entry["url"].as_str().unwrap_or_default().to_owned();
-        entry["connected"] = json!(signed_in.iter().any(|(_, u)| *u == url));
+        let session = signed_in.iter().find(|(_, u)| *u == url);
+        entry["connected"] = json!(session.is_some());
         entry["current"] = json!(url == current);
+        // A guest place: "Keep your place" and the warning before leaving.
+        let saved_guest = saved.iter().any(|c| c.url == url && c.guest);
+        entry["guest"] = json!(match session {
+            Some((bootstrap, _)) => flows::keep_place::is_guest(bootstrap, &url),
+            None => saved_guest,
+        });
     }
     for (bootstrap, url) in &signed_in {
         if !saved.iter().any(|community| community.url == *url) {
@@ -508,6 +515,7 @@ fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
                 "connected": true,
                 "current": *url == current,
                 "account_free": false,
+                "guest": flows::keep_place::is_guest(bootstrap, url),
             }));
         }
     }

@@ -1,0 +1,43 @@
+diff --git a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
+index 1bb7aea04..f8d3a3bf8 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
+@@ -77,6 +77,8 @@ import {unreadBadgesSubmenu} from '@app/features/ui/action_menu/items/UnreadBadg
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+ import {modal} from '@app/features/ui/commands/ModalCommands';
+ import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
++import {RelayHost} from '@app/relay/host/RelayHost'; // relay-patch
++import {RelayScreens} from '@app/relay/screens'; // relay-patch
+ import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
+ import type {
+ 	MenuActionEvent,
+@@ -119,6 +121,11 @@ const COPY_CHANNEL_LINK_DESCRIPTOR = msg({
+ 	message: 'Copy channel link',
+ 	comment: 'Action that copies a deep link to the selected channel.',
+ });
++// relay-patch: an invitation whose link opens this channel after joining.
++const RELAY_CHANNEL_INVITE_DESCRIPTOR = msg({
++	message: 'Copy invitation to this channel',
++	comment: 'Relay: action that makes an invitation link which opens this channel after joining.',
++});
+ const DUPLICATE_CHANNEL_DESCRIPTOR = msg({
+ 	message: 'Duplicate channel',
+ 	comment: 'Action that creates a copy of the selected channel.',
+@@ -495,6 +502,17 @@ export function useChannelMenuData(
+ 					label: i18n._(INVITE_PEOPLE_DESCRIPTOR),
+ 					onClick: handlers.handleInviteMembers,
+ 				});
++				// relay-patch
++				if (RelayHost.connected && channel.guildId) {
++					inviteItems.push({
++						icon: <CopyLinkIcon size={20} data-flx="relay.channel-menu.channel-invite-icon" />,
++						label: i18n._(RELAY_CHANNEL_INVITE_DESCRIPTOR),
++						onClick: () => {
++							void RelayScreens.openFlow('invite', {guild_id: channel.guildId, channel_id: channel.id});
++							onClose();
++						},
++					});
++				}
+ 			}
+ 			if (state.canFollow) {
+ 				inviteItems.push({

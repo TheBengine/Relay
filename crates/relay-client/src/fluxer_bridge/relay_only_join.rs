@@ -78,6 +78,9 @@ pub(super) struct Join {
     use_account: bool,
     /// The plain-http question came from the only-a-name form.
     guest_pending: bool,
+    /// Where the page goes once the dialog closes after joining: the new
+    /// community, and the invitation's channel when it named one.
+    pub(super) landing: Option<Value>,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -103,6 +106,7 @@ pub(super) fn start(params: &Value) -> Join {
         guest_name: String::new(),
         use_account: false,
         guest_pending: false,
+        landing: None,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
@@ -607,7 +611,24 @@ fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protoco
             eprintln!("relay-web: the invitation proof was not sent: {:?}", refused.body);
         }
     }
+    join.landing = Some(landing(core, &bootstrap.server_id, join.form.setup.invitation.as_ref().and_then(|i| i.channel.as_deref())));
     join.form.password.clear();
+}
+
+/// `done.open` for the page: the community's guild id, and the channel's when
+/// the invitation named one. The ids are the ones the community's guild will
+/// carry, so the page can go there as soon as it has arrived. A voice channel
+/// is only shown; joining the call stays the person's own click.
+fn landing(core: &mut Core, server_id: &str, channel: Option<&str>) -> Value {
+    use relay_fluxer_bridge::ids::Kind;
+    let now = core.now_ms();
+    let guild = core.ids().snowflake(Kind::Community, server_id, now);
+    let channel = channel.map(|channel| core.ids().snowflake(Kind::Channel, &format!("{server_id}/{channel}"), now));
+    let mut open = serde_json::json!({ "guild_id": guild.to_string() });
+    if let Some(channel) = channel {
+        open["channel_id"] = Value::String(channel.to_string());
+    }
+    serde_json::json!({ "open": open })
 }
 
 fn friendly(error: &str) -> String {
