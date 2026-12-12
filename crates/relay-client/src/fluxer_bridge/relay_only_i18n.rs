@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 /// in `_help`).
 const READ: &[&str] = &[
     "title", "text", "label", "description", "placeholder", "body", "error", "unit", "message", "note", "heading", "detail",
-    "explanation", "headline", "why",
+    "explanation", "headline", "why", "meta",
 ];
 
 /// The keys whose values are lists of texts read by the person.
@@ -231,8 +231,9 @@ pub(super) fn translate(message: &mut Value, words: &Words) {
             for (key, value) in fields.iter_mut() {
                 match value {
                     Value::String(text) if (readable(key) && !(code && key == "text")) || (stage && key == "name") => {
-                        if let Some(translated) = words.get(text) {
-                            *text = translated;
+                        match words.get(text) {
+                            Some(translated) => *text = translated,
+                            None => report_missing(text),
                         }
                     }
                     Value::Array(items) if READ_LISTS.contains(&key.as_str()) => {
@@ -253,6 +254,21 @@ pub(super) fn translate(message: &mut Value, words: &Words) {
         }
         Value::Array(items) => items.iter_mut().for_each(|item| translate(item, words)),
         _ => {}
+    }
+}
+
+/// With `RELAY_I18N_MISSES` set (developers only), each readable text that
+/// has no translation is written to the error output once, to find gaps.
+fn report_missing(text: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("RELAY_I18N_MISSES").is_some()) || !text.chars().any(char::is_alphabetic) {
+        return;
+    }
+    static SEEN: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+    if let Ok(mut seen) = SEEN.lock() {
+        if seen.get_or_insert_with(Default::default).insert(text.to_owned()) {
+            eprintln!("i18n miss: {text:?}");
+        }
     }
 }
 

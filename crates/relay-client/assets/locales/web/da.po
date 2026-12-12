@@ -1844,7 +1844,7 @@ msgstr "Træk tilbage"
 
 #: fluxer_bridge/relay_only_hosts.rs:429
 msgid "Ask a member to help host"
-msgstr "Bed et medlem hjælpe som vært"
+msgstr "Bed et medlem om at hjælpe som vært"
 
 #: fluxer_bridge/relay_only_hosts.rs:430
 msgid "The member must accept and enable their work separately. Adding a role needs a new answer; taking one away is immediate."
@@ -4703,3 +4703,402 @@ msgstr "Tast {key:#04x}"
 
 msgid "Encryption device storage requires an OS-protected key store on this platform."
 msgstr "Krypteringsenheder kræver et nøglelager, som styresystemet beskytter, på denne platform."
+
+msgid "Data copy"
+msgstr "Datakopi"
+
+msgid "Voice gateway"
+msgstr "Stemme-gateway"
+
+msgid "Allows this member to keep a read-only copy of community data their account may receive. Copying starts only when they choose it. It does not make this PC a host or enable handover."
+msgstr "Lader medlemmet beholde en skrivebeskyttet kopi af de fællesskabsdata, deres konto må modtage. Kopieringen starter først, når de selv vælger det. Det gør ikke pc'en til vært og slår ikke overdragelse til."
+
+msgid "Allows this member to relay voice for nearby participants. It starts only when they enable local voice gateways and join a call. It does not store messages or change community permissions."
+msgstr "Lader medlemmet videresende stemme for deltagere i nærheden. Det starter først, når de slår lokale stemme-gateways til og går ind i et opkald. Det gemmer ikke beskeder og ændrer ikke fællesskabets tilladelser."
+
+msgid "A community can have up to 16 host candidates."
+msgstr "Et fællesskab kan have op til 16 værtskandidater."
+
+msgid "Choose at least one role to offer."
+msgstr "Vælg mindst én rolle at tilbyde."
+
+msgid "This member is not a host candidate."
+msgstr "Medlemmet er ikke værtskandidat."
+
+msgid "You can only accept roles that were offered to you."
+msgstr "Du kan kun acceptere roller, du er blevet tilbudt."
+
+msgid "There is no open offer to answer."
+msgstr "Der er intet åbent tilbud at svare på."
+
+msgid "This member holds no roles to withdraw."
+msgstr "Medlemmet har ingen roller at trække tilbage."
+
+msgid "Not measured"
+msgstr "Ikke målt"
+
+msgid "Voice quality"
+msgstr "Stemmekvalitet"
+
+msgid "Relay voice"
+msgstr "Videresend stemme"
+
+msgid "Keep a data copy"
+msgstr "Behold en datakopi"
+
+msgid "Planned handover"
+msgstr "Planlagt overdragelse"
+
+msgid "Take over after an outage"
+msgstr "Overtag efter et udfald"
+
+msgid "Not offered the \"{}\" role."
+msgstr "Ikke tilbudt rollen \"{}\"."
+
+msgid "Approved for \"{}\" by the member and an administrator."
+msgstr "Godkendt til \"{}\" af medlemmet og en administrator."
+
+msgid "The member has not answered the offer yet."
+msgstr "Medlemmet har ikke svaret på tilbuddet endnu."
+
+msgid "The member declined."
+msgstr "Medlemmet sagde nej."
+
+msgid "The role was withdrawn."
+msgstr "Rollen blev trukket tilbage."
+
+msgid "The member has not accepted \"{}\" yet."
+msgstr "Medlemmet har ikke accepteret \"{}\" endnu."
+
+msgid "No data copy has reported yet."
+msgstr "Ingen datakopi har meldt tilbage endnu."
+
+msgid "The report is dated in the future, so its age cannot be trusted."
+msgstr "Rapporten er dateret i fremtiden, så dens alder kan ikke stoles på."
+
+msgid "The last report is {} min old, too old to trust."
+msgstr "Den seneste rapport er {} min gammel, for gammel til at stole på."
+
+msgid "The copy claims newer data than the host. It needs a fresh snapshot."
+msgstr "Kopien påstår at have nyere data end værten. Den skal have et nyt øjebliksbillede."
+
+msgid "The copy reports that it is up to date. This is the copy's own report; it is not yet checked against a snapshot of the host."
+msgstr "Kopien melder, at den er opdateret. Det er kopiens egen melding; den er endnu ikke tjekket mod et øjebliksbillede af værten."
+
+msgid "Messages are secured; {files} file(s) are still being copied."
+msgstr "Beskederne er sikret; {files} fil(er) kopieres stadig."
+
+msgid "Missing {behind} change(s); catching up."
+msgstr "Mangler {behind} ændring(er); indhenter."
+
+msgid "Planned handover is not available in this version of Relay yet."
+msgstr "Planlagt overdragelse findes ikke i denne version af Relay endnu."
+
+msgid "Can take over at an agreed time while the current host is online."
+msgstr "Kan overtage på et aftalt tidspunkt, mens den nuværende vært er online."
+
+msgid "Taking over after an unexpected outage needs a voting protocol. This version does not have it, so no machine may continue alone."
+msgstr "Overtagelse efter et uventet udfald kræver en afstemningsprotokol. Den findes ikke i denne version, så ingen maskine må fortsætte alene."
+
+msgid "Needs at least three approved full copies so two can agree. There are {}."
+msgstr "Kræver mindst tre godkendte fulde kopier, så to kan blive enige. Der er {}."
+
+msgid "Can continue when a majority of the approved copies agree."
+msgstr "Kan fortsætte, når et flertal af de godkendte kopier er enige."
+
+msgid "Not needed for this role."
+msgstr "Ikke nødvendigt for denne rolle."
+
+msgid "No participant has measured the connection to this machine yet."
+msgstr "Ingen deltager har målt forbindelsen til denne maskine endnu."
+
+msgid "Poor connection: {}."
+msgstr "Dårlig forbindelse: {}."
+
+msgid "A measurement is unreadable."
+msgstr "En måling kan ikke læses."
+
+msgid "Usable, but {}."
+msgstr "Brugbar, men {}."
+
+msgid "Stable for all {} participant(s) measured."
+msgstr "Stabil for alle {} målte deltager(e)."
+
+msgid "processor {cpu}% free"
+msgstr "processor {cpu} % ledig"
+
+msgid "only {cpu}% processor free"
+msgstr "kun {cpu} % processor ledig"
+
+msgid "upload {up} kbit/s is below the estimated {need} kbit/s"
+msgstr "upload {up} kbit/s er under de anslåede {need} kbit/s"
+
+msgid "upload {up} kbit/s leaves little room over the estimated {need} kbit/s"
+msgstr "upload {up} kbit/s giver lidt luft over de anslåede {need} kbit/s"
+
+msgid "storage {} MB free"
+msgstr "lager {} MB ledigt"
+
+msgid "only {mb} MB of storage free"
+msgstr "kun {mb} MB lager ledigt"
+
+msgid "Blocked by what was measured: {}."
+msgstr "Blokeret af det målte: {}."
+
+msgid "Not enough measured: {}."
+msgstr "Ikke nok målt: {}."
+
+msgid "Limited: {}."
+msgstr "Begrænset: {}."
+
+msgid "Everything this role needs was measured and is sufficient."
+msgstr "Alt, hvad rollen kræver, er målt og tilstrækkeligt."
+
+msgid "Recommended for \"{}\". {}"
+msgstr "Anbefalet til \"{}\". {}"
+
+msgid "Approve two co-hosts"
+msgstr "Godkend to medværter"
+
+msgid "Each co-host keeps an up-to-date copy"
+msgstr "Hver medvært har en opdateret kopi"
+
+msgid "On: every change is kept by at least two of three approved copies."
+msgstr "Til: hver ændring gemmes af mindst to af tre godkendte kopier."
+
+msgid "Ready to turn on once both steps above are done."
+msgstr "Klar til at slå til, når begge trin ovenfor er gjort."
+
+msgid "Not available in this version: the host and both co-hosts cannot yet exchange the signed set, consent and first full copy."
+msgstr "Ikke tilgængelig i denne version: værten og begge medværter kan endnu ikke udveksle det underskrevne sæt, samtykket og den første fulde kopi."
+
+msgid "Not yet: a co-host can prepare the community, but members' apps cannot follow a new host in this version."
+msgstr "Ikke endnu: en medvært kan gøre fællesskabet klar, men medlemmernes apps kan ikke følge en ny vært i denne version."
+
+msgid "Friends: messages and calls"
+msgstr "Venner: beskeder og opkald"
+
+msgid "Works: Friends run on the separate Friends service, not on this community's host."
+msgstr "Virker: Venner kører på den separate Venner-tjeneste, ikke på dette fællesskabs vært."
+
+msgid "Read history already on your device"
+msgstr "Læs historik, der allerede er på din enhed"
+
+msgid "Works: messages your app already received stay readable offline."
+msgstr "Virker: beskeder, din app allerede har modtaget, kan stadig læses offline."
+
+msgid "Keep chatting in this community"
+msgstr "Bliv ved med at chatte i fællesskabet"
+
+msgid "Works after you sign in again on the new host."
+msgstr "Virker, når du har logget ind igen på den nye vært."
+
+msgid "Sign in again with your Relay account"
+msgstr "Log ind igen med din Relay-konto"
+
+msgid "Not available: this community does not use Relay accounts."
+msgstr "Ikke tilgængelig: fællesskabet bruger ikke Relay-konti."
+
+msgid "Works: sign-ins are not copied, so every device signs in once on the new host."
+msgstr "Virker: logins kopieres ikke, så hver enhed logger ind én gang på den nye vært."
+
+msgid "Sign in with a community password"
+msgstr "Log ind med en adgangskode til fællesskabet"
+
+msgid "Not available: password hashes are never copied to another host, and no reset exists yet."
+msgstr "Ikke tilgængelig: adgangskoder kopieres aldrig til en anden vært, og der findes endnu ingen nulstilling."
+
+msgid "Add a new device"
+msgstr "Tilføj en ny enhed"
+
+msgid "Works after signing in; encrypted history needs approval from one of your existing devices."
+msgstr "Virker efter login; krypteret historik kræver godkendelse fra en af dine nuværende enheder."
+
+msgid "Not available until the new host runs and you can sign in there."
+msgstr "Ikke tilgængelig, før den nye vært kører, og du kan logge ind der."
+
+msgid "Invite a new member"
+msgstr "Inviter et nyt medlem"
+
+msgid "Works: open invitations are part of the copy."
+msgstr "Virker: åbne invitationer er en del af kopien."
+
+msgid "Not set up yet: continuing without the host needs two approved co-hosts with a full data copy. Setting that up between machines is not available in this version."
+msgstr "Ikke sat op endnu: at fortsætte uden værten kræver to godkendte medværter med en fuld datakopi. Det kan endnu ikke sættes op mellem maskiner i denne version."
+
+msgid "Protected: every change is kept by at least {} of 3 approved copies"
+msgstr "Beskyttet: hver ændring gemmes af mindst {} af 3 godkendte kopier"
+
+msgid "Paused: waiting for a co-host to confirm changes"
+msgstr "Sat på pause: venter på, at en medvært bekræfter ændringer"
+
+msgid "Stopped: approved co-hosts chose a new host while this one was unreachable"
+msgstr "Stoppet: godkendte medværter valgte en ny vært, mens denne ikke kunne nås"
+
+msgid "Data copy up to date"
+msgstr "Datakopi opdateret"
+
+msgid "Can't take over: copy is out of date"
+msgstr "Kan ikke overtage: kopien er forældet"
+
+msgid "Can't take over: copy needs repair"
+msgstr "Kan ikke overtage: kopien skal repareres"
+
+msgid "Can't take over: only {} of {} approved copies agreed"
+msgstr "Kan ikke overtage: kun {} af {} godkendte kopier var enige"
+
+msgid "Took over: {} of 3 approved copies chose this machine (term {})"
+msgstr "Overtog: {} af 3 godkendte kopier valgte denne maskine (periode {})"
+
+msgid "No machine is available."
+msgstr "Ingen maskine er tilgængelig."
+
+msgid "Takeover setup is damaged"
+msgstr "Opsætningen til overtagelse er beskadiget"
+
+msgid "Only an approved co-host with the data-copy role can keep a takeover copy"
+msgstr "Kun en godkendt medvært med rollen datakopi kan beholde en overtagelseskopi"
+
+msgid "This machine could not prove its takeover key"
+msgstr "Maskinen kunne ikke bevise sin overtagelsesnøgle"
+
+msgid "The host itself cannot be its own co-host"
+msgstr "Værten kan ikke være sin egen medvært"
+
+msgid "Another co-host already uses this machine key"
+msgstr "En anden medvært bruger allerede denne maskinnøgle"
+
+msgid "Two co-hosts are already set up. An administrator can revoke one first."
+msgstr "Der er allerede sat to medværter op. En administrator kan tilbagekalde den ene først."
+
+msgid "Wait until a second co-host has joined"
+msgstr "Vent, til en medvært nummer to er kommet med"
+
+msgid "Enroll this machine first"
+msgstr "Tilmeld denne maskine først"
+
+msgid "This consent does not match the current takeover set"
+msgstr "Samtykket passer ikke til det nuværende overtagelsessæt"
+
+msgid "Takeover protection is being turned on"
+msgstr "Overtagelsesbeskyttelse slås til"
+
+msgid "Protection is on: the copy on that computer follows live changes"
+msgstr "Beskyttelsen er slået til: kopien på den computer følger ændringer live"
+
+msgid "Sign the takeover agreement first"
+msgstr "Underskriv aftalen om overtagelse først"
+
+msgid "The takeover setup changed; start again"
+msgstr "Opsætningen til overtagelse er ændret; start forfra"
+
+msgid "The copy could not be prepared; try again"
+msgstr "Kopien kunne ikke gøres klar; prøv igen"
+
+msgid "This is not the copy the host prepared"
+msgstr "Det er ikke den kopi, værten gjorde klar"
+
+msgid "Co-hosts joined with this computer's own key"
+msgstr "Medværter tilmeldt med computerens egen nøgle"
+
+msgid "Both co-hosts signed the takeover agreement"
+msgstr "Begge medværter har underskrevet aftalen om overtagelse"
+
+msgid "The host signs the agreement once two co-hosts have joined."
+msgstr "Værten underskriver aftalen, når to medværter er kommet med."
+
+msgid "Each co-host holds a verified full copy"
+msgstr "Hver medvært har en kontrolleret fuld kopi"
+
+msgid "No co-host has a copy yet."
+msgstr "Ingen medvært har en kopi endnu."
+
+msgid "{} ms · {} packets/s"
+msgstr "{} ms · {} pakker/s"
+
+msgid "Ready"
+msgstr "Klar"
+
+msgid "{} is the host. It is the only machine that accepts changes."
+msgstr "{} er vært. Det er den eneste maskine, der tager imod ændringer."
+
+msgid "{} is the best measured choice."
+msgstr "{} er det bedste valg efter målingerne."
+
+msgid "{} stays: no other machine is clearly better by measurement."
+msgstr "{} bliver: ingen anden maskine er tydeligt bedre efter målingerne."
+
+msgid "{} stays: it is not fully measured yet, so nothing is compared."
+msgstr "{} bliver: den er ikke fuldt målt endnu, så intet sammenlignes."
+
+msgid "{} stays: it was chosen less than {} minutes ago."
+msgstr "{} bliver: den blev valgt for mindre end {} minutter siden."
+
+msgid "{} has been {} {} for {} s. It is preferred once that holds for {} s without a break."
+msgstr "{} har været {} {} i {} s. Den foretrækkes, når det holder i {} s uden afbrydelse."
+
+msgid "{} is now preferred: it was {} {} for {} s."
+msgstr "{} foretrækkes nu: den var {} {} i {} s."
+
+msgid "clearly better by measurement than"
+msgstr "tydeligt bedre efter målingerne end"
+
+msgid "about as good as, and longer in use than,"
+msgstr "omtrent lige så god som og længere i brug end"
+
+msgid "upload {} ({:.1}x what {people} people need)"
+msgstr "upload {} ({:.1}x hvad {people} personer har brug for)"
+
+msgid "{rtt} ms to the host"
+msgstr "{rtt} ms til værten"
+
+msgid "\"{}\" was not offered."
+msgstr "\"{}\" blev ikke tilbudt."
+
+msgid "{behind} change(s) behind. It cannot take over until it catches up."
+msgstr "{behind} ændring(er) bagud. Den kan ikke overtage, før den har indhentet."
+
+msgid "{missing} participant(s) have not measured the connection yet. The {} measured so far look {}."
+msgstr "{missing} deltager(e) har ikke målt forbindelsen endnu. De {}, der er målt indtil nu, ser {} ud."
+
+msgid "{cpu}% processor free"
+msgstr "{cpu} % processor ledig"
+
+msgid "{} GB of storage free"
+msgstr "{} GB lager ledigt"
+
+msgid "{approved} members hold an approved data-copy role."
+msgstr "{approved} medlemmer har en godkendt datakopi-rolle."
+
+msgid "{approved} of {NEEDED}: offer the data-copy role under Ask a member to help host; each member accepts it themselves."
+msgstr "{approved} af {NEEDED}: tilbyd rollen datakopi under Bed et medlem om at hjælpe som vært; hvert medlem accepterer den selv."
+
+msgid "{copies_ready} of {NEEDED} report a complete copy within the last two minutes. A co-host turns this on under Your host roles."
+msgstr "{copies_ready} af {NEEDED} har meldt en komplet kopi inden for de sidste to minutter. En medvært slår det til under Dine værtsroller."
+
+msgid "{who}: Data copy up to date (verified copy, no changes since)"
+msgstr "{who}: Datakopi opdateret (kontrolleret kopi, ingen ændringer siden)"
+
+msgid "{who}: Can't take over: copy is out of date ({} changes since)"
+msgstr "{who}: Kan ikke overtage: kopien er forældet ({} ændringer siden)"
+
+msgid "{who}: verified copy from {} min ago; changes since are not tracked, so it counts as out of date"
+msgstr "{who}: kontrolleret kopi fra for {} min siden; ændringer siden følges ikke, så den regnes som forældet"
+
+msgid "{who}: the copy was interrupted; open Hosts on that computer to resume it"
+msgstr "{who}: kopieringen blev afbrudt; åbn Værter på den computer for at fortsætte"
+
+msgid "{who}: copying"
+msgstr "{who}: kopierer"
+
+msgid "{who}: ready to copy"
+msgstr "{who}: klar til at kopiere"
+
+msgid "{who}: waiting for the takeover agreement"
+msgstr "{who}: venter på aftalen om overtagelse"
+
+msgid "{enrolled} of {MEMBERS}. Each co-host chooses Keep a takeover copy on this computer."
+msgstr "{enrolled} af {MEMBERS}. Hver medvært vælger Behold en overtagelseskopi på denne computer."
+
+msgid "{consented} of {MEMBERS} signed the agreement for exactly these three machines."
+msgstr "{consented} af {MEMBERS} har underskrevet aftalen for præcis disse tre maskiner."
