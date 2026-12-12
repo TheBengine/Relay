@@ -61,6 +61,8 @@ fn signed_in() -> bool {
 }
 
 pub(super) fn start() -> RelayAccount {
+    // The sign-in button is next: have the service's details ready for it.
+    account::with_controller(|controller| controller.warm_up());
     let chosen = media::prefs_get::<String>("server")
         .filter(|url| choices().iter().any(|c| &c.url == url))
         .or_else(|| choices().first().map(|c| c.url.clone()))

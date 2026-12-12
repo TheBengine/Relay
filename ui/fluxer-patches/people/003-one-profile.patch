@@ -1,0 +1,45 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+index 37107160..efde882b 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+@@ -55,6 +55,8 @@ import {
+ 	type ProfileBadgeVariantField,
+ } from '@app/features/user/components/modals/tabs/my_profile_tab/ProfileBadgeSettings';
+ import {ProfileTypeSelector} from '@app/features/user/components/modals/tabs/my_profile_tab/ProfileTypeSelector';
++// relay-patch: Relay saves one profile; Fluxer's per-community profiles have no Relay route.
++const RELAY_ONE_PROFILE = true;
+ import {TimezoneProfileSettings} from '@app/features/user/components/modals/tabs/my_profile_tab/TimezoneProfileSettings';
+ import {ProfilePreview} from '@app/features/user/components/profile/ProfilePreview';
+ import {PRONOUNS_DESCRIPTOR} from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
+@@ -218,7 +220,8 @@ const MyProfileTabComponent = observer(function MyProfileTabComponent({
+ 	const user = Users.currentUser;
+ 	const unsavedChangesState = UnsavedChanges;
+ 	const mobileLayout = MobileLayout;
+-	const [selectedGuildId, setSelectedGuildId] = useState<string | null>(initialGuildId || null);
++	// relay-patch: Relay keeps one profile per person, so there is no community profile to pick.
++	const [selectedGuildId, setSelectedGuildId] = useState<string | null>(RELAY_ONE_PROFILE ? null : initialGuildId || null);
+ 	const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+ 	const [profileData, setProfileData] = useState<Profile | null>(null);
+ 	const activeProfileData =
+@@ -791,12 +794,15 @@ const MyProfileTabComponent = observer(function MyProfileTabComponent({
+ 					aria-label={i18n._(PROFILE_CUSTOMIZATION_FORM_DESCRIPTOR)}
+ 					data-flx="user.my-profile-tab.my-profile-tab-component.form.submit"
+ 				>
+-					<ProfileTypeSelector
+-						selectedGuildId={selectedGuildId}
+-						onChange={setSelectedGuildId}
+-						disabled={hasUnsavedChanges}
+-						data-flx="user.my-profile-tab.my-profile-tab-component.profile-type-selector.set-selected-guild-id"
+-					/>
++					{/* relay-patch: no community profile type in Relay */}
++					{!RELAY_ONE_PROFILE && (
++						<ProfileTypeSelector
++							selectedGuildId={selectedGuildId}
++							onChange={setSelectedGuildId}
++							disabled={hasUnsavedChanges}
++							data-flx="user.my-profile-tab.my-profile-tab-component.profile-type-selector.set-selected-guild-id"
++						/>
++					)}
+ 					<SettingsSection
+ 						id="profile-customization"
+ 						title={

@@ -954,24 +954,45 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        use windows::core::PCWSTR;
-        use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-        let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-        let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
-        let result = unsafe {
-            ShellExecuteW(
-                None,
-                PCWSTR(verb.as_ptr()),
-                PCWSTR(wide.as_ptr()),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        if result.0 as isize <= 32 {
-            return Err("Windows could not open your browser.".into());
-        }
-        Ok(())
+        // Starting a browser can take Windows a while; the bridge answers the
+        // page meanwhile instead of freezing every click until it is done.
+        let url = url.to_owned();
+        std::thread::Builder::new()
+            .name("relay-open-browser".into())
+            .spawn(move || {
+                use windows::core::PCWSTR;
+                use windows::Win32::System::Com::{
+                    CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+                    COINIT_DISABLE_OLE1DDE,
+                };
+                use windows::Win32::UI::{
+                    Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL,
+                };
+                let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+                let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+                // Microsoft asks for COM on the thread that calls ShellExecute.
+                let com = unsafe {
+                    CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                };
+                let result = unsafe {
+                    ShellExecuteW(
+                        None,
+                        PCWSTR(verb.as_ptr()),
+                        PCWSTR(wide.as_ptr()),
+                        PCWSTR::null(),
+                        PCWSTR::null(),
+                        SW_SHOWNORMAL,
+                    )
+                };
+                if com.is_ok() {
+                    unsafe { CoUninitialize() };
+                }
+                if result.0 as isize <= 32 {
+                    eprintln!("relay-web: Windows could not open your browser.");
+                }
+            })
+            .map(|_| ())
+            .map_err(|_| "Windows could not open your browser.".into())
     }
     #[cfg(not(windows))]
     {

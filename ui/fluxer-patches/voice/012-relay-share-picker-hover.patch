@@ -1,0 +1,25 @@
+diff --git a/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.module.css b/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.module.css
+--- a/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.module.css
++++ b/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.module.css
+@@ -208,6 +208,8 @@
+ 	opacity: 0;
+ 	transition: opacity 0.14s ease;
+ 	pointer-events: none;
++	/* relay-patch: above the placeholder icon (z-index 1), so "Share" replaces it */
++	z-index: 2;
+ }
+ 
+ .card:hover:not(:disabled) .previewOverlay,
+@@ -215,6 +217,12 @@
+ 	opacity: 1;
+ }
+ 
++/* relay-patch: the placeholder icon gives way to the "Share" button on hover */
++.card:hover:not(:disabled) .previewIcon,
++.card:focus-visible .previewIcon {
++	opacity: 0;
++}
++
+ .previewAction {
+ 	padding: 0.75rem 1.5rem;
+ 	border-radius: 0.625rem;

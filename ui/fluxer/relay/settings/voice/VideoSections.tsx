@@ -72,7 +72,7 @@ export function VideoSection() {
 	return (
 		<>
 			<SettingsSection
-				id="relay-video-camera"
+				id="video"
 				title={<Trans>Camera</Trans>}
 				description={<Trans>Resolution and frame rate for your next camera session.</Trans>}
 			>
