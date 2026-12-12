@@ -137,3 +137,7 @@ Fluxer's source is not kept in Relay's repository (Benjamin, 11 December 2026). 
 
 - Work on your own branch and draft PR. Base on `main` now; merge `claude/project-thread-wqjr3a` into your branch when you need the crate or the wiring. The crate with `ids` and the shared types is there from the first push.
 - Do not edit foundation files. If something is missing, message the foundation thread with the signature you need.
+
+## Packaging (opt-in, not live)
+
+`scripts/build.ps1 -WebUiArchive <web.zip>` also builds `relay-web.exe` (feature `web-ui`) and puts it in `dist` next to `web.zip`, where `relay-web.exe` looks for it by default. It is refused if it is not a GUI program. Without the switch the build is unchanged. Nothing starts `relay-web.exe` yet: the launcher, the binary manifest, the installer payload and the update publication do not know it. Those follow once it is decided how the new interface goes live. This switch has not been run on Windows yet.

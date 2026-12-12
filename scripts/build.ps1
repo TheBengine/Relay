@@ -13,7 +13,11 @@ param(
     [switch]$DebugBuild,
     [switch]$WithoutNativeRtc,
     # Leaves out the account-free connection (relay-iroh.exe) and its route.
-    [switch]$WithoutIroh
+    [switch]$WithoutIroh,
+    # Also builds the new interface window (relay-web.exe) and puts it in dist
+    # with this archive of interface files, made by scripts/build-web-ui.sh
+    # --archive. Nothing starts relay-web.exe yet: the launcher is unchanged.
+    [string]$WebUiArchive
 )
 $ErrorActionPreference = 'Stop'
 . ([IO.Path]::Combine($PSScriptRoot, 'shell-runtime.ps1'))
@@ -33,6 +37,10 @@ if (-not $OutputDirectory) { $OutputDirectory=$packageRoot }
 $OutputDirectory=Get-RelayDirectPath $OutputDirectory
 if ($NativeSdkDirectory) { $NativeSdkDirectory=Get-RelayDirectPath $NativeSdkDirectory }
 if ($SfuCacheDirectory) { $SfuCacheDirectory=Get-RelayDirectPath $SfuCacheDirectory }
+if ($WebUiArchive) {
+    $WebUiArchive=Get-RelayDirectPath $WebUiArchive
+    if (-not [IO.File]::Exists($WebUiArchive)) { throw 'WebUiArchive must be the web.zip made by scripts/build-web-ui.sh --archive.' }
+}
 $publicationStage=Join-Path $BuildDirectory ('publish-'+[Guid]::NewGuid().ToString('N'))
 if ($CMakeDirectory) {
     $CMakeDirectory = Get-RelayDirectPath $CMakeDirectory
@@ -79,7 +87,10 @@ try {
     Push-Location $packageRoot
     try {
         $cargoArguments=@('build','--workspace','--locked','--target',$Target)
-        if($WithoutNativeRtc){$cargoArguments+='--no-default-features'}else{$cargoArguments+=@('--features','relay-client/native-rtc')}
+        $cargoFeatures=@()
+        if($WithoutNativeRtc){$cargoArguments+='--no-default-features'}else{$cargoFeatures+='relay-client/native-rtc'}
+        if($WebUiArchive){$cargoFeatures+='relay-client/web-ui'}
+        if($cargoFeatures.Count -gt 0){$cargoArguments+=@('--features',($cargoFeatures -join ','))}
         if(-not $DebugBuild){$cargoArguments+='--release'}
         & cargo @cargoArguments
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE." }
@@ -89,6 +100,12 @@ try {
     New-Item -ItemType Directory -Path $dist,(Join-Path $publicationStage 'docs') -Force | Out-Null
     foreach ($binary in @('relay.exe', 'relay-server.exe')) {
         Copy-Item -LiteralPath (Join-Path $BuildDirectory "$Target\$profile\$binary") -Destination $dist -Force
+    }
+    $webUiNames=@()
+    if($WebUiArchive){
+        Copy-Item -LiteralPath (Join-Path $BuildDirectory "$Target\$profile\relay-web.exe") -Destination $dist -Force
+        Copy-Item -LiteralPath $WebUiArchive -Destination (Join-Path $dist 'web.zip') -Force
+        $webUiNames=@('dist\relay-web.exe','dist\web.zip')
     }
     & (Join-Path $PSScriptRoot 'build-network-helper.ps1') -OutputPath (Join-Path $dist 'relay-network.exe') -GoExecutable $goSettings.Executable -GoModuleCache $goSettings.ModuleCache -GoBuildCache $goSettings.BuildCache | Out-Null
     if(-not $WithoutNativeRtc){
@@ -105,14 +122,16 @@ try {
     if(-not $DebugBuild){
         # Programs a member opens must be Windows GUI programs (subsystem 2):
         # a console program would open a terminal window next to Relay.
-        foreach($guiProgram in @('Relay.exe','dist\relay.exe')){
+        $guiPrograms=@('Relay.exe','dist\relay.exe')
+        if($WebUiArchive){$guiPrograms+='dist\relay-web.exe'}
+        foreach($guiProgram in $guiPrograms){
             $image=[IO.File]::ReadAllBytes((Join-Path $publicationStage $guiProgram))
             $header=[BitConverter]::ToInt32($image,0x3C)
             $subsystem=[BitConverter]::ToUInt16($image,$header+24+68)
             if($subsystem -ne 2){throw "$guiProgram would open a console window (PE subsystem $subsystem, expected 2)."}
         }
     }
-    $publicationNames=@('Relay.exe','dist\manifest.json')+@($manifestNames | ForEach-Object {'dist\'+$_})
+    $publicationNames=@('Relay.exe','dist\manifest.json')+@($manifestNames | ForEach-Object {'dist\'+$_})+$webUiNames
     if(-not $WithoutNativeRtc){$publicationNames+=@('docs\LICENSE-libwebrtc.md','docs\LICENSE-livekit.txt')}
     $publication = @($publicationNames | ForEach-Object {@{Source=(Join-Path $publicationStage $_);Target=(Join-Path $OutputDirectory $_)}})
     Publish-RelayFiles -Files $publication -TransactionDirectory (Join-Path $publicationStage 'publication-rollback')
