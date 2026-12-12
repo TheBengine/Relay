@@ -171,6 +171,19 @@ impl Default for CaptureOptions {
     }
 }
 impl CaptureOptions {
+    /// What a brand-new profile starts with for camera and screen share:
+    /// the maintainer's own settings (12 Dec 2026), 1080p at 60 fps with the
+    /// quality held instead of lowered automatically. Profiles saved before
+    /// keep what they stored; `Default` stays for older files and tests.
+    pub fn new_profile() -> Self {
+        Self {
+            quality: CaptureQuality::P1080,
+            fps: 60,
+            adaptive_video: false,
+            ..Self::default()
+        }
+    }
+
     #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
     pub fn normalized(self) -> Self {
         Self {

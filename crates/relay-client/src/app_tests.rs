@@ -1281,13 +1281,40 @@ fn mixed_input_consumes_only_the_plain_enter_event() {
 fn older_profile_without_audio_keeps_manual_timing_while_new_profiles_are_automatic() {
     let old: Preferences = serde_json::from_str(r#"{"server":"","username":""}"#).unwrap();
     assert!(!old.audio.adaptive_jitter);
-    assert!(Preferences::default().audio.adaptive_jitter);
+    // New profiles use a fixed 10 ms receive buffer (the maintainer's settings, 12 Dec 2026).
+    assert!(!Preferences::default().audio.adaptive_jitter);
+    assert_eq!(Preferences::default().audio.jitter_ms, 10);
+}
+
+#[test]
+fn new_profiles_use_the_tuned_settings_and_saved_preferences_keep_their_own() {
+    use crate::capture::CaptureQuality;
+    let new = Preferences::default();
+    assert!(new.notifications);
+    for options in [new.screen_options, new.camera_options] {
+        assert_eq!((options.quality, options.fps, options.adaptive_video), (CaptureQuality::P1080, 60, false));
+    }
+    assert_eq!(new.audio, AudioSettings::new_profile());
+    // Preferences written by 2.0.0 keep its values after this change.
+    let mut saved = serde_json::to_value(Preferences::default()).unwrap();
+    saved["notifications"] = false.into();
+    saved["audio"] = serde_json::to_value(AudioSettings::default()).unwrap();
+    let old_video = serde_json::to_value(crate::capture::CaptureOptions::default()).unwrap();
+    saved["screen_options"] = old_video.clone();
+    saved["camera_options"] = old_video;
+    let back: Preferences = serde_json::from_value(saved).unwrap();
+    assert!(!back.notifications);
+    assert_eq!(back.audio, AudioSettings::default());
+    assert_eq!(back.screen_options, crate::capture::CaptureOptions::default());
+    assert_eq!(back.camera_options, crate::capture::CaptureOptions::default());
 }
 
 #[test]
 fn first_start_uses_the_natural_voice_chain_but_older_preferences_do_not() {
     use crate::voice_chain::VoiceChainPreset;
-    assert_eq!(Preferences::default().audio.voice_chain.preset, VoiceChainPreset::Natural);
+    // Natural plus "Quiet between words" and "Soften S sounds" (Custom).
+    assert!(Preferences::default().audio.voice_chain.active());
+    assert!(Preferences::default().audio.voice_chain.expander);
     let mut legacy = serde_json::to_value(Preferences::default()).unwrap();
     legacy["audio"].as_object_mut().unwrap().remove("voice_chain");
     let migrated: Preferences = serde_json::from_value(legacy).unwrap();

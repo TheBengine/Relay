@@ -291,7 +291,8 @@ pub struct AudioSettings {
     pub voice_qos: bool,
     /// Initial receive jitter buffer. Larger values tolerate arrival jitter at extra latency.
     pub jitter_ms: u32,
-    /// New profiles use automatic timing; old files that omit this field stay manual.
+    /// `Default` uses automatic timing; new profiles use a fixed 10 ms buffer;
+    /// old files that omit this field stay manual.
     #[serde(default)]
     pub adaptive_jitter: bool,
     pub noise_suppression: bool,
@@ -435,21 +436,45 @@ impl LocalVolumeIssue {
     pub(crate) fn restore(self, settings: &mut AudioSettings) {
         match self {
             Self::Output => settings.playback_volume = AudioSettings::default().playback_volume,
-            Self::Microphone => settings.microphone_gain = AudioSettings::default().microphone_gain,
+            Self::Microphone => settings.microphone_gain = AudioSettings::new_profile().microphone_gain,
         }
     }
 }
 
 impl AudioSettings {
-    /// A brand-new profile starts with the Natural voice chain. Profiles saved
-    /// before the chain existed keep `Default` (chain off), so nobody's sound
-    /// changes without them choosing it.
+    /// What a brand-new profile starts with (first start, "Reset voice and
+    /// video settings", and the reset buttons in the new interface). These are
+    /// the maintainer's own tuned settings (12 Dec 2026): input volume 130 %,
+    /// 128 kbps, 2.5 ms packets with a fixed 10 ms receive buffer, echo
+    /// cancellation on, and the Natural voice chain plus "Quiet between words"
+    /// and "Soften S sounds". Devices and push-to-talk stay personal.
+    ///
+    /// Only new profiles get these. A saved profile keeps every value it
+    /// stored, and fields missing from an older file still come from
+    /// `Default`, so nobody's sound changes without them choosing it.
     pub fn new_profile() -> Self {
-        let mut settings = Self::default();
+        let mut settings = Self {
+            microphone_gain: 1.3,
+            bitrate_kbps: 128,
+            adaptive_jitter: false,
+            jitter_ms: 10,
+            echo_cancellation: true,
+            ..Self::default()
+        };
+        settings.set_packet_samples(120);
         settings
             .voice_chain
             .apply_preset(crate::voice_chain::VoiceChainPreset::Natural);
+        settings.voice_chain.expander = true;
+        settings.voice_chain.de_esser = true;
+        settings.voice_chain = settings.voice_chain.normalized();
         settings
+    }
+
+    /// "Reset voice and video settings": everything a brand-new profile starts
+    /// with, so the voice chain goes back to Natural, not Off.
+    pub(crate) fn reset_to_new_profile(&mut self) {
+        *self = Self::new_profile();
     }
 
     pub fn automatic_sensitivity(&self) -> bool {
@@ -817,7 +842,7 @@ mod tests {
         let issue = super::LocalVolumeIssue::current(&restored, false, false).unwrap();
         assert_eq!(issue, super::LocalVolumeIssue::Microphone);
         let restored = super::quick_audio_change(&restored, &mut edited, |audio| issue.restore(audio));
-        expected.microphone_gain = super::AudioSettings::default().microphone_gain;
+        expected.microphone_gain = super::AudioSettings::new_profile().microphone_gain;
         assert_eq!(restored, expected);
         assert_eq!(super::LocalVolumeIssue::current(&restored, false, false), None);
         assert_eq!(edited.input_device.as_deref(), Some("pending microphone"));
@@ -846,9 +871,57 @@ mod tests {
     }
 
     #[test]
+    fn new_profiles_start_with_the_maintainers_tuned_voice_settings() {
+        use crate::voice_chain::VoiceChainPreset;
+        let new = super::AudioSettings::new_profile();
+        assert_eq!(new.microphone_gain, 1.3);
+        assert_eq!(new.bitrate_kbps, 128);
+        assert_eq!(new.packet_samples(), 120);
+        assert!(new.ultra_short_packets);
+        assert!(!new.adaptive_jitter);
+        assert_eq!(new.jitter_ms, 10);
+        assert!(new.echo_cancellation);
+        assert!(new.automatic_sensitivity());
+        assert_eq!(new.input_device, None);
+        assert_eq!(new.output_device, None);
+        let chain = new.voice_chain;
+        assert_eq!(chain.preset, VoiceChainPreset::Custom);
+        assert!(chain.high_pass && chain.expander && chain.de_esser && chain.compressor && chain.limiter);
+        assert!(!chain.eq);
+        let natural = VoiceChainPreset::Natural.settings().unwrap();
+        assert_eq!(
+            crate::voice_chain::VoiceChainSettings {
+                preset: VoiceChainPreset::Natural,
+                expander: false,
+                de_esser: false,
+                ..chain
+            },
+            natural
+        );
+        // Bounds do not change the new values.
+        assert_eq!(new.clone().normalized(), new);
+        let mut reset = super::AudioSettings { microphone_gain: 3.0, ..Default::default() };
+        reset.reset_to_new_profile();
+        assert_eq!(reset, new);
+    }
+
+    #[test]
+    fn saved_profiles_keep_every_voice_value_they_stored() {
+        // A profile saved by 2.0.0 with that version's values reads back unchanged.
+        let old = super::AudioSettings::default();
+        let text = serde_json::to_string(&old).unwrap();
+        let back: super::AudioSettings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, old);
+        assert_eq!(back.microphone_gain, 1.5);
+        assert_eq!(back.bitrate_kbps, 96);
+        assert_eq!(back.packet_samples(), 480);
+        assert!(back.adaptive_jitter && !back.echo_cancellation);
+    }
+
+    #[test]
     fn new_profiles_start_natural_and_saved_profiles_keep_their_sound() {
         use crate::voice_chain::VoiceChainPreset;
-        assert_eq!(super::AudioSettings::new_profile().voice_chain.preset, VoiceChainPreset::Natural);
+        assert!(super::AudioSettings::new_profile().voice_chain.active());
         assert_eq!(super::AudioSettings::default().voice_chain.preset, VoiceChainPreset::Off);
         // A profile saved before the voice chain existed has no field for it.
         let saved: super::AudioSettings = serde_json::from_str(r#"{"microphone_gain":1.0}"#).unwrap();

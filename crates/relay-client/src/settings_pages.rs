@@ -1980,9 +1980,9 @@ impl RelayApp {
             .add(secondary("Reset voice and video settings"))
             .clicked()
         {
-            self.prefs.audio = AudioSettings::default();
-            self.prefs.screen_options = CaptureOptions::default();
-            self.prefs.camera_options = CaptureOptions::default();
+            self.prefs.audio.reset_to_new_profile();
+            self.prefs.screen_options = CaptureOptions::new_profile();
+            self.prefs.camera_options = CaptureOptions::new_profile();
             self.defer_preferences();
         }
     }

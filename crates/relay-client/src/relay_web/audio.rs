@@ -90,9 +90,10 @@ impl AudioDraft {
     }
 
     /// `audio.settings.reset`, as "Reset voice and video settings" on the
-    /// egui Troubleshooting page: everything back to defaults, in the draft.
+    /// egui Troubleshooting page: everything back to what a new profile starts
+    /// with, in the draft.
     pub(crate) fn reset(&mut self) {
-        self.draft = AudioSettings::default();
+        self.draft = AudioSettings::new_profile();
     }
 
     /// `audio.chain.preset`.
