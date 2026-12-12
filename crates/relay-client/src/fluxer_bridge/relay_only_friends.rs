@@ -8,6 +8,11 @@
 //!
 //! Started by itself only to reopen a saved login; the browser page opens
 //! only when the person presses "Connect to Friends".
+//!
+//! The same steps sign in to a community with the Relay account (egui
+//! `begin_account_login` for a server): `account_login` uses a second slot,
+//! so a Friends sign-in and a community sign-in never replace each other.
+//! The dialog that asked sees the result as `Update::AccountLoginComplete`.
 
 use super::super::{media, Core};
 use crate::central_account::{Account, Controller};
@@ -17,6 +22,7 @@ use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::thread::LocalKey;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -33,6 +39,9 @@ enum Step {
 
 struct Attempt {
     url: String,
+    /// The Friends service (its challenge must say so) or a community.
+    people: bool,
+    authority: Option<relay_protocol::handover::RoutePin>,
     request: u64,
     account: Account,
     expected: Option<String>,
@@ -52,7 +61,10 @@ struct Friends {
 
 thread_local! {
     static FRIENDS: RefCell<Friends> = RefCell::new(Friends::default());
+    static COMMUNITY: RefCell<Friends> = RefCell::new(Friends::default());
 }
+
+type Slot = &'static LocalKey<RefCell<Friends>>;
 
 /// What the account panel shows about Friends.
 pub(super) enum Status {
@@ -108,24 +120,75 @@ pub(super) fn connect(core: &mut Core) -> Result<(), String> {
     if FRIENDS.with(|friends| friends.borrow().attempt.is_some()) {
         return Ok(());
     }
+    let expected = saved_server_id(&url);
+    begin(core, &FRIENDS, account, url, true, None, String::new(), expected, true)
+}
+
+/// Sign in to a community with the Relay account: `register` with an
+/// invitation's code for a new member, otherwise a login to a saved one.
+pub(super) fn account_login(
+    core: &mut Core,
+    url: String,
+    register: bool,
+    invite: String,
+    expected: Option<String>,
+    authority: Option<relay_protocol::handover::RoutePin>,
+) -> Result<(), String> {
+    let account = super::account::relay_account().ok_or("Sign in to your Relay account first.")?;
+    cancel_slot(&COMMUNITY);
+    begin(core, &COMMUNITY, account, url, false, authority, invite, expected, register)
+}
+
+/// Where the community sign-in is: `Connecting` while it runs, `Failed`
+/// with its reason, otherwise `NotConnected`.
+pub(super) fn account_login_status() -> Status {
+    COMMUNITY.with(|slot| {
+        let slot = slot.borrow();
+        match (&slot.attempt, &slot.error) {
+            (Some(_), _) => Status::Connecting,
+            (None, Some(error)) => Status::Failed(error.clone()),
+            (None, None) => Status::NotConnected,
+        }
+    })
+}
+
+pub(super) fn cancel_account_login() {
+    cancel_slot(&COMMUNITY);
+    COMMUNITY.with(|slot| slot.borrow_mut().error = None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin(
+    core: &mut Core,
+    slot: Slot,
+    account: Account,
+    url: String,
+    people: bool,
+    authority: Option<relay_protocol::handover::RoutePin>,
+    invite: String,
+    expected: Option<String>,
+    register: bool,
+) -> Result<(), String> {
     let request = core.request_id();
     let stay = media::prefs_get::<bool>("stay_signed_in").unwrap_or(true);
     let _ = core.send(Command::RememberNextLogins { enabled: stay });
     core.send(Command::AccountLoginBegin {
-        authority: None,
+        authority: authority.clone(),
         url: url.clone(),
-        expected_server_id: saved_server_id(&url),
-        invite: Zeroizing::new(String::new()),
-        register: true,
+        expected_server_id: expected,
+        invite: Zeroizing::new(invite),
+        register,
         initial_protection: None,
         request_id: request,
     })
     .map_err(|_| "Relay is busy. Try again.".to_string())?;
-    FRIENDS.with(|friends| {
-        let mut friends = friends.borrow_mut();
-        friends.error = None;
-        friends.attempt = Some(Attempt {
+    slot.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        slot.error = None;
+        slot.attempt = Some(Attempt {
             url,
+            people,
+            authority,
             request,
             account,
             expected: None,
@@ -139,8 +202,12 @@ pub(super) fn connect(core: &mut Core) -> Result<(), String> {
 }
 
 pub(super) fn cancel() {
-    FRIENDS.with(|friends| {
-        if let Some(attempt) = friends.borrow_mut().attempt.take() {
+    cancel_slot(&FRIENDS);
+}
+
+fn cancel_slot(slot: Slot) {
+    slot.with(|slot| {
+        if let Some(attempt) = slot.borrow_mut().attempt.take() {
             attempt.cancel.store(true, Ordering::Release);
         }
     });
@@ -152,9 +219,11 @@ pub(super) fn tick(core: &mut Core) -> bool {
     let Some(account) = super::account::relay_account() else {
         let had = FRIENDS.with(|friends| friends.borrow().attempt.is_some());
         cancel();
+        cancel_slot(&COMMUNITY);
         return had;
     };
-    let Some(url) = people_url() else { return false };
+    let community = handoff(core, &COMMUNITY, &account);
+    let Some(url) = people_url() else { return community };
     let resume = FRIENDS.with(|friends| {
         let friends = friends.borrow();
         !friends.resumed && friends.attempt.is_none()
@@ -170,6 +239,8 @@ pub(super) fn tick(core: &mut Core) -> bool {
             if sent {
                 friends.attempt = Some(Attempt {
                     url: url.clone(),
+                    people: true,
+                    authority: None,
                     request,
                     account: account.clone(),
                     expected: None,
@@ -182,21 +253,29 @@ pub(super) fn tick(core: &mut Core) -> bool {
         });
         return true;
     }
-    // A different Relay account ends an attempt made for the previous one.
-    let stale = FRIENDS.with(|friends| {
-        friends.borrow().attempt.as_ref().is_some_and(|a| a.account.issuer != account.issuer || a.account.subject != account.subject)
-    });
     // A saved login that does not reopen in time just offers the button.
     let slow = FRIENDS.with(|friends| {
         friends.borrow().attempt.as_ref().is_some_and(|a| matches!(a.step, Step::Resuming) && a.since.elapsed() > Duration::from_secs(30))
     });
-    if stale || slow {
+    if slow {
         cancel();
         return true;
     }
-    // The browser hand-off and its proof.
+    handoff(core, &FRIENDS, &account) || community
+}
+
+/// The browser hand-off and its proof, for one slot.
+fn handoff(core: &mut Core, slot: Slot, account: &Account) -> bool {
+    // A different Relay account ends an attempt made for the previous one.
+    let stale = slot.with(|slot| {
+        slot.borrow().attempt.as_ref().is_some_and(|a| a.account.issuer != account.issuer || a.account.subject != account.subject)
+    });
+    if stale {
+        cancel_slot(slot);
+        return true;
+    }
     let ctx = core.repaint_context().clone();
-    let (open, finish, failed) = FRIENDS.with(|friends| {
+    let (open, finish, failed) = slot.with(|friends| {
         let mut friends = friends.borrow_mut();
         let Some(attempt) = friends.attempt.as_mut() else { return (None, None, None) };
         let Step::Browser(browser) = &mut attempt.step else { return (None, None, None) };
@@ -205,7 +284,7 @@ pub(super) fn tick(core: &mut Core) -> bool {
             return (open, None, Some(error.to_owned()));
         }
         let finish = browser.take_link_proof().map(|proof| Command::AccountLoginFinish {
-            authority: None,
+            authority: attempt.authority.clone(),
             url: attempt.url.clone(),
             expected_server_id: attempt.expected.clone().unwrap_or_default(),
             challenge_id: attempt.challenge.take().unwrap_or_default(),
@@ -223,7 +302,7 @@ pub(super) fn tick(core: &mut Core) -> bool {
         ctx.open_url(eframe::egui::OpenUrl::new_tab(url.as_str()));
     }
     if let Some(error) = failed {
-        FRIENDS.with(|friends| {
+        slot.with(|friends| {
             let mut friends = friends.borrow_mut();
             friends.attempt = None;
             friends.error = Some(error);
@@ -232,7 +311,7 @@ pub(super) fn tick(core: &mut Core) -> bool {
     }
     if let Some(command) = finish {
         if core.send(command).is_err() {
-            FRIENDS.with(|friends| {
+            slot.with(|friends| {
                 let mut friends = friends.borrow_mut();
                 friends.attempt = None;
                 friends.error = Some("Relay is busy. Try again.".into());
@@ -245,8 +324,13 @@ pub(super) fn tick(core: &mut Core) -> bool {
 
 /// Returns true when what the panel shows may have changed.
 pub(super) fn on_update(core: &mut Core, update: &Update) -> bool {
+    let community = slot_update(core, &COMMUNITY, update);
+    slot_update(core, &FRIENDS, update) || community
+}
+
+fn slot_update(core: &mut Core, slot: Slot, update: &Update) -> bool {
     let current = |request: u64, url: &str| {
-        FRIENDS.with(|friends| friends.borrow().attempt.as_ref().is_some_and(|a| a.request == request && a.url == url))
+        slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| a.request == request && a.url == url))
     };
     match update {
         Update::AccountLoginChallenge { url, data, request_id, .. } if current(*request_id, url) => {
@@ -256,12 +340,12 @@ pub(super) fn on_update(core: &mut Core, update: &Update) -> bool {
             let challenge = data["challenge_id"].as_str().filter(|s| uuid::Uuid::parse_str(s).is_ok()).map(str::to_owned);
             let service = super::account::with_controller(|controller| controller.provider.clone());
             let ctx = core.repaint_context().clone();
-            FRIENDS.with(|friends| {
-                let mut friends = friends.borrow_mut();
-                let Some(attempt) = friends.attempt.as_mut() else { return };
+            slot.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                let Some(attempt) = slot.attempt.as_mut() else { return };
                 let valid = match (&provider, &server, &nonce, &challenge, &service) {
                     (Some(provider), Some(server), Some(nonce), Some(_), Some(service)) => {
-                        data["people_service"].as_bool() == Some(true)
+                        (!attempt.people || data["people_service"].as_bool() == Some(true))
                             && service.matches(provider)
                             && attempt.expected.as_ref().is_none_or(|e| e == server)
                             && challenge_matches(nonce, url, server)
@@ -269,8 +353,13 @@ pub(super) fn on_update(core: &mut Core, update: &Update) -> bool {
                     _ => false,
                 };
                 if !valid {
-                    friends.attempt = None;
-                    friends.error = Some("The Friends service identity changed. Check your connection and try again.".into());
+                    let people = attempt.people;
+                    slot.attempt = None;
+                    slot.error = Some(if people {
+                        "The Friends service identity changed. Check your connection and try again.".into()
+                    } else {
+                        "The account service or server identity changed. Check the invitation and try again.".into()
+                    });
                     return;
                 }
                 let mut browser = Controller::default();
@@ -283,34 +372,35 @@ pub(super) fn on_update(core: &mut Core, update: &Update) -> bool {
             true
         }
         Update::AccountLoginComplete { url, request_id, bootstrap, .. } if current(*request_id, url) => {
+            let wanted_people = slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| a.people));
             let people = bootstrap.capabilities.iter().any(|c| c == "people-v1");
-            FRIENDS.with(|friends| {
-                let mut friends = friends.borrow_mut();
-                friends.attempt = None;
-                friends.error = (!people).then(|| "This address is not the Relay Friends service.".into());
+            slot.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                slot.attempt = None;
+                slot.error = (wanted_people && !people).then(|| "This address is not the Relay Friends service.".into());
             });
-            if !people {
+            if wanted_people && !people {
                 let _ = core.send(Command::ForgetCommunity { url: url.clone() });
             }
             true
         }
         Update::Connected { url, .. } => {
-            let mine = FRIENDS.with(|friends| friends.borrow().attempt.as_ref().is_some_and(|a| &a.url == url && matches!(a.step, Step::Resuming)));
+            let mine = slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| &a.url == url && matches!(a.step, Step::Resuming)));
             if mine {
-                FRIENDS.with(|friends| friends.borrow_mut().attempt = None);
+                slot.with(|slot| slot.borrow_mut().attempt = None);
             }
             mine
         }
         Update::RequestFailed { request_id, error } => {
-            let mine = FRIENDS.with(|friends| friends.borrow().attempt.as_ref().is_some_and(|a| a.request == *request_id));
+            let mine = slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| a.request == *request_id));
             if mine {
-                FRIENDS.with(|friends| {
-                    let mut friends = friends.borrow_mut();
-                    let resuming = friends.attempt.as_ref().is_some_and(|a| matches!(a.step, Step::Resuming));
-                    friends.attempt = None;
+                slot.with(|slot| {
+                    let mut slot = slot.borrow_mut();
+                    let resuming = slot.attempt.as_ref().is_some_and(|a| matches!(a.step, Step::Resuming));
+                    slot.attempt = None;
                     // A saved login that no longer works just offers the button.
                     if !resuming {
-                        friends.error = Some(error.clone());
+                        slot.error = Some(error.clone());
                     }
                 });
             }

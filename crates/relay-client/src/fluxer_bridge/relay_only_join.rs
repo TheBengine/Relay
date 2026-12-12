@@ -63,6 +63,9 @@ pub(super) struct Join {
     /// there goes with the registration.
     own_server: bool,
     initial_protection: Option<relay_protocol::ProtectionLevel>,
+    /// Signing in with the Relay account (browser confirmation) instead of
+    /// a password; its progress is in `friends::account_login_status`.
+    via_account: bool,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -82,6 +85,7 @@ pub(super) fn start(params: &Value) -> Join {
         resetting: false,
         own_server: false,
         initial_protection: None,
+        via_account: false,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
@@ -271,6 +275,12 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.error = None;
         }
         ("submit", Step::Account) => submit(core, join, false)?,
+        ("relay_account", Step::Account) if !join.own_server => with_account(core, join)?,
+        ("cancel_account", Step::Signing) if join.via_account => {
+            super::super::friends::cancel_account_login();
+            join.via_account = false;
+            join.step = Step::Account;
+        }
         ("allow_plain", Step::Cleartext) => {
             join.step = Step::Account;
             submit(core, join, true)?;
@@ -365,6 +375,30 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
     Ok(())
 }
 
+/// "Continue with my Relay account" (egui `relay_server_account_form`):
+/// the same checked server, and the invitation's code for a new member.
+fn with_account(core: &mut Core, join: &mut Join) -> Result<(), ApiError> {
+    if !join.form.setup.verified_for(&join.form.url) {
+        return Err(ApiError::field("action", "Relay has not checked this server yet."));
+    }
+    let url = crate::community::account_destination(&join.form.url).map_err(|error| ApiError::field("action", error))?;
+    let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let expected = join.form.setup.expected_id_with_saved(&join.form.url, &saved).map_err(|error| ApiError::field("action", error))?;
+    super::super::friends::account_login(
+        core,
+        url,
+        join.form.registering,
+        join.form.invite.trim().to_owned(),
+        expected,
+        join.form.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+    )
+    .map_err(|error| ApiError::field("action", error))?;
+    join.error = None;
+    join.via_account = true;
+    join.step = Step::Signing;
+    Ok(())
+}
+
 /// Answers from Relay's core. Returns (changed, close).
 pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (bool, bool) {
     match update {
@@ -439,6 +473,23 @@ fn friendly(error: &str) -> String {
 
 /// The routing job, polled on every pass of the bridge loop.
 pub(super) fn tick(core: &mut Core, join: &mut Join) -> bool {
+    if join.via_account && matches!(join.step, Step::Signing) {
+        use super::super::friends::Status;
+        return match super::super::friends::account_login_status() {
+            Status::Connecting | Status::Connected => false,
+            Status::Failed(error) => {
+                join.via_account = false;
+                join.error = Some(error);
+                join.step = Step::Account;
+                true
+            }
+            Status::NotConnected => {
+                join.via_account = false;
+                join.step = Step::Account;
+                true
+            }
+        };
+    }
     let Step::Routing(job) = &mut join.step else {
         return false;
     };
@@ -613,6 +664,18 @@ fn account_view(join: &Join, view: &mut FlowView) {
         value: join.remember,
     });
     let signing = matches!(join.step, Step::Signing);
+    if join.via_account && signing {
+        view.fields.clear();
+        view.blocks.push(Block::Status { text: "Confirm in your browser that it's you…".into(), busy: true });
+        view.blocks.push(Block::Note { text: "Relay opened your Relay account's page. Come back here when it says you're done.".into() });
+        view.actions.push(Action::new("cancel_account", "Cancel", Variant::Secondary));
+        return;
+    }
+    if !join.own_server && super::super::account::relay_account().is_some() {
+        let mut account = Action::new("relay_account", "Continue with my Relay account", Variant::Secondary);
+        account.enabled = !signing;
+        view.actions.push(account);
+    }
     let mut switch = Action::new(
         "switch_mode",
         if registering { "I already have an account here" } else { "Create an account" },

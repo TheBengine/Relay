@@ -78,4 +78,6 @@ export interface FlowView {
 export interface FlowEvent {
 	flow_id: string;
 	view: FlowView | null;
+	/** With `view: null`: what the finished flow hands its opener (relay_account: `{login}`). */
+	done?: Record<string, unknown>;
 }

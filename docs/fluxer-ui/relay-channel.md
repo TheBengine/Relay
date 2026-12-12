@@ -61,7 +61,9 @@ Namespaces of other areas: `call.*`, `devices.*` (voice thread), `clips.*`,
    relay:// links, route checks, firewall, Tailscale, local code), `invite`,
    `host_setup` (create a server on this PC), `handover` (move to another
    host), `relay_account` (browser sign-in), `password_reset`, `sign_in` (sign in again to a saved community, params {url}).
-   `modals/FlowModal.tsx` draws each step.
+   `modals/FlowModal.tsx` draws each step. A finished flow sends
+   `{flow_id, view: null}`; `relay_account` adds `done: {login}`, which
+   `openFlow`'s third argument receives (the sign-in screen logs in with it).
 
 Panels and flows keep every state, warning and refusal in Rust, worded as in
 the egui UI, so the new UI cannot lose one in translation.

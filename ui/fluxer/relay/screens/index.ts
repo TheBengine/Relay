@@ -62,9 +62,13 @@ export const RelayScreens = {
 	 * A Rust-driven Relay flow: 'join' (invitation or address, also relay://
 	 * links), 'invite', 'host_setup', 'handover', 'relay_account', 'password_reset', 'sign_in'.
 	 */
-	async openFlow(kind: FlowKind, params?: Record<string, unknown>): Promise<void> {
+	async openFlow(
+		kind: FlowKind,
+		params?: Record<string, unknown>,
+		onDone?: (done: Record<string, unknown>) => void,
+	): Promise<void> {
 		const {FlowModal} = await import('../modals/FlowModal');
-		ModalCommands.push(modal(() => createElement(FlowModal, {kind, params})));
+		ModalCommands.push(modal(() => createElement(FlowModal, {kind, params, onDone})));
 	},
 
 	/** Any user-settings tab by its id (Fluxer's or Relay's). */

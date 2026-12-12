@@ -24,6 +24,8 @@ mod join;
 mod host;
 #[path = "relay_only_handover.rs"]
 mod handover;
+#[path = "relay_only_relay_account.rs"]
+mod relay_account;
 
 enum Invite {
     Waiting,
@@ -46,6 +48,7 @@ enum Flow {
     Join(Box<join::Join>),
     Host(Box<host::HostSetup>),
     Move(Box<handover::Handover>),
+    Account(Box<relay_account::RelayAccount>),
 }
 
 #[derive(Default)]
@@ -88,6 +91,7 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         Some(Flow::Join(join)) => join::input(join, field, &value).map(|_| false),
         Some(Flow::Host(host)) => host::input(host, field, &value).map(|_| true),
         Some(Flow::Move(_)) => handover::input(field, &value).map(|_| true),
+        Some(Flow::Account(flow)) => relay_account::input(flow, field, &value).map(|_| true),
         _ => Err(ApiError::field("field", "This step has nothing to fill in.")),
     })?;
     // The host choices change the notes under them.
@@ -110,11 +114,7 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         "sign_in" => Flow::Join(Box::new(join::start_saved(core, &inner, false)?)),
         "host_setup" => Flow::Host(Box::new(host::start())),
         "handover" => Flow::Move(Box::new(handover::start(core, &inner)?)),
-        "relay_account" => {
-            return Err(ApiError::not_available(
-                "This is not available in this window yet. Use the classic Relay window for now.",
-            ))
-        }
+        "relay_account" => Flow::Account(Box::new(relay_account::start())),
         _ => return Err(ApiError::field("kind", "Unknown dialog.")),
     };
     let view = view_of(&flow);
@@ -145,6 +145,33 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             None => None,
         }
     });
+    let account = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        match flows.open.remove(&id) {
+            Some(Flow::Account(flow)) => Some(flow),
+            Some(other) => {
+                flows.open.insert(id.clone(), other);
+                None
+            }
+            None => None,
+        }
+    });
+    if let Some(mut flow) = account {
+        let result = relay_account::action(core, &mut flow, action);
+        let next = match &result {
+            Ok(relay_account::Outcome::Close) => None,
+            Ok(relay_account::Outcome::Join) => Some(Flow::Join(Box::new(join::start(&json!({}))))),
+            Ok(relay_account::Outcome::Stay) | Err(_) => Some(Flow::Account(flow)),
+        };
+        match next {
+            Some(next) => {
+                FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), next));
+                redraw(core, &id);
+            }
+            None => deliver(core, &id, None),
+        }
+        return result.map(|_| json!({}));
+    }
     let moving = FLOWS.with(|flows| {
         let mut flows = flows.borrow_mut();
         match flows.open.remove(&id) {
@@ -242,6 +269,29 @@ fn send(core: &Core, command: crate::network::Command) -> Result<(), ApiError> {
     })
 }
 
+/// A Relay-account sign-in that finished closes its dialog with the login
+/// the page signs in with.
+fn finish_account_flows(core: &mut Core, update: &Update) {
+    let done: Vec<(String, Value)> = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        let finished: Vec<(String, Value)> = flows
+            .open
+            .iter_mut()
+            .filter_map(|(id, flow)| match flow {
+                Flow::Account(flow) => relay_account::on_update(flow, update).map(|done| (id.clone(), done)),
+                _ => None,
+            })
+            .collect();
+        for (id, _) in &finished {
+            flows.open.remove(id);
+        }
+        finished
+    });
+    for (id, result) in done {
+        core.deliver(&Outgoing::event("flow", json!({ "flow_id": id, "view": Value::Null, "done": result })).to_json());
+    }
+}
+
 fn deliver(core: &Core, id: &str, view: Option<FlowView>) {
     core.deliver(&Outgoing::event("flow", json!({ "flow_id": id, "view": view })).to_json());
 }
@@ -261,7 +311,7 @@ fn each_flow(core: &mut Core, mut each: impl FnMut(&mut Core, &mut Flow) -> (boo
             .borrow()
             .open
             .iter()
-            .filter(|(_, f)| matches!(f, Flow::Join(_) | Flow::Host(_) | Flow::Move(_)))
+            .filter(|(_, f)| !matches!(f, Flow::Invite(_)))
             .map(|(id, _)| id.clone())
             .collect()
     });
@@ -286,6 +336,7 @@ pub(super) fn tick(core: &mut Core) {
     each_flow(core, |core, flow| match flow {
         Flow::Join(join) => (join::tick(core, join), false),
         Flow::Host(host) => (host::tick(core, host), false),
+        Flow::Account(flow) => (relay_account::tick(flow), false),
         Flow::Invite(_) | Flow::Move(_) => (false, false),
     });
 }
@@ -296,8 +347,9 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         Flow::Join(join) => join::on_update(core, join, update),
         Flow::Host(host) => host::on_update(core, host, update),
         Flow::Move(flow) => (handover::on_update(core, flow, update), false),
-        Flow::Invite(_) => (false, false),
+        Flow::Account(_) | Flow::Invite(_) => (false, false),
     });
+    finish_account_flows(core, update);
     let (request, result) = match update {
         Update::Invite { request_id: Some(request_id), code, proof, .. } => (*request_id, Ok((code.clone(), proof.clone()))),
         Update::InviteFailed { request_id, error, .. } => (*request_id, Err(error.clone())),
@@ -388,6 +440,7 @@ fn view_of(flow: &Flow) -> FlowView {
         Flow::Join(join) => join::view(join),
         Flow::Host(host) => host::view(host),
         Flow::Move(flow) => handover::view(flow),
+        Flow::Account(flow) => relay_account::view(flow),
     }
 }
 

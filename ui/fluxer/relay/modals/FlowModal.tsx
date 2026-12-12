@@ -13,7 +13,15 @@ import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
 import type {FlowEvent, FlowKind, FlowView} from '../state/FlowTypes';
 
-export function FlowModal({kind, params}: {kind: FlowKind; params?: Record<string, unknown>}) {
+export function FlowModal({
+	kind,
+	params,
+	onDone,
+}: {
+	kind: FlowKind;
+	params?: Record<string, unknown>;
+	onDone?: (done: Record<string, unknown>) => void;
+}) {
 	const [flowId, setFlowId] = useState<string | null>(null);
 	const [view, setView] = useState<FlowView | null>(null);
 	const [error, setError] = useState<RelayError | null>(null);
@@ -25,8 +33,10 @@ export function FlowModal({kind, params}: {kind: FlowKind; params?: Record<strin
 		const stop = RelayHost.subscribe('flow', (value) => {
 			const event = value as FlowEvent;
 			if (!live || event.flow_id !== id) return;
-			if (event.view === null) ModalCommands.pop();
-			else setView(event.view);
+			if (event.view === null) {
+				ModalCommands.pop();
+				if (event.done) onDone?.(event.done);
+			} else setView(event.view);
 		});
 		RelayHost.call<{flow_id: string; view: FlowView}>('flow.open', {kind, params: params ?? {}})
 			.then((opened) => {
@@ -41,7 +51,7 @@ export function FlowModal({kind, params}: {kind: FlowKind; params?: Record<strin
 			stop();
 			if (id) void RelayHost.call('flow.close', {flow_id: id}).catch(() => undefined);
 		};
-	}, [kind, params]);
+	}, [kind, params, onDone]);
 
 	const input = (field: string, value: string | boolean | number) => {
 		if (!flowId) return;

@@ -30,7 +30,7 @@ The other rows are still to be written as patches.
 | `features/ui/state/Sound.ts` | In Relay's window a due sound goes to `RelaySounds` (`sounds.play`/`sounds.stop`) instead of Fluxer's files; Fluxer's own checks still decide when | R36: Relay plays sounds natively (done, 007; the voice thread's patch on `SoundUtils.ts` silences the call sounds it plays from call events) |
 | "Add a Server" modal (`features/guild/components/modals/add_guild_modal/LandingView.tsx`) | "Join community" opens `RelayScreens.openFlow('join')`; "Create community" opens `openFlow('host_setup')`; template import hidden | R39, R41 (done, 003) |
 | `app/AppBootstrap.tsx` | After the first screen is shown, start `RelayStartup` (takes screens Relay asks for, `screens.take`) | R40: a `relay://` link opens the join flow with the link filled in (done, 009; Rust side `relay_only::open_invitation`, called by the window's startup) |
-| Sign-in screen | "Use a reset or recovery code" opens `openFlow('password_reset')`; the Relay account start page opens `openFlow('relay_account')` | R54, R56 (screens agreed with the friends/DMs thread) |
+| `features/auth/components/pages/LoginPage.tsx` | `extraTopContent` shows `RelayAccountStart`: "Continue with my Relay account" opens `openFlow('relay_account')`, then logs in as the `name@address` it hands back with `RELAY_SESSION` (answered by the people area from the core's open session) | R54 (done, 010; the reset path is Rust's `password_reset` flow, opened from the Network tab) |
 | (build script) | Run `lingui extract --locale en-US` before `codegen`, so the Relay screens' English text is in the source catalogue (asked of the foundation) | Build |
 
 Hooks other areas call (no Fluxer file change): `RelayScreens.openEncryption`,
