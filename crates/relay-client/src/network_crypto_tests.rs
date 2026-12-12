@@ -276,6 +276,7 @@ impl CryptoWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
         Self {
@@ -4001,6 +4002,7 @@ fn actual_server_participant_call_freshness_reopen_request_retry_server_restart_
                     open_revision: None,
                     channel_id: channel.clone(),
                     device_id: Some(own.identity.device_id.clone()),
+                    features: Vec::new(),
                 },
             )
             .unwrap();

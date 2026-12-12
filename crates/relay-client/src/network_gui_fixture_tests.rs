@@ -80,6 +80,7 @@ impl GuiWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
         Self {

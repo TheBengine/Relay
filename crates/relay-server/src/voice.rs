@@ -45,6 +45,27 @@ pub(crate) struct VoiceSession {
     pub can_speak: bool,
     pub can_stream: bool,
     pub whisper_channels: std::sync::Arc<std::collections::HashSet<String>>,
+    /// Optional call features the member's app announced when it joined. The
+    /// server relays them to the other members and gives them no meaning.
+    pub features: Vec<String>,
+}
+
+/// What a joining app may announce: a few short plain names. Anything else is
+/// dropped without refusing the join, so a newer app still gets into the call.
+pub(crate) fn announced_features(features: Vec<String>) -> Vec<String> {
+    let mut kept: Vec<String> = features
+        .into_iter()
+        .filter(|name| {
+            (1..=48).contains(&name.len())
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        .take(8)
+        .collect();
+    kept.sort();
+    kept.dedup();
+    kept
 }
 
 /// Authentication must succeed before this replay window is advanced.
@@ -1410,7 +1431,28 @@ mod tests {
             can_speak: true,
             can_stream: true,
             whisper_channels: Default::default(),
+            features: Vec::new(),
         }
+    }
+    #[test]
+    fn announced_features_keep_only_a_few_short_plain_names() {
+        let mut input = vec![
+            "call-key-rotation-v1".to_string(),
+            "call-key-rotation-v1".into(),
+            "".into(),
+            "Upper".into(),
+            "has space".into(),
+            "x".repeat(49),
+        ];
+        input.extend((0..20).map(|i| format!("feature-{i}")));
+        let kept = announced_features(input);
+        assert!(kept.contains(&"call-key-rotation-v1".to_string()));
+        assert!(kept.len() <= 8);
+        assert!(kept.iter().all(|name| name.len() <= 48
+            && !name.is_empty()
+            && !name.contains(' ')
+            && name.to_lowercase() == *name));
+        assert_eq!(kept.iter().filter(|n| *n == "call-key-rotation-v1").count(), 1);
     }
     fn encrypted(id: u64, sequence: u64, key: [u8; 32], payload: &[u8]) -> Vec<u8> {
         let mut header = id.to_le_bytes().to_vec();

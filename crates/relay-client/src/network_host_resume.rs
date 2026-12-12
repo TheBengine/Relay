@@ -80,6 +80,7 @@ impl Worker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         self.connection.as_mut().unwrap().chat.authority = authority;
         self.connection.as_mut().unwrap().chat.host_key = host_key;

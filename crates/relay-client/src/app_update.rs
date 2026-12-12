@@ -1646,10 +1646,25 @@ impl RelayApp {
                         self.request_video_connection();
                     }
                 }
+                Update::VoiceKeysRotated {
+                    channel_id,
+                    keys,
+                    immediate,
+                } => {
+                    if self.voice_channel.as_ref() == Some(&channel_id) {
+                        self.rotate_call_media(channel_id, keys, immediate);
+                    }
+                }
+                Update::VoiceKeysHeld { channel_id } => {
+                    if self.voice_channel.as_ref() == Some(&channel_id) {
+                        self.hold_call_media(channel_id);
+                    }
+                }
                 Update::RtcToken {
                     ticket,
                     request_id,
                     keys,
+                    in_place,
                 } => {
                     if self.rtc_request != Some((request_id, self.voice_request))
                         || self.voice_channel.is_none()
@@ -1658,7 +1673,7 @@ impl RelayApp {
                     }
                     self.rtc_request = None;
                     #[cfg(feature = "native-rtc")]
-                    match crate::rtc::RtcSession::connect(ticket, ctx.clone(), keys) {
+                    match crate::rtc::RtcSession::connect_with(ticket, ctx.clone(), keys, in_place) {
                         Ok(rtc) => {
                             if let Some(media) = &self.media {
                                 rtc.set_application_audio_sink(media.application_audio_sink());
@@ -1669,7 +1684,7 @@ impl RelayApp {
                     }
                     #[cfg(not(feature = "native-rtc"))]
                     {
-                        let _ = (ticket, keys);
+                        let _ = (ticket, keys, in_place);
                         self.notice=Some(("This build cannot publish protected video. Install the native RTC build for video and sharing.".into(),Instant::now()));
                     }
                 }

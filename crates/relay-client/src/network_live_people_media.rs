@@ -128,6 +128,7 @@ fn rtc_grant(
                 ticket,
                 keys,
                 request_id: id,
+                ..
             } if id == request_id => Some((ticket, keys)),
             _ => None,
         })

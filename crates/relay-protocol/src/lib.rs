@@ -464,7 +464,16 @@ pub struct VoiceMember {
     /// What this member chose for the screen they share, as they sent it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_screen: Option<ChosenVideo>,
+    /// Optional call features this member's app announced when it joined
+    /// (see `VoiceJoin::features`). The server relays them unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
+
+/// A member's app keeps voice and video running when the call's keys change,
+/// instead of leaving and joining again. Apps only use it once every member
+/// of the call announces it.
+pub const VOICE_FEATURE_KEY_ROTATION: &str = "call-key-rotation-v1";
 
 /// A sender's chosen ceiling for one shared video source. It is the sender's
 /// setting, not a measurement: what arrives can be lower.
@@ -995,6 +1004,10 @@ pub struct VoiceJoin {
     pub channel_id: String,
     #[serde(default)]
     pub device_id: Option<String>,
+    /// Optional call features of this app build, shown to the other members
+    /// in `VoiceMember::features`. Older servers ignore the field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// Explicit user-confirmed replacement of one exact voice admission.

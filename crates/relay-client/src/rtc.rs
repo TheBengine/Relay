@@ -59,6 +59,9 @@ const MAX_VIDEO_BYTES: usize = 64 * 1024 * 1024;
 mod embedded_tests;
 const MAX_STREAMS: usize = 16;
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
+#[path = "rtc_key_ring.rs"]
+mod key_ring;
+use key_ring::{member_keys, KeyChangeShared};
 #[path = "rtc_handover.rs"]
 pub(crate) mod handover_probe;
 const RTC_ENDED: &str = "Video connection closed. Choose Connect video to reconnect, then select your camera or screen again.";
@@ -220,6 +223,13 @@ enum Command {
         options: CaptureOptions,
     },
     Stop(bool),
+    /// New confirmed call keys for a connection that changes keys in place.
+    RotateKeys {
+        keys: Arc<CallKeys>,
+        immediate: bool,
+    },
+    /// Send nothing until the next `RotateKeys`.
+    HoldKeys,
     #[cfg(test)]
     InspectRoom(tokio::sync::oneshot::Sender<Arc<Room>>),
     #[cfg(test)]
@@ -262,12 +272,24 @@ pub struct RtcSession {
     commands: tokio::sync::mpsc::Sender<Command>,
     wake: Arc<tokio::sync::Notify>,
     owner: Option<JoinHandle<()>>,
+    key_change: KeyChangeShared,
 }
 impl RtcSession {
     pub fn connect(
         ticket: RtcTicket,
         ctx: Context,
         call_keys: Arc<CallKeys>,
+    ) -> Result<Self, String> {
+        Self::connect_with(ticket, ctx, call_keys, false)
+    }
+    /// `in_place`: every member's app changes call keys in place, so this
+    /// connection keeps a key per epoch and takes `rotate_keys`. Otherwise it
+    /// is the earlier single-key connection that a key change replaces.
+    pub fn connect_with(
+        ticket: RtcTicket,
+        ctx: Context,
+        call_keys: Arc<CallKeys>,
+        in_place: bool,
     ) -> Result<Self, String> {
         crate::media::validate_call_keys(&call_keys)?;
         if !(ticket.url.starts_with("ws://") || ticket.url.starts_with("wss://"))
@@ -292,7 +314,12 @@ impl RtcSession {
         let diagnostics = Arc::new(Mutex::new(HashMap::new()));
         let wake = Arc::new(tokio::sync::Notify::new());
         let (commands, receiver) = tokio::sync::mpsc::channel(8);
+        let key_change = KeyChangeShared {
+            in_place,
+            ..Default::default()
+        };
         let state = WorkerState {
+            key_change: key_change.clone(),
             stop: stop.clone(),
             ready: ready.clone(),
             reconnecting: reconnecting.clone(),
@@ -358,7 +385,31 @@ impl RtcSession {
             commands,
             wake,
             owner: Some(owner),
+            key_change,
         })
+    }
+    /// Hands new confirmed call keys to the running connection. Shared
+    /// sources and received streams keep running. False when this connection
+    /// cannot take keys in place or its worker is busy or gone; the caller
+    /// then replaces the connection.
+    pub fn rotate_keys(&self, keys: Arc<CallKeys>, immediate: bool) -> bool {
+        self.key_change.in_place
+            && !self.stop.load(Ordering::Acquire)
+            && self
+                .commands
+                .try_send(Command::RotateKeys { keys, immediate })
+                .is_ok()
+    }
+    /// The call's membership is in doubt: show and play nothing that arrives
+    /// and send nothing until `rotate_keys`. Capture stays open. False when
+    /// the hold could not be delivered.
+    pub fn hold_keys(&self) -> bool {
+        if !self.key_change.in_place {
+            return false;
+        }
+        // Effective for received media before the worker reads the command.
+        self.key_change.held.store(true, Ordering::Release);
+        !self.stop.load(Ordering::Acquire) && self.commands.try_send(Command::HoldKeys).is_ok()
     }
     pub fn is_starting(&self) -> bool {
         !self.stop.load(Ordering::Acquire)
@@ -569,7 +620,10 @@ struct WorkerState {
     wake: Arc<tokio::sync::Notify>,
     ctx: Context,
     connection_id: u64,
+    /// The keys the connection was opened with. Its account and device never
+    /// change; `key_change` holds the newest keys after a change in place.
     call_keys: Arc<CallKeys>,
+    key_change: KeyChangeShared,
 }
 struct Publication {
     capture: CaptureSession,
@@ -786,7 +840,12 @@ async fn worker(
         return Ok(());
     }
     crate::tls_crypto::initialize();
-    let mut options = protected_room_options(&state.call_keys)?;
+    let (mut options, mut key_ring) = if state.key_change.in_place {
+        let (options, ring) = key_ring::in_place_room_options(&state.call_keys)?;
+        (options, Some(ring))
+    } else {
+        (protected_room_options(&state.call_keys)?, None)
+    };
     let private_route = crate::embedded_network::routed(&ticket.url);
     let https_media = if let Some(bridge) = ticket.media_bridge.clone() {
         let signaling = ticket.url.clone();
@@ -855,7 +914,7 @@ async fn worker(
     for participant in room.remote_participants().values() {
         for publication in participant.track_publications().values() {
             let allowed = verified_publication(
-                &state.call_keys,
+                &member_keys(state),
                 &participant.identity().to_string(),
                 publication,
             );
@@ -890,7 +949,18 @@ async fn worker(
         // queued starts and retained source futures require the 5 ms pump.
         let local_work =
             !publications.is_empty() || !jobs.pending.is_empty() || !jobs.queued.is_empty();
+        let key_deadline = key_ring.as_ref().and_then(|ring| ring.next_deadline());
         tokio::select! {
+            _=async {match key_deadline {Some(at)=>tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await,None=>std::future::pending::<()>().await}}=>{
+                // A join's overlap ended: sending moves to the new keys, and
+                // later the old epoch's keys are overwritten.
+                if let Some(ring)=key_ring.as_mut(){
+                    match ring.poll(&room,Instant::now()){
+                        Ok(moved)=>{if moved{request_keyframes(&mut publications);}},
+                        Err(error)=>{stop_protected_media(state,&error);terminal_error=Some(error);break;}
+                    }
+                }
+            },
             _=async {if private_route||https_media.is_some() {private_connection_tick.tick().await;} else {std::future::pending::<()>().await;}}=>{
                 if https_media.as_ref().is_some_and(|m|m.alive()==Some(false)) {
                     terminal_error=Some("The video connection stopped. Join the call again to reconnect.".into());break;
@@ -907,6 +977,30 @@ async fn worker(
             },
             command=commands.recv()=>match command {
                 Some(Command::Stop(camera))=>stop_source_job(&room,&mut publications,&mut jobs,state,camera,true),
+                Some(Command::RotateKeys{keys,immediate})=>{
+                    let Some(ring)=key_ring.as_mut() else{continue;};
+                    if !ring.belongs(&keys){continue;}
+                    match ring.rotate(&room,&keys,immediate,Instant::now()){
+                        Ok(moved)=>{if moved{request_keyframes(&mut publications);}},
+                        Err(error)=>{stop_protected_media(state,&error);terminal_error=Some(error);break;}
+                    }
+                    // Only keys at least as new as the newest decide membership.
+                    if member_keys(state).epoch<=keys.epoch {
+                        if let Ok(mut current)=state.key_change.current.lock(){*current=Some(keys.clone());}
+                        let dropped=key_ring::resync_remote_publications(&room,&keys,state.video_visible.load(Ordering::Acquire),&mut remote_video,&mut remote_audio);
+                        for (key,sid) in dropped{
+                            let removed=remove_receiver(&mut receivers,&state.frames,&key,&sid).await;
+                            if !removed{if let Ok(mut frames)=state.frames.lock(){frames.frames.remove(&key);}}
+                        }
+                    }
+                    state.key_change.held.store(ring.held(),Ordering::Release);
+                    state.ctx.request_repaint();
+                },
+                Some(Command::HoldKeys)=>{
+                    let Some(ring)=key_ring.as_mut() else{continue;};
+                    state.key_change.held.store(true,Ordering::Release);
+                    if let Err(error)=ring.hold(&room){stop_protected_media(state,&error);terminal_error=Some(error);break;}
+                },
                 #[cfg(test)]
                 Some(Command::InspectRoom(reply))=>{let _=reply.send(room.clone());},
                 #[cfg(test)]
@@ -987,7 +1081,7 @@ async fn worker(
                     }
                 },
                 Some(RoomEvent::TrackSubscribed{track:RemoteTrack::Video(track),publication,participant})=>{
-                    if !participant.track_publications().contains_key(&publication.sid()) || !verified_publication(&state.call_keys,&participant.identity().to_string(),&publication){publication.set_subscribed(false);continue;}
+                    if !participant.track_publications().contains_key(&publication.sid()) || !verified_publication(&member_keys(state),&participant.identity().to_string(),&publication){publication.set_subscribed(false);continue;}
                     let kind=if publication.source()==TrackSource::Camera{"camera"}else{"screen"};
                     let user_id=participant.identity().to_string();let key=format!("{user_id}:{kind}");
                     if remote_video.get(&key).is_some_and(|current|current.sid()!=publication.sid()){publication.set_subscribed(false);continue;}
@@ -996,12 +1090,14 @@ async fn worker(
                     if let Some(old)=receivers.remove(&key){old.task.abort();let _=old.task.await;}
                     if receivers.len()>=MAX_STREAMS{publication.set_subscribed(false);continue;}
                     let mut stream=NativeVideoStream::new(track.rtc_track());
-                    let frames=state.frames.clone();let conversion=state.video_conversion.clone();let decoded_frames=state.decoded_frames.clone();let visible=state.video_visible.clone();let stop=state.stop.clone();let ctx=state.ctx.clone();let task_key=key.clone();let kind=kind.to_string();
+                    let frames=state.frames.clone();let conversion=state.video_conversion.clone();let decoded_frames=state.decoded_frames.clone();let visible=state.video_visible.clone();let stop=state.stop.clone();let ctx=state.ctx.clone();let task_key=key.clone();let kind=kind.to_string();let held=state.key_change.held.clone();
                     #[cfg(test)] let source_sid=publication.sid();
                     receivers.insert(key,RemoteReceiver{sid:publication.sid(),task:tokio::spawn(async move{
                         while let Some(frame)=stream.next().await{
                             if stop.load(Ordering::Acquire){break;}
                             if !visible.load(Ordering::Acquire){continue;}
+                            // A held call shows nothing that arrives.
+                            if held.load(Ordering::Acquire){continue;}
                             decoded_frames.fetch_add(1,Ordering::Relaxed);
                             let width=frame.buffer.width();let height=frame.buffer.height();
                             let Some(bytes)=rgba_bytes(width,height) else{continue;};
@@ -1024,7 +1120,7 @@ async fn worker(
                     })});
                 },
                 Some(RoomEvent::TrackPublished{publication,participant})=>{
-                    let allowed=participant.track_publications().contains_key(&publication.sid())&&verified_publication(&state.call_keys,&participant.identity().to_string(),&publication);
+                    let allowed=participant.track_publications().contains_key(&publication.sid())&&verified_publication(&member_keys(state),&participant.identity().to_string(),&publication);
                     publication.set_subscribed(allowed&&(publication.kind()!=TrackKind::Video||state.video_visible.load(Ordering::Acquire)));
                     if allowed&&publication.kind()==TrackKind::Video {let kind=if publication.source()==TrackSource::Camera{"camera"}else{"screen"};let key=format!("{}:{kind}",participant.identity());remote_video.insert(key,publication.clone());}
                     if allowed&&publication.kind()==TrackKind::Audio {remote_audio.insert(format!("{}:application-audio",participant.identity()),publication.clone());}
@@ -1039,17 +1135,18 @@ async fn worker(
                     state.ctx.request_repaint();
                 },
                 Some(RoomEvent::TrackSubscribed{track:RemoteTrack::Audio(track),publication,participant})=>{
-                    if !participant.track_publications().contains_key(&publication.sid()) || !verified_publication(&state.call_keys,&participant.identity().to_string(),&publication){publication.set_subscribed(false);continue;}
+                    if !participant.track_publications().contains_key(&publication.sid()) || !verified_publication(&member_keys(state),&participant.identity().to_string(),&publication){publication.set_subscribed(false);continue;}
                     let key=format!("{}:application-audio",participant.identity());
                     if publication.source()!=TrackSource::ScreenshareAudio || remote_audio.get(&key).is_some_and(|current|current.sid()!=publication.sid()) || (receivers.len()>=MAX_STREAMS&&!receivers.contains_key(&key)){publication.set_subscribed(false);continue;}
                     remote_audio.insert(key.clone(),publication.clone());
                     if let Some(old)=receivers.remove(&key){old.task.abort();let _=old.task.await;}
                     let mut stream=NativeAudioStream::with_options(track.rtc_track(),48_000,2,NativeAudioStreamOptions{queue_size_frames:Some(2)});
-                    let sink=state.audio_sink.clone();let stop=state.stop.clone();let audio_key=format!("{}:{}",state.connection_id,key);let user_id=participant.identity().to_string();
+                    let sink=state.audio_sink.clone();let stop=state.stop.clone();let audio_key=format!("{}:{}",state.connection_id,key);let user_id=participant.identity().to_string();let held=state.key_change.held.clone();
                     receivers.insert(key,RemoteReceiver{sid:publication.sid(),task:tokio::spawn(async move{
                         let _guard=ApplicationAudioGuard{sink:sink.clone(),key:audio_key.clone()};
                         while let Some(frame)=stream.next().await{
                             if stop.load(Ordering::Acquire){break;}
+                            if held.load(Ordering::Acquire){continue;}
                             if frame.sample_rate!=48_000||frame.num_channels!=2{continue;}
                             let sink=sink.lock().ok().and_then(|slot|slot.clone());
                             if let Some(sink)=sink{sink.push_peer_guarded(&audio_key,&user_id,&frame.data,&stop);}
@@ -1062,7 +1159,12 @@ async fn worker(
                 },
                 Some(RoomEvent::E2eeStateChanged{state:encryption_state,..})=>{
                     use livekit::webrtc::native::frame_cryptor::EncryptionState;
-                    if matches!(encryption_state,EncryptionState::EncryptionFailed|EncryptionState::DecryptionFailed|EncryptionState::MissingKey|EncryptionState::InternalError){
+                    // A connection that changes keys in place meets frames whose
+                    // key is not installed yet (a member already sends with new
+                    // keys) or is deliberately absent (a held sender). Those
+                    // frames are dropped, never shown, and are no failure.
+                    let missing_key_expected=key_ring.is_some()&&matches!(encryption_state,EncryptionState::MissingKey);
+                    if !missing_key_expected&&matches!(encryption_state,EncryptionState::EncryptionFailed|EncryptionState::DecryptionFailed|EncryptionState::MissingKey|EncryptionState::InternalError){
                         if let Ok(mut slot)=state.errors.lock(){*slot=Some("Protected media authentication failed; reconnect with verified call keys".into());}
                         state.stop.store(true,Ordering::Release);state.ctx.request_repaint();
                     }
@@ -1229,6 +1331,19 @@ async fn worker(
     terminal_error.map_or(Ok(()), Err)
 }
 
+/// Sending moved to another key: receivers that dropped frames in between
+/// continue at once from a key frame. Only the hardware encoder can be asked;
+/// with software encoding receivers ask for one themselves after a moment.
+fn request_keyframes(publications: &mut HashMap<bool, Publication>) {
+    #[cfg(target_os = "windows")]
+    for publication in publications.values_mut() {
+        if let VideoPipeline::Hardware(encoder) = &mut publication.pipeline {
+            encoder.request_keyframe();
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = publications;
+}
 fn stop_protected_media(state: &WorkerState, error: &str) {
     state.stop.store(true, Ordering::Release);
     state.ready.store(false, Ordering::Release);

@@ -2000,6 +2000,7 @@ fn voice_members(state: &AppState) -> Vec<VoiceMember> {
             device_id: v.device_id.clone(),
             chosen_camera: v.state.chosen_camera,
             chosen_screen: v.state.chosen_screen,
+            features: v.features.clone(),
         })
         .collect()
 }

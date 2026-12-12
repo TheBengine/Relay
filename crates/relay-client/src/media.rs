@@ -38,6 +38,9 @@ use std::{
 
 #[path = "microphone_preview.rs"]
 mod microphone_preview;
+#[path = "media_call_rotation.rs"]
+mod call_rotation;
+pub(crate) use call_rotation::CallKeyChange;
 
 #[cfg(test)]
 #[path = "audio_gain_tests.rs"]
@@ -150,6 +153,8 @@ pub(crate) struct AudioControls {
     whisper_pressed: AtomicBool,
     whisper_target: Mutex<Vec<String>>,
     whisper_ciphers: Mutex<HashMap<String, CallCipher>>,
+    // Confirmed key changes for the running voice session (media_call_rotation.rs).
+    call_key_changes: call_rotation::Mailbox,
     whisper_requested: Mutex<BTreeSet<String>>,
     direct_enabled: AtomicBool,
     gateway_enabled: Arc<crate::gateway_control::Toggle>,
@@ -275,6 +280,7 @@ impl AudioControls {
             whisper_pressed: AtomicBool::new(false),
             whisper_target: Mutex::default(),
             whisper_ciphers: Mutex::default(),
+            call_key_changes: Default::default(),
             whisper_requested: Mutex::default(),
             direct_enabled: AtomicBool::new(settings.direct_voice_enabled),
             gateway_enabled: Arc::new(crate::gateway_control::Toggle::new(settings.local_voice_gateways)),
@@ -1093,6 +1099,27 @@ impl MediaEngine {
         }
         if let Some(sender) = &self.sender {
             let _ = sender.try_send(AudioCommand::StopVoice);
+        }
+    }
+    /// Hands confirmed new call keys to the running voice session. Audio
+    /// devices, the transport and every speaker keep running. `immediate` when
+    /// a member left: the old keys are dropped at once in both directions.
+    /// False when no voice session is running or starting.
+    pub fn rotate_call_keys(&self, keys: Arc<CallKeys>, immediate: bool) -> bool {
+        validate_call_keys(&keys).is_ok()
+            && self.change_call_keys(CallKeyChange::Rotate { keys, immediate })
+    }
+    /// The call's membership is in doubt: the running voice session sends and
+    /// plays nothing until `rotate_call_keys`. Devices stay open.
+    pub fn hold_call_keys(&self) -> bool {
+        self.change_call_keys(CallKeyChange::Hold)
+    }
+    fn change_call_keys(&self, change: CallKeyChange) -> bool {
+        match (&self.operation, &self.stop) {
+            (Some(AudioOperation::Voice), Some(session)) => {
+                self.shared.controls.call_key_changes.push(session, change)
+            }
+            _ => false,
         }
     }
     pub fn is_starting(&self) -> bool {
@@ -4196,8 +4223,11 @@ struct ProtectedVoiceFrame {
     new_stream: bool,
 }
 struct CallCipher {
+    /// The keys this cipher sends with. Other accepted epochs are in `rotation`.
     keys: Arc<CallKeys>,
     nonce_prefix: [u8; 16],
+    /// Set by the first key change of a running call (media_call_rotation.rs).
+    rotation: Option<Box<call_rotation::Rotation>>,
 }
 #[derive(Default)]
 pub(crate) struct VoiceReplay {
@@ -4213,11 +4243,15 @@ impl CallCipher {
         let mut nonce_prefix = [0; 16];
         getrandom::getrandom(&mut nonce_prefix)
             .map_err(|_| "Secure voice randomness is unavailable".to_string())?;
-        Ok(Self { keys, nonce_prefix })
+        Ok(Self {
+            keys,
+            nonce_prefix,
+            rotation: None,
+        })
     }
-    fn aad(&self, metadata: &[u8]) -> Vec<u8> {
+    fn aad(keys: &CallKeys, metadata: &[u8]) -> Vec<u8> {
         let mut result = b"relay-voice-e2ee-v1\0".to_vec();
-        for value in [&self.keys.group_id, &self.keys.scope] {
+        for value in [&keys.group_id, &keys.scope] {
             result.extend_from_slice(&(value.len() as u32).to_le_bytes());
             result.extend_from_slice(value.as_bytes());
         }
@@ -4232,7 +4266,7 @@ impl CallCipher {
         restart: bool,
         opus: &[u8],
     ) -> Option<Vec<u8>> {
-        if sequence == 0 || opus.is_empty() {
+        if sequence == 0 || opus.is_empty() || self.rotation.as_ref().is_some_and(|r| r.held()) {
             return None;
         }
         let sender = self.keys.sender_keys.get(&self.keys.local_user_id)?;
@@ -4257,7 +4291,7 @@ impl CallCipher {
                 XNonce::from_slice(&nonce),
                 Payload {
                     msg: opus,
-                    aad: &self.aad(&result[9..]),
+                    aad: &Self::aad(&self.keys, &result[9..]),
                 },
             )
             .ok()?;
@@ -4265,11 +4299,22 @@ impl CallCipher {
         (result.len() + UDP_HEADER_LEN + 16 <= UDP_MAX_PACKET).then_some(result)
     }
     fn open(&mut self, packet: &[u8]) -> Option<ProtectedVoiceFrame> {
+        let keys = match &self.rotation {
+            None => &*self.keys,
+            // During a key change more than one epoch can be accepted; a held
+            // call accepts none.
+            Some(rotation) => {
+                rotation.receive(u64::from_le_bytes(packet.get(26..34)?.try_into().ok()?))?
+            }
+        };
+        Self::open_with(keys, packet)
+    }
+    fn open_with(keys: &CallKeys, packet: &[u8]) -> Option<ProtectedVoiceFrame> {
         if packet.first() != Some(&AUDIO_PACKET_V3)
             || packet.len() < PROTECTED_VOICE_FIXED_HEADER + 2 + 17
             || packet.len() + UDP_HEADER_LEN + 16 > UDP_MAX_PACKET
             || packet[25] & !1 != 0
-            || u64::from_le_bytes(packet[26..34].try_into().ok()?) != self.keys.epoch
+            || u64::from_le_bytes(packet[26..34].try_into().ok()?) != keys.epoch
         {
             return None;
         }
@@ -4284,8 +4329,8 @@ impl CallCipher {
         }
         let user = std::str::from_utf8(&packet[60..60 + user_len]).ok()?;
         let device = std::str::from_utf8(&packet[60 + user_len..end]).ok()?;
-        let sender = self.keys.sender_keys.get(user)?;
-        if sender.device_id != device || user == self.keys.local_user_id {
+        let sender = keys.sender_keys.get(user)?;
+        if sender.device_id != device || user == keys.local_user_id {
             return None;
         }
         let sequence = u64::from_le_bytes(packet[9..17].try_into().ok()?);
@@ -4298,7 +4343,7 @@ impl CallCipher {
                 XNonce::from_slice(&packet[36..60]),
                 Payload {
                     msg: &packet[end..],
-                    aad: &self.aad(&packet[9..end]),
+                    aad: &Self::aad(keys, &packet[9..end]),
                 },
             )
             .ok()?;
@@ -4307,7 +4352,7 @@ impl CallCipher {
         // Authenticate first. The key manager retains this window across native
         // device/transport restarts under the same verified MLS context. Poison
         // fails closed; neither a new worker nor a changed outer counter resets it.
-        let mut replay = self.keys.voice_replay.lock().ok()?;
+        let mut replay = keys.voice_replay.lock().ok()?;
         let new_stream = replay.active_prefix.get(user) != Some(&prefix);
         if new_stream && replay.replay.contains_key(&replay_key) {
             return None; // A retired sender instance cannot replace its successor.
@@ -4435,6 +4480,8 @@ fn voice_worker(mut w: VoiceWorker) {
     let mut last_tcp_ready = false;
     let mut recovery = crate::voice_recovery::VoiceRecovery::new(started);
     while !w.stop.load(Ordering::Acquire) {
+        w.call
+            .service_key_changes(&w.controls.call_key_changes, &w.stop, Instant::now());
         let generation = w
             .controls
             .whisper_receive_generation
