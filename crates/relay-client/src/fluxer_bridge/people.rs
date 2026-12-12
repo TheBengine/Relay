@@ -159,13 +159,11 @@ impl State {
     }
 }
 
-/// The PC's language as Fluxer names it, so dates and the clock match the
-/// interface language the page took from the same PC.
+/// The window's language as Fluxer names it. Benjamin chose English for the
+/// whole window whatever the PC's language (12 Dec), so dates and the clock
+/// follow `en-US` until the person picks another language in Settings.
 fn system_locale() -> &'static str {
-    match crate::i18n::Language::System.resolve() {
-        crate::i18n::Locale::Danish => "da",
-        crate::i18n::Locale::English => "en-US",
-    }
+    "en-US"
 }
 
 /// The snowflake the person has on every server.
