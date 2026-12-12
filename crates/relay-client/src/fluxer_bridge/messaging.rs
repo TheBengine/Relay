@@ -1,0 +1,4042 @@
+//! Messaging: Fluxer's message routes and gateway events on Relay's core.
+//!
+//! The pure layer (`relay_fluxer_bridge::messaging`) turns a request into a
+//! `Plan`; this file sends the matching `Command`, waits for the `Update` and
+//! answers. Live changes from Relay (new, edited and deleted messages,
+//! reactions, typing, pins) become gateway events. Message text reaches this
+//! file already decrypted by Relay's core and leaves it only towards the page.
+//!
+//! Every command goes out through `Core::on_server`, which switches Relay's
+//! core to the conversation's server first when another one is active.
+
+use super::{Area, Bytes, Core, Outcome};
+use crate::network::{Command, CommandOrigin, Target, Update};
+use crate::search_filters::{ContentKind, SearchFilters};
+use relay_fluxer_bridge::engine::Ticket;
+use relay_fluxer_bridge::messaging::events::{self, Place};
+use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
+use relay_fluxer_bridge::messaging::local::{self, Local};
+use relay_fluxer_bridge::messaging::media::{self, MediaRequest};
+use relay_fluxer_bridge::messaging::message::{self, Lookup, Protection};
+use relay_fluxer_bridge::messaging::routes::{
+    self, Conversation, ConversationKind, Directory, FirstMessage, Page, Plan,
+};
+use relay_fluxer_bridge::messaging::{self as area, polls, readstate, threads};
+use relay_fluxer_bridge::world::{self, iso_from_ms, Scope};
+use relay_fluxer_bridge::{Request, Response};
+use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
+use serde_json::{json, Map, Value};
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+
+#[path = "messaging_protection.rs"]
+mod protection;
+#[path = "messaging_saved.rs"]
+mod saved;
+
+pub(super) const AREA: Area = Area {
+    name: "messaging",
+    rest,
+    media,
+    on_update,
+    guild,
+    ready,
+    invoke,
+    tick,
+    // GIF search goes through Relay's GIF backend (`Plan::Gifs`).
+    features: |features| features.gifs = true,
+    ..Area::NONE
+};
+
+/// Most messages kept per conversation for paging, replies and reaction
+/// differences. Older ones are dropped first.
+const CACHE_PER_CONVERSATION: usize = 1_000;
+
+/// Pictures read at once to learn their size. Relay's core loads at most
+/// four files together, and the page's own requests need room too.
+const SIZE_READS: usize = 2;
+
+/// Decrypted pictures kept in memory after their size was read, so the
+/// page's request for the picture right after is answered at once.
+const PICTURE_CACHE_BYTES: usize = 48 * 1024 * 1024;
+
+/// Link previews asked of Relay's core at once (it runs four side fetches).
+const PREVIEW_READS: usize = 2;
+
+/// GIFs loaded at once for the page (see `PREVIEW_READS`).
+const GIF_READS: usize = 2;
+
+/// Link previews remembered, with their pictures. Oldest are dropped first.
+const PREVIEWS_KEPT: usize = 300;
+
+/// What a request id of ours is waiting for.
+enum Waiting {
+    History {
+        ticket: Ticket,
+        server_id: String,
+        page: Page,
+        limit: u32,
+    },
+    GetMessage {
+        ticket: Ticket,
+        server_id: String,
+        message_id: String,
+    },
+    /// A reaction or one part of a poll vote.
+    React {
+        group: u64,
+    },
+    Pins {
+        ticket: Ticket,
+        server_id: String,
+    },
+    Pin {
+        ticket: Ticket,
+        conversation: Conversation,
+        message_id: String,
+        pinned: bool,
+    },
+    Search {
+        ticket: Ticket,
+        server_id: String,
+        query: Box<SearchQuery>,
+    },
+    /// The newest page, read after `SentRich` to find a sent message that
+    /// no change event carried.
+    SendLookup {
+        server_id: String,
+    },
+    /// Decrypted bytes of an attachment for `/media/attachments/...`.
+    Media {
+        ticket: Ticket,
+        attachment: relay_protocol::Attachment,
+    },
+    /// The mention inbox of one server.
+    Mentions {
+        ticket: Ticket,
+        server_id: String,
+    },
+    /// One saved message loaded for the saved-messages list.
+    SavedLoad {
+        group: u64,
+        server_id: String,
+    },
+    /// `POST /api/conversations` for a new thread or forum post.
+    CreateThread {
+        ticket: Ticket,
+        parent: Conversation,
+        name: String,
+        first: Option<FirstMessage>,
+    },
+    /// `PATCH /api/conversations/{id}` for a thread.
+    UpdateThread {
+        ticket: Ticket,
+        thread: Conversation,
+    },
+    /// The first page of one forum post, for `post-data`.
+    PostFirst {
+        group: u64,
+        server_id: String,
+        thread: String,
+    },
+    /// The newest page of an unread channel, read after READY so the
+    /// channel can show as unread.
+    Newest {
+        server_id: String,
+        channel_id: String,
+    },
+    /// A GIF search or trending list.
+    Gifs {
+        ticket: Ticket,
+        query: inbox::GifQuery,
+    },
+    /// One GIF's animation for `/media/gifs/<id>`; the page's requests
+    /// wait in `State::gif_waiters`.
+    Gif {
+        id: String,
+        tries: u8,
+    },
+    /// A picture read to learn its width and height.
+    Size {
+        server_id: String,
+        attachment: relay_protocol::Attachment,
+        tries: u8,
+    },
+}
+
+struct Send {
+    client_id: String,
+    ticket: Ticket,
+    server_id: String,
+    target: Target,
+}
+
+/// Several `React` commands answered as one request (a poll vote).
+struct Group {
+    ticket: Ticket,
+    left: usize,
+    error: Option<String>,
+}
+
+/// Search hits kept between pages of the same search.
+struct Hits {
+    messages: Vec<(Target, Message)>,
+    remaining: Vec<(Target, Option<u64>)>,
+    done: bool,
+}
+
+#[derive(Default)]
+struct State {
+    waiting: HashMap<u64, Waiting>,
+    sends: Vec<Send>,
+    edits: HashMap<String, (Ticket, String)>,
+    groups: HashMap<u64, Group>,
+    next_group: u64,
+    /// `<server>/<c|d>:<id>` to messages in sequence order.
+    cache: HashMap<String, Vec<Message>>,
+    /// `<server>/<message>` to how Relay protected it.
+    protections: HashMap<String, Protection>,
+    /// `<server>/<c|d>:<id>` to the Fluxer user ids typing there.
+    typing: HashMap<String, Vec<String>>,
+    searches: HashMap<String, Hits>,
+    /// Planned uploads by operation id.
+    uploads: HashMap<String, Upload>,
+    /// `<server>/<attachment>` to a picture's width and height. `None`
+    /// while it is being read, or when it could not be read.
+    sizes: HashMap<String, Option<(u32, u32)>>,
+    /// Pictures waiting to be read for their size, with tries so far.
+    size_queue: VecDeque<(String, relay_protocol::Attachment, u8)>,
+    size_reads: usize,
+    /// Pictures already decrypted: `<server>/<attachment>`, the answer.
+    pictures: VecDeque<(String, Bytes)>,
+    picture_bytes: usize,
+    /// `<server>/<link>` to its preview, in the order they were asked for.
+    previews: VecDeque<(String, Preview)>,
+    preview_queue: VecDeque<(String, String)>,
+    preview_reads: usize,
+    /// Saved messages, mention marks and the like, kept on this PC
+    /// (`local::Local`). Loaded on first use.
+    local: Option<Local>,
+    /// Where the mention inbox continues: server and the conversations
+    /// left. `None` once the inbox has no more pages.
+    mention_cursor: Option<(String, Remaining)>,
+    /// Saved-message lists waiting for messages to load.
+    saved_lists: HashMap<u64, SavedList>,
+    /// First messages of new threads, sent once Relay's core knows the
+    /// thread's channel.
+    pending_firsts: Vec<(Conversation, FirstMessage)>,
+    /// `post-data` requests waiting for first messages.
+    post_groups: HashMap<u64, PostGroup>,
+    /// The voice message being recorded or reviewed.
+    clip: Option<Clip>,
+    /// The voice message being uploaded and sent for `clips.send`.
+    clip_send: Option<ClipSend>,
+    /// The page's requests for each GIF being loaded.
+    gif_waiters: HashMap<String, Vec<Ticket>>,
+    gif_queue: VecDeque<(String, u8)>,
+    gif_reads: usize,
+    /// Conversations whose composer shows why a send waits (`target_key`).
+    waited: std::collections::HashSet<String>,
+}
+
+/// Conversations a paged read (mention inbox) still has to go through,
+/// with where each continues.
+type Remaining = Vec<(Target, Option<u64>)>;
+
+/// A voice message take. The WebView has no microphone, so Relay records.
+enum Clip {
+    Recording {
+        recorder: crate::voice_clips::Recorder,
+        level_sent: std::time::Instant,
+    },
+    /// Stopped: the take at `voice_clip::SAMPLE_RATE` and the same as Ogg
+    /// Opus for the page's review, under `/media/clips/<token>`.
+    Recorded {
+        samples: Vec<f32>,
+        token: String,
+        ogg: Vec<u8>,
+    },
+}
+
+/// `clips.send` in flight: the upload, then the message.
+struct ClipSend {
+    invoke_id: u64,
+    operation_id: String,
+    server_id: String,
+    target: Target,
+    client_id: String,
+    /// The upload is done and the message is on its way.
+    uploaded: bool,
+}
+
+/// A `post-data` request: each forum post's first message, by Fluxer id.
+struct PostGroup {
+    ticket: Ticket,
+    found: Map<String, Value>,
+    left: usize,
+}
+
+/// A page of saved messages waiting for the ones not in the cache.
+struct SavedList {
+    ticket: Ticket,
+    entries: Vec<local::SavedMessage>,
+    left: usize,
+}
+
+/// A link preview Relay's core fetched through the community's host.
+enum Preview {
+    Waiting,
+    Ready {
+        preview: relay_protocol::chat_features::LinkPreview,
+        /// The picture as PNG, served at `/media/previews/<key>`.
+        picture: Option<Bytes>,
+    },
+    None,
+}
+
+/// One file the page planned to upload (presigned flow).
+struct Upload {
+    server_id: String,
+    target: Target,
+    filename: String,
+    /// The PUT of its bytes, while Relay encrypts and uploads them.
+    ticket: Option<Ticket>,
+    /// Relay's attachment id once uploaded.
+    attachment_id: Option<String>,
+    /// The bytes of a file for a new forum post, kept until the post
+    /// exists: Relay encrypts files for the conversation they are sent in.
+    held: Option<zeroize::Zeroizing<Vec<u8>>>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(|state| f(&mut state.borrow_mut()))
+}
+
+// What the pure layer needs to know, from the servers' last snapshots.
+
+struct View {
+    servers: Vec<Bootstrap>,
+    origin: String,
+    now_ms: u64,
+}
+
+impl View {
+    fn of(core: &Core) -> Self {
+        View {
+            servers: core.servers().to_vec(),
+            origin: core.origin().to_owned(),
+            now_ms: core.now_ms(),
+        }
+    }
+
+    fn server(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.servers.iter().find(|s| s.server_id == server_id)
+    }
+}
+
+impl Directory for View {
+    fn own_user_id(&self, server_id: &str) -> Option<String> {
+        self.server(server_id).map(|s| s.user.id.clone())
+    }
+    fn member(&self, server_id: &str, user_id: &str) -> Option<User> {
+        self.server(server_id).and_then(|s| member_of(s, user_id))
+    }
+    fn channel_name(&self, server_id: &str, channel_id: &str) -> Option<String> {
+        self.server(server_id)?
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)
+            .map(|c| c.name.clone())
+    }
+    fn upload_limit(&self, server_id: &str) -> Option<u64> {
+        let server = self.server(server_id)?;
+        Some(crate::network::upload_plain_limit(
+            &server.upload_limits,
+            false,
+        ))
+    }
+    fn friends_server_id(&self) -> Option<String> {
+        None
+    }
+    fn bootstrap(&self, server_id: &str) -> Option<&Bootstrap> {
+        self.server(server_id)
+    }
+    fn now_ms(&self) -> u64 {
+        self.now_ms
+    }
+    fn media_origin(&self) -> String {
+        self.origin.clone()
+    }
+}
+
+fn member_of(server: &Bootstrap, user_id: &str) -> Option<User> {
+    if server.user.id == user_id {
+        return Some(server.user.clone());
+    }
+    server.members.iter().find(|m| m.id == user_id).cloned()
+}
+
+/// One server, for turning its messages into Fluxer JSON.
+struct ServerLookup<'a> {
+    server_id: &'a str,
+    server: &'a Bootstrap,
+    origin: &'a str,
+}
+
+impl Lookup for ServerLookup<'_> {
+    fn member(&self, user_id: &str) -> Option<User> {
+        member_of(self.server, user_id)
+    }
+    fn channel_by_name(&self, name: &str) -> Option<String> {
+        self.server
+            .channels
+            .iter()
+            .find(|c| c.name == name)
+            .map(|c| c.id.clone())
+    }
+    fn is_group(&self, _: &str) -> bool {
+        false
+    }
+    fn media_origin(&self) -> &str {
+        self.origin
+    }
+    fn voice_parent(&self, channel_id: &str) -> Option<String> {
+        self.server
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)?
+            .voice_parent_id
+            .clone()
+    }
+    fn image_size(&self, attachment_id: &str) -> Option<(u32, u32)> {
+        let key = format!("{}/{attachment_id}", self.server_id);
+        state(|state| state.sizes.get(&key).copied().flatten())
+    }
+    fn link_preview(
+        &self,
+        content: &str,
+    ) -> Option<(String, relay_protocol::chat_features::LinkPreview, bool)> {
+        let link = first_link(content)?;
+        let key = format!("{}/{link}", self.server_id);
+        state(|state| {
+            state
+                .previews
+                .iter()
+                .find(|(k, _)| *k == key)
+                .and_then(|(_, p)| match p {
+                    Preview::Ready { preview, picture } => {
+                        Some((link.clone(), preview.clone(), picture.is_some()))
+                    }
+                    _ => None,
+                })
+        })
+    }
+}
+
+// Keys and conversions
+
+fn target_of(conversation: &Conversation) -> Target {
+    match &conversation.kind {
+        ConversationKind::Channel(id) => Target::Channel(id.clone()),
+        ConversationKind::Direct(peer) => Target::Direct(peer.clone()),
+    }
+}
+
+fn target_key(server_id: &str, target: &Target) -> String {
+    match target {
+        Target::Channel(id) => format!("{server_id}/c:{id}"),
+        Target::Direct(id) => format!("{server_id}/d:{id}"),
+    }
+}
+
+/// Where a message lives, seen from the signed-in user.
+fn message_target(message: &Message, own_user_id: &str) -> Target {
+    match &message.channel_id {
+        Some(id) => Target::Channel(id.clone()),
+        None if message.author.id == own_user_id => {
+            Target::Direct(message.recipient_id.clone().unwrap_or_default())
+        }
+        None => Target::Direct(message.author.id.clone()),
+    }
+}
+
+fn origin(core: &Core, server_id: &str) -> Option<CommandOrigin> {
+    Some(CommandOrigin {
+        url: core.server_url(server_id)?.to_owned(),
+        server_id: server_id.to_owned(),
+        user_id: core.server(server_id)?.user.id.clone(),
+    })
+}
+
+fn server_by_url(core: &Core, url: &str) -> Option<String> {
+    core.servers()
+        .iter()
+        .map(|s| s.server_id.clone())
+        .find(|id| core.server_url(id) == Some(url))
+}
+
+fn not_connected() -> Response {
+    Response::error(
+        409,
+        "RELAY_OTHER_SERVER",
+        "Relay is connected to another server right now.",
+    )
+}
+
+fn failed(error: &str) -> Response {
+    Response::error(502, "RELAY_FAILED", error)
+}
+
+fn guild_of(core: &mut Core, server_id: &str, target: &Target) -> Option<String> {
+    let own = core.server(server_id)?.user.id.clone();
+    match target {
+        Target::Channel(_) => Some(
+            Scope {
+                server_id,
+                own_user_id: &own,
+                now_ms: core.now_ms(),
+            }
+            .guild_id(core.ids()),
+        ),
+        Target::Direct(_) => None,
+    }
+}
+
+/// Messages in Fluxer's shape, in the order given. Replies are looked up in
+/// the cache.
+fn to_json(core: &mut Core, server_id: &str, messages: &[Message]) -> Vec<Value> {
+    let Some(server) = core.server(server_id).cloned() else {
+        return Vec::new();
+    };
+    read_sizes(core, server_id, messages);
+    read_previews(core, server_id, &server, messages);
+    let origin = core.origin().to_owned();
+    let lookup = ServerLookup {
+        server_id,
+        server: &server,
+        origin: &origin,
+    };
+    let now = core.now_ms();
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: now,
+    };
+    let mut out = Vec::with_capacity(messages.len());
+    for m in messages {
+        let (reply, protection) = state(|state| {
+            let reply = m.reply_to_id.as_deref().and_then(|id| {
+                let key = target_key(server_id, &message_target(m, &server.user.id));
+                state
+                    .cache
+                    .get(&key)
+                    .and_then(|list| list.iter().find(|r| r.id == id).cloned())
+            });
+            let protection = state
+                .protections
+                .get(&format!("{server_id}/{}", m.id))
+                .cloned();
+            (reply, protection)
+        });
+        if let Some(value) = message::to_fluxer(
+            &scope,
+            core.ids(),
+            &lookup,
+            m,
+            reply.as_ref(),
+            protection.as_ref(),
+        ) {
+            out.push(value);
+        }
+    }
+    out
+}
+
+fn with_guild(mut value: Value, guild: Option<&str>) -> Value {
+    if let Some(guild) = guild {
+        value["guild_id"] = json!(guild);
+    }
+    value
+}
+
+/// Puts messages in the cache and returns what was there before for each.
+fn remember(server_id: &str, own_user_id: &str, messages: &[Message]) -> Vec<Option<Message>> {
+    state(|state| {
+        messages
+            .iter()
+            .map(|m| {
+                let key = target_key(server_id, &message_target(m, own_user_id));
+                let list = state.cache.entry(key).or_default();
+                let before = match list.iter().position(|old| old.id == m.id) {
+                    Some(index) => Some(std::mem::replace(&mut list[index], m.clone())),
+                    None => {
+                        let at = list.partition_point(|old| old.sequence < m.sequence);
+                        list.insert(at, m.clone());
+                        None
+                    }
+                };
+                if list.len() > CACHE_PER_CONVERSATION {
+                    let extra = list.len() - CACHE_PER_CONVERSATION;
+                    list.drain(..extra);
+                }
+                before
+            })
+            .collect()
+    })
+}
+
+fn cached(server_id: &str, target: &Target, message_id: &str) -> Option<Message> {
+    state(|state| {
+        state
+            .cache
+            .get(&target_key(server_id, target))
+            .and_then(|list| list.iter().find(|m| m.id == message_id).cloned())
+    })
+}
+
+fn forget(server_id: &str, target: &Target, message_id: &str) {
+    state(|state| {
+        if let Some(list) = state.cache.get_mut(&target_key(server_id, target)) {
+            list.retain(|m| m.id != message_id);
+        }
+    })
+}
+
+fn own_user_id(core: &Core, server_id: &str) -> String {
+    core.server(server_id)
+        .map(|s| s.user.id.clone())
+        .unwrap_or_default()
+}
+
+/// Waits for `waiting` under a new request id after `command` was sent to
+/// the waiting request's server.
+fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Waiting) -> Outcome {
+    let ticket = match &waiting {
+        Waiting::History { ticket, .. }
+        | Waiting::GetMessage { ticket, .. }
+        | Waiting::Pins { ticket, .. }
+        | Waiting::Pin { ticket, .. }
+        | Waiting::Search { ticket, .. }
+        | Waiting::Media { ticket, .. }
+        | Waiting::Mentions { ticket, .. }
+        | Waiting::CreateThread { ticket, .. }
+        | Waiting::UpdateThread { ticket, .. } => Some(*ticket),
+        Waiting::SavedLoad { .. }
+        | Waiting::Newest { .. }
+        | Waiting::PostFirst { .. }
+        | Waiting::Gifs { .. }
+        | Waiting::Gif { .. }
+        | Waiting::React { .. }
+        | Waiting::SendLookup { .. }
+        | Waiting::Size { .. } => None,
+    };
+    let server_id = match &waiting {
+        Waiting::History { server_id, .. }
+        | Waiting::GetMessage { server_id, .. }
+        | Waiting::Pins { server_id, .. }
+        | Waiting::Search { server_id, .. }
+        | Waiting::SendLookup { server_id }
+        | Waiting::Mentions { server_id, .. }
+        | Waiting::PostFirst { server_id, .. }
+        | Waiting::Newest { server_id, .. }
+        | Waiting::SavedLoad { server_id, .. } => server_id.clone(),
+        Waiting::CreateThread { parent, .. } => parent.server_id.clone(),
+        Waiting::UpdateThread { thread, .. } => thread.server_id.clone(),
+        Waiting::Pin { conversation, .. } => conversation.server_id.clone(),
+        Waiting::React { .. } => String::new(),
+        Waiting::Media { .. } | Waiting::Gifs { .. } | Waiting::Gif { .. } => String::new(),
+        Waiting::Size { server_id, .. } => server_id.clone(),
+    };
+    if let Err(response) = core.on_server(&server_id, command) {
+        if let Some(ticket) = ticket {
+            core.complete(ticket, response);
+        }
+        return ticket.map_or(Outcome::Now(failed("Relay is busy.")), Outcome::Later);
+    }
+    state(|state| state.waiting.insert(request_id, waiting));
+    match ticket {
+        Some(ticket) => Outcome::Later(ticket),
+        None => Outcome::Now(Response::no_content()),
+    }
+}
+
+// REST
+
+fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let view = View::of(core);
+    let plan = area::route(request, core.ids(), &view)?;
+    Some(run(core, plan))
+}
+
+fn run(core: &mut Core, plan: Plan) -> Outcome {
+    match plan {
+        Plan::Now(response) => Outcome::Now(response),
+        Plan::History {
+            conversation,
+            page,
+            limit,
+        } => history(core, conversation, page, limit),
+        Plan::GetMessage {
+            conversation,
+            message_id,
+        } => {
+            let server_id = conversation.server_id.clone();
+            let target = target_of(&conversation);
+            if let Some(found) = cached(&server_id, &target, &message_id) {
+                let guild = guild_of(core, &server_id, &target);
+                let value = to_json(core, &server_id, &[found]).pop();
+                return Outcome::Now(match value {
+                    Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+                    None => unknown_message(),
+                });
+            }
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(
+                core,
+                request_id,
+                Command::AroundMessage {
+                    target,
+                    message_id: message_id.clone(),
+                    request_id,
+                },
+                Waiting::GetMessage {
+                    ticket,
+                    server_id,
+                    message_id,
+                },
+            )
+        }
+        Plan::Send {
+            conversation,
+            content,
+            mentions,
+            reply_to,
+            nonce,
+            uploads,
+            saved: saved_file,
+        } => {
+            let attachment_ids = match uploaded(&conversation, &uploads) {
+                Ok(ids) => ids,
+                Err(response) => return Outcome::Now(response),
+            };
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let client_id = if nonce.is_empty() {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                nonce
+            };
+            if let Some(file) = saved_file {
+                return saved::send(
+                    core,
+                    &conversation,
+                    &file,
+                    content,
+                    mentions,
+                    reply_to,
+                    client_id,
+                    attachment_ids,
+                );
+            }
+            let target = target_of(&conversation);
+            let ticket = core.defer();
+            if let Err(response) = core.on_server(
+                &conversation.server_id,
+                Command::SendRich {
+                    origin,
+                    binding: None,
+                    target: target.clone(),
+                    content,
+                    attachment_ids,
+                    client_id: client_id.clone(),
+                    reply_to_id: reply_to,
+                    mentions,
+                },
+            ) {
+                core.complete(ticket, response);
+                return Outcome::Later(ticket);
+            }
+            state(|state| {
+                state.sends.push(Send {
+                    client_id,
+                    ticket,
+                    server_id: conversation.server_id.clone(),
+                    target,
+                })
+            });
+            Outcome::Later(ticket)
+        }
+        Plan::Edit {
+            conversation,
+            message_id,
+            content,
+        } => {
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let ticket = core.defer();
+            // Relay edits only in the selected conversation.
+            let _ = core.on_server(
+                &conversation.server_id,
+                Command::SelectConversation(target_of(&conversation)),
+            );
+            if let Err(response) = core.on_server(
+                &conversation.server_id,
+                Command::EditMessage {
+                    origin,
+                    message_id: message_id.clone(),
+                    content: content.clone(),
+                },
+            ) {
+                core.complete(ticket, response);
+                return Outcome::Later(ticket);
+            }
+            // The cache gets the new text when Relay confirms.
+            state(|state| {
+                state.edits.insert(
+                    message_id,
+                    (ticket, format!("{}\n{content}", conversation.server_id)),
+                )
+            });
+            Outcome::Later(ticket)
+        }
+        Plan::Delete {
+            conversation,
+            message_id,
+        } => {
+            Outcome::Now(
+                match core.on_server(&conversation.server_id, Command::DeleteMessage(message_id)) {
+                    // MESSAGE_DELETE follows from Relay's change stream.
+                    Ok(()) => Response::no_content(),
+                    Err(response) => response,
+                },
+            )
+        }
+        Plan::React {
+            conversation,
+            message_id,
+            emoji,
+            active,
+        } => react(core, &conversation, &message_id, vec![(emoji, active)]),
+        Plan::Vote {
+            conversation,
+            message_id,
+            answer_ids,
+        } => {
+            let server_id = conversation.server_id.clone();
+            let own = own_user_id(core, &server_id);
+            let rows = cached(&server_id, &target_of(&conversation), &message_id)
+                .map(|m| m.reactions)
+                .unwrap_or_default();
+            let mut changes = Vec::new();
+            for index in 0..polls::MAX_OPTIONS {
+                let emoji = polls::vote_emoji(index);
+                let has = rows
+                    .iter()
+                    .any(|r| r.emoji == emoji && r.user_ids.contains(&own));
+                let wants = answer_ids.contains(&(index as i64 + 1));
+                if has != wants {
+                    changes.push((emoji, wants));
+                }
+            }
+            if changes.is_empty() {
+                return Outcome::Now(Response::no_content());
+            }
+            react(core, &conversation, &message_id, changes)
+        }
+        Plan::Typing { conversation } => Outcome::Now(
+            match core.on_server(
+                &conversation.server_id,
+                Command::Typing {
+                    target: target_of(&conversation),
+                    typing: true,
+                },
+            ) {
+                Ok(()) => Response::no_content(),
+                Err(response) => response,
+            },
+        ),
+        Plan::Pins { conversation } => {
+            let ConversationKind::Channel(channel_id) = &conversation.kind else {
+                return Outcome::Now(Response::ok(json!({"items": [], "has_more": false})));
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(
+                core,
+                request_id,
+                Command::FetchPins {
+                    channel_id: channel_id.clone(),
+                    request_id,
+                },
+                Waiting::Pins {
+                    ticket,
+                    server_id: conversation.server_id.clone(),
+                },
+            )
+        }
+        Plan::Pin {
+            conversation,
+            message_id,
+            pinned,
+        } => {
+            let ConversationKind::Channel(channel_id) = &conversation.kind else {
+                return Outcome::Now(Response::unsupported("pins in direct messages"));
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            let command = Command::SetPin {
+                channel_id: channel_id.clone(),
+                message_id: message_id.clone(),
+                pinned,
+                request_id,
+            };
+            send_waiting(
+                core,
+                request_id,
+                command,
+                Waiting::Pin {
+                    ticket,
+                    conversation,
+                    message_id,
+                    pinned,
+                },
+            )
+        }
+        Plan::PrepareUploads {
+            conversation,
+            slots,
+        } => {
+            state(|state| {
+                for slot in &slots {
+                    state.uploads.insert(
+                        slot.operation_id.clone(),
+                        Upload {
+                            server_id: conversation.server_id.clone(),
+                            target: target_of(&conversation),
+                            filename: slot.filename.clone(),
+                            ticket: None,
+                            attachment_id: None,
+                            held: None,
+                        },
+                    );
+                }
+            });
+            Outcome::Now(routes::upload_plan_response(&conversation, &slots))
+        }
+        Plan::UploadBytes {
+            operation_id,
+            bytes,
+        } => upload_bytes(core, operation_id, bytes),
+        Plan::CancelUploads { operation_ids } => {
+            for operation_id in operation_ids {
+                if state(|state| state.uploads.remove(&operation_id)).is_some() {
+                    let _ = core.send(Command::CancelUpload { operation_id });
+                }
+            }
+            Outcome::Now(Response::no_content())
+        }
+        Plan::Ack { entries } => {
+            for entry in &entries {
+                mark_read(core, &entry.conversation, &entry.message_id);
+            }
+            Outcome::Now(inbox::ack_response(&entries))
+        }
+        Plan::Search(query) => search(core, query),
+        Plan::Previews { wants, shape } => {
+            let mut found = Vec::new();
+            for want in wants {
+                let server_id = want.conversation.server_id.clone();
+                let target = target_of(&want.conversation);
+                let newest: Vec<Message> = state(|state| {
+                    state
+                        .cache
+                        .get(&target_key(&server_id, &target))
+                        .map(|list| {
+                            list.iter()
+                                .rev()
+                                .take(want.limit as usize)
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+                let guild = guild_of(core, &server_id, &target);
+                let list = to_json(core, &server_id, &newest)
+                    .into_iter()
+                    .map(|v| with_guild(v, guild.as_deref()))
+                    .collect();
+                found.push((want.conversation, list));
+            }
+            Outcome::Now(inbox::previews_response(shape, found))
+        }
+        // Kept on this PC or not wired yet: empty answers keep the client's
+        // panels working.
+        Plan::Gifs(query) => gifs(core, query),
+        Plan::CreateThread {
+            parent,
+            name,
+            first,
+            ..
+        } => create_thread(core, parent, name, first),
+        Plan::UpdateThread {
+            thread,
+            name,
+            archived,
+        } => update_thread(core, thread, name, archived),
+        Plan::FollowThread { thread, follow } => {
+            let key = match &thread.kind {
+                ConversationKind::Channel(id) | ConversationKind::Direct(id) => {
+                    local::message_key(&thread.server_id, id)
+                }
+            };
+            with_local(core, |local| {
+                if follow {
+                    local.followed_threads.insert(key);
+                } else {
+                    local.followed_threads.remove(&key);
+                }
+            });
+            store_local(core);
+            Outcome::Now(Response::no_content())
+        }
+        Plan::PostData { threads, .. } => post_data(core, threads),
+        Plan::Mentions {
+            server_id,
+            before_ms,
+            ..
+        } => mentions(core, server_id, before_ms),
+        Plan::ForgetMentions { keys, dismiss } => forget_mentions(core, keys, dismiss),
+        Plan::SavedMessages { before, limit } => saved_messages(core, before, limit),
+        Plan::SaveMessage {
+            conversation,
+            message_id,
+        } => save_message(core, conversation, message_id),
+        Plan::UnsaveMessage { key } => unsave_message(core, &key),
+        Plan::Memes => saved::list(core),
+        Plan::SaveMeme { source, name } => saved::save(core, source, name),
+        Plan::RenameMeme { file, name } => saved::rename(core, &file, &name),
+        Plan::DeleteMeme { file } => saved::delete(core, &file),
+        other => {
+            let name = format!("{other:?}");
+            let name = name
+                .split([' ', '(', '{'])
+                .next()
+                .unwrap_or("this")
+                .to_owned();
+            Outcome::Now(Response::unsupported(&format!(
+                "{name} in the new window yet"
+            )))
+        }
+    }
+}
+
+fn unknown_message() -> Response {
+    Response::error(404, "UNKNOWN_MESSAGE", "Unknown message")
+}
+
+/// Relay's attachment ids for the uploads a message names, in its order.
+fn uploaded(conversation: &Conversation, operations: &[String]) -> Result<Vec<String>, Response> {
+    state(|state| {
+        let mut ids = Vec::with_capacity(operations.len());
+        for operation in operations {
+            let Some(upload) = state.uploads.get(operation) else {
+                return Err(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "A file of this message was not uploaded.",
+                ));
+            };
+            if upload.server_id != conversation.server_id
+                || upload.target != target_of(conversation)
+            {
+                return Err(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "A file was uploaded for another conversation.",
+                ));
+            }
+            match &upload.attachment_id {
+                Some(id) => ids.push(id.clone()),
+                None => {
+                    return Err(Response::error(
+                        400,
+                        "INVALID_FORM_BODY",
+                        "A file of this message is still uploading.",
+                    ))
+                }
+            }
+        }
+        for operation in operations {
+            state.uploads.remove(operation);
+        }
+        Ok(ids)
+    })
+}
+
+fn is_forum(core: &Core, server_id: &str, target: &Target) -> bool {
+    let Target::Channel(channel_id) = target else {
+        return false;
+    };
+    core.server(server_id).is_some_and(|bootstrap| {
+        threads::channel_type(bootstrap, channel_id) == Some(threads::GUILD_FORUM)
+    })
+}
+
+/// The bytes of a planned upload: Relay encrypts and uploads them from
+/// memory; the PUT is answered when Relay is done.
+fn upload_bytes(core: &mut Core, operation_id: String, bytes: Vec<u8>) -> Outcome {
+    let bytes = zeroize::Zeroizing::new(bytes);
+    let Some((server_id, target, filename)) = state(|state| {
+        let upload = state.uploads.get(&operation_id)?;
+        (upload.ticket.is_none() && upload.attachment_id.is_none() && upload.held.is_none()).then(
+            || {
+                (
+                    upload.server_id.clone(),
+                    upload.target.clone(),
+                    upload.filename.clone(),
+                )
+            },
+        )
+    }) else {
+        return Outcome::Now(Response::error(404, "UNKNOWN_UPLOAD", "Unknown upload."));
+    };
+    if is_forum(core, &server_id, &target) {
+        // A forum takes no messages of its own: the file is for a new post
+        // and is uploaded to it once the post exists.
+        state(|state| {
+            if let Some(upload) = state.uploads.get_mut(&operation_id) {
+                upload.held = Some(bytes);
+            }
+        });
+        return Outcome::Now(Response::ok(json!({})));
+    }
+    let Some(origin) = origin(core, &server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let ticket = core.defer();
+    let command = Command::StartUploadBytes {
+        origin,
+        target,
+        name: filename,
+        bytes,
+        operation_id: operation_id.clone(),
+    };
+    if let Err(response) = core.on_server(&server_id, command) {
+        core.complete(ticket, response);
+        return Outcome::Later(ticket);
+    }
+    state(|state| {
+        if let Some(upload) = state.uploads.get_mut(&operation_id) {
+            upload.ticket = Some(ticket);
+        }
+    });
+    Outcome::Later(ticket)
+}
+
+fn upload_done(core: &mut Core, operation_id: &str, result: Result<String, String>) {
+    let ticket = state(|state| {
+        let upload = state.uploads.get_mut(operation_id)?;
+        match &result {
+            Ok(id) => upload.attachment_id = Some(id.clone()),
+            Err(_) => {
+                let ticket = upload.ticket.take();
+                state.uploads.remove(operation_id);
+                return ticket;
+            }
+        }
+        upload.ticket.take()
+    });
+    if let Some(ticket) = ticket {
+        core.complete(
+            ticket,
+            match result {
+                Ok(_) => Response::ok(json!({})),
+                Err(error) => Response::error(400, "RELAY_UPLOAD_FAILED", &error),
+            },
+        );
+    }
+}
+
+fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) -> Outcome {
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    let sequence_of = |id: &str| cached(&server_id, &target, id).map(|m| m.sequence);
+    if page == Page::Newest {
+        // The page opened this conversation: Relay's core follows it, which
+        // also turns on typing for it.
+        let _ = core.on_server(&server_id, Command::SelectConversation(target.clone()));
+    }
+    let request_id = core.request_id();
+    let command = match &page {
+        Page::Newest => Command::History {
+            target: target.clone(),
+            before: None,
+            request_id,
+        },
+        Page::Before(id) => match sequence_of(id) {
+            Some(sequence) => Command::History {
+                target: target.clone(),
+                before: Some(sequence),
+                request_id,
+            },
+            None => return Outcome::Now(Response::ok(json!([]))),
+        },
+        Page::Oldest => {
+            let Some(origin) = origin(core, &server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            Command::HistoryAfter {
+                origin,
+                target: target.clone(),
+                after: 0,
+                request_id,
+            }
+        }
+        Page::After(id) => {
+            let (Some(sequence), Some(origin)) = (sequence_of(id), origin(core, &server_id)) else {
+                return Outcome::Now(Response::ok(json!([])));
+            };
+            Command::HistoryAfter {
+                origin,
+                target: target.clone(),
+                after: sequence,
+                request_id,
+            }
+        }
+        Page::Around(id) => Command::AroundMessage {
+            target: target.clone(),
+            message_id: id.clone(),
+            request_id,
+        },
+    };
+    let ticket = core.defer();
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::History {
+            ticket,
+            server_id,
+            page,
+            limit,
+        },
+    )
+}
+
+fn react(
+    core: &mut Core,
+    conversation: &Conversation,
+    message_id: &str,
+    changes: Vec<(String, bool)>,
+) -> Outcome {
+    let Some(origin) = origin(core, &conversation.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.groups.insert(
+            state.next_group,
+            Group {
+                ticket,
+                left: changes.len(),
+                error: None,
+            },
+        );
+        state.next_group
+    });
+    for (emoji, active) in changes {
+        let request_id = core.request_id();
+        let command = Command::React {
+            request_id,
+            origin: origin.clone(),
+            target: target_of(conversation),
+            message_id: message_id.to_owned(),
+            target_client_id: None,
+            emoji,
+            active,
+        };
+        match core.on_server(&conversation.server_id, command) {
+            Ok(()) => state(|state| state.waiting.insert(request_id, Waiting::React { group })),
+            Err(_) => {
+                react_finished(core, group, Some("Relay is busy.".into()));
+                None
+            }
+        };
+    }
+    Outcome::Later(ticket)
+}
+
+fn react_finished(core: &mut Core, group: u64, error: Option<String>) {
+    let done = state(|state| {
+        let entry = state.groups.get_mut(&group)?;
+        entry.left = entry.left.saturating_sub(1);
+        if entry.error.is_none() {
+            entry.error = error;
+        }
+        if entry.left > 0 {
+            return None;
+        }
+        state.groups.remove(&group)
+    });
+    if let Some(done) = done {
+        core.complete(
+            done.ticket,
+            match done.error {
+                None => Response::no_content(),
+                Some(error) => Response::error(400, "RELAY_REACTION_FAILED", &error),
+            },
+        );
+    }
+}
+
+fn mark_read(core: &mut Core, conversation: &Conversation, message_id: &str) {
+    let server_id = &conversation.server_id;
+    let target = target_of(conversation);
+    let Some(message) = cached(server_id, &target, message_id) else {
+        return;
+    };
+    let Some(origin) = origin(core, server_id) else {
+        return;
+    };
+    let read = core.server(server_id).and_then(|s| {
+        s.read_states
+            .iter()
+            .find(|r| match &target {
+                Target::Channel(id) => r.channel_id.as_deref() == Some(id.as_str()),
+                Target::Direct(id) => r.peer_id.as_deref() == Some(id.as_str()),
+            })
+            .cloned()
+    });
+    if let Some(sequence) = readstate::mark_sequence(read.as_ref(), &message) {
+        let _ = core.on_server(
+            server_id,
+            Command::MarkRead {
+                origin,
+                target,
+                last_read_sequence: sequence,
+            },
+        );
+    }
+}
+
+fn search(core: &mut Core, query: Box<SearchQuery>) -> Outcome {
+    // Relay searches one server at a time: the one asked for, else the
+    // active one.
+    let active = core.active_server().map(str::to_owned);
+    let server_id = match &query.area {
+        SearchArea::Conversations(list) => list.first().map(|c| c.server_id.clone()),
+        SearchArea::Servers { server_ids, .. } => active
+            .clone()
+            .filter(|id| server_ids.contains(id))
+            .or_else(|| server_ids.first().cloned()),
+        SearchArea::Everywhere { .. } => active,
+    };
+    let Some(server_id) = server_id else {
+        return Outcome::Now(not_connected());
+    };
+    let key = format!("{server_id}|{}", query.cache_key());
+    let ready = state(|state| {
+        state
+            .searches
+            .get(&key)
+            .is_some_and(|hits| hits.done || hits.messages.len() >= query.hits_needed())
+    });
+    let ticket = core.defer();
+    if ready && query.page > 1 {
+        answer_search(core, ticket, &server_id, &query);
+        return Outcome::Later(ticket);
+    }
+    let remaining = state(|state| {
+        if query.page == 1 {
+            state.searches.remove(&key);
+        }
+        state.searches.get(&key).map(|hits| hits.remaining.clone())
+    });
+    search_more(core, ticket, server_id, query, remaining)
+}
+
+fn search_more(
+    core: &mut Core,
+    ticket: Ticket,
+    server_id: String,
+    query: Box<SearchQuery>,
+    remaining: Option<Vec<(Target, Option<u64>)>>,
+) -> Outcome {
+    let Some(origin) = origin(core, &server_id) else {
+        core.complete(ticket, not_connected());
+        return Outcome::Later(ticket);
+    };
+    let own = own_user_id(core, &server_id);
+    let mut filters = SearchFilters {
+        author_id: match &query.author {
+            Some(Author::Own) => Some(own),
+            Some(Author::Member { user_id, .. }) => Some(user_id.clone()),
+            None => None,
+        },
+        content: match query.content {
+            Content::Any => ContentKind::Any,
+            Content::File => ContentKind::File,
+            Content::Image => ContentKind::Image,
+            Content::Video => ContentKind::Video,
+            Content::Link => ContentKind::Link,
+        },
+        since: query.since_ms.map(|ms| (ms / 1000) as i64),
+        ..SearchFilters::default()
+    };
+    if let SearchArea::Conversations(list) = &query.area {
+        if let [only] = list.as_slice() {
+            match &only.kind {
+                ConversationKind::Channel(id) => filters.channel_id = Some(id.clone()),
+                ConversationKind::Direct(id) => filters.peer_id = Some(id.clone()),
+            }
+        }
+    }
+    let request_id = core.request_id();
+    let command = Command::CommunitySearch {
+        origin,
+        query: query.text.clone(),
+        filters,
+        remaining,
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::Search {
+            ticket,
+            server_id,
+            query,
+        },
+    )
+}
+
+fn search_found(
+    core: &mut Core,
+    server_id: &str,
+    query: &SearchQuery,
+    message: &Message,
+    target: &Target,
+) -> bool {
+    let inside = match &query.area {
+        SearchArea::Conversations(list) => list
+            .iter()
+            .filter(|c| c.server_id == server_id)
+            .any(|c| target_of(c) == *target),
+        SearchArea::Servers {
+            channels, directs, ..
+        }
+        | SearchArea::Everywhere { channels, directs } => match target {
+            Target::Channel(_) => *channels,
+            Target::Direct(_) => *directs,
+        },
+    };
+    let ms = message::created_ms(
+        &Scope {
+            server_id,
+            own_user_id: "",
+            now_ms: core.now_ms(),
+        },
+        message,
+    );
+    inside && query.until_ms.is_none_or(|until| ms < until)
+}
+
+fn answer_search(core: &mut Core, ticket: Ticket, server_id: &str, query: &SearchQuery) {
+    let key = format!("{server_id}|{}", query.cache_key());
+    let (hits, total) = state(|state| {
+        let Some(found) = state.searches.get(&key) else {
+            return (Vec::new(), 0);
+        };
+        let start = (query.page.max(1) as usize - 1) * query.per_page as usize;
+        let page: Vec<(Target, Message)> = found
+            .messages
+            .iter()
+            .skip(start)
+            .take(query.per_page as usize)
+            .cloned()
+            .collect();
+        (page, found.messages.len())
+    });
+    let mut messages = Vec::new();
+    for (target, hit) in &hits {
+        let guild = guild_of(core, server_id, target);
+        if let Some(value) = to_json(core, server_id, std::slice::from_ref(hit)).pop() {
+            messages.push(with_guild(value, guild.as_deref()));
+        }
+    }
+    let channels = channels_json(core, server_id);
+    core.complete(
+        ticket,
+        inbox::search_response(messages, channels, total, query.page, query.per_page),
+    );
+}
+
+fn channels_json(core: &mut Core, server_id: &str) -> Vec<Value> {
+    let Some(server) = core.server(server_id).cloned() else {
+        return Vec::new();
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let guild = scope.guild_id(core.ids());
+    server
+        .channels
+        .iter()
+        .filter_map(|c| {
+            let mut value = world::channel(&scope, core.ids(), c)?;
+            value["guild_id"] = json!(guild);
+            Some(value)
+        })
+        .collect()
+}
+
+// Media: decrypted attachments on the page's origin.
+
+fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let wanted = media::parse(&request.path)?;
+    let snowflake = match wanted {
+        MediaRequest::Attachment(snowflake) => snowflake,
+        MediaRequest::Preview(key) => {
+            return Some(Outcome::Bytes(
+                preview_picture(&key).unwrap_or_else(|| media_failed(404)),
+            ))
+        }
+        MediaRequest::Gif(id) => return Some(gif(core, id)),
+        MediaRequest::Clip(token) => return Some(Outcome::Bytes(clip_take(&token))),
+        MediaRequest::Saved(snowflake) => {
+            return Some(Outcome::Bytes(saved::serve(core, &snowflake)))
+        }
+    };
+    let Some((server_id, attachment)) = attachment_of(core, &snowflake) else {
+        return Some(Outcome::Bytes(media_failed(404)));
+    };
+    if let Some(bytes) = kept_picture(&format!("{server_id}/{}", attachment.id)) {
+        return Some(Outcome::Bytes(bytes));
+    }
+    let Some(origin) = origin(core, &server_id) else {
+        return Some(Outcome::Bytes(media_failed(404)));
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::FetchAttachmentBytes {
+        origin,
+        attachment: attachment.clone(),
+        request_id,
+    };
+    if core.on_server(&server_id, command).is_err() {
+        core.complete_bytes(ticket, media_failed(503));
+        return Some(Outcome::Later(ticket));
+    }
+    state(|state| {
+        state
+            .waiting
+            .insert(request_id, Waiting::Media { ticket, attachment })
+    });
+    Some(Outcome::Later(ticket))
+}
+
+fn media_failed(status: u16) -> Bytes {
+    Bytes {
+        status,
+        content_type: "text/plain; charset=utf-8".into(),
+        bytes: zeroize::Zeroizing::new(Vec::new()),
+    }
+}
+
+/// The attachment behind a Fluxer attachment id, from the messages the page
+/// was shown.
+fn attachment_of(core: &mut Core, snowflake: &str) -> Option<(String, relay_protocol::Attachment)> {
+    let key = relay_fluxer_bridge::Ids::relay_id(
+        &*core.ids(),
+        relay_fluxer_bridge::ids::Kind::Attachment,
+        snowflake,
+    )?;
+    let (server_id, attachment_id) = key.split_once('/')?;
+    let prefix = format!("{server_id}/");
+    let found = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&prefix))
+            .flat_map(|(_, list)| list.iter())
+            .flat_map(|m| m.attachments.iter())
+            .find(|a| a.id == attachment_id)
+            .cloned()
+    })?;
+    Some((server_id.to_owned(), found))
+}
+
+fn media_arrived(
+    core: &mut Core,
+    request_id: u64,
+    result: &Result<zeroize::Zeroizing<Vec<u8>>, String>,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    if let Waiting::Size {
+        server_id,
+        attachment,
+        tries,
+    } = waiting
+    {
+        size_arrived(core, &server_id, attachment, tries, result);
+        return;
+    }
+    let Waiting::Media { ticket, attachment } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    let answer = match result {
+        Ok(plain) => match media::serve(&attachment, plain.to_vec()) {
+            Ok((content_type, bytes)) => Bytes {
+                status: 200,
+                content_type,
+                bytes: zeroize::Zeroizing::new(bytes),
+            },
+            Err(_) => media_failed(415),
+        },
+        Err(_) => media_failed(502),
+    };
+    core.complete_bytes(ticket, answer);
+}
+
+// Picture sizes: Relay's server does not store them, and Fluxer shows a
+// picture inline only when it knows its width and height. Each picture the
+// page is shown is decrypted once, its size read from the file's header and
+// the message sent again with it. The decrypted picture is kept for a while,
+// since the page asks for it right after.
+
+/// Queues the pictures in `messages` whose size is not known yet.
+fn read_sizes(core: &mut Core, server_id: &str, messages: &[Message]) {
+    // Reading needs the server's connection; never switch servers for it.
+    if core.active_server() != Some(server_id) {
+        return;
+    }
+    state(|state| {
+        for attachment in messages.iter().flat_map(|m| m.attachments.iter()) {
+            if !message::wants_size(attachment) {
+                continue;
+            }
+            let key = format!("{server_id}/{}", attachment.id);
+            if state.sizes.contains_key(&key) {
+                continue;
+            }
+            state.sizes.insert(key, None);
+            state
+                .size_queue
+                .push_back((server_id.to_owned(), attachment.clone(), 0));
+        }
+    });
+    pump_sizes(core);
+}
+
+fn pump_sizes(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.size_reads >= SIZE_READS {
+                return None;
+            }
+            let next = state.size_queue.pop_front()?;
+            state.size_reads += 1;
+            Some(next)
+        });
+        let Some((server_id, attachment, tries)) = next else {
+            return;
+        };
+        let request_id = core.request_id();
+        let sent = core.active_server() == Some(server_id.as_str())
+            && origin(core, &server_id).is_some_and(|origin| {
+                core.on_server(
+                    &server_id,
+                    Command::FetchAttachmentBytes {
+                        origin,
+                        attachment: attachment.clone(),
+                        request_id,
+                    },
+                )
+                .is_ok()
+            });
+        if sent {
+            state(|state| {
+                state.waiting.insert(
+                    request_id,
+                    Waiting::Size {
+                        server_id,
+                        attachment,
+                        tries,
+                    },
+                )
+            });
+        } else {
+            // Another server is active now: try again when it is shown.
+            state(|state| {
+                state.size_reads -= 1;
+                state
+                    .sizes
+                    .remove(&format!("{server_id}/{}", attachment.id));
+            });
+        }
+    }
+}
+
+fn size_arrived(
+    core: &mut Core,
+    server_id: &str,
+    attachment: relay_protocol::Attachment,
+    tries: u8,
+    result: &Result<zeroize::Zeroizing<Vec<u8>>, String>,
+) {
+    let key = format!("{server_id}/{}", attachment.id);
+    state(|state| state.size_reads = state.size_reads.saturating_sub(1));
+    let plain = match result {
+        Ok(plain) => plain,
+        Err(error) => {
+            // Relay's core loads four files at most; the page may hold the rest.
+            if error.contains("busy") && tries < 3 {
+                state(|state| {
+                    state
+                        .size_queue
+                        .push_back((server_id.to_owned(), attachment, tries + 1))
+                });
+            }
+            pump_sizes(core);
+            return;
+        }
+    };
+    let size = picture_size(plain);
+    if let Ok((content_type, bytes)) = media::serve(&attachment, plain.to_vec()) {
+        keep_picture(
+            key.clone(),
+            Bytes {
+                status: 200,
+                content_type,
+                bytes: zeroize::Zeroizing::new(bytes),
+            },
+        );
+    }
+    state(|state| state.sizes.insert(key, size));
+    if size.is_some() {
+        resend_with_picture(core, server_id, &attachment.id);
+    }
+    pump_sizes(core);
+}
+
+/// Width and height from a picture's header, without decoding its pixels.
+fn picture_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    image::io::Reader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+        .filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+fn keep_picture(key: String, bytes: Bytes) {
+    state(|state| {
+        let size = bytes.bytes.len();
+        if size > PICTURE_CACHE_BYTES / 4 {
+            return;
+        }
+        state.picture_bytes += size;
+        state.pictures.push_back((key, bytes));
+        while state.picture_bytes > PICTURE_CACHE_BYTES {
+            let Some((_, old)) = state.pictures.pop_front() else {
+                break;
+            };
+            state.picture_bytes -= old.bytes.len();
+        }
+    })
+}
+
+fn kept_picture(key: &str) -> Option<Bytes> {
+    state(|state| {
+        state
+            .pictures
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, bytes)| Bytes {
+                status: bytes.status,
+                content_type: bytes.content_type.clone(),
+                bytes: bytes.bytes.clone(),
+            })
+    })
+}
+
+/// Sends every cached message that carries this picture again, now with
+/// its size.
+fn resend_with_picture(core: &mut Core, server_id: &str, attachment_id: &str) {
+    resend_where(core, server_id, |m| {
+        m.attachments.iter().any(|a| a.id == attachment_id)
+    });
+}
+
+/// Sends the cached messages of a server that match `wanted` again, as
+/// `MESSAGE_UPDATE`.
+fn resend_where(core: &mut Core, server_id: &str, wanted: impl Fn(&Message) -> bool) {
+    let prefix = format!("{server_id}/");
+    let messages: Vec<Message> = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&prefix))
+            .flat_map(|(_, list)| list.iter())
+            .filter(|m| wanted(m))
+            .cloned()
+            .collect()
+    });
+    let own = own_user_id(core, server_id);
+    for m in messages {
+        let target = message_target(&m, &own);
+        let guild = guild_of(core, server_id, &target);
+        if let Some(value) = to_json(core, server_id, std::slice::from_ref(&m)).pop() {
+            core.dispatch(events::message_event(
+                "MESSAGE_UPDATE",
+                value,
+                guild.as_deref(),
+            ));
+        }
+    }
+}
+
+// Link previews: Relay's core asks the community's host for the page's
+// title and picture (the PC itself never opens the link), as the old window
+// does when the community allows previews. The picture is served by the
+// bridge under `/media/previews/<key>`.
+
+/// The first web link of a message outside code and spoilers, as the old
+/// window picks it.
+fn first_link(content: &str) -> Option<String> {
+    let bounded: String = content.chars().take(10_000).collect();
+    crate::message_format::parse(&bounded)
+        .into_iter()
+        .filter(|span| !span.style.code && !span.style.spoiler)
+        .filter_map(|span| span.link)
+        .find(|link| {
+            link.len() <= relay_protocol::chat_features::MAX_PREVIEW_URL
+                && url::Url::parse(link).is_ok_and(|u| matches!(u.scheme(), "https" | "http"))
+        })
+}
+
+fn read_previews(core: &mut Core, server_id: &str, server: &Bootstrap, messages: &[Message]) {
+    if !server.chat_features.link_previews() || core.active_server() != Some(server_id) {
+        return;
+    }
+    state(|state| {
+        for m in messages {
+            // A GIF link shows the GIF instead.
+            let Some(link) = first_link(&m.content) else {
+                continue;
+            };
+            if relay_fluxer_bridge::messaging::inbox::gif_id(&link).is_some() {
+                continue;
+            }
+            let key = format!("{server_id}/{link}");
+            if state.previews.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            state.previews.push_back((key, Preview::Waiting));
+            while state.previews.len() > PREVIEWS_KEPT {
+                state.previews.pop_front();
+            }
+            state.preview_queue.push_back((server_id.to_owned(), link));
+        }
+    });
+    pump_previews(core);
+}
+
+fn pump_previews(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.preview_reads >= PREVIEW_READS {
+                return None;
+            }
+            let next = state.preview_queue.pop_front()?;
+            state.preview_reads += 1;
+            Some(next)
+        });
+        let Some((server_id, link)) = next else {
+            return;
+        };
+        let sent = core.active_server() == Some(server_id.as_str())
+            && origin(core, &server_id).is_some_and(|origin| {
+                core.on_server(
+                    &server_id,
+                    Command::LinkPreview {
+                        origin,
+                        link: link.clone(),
+                    },
+                )
+                .is_ok()
+            });
+        if !sent {
+            // Asked again when the message is shown on its server.
+            state(|state| {
+                state.preview_reads -= 1;
+                let key = format!("{server_id}/{link}");
+                state.previews.retain(|(k, _)| *k != key);
+            });
+        }
+    }
+}
+
+fn preview_arrived(
+    core: &mut Core,
+    url: &str,
+    link: &str,
+    result: &Result<
+        (
+            relay_protocol::chat_features::LinkPreview,
+            Option<crate::chat_media::DecodedMedia>,
+        ),
+        String,
+    >,
+) {
+    let Some(server_id) = server_by_url(core, url) else {
+        return;
+    };
+    let key = format!("{server_id}/{link}");
+    let asked = state(|state| {
+        state.preview_reads = state.preview_reads.saturating_sub(1);
+        state.previews.iter().any(|(k, _)| *k == key)
+    });
+    if !asked {
+        // The old window's own request, or one already dropped.
+        pump_previews(core);
+        return;
+    }
+    let ready = match result {
+        Ok((preview, picture)) => {
+            let mut preview = preview.clone();
+            let picture = picture.as_ref().and_then(|media| {
+                let frame = media.frames.first()?;
+                let [width, height] = frame.image.size;
+                preview.image_width.get_or_insert(width as u32);
+                preview.image_height.get_or_insert(height as u32);
+                png_of(&frame.image)
+            });
+            Preview::Ready { preview, picture }
+        }
+        Err(error) if error == "Busy" => {
+            // Relay's core was busy with other fetches: ask again.
+            state(|state| {
+                state.previews.retain(|(k, _)| *k != key);
+            });
+            pump_previews(core);
+            return;
+        }
+        Err(_) => Preview::None,
+    };
+    let shown = matches!(ready, Preview::Ready { .. });
+    state(|state| {
+        if let Some((_, slot)) = state.previews.iter_mut().find(|(k, _)| *k == key) {
+            *slot = ready;
+        }
+    });
+    if shown {
+        resend_where(core, &server_id, |m| {
+            first_link(&m.content).as_deref() == Some(link)
+        });
+    }
+    pump_previews(core);
+}
+
+/// A decoded preview picture as PNG for the page.
+fn png_of(image: &eframe::egui::ColorImage) -> Option<Bytes> {
+    use image::ImageEncoder;
+    let [width, height] = image.size;
+    let rgba: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|p| p.to_srgba_unmultiplied())
+        .collect();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&rgba, width as u32, height as u32, image::ColorType::Rgba8)
+        .ok()?;
+    Some(Bytes {
+        status: 200,
+        content_type: "image/png".into(),
+        bytes: zeroize::Zeroizing::new(png),
+    })
+}
+
+fn preview_picture(key: &str) -> Option<Bytes> {
+    state(|state| {
+        state.previews.iter().find_map(|(k, preview)| {
+            let (_, link) = k.split_once('/')?;
+            if relay_fluxer_bridge::messaging::embeds::preview_key(link) != key {
+                return None;
+            }
+            match preview {
+                Preview::Ready {
+                    picture: Some(bytes),
+                    ..
+                } => Some(Bytes {
+                    status: bytes.status,
+                    content_type: bytes.content_type.clone(),
+                    bytes: bytes.bytes.clone(),
+                }),
+                _ => None,
+            }
+        })
+    })
+}
+
+// GIFs: searched and loaded through the community's GIF proxy by Relay's
+// core, so GIPHY never sees this PC and the page never contacts GIPHY.
+
+fn gifs(core: &mut Core, query: inbox::GifQuery) -> Outcome {
+    let text = match &query {
+        inbox::GifQuery::Search(q) | inbox::GifQuery::Suggest(q) => q.clone(),
+        inbox::GifQuery::Trending | inbox::GifQuery::Featured => String::new(),
+    };
+    let Some((server_id, origin)) = active_origin(core) else {
+        return Outcome::Now(inbox::gifs_response(core.origin(), &query, &[]));
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::BrowseGifs {
+        origin,
+        request_id,
+        query: text,
+    };
+    if core.on_server(&server_id, command).is_err() {
+        let answer = inbox::gifs_response(core.origin(), &query, &[]);
+        core.complete(ticket, answer);
+    } else {
+        state(|state| {
+            state
+                .waiting
+                .insert(request_id, Waiting::Gifs { ticket, query })
+        });
+    }
+    Outcome::Later(ticket)
+}
+
+fn gif(core: &mut Core, id: String) -> Outcome {
+    if let Some(bytes) = kept_picture(&format!("gif/{id}")) {
+        return Outcome::Bytes(bytes);
+    }
+    let ticket = core.defer();
+    queue_gif(&id);
+    state(|state| state.gif_waiters.entry(id).or_default().push(ticket));
+    pump_gifs(core);
+    Outcome::Later(ticket)
+}
+
+/// Queues a GIF to load unless it is already loading for the page or for
+/// a save. Call before adding the new waiter.
+fn queue_gif(id: &str) {
+    if saved::wants_gif(id) {
+        return;
+    }
+    state(|state| {
+        if state.gif_waiters.get(id).is_none_or(Vec::is_empty) {
+            state.gif_queue.push_back((id.to_owned(), 0));
+        }
+    });
+}
+
+/// Loads queued GIFs, two at a time: Relay's core runs four side fetches,
+/// shared with link previews.
+fn pump_gifs(core: &mut Core) {
+    loop {
+        let next = state(|state| {
+            if state.gif_reads >= GIF_READS {
+                return None;
+            }
+            let next = state.gif_queue.pop_front()?;
+            state.gif_reads += 1;
+            Some(next)
+        });
+        let Some((id, tries)) = next else {
+            return;
+        };
+        let request_id = core.request_id();
+        let sent = active_origin(core).is_some_and(|(server_id, origin)| {
+            core.on_server(
+                &server_id,
+                Command::FetchGif {
+                    origin,
+                    request_id,
+                    id: id.clone(),
+                },
+            )
+            .is_ok()
+        });
+        if sent {
+            state(|state| state.waiting.insert(request_id, Waiting::Gif { id, tries }));
+        } else {
+            state(|state| state.gif_reads -= 1);
+            gif_done(core, &id, media_failed(503));
+        }
+    }
+}
+
+fn gif_done(core: &mut Core, id: &str, answer: Bytes) {
+    saved::gif_loaded(core, id, &answer);
+    let waiters = state(|state| state.gif_waiters.remove(id)).unwrap_or_default();
+    for ticket in waiters {
+        core.complete_bytes(
+            ticket,
+            Bytes {
+                status: answer.status,
+                content_type: answer.content_type.clone(),
+                bytes: answer.bytes.clone(),
+            },
+        );
+    }
+}
+
+fn active_origin(core: &Core) -> Option<(String, CommandOrigin)> {
+    let server_id = core.active_server()?.to_owned();
+    let origin = origin(core, &server_id)?;
+    Some((server_id, origin))
+}
+
+fn gifs_arrived(
+    core: &mut Core,
+    request_id: u64,
+    result: &Result<crate::online_gifs::Page, String>,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Gifs { ticket, query } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    // A failed search shows an empty list, as the old window's picker does.
+    let items: Vec<inbox::GifItem> = result
+        .as_ref()
+        .map(|page| {
+            page.gifs
+                .iter()
+                .map(|gif| inbox::GifItem {
+                    id: gif.id.clone(),
+                    title: gif.title.clone(),
+                    width: None,
+                    height: None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let answer = inbox::gifs_response(core.origin(), &query, &items);
+    core.complete(ticket, answer);
+}
+
+fn gif_arrived(core: &mut Core, request_id: u64, result: &Result<Vec<u8>, String>) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Gif { id, tries } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
+    match result {
+        Ok(bytes) => {
+            let answer = Bytes {
+                status: 200,
+                content_type: "image/gif".into(),
+                bytes: zeroize::Zeroizing::new(bytes.clone()),
+            };
+            keep_picture(
+                format!("gif/{id}"),
+                Bytes {
+                    status: 200,
+                    content_type: answer.content_type.clone(),
+                    bytes: answer.bytes.clone(),
+                },
+            );
+            gif_done(core, &id, answer);
+        }
+        // Relay's core was busy with other fetches: try again shortly.
+        Err(error) if error == "Busy" && tries < 5 => {
+            state(|state| state.gif_queue.push_back((id, tries + 1)));
+        }
+        Err(_) => gif_done(core, &id, media_failed(502)),
+    }
+    pump_gifs(core);
+}
+
+// Kept on this PC: saved messages (references only, never text) and which
+// mentions were dismissed or read. Fluxer keeps these on its server; Relay's
+// host never learns them.
+
+const LOCAL_FILE: &str = "fluxer-messaging.json";
+
+fn with_local<T>(core: &Core, f: impl FnOnce(&mut Local) -> T) -> T {
+    let path = core.data_dir().join(LOCAL_FILE);
+    state(|state| {
+        let local = state.local.get_or_insert_with(|| {
+            std::fs::read_to_string(&path)
+                .map(|text| Local::from_json(&text))
+                .unwrap_or_default()
+        });
+        f(local)
+    })
+}
+
+fn store_local(core: &Core) {
+    let Some(text) = state(|state| state.local.as_ref().map(Local::to_json)) else {
+        return;
+    };
+    let path = core.data_dir().join(LOCAL_FILE);
+    let temporary = path.with_extension("json.tmp");
+    let written = std::fs::create_dir_all(core.data_dir())
+        .and_then(|()| std::fs::write(&temporary, text))
+        .and_then(|()| std::fs::rename(&temporary, &path));
+    if let Err(error) = written {
+        eprintln!("relay-web: could not keep saved messages: {error}");
+    }
+}
+
+/// The mention inbox of the active community. Relay reads it per
+/// community, so other communities' mentions show once they are opened.
+fn mentions(core: &mut Core, server_id: Option<String>, before_ms: Option<u64>) -> Outcome {
+    let Some(active) = core.active_server().map(str::to_owned) else {
+        return Outcome::Now(Response::ok(json!([])));
+    };
+    if server_id.as_ref().is_some_and(|id| *id != active) {
+        return Outcome::Now(Response::ok(json!([])));
+    }
+    let remaining = if before_ms.is_none() {
+        None
+    } else {
+        match state(|state| state.mention_cursor.take()) {
+            Some((server, left)) if server == active && !left.is_empty() => Some(left),
+            _ => return Outcome::Now(Response::ok(json!([]))),
+        }
+    };
+    let Some(origin) = origin(core, &active) else {
+        return Outcome::Now(not_connected());
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    send_waiting(
+        core,
+        request_id,
+        Command::MentionInbox {
+            origin,
+            remaining,
+            request_id,
+        },
+        Waiting::Mentions {
+            ticket,
+            server_id: active,
+        },
+    )
+}
+
+fn mentions_arrived(
+    core: &mut Core,
+    request_id: u64,
+    messages: &[(Target, Message)],
+    remaining: &[(Target, Option<u64>)],
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Mentions { ticket, server_id } = waiting else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    state(|state| state.mention_cursor = Some((server_id.clone(), remaining.to_vec())));
+    let own = own_user_id(core, &server_id);
+    let list: Vec<Message> = messages.iter().map(|(_, m)| m.clone()).collect();
+    remember(&server_id, &own, &list);
+    let mut shown: Vec<Message> = with_local(core, |local| {
+        list.into_iter()
+            .filter(|m| !local.mention_dismissed(&local::message_key(&server_id, &m.id)))
+            .collect()
+    });
+    shown.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    let mut values = Vec::with_capacity(shown.len());
+    for m in &shown {
+        let guild = guild_of(core, &server_id, &message_target(m, &own));
+        if let Some(value) = to_json(core, &server_id, std::slice::from_ref(m)).pop() {
+            values.push(with_guild(value, guild.as_deref()));
+        }
+    }
+    core.complete(ticket, Response::ok(Value::Array(values)));
+}
+
+fn forget_mentions(core: &mut Core, keys: Vec<String>, dismiss: bool) -> Outcome {
+    with_local(core, |local| {
+        for key in &keys {
+            if dismiss {
+                local.dismiss_mention(key);
+            } else {
+                local.read_mention(key);
+            }
+        }
+    });
+    store_local(core);
+    if dismiss {
+        for key in &keys {
+            let flake = core
+                .ids()
+                .existing(relay_fluxer_bridge::ids::Kind::Message, key);
+            if let Some(flake) = flake {
+                core.dispatch(inbox::mention_deleted(&flake.to_string()));
+            }
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+fn save_message(core: &mut Core, conversation: Conversation, message_id: String) -> Outcome {
+    let now = core.now_ms();
+    let saved = with_local(core, |local| local.save(&conversation, &message_id, now));
+    if saved.is_err() {
+        return Outcome::Now(Response::error(
+            400,
+            "MAX_BOOKMARKS",
+            &format!("You can keep at most {} saved messages.", local::MAX_SAVED),
+        ));
+    }
+    store_local(core);
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    if let Some(found) = cached(&server_id, &target, &message_id) {
+        let guild = guild_of(core, &server_id, &target);
+        if let Some(value) = to_json(core, &server_id, &[found]).pop() {
+            core.dispatch(inbox::saved_created(with_guild(value, guild.as_deref())));
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+fn unsave_message(core: &mut Core, key: &str) -> Outcome {
+    if with_local(core, |local| local.unsave(key)) {
+        store_local(core);
+        let flake = core
+            .ids()
+            .existing(relay_fluxer_bridge::ids::Kind::Message, key);
+        if let Some(flake) = flake {
+            core.dispatch(inbox::saved_deleted(&flake.to_string()));
+        }
+    }
+    Outcome::Now(Response::no_content())
+}
+
+/// One page of saved messages. Messages not seen this run are loaded from
+/// the active community first; other communities' show once opened.
+fn saved_messages(core: &mut Core, before: Option<String>, limit: u32) -> Outcome {
+    let entries: Vec<local::SavedMessage> = with_local(core, |local| {
+        local.saved_page(before.as_deref(), limit as usize).to_vec()
+    });
+    let active = core.active_server().map(str::to_owned);
+    let missing: Vec<&local::SavedMessage> = entries
+        .iter()
+        .filter(|e| Some(&e.server_id) == active.as_ref())
+        .filter(|e| cached(&e.server_id, &saved_target(e), &e.message_id).is_none())
+        .collect();
+    if missing.is_empty() {
+        return Outcome::Now(saved_response(core, &entries));
+    }
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.next_group
+    });
+    let loads: Vec<(Target, String, String)> = missing
+        .iter()
+        .map(|e| (saved_target(e), e.message_id.clone(), e.server_id.clone()))
+        .collect();
+    state(|state| {
+        state.saved_lists.insert(
+            group,
+            SavedList {
+                ticket,
+                entries: entries.clone(),
+                left: loads.len(),
+            },
+        )
+    });
+    for (target, message_id, server_id) in loads {
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::AroundMessage {
+                target,
+                message_id,
+                request_id,
+            },
+            Waiting::SavedLoad { group, server_id },
+        );
+    }
+    Outcome::Later(ticket)
+}
+
+fn saved_target(entry: &local::SavedMessage) -> Target {
+    if entry.kind == "direct" {
+        Target::Direct(entry.conversation_id.clone())
+    } else {
+        Target::Channel(entry.conversation_id.clone())
+    }
+}
+
+fn saved_loaded(core: &mut Core, group: u64) {
+    let done = state(|state| {
+        let list = state.saved_lists.get_mut(&group)?;
+        list.left = list.left.saturating_sub(1);
+        if list.left > 0 {
+            return None;
+        }
+        state.saved_lists.remove(&group)
+    });
+    if let Some(list) = done {
+        let answer = saved_response(core, &list.entries);
+        core.complete(list.ticket, answer);
+    }
+}
+
+fn saved_response(core: &mut Core, entries: &[local::SavedMessage]) -> Response {
+    let mut list = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let target = saved_target(entry);
+        let Some(channel) = conversation_channel(core, &entry.server_id, &target) else {
+            continue;
+        };
+        let message = cached(&entry.server_id, &target, &entry.message_id).and_then(|m| {
+            let guild = guild_of(core, &entry.server_id, &target);
+            to_json(core, &entry.server_id, &[m])
+                .pop()
+                .map(|v| with_guild(v, guild.as_deref()))
+        });
+        // The message's own id once shown; otherwise one dated by the save.
+        let flake = match &message {
+            Some(value) => value["id"].as_str().unwrap_or_default().to_owned(),
+            None => core
+                .ids()
+                .snowflake(
+                    relay_fluxer_bridge::ids::Kind::Message,
+                    &entry.key(),
+                    entry.saved_ms,
+                )
+                .to_string(),
+        };
+        list.push(inbox::saved_entry(&flake, &channel, message));
+    }
+    Response::ok(Value::Array(list))
+}
+
+// Voice messages (`clips.*`): Relay records, the page reviews and trims,
+// Relay cuts, encodes, encrypts and sends its own `.rvc` format.
+
+fn clips_call(core: &mut Core, id: u64, method: &str, params: &Value) {
+    use relay_fluxer_bridge::messaging::clips::{self, ClipCall};
+    let view = View::of(core);
+    let call = match clips::parse(method, params, &*core.ids(), &view) {
+        Some(Ok(call)) => call,
+        Some(Err(refused)) => return clip_answer(core, id, Err(refused.json())),
+        None => return,
+    };
+    let answer = match call {
+        ClipCall::Start => clip_start(core),
+        ClipCall::Stop => clip_stop(core),
+        ClipCall::Discard => {
+            state(|state| state.clip = None);
+            Ok(json!({}))
+        }
+        ClipCall::Send {
+            conversation,
+            start_ms,
+            end_ms,
+        } => match clip_send(core, id, conversation, start_ms, end_ms) {
+            // Answered once the message is sent.
+            Ok(()) => return,
+            Err(error) => Err(error),
+        },
+    };
+    clip_answer(core, id, answer);
+}
+
+fn clip_answer(core: &mut Core, id: u64, answer: Result<Value, Value>) {
+    core.deliver(&match answer {
+        Ok(value) => json!({"kind": "result", "id": id, "ok": true, "value": value}),
+        Err(error) => json!({"kind": "result", "id": id, "ok": false, "error": error}),
+    });
+}
+
+fn clip_error(code: &str, message: &str) -> Value {
+    json!({"code": code, "message": message, "field": null})
+}
+
+/// The microphone chosen in Relay's sound settings (`preferences.json`),
+/// or the system's default.
+fn chosen_microphone(core: &Core) -> Option<String> {
+    let text = std::fs::read_to_string(core.data_dir().join("preferences.json")).ok()?;
+    let prefs: Value = serde_json::from_str(&text).ok()?;
+    prefs["audio"]["input_device"].as_str().map(str::to_owned)
+}
+
+fn clip_start(core: &mut Core) -> Result<Value, Value> {
+    // A new take replaces the last one.
+    state(|state| state.clip = None);
+    let recorder = crate::voice_clips::Recorder::start(chosen_microphone(core))
+        .map_err(|error| clip_error("microphone", &error))?;
+    state(|state| {
+        state.clip = Some(Clip::Recording {
+            recorder,
+            level_sent: std::time::Instant::now(),
+        })
+    });
+    Ok(json!({}))
+}
+
+fn clip_stop(core: &mut Core) -> Result<Value, Value> {
+    let Some(Clip::Recording { recorder, .. }) = state(|state| state.clip.take()) else {
+        return Err(clip_error("not_recording", "Nothing is being recorded."));
+    };
+    let samples = recorder
+        .finish_samples()
+        .map_err(|error| clip_error("recording", &error))?;
+    let clip =
+        crate::voice_clips::encode(&samples).map_err(|error| clip_error("recording", &error))?;
+    let ogg = relay_fluxer_bridge::messaging::voice::to_ogg_opus(&clip);
+    let rate = u64::from(relay_protocol::voice_clip::SAMPLE_RATE);
+    let duration_ms = samples.len() as u64 * 1000 / rate;
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let answer = relay_fluxer_bridge::messaging::clips::stopped(core.origin(), &token, duration_ms);
+    state(|state| {
+        state.clip = Some(Clip::Recorded {
+            samples,
+            token,
+            ogg,
+        })
+    });
+    Ok(answer)
+}
+
+fn clip_take(token: &str) -> Bytes {
+    state(|state| match &state.clip {
+        Some(Clip::Recorded { token: t, ogg, .. }) if t == token => Bytes {
+            status: 200,
+            content_type: media::OGG_OPUS.into(),
+            bytes: zeroize::Zeroizing::new(ogg.clone()),
+        },
+        _ => media_failed(404),
+    })
+}
+
+fn clip_send(
+    core: &mut Core,
+    invoke_id: u64,
+    conversation: Conversation,
+    start_ms: u64,
+    end_ms: Option<u64>,
+) -> Result<(), Value> {
+    use relay_fluxer_bridge::messaging::clips;
+    let rate = relay_protocol::voice_clip::SAMPLE_RATE;
+    let encoded = state(|state| {
+        let Some(Clip::Recorded { samples, .. }) = &state.clip else {
+            return Err(clip_error("no_take", "Record a voice message first."));
+        };
+        let duration_ms = samples.len() as u64 * 1000 / u64::from(rate);
+        let range = clips::cut(start_ms, end_ms, duration_ms, rate).map_err(|r| r.json())?;
+        let part = &samples[range.start.min(samples.len())..range.end.min(samples.len())];
+        crate::voice_clips::encode(part)
+            .and_then(|clip| clip.encode().map_err(str::to_string))
+            .map_err(|error| clip_error("encoding", &error))
+    })?;
+    if state(|state| state.clip_send.is_some()) {
+        return Err(clip_error("busy", "A voice message is still being sent."));
+    }
+    let server_id = conversation.server_id.clone();
+    let target = target_of(&conversation);
+    let origin = origin(core, &server_id)
+        .ok_or_else(|| clip_error("not_connected", "Relay is not signed in to that server."))?;
+    let operation_id = uuid::Uuid::new_v4().to_string();
+    core.on_server(
+        &server_id,
+        Command::StartUploadBytes {
+            origin,
+            target: target.clone(),
+            name: crate::voice_clips::file_name(),
+            bytes: zeroize::Zeroizing::new(encoded),
+            operation_id: operation_id.clone(),
+        },
+    )
+    .map_err(|_| clip_error("not_connected", "Relay is not signed in to that server."))?;
+    state(|state| {
+        state.clip = None;
+        state.clip_send = Some(ClipSend {
+            invoke_id,
+            operation_id,
+            server_id,
+            target,
+            client_id: uuid::Uuid::new_v4().to_string(),
+            uploaded: false,
+        });
+    });
+    Ok(())
+}
+
+/// The upload of a voice message finished: send it as a message.
+fn clip_uploaded(core: &mut Core, operation_id: &str, result: &Result<String, String>) -> bool {
+    let Some(send) = state(|state| {
+        let ours = state
+            .clip_send
+            .as_ref()
+            .is_some_and(|s| s.operation_id == operation_id);
+        if ours {
+            state.clip_send.take()
+        } else {
+            None
+        }
+    }) else {
+        return false;
+    };
+    let attachment_id = match result {
+        Ok(id) => id.clone(),
+        Err(error) => {
+            clip_answer(core, send.invoke_id, Err(clip_error("upload", error)));
+            return true;
+        }
+    };
+    let Some(origin) = origin(core, &send.server_id) else {
+        clip_answer(
+            core,
+            send.invoke_id,
+            Err(clip_error(
+                "not_connected",
+                "Relay is not signed in to that server.",
+            )),
+        );
+        return true;
+    };
+    let command = Command::SendRich {
+        origin,
+        binding: None,
+        target: send.target.clone(),
+        content: String::new(),
+        attachment_ids: vec![attachment_id],
+        client_id: send.client_id.clone(),
+        reply_to_id: None,
+        mentions: Vec::new(),
+    };
+    if core.on_server(&send.server_id, command).is_err() {
+        clip_answer(
+            core,
+            send.invoke_id,
+            Err(clip_error(
+                "not_connected",
+                "Relay is not signed in to that server.",
+            )),
+        );
+        return true;
+    }
+    state(|state| {
+        state.clip_send = Some(ClipSend {
+            uploaded: true,
+            ..send
+        })
+    });
+    true
+}
+
+/// `clips.send` is answered when its message was sent or refused.
+fn clip_sent(
+    core: &mut Core,
+    client_id: Option<&str>,
+    target: Option<&Target>,
+    error: Option<&str>,
+) {
+    let Some(send) = state(|state| {
+        let ours = state.clip_send.as_ref().is_some_and(|s| {
+            s.uploaded
+                && (client_id.is_some_and(|c| c == s.client_id)
+                    || (client_id.is_none() && target == Some(&s.target)))
+        });
+        if ours {
+            state.clip_send.take()
+        } else {
+            None
+        }
+    }) else {
+        return;
+    };
+    let answer = match error {
+        None => Ok(json!({})),
+        Some(error) => Err(clip_error("send", error)),
+    };
+    clip_answer(core, send.invoke_id, answer);
+}
+
+fn tick(core: &mut Core) {
+    // The level meter of the voice message window, about 20 times a second.
+    let level = state(|state| match &mut state.clip {
+        Some(Clip::Recording {
+            recorder,
+            level_sent,
+        }) if level_sent.elapsed() >= std::time::Duration::from_millis(50) => {
+            *level_sent = std::time::Instant::now();
+            Some(recorder.level())
+        }
+        _ => None,
+    });
+    if let Some(level) = level {
+        core.deliver(&json!({
+            "kind": "event",
+            "topic": relay_fluxer_bridge::messaging::clips::TOPIC,
+            "value": relay_fluxer_bridge::messaging::clips::level_event(level),
+        }));
+    }
+}
+
+// Threads and forum posts: Relay conversations of kind "thread" under a
+// text or forum channel, created and edited with Relay's conversation API.
+
+fn create_thread(
+    core: &mut Core,
+    parent: Conversation,
+    name: String,
+    first: Option<FirstMessage>,
+) -> Outcome {
+    let ConversationKind::Channel(parent_id) = &parent.kind else {
+        return Outcome::Now(Response::unsupported("threads in direct messages"));
+    };
+    let Some(origin) = origin(core, &parent.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::Admin {
+        origin,
+        method: crate::network::AdminMethod::Post,
+        path: "/api/conversations".into(),
+        body: json!({"name": name, "kind": "thread", "parent_id": parent_id, "member_ids": []}),
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::CreateThread {
+            ticket,
+            parent,
+            name,
+            first,
+        },
+    )
+}
+
+fn update_thread(
+    core: &mut Core,
+    thread: Conversation,
+    name: Option<String>,
+    archived: Option<bool>,
+) -> Outcome {
+    let ConversationKind::Channel(thread_id) = &thread.kind else {
+        return Outcome::Now(unknown_message());
+    };
+    let Some(origin) = origin(core, &thread.server_id) else {
+        return Outcome::Now(not_connected());
+    };
+    let mut body = Map::new();
+    if let Some(name) = name {
+        body.insert("name".into(), json!(name));
+    }
+    if let Some(archived) = archived {
+        body.insert("archived".into(), json!(archived));
+    }
+    let request_id = core.request_id();
+    let ticket = core.defer();
+    let command = Command::Admin {
+        origin,
+        method: crate::network::AdminMethod::Patch,
+        path: format!("/api/conversations/{thread_id}"),
+        body: Value::Object(body),
+        request_id,
+    };
+    send_waiting(
+        core,
+        request_id,
+        command,
+        Waiting::UpdateThread { ticket, thread },
+    )
+}
+
+/// The thread as Fluxer shows it, from `info` and the thread's name.
+fn thread_value(
+    core: &mut Core,
+    server_id: &str,
+    info: &relay_protocol::ConversationInfo,
+    name: Option<&str>,
+) -> Option<Value> {
+    let mut server = core.server(server_id)?.clone();
+    // A new thread is not in the snapshot until Relay's core reads it again.
+    match server.channels.iter_mut().find(|c| c.id == info.channel_id) {
+        Some(channel) => {
+            if let Some(name) = name {
+                channel.name = name.to_owned();
+            }
+        }
+        None => server.channels.push(relay_protocol::Channel {
+            id: info.channel_id.clone(),
+            name: name.unwrap_or_default().to_owned(),
+            kind: "text".into(),
+            ..Default::default()
+        }),
+    }
+    server
+        .conversations
+        .retain(|c| c.channel_id != info.channel_id);
+    server.conversations.push(info.clone());
+    let own = server.user.id.clone();
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    threads::thread_json(&scope, core.ids(), &server, info)
+}
+
+fn admin_result(core: &mut Core, request_id: u64, data: &Value) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    match waiting {
+        Waiting::CreateThread {
+            ticket,
+            parent,
+            name,
+            first,
+        } => {
+            let Ok(info) = serde_json::from_value::<relay_protocol::ConversationInfo>(data.clone())
+            else {
+                return core.complete(ticket, failed("Relay's server gave an unreadable answer."));
+            };
+            let value = thread_value(core, &parent.server_id, &info, Some(&name));
+            if let Some(first) = first {
+                let fluxer_id = channel_snowflake(core, &parent.server_id, &info.channel_id);
+                let thread = Conversation {
+                    server_id: parent.server_id.clone(),
+                    kind: ConversationKind::Channel(info.channel_id.clone()),
+                    fluxer_id,
+                };
+                state(|state| state.pending_firsts.push((thread, first)));
+                send_pending_firsts(core, &parent.server_id);
+            }
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(value),
+                    None => failed("The thread was made, but Relay could not show it yet."),
+                },
+            );
+        }
+        Waiting::UpdateThread { ticket, thread } => {
+            let info =
+                serde_json::from_value::<relay_protocol::ConversationInfo>(data.clone()).ok();
+            let ConversationKind::Channel(thread_id) = &thread.kind else {
+                return;
+            };
+            let info = info.or_else(|| {
+                core.server(&thread.server_id)
+                    .and_then(|s| threads::conversation(s, thread_id).cloned())
+            });
+            let value = info.and_then(|info| thread_value(core, &thread.server_id, &info, None));
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(value),
+                    None => Response::no_content(),
+                },
+            );
+        }
+        other => {
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+/// Sends the first message of new threads whose channel Relay's core now
+/// knows (it must, to encrypt for the thread).
+fn send_pending_firsts(core: &mut Core, server_id: &str) {
+    let known: Vec<String> = core
+        .server(server_id)
+        .map(|s| s.channels.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default();
+    let ready: Vec<(Conversation, FirstMessage)> = state(|state| {
+        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut state.pending_firsts)
+            .into_iter()
+            .partition(|(thread, _)| {
+                thread.server_id == server_id
+                    && matches!(&thread.kind, ConversationKind::Channel(id) if known.contains(id))
+            });
+        state.pending_firsts = waiting;
+        ready
+    });
+    for (thread, first) in ready {
+        // Files of a forum post were kept in memory (see `upload_bytes`)
+        // or came in the request; they are uploaded to the post itself.
+        let mut files: Vec<(String, zeroize::Zeroizing<Vec<u8>>)> = state(|state| {
+            first
+                .uploads
+                .iter()
+                .filter_map(|operation| state.uploads.remove(operation))
+                .filter_map(|upload| Some((upload.filename, upload.held?)))
+                .collect()
+        });
+        files.extend(
+            first
+                .files
+                .into_iter()
+                .map(|file| (file.filename, zeroize::Zeroizing::new(file.bytes))),
+        );
+        // The page learns of the message from MESSAGE_CREATE.
+        if files.is_empty() {
+            let _ = run(
+                core,
+                Plan::Send {
+                    conversation: thread,
+                    content: first.content,
+                    mentions: first.mentions,
+                    reply_to: None,
+                    nonce: first.nonce,
+                    uploads: Vec::new(),
+                    saved: None,
+                },
+            );
+            continue;
+        }
+        let ticket = core.defer();
+        let client_id = if first.nonce.is_empty() {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            first.nonce
+        };
+        saved::send_files(
+            core,
+            ticket,
+            saved::Outgoing {
+                conversation: thread,
+                content: first.content,
+                mentions: first.mentions,
+                reply_to: None,
+                client_id,
+                attachment_ids: Vec::new(),
+                files,
+            },
+        );
+    }
+}
+
+fn post_data(core: &mut Core, threads: Vec<Conversation>) -> Outcome {
+    if threads.is_empty() {
+        return Outcome::Now(Response::ok(json!({"threads": {}})));
+    }
+    let ticket = core.defer();
+    let group = state(|state| {
+        state.next_group += 1;
+        state.next_group
+    });
+    state(|state| {
+        state.post_groups.insert(
+            group,
+            PostGroup {
+                ticket,
+                found: Map::new(),
+                left: threads.len(),
+            },
+        )
+    });
+    for thread in threads {
+        let target = target_of(&thread);
+        let Some(origin) = origin(core, &thread.server_id) else {
+            post_first(core, group, thread.fluxer_id, None);
+            continue;
+        };
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::HistoryAfter {
+                origin,
+                target,
+                after: 0,
+                request_id,
+            },
+            Waiting::PostFirst {
+                group,
+                server_id: thread.server_id.clone(),
+                thread: thread.fluxer_id,
+            },
+        );
+    }
+    Outcome::Later(ticket)
+}
+
+fn post_first(core: &mut Core, group: u64, thread: String, first: Option<Value>) {
+    let done = state(|state| {
+        let entry = state.post_groups.get_mut(&group)?;
+        entry.found.insert(thread, json!({"first_message": first}));
+        entry.left = entry.left.saturating_sub(1);
+        if entry.left > 0 {
+            return None;
+        }
+        state.post_groups.remove(&group)
+    });
+    if let Some(entry) = done {
+        core.complete(entry.ticket, Response::ok(json!({"threads": entry.found})));
+    }
+}
+
+// relay.invoke: Relay-only controls of the message view.
+
+fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+    if method.starts_with("clips.") {
+        clips_call(core, id, method, params);
+        return true;
+    }
+    let answer = match method {
+        // How a community protects its messages, for the composer's notice.
+        "messaging.protection" => server_of_guild(core, params)
+            .and_then(|server_id| protection::describe(core, &server_id)),
+        // The user agreed to send without end-to-end encryption in a
+        // community that is open, for its current protection revision.
+        "messaging.allowPlain" => {
+            server_of_guild(core, params).and_then(|server_id| protection::allow(core, &server_id))
+        }
+        // The user takes that agreement back.
+        "messaging.keepEncrypted" => server_of_guild(core, params)
+            .and_then(|server_id| protection::keep_encrypted(core, &server_id)),
+        _ => return false,
+    };
+    core.deliver(&match answer {
+        Some(value) => json!({"kind": "result", "id": id, "ok": true, "value": value}),
+        None => json!({
+            "kind": "result", "id": id, "ok": false,
+            "error": {"code": "UNKNOWN_GUILD", "message": "Relay is not signed in to that server."}
+        }),
+    });
+    true
+}
+
+fn server_of_guild(core: &mut Core, params: &Value) -> Option<String> {
+    let guild = params["guild_id"].as_str()?;
+    relay_fluxer_bridge::Ids::relay_id(
+        &*core.ids(),
+        relay_fluxer_bridge::ids::Kind::Community,
+        guild,
+    )
+}
+
+// Gateway: the guild hook adds threads and forum posts.
+
+fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
+    let Some(server) = core.server(server_id).cloned() else {
+        return;
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    threads::adjust_guild(&scope, core.ids(), &server, guild);
+    // The newest message the bridge holds per channel, so unread channels
+    // show as unread when the page compares it with its read state.
+    let Some(channels) = guild.get_mut("channels").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for channel in channels {
+        let Some(flake) = channel["id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(key) = relay_fluxer_bridge::Ids::relay_id(
+            &*core.ids(),
+            relay_fluxer_bridge::ids::Kind::Channel,
+            &flake,
+        ) else {
+            continue;
+        };
+        let Some((_, channel_id)) = key.split_once('/') else {
+            continue;
+        };
+        if let Some(newest) = newest_cached(server_id, &Target::Channel(channel_id.to_owned())) {
+            channel["last_message_id"] = json!(message::snowflake(&scope, core.ids(), &newest));
+        }
+    }
+}
+
+fn newest_cached(server_id: &str, target: &Target) -> Option<Message> {
+    state(|state| {
+        state
+            .cache
+            .get(&target_key(server_id, target))
+            .and_then(|list| list.last().cloned())
+    })
+}
+
+/// READY's `read_states`, from Relay's read marks. Unread channels of the
+/// open community whose newest message is not known yet are read, and the
+/// page told with `CHANNEL_UPDATE`.
+fn ready(core: &mut Core, ready: &mut Value) {
+    saved::ready(core, ready);
+    let origin = core.origin().to_owned();
+    let active = core.active_server().map(str::to_owned);
+    let servers = core.servers().to_vec();
+    let mut entries = Vec::new();
+    let mut loads = Vec::new();
+    for server in &servers {
+        let server_id = server.server_id.as_str();
+        let lookup = ServerLookup {
+            server_id,
+            server,
+            origin: &origin,
+        };
+        let scope = Scope {
+            server_id,
+            own_user_id: &server.user.id,
+            now_ms: core.now_ms(),
+        };
+        for read in &server.read_states {
+            let target = match (&read.channel_id, &read.peer_id) {
+                (Some(id), _) => Target::Channel(id.clone()),
+                (None, Some(peer)) => Target::Direct(peer.clone()),
+                (None, None) => continue,
+            };
+            let known: Vec<Message> = state(|state| {
+                state
+                    .cache
+                    .get(&target_key(server_id, &target))
+                    .cloned()
+                    .unwrap_or_default()
+            });
+            let last = readstate::last_read(read, &known);
+            let conversation_id = match &target {
+                Target::Channel(id) | Target::Direct(id) => id,
+            };
+            let pins_key = local::message_key(server_id, conversation_id);
+            let pins_seen = with_local(core, |local| local.pins_seen.get(&pins_key).copied());
+            if let Some(entry) = readstate::read_state_json(
+                &scope,
+                core.ids(),
+                &lookup,
+                read,
+                last,
+                known.last(),
+                pins_seen,
+            ) {
+                entries.push(entry);
+            }
+            if read.unread_count > 0 && known.is_empty() && active.as_deref() == Some(server_id) {
+                if let Target::Channel(id) = &target {
+                    loads.push((server_id.to_owned(), id.clone()));
+                }
+            }
+        }
+    }
+    if let Some(list) = ready.get_mut("read_states").and_then(Value::as_array_mut) {
+        list.extend(entries);
+    } else {
+        ready["read_states"] = Value::Array(entries);
+    }
+    for (server_id, channel_id) in loads {
+        let request_id = core.request_id();
+        send_waiting(
+            core,
+            request_id,
+            Command::History {
+                target: Target::Channel(channel_id.clone()),
+                before: None,
+                request_id,
+            },
+            Waiting::Newest {
+                server_id,
+                channel_id,
+            },
+        );
+    }
+}
+
+/// Tells the page a channel's newest message, after it was read.
+fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
+    let Some(server) = core.server(server_id).cloned() else {
+        return;
+    };
+    let Some(channel) = server.channels.iter().find(|c| c.id == channel_id) else {
+        return;
+    };
+    let Some(newest) = newest_cached(server_id, &Target::Channel(channel_id.to_owned())) else {
+        return;
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let Some(mut value) = world::channel(&scope, core.ids(), channel) else {
+        return;
+    };
+    if let Some(kind) = threads::channel_type(&server, channel_id) {
+        value["type"] = json!(kind);
+    }
+    value["last_message_id"] = json!(message::snowflake(&scope, core.ids(), &newest));
+    let channel_flake = value["id"].clone();
+    core.dispatch(relay_fluxer_bridge::Dispatch {
+        event: "CHANNEL_UPDATE",
+        data: value,
+    });
+    // Where reading stopped, now that the page can know that message.
+    let Some(read) = server
+        .read_states
+        .iter()
+        .find(|r| r.channel_id.as_deref() == Some(channel_id))
+    else {
+        return;
+    };
+    let known: Vec<Message> = state(|state| {
+        state
+            .cache
+            .get(&target_key(
+                server_id,
+                &Target::Channel(channel_id.to_owned()),
+            ))
+            .cloned()
+            .unwrap_or_default()
+    });
+    if let Some(last) = readstate::last_read(read, &known) {
+        let message_id = message::snowflake(&scope, core.ids(), last);
+        core.dispatch(relay_fluxer_bridge::Dispatch {
+            event: "MESSAGE_ACK",
+            data: json!({
+                "channel_id": channel_flake,
+                "message_id": message_id,
+                "mention_count": read.mention_count,
+                "manual": false,
+                "version": read.last_read_sequence,
+            }),
+        });
+    }
+}
+
+// Updates from Relay's core
+
+fn on_update(core: &mut Core, update: &Update) {
+    match update {
+        Update::MessageProtections {
+            origin,
+            protections,
+        } => state(|state| {
+            for (id, protection) in protections {
+                state.protections.insert(
+                    format!("{}/{id}", origin.server_id),
+                    match protection {
+                        crate::e2ee::MessageProtection::Protected => Protection::Protected,
+                        crate::e2ee::MessageProtection::Recovered => Protection::Recovered,
+                        crate::e2ee::MessageProtection::Legacy => Protection::Legacy,
+                        crate::e2ee::MessageProtection::Unavailable(why) => {
+                            Protection::Unavailable(why.clone())
+                        }
+                    },
+                );
+            }
+        }),
+        Update::History {
+            page, request_id, ..
+        }
+        | Update::UnreadHistory {
+            page, request_id, ..
+        } => history_arrived(core, *request_id, &page.messages),
+        Update::SentRich {
+            origin,
+            target,
+            client_id,
+        } => {
+            clip_sent(core, Some(client_id), None, None);
+            sent(core, &origin.server_id, target, client_id)
+        }
+        Update::SendWaiting {
+            target,
+            origin,
+            wait,
+        } => send_waiting_for(core, &origin.server_id, target, *wait),
+        Update::SendFailed { target, error, .. } => {
+            clip_sent(core, None, Some(target), Some(error));
+            send_failed(
+                core,
+                target,
+                Response::error(400, "RELAY_SEND_FAILED", error),
+            )
+        }
+        Update::SendRateLimited {
+            target,
+            error,
+            retry_after_ms,
+            ..
+        } => {
+            clip_sent(core, None, Some(target), Some(error));
+            let mut response = Response::error(429, "RATE_LIMITED", error);
+            response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
+            send_failed(core, target, response)
+        }
+        Update::Edited(message_id) => edited(core, message_id),
+        Update::AttachmentBytes {
+            request_id, result, ..
+        } => {
+            let bytes = result
+                .as_ref()
+                .map(|b| b.as_slice())
+                .map_err(String::as_str);
+            if !saved::bytes_arrived(core, *request_id, bytes) {
+                media_arrived(core, *request_id, result)
+            }
+        }
+        Update::LinkPreview { url, link, result } => preview_arrived(core, url, link, result),
+        Update::GifPage { request_id, result } => gifs_arrived(core, *request_id, result),
+        Update::GifBytes { request_id, result } => gif_arrived(core, *request_id, result),
+        Update::UploadFinished {
+            operation_id,
+            attachment,
+            ..
+        } => {
+            let result = Ok(attachment.id.clone());
+            if !clip_uploaded(core, operation_id, &result)
+                && !saved::uploaded(core, operation_id, &result)
+            {
+                upload_done(core, operation_id, result)
+            }
+        }
+        Update::UploadFailed {
+            operation_id,
+            error,
+            ..
+        } => {
+            let result = Err(error.clone());
+            if !clip_uploaded(core, operation_id, &result)
+                && !saved::uploaded(core, operation_id, &result)
+            {
+                upload_done(core, operation_id, result)
+            }
+        }
+        Update::EditFailed { message_id, error } => {
+            if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
+                core.complete(ticket, Response::error(400, "RELAY_EDIT_FAILED", error));
+            }
+        }
+        Update::EditRateLimited {
+            message_id,
+            error,
+            retry_after_ms,
+            ..
+        } => {
+            if let Some((ticket, _)) = state(|state| state.edits.remove(message_id)) {
+                let mut response = Response::error(429, "RATE_LIMITED", error);
+                response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
+                core.complete(ticket, response);
+            }
+        }
+        Update::ReactionFinished {
+            request_id, error, ..
+        } => {
+            if let Some(Waiting::React { group }) = take_waiting(*request_id) {
+                react_finished(core, group, error.clone());
+            }
+        }
+        Update::ReactionSnapshot {
+            url,
+            target,
+            message_id,
+            rows,
+            ..
+        } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                reactions_changed(core, &server_id, target, message_id, rows);
+            }
+        }
+        Update::Changes { origin, changes } => {
+            for change in changes {
+                changed(core, &origin.server_id, change);
+            }
+        }
+        Update::Typing { url, target, state } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                typing(core, &server_id, target, &state.users);
+            }
+        }
+        Update::PinsLoaded {
+            url,
+            channel_id,
+            pins,
+            request_id,
+        } => pins_loaded(core, url, channel_id, pins, *request_id),
+        Update::PinsChanged { url, channel_id } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                let target = Target::Channel(channel_id.clone());
+                let guild = guild_of(core, &server_id, &target);
+                let channel = channel_snowflake(core, &server_id, channel_id);
+                core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
+            }
+        }
+        Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
+        Update::Bootstrap(bootstrap) => {
+            protection::sync(core, &bootstrap.server_id);
+            send_pending_firsts(core, &bootstrap.server_id)
+        }
+        Update::Connected { bootstrap, .. } => send_pending_firsts(core, &bootstrap.server_id),
+        Update::MentionInbox {
+            request_id,
+            messages,
+            remaining,
+            ..
+        } => mentions_arrived(core, *request_id, messages, remaining),
+        Update::CommunitySearch {
+            request_id,
+            messages,
+            remaining,
+            errors,
+            ..
+        } => search_arrived(core, *request_id, messages, remaining, errors),
+        Update::RequestFailed { request_id, error } => {
+            if saved::bytes_arrived(core, *request_id, Err(error)) {
+                return;
+            }
+            let Some(waiting) = take_waiting(*request_id) else {
+                return;
+            };
+            match waiting {
+                Waiting::History { ticket, .. }
+                | Waiting::GetMessage { ticket, .. }
+                | Waiting::Pins { ticket, .. }
+                | Waiting::Pin { ticket, .. }
+                | Waiting::Search { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::React { group } => react_finished(core, group, Some(error.clone())),
+                Waiting::SendLookup { .. } => {}
+                Waiting::Media { ticket, .. } => core.complete_bytes(ticket, media_failed(404)),
+                Waiting::Mentions { ticket, .. }
+                | Waiting::CreateThread { ticket, .. }
+                | Waiting::UpdateThread { ticket, .. } => core.complete(ticket, failed(error)),
+                Waiting::PostFirst { group, thread, .. } => post_first(core, group, thread, None),
+                Waiting::Newest { .. } => {}
+                Waiting::SavedLoad { group, .. } => saved_loaded(core, group),
+                Waiting::Gif { id, .. } => {
+                    state(|state| state.gif_reads = state.gif_reads.saturating_sub(1));
+                    gif_done(core, &id, media_failed(404));
+                    pump_gifs(core);
+                }
+                Waiting::Gifs { ticket, query } => {
+                    core.complete(ticket, inbox::gifs_response(core.origin(), &query, &[]))
+                }
+                Waiting::Size {
+                    server_id,
+                    attachment,
+                    tries,
+                } => size_arrived(core, &server_id, attachment, tries, &Err(error.clone())),
+            }
+        }
+        _ => {}
+    }
+}
+
+fn take_waiting(request_id: u64) -> Option<Waiting> {
+    state(|state| state.waiting.remove(&request_id))
+}
+
+/// The Fluxer channel id of a conversation, for channels and direct messages.
+fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Option<String> {
+    let server = core.server(server_id)?.clone();
+    let origin = core.origin().to_owned();
+    let lookup = ServerLookup {
+        server_id,
+        server: &server,
+        origin: &origin,
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let (channel, peer) = match target {
+        Target::Channel(id) => (Some(id.as_str()), None),
+        Target::Direct(peer) => (None, Some(peer.as_str())),
+    };
+    message::fluxer_channel(&scope, core.ids(), &lookup, channel, peer)
+}
+
+fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
+    let own = own_user_id(core, server_id);
+    Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    }
+    .channel_id(core.ids(), channel_id)
+}
+
+fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    match waiting {
+        Waiting::Newest {
+            server_id,
+            channel_id,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            channel_newest_changed(core, &server_id, &channel_id);
+        }
+        Waiting::PostFirst {
+            group,
+            server_id,
+            thread,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let first = messages.iter().min_by_key(|m| m.sequence).cloned();
+            let value = first.and_then(|m| {
+                let guild = guild_of(core, &server_id, &message_target(&m, &own));
+                to_json(core, &server_id, &[m])
+                    .pop()
+                    .map(|v| with_guild(v, guild.as_deref()))
+            });
+            post_first(core, group, thread, value);
+        }
+        Waiting::SavedLoad { group, server_id } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            saved_loaded(core, group);
+        }
+        Waiting::History {
+            ticket,
+            server_id,
+            page,
+            limit,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let mut list: Vec<Message> = messages.to_vec();
+            list.sort_by_key(|m| m.sequence);
+            let limit = limit as usize;
+            let list: Vec<Message> = match &page {
+                // The newest `limit` before the mark.
+                Page::Newest | Page::Before(_) => {
+                    list.iter().rev().take(limit).rev().cloned().collect()
+                }
+                Page::After(_) | Page::Oldest => list.into_iter().take(limit).collect(),
+                Page::Around(id) => {
+                    let middle = list.iter().position(|m| m.id == *id).unwrap_or(0);
+                    let start = middle.saturating_sub(limit / 2);
+                    list.into_iter().skip(start).take(limit).collect()
+                }
+            };
+            let guild = list
+                .first()
+                .and_then(|m| guild_of(core, &server_id, &message_target(m, &own)));
+            // The client wants the newest message first.
+            let values: Vec<Value> = to_json(core, &server_id, &list)
+                .into_iter()
+                .rev()
+                .map(|v| with_guild(v, guild.as_deref()))
+                .collect();
+            core.complete(ticket, Response::ok(Value::Array(values)));
+        }
+        Waiting::GetMessage {
+            ticket,
+            server_id,
+            message_id,
+        } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            let Some(found) = messages.iter().find(|m| m.id == message_id) else {
+                return core.complete(ticket, unknown_message());
+            };
+            let guild = guild_of(core, &server_id, &message_target(found, &own));
+            let value = to_json(core, &server_id, std::slice::from_ref(found)).pop();
+            core.complete(
+                ticket,
+                match value {
+                    Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+                    None => unknown_message(),
+                },
+            );
+        }
+        Waiting::SendLookup { server_id } => {
+            let own = own_user_id(core, &server_id);
+            remember(&server_id, &own, messages);
+            for message in messages {
+                if let Some(client_id) = message.client_id.as_deref() {
+                    complete_send(core, &server_id, client_id, message);
+                }
+            }
+        }
+        other => {
+            // Not a history request: put it back.
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Message) {
+    let Some(send) = state(|state| {
+        let index = state
+            .sends
+            .iter()
+            .position(|s| s.client_id == client_id && s.server_id == server_id)?;
+        Some(state.sends.remove(index))
+    }) else {
+        return;
+    };
+    let guild = guild_of(core, server_id, &send.target);
+    match to_json(core, server_id, std::slice::from_ref(message)).pop() {
+        Some(value) => core.complete(
+            send.ticket,
+            Response::ok(with_guild(value, guild.as_deref())),
+        ),
+        None => core.complete(
+            send.ticket,
+            failed("The message was sent but cannot be shown."),
+        ),
+    }
+}
+
+fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
+    // A message went out: the conversation no longer waits.
+    if state(|state| state.waited.remove(&target_key(server_id, target))) {
+        if let Some(channel) = conversation_channel(core, server_id, target) {
+            core.deliver(&json!({
+                "kind": "event",
+                "topic": relay_fluxer_bridge::messaging::waits::TOPIC,
+                "value": {"channel_id": channel},
+            }));
+        }
+    }
+    let waiting = state(|state| {
+        state
+            .sends
+            .iter()
+            .any(|s| s.client_id == client_id && s.server_id == server_id)
+    });
+    if !waiting {
+        return;
+    }
+    // Usually the change stream already brought the message. When it did
+    // not, read the newest page to find it by its client id.
+    let request_id = core.request_id();
+    let command = Command::History {
+        target: target.clone(),
+        before: None,
+        request_id,
+    };
+    if core.on_server(server_id, command).is_ok() {
+        state(|state| {
+            state.waiting.insert(
+                request_id,
+                Waiting::SendLookup {
+                    server_id: server_id.to_owned(),
+                },
+            )
+        });
+    }
+}
+
+/// Relay held a send back until encryption is ready: the page's send is
+/// answered as failed with the reason (it can be sent again), and the
+/// conversation gets a `messaging.sendWait` event for its notice.
+fn send_waiting_for(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    wait: crate::network::SendWait,
+) {
+    use crate::network::SendWait;
+    use relay_fluxer_bridge::messaging::waits::Wait;
+    let wait = match wait {
+        SendWait::DeviceApproval => Wait::DeviceApproval,
+        SendWait::KeyRotation => Wait::KeyRotation,
+        SendWait::KeyUpdates => Wait::KeyUpdates,
+        SendWait::PeerUnavailable => Wait::PeerUnavailable,
+        SendWait::KeyChangeReview => Wait::KeyChangeReview,
+    };
+    let peer = match target {
+        Target::Direct(peer) => core
+            .server(server_id)
+            .and_then(|s| s.members.iter().find(|m| m.id == *peer))
+            .map(|m| m.username.clone()),
+        _ => None,
+    };
+    let (headline, _) = wait.text(peer.as_deref());
+    clip_sent(core, None, Some(target), Some(&headline));
+    send_failed(core, target, wait.response(peer.as_deref()));
+    if let Some(channel) = conversation_channel(core, server_id, target) {
+        state(|state| state.waited.insert(target_key(server_id, target)));
+        core.deliver(&wait.event(&channel, peer.as_deref()));
+    }
+}
+
+fn send_failed(core: &mut Core, target: &Target, response: Response) {
+    let active = core.active_server().unwrap_or_default().to_owned();
+    let send = state(|state| {
+        let index = state
+            .sends
+            .iter()
+            .position(|s| s.server_id == active && s.target == *target)?;
+        Some(state.sends.remove(index))
+    });
+    if let Some(send) = send {
+        core.complete(send.ticket, response);
+    }
+}
+
+fn edited(core: &mut Core, message_id: &str) {
+    let Some((ticket, server_and_text)) = state(|state| state.edits.remove(message_id)) else {
+        return;
+    };
+    let (server_id, content) = server_and_text
+        .split_once('\n')
+        .map(|(s, c)| (s.to_owned(), c.to_owned()))
+        .unwrap_or_default();
+    let own = own_user_id(core, &server_id);
+    let found = state(|state| {
+        state
+            .cache
+            .iter()
+            .filter(|(key, _)| key.starts_with(&format!("{server_id}/")))
+            .find_map(|(_, list)| list.iter().find(|m| m.id == message_id).cloned())
+    });
+    let Some(mut message) = found else {
+        return core.complete(ticket, Response::no_content());
+    };
+    message.content = content;
+    message.edited_at = Some(iso_from_ms(core.now_ms()));
+    remember(&server_id, &own, std::slice::from_ref(&message));
+    let guild = guild_of(core, &server_id, &message_target(&message, &own));
+    let response = match to_json(core, &server_id, std::slice::from_ref(&message)).pop() {
+        Some(value) => Response::ok(with_guild(value, guild.as_deref())),
+        None => Response::no_content(),
+    };
+    core.complete(ticket, response);
+}
+
+fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageChange) {
+    let own = own_user_id(core, server_id);
+    if change.deleted {
+        let target = match &change.channel_id {
+            Some(id) => Target::Channel(id.clone()),
+            None if change.user_id == own => {
+                Target::Direct(change.recipient_id.clone().unwrap_or_default())
+            }
+            None => Target::Direct(change.user_id.clone()),
+        };
+        forget(server_id, &target, &change.message_id);
+        let scope = Scope {
+            server_id,
+            own_user_id: &own,
+            now_ms: core.now_ms(),
+        };
+        let Some(flake) = core.ids().existing(
+            relay_fluxer_bridge::ids::Kind::Message,
+            &scope.key(&change.message_id),
+        ) else {
+            return;
+        };
+        let Some(channel) = conversation_channel(core, server_id, &target) else {
+            return;
+        };
+        let guild = guild_of(core, server_id, &target);
+        core.dispatch(events::deleted(
+            &channel,
+            guild.as_deref(),
+            &flake.to_string(),
+        ));
+        return;
+    }
+    let Some(message) = &change.message else {
+        return;
+    };
+    let target = message_target(message, &own);
+    let before = remember(server_id, &own, std::slice::from_ref(message))
+        .pop()
+        .flatten();
+    if let Some(client_id) = message.client_id.as_deref() {
+        complete_send(core, server_id, client_id, message);
+    }
+    let guild = guild_of(core, server_id, &target);
+    match before {
+        // Only the reactions changed: reaction events, as Fluxer sends them.
+        Some(before)
+            if before.content == message.content
+                && before.edited_at == message.edited_at
+                && before.pinned_at == message.pinned_at
+                && !same_reactions(&before.reactions, &message.reactions) =>
+        {
+            reaction_events(
+                core,
+                server_id,
+                &target,
+                &message.id,
+                &before.reactions,
+                &message.reactions,
+            );
+        }
+        Some(_) => {
+            if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
+                core.dispatch(events::message_event(
+                    "MESSAGE_UPDATE",
+                    value,
+                    guild.as_deref(),
+                ));
+            }
+        }
+        None => {
+            if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
+                core.dispatch(events::message_event(
+                    "MESSAGE_CREATE",
+                    value,
+                    guild.as_deref(),
+                ));
+            }
+        }
+    }
+}
+
+fn same_reactions(a: &[Reaction], b: &[Reaction]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.emoji == y.emoji && x.user_ids == y.user_ids)
+}
+
+/// Reaction events for a `ReactionSnapshot`: the difference from the cached
+/// rows, which then take the new ones.
+fn reactions_changed(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    message_id: &str,
+    rows: &[Reaction],
+) {
+    let before = state(|state| {
+        let list = state.cache.get_mut(&target_key(server_id, target))?;
+        let message = list.iter_mut().find(|m| m.id == message_id)?;
+        Some(std::mem::replace(&mut message.reactions, rows.to_vec()))
+    });
+    if let Some(before) = before {
+        reaction_events(core, server_id, target, message_id, &before, rows);
+    }
+}
+
+fn reaction_events(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    message_id: &str,
+    before: &[Reaction],
+    after: &[Reaction],
+) {
+    let own = own_user_id(core, server_id);
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    let Some(flake) = core.ids().existing(
+        relay_fluxer_bridge::ids::Kind::Message,
+        &scope.key(message_id),
+    ) else {
+        return;
+    };
+    let Some(channel) = conversation_channel(core, server_id, target) else {
+        return;
+    };
+    let place = Place {
+        channel_id: channel,
+        guild_id: guild_of(core, server_id, target),
+        message_id: flake.to_string(),
+    };
+    let mut fluxer: HashMap<String, String> = HashMap::new();
+    for row in after.iter().chain(before) {
+        for id in &row.user_ids {
+            if !fluxer.contains_key(id) {
+                let flake = scope.user_id(core.ids(), id);
+                fluxer.insert(id.clone(), flake);
+            }
+        }
+    }
+    for dispatch in events::reaction_changes(&place, before, after, |id| {
+        fluxer.get(id).cloned().unwrap_or_default()
+    }) {
+        core.dispatch(dispatch);
+    }
+}
+
+fn typing(core: &mut Core, server_id: &str, target: &Target, users: &[relay_protocol::TypingUser]) {
+    let own = own_user_id(core, server_id);
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    let Some(channel) = conversation_channel(core, server_id, target) else {
+        return;
+    };
+    let now: Vec<(String, Value)> = users
+        .iter()
+        .filter(|u| u.user.id != own)
+        .map(|u| (scope.user_id(core.ids(), &u.user.id), Value::Null))
+        .collect();
+    let key = target_key(server_id, target);
+    let before = state(|state| {
+        state
+            .typing
+            .insert(key, now.iter().map(|(id, _)| id.clone()).collect())
+            .unwrap_or_default()
+    });
+    let guild = guild_of(core, server_id, target);
+    for dispatch in events::typing_started(
+        &channel,
+        guild.as_deref(),
+        &before,
+        &now,
+        core.now_ms() / 1000,
+    ) {
+        core.dispatch(dispatch);
+    }
+}
+
+fn pins_loaded(
+    core: &mut Core,
+    url: &str,
+    channel_id: &str,
+    pins: &[PinnedMessage],
+    request_id: u64,
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let server_id = server_by_url(core, url).unwrap_or_default();
+    let own = own_user_id(core, &server_id);
+    let messages: Vec<Message> = pins.iter().map(|p| p.message.clone()).collect();
+    remember(&server_id, &own, &messages);
+    let target = Target::Channel(channel_id.to_owned());
+    let guild = guild_of(core, &server_id, &target);
+    match waiting {
+        Waiting::Pins { ticket, .. } => {
+            let values = to_json(core, &server_id, &messages);
+            let items: Vec<Value> = values
+                .into_iter()
+                .zip(pins)
+                .map(|(value, pin)| {
+                    json!({"message": with_guild(value, guild.as_deref()), "pinned_at": pin.pinned_at})
+                })
+                .collect();
+            core.complete(
+                ticket,
+                Response::ok(json!({"items": items, "has_more": false})),
+            );
+        }
+        Waiting::Pin {
+            ticket,
+            conversation,
+            message_id,
+            pinned,
+        } => {
+            core.complete(ticket, Response::no_content());
+            if let Some(mut message) = cached(&server_id, &target, &message_id) {
+                message.pinned_at = if pinned {
+                    pins.iter()
+                        .find(|p| p.message.id == message_id)
+                        .map(|p| p.pinned_at.clone())
+                        .or_else(|| Some(iso_from_ms(core.now_ms())))
+                } else {
+                    None
+                };
+                remember(&server_id, &own, std::slice::from_ref(&message));
+                if let Some(value) = to_json(core, &server_id, std::slice::from_ref(&message)).pop()
+                {
+                    core.dispatch(events::message_event(
+                        "MESSAGE_UPDATE",
+                        value,
+                        guild.as_deref(),
+                    ));
+                }
+            }
+            let newest = pins.iter().map(|p| p.pinned_at.as_str()).max();
+            core.dispatch(events::pins_changed(
+                &conversation.fluxer_id,
+                guild.as_deref(),
+                newest,
+            ));
+        }
+        other => {
+            state(|state| state.waiting.insert(request_id, other));
+        }
+    }
+}
+
+fn search_arrived(
+    core: &mut Core,
+    request_id: u64,
+    messages: &[(Target, Message)],
+    remaining: &[(Target, Option<u64>)],
+    errors: &[String],
+) {
+    let Some(waiting) = take_waiting(request_id) else {
+        return;
+    };
+    let Waiting::Search {
+        ticket,
+        server_id,
+        query,
+    } = waiting
+    else {
+        state(|state| state.waiting.insert(request_id, waiting));
+        return;
+    };
+    if messages.is_empty() && !errors.is_empty() && remaining.is_empty() {
+        return core.complete(ticket, failed(&errors.join(" ")));
+    }
+    let own = own_user_id(core, &server_id);
+    let kept: Vec<(Target, Message)> = messages
+        .iter()
+        .filter(|(target, m)| search_found(core, &server_id, &query, m, target))
+        .cloned()
+        .collect();
+    let plain: Vec<Message> = kept.iter().map(|(_, m)| m.clone()).collect();
+    remember(&server_id, &own, &plain);
+    let key = format!("{server_id}|{}", query.cache_key());
+    let enough = state(|state| {
+        let hits = state.searches.entry(key).or_insert(Hits {
+            messages: Vec::new(),
+            remaining: Vec::new(),
+            done: false,
+        });
+        for hit in kept {
+            if !hits.messages.iter().any(|(_, m)| m.id == hit.1.id) {
+                hits.messages.push(hit);
+            }
+        }
+        if query.oldest_first {
+            hits.messages.sort_by_key(|(_, m)| m.created_at.clone());
+        } else {
+            hits.messages
+                .sort_by(|(_, a), (_, b)| b.created_at.cmp(&a.created_at));
+        }
+        hits.remaining = remaining.to_vec();
+        hits.done = remaining.is_empty();
+        hits.done || hits.messages.len() >= query.hits_needed()
+    });
+    if enough {
+        answer_search(core, ticket, &server_id, &query);
+    } else {
+        let _ = search_more(core, ticket, server_id, query, Some(remaining.to_vec()));
+    }
+}

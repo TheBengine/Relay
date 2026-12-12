@@ -11,6 +11,7 @@
 
 mod foundation;
 mod media;
+mod messaging;
 mod relay_only;
 mod voice;
 
@@ -86,7 +87,12 @@ impl Area {
 /// Areas are asked in this order and the first answer wins. Every area
 /// returns `None` outside its own written list of routes, so the order only
 /// breaks ties. The foundation's stand-in routes come last.
-pub(crate) const AREAS: &[Area] = &[voice::AREA, relay_only::AREA, foundation::AREA];
+pub(crate) const AREAS: &[Area] = &[
+    messaging::AREA,
+    voice::AREA,
+    relay_only::AREA,
+    foundation::AREA,
+];
 
 /// What the window sends to the bridge thread.
 pub(crate) enum HostEvent {

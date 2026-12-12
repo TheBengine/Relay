@@ -1982,6 +1982,11 @@ impl RelayApp {
                         );
                     }
                 }
+                // Only the Fluxer bridge asks for raw file bytes and GIFs
+                // through these; the egui window drops them.
+                Update::AttachmentBytes { .. }
+                | Update::GifPage { .. }
+                | Update::GifBytes { .. } => {}
                 Update::ChatMediaFailed {
                     attachment_id,
                     error,

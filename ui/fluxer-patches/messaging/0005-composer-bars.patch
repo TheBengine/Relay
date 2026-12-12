@@ -1,0 +1,29 @@
+diff --git a/fluxer_app/src/features/channel/components/ChannelTextarea.tsx b/fluxer_app/src/features/channel/components/ChannelTextarea.tsx
+index b0264b3..2fc3d64 100644
+--- a/fluxer_app/src/features/channel/components/ChannelTextarea.tsx
++++ b/fluxer_app/src/features/channel/components/ChannelTextarea.tsx
+@@ -9,6 +9,7 @@ import Permission from '@app/features/permissions/state/Permission';
+ import Users from '@app/features/user/state/Users';
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import {observer} from 'mobx-react-lite';
++import {RelayComposerNotices} from '@app/relay/messaging/RelayComposerNotices'; // relay-patch
+ 
+ interface ChannelTextareaProps {
+ 	readonly channel: Channel;
+@@ -33,6 +34,9 @@ export const ChannelTextarea = observer(({channel, inputSuppressed = false, plac
+ 		);
+ 	}
+ 	return (
++		<>
++			{/* relay-patch: Relay's send-wait and protection bars */}
++			<RelayComposerNotices channel={channel} />
+ 		<LexicalChannelTextareaContent
+ 			key={`${accountKey ?? ''}:${channel.id}`}
+ 			accountKey={accountKey}
+@@ -44,5 +48,6 @@ export const ChannelTextarea = observer(({channel, inputSuppressed = false, plac
+ 			placeholder={placeholder}
+ 			data-flx="channel.channel-textarea.lexical-channel-textarea-content"
+ 		/>
++		</>
+ 	);
+ });
