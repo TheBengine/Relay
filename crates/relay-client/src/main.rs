@@ -323,7 +323,7 @@ fn main() -> eframe::Result<()> {
     // are set up exactly as for the classic window.
     #[cfg(feature = "web-ui")]
     if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
-        std::process::exit(web_shell::run());
+        std::process::exit(web_shell::run(launch));
     }
     let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))
         .expect("The bundled Relay icon must be a valid PNG")
