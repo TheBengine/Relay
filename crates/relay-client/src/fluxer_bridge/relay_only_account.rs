@@ -79,7 +79,14 @@ fn stay_signed_in() -> bool {
 }
 
 pub(super) fn with_controller<R>(run: impl FnOnce(&mut Controller) -> R) -> R {
-    ACCOUNT.with(|account| run(account.borrow_mut().controller.get_or_insert_with(Controller::default)))
+    ACCOUNT.with(|account| {
+        run(account.borrow_mut().controller.get_or_insert_with(|| {
+            let controller = Controller::default();
+            // A sign-in soon after start then opens the browser at once.
+            controller.warm_up();
+            controller
+        }))
+    })
 }
 
 /// The signed-in Relay account, for other parts of the new window.

@@ -19,7 +19,85 @@ pub(crate) struct Client(std::sync::Arc<ClientFiles>);
 
 enum ClientFiles {
     Folder(PathBuf),
-    Archive(std::sync::Mutex<zip::ZipArchive<std::fs::File>>),
+    Archive(Archive),
+}
+
+/// `web.zip`, read by several requests at once. Each reader needs its own
+/// file position, so idle readers wait in a small pool. Unpacked files are
+/// kept in memory up to a budget: the page asks for the same scripts,
+/// pictures and sounds again and again, and unpacking them each time made
+/// every click wait.
+struct Archive {
+    path: PathBuf,
+    idle: std::sync::Mutex<Vec<zip::ZipArchive<std::fs::File>>>,
+    kept: std::sync::Mutex<Kept>,
+}
+
+#[derive(Default)]
+struct Kept {
+    files: std::collections::HashMap<String, std::sync::Arc<Vec<u8>>>,
+    bytes: usize,
+}
+
+impl Kept {
+    /// Memory for unpacked files. The interface's ordinary files are a few
+    /// tens of MB; the large WebAssembly files are not kept.
+    const BUDGET: usize = 160 * 1024 * 1024;
+    const LARGEST: usize = 8 * 1024 * 1024;
+}
+
+impl Archive {
+    const IDLE_READERS: usize = 4;
+
+    fn open(path: &std::path::Path) -> Option<Self> {
+        let first = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+        Some(Self {
+            path: path.to_owned(),
+            idle: std::sync::Mutex::new(vec![first]),
+            kept: std::sync::Mutex::new(Kept::default()),
+        })
+    }
+
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        if let Some(bytes) = self
+            .kept
+            .lock()
+            .ok()
+            .and_then(|kept| kept.files.get(name).cloned())
+        {
+            return Some(bytes.as_ref().clone());
+        }
+        let reader = self.idle.lock().ok().and_then(|mut idle| idle.pop());
+        let mut reader = match reader {
+            Some(reader) => reader,
+            None => zip::ZipArchive::new(std::fs::File::open(&self.path).ok()?).ok()?,
+        };
+        let bytes = Self::unpack(&mut reader, name);
+        if let Ok(mut idle) = self.idle.lock() {
+            if idle.len() < Self::IDLE_READERS {
+                idle.push(reader);
+            }
+        }
+        let bytes = bytes?;
+        if bytes.len() <= Kept::LARGEST {
+            if let Ok(mut kept) = self.kept.lock() {
+                if kept.bytes + bytes.len() <= Kept::BUDGET && !kept.files.contains_key(name) {
+                    kept.bytes += bytes.len();
+                    kept.files
+                        .insert(name.to_owned(), std::sync::Arc::new(bytes.clone()));
+                }
+            }
+        }
+        Some(bytes)
+    }
+
+    fn unpack(reader: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let mut file = reader.by_name(name).ok()?;
+        let mut bytes = Vec::with_capacity(file.size() as usize);
+        file.read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
 }
 
 impl Client {
@@ -31,10 +109,7 @@ impl Client {
             )
         };
         let files = if path.is_file() {
-            let file = std::fs::File::open(path).map_err(|_| missing())?;
-            ClientFiles::Archive(std::sync::Mutex::new(
-                zip::ZipArchive::new(file).map_err(|_| missing())?,
-            ))
+            ClientFiles::Archive(Archive::open(path).ok_or_else(missing)?)
         } else {
             ClientFiles::Folder(path.to_owned())
         };
@@ -50,20 +125,25 @@ impl Client {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         match &*self.0 {
             ClientFiles::Folder(folder) => std::fs::read(folder.join(path)).ok(),
-            ClientFiles::Archive(archive) => {
-                use std::io::Read;
-                let mut archive = archive.lock().ok()?;
-                let mut file = archive.by_name(path).ok()?;
-                let mut bytes = Vec::with_capacity(file.size() as usize);
-                file.read_to_end(&mut bytes).ok()?;
-                Some(bytes)
-            }
+            ClientFiles::Archive(archive) => archive.read(path),
         }
     }
 
     #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
     fn page(&self) -> Option<String> {
         String::from_utf8(self.read("index.html")?).ok()
+    }
+}
+
+/// How long the page may keep a file. Files under `assets/` carry a hash of
+/// their content in their name, so a new Relay version brings new names and
+/// the old copy can be kept for good. Everything else is asked for again.
+#[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+fn cache_control(path: &str) -> &'static str {
+    if path.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-store"
     }
 }
 
@@ -743,10 +823,19 @@ mod window {
     }
 
     fn answer(status: u16, content_type: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
+        answer_cached(status, content_type, body, "no-store")
+    }
+
+    fn answer_cached(
+        status: u16,
+        content_type: &str,
+        body: Vec<u8>,
+        cache: &'static str,
+    ) -> Response<Cow<'static, [u8]>> {
         Response::builder()
             .status(status)
             .header(CONTENT_TYPE, content_type)
-            .header("Cache-Control", "no-store")
+            .header("Cache-Control", cache)
             .body(Cow::Owned(body))
             .unwrap_or_else(|_| Response::new(Cow::Borrowed(&[][..])))
     }
@@ -770,7 +859,12 @@ mod window {
             HttpReply::File(path) => {
                 std::thread::spawn(move || {
                     responder.respond(match client.read(&path) {
-                        Some(bytes) => answer(200, rest::content_type(&path), bytes),
+                        Some(bytes) => answer_cached(
+                            200,
+                            rest::content_type(&path),
+                            bytes,
+                            super::cache_control(&path),
+                        ),
                         None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
@@ -969,6 +1063,8 @@ mod window {
                 .with_new_window_req_handler(move |address, _| {
                     if address.starts_with("https://") || address.starts_with("http://") {
                         links.open_url(egui::OpenUrl::new_tab(address));
+                        // The link opens at the window's next frame: ask for it now.
+                        links.request_repaint();
                     }
                     wry::NewWindowResponse::Deny
                 })
@@ -1476,9 +1572,14 @@ mod loopback {
         }
         match answer.await {
             Ok(HttpReply::File(path)) => match shared.client.read(&path) {
-                Some(bytes) => {
-                    ([(header::CONTENT_TYPE, rest::content_type(&path))], bytes).into_response()
-                }
+                Some(bytes) => (
+                    [
+                        (header::CONTENT_TYPE, rest::content_type(&path)),
+                        (header::CACHE_CONTROL, super::cache_control(&path)),
+                    ],
+                    bytes,
+                )
+                    .into_response(),
                 None => StatusCode::NOT_FOUND.into_response(),
             },
             Ok(HttpReply::Page) => match shared.client.page() {

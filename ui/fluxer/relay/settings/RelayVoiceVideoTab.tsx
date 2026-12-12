@@ -76,7 +76,10 @@ const RelayVoiceVideoTab: React.FC = observer(() => {
 				<ConnectionsSection {...props} />
 				<LanProfileSection />
 				<VideoSection />
-				<SoundsSection />
+				{/* Fluxer's sidebar lists Audio, Video and In-call behaviour under
+				    this tab and scrolls to the sections with those ids, so the
+				    matching Relay sections carry them. */}
+				<SoundsSection id="in-call-behavior" />
 				<TroubleshootingSection />
 			</SettingsTabContent>
 		</SettingsTabContainer>

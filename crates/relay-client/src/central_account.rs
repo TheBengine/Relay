@@ -720,7 +720,7 @@ fn run_flow_with_registration(
     link: Option<LinkRequest>,
     registration: bool,
 ) -> Result<()> {
-    run_flow_persistent(provider, cancel, events, port, link, registration, None)
+    run_flow_persistent(provider, cancel, events, port, link, registration, None, None)
 }
 fn run_flow_persistent(
     provider: Provider,
@@ -730,8 +730,9 @@ fn run_flow_persistent(
     link: Option<LinkRequest>,
     registration: bool,
     persistence: Option<Arc<Persistence>>,
+    wake: Option<egui::Context>,
 ) -> Result<()> {
-    let (client, http) = account_client(&provider, &cancel)?;
+    let (client, http) = account_client_reusing(&provider, &cancel, true)?;
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).map_err(|_| {
         "Another browser sign-in is already using the local callback. Finish it and try again."
     })?;
@@ -778,6 +779,10 @@ fn run_flow_persistent(
         events
             .try_send(Event::Browser(url))
             .map_err(|_| "Sign-in window closed.")?;
+        // Open the browser now, not at the window's next periodic turn.
+        if let Some(wake) = &wake {
+            wake.request_repaint();
+        }
         match wait_for_callback(&listener, &state, &provider, &cancel) {
             Err(error) if offline && error == INVALID_SCOPE => offline = false,
             result => break (result?, state, nonce, pkce),
@@ -941,9 +946,32 @@ fn account_http_settings(
         .timeout(Duration::from_secs(10))
 }
 
+/// The account service's discovery answer from a recent sign-in or warm-up.
+/// An interactive sign-in reuses it, so the browser opens at once instead of
+/// after a round trip to the service. Refreshes still ask afresh.
+static SIGN_IN_DISCOVERY: Mutex<Option<(String, CoreProviderMetadata, Instant)>> =
+    Mutex::new(None);
+const SIGN_IN_DISCOVERY_FOR: Duration = Duration::from_secs(30 * 60);
+static WARMING: AtomicBool = AtomicBool::new(false);
+
+fn kept_discovery(provider: &Provider) -> Option<CoreProviderMetadata> {
+    let kept = SIGN_IN_DISCOVERY.lock().ok()?;
+    let (issuer, metadata, at) = kept.as_ref()?;
+    (issuer == provider.issuer.as_str() && at.elapsed() < SIGN_IN_DISCOVERY_FOR)
+        .then(|| metadata.clone())
+}
+
 fn account_client(
     provider: &Provider,
     cancel: &Arc<AtomicBool>,
+) -> Result<(AccountClient, Transport)> {
+    account_client_reusing(provider, cancel, false)
+}
+
+fn account_client_reusing(
+    provider: &Provider,
+    cancel: &Arc<AtomicBool>,
+    reuse: bool,
 ) -> Result<(AccountClient, Transport)> {
     let http = Transport {
         client: account_http_settings(reqwest::blocking::Client::builder())
@@ -952,16 +980,27 @@ fn account_client(
         provider: provider.clone(),
         cancelled: cancel.clone(),
     };
-    let metadata = CoreProviderMetadata::discover(
-        &IssuerUrl::new(provider.issuer.to_string()).map_err(|_| "Invalid account service.")?,
-        &http,
-    )
-    .map_err(|error| {
-        crate::connection_errors::hint_or(
-            &error,
-            "Cannot reach the Relay account service. Check your connection, then try again.",
-        )
-    })?;
+    let kept = if reuse { kept_discovery(provider) } else { None };
+    let metadata = match kept {
+        Some(metadata) => metadata,
+        None => {
+            let metadata = CoreProviderMetadata::discover(
+                &IssuerUrl::new(provider.issuer.to_string())
+                    .map_err(|_| "Invalid account service.")?,
+                &http,
+            )
+            .map_err(|error| {
+                crate::connection_errors::hint_or(
+                    &error,
+                    "Cannot reach the Relay account service. Check your connection, then try again.",
+                )
+            })?;
+            if let Ok(mut kept) = SIGN_IN_DISCOVERY.lock() {
+                *kept = Some((provider.issuer.to_string(), metadata.clone(), Instant::now()));
+            }
+            metadata
+        }
+    };
     // Discovery cannot select an unrelated browser destination or token endpoint.
     if !provider.allows(metadata.authorization_endpoint().url())
         || metadata
@@ -978,6 +1017,20 @@ fn account_client(
         ),
         http,
     ))
+}
+
+/// Ask the account service for its discovery answer in the background, so a
+/// sign-in started soon after opens the browser without waiting for it.
+fn warm_up_discovery(provider: &Provider) {
+    if kept_discovery(provider).is_some() || WARMING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let provider = provider.clone();
+    thread::spawn(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = account_client_reusing(&provider, &cancel, false);
+        WARMING.store(false, Ordering::Release);
+    });
 }
 
 // A paused UI must not turn a valid refresh into a signed-out worker. Warnings
@@ -1279,6 +1332,12 @@ impl Controller {
             link_proof: None,
         }
     }
+    /// Fetch the account service's sign-in details ahead of a sign-in.
+    pub fn warm_up(&self) {
+        if let Some(provider) = &self.provider {
+            warm_up_discovery(provider);
+        }
+    }
     pub fn start_remembered(&mut self, ctx: egui::Context, remember: bool) {
         let _ = self.set_remember(remember);
         self.start(ctx);
@@ -1411,6 +1470,7 @@ impl Controller {
             return;
         };
         let persistence = link.is_none().then(|| self.persistence.clone());
+        let wake = ctx.clone();
         self.launch_job(ctx, false, move |cancel, tx| {
             run_flow_persistent(
                 provider,
@@ -1420,6 +1480,7 @@ impl Controller {
                 link,
                 registration,
                 persistence,
+                Some(wake),
             )
         });
     }
