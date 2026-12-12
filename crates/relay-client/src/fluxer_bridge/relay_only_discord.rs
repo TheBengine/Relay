@@ -8,6 +8,9 @@
 //! credential store through `Command::DiscordHost`; it is kept in a zeroizing
 //! buffer until then and never sent back to the page.
 
+#[path = "relay_only_discord_live.rs"]
+mod live;
+
 use super::super::Core;
 use crate::network::{AdminMethod, Command, DiscordHostAction, Update};
 use crate::relay_web::panel::{Action, Block, Choice, Field, PanelView, Section, Variant};
@@ -28,6 +31,9 @@ enum Asked {
     Save,
     Status,
     Host,
+    LiveLoad,
+    LiveSave,
+    LiveWebhook,
 }
 
 #[derive(Default)]
@@ -42,6 +48,8 @@ struct Discord {
     pending: Vec<(u64, Asked)>,
     error: Option<String>,
     notice: Option<String>,
+    /// "Live calls in Discord", on hosts with `discord-live-v1`.
+    live: live::Live,
 }
 
 thread_local! {
@@ -86,10 +94,11 @@ fn channel_status_text(status: &str) -> &'static str {
 }
 
 /// Bot-only installation, from parsed ids only (egui's `discord_install_url`).
-fn install_url(settings: &DiscordBridgeSettings, supports_status: bool) -> Option<String> {
+fn install_url(settings: &DiscordBridgeSettings, supports_status: bool, live: Option<&live::Settings>) -> Option<String> {
     let app = snowflake(&settings.application_id)?;
     let guild = snowflake(&settings.guild_id)?;
     let permissions = if supports_status && settings.status_enabled { (1_u64 << 10) | (1_u64 << 11) | (1_u64 << 16) } else { 0 };
+    let permissions = permissions | live::bot_permissions(live);
     let mut link = url::Url::parse("https://discord.com/oauth2/authorize").ok()?;
     link.query_pairs_mut()
         .append_pair("client_id", &app.to_string())
@@ -256,11 +265,14 @@ fn view(bootstrap: &Bootstrap, local: bool, state: &Discord) -> PanelView {
     } else {
         settings.blocks.push(Block::Note { text: "Update the community host to enable automatic channel updates.".into() });
     }
-    match install_url(draft, supports_status) {
+    let live_draft = state.live.draft.as_ref().filter(|_| has(bootstrap, live::CAPABILITY));
+    match install_url(draft, supports_status, live_draft) {
         Some(link) => {
             settings.blocks.push(Block::Link { text: "Install app in this Discord server".into(), url: link });
             settings.blocks.push(Block::Note {
-                text: if supports_status && draft.status_enabled {
+                text: if live::bot_permissions(live_draft) != 0 {
+                    "This also requests the rights the live message needs (View Channel and Send Messages, and Manage Channels for the voice channel status). Allow them in the chosen channels too."
+                } else if supports_status && draft.status_enabled {
                     "This requests View Channel, Send Messages and Read Message History. Allow these in the chosen text channel too."
                 } else {
                     "This installs /relay without requesting channel-message permissions. If you enable channel updates later, use this link again to grant their permissions."
@@ -270,13 +282,14 @@ fn view(bootstrap: &Bootstrap, local: bool, state: &Discord) -> PanelView {
         }
         None => settings.blocks.push(Block::Note { text: "Enter a valid Application ID and Server ID to get the installation link.".into() }),
     }
-    let dirty = *draft != view.settings;
-    if dirty {
+    let settings_dirty = *draft != view.settings;
+    let dirty = settings_dirty || state.live.dirty();
+    if settings_dirty {
         if let Some(problem) = setup_problem(draft) {
             settings.blocks.push(Block::Warning { title: "Before saving".into(), text: problem.into() });
         }
     }
-    settings.actions.push(Action::new("save", "Save changes", Variant::Primary).enabled(dirty && draft.valid() && !saving));
+    settings.actions.push(Action::new("save", "Save changes", Variant::Primary).enabled(settings_dirty && draft.valid() && !saving));
     sections.push(settings);
 
     // What Discord sees.
@@ -309,6 +322,9 @@ fn view(bootstrap: &Bootstrap, local: bool, state: &Discord) -> PanelView {
                 .confirm("Turn off channel updates?", "Relay removes its status message from the Discord channel.", "Turn off", None),
         );
         sections.push(channel);
+    }
+    if has(bootstrap, live::CAPABILITY) {
+        sections.extend(live::sections(bootstrap, &state.live, busy_with(state, &[Asked::LiveLoad, Asked::LiveSave, Asked::LiveWebhook])));
     }
     PanelView { sections, dirty, ..Default::default() }
 }
@@ -375,6 +391,9 @@ pub(super) fn get(core: &mut Core, community: Option<&str>, guild_id: Option<&st
         if state.view.is_none() && !busy_with(state, &[Asked::Load]) && state.error.is_none() {
             admin(core, bootstrap, url, state, Asked::Load, AdminMethod::Get, "/api/discord", Value::Null)?;
         }
+        if has(bootstrap, live::CAPABILITY) && state.live.view.is_none() && !busy_with(state, &[Asked::LiveLoad]) && state.error.is_none() {
+            admin(core, bootstrap, url, state, Asked::LiveLoad, AdminMethod::Get, live::PATH, Value::Null)?;
+        }
         if local_token_page(bootstrap, url) && !state.host_asked {
             host(core, bootstrap, url, state, DiscordHostAction::Status)?;
         }
@@ -385,7 +404,7 @@ pub(super) fn get(core: &mut Core, community: Option<&str>, guild_id: Option<&st
 pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
     let field = params.get("field").and_then(Value::as_str).unwrap_or_default().to_owned();
     let value = params.get("value").cloned().unwrap_or(Value::Null);
-    with_state(core, community, |_, _, _, state| {
+    with_state(core, community, |_, bootstrap, _, state| {
         let text = value.as_str().unwrap_or_default();
         match field.as_str() {
             "token" => {
@@ -398,6 +417,9 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
                 return Ok(());
             }
             _ => {}
+        }
+        if has(bootstrap, live::CAPABILITY) && live::input(&mut state.live, &field, &value).map_err(|error| ApiError::field(&field, error))? {
+            return Ok(());
         }
         let draft = state.draft.as_mut().ok_or_else(|| ApiError::field(&field, "The Discord settings are not loaded."))?;
         let on = value.as_bool().unwrap_or(false);
@@ -424,20 +446,51 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
     let action = params.get("action").and_then(Value::as_str).unwrap_or_default().to_owned();
     with_state(core, community, |core, bootstrap, url, state| {
         let supports_status = has(bootstrap, "discord-channel-status-v1");
+        if has(bootstrap, live::CAPABILITY) {
+            if busy_with(state, &[Asked::LiveSave, Asked::LiveWebhook]) && action.starts_with("live_") {
+                return Err(ApiError::field("action", "Wait for the current step."));
+            }
+            if let Some(chosen) = live::action(&mut state.live, &action) {
+                let (asked, method, path, body) = match chosen.map_err(|error| ApiError::field("action", error))? {
+                    None => return Ok(()),
+                    Some(live::Request::Save(body)) => (Asked::LiveSave, AdminMethod::Patch, live::PATH, body),
+                    Some(live::Request::SaveWebhook(body)) => (Asked::LiveWebhook, AdminMethod::Put, live::WEBHOOK_PATH, body),
+                    Some(live::Request::RemoveWebhook) => (Asked::LiveWebhook, AdminMethod::Delete, live::WEBHOOK_PATH, Value::Null),
+                };
+                return admin(core, bootstrap, url, state, asked, method, path, body);
+            }
+        }
         match action.as_str() {
             "refresh" if !busy_with(state, &[Asked::Load]) => {
+                if has(bootstrap, live::CAPABILITY) && !busy_with(state, &[Asked::LiveLoad, Asked::LiveSave, Asked::LiveWebhook]) {
+                    admin(core, bootstrap, url, state, Asked::LiveLoad, AdminMethod::Get, live::PATH, Value::Null)?;
+                }
                 admin(core, bootstrap, url, state, Asked::Load, AdminMethod::Get, "/api/discord", Value::Null)
             }
             "discard" => {
                 state.draft = state.view.as_ref().map(|view| view.settings.clone());
+                state.live.draft = state.live.view.as_ref().map(|view| view.settings.clone());
                 Ok(())
+            }
+            // The unsaved-changes bar: the live settings are saved with it.
+            "save" if state.draft.as_ref().zip(state.view.as_ref()).is_none_or(|(d, v)| *d == v.settings) && state.live.dirty() => {
+                let Some(Ok(Some(live::Request::Save(body)))) = live::action(&mut state.live, "live_save") else {
+                    return Err(ApiError::field("action", state.live.draft.as_ref().and_then(live::problem).unwrap_or("Check the live settings.")));
+                };
+                admin(core, bootstrap, url, state, Asked::LiveSave, AdminMethod::Patch, live::PATH, body)
             }
             "save" => {
                 let draft = state.draft.clone().ok_or_else(|| ApiError::field("action", "The Discord settings are not loaded."))?;
                 if !draft.valid() {
                     return Err(ApiError::field("action", setup_problem(&draft).unwrap_or("Check the settings.")));
                 }
-                admin(core, bootstrap, url, state, Asked::Save, AdminMethod::Patch, "/api/discord", policy_body(&draft, supports_status))
+                admin(core, bootstrap, url, state, Asked::Save, AdminMethod::Patch, "/api/discord", policy_body(&draft, supports_status))?;
+                if has(bootstrap, live::CAPABILITY) && state.live.dirty() {
+                    if let Some(Ok(Some(live::Request::Save(body)))) = live::action(&mut state.live, "live_save") {
+                        admin(core, bootstrap, url, state, Asked::LiveSave, AdminMethod::Patch, live::PATH, body)?;
+                    }
+                }
+                Ok(())
             }
             "recover" if snowflake(&state.message_id).is_some() => {
                 let body = json!({"message_id": state.message_id});
@@ -487,8 +540,25 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         let index = state.pending.iter().position(|(id, _)| *id == request_id)?;
         let (_, asked) = state.pending.remove(index);
         let mut reload = false;
+        let mut reload_live = false;
         match answer {
             Err(error) => state.error = Some(error.clone()),
+            Ok(data) if matches!(asked, Asked::LiveLoad | Asked::LiveSave | Asked::LiveWebhook) => {
+                // A save replaces the draft; a load or a webhook change keeps
+                // unsaved changes.
+                // The host's announcer picks a change up a moment later: read
+                // its status once more.
+                reload_live = asked != Asked::LiveLoad;
+                match state.live.answered(data, asked == Asked::LiveSave) {
+                    Ok(()) if asked == Asked::LiveSave => state.notice = Some("Live call settings saved.".into()),
+                    Ok(()) if asked == Asked::LiveWebhook => {
+                        let saved = state.live.view.as_ref().is_some_and(|view| view.webhook_saved);
+                        state.notice = Some(if saved { "Webhook URL saved on the host." } else { "Webhook URL removed." }.into());
+                    }
+                    Ok(()) => {}
+                    Err(error) => state.error = Some(error),
+                }
+            }
             Ok(data) if asked == Asked::Host => {
                 state.host = Some(data.clone());
                 // A token change can change the connection: read it again.
@@ -509,9 +579,24 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
                 Err(_) => state.error = Some("The server's answer could not be read.".into()),
             },
         }
-        Some((key.clone(), reload && !state.pending.iter().any(|(_, a)| *a == Asked::Load)))
+        let reload = reload && !state.pending.iter().any(|(_, a)| *a == Asked::Load);
+        let reload_live = reload_live && !state.pending.iter().any(|(_, a)| matches!(a, Asked::LiveLoad | Asked::LiveSave | Asked::LiveWebhook));
+        Some((key.clone(), reload, reload_live))
     });
-    let Some((key, reload)) = found else { return };
+    let Some((key, reload, reload_live)) = found else { return };
+    if reload_live {
+        let server_id = key.split('|').next().unwrap_or_default().to_owned();
+        if let (Some(bootstrap), Some(url)) = (core.server(&server_id).cloned(), core.server_url(&server_id).map(str::to_owned)) {
+            let mut state = DISCORD.with(|all| all.borrow_mut().remove(&key)).unwrap_or_default();
+            // `admin` clears the notice; the save's notice stays.
+            let notice = state.notice.take();
+            if let Err(error) = admin(core, &bootstrap, &url, &mut state, Asked::LiveLoad, AdminMethod::Get, live::PATH, Value::Null) {
+                state.error = Some(error.message.clone());
+            }
+            state.notice = notice;
+            DISCORD.with(|all| all.borrow_mut().insert(key.clone(), state));
+        }
+    }
     if reload {
         let server_id = key.split('|').next().unwrap_or_default().to_owned();
         if let (Some(bootstrap), Some(url)) = (core.server(&server_id).cloned(), core.server_url(&server_id).map(str::to_owned)) {
@@ -576,10 +661,12 @@ mod tests {
     #[test]
     fn the_install_link_has_only_parsed_ids_and_minimal_permissions() {
         let settings = DiscordBridgeSettings { application_id: "123".into(), guild_id: "456".into(), ..Default::default() };
-        let link = install_url(&settings, true).unwrap();
+        let link = install_url(&settings, true, None).unwrap();
         assert!(link.contains("client_id=123") && link.contains("guild_id=456") && link.contains("permissions=0"));
         let bad = DiscordBridgeSettings { application_id: "12a".into(), guild_id: "456".into(), ..Default::default() };
-        assert!(install_url(&bad, true).is_none());
+        assert!(install_url(&bad, true, None).is_none());
+        let live = live::Settings { carrier: "bot".into(), ..Default::default() };
+        assert!(install_url(&settings, true, Some(&live)).unwrap().contains(&format!("permissions={}", (1_u64 << 10) | (1 << 11))));
     }
 
     #[test]

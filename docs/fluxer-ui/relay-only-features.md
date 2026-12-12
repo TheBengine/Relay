@@ -88,7 +88,7 @@ inside the same tab, in Fluxer's style. Audio never runs in the WebView.
 | R45 | Copy on this PC (replica) | `replica_copy_ui.rs`, `replica_copy.rs` | No | Card on the Hosts tab | R · `replica.*` |
 | R46 | Find on my local network (LAN discovery for a server this PC hosts) | `lan_host_ui.rs` | No | Hosting tab section | R |
 | R47 | Community backups: save to this PC, create on server, restore (confirm-it's-you) | `admin_ui.rs` `backup_settings_ui` | No | Server settings tab **Backups** | R · `backup.*` |
-| R48 | Discord /relay sharing | `discord_ui.rs`, `network_discord_host.rs` | No | Server settings tab **Discord sharing** | R |
+| R48 | Discord /relay sharing, and live calls in Discord (webhook or bot, hosts with `discord-live-v1`) | `discord_ui.rs`, `discord_live_ui.rs`, `network_discord_host.rs` | No | Server settings tab **Discord sharing** | R |
 | R49 | File allowances per role | `upload_settings_ui.rs` | Plan-based limits | Server settings tab **File limits** | R |
 | R50 | Chat features: host link previews, fast community search (open communities only) | `chat_features_admin_ui.rs` | No (webhooks yes) | Server settings tab **Chat features**; webhooks list stays in Fluxer's Webhooks tab (A) | R; A for webhooks; capability from A's `guild_admin::capabilities` |
 | R51 | Access check: what this person can do in this channel, and why | `access_check.rs` | No | Section in Fluxer's channel permissions tab (agreed with A) | R |
