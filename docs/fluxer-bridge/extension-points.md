@@ -140,6 +140,10 @@ Fluxer's source is not kept in Relay's repository (Benjamin, 11 December 2026). 
 - Work on your own branch and draft PR. Base on `main` now; merge `claude/project-thread-wqjr3a` into your branch when you need the crate or the wiring. The crate with `ids` and the shared types is there from the first push.
 - Do not edit foundation files. If something is missing, message the foundation thread with the signature you need.
 
+## Translations of Relay's own strings
+
+Relay's own strings are extracted for en-US only. Put translations in `ui/fluxer/relay/locales/<lang>.po` (the client's language codes, for example `da.po`) as plain `msgid`/`msgstr` pairs, with `msgctxt` where the source gives a context. `scripts/build-web-ui.sh` merges each file into the client's catalogue for that language after the extract: an entry that exists gets the translation, a new one is appended. A file for a language the client does not have stops the build.
+
 ## How Relay starts in the new interface
 
 Decided by Benjamin on 12 December 2026: the new interface is the default and the classic window is the reserve.
