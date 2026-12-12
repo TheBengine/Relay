@@ -11,10 +11,66 @@ use crate::fluxer_bridge::{HostEvent, Start};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+/// The installed interface files. A shipped Relay carries them as one
+/// archive (`web.zip`), so the updater checks a single file; a developer
+/// build can point at the folder the build script wrote.
+#[derive(Clone)]
+pub(crate) struct Client(std::sync::Arc<ClientFiles>);
+
+enum ClientFiles {
+    Folder(PathBuf),
+    Archive(std::sync::Mutex<zip::ZipArchive<std::fs::File>>),
+}
+
+impl Client {
+    fn open(path: &std::path::Path) -> Result<Self, String> {
+        let missing = || {
+            format!(
+                "Relay's interface files are missing: no index.html in {}",
+                path.display()
+            )
+        };
+        let files = if path.is_file() {
+            let file = std::fs::File::open(path).map_err(|_| missing())?;
+            ClientFiles::Archive(std::sync::Mutex::new(
+                zip::ZipArchive::new(file).map_err(|_| missing())?,
+            ))
+        } else {
+            ClientFiles::Folder(path.to_owned())
+        };
+        let client = Self(std::sync::Arc::new(files));
+        if client.read("index.html").is_none() {
+            return Err(missing());
+        }
+        Ok(client)
+    }
+
+    /// One file, by its path inside the client (`assets/app.js`).
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        match &*self.0 {
+            ClientFiles::Folder(folder) => std::fs::read(folder.join(path)).ok(),
+            ClientFiles::Archive(archive) => {
+                use std::io::Read;
+                let mut archive = archive.lock().ok()?;
+                let mut file = archive.by_name(path).ok()?;
+                let mut bytes = Vec::with_capacity(file.size() as usize);
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            }
+        }
+    }
+
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn page(&self) -> Option<String> {
+        String::from_utf8(self.read("index.html")?).ok()
+    }
+}
+
 #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
 struct Options {
-    /// The folder with the built client (`index.html`, `assets/`).
-    client: PathBuf,
+    /// The built client (`index.html`, `assets/`): a folder or one archive.
+    client: Client,
     /// Serve on this loopback port for a browser. Developer builds only.
     loopback: Option<u16>,
 }
@@ -31,17 +87,16 @@ fn options() -> Result<Options, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("RELAY_WEB_CLIENT").map(PathBuf::from))
         .or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(|folder| folder.join("web")))
+            let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+            let archive = folder.join("web.zip");
+            Some(if archive.is_file() {
+                archive
+            } else {
+                folder.join("web")
+            })
         })
         .ok_or("Relay could not find its interface files.")?;
-    if !client.join("index.html").is_file() {
-        return Err(format!(
-            "Relay's interface files are missing: no index.html in {}",
-            client.display()
-        ));
-    }
+    let client = Client::open(&client)?;
     let loopback = match value("--loopback") {
         Some(port) => Some(
             port.parse::<u16>()
@@ -224,6 +279,7 @@ pub(crate) fn run() -> i32 {
                 token: None,
                 // Nothing to close: the process ends when the bridge does.
                 close: Box::new(|| {}),
+                show: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -283,13 +339,14 @@ mod window {
     //! to the page as `http://relay.localhost`), its gateway frames through
     //! the IPC channel. No port is opened.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
     use eframe::egui;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle, WindowHandle};
     use relay_fluxer_bridge::rest;
     use std::borrow::Cow;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use windows::Win32::{
         Foundation::{HWND, RECT},
@@ -389,7 +446,7 @@ mod window {
     /// One request of the page: ask the bridge, then read a file or send JSON.
     fn serve(
         events: &Events,
-        client: PathBuf,
+        client: Client,
         request: wry::http::Request<Vec<u8>>,
         responder: wry::RequestAsyncResponder,
     ) {
@@ -404,21 +461,21 @@ mod window {
             // up the gateway.
             HttpReply::File(path) => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read(client.join(&path)) {
-                        Ok(bytes) => answer(200, rest::content_type(&path), bytes),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                    responder.respond(match client.read(&path) {
+                        Some(bytes) => answer(200, rest::content_type(&path), bytes),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
             HttpReply::Page => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read_to_string(client.join("index.html")) {
-                        Ok(html) => answer(
+                    responder.respond(match client.page() {
+                        Some(html) => answer(
                             200,
                             "text/html; charset=utf-8",
                             rest::page(&html, ORIGIN, "relay").into_bytes(),
                         ),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
@@ -474,13 +531,21 @@ mod window {
         context: wry::WebContext,
         view: Option<wry::WebView>,
         failed: Option<String>,
-        client: PathBuf,
+        client: Client,
         events: Events,
         scripts: mpsc::Receiver<String>,
         script_sender: mpsc::Sender<String>,
         view_tasks: mpsc::Receiver<ViewTask>,
         bounds: Option<(u32, u32)>,
         focused: bool,
+        /// The notification area icon. Absent in a hidden test run.
+        tray: Option<crate::tray::Tray>,
+        /// Closing the window keeps Relay running behind that icon.
+        close_to_tray: bool,
+        /// Set by the bridge: bring the window to the front.
+        show: Arc<AtomicBool>,
+        /// Set by the bridge: Relay is ending, so a close is a real close.
+        ending: Arc<AtomicBool>,
     }
 
     impl App {
@@ -580,6 +645,31 @@ mod window {
                 }
             }
             self.fill_window();
+            if self.show.swap(false, Ordering::SeqCst) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                if let Some(tray) = &self.tray {
+                    tray.prepare_show();
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            if ctx.input(|input| input.viewport().close_requested()) {
+                let hide = self.close_to_tray
+                    && !self.ending.load(Ordering::SeqCst)
+                    && self
+                        .tray
+                        .as_ref()
+                        .is_some_and(|tray| tray.available() && !tray.quitting());
+                if let Some(tray) = &self.tray {
+                    if hide {
+                        // Calls and messages go on; the icon brings Relay back.
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                        tray.hide();
+                    } else {
+                        tray.begin_exit();
+                    }
+                }
+            }
             let focused = ctx.input(|input| input.focused);
             // A hidden test window must never take the keyboard.
             if focused && !self.focused && proof_port().is_none() {
@@ -615,7 +705,7 @@ mod window {
     }
 
     pub(super) fn run(
-        client: PathBuf,
+        client: Client,
         config: PathBuf,
         events: mpsc::Sender<HostEvent>,
         inbox: mpsc::Receiver<HostEvent>,
@@ -636,6 +726,16 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let show = Arc::new(AtomicBool::new(false));
+        let ending = Arc::new(AtomicBool::new(false));
+        let start_in_tray = std::env::args().any(|arg| arg == "--start-in-tray");
+        // The same choice as in the classic window's settings; on unless the
+        // person turned it off.
+        let close_to_tray = std::fs::read(config.join("preferences.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
+            .unwrap_or(true);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
@@ -654,8 +754,18 @@ mod window {
                     token: Some(token),
                     close: Box::new({
                         let window = cc.egui_ctx.clone();
+                        let ending = ending.clone();
                         move || {
+                            ending.store(true, Ordering::SeqCst);
                             window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
+                    show: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        let show = show.clone();
+                        move || {
+                            show.store(true, Ordering::SeqCst);
                             window.request_repaint();
                         }
                     }),
@@ -690,6 +800,15 @@ mod window {
                     view_tasks,
                     bounds: None,
                     focused: false,
+                    // A hidden test run has no icon and closes for real.
+                    tray: if proof_port().is_none() {
+                        crate::tray::Tray::bind(cc, start_in_tray).ok()
+                    } else {
+                        None
+                    },
+                    close_to_tray,
+                    show,
+                    ending,
                 })
             }),
         );
@@ -712,7 +831,7 @@ mod loopback {
     //! Developer only. The same origin the window serves, on 127.0.0.1, so a
     //! browser can show the new interface on a system without WebView2.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{HostEvent, HttpReply};
     use axum::body::Bytes;
     use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
@@ -722,11 +841,10 @@ mod loopback {
     use axum::routing::get;
     use axum::Router;
     use relay_fluxer_bridge::rest;
-    use std::path::PathBuf;
     use std::sync::{mpsc, Arc, Mutex};
 
     pub(super) struct Shared {
-        client: PathBuf,
+        client: Client,
         events: Mutex<mpsc::Sender<HostEvent>>,
         /// The host channel of the page that is open, if any.
         page: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
@@ -778,7 +896,7 @@ mod loopback {
 
     pub(super) fn shared(
         port: u16,
-        client: PathBuf,
+        client: Client,
         events: mpsc::Sender<HostEvent>,
     ) -> Arc<Shared> {
         Arc::new(Shared {
@@ -876,26 +994,24 @@ mod loopback {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
         match answer.await {
-            Ok(HttpReply::File(path)) => match tokio::fs::read(shared.client.join(&path)).await {
-                Ok(bytes) => {
+            Ok(HttpReply::File(path)) => match shared.client.read(&path) {
+                Some(bytes) => {
                     ([(header::CONTENT_TYPE, rest::content_type(&path))], bytes).into_response()
                 }
-                Err(_) => StatusCode::NOT_FOUND.into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
             },
-            Ok(HttpReply::Page) => {
-                match tokio::fs::read_to_string(shared.client.join("index.html")).await {
-                    Ok(html) => (
-                        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                        with_host_scripts(&rest::page(
-                            &html,
-                            &format!("http://{}", shared.authority),
-                            "relay",
-                        )),
-                    )
-                        .into_response(),
-                    Err(_) => StatusCode::NOT_FOUND.into_response(),
-                }
-            }
+            Ok(HttpReply::Page) => match shared.client.page() {
+                Some(html) => (
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    with_host_scripts(&rest::page(
+                        &html,
+                        &format!("http://{}", shared.authority),
+                        "relay",
+                    )),
+                )
+                    .into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
+            },
             Ok(HttpReply::Json(response)) => {
                 let status = StatusCode::from_u16(response.status)
                     .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
