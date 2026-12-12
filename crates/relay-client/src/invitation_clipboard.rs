@@ -1,7 +1,9 @@
 //! R2.3: offer a Relay invitation that is already on the clipboard.
 //!
 //! The clipboard is read at most once per explicit opening of Join friends,
-//! only while the invitation field is empty, never per frame or at start-up.
+//! only while the invitation field is empty, never per frame. At start-up it
+//! is read once only for a brand-new profile (`first_start_invitation`): the
+//! download page copies the invitation, so a freshly installed Relay opens it.
 //! Nothing is pasted or joined without a click, and the clipboard text never
 //! reaches logs, error messages or preferences (no `Debug`, no `Serialize`).
 use crate::invitation::Invitation;
@@ -20,6 +22,21 @@ impl ClipboardSource for SystemClipboard {
         // Any failure is a normal "nothing to offer"; manual pasting still works.
         arboard::Clipboard::new().ok()?.get_text().ok()
     }
+}
+
+/// The very first start of Relay on a PC (no saved server, no name, no
+/// account, no invitation from the browser) looks once for an invitation the
+/// download page left on the clipboard. Anything else on the clipboard is
+/// ignored and never kept. Joining still needs the person's click.
+pub fn first_start_invitation(fresh: bool, source: &mut dyn ClipboardSource) -> Option<Invitation> {
+    if !fresh {
+        return None;
+    }
+    let text = source.text()?;
+    if text.len() > crate::invitation::MAX_INPUT_BYTES {
+        return None;
+    }
+    Invitation::parse(text.trim()).ok()
 }
 
 /// One join flow's temporary suggestion. A fresh `SetupState` starts armed,
@@ -106,6 +123,31 @@ mod tests {
         fn text(&mut self) -> Option<String> {
             self.reads += 1;
             self.text.clone()
+        }
+    }
+
+    #[test]
+    fn a_fresh_profile_finds_an_invitation_once() {
+        let web = Invitation::parse(&invitation("after-download")).unwrap().browser_link();
+        let mut fake = Fake::new(Some(web));
+        let found = first_start_invitation(true, &mut fake).expect("invitation");
+        assert_eq!(found.code, "after-download");
+        assert_eq!(fake.reads, 1);
+    }
+
+    #[test]
+    fn a_used_profile_never_reads_the_clipboard() {
+        let mut fake = Fake::new(Some(invitation("abc")));
+        assert!(first_start_invitation(false, &mut fake).is_none());
+        assert_eq!(fake.reads, 0);
+    }
+
+    #[test]
+    fn other_or_huge_text_is_ignored() {
+        for text in [None, Some("hello".to_owned()), Some("x".repeat(5 * 1024 * 1024))] {
+            let mut fake = Fake::new(text);
+            assert!(first_start_invitation(true, &mut fake).is_none());
+            assert_eq!(fake.reads, 1);
         }
     }
 

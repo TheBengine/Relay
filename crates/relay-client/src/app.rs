@@ -115,6 +115,8 @@ mod lan_pairing_ui;
 mod main_view;
 #[path = "members_ui.rs"]
 mod members_ui;
+#[path = "guest_ui.rs"]
+mod guest_ui;
 #[path = "message_list.rs"]
 mod message_list;
 #[path = "message_preview_ui.rs"]
@@ -970,6 +972,9 @@ pub struct RelayApp {
     /// The "Join friends" form for adding another community.
     add_community: crate::connection_setup::JoinFlow,
     external_invitation: crate::invitation_launch::Pending,
+    /// Guests: the owner's switch as last read for this server, and the join
+    /// and "Keep my place" forms.
+    guests: GuestState,
     #[cfg(windows)]
     invitation_inbox: Option<crate::single_instance::Inbox>,
     #[cfg(windows)]
@@ -1343,6 +1348,19 @@ impl RelayApp {
                 crate::iroh_route::register(route);
             }
         }
+        // A brand-new profile with no invitation from the browser: the download
+        // page left the invitation on the clipboard, so look once.
+        let fresh = launch.initial.is_none()
+            && prefs.communities.is_empty()
+            && prefs.profile_name.is_empty()
+            && prefs.username.is_empty()
+            && prefs.last_relay_identity.is_none();
+        let first_invitation = launch.initial.clone().or_else(|| {
+            crate::invitation_clipboard::first_start_invitation(
+                fresh,
+                &mut crate::invitation_clipboard::SystemClipboard,
+            )
+        });
         let args: Vec<String> = std::env::args().collect();
         if args.iter().any(|argument| argument == "--low-latency") {
             prefs
@@ -1497,7 +1515,8 @@ impl RelayApp {
             account_feedback: Default::default(),
             account_start: Default::default(),
             add_community: crate::connection_setup::JoinFlow::default(),
-            external_invitation: crate::invitation_launch::Pending::initial(launch.initial),
+            external_invitation: crate::invitation_launch::Pending::initial(first_invitation),
+            guests: GuestState::default(),
             #[cfg(windows)]
             invitation_inbox: launch.inbox,
             #[cfg(windows)]
@@ -1839,25 +1858,20 @@ impl RelayApp {
                 app.login.password = password;
                 app.authenticate();
             }
-        } else if app.central_account.provider.is_none()
-            && app.prefs.remember_session
-            && app
-                .prefs
-                .communities
-                .iter()
-                .any(|saved| saved.url == app.login.url)
-        {
+        } else if let Some((url, expected_server_id)) = crate::guest_join::resume_at_start(
+            crate::guest_join::StartFacts {
+                account_service: app.central_account.provider.is_some(),
+                relay_identity_saved: app.prefs.last_relay_identity.is_some(),
+                remember: app.prefs.remember_session,
+            },
+            &app.login.url,
+            &app.prefs.communities,
+        ) {
+            // Without the account service, the last server; with it and no
+            // Relay account, a kept guest place, which has no other way back.
+            app.login.url = url.clone();
             app.busy = true;
-            app.send(Command::Resume {
-                url: app.login.url.clone(),
-                expected_server_id: app
-                    .prefs
-                    .communities
-                    .iter()
-                    .find(|saved| saved.url == app.login.url)
-                    .map(|saved| saved.server_id.clone())
-                    .filter(|id| !id.is_empty()),
-            });
+            app.send(Command::Resume { url, expected_server_id });
         }
         // Hidden startup must always leave a way back into Relay. If Explorer's
         // notification area is unavailable, show the window instead.
@@ -1873,6 +1887,7 @@ impl RelayApp {
 
     fn send(&mut self, command: Command) {
         if let Command::Auth { url, .. }
+        | Command::GuestJoin { url, .. }
         | Command::ResetPassword { url, .. }
         | Command::PasskeySignIn { url }
         | Command::Resume { url, .. } = &command
@@ -1889,6 +1904,7 @@ impl RelayApp {
         let resume_intent = match &command {
             Command::Resume { url, .. } => Some(Some(url.clone())),
             Command::Auth { .. }
+            | Command::GuestJoin { .. }
             | Command::ResetPassword { .. }
             | Command::PasskeySignIn { .. }
             | Command::AccountLoginBegin { .. }
@@ -1920,6 +1936,41 @@ impl RelayApp {
                 }
             }
         }
+    }
+
+    /// "Join" on the only-a-name form.
+    pub(super) fn join_as_guest(&mut self) {
+        let name = match crate::guest_join::valid_name(&self.guests.name) {
+            Ok(name) => name,
+            Err(error) => {
+                self.error = Some(error.into());
+                return;
+            }
+        };
+        let expected_server_id = match self
+            .login
+            .setup
+            .expected_id_with_saved(&self.login.url, &self.prefs.communities)
+        {
+            Ok(expected) => expected,
+            Err(error) => {
+                self.error = Some(error);
+                return;
+            }
+        };
+        self.error = None;
+        let request_id = self.next_request();
+        self.busy = true;
+        // A guest has no password, so a login Relay forgot is a place lost.
+        self.send(Command::RememberNextLogins { enabled: true });
+        self.send(Command::GuestJoin {
+            authority: self.login.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+            url: self.login.url.trim().into(),
+            expected_server_id,
+            name,
+            invite: self.login.invite.trim().into(),
+            request_id,
+        });
     }
 
     fn authenticate(&mut self) {
@@ -5622,4 +5673,21 @@ fn cloak_capture_window(cc: &eframe::CreationContext<'_>) {
             std::mem::size_of::<BOOL>() as u32,
         );
     }
+}
+
+#[derive(Default)]
+pub(crate) struct GuestState {
+    /// (server address, enabled) from the last `GuestAccess` answer.
+    pub(crate) access: Option<(String, bool)>,
+    /// "Keep my place" form fields, cleared after use.
+    pub(crate) keep_username: String,
+    pub(crate) keep_password: String,
+    /// The server whose switch was last asked for, so it is asked once.
+    pub(crate) access_asked: Option<String>,
+    /// The name typed on the join form.
+    pub(crate) name: String,
+    /// "Use an account instead" on a server that takes guests.
+    pub(crate) use_account: bool,
+    /// A guest pressed sign out: show the warning before anything is lost.
+    pub(crate) confirm_sign_out: bool,
 }

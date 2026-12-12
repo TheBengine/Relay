@@ -26,6 +26,8 @@ For a new PC, open Encryption > Backup and recovery to request history from a PC
 2. **Choose Friends, or create/join a server.** Friends lets you message and call without sharing a community. End-to-end encryption is on by default for new servers. You can turn it off during creation; existing servers keep their settings.
 3. **Invite your friends.** Open **Invite friends**, choose a reachable connection and copy the invitation, then send the link. Your friend signs in with their Relay account and joins your server.
 
+**Just visiting?** With an invitation, a friend can also join with only a name: no password and no Relay account. They show as **Guest**, cannot invite others, and can keep their place later under **Server settings > Overview** by choosing a username and password. Guest places that nobody uses go away after 30 days. The owner can switch this off under **Server settings > Invites > Let people join with only a name**. To send a friend straight to a channel, right-click it and choose **Copy invitation to this channel**.
+
 With an HTTPS invitation and Relay installed, your friend chooses **Open Relay** in the browser. Already have a `relay://` invitation? The [invitation page](https://thebengine.github.io/Relay/) can turn it into a clickable link. Pasting the original invitation in **Join friends** remains available.
 
 **Keep the host computer on.** Closing or updating the host interrupts access while its server is stopped. A private LAN address alone will not connect a friend in another home.

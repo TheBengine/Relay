@@ -332,7 +332,7 @@ mod tests {
                 server_id: old.server_id,
                 protocol_version: relay_protocol::API_PROTOCOL_VERSION,
                 rtc_enabled: true,
-                setup_required: None,
+                setup_required: None, guest_join: false,
             }),
         );
         assert!(state.result.is_none() && !state.verified_for(&old.server));

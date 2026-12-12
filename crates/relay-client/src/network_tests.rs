@@ -13,6 +13,8 @@ mod status_problem_tests;
 
 #[path = "network_upload_policy_tests.rs"]
 mod upload_policy_tests;
+#[path = "network_guest_tests.rs"]
+mod guest_tests;
 #[path = "network_navigation_cancel_tests.rs"]
 mod navigation_cancel_tests;
 #[path = "network_cleartext_tests.rs"]

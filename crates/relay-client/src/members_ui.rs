@@ -120,6 +120,9 @@ impl RelayApp {
                     for user in b.members.iter().filter(|m| in_group(group, m)) {
                         let texture = self.avatar_texture(user);
                         let response = user_row(ui, user, false, 0, 0, false, texture.as_ref());
+                        if user.role == relay_protocol::GUEST_ROLE {
+                            guest_tag(ui, response.rect);
+                        }
                         match &group_channel {
                             // In a Friends group, people who are not friends show the
                             // group's coarse state; friends and you keep your own list.
@@ -142,4 +145,15 @@ impl RelayApp {
                 }
             });
     }
+}
+
+/// "GUEST" at the right end of a member row: joined with only a name.
+fn guest_tag(ui: &egui::Ui, row: egui::Rect) {
+    ui.painter().text(
+        egui::Pos2::new(row.right() - 8.0, row.center().y),
+        egui::Align2::RIGHT_CENTER,
+        "GUEST",
+        egui::FontId::proportional(font_size(TEXT_CAPTION)),
+        c_muted(),
+    );
 }

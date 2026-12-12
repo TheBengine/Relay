@@ -6787,6 +6787,7 @@ dependencies = [
  "tokio-util",
  "totp-rs",
  "tower",
+ "unicode-normalization",
  "url",
  "uuid",
  "windows 0.58.0",
