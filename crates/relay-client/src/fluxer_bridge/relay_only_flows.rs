@@ -170,6 +170,7 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         let next = match &result {
             Ok(relay_account::Outcome::Close) => None,
             Ok(relay_account::Outcome::Join) => Some(Flow::Join(Box::new(join::start(&json!({}))))),
+            Ok(relay_account::Outcome::Host) => Some(Flow::Host(Box::new(host::start()))),
             Ok(relay_account::Outcome::Stay) | Err(_) => Some(Flow::Account(flow)),
         };
         match next {

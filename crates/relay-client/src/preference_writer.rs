@@ -220,7 +220,7 @@ fn commit(path: &Path, plain: &[u8]) -> Result<(), String> {
     commit_with(path, plain, crate::e2ee::protect_local_preferences)
 }
 
-fn commit_with(
+pub(crate) fn commit_with(
     path: &Path,
     plain: &[u8],
     protect: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,

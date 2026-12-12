@@ -2480,16 +2480,15 @@ fn clip_error(code: &str, message: &str) -> Value {
 
 /// The microphone chosen in Relay's sound settings (`preferences.json`),
 /// or the system's default.
-fn chosen_microphone(core: &Core) -> Option<String> {
-    let text = std::fs::read_to_string(core.data_dir().join("preferences.json")).ok()?;
-    let prefs: Value = serde_json::from_str(&text).ok()?;
-    prefs["audio"]["input_device"].as_str().map(str::to_owned)
+fn chosen_microphone() -> Option<String> {
+    let audio = crate::fluxer_bridge::media::prefs_get::<Value>("audio")?;
+    audio["input_device"].as_str().map(str::to_owned)
 }
 
 fn clip_start(core: &mut Core) -> Result<Value, Value> {
     // A new take replaces the last one.
     state(|state| state.clip = None);
-    let recorder = crate::voice_clips::Recorder::start(chosen_microphone(core))
+    let recorder = crate::voice_clips::Recorder::start(chosen_microphone())
         .map_err(|error| clip_error("microphone", &error))?;
     state(|state| {
         state.clip = Some(Clip::Recording {

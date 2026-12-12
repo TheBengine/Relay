@@ -42,6 +42,8 @@ pub(super) enum Outcome {
     Close,
     /// Swap this dialog for the join dialog.
     Join,
+    /// Swap this dialog for hosting a server on this PC.
+    Host,
 }
 
 fn saved() -> Vec<SavedCommunity> {
@@ -105,6 +107,7 @@ pub(super) fn action(core: &mut Core, flow: &mut RelayAccount, id: &str) -> Resu
             flow.step = Step::Choose;
         }
         ("join", _) => return Ok(Outcome::Join),
+        ("host", Step::Choose) => return Ok(Outcome::Host),
         ("close", _) => return Ok(Outcome::Close),
         _ => return Err(ApiError::field("action", "This button is not part of this step.")),
     }
@@ -205,9 +208,10 @@ pub(super) fn view(flow: &RelayAccount) -> FlowView {
                 .collect();
             if options.is_empty() {
                 view.blocks.push(Block::Text {
-                    text: "This PC doesn't know any community yet. Join one with the invitation a friend sent you.".into(),
+                    text: "This PC doesn't know any community yet. Join with an invitation or the address of a server where you have an account, or host a server on this PC.".into(),
                 });
-                view.actions.push(Action::new("join", "Join with an invitation", Variant::Primary));
+                view.actions.push(Action::new("host", "Host a server on this PC", Variant::Secondary));
+                view.actions.push(Action::new("join", "Invitation or server address", Variant::Primary));
             } else {
                 view.fields.push(Field::Choice {
                     id: "community".into(),
@@ -235,6 +239,13 @@ pub(super) fn view(flow: &RelayAccount) -> FlowView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_a_saved_community_it_offers_join_and_host() {
+        let flow = RelayAccount { step: Step::Choose, chosen: String::new(), error: None, shown: String::new() };
+        let ids: Vec<_> = view(&flow).actions.into_iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["host", "join"]);
+    }
 
     #[test]
     fn signing_shows_only_cancel() {

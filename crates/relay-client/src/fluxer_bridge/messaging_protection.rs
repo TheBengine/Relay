@@ -16,8 +16,6 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-const PREFERENCES: &str = "preferences.json";
-
 #[derive(Default)]
 struct State {
     /// Acceptances for communities not saved in the preferences (this run
@@ -35,18 +33,18 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     STATE.with(|state| f(&mut state.borrow_mut()))
 }
 
-fn read_preferences(core: &Core) -> Option<Value> {
-    let text = std::fs::read_to_string(core.data_dir().join(PREFERENCES)).ok()?;
-    serde_json::from_str(&text).ok()
+/// The saved communities, through the bridge's one copy of the preferences
+/// (`media`), so a write here and a write there never undo each other.
+fn communities() -> Option<Value> {
+    crate::fluxer_bridge::media::prefs_get::<Value>("communities")
 }
 
 /// The revision this person accepted for the community, if any.
-fn accepted(core: &Core, server_id: &str) -> Option<u64> {
+fn accepted(server_id: &str) -> Option<u64> {
     if let Some(unsaved) = state(|state| state.unsaved.get(server_id).copied()) {
         return unsaved;
     }
-    read_preferences(core)?
-        .get("communities")?
+    communities()?
         .as_array()?
         .iter()
         .find(|c| c["server_id"].as_str() == Some(server_id))?
@@ -56,25 +54,15 @@ fn accepted(core: &Core, server_id: &str) -> Option<u64> {
 
 /// Keeps the choice on the community's saved entry; communities that are
 /// not saved keep it for this run.
-fn store(core: &Core, server_id: &str, revision: Option<u64>) {
-    let path = core.data_dir().join(PREFERENCES);
+fn store(server_id: &str, revision: Option<u64>) {
     let mut saved = false;
-    if let Some(mut preferences) = read_preferences(core) {
-        if let Some(entry) = preferences
-            .get_mut("communities")
-            .and_then(Value::as_array_mut)
-            .and_then(|list| {
-                list.iter_mut()
-                    .find(|c| c["server_id"].as_str() == Some(server_id))
-            })
-        {
+    if let Some(mut list) = communities() {
+        if let Some(entry) = list.as_array_mut().and_then(|list| {
+            list.iter_mut()
+                .find(|c| c["server_id"].as_str() == Some(server_id))
+        }) {
             entry["open_protection_accepted"] = json!(revision);
-            let temporary = path.with_extension("json.tmp");
-            saved = serde_json::to_vec_pretty(&preferences)
-                .ok()
-                .and_then(|bytes| std::fs::write(&temporary, bytes).ok())
-                .and_then(|()| std::fs::rename(&temporary, &path).ok())
-                .is_some();
+            saved = crate::fluxer_bridge::media::prefs_set("communities", &list).is_ok();
         }
     }
     state(|state| {
@@ -101,7 +89,7 @@ fn protection_of(core: &Core, server_id: &str) -> Option<CommunityProtection> {
 /// `messaging.protection`: the mode and where this person stands.
 pub(super) fn describe(core: &Core, server_id: &str) -> Option<Value> {
     let protection = protection_of(core, server_id)?;
-    let accepted = protection::retained_consent(&protection, accepted(core, server_id));
+    let accepted = protection::retained_consent(&protection, accepted(server_id));
     Some(json!({
         "level": match protection.level {
             ProtectionLevel::Protected => "protected",
@@ -134,7 +122,7 @@ pub(super) fn allow(core: &mut Core, server_id: &str) -> Option<Value> {
     if protection.level != ProtectionLevel::Open {
         return describe(core, server_id);
     }
-    store(core, server_id, Some(protection.revision));
+    store(server_id, Some(protection.revision));
     tell(core, server_id, Some(protection.revision)).then_some(())?;
     announce(core, server_id);
     describe(core, server_id)
@@ -142,7 +130,7 @@ pub(super) fn allow(core: &mut Core, server_id: &str) -> Option<Value> {
 
 /// `messaging.keepEncrypted`: takes the acceptance back.
 pub(super) fn keep_encrypted(core: &mut Core, server_id: &str) -> Option<Value> {
-    store(core, server_id, None);
+    store(server_id, None);
     tell(core, server_id, None).then_some(())?;
     announce(core, server_id);
     describe(core, server_id)
