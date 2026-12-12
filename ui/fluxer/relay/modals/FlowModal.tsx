@@ -11,6 +11,7 @@ import {Block, Field} from '../components/RelayBlocks';
 import {FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
+import {isPlace, openPlace} from '../screens/openPlace';
 import type {FlowEvent, FlowKind, FlowView} from '../state/FlowTypes';
 
 export function FlowModal({
@@ -36,6 +37,8 @@ export function FlowModal({
 			if (event.view === null) {
 				ModalCommands.pop();
 				if (event.done) onDone?.(event.done);
+				const place = event.done?.open;
+				if (isPlace(place)) openPlace(place);
 			} else setView(event.view);
 		});
 		RelayHost.call<{flow_id: string; view: FlowView}>('flow.open', {kind, params: params ?? {}})

@@ -26,6 +26,8 @@ mod host;
 mod handover;
 #[path = "relay_only_relay_account.rs"]
 mod relay_account;
+#[path = "relay_only_keep_place.rs"]
+pub(super) mod keep_place;
 
 enum Invite {
     Waiting,
@@ -41,6 +43,9 @@ struct InviteFlow {
     host_authority: Option<relay_protocol::handover::RoutePin>,
     request_id: u64,
     state: Invite,
+    /// "Copy invitation to this channel": the channel the link opens, as
+    /// (Relay channel id, name).
+    channel: Option<(String, String)>,
 }
 
 enum Flow {
@@ -49,6 +54,7 @@ enum Flow {
     Host(Box<host::HostSetup>),
     Move(Box<handover::Handover>),
     Account(Box<relay_account::RelayAccount>),
+    Keep(Box<keep_place::KeepPlace>),
 }
 
 #[derive(Default)]
@@ -92,6 +98,7 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         Some(Flow::Host(host)) => host::input(host, field, &value).map(|_| true),
         Some(Flow::Move(_)) => handover::input(field, &value).map(|_| true),
         Some(Flow::Account(flow)) => relay_account::input(flow, field, &value).map(|_| true),
+        Some(Flow::Keep(flow)) => keep_place::input(flow, field, &value).map(|_| false),
         _ => Err(ApiError::field("field", "This step has nothing to fill in.")),
     })?;
     // The host choices change the notes under them.
@@ -107,7 +114,8 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let flow = match kind {
         "invite" => {
             let community = super::community_of(core, &inner);
-            Flow::Invite(start_invite_for(core, community)?)
+            let channel = channel_of(core, &inner);
+            Flow::Invite(start_invite_for(core, community, channel)?)
         }
         "join" => Flow::Join(Box::new(join::start(&inner))),
         "password_reset" => Flow::Join(Box::new(join::start_saved(core, &inner, true)?)),
@@ -115,6 +123,7 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         "host_setup" => Flow::Host(Box::new(host::start())),
         "handover" => Flow::Move(Box::new(handover::start(core, &inner)?)),
         "relay_account" => Flow::Account(Box::new(relay_account::start())),
+        "keep_place" => Flow::Keep(Box::new(keep_place::start(core, &inner)?)),
         _ => return Err(ApiError::field("kind", "Unknown dialog.")),
     };
     let view = view_of(&flow);
@@ -172,6 +181,27 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         }
         return result.map(|_| json!({}));
     }
+    let keeping = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        match flows.open.remove(&id) {
+            Some(Flow::Keep(flow)) => Some(flow),
+            Some(other) => {
+                flows.open.insert(id.clone(), other);
+                None
+            }
+            None => None,
+        }
+    });
+    if let Some(mut flow) = keeping {
+        let result = keep_place::action(core, &mut flow, action);
+        if matches!(result, Ok(true)) {
+            deliver(core, &id, None);
+        } else {
+            FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Keep(flow)));
+            redraw(core, &id);
+        }
+        return result.map(|_| json!({}));
+    }
     let moving = FLOWS.with(|flows| {
         let mut flows = flows.borrow_mut();
         match flows.open.remove(&id) {
@@ -208,7 +238,7 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         let outcome = host::action(core, &mut flow, action);
         match &outcome {
             Ok(host::Outcome::Close) => deliver(core, &id, None),
-            Ok(host::Outcome::Invite(server_id)) => match start_invite_for(core, Some(server_id.clone())) {
+            Ok(host::Outcome::Invite(server_id)) => match start_invite_for(core, Some(server_id.clone()), None) {
                 Ok(invite) => {
                     FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Invite(invite)));
                     redraw(core, &id);
@@ -229,7 +259,10 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         let result = join::action(core, &mut flow, action);
         let close = matches!(result, Ok(true));
         if close {
-            deliver(core, &id, None);
+            match landing_of(&mut Flow::Join(flow)) {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            }
         } else {
             FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Join(flow)));
             redraw(core, &id);
@@ -292,6 +325,18 @@ fn finish_account_flows(core: &mut Core, update: &Update) {
     }
 }
 
+/// A join that ended in a community tells the page where to go.
+fn landing_of(flow: &mut Flow) -> Option<Value> {
+    match flow {
+        Flow::Join(join) => join.landing.take(),
+        _ => None,
+    }
+}
+
+fn deliver_done(core: &Core, id: &str, done: Value) {
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("flow", json!({ "flow_id": id, "view": Value::Null, "done": done })).to_json());
+}
+
 fn deliver(core: &Core, id: &str, view: Option<FlowView>) {
     crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("flow", json!({ "flow_id": id, "view": view })).to_json());
 }
@@ -321,7 +366,10 @@ fn each_flow(core: &mut Core, mut each: impl FnMut(&mut Core, &mut Flow) -> (boo
         };
         let (changed, close) = each(core, &mut flow);
         if close {
-            deliver(core, &id, None);
+            match landing_of(&mut flow) {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            }
             continue;
         }
         FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), flow));
@@ -337,7 +385,7 @@ pub(super) fn tick(core: &mut Core) {
         Flow::Join(join) => (join::tick(core, join), false),
         Flow::Host(host) => (host::tick(core, host), false),
         Flow::Account(flow) => (relay_account::tick(flow), false),
-        Flow::Invite(_) | Flow::Move(_) => (false, false),
+        Flow::Invite(_) | Flow::Move(_) | Flow::Keep(_) => (false, false),
     });
 }
 
@@ -347,9 +395,14 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         Flow::Join(join) => join::on_update(core, join, update),
         Flow::Host(host) => host::on_update(core, host, update),
         Flow::Move(flow) => (handover::on_update(core, flow, update), false),
+        Flow::Keep(flow) => keep_place::on_update(flow, update),
         Flow::Account(_) | Flow::Invite(_) => (false, false),
     });
     finish_account_flows(core, update);
+    if matches!(update, Update::GuestKept { .. }) {
+        // The communities list drops the Guest label.
+        super::push(core, "connection");
+    }
     let (request, result) = match update {
         Update::Invite { request_id: Some(request_id), code, proof, .. } => (*request_id, Ok((code.clone(), proof.clone()))),
         Update::InviteFailed { request_id, error, .. } => (*request_id, Err(error.clone())),
@@ -377,7 +430,30 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
 
 // ---- invite ----------------------------------------------------------------------
 
-fn start_invite_for(core: &mut Core, community: Option<String>) -> Result<InviteFlow, ApiError> {
+/// The Relay channel behind a `channel_id` parameter, as (server id,
+/// channel id). The channel menu's "Copy invitation to this channel" sends it.
+fn channel_of(core: &mut Core, params: &Value) -> Option<(String, String)> {
+    let snowflake = match params.get("channel_id")? {
+        Value::String(text) => text.parse::<u64>().ok()?,
+        Value::Number(number) => number.as_u64()?,
+        _ => return None,
+    };
+    match core.ids().relay_id(snowflake)? {
+        (relay_fluxer_bridge::ids::Kind::Channel, key) => {
+            let (server, channel) = key.split_once('/')?;
+            Some((server.to_owned(), channel.to_owned()))
+        }
+        _ => None,
+    }
+}
+
+fn start_invite_for(
+    core: &mut Core,
+    community: Option<String>,
+    channel: Option<(String, String)>,
+) -> Result<InviteFlow, ApiError> {
+    // A channel names its community, even when the page sent no guild id.
+    let community = community.or_else(|| channel.as_ref().map(|(server, _)| server.clone()));
     let (bootstrap, url) = super::selected(core, community.as_deref())
         .ok_or_else(|| ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."))?;
     if !bootstrap.has_permission(relay_protocol::PERMISSION_INVITES) {
@@ -401,11 +477,20 @@ fn start_invite_for(core: &mut Core, community: Option<String>) -> Result<Invite
     } else {
         None
     };
+    let channel = match channel {
+        Some((server, channel)) if server == bootstrap.server_id => {
+            let found = bootstrap.channels.iter().find(|c| c.id == channel);
+            let found = found.ok_or_else(|| ApiError::field("channel_id", "This channel is not in the community any more."))?;
+            Some((found.id.clone(), found.name.clone()))
+        }
+        Some(_) => return Err(ApiError::field("channel_id", "This channel belongs to another community.")),
+        None => None,
+    };
     let origin = super::origin_of(bootstrap, url);
     let host_authority = bootstrap.host_authority.clone();
     let request_id = core.request_id();
     send(core, crate::network::Command::Invite { origin: origin.clone(), request_id: Some(request_id) })?;
-    Ok(InviteFlow { origin, address, host_authority, request_id, state: Invite::Waiting })
+    Ok(InviteFlow { origin, address, host_authority, request_id, state: Invite::Waiting, channel })
 }
 
 /// The same link the egui dialog copies.
@@ -421,6 +506,7 @@ fn invitation_link(
     if let Some(proof) = proof {
         invitation = invitation.with_proof(proof);
     }
+    invitation = invitation.with_channel(invite.channel.as_ref().map(|(id, _)| id.as_str()))?;
     // This PC's extra addresses belong to remote servers' invitations only;
     // a server on this PC is reached by its own sharing route.
     if invite.address.is_none() {
@@ -441,11 +527,16 @@ fn view_of(flow: &Flow) -> FlowView {
         Flow::Host(host) => host::view(host),
         Flow::Move(flow) => handover::view(flow),
         Flow::Account(flow) => relay_account::view(flow),
+        Flow::Keep(flow) => keep_place::view(flow),
     }
 }
 
 fn invite_view(invite: &InviteFlow) -> FlowView {
-    let mut view = FlowView { title: "Invite someone".into(), ..Default::default() };
+    let title = match &invite.channel {
+        Some((_, name)) => format!("Invite someone to #{name}"),
+        None => "Invite someone".into(),
+    };
+    let mut view = FlowView { title, ..Default::default() };
     match &invite.state {
         Invite::Waiting => view.blocks.push(Block::Status { text: "Creating an invitation…".into(), busy: true }),
         Invite::Ready { link, local_only } => {
@@ -459,6 +550,11 @@ fn invite_view(invite: &InviteFlow) -> FlowView {
                 });
             }
             view.blocks.push(Block::Code { text: link.clone(), copy: Some(link.clone()) });
+            if invite.channel.is_some() {
+                view.blocks.push(Block::Note {
+                    text: "The link opens this channel when they join. A voice channel is only shown; they join the call themselves.".into(),
+                });
+            }
             view.actions.push(Action::new("done", "Done", Variant::Primary));
         }
         Invite::Failed(error) => {
@@ -480,6 +576,7 @@ mod tests {
             host_authority: None,
             request_id: 7,
             state,
+            channel: None,
         }
     }
 

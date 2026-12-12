@@ -43,6 +43,8 @@ interface Community {
 	connected: boolean;
 	current: boolean;
 	account_free: boolean;
+	/** Joined with only a name: no password yet. */
+	guest?: boolean;
 }
 
 const RelayConnectionsTab: React.FC = observer(() => {
@@ -73,15 +75,28 @@ const RelayConnectionsTab: React.FC = observer(() => {
 	// dialog shows Rust's refusal (for example the last signed-in community).
 	const confirmLeave = (community: Community, remove: boolean) => {
 		const name = community.name || community.url;
+		// A guest has no password to come back with: leaving loses the place
+		// (crate::guest_join::removal_text and guest_ui's sign-out warning).
+		const guestBody = remove
+			? 'You joined as a guest. Removing it signs you out, and your place and your messages on this PC are gone. To keep them, choose Keep your place first.'
+			: 'You joined as a guest. If you sign out, your place and your messages on this PC are gone. To keep them, choose Keep your place first.';
 		ModalCommands.push(
 			modal(() =>
 				createElement(TypedConfirmModal, {
 					title: remove ? `Remove ${name} from this PC?` : `Sign out of ${name}?`,
-					body: remove
+					body: community.guest
+						? guestBody
+						: remove
 						? 'This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the community again later with an invitation.'
 						: 'Relay forgets the saved sign-in for this community on this PC. The community stays in your list, and you can sign in again with your password.',
 					expected: null,
-					confirmLabel: remove ? 'Remove from this PC' : 'Sign out',
+					confirmLabel: community.guest
+						? remove
+							? 'Remove anyway'
+							: 'Sign out anyway'
+						: remove
+						? 'Remove from this PC'
+						: 'Sign out',
 					run: () =>
 						RelayHost.call(remove ? 'communities.remove' : 'communities.sign_out', {url: community.url}).then(reload),
 				}),
@@ -122,6 +137,22 @@ const RelayConnectionsTab: React.FC = observer(() => {
 									<span className={styles.listRowMeta}>{community.account_free ? 'Account-free connection' : community.url}</span>
 								</div>
 								<div className={styles.row}>
+									{community.guest && (
+										<span className={styles.badgeWarn} data-flx="relay.connections.guest">
+											<Trans>Guest</Trans>
+										</span>
+									)}
+									{community.guest && community.connected && (
+										<Button
+											small
+											onClick={() =>
+												void RelayScreens.openFlow('keep_place', {url: community.url})
+											}
+											data-flx="relay.connections.keep-place"
+										>
+											<Trans>Keep your place</Trans>
+										</Button>
+									)}
 									{community.connected ? (
 										<span className={styles.badgeGood}>
 											<Trans>Connected</Trans>
