@@ -288,7 +288,7 @@ fn draw(flow: &Handover, state: &State) -> FlowView {
     let (step, instruction) =
         next_move_step(status, state.view.as_ref().map(|v| v.stage), mine, flow.finish_enabled);
     view.step = Some(step.into());
-    blocks.push(Block::Text { text: format!("{step}. {instruction}") });
+    blocks.push(Block::Text { text: instruction.into() });
     if let Some(error) = &state.error {
         blocks.push(Block::Error { text: error.clone() });
     }
