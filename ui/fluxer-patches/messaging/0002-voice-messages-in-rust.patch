@@ -7,7 +7,7 @@ index 88dd9cc..b747bae 100644
  import type React from 'react';
  import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 +// relay-patch: voice messages are recorded by Relay's core.
-+import {RelayClips} from '@relay/messaging/RelayClips';
++import {RelayClips} from '@app/relay/messaging/RelayClips';
  
  const COMPOSER_TITLE_DESCRIPTOR = msg({
  	message: 'Voice message',

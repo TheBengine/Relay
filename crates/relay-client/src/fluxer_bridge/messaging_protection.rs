@@ -4,8 +4,9 @@
 //! out unencrypted until that person accepts the exact revision announced
 //! (`crate::protection`). The acceptance is kept where the classic window
 //! keeps it, `open_protection_accepted` on the community in
-//! `preferences.json`, so both windows agree, and Relay's core is told again
-//! after every start.
+//! `preferences.json`, so both windows and the Encryption tab agree. Handing
+//! the stored choice to the core after a start is the Relay-only features
+//! area's job (`e2ee.open_mode.*`).
 
 use crate::fluxer_bridge::Core;
 use crate::network::Command;
@@ -13,7 +14,7 @@ use crate::protection::{self, Standing};
 use relay_protocol::{CommunityProtection, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 const PREFERENCES: &str = "preferences.json";
 
@@ -22,8 +23,6 @@ struct State {
     /// Acceptances for communities not saved in the preferences (this run
     /// only).
     unsaved: HashMap<String, Option<u64>>,
-    /// `(server, revision)` already told to the core this run.
-    told: HashSet<(String, Option<u64>)>,
     /// What the page was last told about each server.
     shown: HashMap<String, Value>,
 }
@@ -113,26 +112,20 @@ pub(super) fn describe(core: &Core, server_id: &str) -> Option<Value> {
     }))
 }
 
-/// Tells the core what this person accepted, once per revision.
+/// Tells the core what this person just chose. Not deduplicated: the
+/// Encryption tab (e2ee.open_mode.accept) can change the choice in between.
 fn tell(core: &mut Core, server_id: &str, revision: Option<u64>) -> bool {
-    let key = (server_id.to_owned(), revision);
-    if state(|state| state.told.contains(&key)) {
-        return true;
-    }
     let Some(origin) = super::origin(core, server_id) else {
         return false;
     };
-    if core
+    let told = core
         .on_server(server_id, Command::OpenConsent { origin, revision })
-        .is_err()
-    {
-        return false;
+        .is_ok();
+    if told {
+        // The Encryption tab shows the same choice and reloads on this.
+        core.deliver(&json!({"kind": "event", "topic": "e2ee", "value": null}));
     }
-    state(|state| {
-        state.told.retain(|(server, _)| server != server_id);
-        state.told.insert(key);
-    });
-    true
+    told
 }
 
 /// `messaging.allowPlain`: accepts the announced revision.
@@ -155,21 +148,11 @@ pub(super) fn keep_encrypted(core: &mut Core, server_id: &str) -> Option<Value> 
     describe(core, server_id)
 }
 
-/// After a start or a new snapshot: an acceptance that still applies is
-/// handed to the core again; a spent one is forgotten.
+/// After a start or a new snapshot: the page hears the standing.
 pub(super) fn sync(core: &mut Core, server_id: &str) {
-    let Some(protection) = protection_of(core, server_id) else {
-        return;
-    };
-    let stored = accepted(core, server_id);
-    let retained = protection::retained_consent(&protection, stored);
-    if retained != stored {
-        store(core, server_id, retained);
-    }
-    let value = protection::consent_for(&protection, retained);
-    if value.is_some() || state(|state| state.told.iter().any(|(s, _)| s == server_id)) {
-        tell(core, server_id, value);
-    }
+    // The stored choice and Command::OpenConsent on connect belong to the
+    // Relay-only features area (e2ee.open_mode.*), as egui's
+    // sync_open_consent; here the page only hears the standing.
     announce(core, server_id);
 }
 

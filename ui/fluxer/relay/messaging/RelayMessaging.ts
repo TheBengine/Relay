@@ -46,7 +46,7 @@ interface WaitEvent extends Partial<RelaySendWait> {
 	channel_id: string;
 }
 
-interface ProtectionEvent extends RelayProtection {
+interface ProtectionEvent extends Partial<RelayProtection> {
 	guild_id: string;
 }
 
@@ -65,10 +65,15 @@ class RelayMessagingStore {
 		subscribe('messaging.sendWait', (value) => this.onWait(value as WaitEvent));
 		subscribe('messaging.protection', (value) => {
 			const event = value as ProtectionEvent;
+			// The Encryption tab sends only the guild: ask again.
+			if (event.level === undefined) {
+				this.load(event.guild_id, true);
+				return;
+			}
 			this.protections.set(event.guild_id, {
 				level: event.level,
-				revision: event.revision,
-				standing: event.standing,
+				revision: event.revision ?? 0,
+				standing: event.standing ?? 'protected',
 			});
 		});
 	}
@@ -96,7 +101,9 @@ class RelayMessagingStore {
 	private choose(method: MessagingMethod, guildId: string): Promise<void> {
 		this.busy = true;
 		return call<RelayProtection>(method, {guild_id: guildId})
-			.then((protection) => runInAction(() => this.protections.set(guildId, protection)))
+			.then((protection) => {
+				runInAction(() => this.protections.set(guildId, protection));
+			})
 			.finally(() => runInAction(() => (this.busy = false)));
 	}
 
