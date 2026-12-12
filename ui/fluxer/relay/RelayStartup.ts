@@ -2,9 +2,10 @@
 //
 // Started once the app or the sign-in page is on screen (relay-patch 009 on
 // app/AppBootstrap.tsx). Relay can ask the page to open a screen, for
-// example the join flow for a relay:// link that started Relay or arrived
-// from a second copy (R40). The request waits in Rust until the page takes
-// it, so a link that came before the page was ready is not lost.
+// example the join flow for a relay:// link that started Relay, arrived from
+// a second copy (R40), or was found on the clipboard at very first start (G10).
+// The request waits in Rust until the page takes it, so a link that came
+// before the page was ready is not lost.
 
 import {RelayHost} from './host/RelayHost';
 import type {FlowKind} from './state/FlowTypes';
@@ -14,7 +15,16 @@ interface ScreenRequest {
 	params: Record<string, unknown>;
 }
 
+type StartLoginCompleter = (done: Record<string, unknown>) => Promise<void>;
+
 let started = false;
+let startLoginCompleter: StartLoginCompleter | null = null;
+
+/** Registered by Relay's start screen while signed out so deep links and
+ *  clipboard invitations finish signing into Fluxer when the flow ends. */
+export function setStartLoginCompleter(completer: StartLoginCompleter | null): void {
+	startLoginCompleter = completer;
+}
 
 export function startRelay(): void {
 	if (started || !RelayHost.connected) return;
@@ -23,7 +33,11 @@ export function startRelay(): void {
 		RelayHost.call<ScreenRequest | null>('screens.take')
 			.then((request) => {
 				if (!request) return;
-				void import('./screens').then(({RelayScreens}) => RelayScreens.openFlow(request.kind, request.params));
+				void import('./screens').then(({RelayScreens}) =>
+					RelayScreens.openFlow(request.kind, request.params, (done) => {
+						if (startLoginCompleter) void startLoginCompleter(done);
+					}),
+				);
 			})
 			.catch(() => undefined);
 	};

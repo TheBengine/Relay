@@ -7,24 +7,76 @@
 //! The same rules as egui: only an answer that `host_ui::validate` accepts for
 //! this community, account and server session is shown; a failed refresh
 //! keeps the last copy marked as possibly out of date and pauses changes.
-//! Keeping a copy on this PC and moving the community to another host run in
-//! the classic window for now, and the panel says so.
+//! Keeping a replica copy of this community on this PC runs directly from this
+//! panel once the Replica role is accepted.
 
 use super::super::{media, Core};
-use crate::app::host_ui;
-use crate::network::{AdminMethod, Command, CommandOrigin, Update};
+use crate::host_status as host_ui;
+use crate::network::{AdminMethod, Command, CommandOrigin, ReplicaTokenAction, ReplicaTokenOutcome, Update};
 use crate::relay_web::panel::{Action, Badge, Block, Choice, Field, PanelView, Row, Section, Variant};
+use crate::replica_copy::{self as copy, Choice as ReplicaChoice, Controller as ReplicaController, Fault as ReplicaFault, Phase as ReplicaPhase, Tone as ReplicaTone, View as ReplicaView};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode, Outgoing};
 use relay_protocol::host_switch::{SwitchMode, SwitchPolicy, SUSTAIN_MS};
 use relay_protocol::hosting::{self, CandidateState, HostRole, HostingView, Verdict};
 use relay_protocol::Bootstrap;
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::time::Instant;
 
 pub(super) const PANEL: &str = "hosts";
 const CAPABILITY: &str = "hosting-v1";
+
+enum ReplicaPending {
+    Mint { request_id: u64, choice: ReplicaChoice },
+    Stop { request_id: u64 },
+}
+
+#[derive(Default)]
+struct ReplicaState {
+    controller: Option<ReplicaController>,
+    view: Option<ReplicaView>,
+    pending: Option<ReplicaPending>,
+    cleanup: HashSet<u64>,
+    error: Option<String>,
+    notice: Option<String>,
+    left_behind: Option<(ReplicaChoice, PathBuf)>,
+    shown: String,
+}
+
+impl ReplicaState {
+    fn controller(&mut self, ctx: &eframe::egui::Context) -> &mut ReplicaController {
+        self.controller
+            .get_or_insert_with(|| ReplicaController::new(ctx.clone()))
+    }
+}
+
+fn replica_wanted<'a>(
+    choices: &'a [ReplicaChoice],
+    origin: Option<&CommandOrigin>,
+    offered: bool,
+    role_lost: bool,
+    awaiting: bool,
+) -> Option<&'a ReplicaChoice> {
+    if !offered || role_lost || awaiting {
+        return None;
+    }
+    copy::find(choices, origin?)
+}
+
+fn replica_choices() -> Vec<ReplicaChoice> {
+    media::prefs_get("replica_copies").unwrap_or_default()
+}
+
+fn save_replica_choices(choices: &[ReplicaChoice]) -> Result<(), String> {
+    let owned: Vec<ReplicaChoice> = choices.to_vec();
+    media::prefs_set("replica_copies", &owned)
+}
+
+fn replica_offered(bootstrap: &Bootstrap) -> bool {
+    !bootstrap.host_paused && bootstrap.capabilities.iter().any(|c| c == copy::CAPABILITY)
+}
 
 /// A failed request. A failed load makes what is shown possibly stale.
 struct Failure {
@@ -50,6 +102,7 @@ struct Hosts {
 
 thread_local! {
     static HOSTS: RefCell<HashMap<String, Hosts>> = RefCell::new(HashMap::new());
+    static REPLICA: RefCell<ReplicaState> = RefCell::new(ReplicaState::default());
 }
 
 /// What the Hosts tab last loaded says about finishing a move (egui
@@ -354,11 +407,6 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
                     .enabled(!busy)
                     .confirm(if approved { "Step down?" } else { "Decline?" }, "You give up every host role in this community.", if approved { "Step down" } else { "Decline" }, None),
             );
-            if mine.candidate.holds(HostRole::Replica) {
-                yours.blocks.push(Block::Note {
-                    text: "Keeping a copy of this community on this PC is set up from the classic Relay window for now.".into(),
-                });
-            }
             if mine.candidate.holds(HostRole::VoiceGateway) {
                 yours.blocks.push(Block::Text {
                     text: "Your voice gateway role is accepted. Join a voice call with local voice gateways on to help people on your local network. Relay measures the whole path before using it; video is separate.".into(),
@@ -370,6 +418,11 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
                 ));
             }
             sections.push(yours);
+            if mine.candidate.holds(HostRole::Replica) && replica_offered(bootstrap) {
+                if let Some(copy_section) = replica_section(bootstrap, url, stale) {
+                    sections.push(copy_section);
+                }
+            }
         }
     }
 
@@ -450,6 +503,382 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
         sections.push(offer);
     }
     PanelView { sections, dirty, ..Default::default() }
+}
+
+fn replica_section(bootstrap: &Bootstrap, url: &str, stale: bool) -> Option<Section> {
+    let origin = super::origin_of(bootstrap, url);
+    let choices = replica_choices();
+    let choice = copy::find(&choices, &origin).cloned();
+    let supported = copy::address_supported(&origin.url);
+    REPLICA.with(|cell| {
+        let state = cell.borrow();
+        let active_view = state
+            .view
+            .clone()
+            .filter(|v| Some(&v.choice) == choice.as_ref());
+        let waiting = state.pending.is_some();
+        let folder = choice.as_ref().and_then(|c| copy::copy_directory(c).ok());
+        let left = state
+            .left_behind
+            .clone()
+            .filter(|(old, _)| choice.is_none() && old.belongs_to(&origin));
+        let mut sec = Section::new(
+            "relay-hosts-copy",
+            "Copy on this PC",
+            Some("Save the messages and files your account can read on this PC while your Replica role is active."),
+        );
+        if let Some(notice) = &state.notice {
+            sec.blocks.push(Block::Success { text: notice.clone() });
+        }
+        match &choice {
+            None => {
+                sec.blocks.push(Block::Text {
+                    text: "Relay checks for changes every 30 seconds while you are signed in to this community. Switching communities pauses the copy.".into(),
+                });
+                sec.blocks.push(Block::Note {
+                    text: "Stored in your Windows profile. End-to-end encrypted content stays encrypted; other content has no extra file encryption. Login secrets and private keys are not copied. Stop keeps files already saved. This copy cannot host the community.".into(),
+                });
+                if !supported {
+                    sec.blocks.push(Block::Error {
+                        text: ReplicaFault::Unsupported.explain().into(),
+                    });
+                }
+                if waiting {
+                    sec.blocks.push(Block::Status {
+                        text: "Allowing this PC to copy…".into(),
+                        busy: true,
+                    });
+                }
+                sec.actions.push(
+                    Action::new("replica_keep", "Keep a copy on this PC", Variant::Primary)
+                        .enabled(supported && !waiting && !stale),
+                );
+                if let Some((_, path)) = &left {
+                    sec.blocks.push(Block::Note {
+                        text: "Copying has stopped. The copy already on this PC stays there until you delete this folder:".into(),
+                    });
+                    let display = path.display().to_string();
+                    sec.blocks.push(Block::Code {
+                        text: display.clone(),
+                        copy: Some(display),
+                    });
+                }
+            }
+            Some(_) => {
+                let retry;
+                match &active_view {
+                    Some(view) => {
+                        let (tone, headline, lines) = copy::describe(view, Instant::now());
+                        sec.blocks.push(match tone {
+                            ReplicaTone::Good => Block::Success { text: headline },
+                            ReplicaTone::Info => Block::Text { text: headline },
+                            ReplicaTone::Warn => Block::Warning {
+                                title: "Copy attention needed".into(),
+                                text: headline,
+                            },
+                            ReplicaTone::Bad => Block::Error { text: headline },
+                        });
+                        for line in lines {
+                            sec.blocks.push(Block::Note { text: line });
+                        }
+                        retry = matches!(
+                            view.phase,
+                            ReplicaPhase::Stopped(_)
+                                | ReplicaPhase::Waiting {
+                                    failed: Some(_),
+                                    ..
+                                }
+                        );
+                    }
+                    None => {
+                        if waiting {
+                            sec.blocks.push(Block::Status {
+                                text: "Allowing this PC to copy…".into(),
+                                busy: true,
+                            });
+                        } else {
+                            sec.blocks.push(Block::Text {
+                                text: "Copying is paused. It continues when you are signed in to this community again with an active Replica role. Switching to another community pauses it.".into(),
+                            });
+                        }
+                        retry = !waiting;
+                    }
+                }
+                sec.blocks.push(Block::Note {
+                    text: "This is a copy for safekeeping. It is not a claim that this PC could take over the community.".into(),
+                });
+                if retry {
+                    sec.actions
+                        .push(Action::new("replica_retry", "Retry", Variant::Primary).enabled(!waiting));
+                }
+                sec.actions
+                    .push(Action::new("replica_stop", "Stop", Variant::Secondary).enabled(!waiting));
+                if let Some(path) = &folder {
+                    let display = path.display().to_string();
+                    sec.blocks.push(Block::Note {
+                        text: "End-to-end encrypted content stays encrypted; other content has no extra file encryption. Stop keeps the saved copy.".into(),
+                    });
+                    sec.blocks.push(Block::Code {
+                        text: display.clone(),
+                        copy: Some(display),
+                    });
+                }
+            }
+        }
+        if let Some(error) = &state.error {
+            sec.blocks.push(Block::Error { text: error.clone() });
+        }
+        Some(sec)
+    })
+}
+
+fn replica_revoke_quietly(core: &mut Core, origin: CommandOrigin, replica_id: String) {
+    let request_id = core.request_id();
+    if core
+        .send(Command::ReplicaToken {
+            origin,
+            action: ReplicaTokenAction::Revoke,
+            replica_id,
+            request_id,
+        })
+        .is_ok()
+    {
+        REPLICA.with(|cell| {
+            cell.borrow_mut().cleanup.insert(request_id);
+        });
+    }
+}
+
+fn replica_start_mint(core: &mut Core, origin: CommandOrigin, choice: ReplicaChoice) {
+    let request_id = core.request_id();
+    let server_id = origin.server_id.clone();
+    let result = core.on_server(
+        &server_id,
+        Command::ReplicaToken {
+            origin,
+            action: ReplicaTokenAction::Mint,
+            replica_id: choice.replica_id.clone(),
+            request_id,
+        },
+    );
+    REPLICA.with(|cell| {
+        let mut state = cell.borrow_mut();
+        match result {
+            Ok(()) => {
+                state.error = None;
+                state.notice = None;
+                state.view = None;
+                state.pending = Some(ReplicaPending::Mint { request_id, choice });
+            }
+            Err(refused) => {
+                let message = refused
+                    .body
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Relay is busy. Try again.")
+                    .to_owned();
+                state.error = Some(message);
+            }
+        }
+    });
+}
+
+fn replica_stop(core: &mut Core, origin: CommandOrigin, choice: ReplicaChoice) {
+    REPLICA.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if let Some(controller) = state.controller.as_mut() {
+            controller.stop();
+        }
+        state.view = None;
+        if let Ok(folder) = copy::copy_directory(&choice) {
+            state.left_behind = Some((choice.clone(), folder));
+        }
+    });
+    let mut saved = replica_choices();
+    copy::forget(&mut saved, &origin);
+    let _ = save_replica_choices(&saved);
+    let request_id = core.request_id();
+    let server_id = origin.server_id.clone();
+    let result = core.on_server(
+        &server_id,
+        Command::ReplicaToken {
+            origin,
+            action: ReplicaTokenAction::Revoke,
+            replica_id: choice.replica_id,
+            request_id,
+        },
+    );
+    REPLICA.with(|cell| {
+        let mut state = cell.borrow_mut();
+        match result {
+            Ok(()) => {
+                state.error = None;
+                state.pending = Some(ReplicaPending::Stop { request_id });
+            }
+            Err(refused) => {
+                let message = refused
+                    .body
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Relay is busy. Try again.");
+                state.error = Some(format!(
+                    "Copying stopped on this PC, but the access could not be removed yet: {message}"
+                ));
+            }
+        }
+    });
+}
+
+pub(super) fn tick(core: &mut Core) {
+    let now = Instant::now();
+    let active_origin = core.active_server().and_then(|id| {
+        let bootstrap = core.server(id)?;
+        let url = core.server_url(id)?;
+        Some((super::origin_of(bootstrap, url), replica_offered(bootstrap), scope(bootstrap)))
+    });
+    let role_lost = active_origin.as_ref().is_some_and(|(origin, _, key)| {
+        HOSTS.with(|all| {
+            all.borrow()
+                .get(key)
+                .and_then(|hosts| hosts.view.as_ref())
+                .filter(|(owner, _)| owner == origin)
+                .is_some_and(|(_, view)| {
+                    !view.candidates.iter().any(|entry| {
+                        entry.candidate.user_id == view.you
+                            && entry.candidate.holds(HostRole::Replica)
+                    })
+                })
+        })
+    });
+    let ctx = core.repaint_context().clone();
+    let saved = replica_choices();
+    let mut revoke: Vec<(CommandOrigin, String)> = Vec::new();
+    let mut redraw_key: Option<String> = None;
+
+    REPLICA.with(|cell| {
+        let mut state = cell.borrow_mut();
+        let events = state
+            .controller
+            .as_mut()
+            .map(ReplicaController::poll)
+            .unwrap_or_default();
+        for event in events {
+            let denied = matches!(
+                &event,
+                copy::Event::Finished {
+                    result: Err(ReplicaFault::AccessDenied),
+                    ..
+                }
+            );
+            let Some(view) = state.view.as_mut() else {
+                continue;
+            };
+            let accepted = view.apply(event, now);
+            if accepted && denied {
+                if let Some((origin, _, _)) = &active_origin {
+                    if view.choice.belongs_to(origin) {
+                        revoke.push((origin.clone(), view.choice.replica_id.clone()));
+                    }
+                }
+            }
+        }
+        let awaiting = state.pending.is_some();
+        let want = active_origin
+            .as_ref()
+            .and_then(|(origin, offered, _)| {
+                replica_wanted(&saved, Some(origin), *offered, role_lost, awaiting)
+            })
+            .cloned();
+        let running = state.view.as_ref().map(|v| &v.choice);
+        if want.as_ref() != running {
+            if let Some(controller) = state.controller.as_mut() {
+                controller.stop();
+            }
+            state.view = None;
+            if let Some(choice) = want {
+                let next_view = match state.controller(&ctx).start(choice.clone()) {
+                    Ok(generation) => ReplicaView::new(choice, generation),
+                    Err(_) => {
+                        let mut v = ReplicaView::new(choice, 0);
+                        v.phase = ReplicaPhase::Stopped(ReplicaFault::Storage);
+                        v
+                    }
+                };
+                state.view = Some(next_view);
+            }
+        }
+        let sig = format!(
+            "{:?}|{:?}|{:?}|{:?}",
+            state.view.as_ref().map(|v| (&v.choice.replica_id, &v.phase, v.last.is_some())),
+            state.pending.is_some(),
+            state.error,
+            state.notice
+        );
+        if state.shown != sig {
+            state.shown = sig;
+            if let Some((_, _, key)) = &active_origin {
+                redraw_key = Some(key.clone());
+            }
+        }
+    });
+
+    for (origin, replica_id) in revoke {
+        replica_revoke_quietly(core, origin, replica_id);
+    }
+    if let Some(key) = redraw_key {
+        redraw(core, &key);
+    }
+}
+
+pub(super) fn before_logout(core: &mut Core, server_id: &str) {
+    let origin = core.server(server_id).and_then(|b| {
+        let url = core.server_url(server_id)?;
+        Some(super::origin_of(b, url))
+    });
+    let mut to_revoke: Vec<ReplicaChoice> = Vec::new();
+    REPLICA.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if let Some(origin) = &origin {
+            if state
+                .view
+                .as_ref()
+                .is_some_and(|v| v.choice.belongs_to(origin))
+            {
+                if let Some(controller) = state.controller.as_mut() {
+                    controller.stop();
+                }
+                if let Some(v) = state.view.take() {
+                    to_revoke.push(v.choice);
+                }
+            }
+            let minting = match state.pending.take() {
+                Some(ReplicaPending::Mint { request_id, choice }) if choice.belongs_to(origin) => {
+                    state.cleanup.insert(request_id);
+                    Some(choice)
+                }
+                other => {
+                    state.pending = other;
+                    None
+                }
+            };
+            if let Some(choice) = minting {
+                to_revoke.push(choice);
+            }
+        }
+    });
+    if let Some(origin) = origin {
+        for choice in to_revoke {
+            replica_revoke_quietly(core, origin.clone(), choice.replica_id);
+        }
+    }
+}
+
+pub(super) fn shutdown() {
+    REPLICA.with(|cell| {
+        if let Some(controller) = cell.borrow_mut().controller.as_mut() {
+            controller.shutdown();
+        }
+    });
 }
 
 fn chosen(core: &Core, community: Option<&str>) -> Result<(Bootstrap, String), ApiError> {
@@ -594,6 +1023,56 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
             settings.local_voice_gateways = !settings.local_voice_gateways;
             return media::apply_audio(settings).map_err(|error| ApiError::field("action", error));
         }
+        if matches!(action.as_str(), "replica_keep" | "replica_stop" | "replica_retry") {
+            let origin = super::origin_of(bootstrap, url);
+            let choices = replica_choices();
+            let current = copy::find(&choices, &origin).cloned();
+            match action.as_str() {
+                "replica_keep" => {
+                    if !replica_offered(bootstrap) {
+                        return Err(ApiError::not_available("This server does not support copies."));
+                    }
+                    match ReplicaChoice::new(&origin) {
+                        Ok(choice) => replica_start_mint(core, origin, choice),
+                        Err(error) => REPLICA.with(|cell| cell.borrow_mut().error = Some(error)),
+                    }
+                }
+                "replica_stop" => {
+                    if let Some(choice) = current {
+                        replica_stop(core, origin, choice);
+                    }
+                }
+                "replica_retry" => {
+                    if let Some(choice) = current {
+                        let phase = REPLICA.with(|cell| {
+                            cell.borrow()
+                                .view
+                                .as_ref()
+                                .filter(|v| v.choice == choice)
+                                .map(|v| v.phase.clone())
+                        });
+                        match phase {
+                            Some(ReplicaPhase::Stopped(
+                                ReplicaFault::AccessDenied | ReplicaFault::NoAccess | ReplicaFault::Vault,
+                            ))
+                            | None => replica_start_mint(core, origin, choice),
+                            Some(ReplicaPhase::Stopped(_)) => {
+                                REPLICA.with(|cell| cell.borrow_mut().view = None);
+                            }
+                            Some(_) => {
+                                REPLICA.with(|cell| {
+                                    if let Some(c) = cell.borrow_mut().controller.as_mut() {
+                                        c.check_now();
+                                    }
+                                });
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
         if state.failure.as_ref().is_some_and(|failure| failure.loading) {
             return Err(ApiError::field("action", "Refresh first: what is shown may be out of date."));
         }
@@ -642,6 +1121,107 @@ fn redraw(core: &mut Core, key: &str) {
 }
 
 pub(super) fn on_update(core: &mut Core, update: &Update) {
+    if let Update::ReplicaToken {
+        origin,
+        request_id,
+        replica_id,
+        outcome,
+    } = update
+    {
+        let mut stray_revoke: Option<(CommandOrigin, String)> = None;
+        let handled = REPLICA.with(|cell| {
+            let mut state = cell.borrow_mut();
+            if state.cleanup.remove(request_id) {
+                return true;
+            }
+            match (state.pending.take(), outcome) {
+                (
+                    Some(ReplicaPending::Mint {
+                        request_id: id,
+                        choice,
+                    }),
+                    ReplicaTokenOutcome::Minted { .. },
+                ) if id == *request_id
+                    && choice.replica_id == *replica_id
+                    && choice.belongs_to(origin) =>
+                {
+                    let mut saved = replica_choices();
+                    match copy::remember(&mut saved, choice.clone())
+                        .and_then(|()| save_replica_choices(&saved))
+                    {
+                        Ok(()) => {
+                            state.left_behind = None;
+                            state.error = None;
+                            state.notice = None;
+                        }
+                        Err(error) => {
+                            state.error = Some(error);
+                            stray_revoke = Some((origin.clone(), choice.replica_id));
+                        }
+                    }
+                    true
+                }
+                (Some(ReplicaPending::Stop { request_id: id }), ReplicaTokenOutcome::Revoked { remote })
+                    if id == *request_id =>
+                {
+                    if !remote {
+                        state.notice = Some(
+                            "Copying stopped on this PC. The community could not be reached, so its side of the access ends when it expires or you step down.".into(),
+                        );
+                    }
+                    true
+                }
+                (other, outcome) => {
+                    state.pending = other;
+                    if matches!(outcome, ReplicaTokenOutcome::Minted { .. }) {
+                        stray_revoke = Some((origin.clone(), replica_id.clone()));
+                    }
+                    false
+                }
+            }
+        });
+        if let Some((revoke_origin, revoke_id)) = stray_revoke {
+            replica_revoke_quietly(core, revoke_origin, revoke_id);
+        }
+        if handled {
+            let key = format!("{}|{}", origin.server_id, origin.user_id);
+            redraw(core, &key);
+        }
+        return;
+    }
+    if let Update::RequestFailed { request_id, error } = update {
+        let replica_owned = REPLICA.with(|cell| {
+            let mut state = cell.borrow_mut();
+            if state.cleanup.remove(request_id) {
+                return true;
+            }
+            match state.pending.take() {
+                Some(ReplicaPending::Mint { request_id: id, .. }) if id == *request_id => {
+                    state.error = Some(format!("The copy was not started: {error}"));
+                    true
+                }
+                Some(ReplicaPending::Stop { request_id: id }) if id == *request_id => {
+                    state.error = Some(format!(
+                        "Copying stopped on this PC, but its saved access could not be fully removed: {error}"
+                    ));
+                    true
+                }
+                other => {
+                    state.pending = other;
+                    false
+                }
+            }
+        });
+        if replica_owned {
+            if let Some(server_id) = core.active_server().map(str::to_owned) {
+                if let Some(bootstrap) = core.server(&server_id) {
+                    let key = scope(bootstrap);
+                    redraw(core, &key);
+                }
+            }
+            return;
+        }
+    }
     let (request_id, answer) = match update {
         Update::AdminResult { request_id, data } => (*request_id, Ok(data)),
         Update::RequestFailed { request_id, error } => (*request_id, Err(error)),
@@ -789,5 +1369,36 @@ mod tests {
         bootstrap.host_paused = true;
         let state = Hosts { view: Some((origin(), hosting_view(true, Vec::new()))), ..Default::default() };
         assert_eq!(view(&bootstrap, "http://h", &state, false).sections.len(), 1);
+    }
+
+    #[test]
+    fn replica_holder_sees_copy_section_and_never_classic_notice() {
+        let approved = candidate("me", CandidateState::Approved, vec![HostRole::Replica], vec![HostRole::Replica]);
+        let state = Hosts { view: Some((origin(), hosting_view(false, vec![approved]))), ..Default::default() };
+        let mut bootstrap = Bootstrap::default();
+        bootstrap.server_id = "6f6087b7-a4a8-4dba-b4c5-58bf76b59d6b".into();
+        bootstrap.user.id = "me".into();
+        bootstrap.capabilities.push(copy::CAPABILITY.into());
+        let shown = view(&bootstrap, "https://one.example", &state, false);
+        assert!(ids(&shown).contains(&"relay-hosts-copy".to_owned()));
+        assert!(!serde_json::to_string(&shown).unwrap().to_lowercase().contains("classic"));
+    }
+
+    #[test]
+    fn replica_wanted_only_matches_same_account_community_and_active_role() {
+        let server = "6f6087b7-a4a8-4dba-b4c5-58bf76b59d6b";
+        let choice = ReplicaChoice {
+            source_url: "https://one.example".into(),
+            server_id: server.into(),
+            user_id: "alice".into(),
+            replica_id: "f79a7de8-05d0-4297-b56d-7f34cc03a56d".into(),
+        };
+        let alice = CommandOrigin { url: "https://one.example".into(), server_id: server.into(), user_id: "alice".into() };
+        let bob = CommandOrigin { url: "https://one.example".into(), server_id: server.into(), user_id: "bob".into() };
+        assert_eq!(replica_wanted(&[choice.clone()], Some(&alice), true, false, false), Some(&choice));
+        assert_eq!(replica_wanted(&[choice.clone()], Some(&bob), true, false, false), None);
+        assert_eq!(replica_wanted(&[choice.clone()], Some(&alice), false, false, false), None);
+        assert_eq!(replica_wanted(&[choice.clone()], Some(&alice), true, true, false), None);
+        assert_eq!(replica_wanted(&[choice], Some(&alice), true, false, true), None);
     }
 }

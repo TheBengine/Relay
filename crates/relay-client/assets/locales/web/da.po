@@ -1050,14 +1050,6 @@ msgstr "Ukendt dialog."
 msgid "You cannot invite people to this community."
 msgstr "Du kan ikke invitere folk til dette fællesskab."
 
-#: fluxer_bridge/relay_only_flows.rs:392
-msgid "This server is shared through Tailscale. Inviting to it needs the Tailscale access link, which is in the classic Relay window for now."
-msgstr "Denne server deles via Tailscale. At invitere til den kræver Tailscale-adgangslinket, som indtil videre findes i det klassiske Relay-vindue."
-
-#: fluxer_bridge/relay_only_flows.rs:397
-msgid "Friends cannot reach this server yet. Turn on sharing without extra accounts first: create the server in this window, or use the classic Relay window."
-msgstr "Venner kan ikke nå denne server endnu. Slå deling uden ekstra konti til først: opret serveren i dette vindue, eller brug det klassiske Relay-vindue."
-
 #: fluxer_bridge/relay_only_flows.rs:448
 msgid "Invite someone"
 msgstr "Inviter nogen"
@@ -1478,10 +1470,6 @@ msgstr "Serverkryptering"
 msgid "How friends connect"
 msgstr "Sådan forbinder venner"
 
-#: fluxer_bridge/relay_only_host_setup.rs:414
-msgid "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account is in the classic Relay window for now."
-msgstr "At oprette serveren skifter Relay over til den, og et opkald, du er i, slutter. At lave dens første konto fra din Relay-konto findes indtil videre i det klassiske Relay-vindue."
-
 #: fluxer_bridge/relay_only_host_setup.rs:417
 msgid "Create server"
 msgstr "Opret server"
@@ -1529,10 +1517,6 @@ msgstr "Din server er klar."
 #: fluxer_bridge/relay_only_host_setup.rs:461
 msgid "You're signed in to it again."
 msgstr "Du er logget ind på den igen."
-
-#: fluxer_bridge/relay_only_host_setup.rs:465
-msgid "Next, set up Tailscale so friends can reach it. Open the classic Relay window: it continues with the Tailscale step for this server."
-msgstr "Sæt nu Tailscale op, så venner kan nå den. Åbn det klassiske Relay-vindue: det fortsætter med Tailscale-trinnet for denne server."
 
 #: fluxer_bridge/relay_only_host_setup.rs:469
 msgid "Invite friends with a link they can open in any chat."
@@ -1794,10 +1778,6 @@ msgstr "Afvis?"
 msgid "You give up every host role in this community."
 msgstr "Du opgiver alle værtsroller i dette fællesskab."
 
-#: fluxer_bridge/relay_only_hosts.rs:359
-msgid "Keeping a copy of this community on this PC is set up from the classic Relay window for now."
-msgstr "At have en kopi af dette fællesskab på denne pc sættes indtil videre op fra det klassiske Relay-vindue."
-
 #: fluxer_bridge/relay_only_hosts.rs:364
 msgid "Your voice gateway role is accepted. Join a voice call with local voice gateways on to help people on your local network. Relay measures the whole path before using it; video is separate."
 msgstr "Din rolle som stemme-gateway er accepteret. Gå ind i et stemmeopkald med lokale stemme-gateways slået til for at hjælpe folk på dit lokale netværk. Relay måler hele vejen, før den bruges; video er for sig."
@@ -1978,10 +1958,6 @@ msgstr "Relay kunne ikke forbinde"
 msgid "This invitation uses a private network"
 msgstr "Denne invitation bruger et privat netværk"
 
-#: fluxer_bridge/relay_only_join.rs:621
-msgid "Your friend shared this server over Tailscale. Joining that way is not in this window yet. Open the invitation in the classic Relay window, or ask your friend to turn on internet sharing and send a new invitation."
-msgstr "Din ven delte denne server via Tailscale. At komme med på den måde findes ikke i dette vindue endnu. Åbn invitationen i det klassiske Relay-vindue, eller bed din ven slå internetdeling til og sende en ny invitation."
-
 #: fluxer_bridge/relay_only_join.rs:627
 msgid "Cannot reach"
 msgstr "Kan ikke nås"
@@ -2090,10 +2066,6 @@ msgstr "Opret konto og bliv medlem"
 msgid "Forgot your password?"
 msgstr "Glemt din adgangskode?"
 
-#: fluxer_bridge/relay_only_join.rs:752
-msgid "Passkeys are in the classic Relay window for now."
-msgstr "Adgangsnøgler findes indtil videre i det klassiske Relay-vindue."
-
 #: fluxer_bridge/relay_only_join.rs:758
 msgid "Set a new password"
 msgstr "Vælg en ny adgangskode"
@@ -2121,22 +2093,6 @@ msgstr "Tilbage til login"
 #: fluxer_bridge/relay_only_join.rs:775
 msgid "Set new password and sign in"
 msgstr "Vælg ny adgangskode og log ind"
-
-#: fluxer_bridge/relay_only_panels.rs:61
-msgid "Use the classic interface"
-msgstr "Brug den klassiske brugerflade"
-
-#: fluxer_bridge/relay_only_panels.rs:62
-msgid "Relay opens in the earlier window from the next start. Turn it off there under Settings, then start Relay again to come back."
-msgstr "Relay åbner i det tidligere vindue fra næste start. Slå det fra dér under Indstillinger, og start Relay igen for at komme tilbage."
-
-#: fluxer_bridge/relay_only_panels.rs:66
-msgid "Start Relay again to open the classic interface."
-msgstr "Start Relay igen for at åbne den klassiske brugerflade."
-
-#: fluxer_bridge/relay_only_panels.rs:67
-msgid "Quit Relay now"
-msgstr "Luk Relay nu"
 
 #: fluxer_bridge/relay_only_panels.rs:105
 msgid "This page is not available in this version of Relay yet."
@@ -3306,81 +3262,81 @@ msgstr "Relay kunne ikke starte den. Årsagen vises herunder. Din server, konto 
 msgid "Use Tailscale instead"
 msgstr "Brug Tailscale i stedet"
 
-#: help_ui.rs:37
-msgid "Join friends"
-msgstr "Kom med hos venner"
+#: help_web_panel.rs:25
+msgid "Join with an invitation"
+msgstr "Deltag med en invitation"
 
-#: help_ui.rs:38
+#: help_web_panel.rs:26
 msgid "Open Encryption"
 msgstr "Åbn Kryptering"
 
-#: help_ui.rs:39
+#: help_web_panel.rs:27
 msgid "Keyboard shortcuts"
 msgstr "Tastaturgenveje"
 
-#: help_ui.rs:54
-msgid "Create a server and invite friends"
-msgstr "Opret en server og inviter venner"
+#: help_web_panel.rs:41
+msgid "Host a server and invite friends"
+msgstr "Vær vært for en server og inviter venner"
 
-#: help_ui.rs:56
-msgid "On the start screen, choose Create a server."
-msgstr "På startskærmen skal du vælge Opret en server."
+#: help_web_panel.rs:43
+msgid "On the start screen, choose Host a server on this PC."
+msgstr "På startskærmen skal du vælge Vær vært for en server på denne pc."
 
-#: help_ui.rs:57
+#: help_web_panel.rs:44
 msgid "Create your account for the new server."
 msgstr "Opret din konto til den nye server."
 
-#: help_ui.rs:58
+#: help_web_panel.rs:45
 msgid "Relay then opens Invite friends so you can send an invitation."
 msgstr "Relay åbner så Inviter venner, så du kan sende en invitation."
 
-#: help_ui.rs:60
+#: help_web_panel.rs:47
 msgid "Your server runs on this PC, so keep Relay open while friends use it. The Invite friends guide explains how friends reach it and lets you copy the invitation."
 msgstr "Din server kører på denne pc, så hold Relay åben, mens venner bruger den. Guiden Inviter venner forklarer, hvordan venner når den, og lader dig kopiere invitationen."
 
-#: help_ui.rs:67
+#: help_web_panel.rs:54
 msgid "Choose Invite friends."
 msgstr "Vælg Inviter venner."
 
-#: help_ui.rs:68
+#: help_web_panel.rs:55
 msgid "Copy the invitation and send it in any chat."
 msgstr "Kopiér invitationen, og send den i en hvilken som helst chat."
 
-#: help_ui.rs:69
-msgid "Your friend chooses Join friends in Relay and pastes it."
-msgstr "Din ven vælger Kom med hos venner i Relay og indsætter den."
+#: help_web_panel.rs:56
+msgid "Your friend chooses Join with an invitation in Relay and pastes it."
+msgstr "Din ven vælger Deltag med en invitation i Relay og indsætter den."
 
-#: help_ui.rs:71
+#: help_web_panel.rs:58
 msgid "A server you host runs on this PC, so keep Relay open while friends use it. The Invite friends guide explains how friends reach it."
 msgstr "En server, du er vært for, kører på denne pc, så hold Relay åben, mens venner bruger den. Guiden Inviter venner forklarer, hvordan venner når den."
 
-#: help_ui.rs:78
+#: help_web_panel.rs:65
 msgid "This account cannot invite people to this server."
 msgstr "Denne konto kan ikke invitere folk til denne server."
 
-#: help_ui.rs:79
+#: help_web_panel.rs:66
 msgid "Ask the host or an admin for an invitation to share."
 msgstr "Bed værten eller en administrator om en invitation, du kan dele."
 
-#: help_ui.rs:80
-msgid "Friends you invite then choose Join friends in Relay and paste it."
-msgstr "Venner, du inviterer, vælger så Kom med hos venner i Relay og indsætter den."
+#: help_web_panel.rs:67
+msgid "Friends you invite then choose Join with an invitation in Relay and paste it."
+msgstr "Venner, du inviterer, vælger så Deltag med en invitation i Relay og indsætter den."
 
-#: help_ui.rs:82
+#: help_web_panel.rs:69
 msgid "The host decides who may invite. Your own server runs on your PC while Relay is open."
 msgstr "Værten bestemmer, hvem der må invitere. Din egen server kører på din pc, mens Relay er åben."
 
-#: help_ui.rs:89
+#: help_web_panel.rs:76
 msgid "Ask your friend for an invitation. It starts with relay://join."
 msgstr "Bed din ven om en invitation. Den starter med relay://join."
 
-#: help_ui.rs:91
-msgid "Choose Join friends and paste the invitation."
-msgstr "Vælg Kom med hos venner, og indsæt invitationen."
+#: help_web_panel.rs:78
+msgid "Choose Join with an invitation and paste the invitation."
+msgstr "Vælg Deltag med en invitation, og indsæt invitationen."
 
-#: help_ui.rs:93
-msgid "On the start screen, choose Join friends and paste the invitation."
-msgstr "På startskærmen skal du vælge Kom med hos venner og indsætte invitationen."
+#: help_web_panel.rs:80
+msgid "On the start screen, choose Join with an invitation and paste the invitation."
+msgstr "På startskærmen skal du vælge Deltag med en invitation og indsætte invitationen."
 
 #: help_ui.rs:95
 msgid "Relay checks the server, then you create your own account there."

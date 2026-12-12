@@ -33,7 +33,7 @@ pub(crate) fn read_or_none(path: &Path) -> Option<Map<String, Value>> {
 /// (development and test runs only), so the file stays plain JSON there.
 pub(crate) fn write(path: &Path, prefs: &Map<String, Value>) -> Result<(), String> {
     let plain = serde_json::to_vec_pretty(prefs).map_err(|error| error.to_string())?;
-    crate::app::preference_writer::commit_with(path, &plain, protect)
+    crate::preference_writer::commit_with(path, &plain, protect)
 }
 
 fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {

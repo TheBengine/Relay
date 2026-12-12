@@ -15,8 +15,8 @@
 
 use super::super::{media, Core};
 use crate::central_account::{Account, Controller};
-use crate::network::{AdminMethod, Command, Update};
-use crate::relay_web::panel::{Action, Block, PanelView, Section, Variant};
+use crate::network::{AdminMethod, Command, PasskeyAction, Update};
+use crate::relay_web::panel::{Action, Block, Field, PanelView, Row, Section, Variant};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode, Outgoing};
 use relay_protocol::Bootstrap;
 use serde_json::Value;
@@ -43,7 +43,13 @@ enum Save {
     Writing(String),
 }
 
-/// Per community and account: the recovery code just issued and the export.
+enum PasskeyJob {
+    Register(String),
+    Remove,
+    Confirm(String),
+}
+
+/// Per community and account: passkeys, the recovery code just issued and the export.
 #[derive(Default)]
 struct Community {
     pending_code: Option<u64>,
@@ -52,6 +58,14 @@ struct Community {
     export: Option<Save>,
     error: Option<String>,
     notice: Option<String>,
+    passkeys: Option<Vec<Value>>,
+    passkeys_loading: Option<u64>,
+    passkey_name: String,
+    passkey_busy: Option<(u64, PasskeyJob)>,
+    /// Name waiting for Windows Hello confirmation before registering.
+    passkey_confirm_name: Option<String>,
+    passkey_error: Option<String>,
+    passkey_notice: Option<String>,
 }
 
 thread_local! {
@@ -169,6 +183,82 @@ fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Opt
 
 fn community_sections(bootstrap: &Bootstrap, state: &Community) -> Vec<Section> {
     let mut sections = Vec::new();
+    let mut passkeys = Section::new(
+        "relay-account-passkeys",
+        "Passkeys",
+        Some("Sign in and confirm it's you with Windows Hello (PIN, face or fingerprint) instead of your password."),
+    );
+    if let Some(error) = &state.passkey_error {
+        passkeys.blocks.push(Block::Error { text: error.clone() });
+    }
+    if let Some(notice) = &state.passkey_notice {
+        passkeys.blocks.push(Block::Success { text: notice.clone() });
+    }
+    let list = state.passkeys.as_deref().unwrap_or(&[]);
+    if state.passkeys_loading.is_some() && state.passkeys.is_none() {
+        passkeys.blocks.push(Block::Status {
+            text: "Loading passkeys…".into(),
+            busy: true,
+        });
+    }
+    let pk_busy = state.passkey_busy.is_some();
+    for item in list {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let title = item["name"].as_str().unwrap_or("Passkey").to_owned();
+        let meta = match (item["created_at"].as_str(), item["last_used_at"].as_str()) {
+            (Some(created), Some(used)) => Some(format!("Added {created} · last used {used}")),
+            (Some(created), None) => Some(format!("Added {created}")),
+            _ => None,
+        };
+        passkeys.rows.push(Row {
+            id: id.to_owned(),
+            title,
+            meta,
+            badge: None,
+            actions: vec![Action::new("remove_passkey", "Remove", Variant::Danger)
+                .enabled(!pk_busy)
+                .confirm(
+                    "Remove passkey?",
+                    "You will no longer be able to sign in with this passkey.",
+                    "Remove",
+                    None,
+                )],
+        });
+    }
+    if !crate::passkeys::available() {
+        passkeys.blocks.push(Block::Note {
+            text: "Windows Hello isn't available on this PC.".into(),
+        });
+    } else {
+        if let Some((_, PasskeyJob::Register(_) | PasskeyJob::Confirm(_))) = &state.passkey_busy {
+            passkeys.blocks.push(Block::Status {
+                text: "Waiting for Windows Hello…".into(),
+                busy: true,
+            });
+        }
+        passkeys.fields.push(Field::Text {
+            id: "passkey_name".into(),
+            label: "Passkey name".into(),
+            value: state.passkey_name.clone(),
+            placeholder: Some("Name, like \"Desk PC\"".into()),
+            max: Some(64),
+            error: None,
+        });
+        if state.passkey_confirm_name.is_some() && !list.is_empty() {
+            passkeys.actions.push(
+                Action::new("confirm_passkey", "Confirm with Windows Hello", Variant::Primary)
+                    .enabled(!pk_busy),
+            );
+        }
+        passkeys.actions.push(
+            Action::new("add_passkey", "Add a passkey", Variant::Secondary)
+                .enabled(!pk_busy && !state.passkey_name.trim().is_empty() && list.len() < 10),
+        );
+    }
+    sections.push(passkeys);
+
     let mut data = Section::new(
         "relay-account-data",
         "Download my data",
@@ -241,11 +331,57 @@ pub(super) fn get(core: &mut Core, community: Option<&str>, guild_id: Option<&st
     ensure_resumed(core);
     GUILD.with(|guild| *guild.borrow_mut() = guild_id.map(str::to_owned));
     let chosen = selected_bootstrap(core, community);
+    if let Some((bootstrap, url)) = &chosen {
+        let key = scope(bootstrap);
+        let should_load = COMMUNITIES.with(|all| {
+            let all = all.borrow();
+            all.get(&key).is_none_or(|state| state.passkeys.is_none() && state.passkeys_loading.is_none())
+        });
+        if should_load {
+            let request_id = core.request_id();
+            let origin = super::origin_of(bootstrap, url);
+            if send(
+                core,
+                &bootstrap.server_id,
+                Command::Admin {
+                    origin,
+                    method: AdminMethod::Get,
+                    path: "/api/passkeys".into(),
+                    body: Value::Null,
+                    request_id,
+                },
+            )
+            .is_ok()
+            {
+                COMMUNITIES.with(|all| {
+                    all.borrow_mut().entry(key).or_default().passkeys_loading = Some(request_id);
+                });
+            }
+        }
+    }
     Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
 pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
     let field = params.get("field").and_then(Value::as_str).unwrap_or_default();
+    let chosen = selected_bootstrap(core, community);
+    if field == "passkey_name" {
+        let name = params
+            .get("value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ApiError::field(field, "Expected text."))?;
+        let (bootstrap, _) = chosen
+            .as_ref()
+            .ok_or_else(|| ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."))?;
+        let key = scope(bootstrap);
+        COMMUNITIES.with(|all| {
+            let mut all = all.borrow_mut();
+            let state = all.entry(key).or_default();
+            state.passkey_name = name.chars().take(64).collect();
+            state.passkey_error = None;
+        });
+        return Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)));
+    }
     let Some(on) = params.get("value").and_then(Value::as_bool).filter(|_| field == "stay_signed_in") else {
         return Err(ApiError::field("field", "Unknown setting."));
     };
@@ -257,7 +393,6 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
     });
     let urls = session_urls(core);
     let _ = core.send(Command::RememberAccountSessions { enabled: on, urls });
-    let chosen = selected_bootstrap(core, community);
     Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
@@ -295,11 +430,12 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
                 with_controller(|controller| controller.error = Some(error));
             }
         }
-        "recovery_code" | "download_data" => {
+        "recovery_code" | "download_data" | "add_passkey" | "remove_passkey" | "confirm_passkey" => {
             let (bootstrap, url) = chosen.clone().ok_or_else(|| ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."))?;
+            let row = params.get("row").and_then(Value::as_str).map(str::to_owned);
             let key = scope(&bootstrap);
             let mut state = COMMUNITIES.with(|all| all.borrow_mut().remove(&key)).unwrap_or_default();
-            let result = community_action(core, &bootstrap, &url, &mut state, &action);
+            let result = community_action(core, &bootstrap, &url, &mut state, &action, row.as_deref());
             COMMUNITIES.with(|all| all.borrow_mut().insert(key, state));
             result?;
         }
@@ -308,7 +444,90 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
     Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
-fn community_action(core: &mut Core, bootstrap: &Bootstrap, url: &str, state: &mut Community, action: &str) -> Result<(), ApiError> {
+fn community_action(
+    core: &mut Core,
+    bootstrap: &Bootstrap,
+    url: &str,
+    state: &mut Community,
+    action: &str,
+    row: Option<&str>,
+) -> Result<(), ApiError> {
+    match action {
+        "add_passkey" => {
+            state.passkey_error = None;
+            state.passkey_notice = None;
+            if state.passkey_busy.is_some() {
+                return Err(ApiError::field("action", "Wait for the current step."));
+            }
+            let name = state.passkey_name.trim().to_owned();
+            if name.is_empty() {
+                return Err(ApiError::field("passkey_name", "Enter a name for this passkey first."));
+            }
+            let request_id = core.request_id();
+            let origin = super::origin_of(bootstrap, url);
+            send(
+                core,
+                &bootstrap.server_id,
+                Command::Passkey {
+                    origin,
+                    action: PasskeyAction::Register { name: name.clone() },
+                    request_id,
+                },
+            )?;
+            state.passkey_busy = Some((request_id, PasskeyJob::Register(name)));
+            state.passkey_confirm_name = None;
+            return Ok(());
+        }
+        "confirm_passkey" => {
+            state.passkey_error = None;
+            state.passkey_notice = None;
+            if state.passkey_busy.is_some() {
+                return Err(ApiError::field("action", "Wait for the current step."));
+            }
+            let Some(name) = state.passkey_confirm_name.clone() else {
+                return Err(ApiError::field("action", "No passkey is waiting for confirmation."));
+            };
+            let request_id = core.request_id();
+            let origin = super::origin_of(bootstrap, url);
+            send(
+                core,
+                &bootstrap.server_id,
+                Command::Passkey {
+                    origin,
+                    action: PasskeyAction::Confirm,
+                    request_id,
+                },
+            )?;
+            state.passkey_busy = Some((request_id, PasskeyJob::Confirm(name)));
+            return Ok(());
+        }
+        "remove_passkey" => {
+            state.passkey_error = None;
+            state.passkey_notice = None;
+            if state.passkey_busy.is_some() {
+                return Err(ApiError::field("action", "Wait for the current step."));
+            }
+            let id = row
+                .filter(|id| !id.is_empty() && !id.contains('/'))
+                .ok_or_else(|| ApiError::field("row", "Choose a passkey from the list."))?;
+            let request_id = core.request_id();
+            let origin = super::origin_of(bootstrap, url);
+            send(
+                core,
+                &bootstrap.server_id,
+                Command::Admin {
+                    origin,
+                    method: AdminMethod::Delete,
+                    path: format!("/api/passkeys/{id}"),
+                    body: Value::Null,
+                    request_id,
+                },
+            )?;
+            state.passkey_busy = Some((request_id, PasskeyJob::Remove));
+            return Ok(());
+        }
+        _ => {}
+    }
     state.error = None;
     state.notice = None;
     match action {
@@ -453,22 +672,130 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
             }
             true
         }),
-        Update::AdminResult { request_id, .. } | Update::RequestFailed { request_id, .. } => COMMUNITIES.with(|all| {
-            let mut all = all.borrow_mut();
-            let Some(state) = all.values_mut().find(|state| state.pending_code == Some(*request_id)) else {
-                return false;
-            };
-            state.pending_code = None;
-            match update {
-                Update::AdminResult { data, .. } => match data["code"].as_str() {
-                    Some(code) => state.code = Some(code.to_owned()),
-                    None => state.error = Some("The server's answer could not be read.".into()),
-                },
-                Update::RequestFailed { error, .. } => state.error = Some(friendly(error.clone())),
-                _ => {}
+        Update::AdminResult { request_id, .. } | Update::RequestFailed { request_id, .. } => {
+            let mut followup: Option<(String, Option<String>)> = None;
+            let matched = COMMUNITIES.with(|all| {
+                let mut all = all.borrow_mut();
+                if let Some((key, state)) = all.iter_mut().find(|(_, s)| s.passkeys_loading == Some(*request_id)) {
+                    state.passkeys_loading = None;
+                    match update {
+                        Update::AdminResult { data, .. } => {
+                            state.passkeys = Some(
+                                data.get("passkeys")
+                                    .and_then(Value::as_array)
+                                    .cloned()
+                                    .unwrap_or_default(),
+                            );
+                        }
+                        Update::RequestFailed { error, .. } => {
+                            state.passkey_error = Some(error.clone());
+                        }
+                        _ => {}
+                    }
+                    let _ = key;
+                    return true;
+                }
+                if let Some((key, state)) = all
+                    .iter_mut()
+                    .find(|(_, s)| s.passkey_busy.as_ref().is_some_and(|(id, _)| id == request_id))
+                {
+                    let (_, job) = state.passkey_busy.take().unwrap();
+                    match (update, job) {
+                        (Update::AdminResult { .. }, PasskeyJob::Register(_)) => {
+                            state.passkey_name.clear();
+                            state.passkey_confirm_name = None;
+                            state.passkey_error = None;
+                            state.passkey_notice = Some("Passkey added. You can now sign in with Windows Hello.".into());
+                            followup = Some((key.clone(), None));
+                        }
+                        (Update::AdminResult { .. }, PasskeyJob::Remove) => {
+                            state.passkey_error = None;
+                            state.passkey_notice = Some("Passkey removed.".into());
+                            followup = Some((key.clone(), None));
+                        }
+                        (Update::AdminResult { .. }, PasskeyJob::Confirm(name)) => {
+                            state.passkey_confirm_name = None;
+                            state.passkey_error = None;
+                            followup = Some((key.clone(), Some(name)));
+                        }
+                        (Update::RequestFailed { error, .. }, PasskeyJob::Register(name)) => {
+                            if error == relay_protocol::CONFIRMATION_REQUIRED {
+                                state.passkey_confirm_name = Some(name);
+                                state.passkey_error = Some(friendly(error.clone()));
+                            } else {
+                                state.passkey_error = Some(friendly(error.clone()));
+                            }
+                        }
+                        (Update::RequestFailed { error, .. }, _) => {
+                            state.passkey_error = Some(friendly(error.clone()));
+                        }
+                        _ => {}
+                    }
+                    return true;
+                }
+                let Some(state) = all.values_mut().find(|state| state.pending_code == Some(*request_id)) else {
+                    return false;
+                };
+                state.pending_code = None;
+                match update {
+                    Update::AdminResult { data, .. } => match data["code"].as_str() {
+                        Some(code) => state.code = Some(code.to_owned()),
+                        None => state.error = Some("The server's answer could not be read.".into()),
+                    },
+                    Update::RequestFailed { error, .. } => state.error = Some(friendly(error.clone())),
+                    _ => {}
+                }
+                true
+            });
+            if let Some((key, retry_register)) = followup {
+                let server_id = key.split('|').next().unwrap_or_default().to_owned();
+                if let (Some(bootstrap), Some(url)) = (
+                    core.server(&server_id).cloned(),
+                    core.server_url(&server_id).map(str::to_owned),
+                ) {
+                    let origin = super::origin_of(&bootstrap, &url);
+                    let next_id = core.request_id();
+                    if let Some(name) = retry_register {
+                        if send(
+                            core,
+                            &server_id,
+                            Command::Passkey {
+                                origin,
+                                action: PasskeyAction::Register { name: name.clone() },
+                                request_id: next_id,
+                            },
+                        )
+                        .is_ok()
+                        {
+                            COMMUNITIES.with(|all| {
+                                if let Some(state) = all.borrow_mut().get_mut(&key) {
+                                    state.passkey_busy = Some((next_id, PasskeyJob::Register(name)));
+                                }
+                            });
+                        }
+                    } else if send(
+                        core,
+                        &server_id,
+                        Command::Admin {
+                            origin,
+                            method: AdminMethod::Get,
+                            path: "/api/passkeys".into(),
+                            body: Value::Null,
+                            request_id: next_id,
+                        },
+                    )
+                    .is_ok()
+                    {
+                        COMMUNITIES.with(|all| {
+                            if let Some(state) = all.borrow_mut().get_mut(&key) {
+                                state.passkeys_loading = Some(next_id);
+                            }
+                        });
+                    }
+                }
             }
-            true
-        }),
+            matched
+        }
         Update::BackupSaved { operation_id, path } => COMMUNITIES.with(|all| {
             let mut all = all.borrow_mut();
             let Some(state) = all.values_mut().find(|state| matches!(&state.export, Some(Save::Writing(id)) if id == operation_id)) else {
@@ -516,6 +843,25 @@ mod tests {
     fn an_export_in_progress_disables_a_second_one() {
         let state = Community { export: Some(Save::Writing("op".into())), ..Default::default() };
         let sections = community_sections(&Bootstrap::default(), &state);
-        assert!(!sections[0].actions[0].enabled);
+        let data = sections.iter().find(|s| s.id == "relay-account-data").unwrap();
+        assert!(!data.actions[0].enabled);
+    }
+
+    #[test]
+    fn passkeys_section_lists_existing_keys_with_remove_and_add_controls() {
+        let state = Community {
+            passkeys: Some(vec![serde_json::json!({
+                "id": "pk1",
+                "name": "Desk PC",
+                "created_at": "2026-12-12"
+            })]),
+            passkey_name: "Laptop".into(),
+            ..Default::default()
+        };
+        let sections = community_sections(&Bootstrap::default(), &state);
+        let pk = sections.iter().find(|s| s.id == "relay-account-passkeys").unwrap();
+        assert_eq!(pk.rows.len(), 1);
+        assert_eq!(pk.rows[0].title, "Desk PC");
+        assert_eq!(pk.rows[0].actions[0].id, "remove_passkey");
     }
 }

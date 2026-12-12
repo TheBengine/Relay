@@ -98,7 +98,7 @@ pub(super) fn action(core: &mut Core, flow: &mut RelayAccount, id: &str) -> Resu
             };
             let url = crate::community::account_destination(&entry.url).map_err(|e| ApiError::field("community", e))?;
             let expected = (!entry.server_id.is_empty()).then(|| entry.server_id.clone());
-            friends::account_login(core, url.clone(), false, String::new(), expected, None)
+            friends::account_login(core, url.clone(), false, String::new(), expected, None, None)
                 .map_err(|error| ApiError::field("action", error))?;
             flow.step = Step::Signing { url };
         }

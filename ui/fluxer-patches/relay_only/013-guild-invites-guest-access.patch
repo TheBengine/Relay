@@ -1,0 +1,20 @@
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {RelayPanel} from '@app/relay/settings/RelayPanel'; // relay-patch
+ import modalI18n from '@app/app/I18n';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import {StatusSlate} from '@app/features/app/components/dialogs/shared/StatusSlate';
+@@ -71,6 +72,8 @@ const GuildInvitesTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 			{canManageGuild && relayOffers('pause_invites') && (
+ 				<DisableInvitesButton guildId={guildId} data-flx="guild.guild-tabs.guild-invites-tab.disable-invites-button" />
+ 			)}
++			{/* relay-patch: owner switch for joining with only a name */}
++			{canManageGuild && <RelayPanel panel="invites" guildId={guildId} tabId="invites" />}
+ 			{fetchStatus === 'pending' && (
+ 				<div className={styles.spinnerContainer} data-flx="guild.guild-tabs.guild-invites-tab.spinner-container">
+ 					<Spinner data-flx="guild.guild-tabs.guild-invites-tab.spinner" />

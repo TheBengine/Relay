@@ -163,6 +163,7 @@ pub const METHODS: &[Method] = &[
 pub const PANELS: &[(&str, &str, &str)] = &[
     ("hosting", "Server settings > Hosting", "R42 R46"),
     ("hosts", "Server settings > Hosts (move to another host opens the handover flow)", "R43 R44 R45"),
+    ("invites", "Server settings > Invites, guest join switch", "R39"),
     ("backups", "Server settings > Backups", "R47"),
     ("discord", "Server settings > Discord sharing", "R48"),
     ("uploads", "Server settings > File limits", "R49"),

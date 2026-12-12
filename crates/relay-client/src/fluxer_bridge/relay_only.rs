@@ -34,6 +34,8 @@ mod discord;
 mod flows;
 #[path = "relay_only_friends.rs"]
 mod friends;
+#[path = "relay_only_game_activity.rs"]
+mod game_activity;
 #[path = "relay_only_i18n.rs"]
 pub(crate) mod i18n;
 #[path = "relay_only_history.rs"]
@@ -42,6 +44,8 @@ mod history;
 mod hosting;
 #[path = "relay_only_hosts.rs"]
 mod hosts;
+#[path = "relay_only_invites.rs"]
+mod invites;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
@@ -131,11 +135,17 @@ fn tick(core: &mut Core) {
     diagnostics::tick(core);
     backups::tick(core);
     account::tick(core);
+    hosts::tick(core);
+    game_activity::tick(core);
     sounds::tick(core);
     let wake = core.repaint_context().clone();
     if let Some(view) = storage::tick(&wake) {
         crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
     }
+}
+
+pub(super) fn shutdown() {
+    hosts::shutdown();
 }
 
 /// Answers no route; a request from the page counts as the person being
@@ -185,6 +195,8 @@ fn on_update(core: &mut Core, update: &Update) {
     backups::on_update(core, update);
     hosting::on_update(core, update);
     hosts::on_update(core, update);
+    invites::on_update(core, update);
+    game_activity::on_update(core, update);
     discord::on_update(core, update);
     account::on_update(core, update);
     match update {
@@ -575,6 +587,9 @@ fn leave(core: &mut Core, url: &str, remove: bool) -> Result<(), ApiError> {
             "This is the only community you are signed in to here. Use Log out in your account menu instead.",
         ));
     }
+    if let Some(id) = &server_id {
+        hosts::before_logout(core, id);
+    }
     send(core, Command::ForgetCommunity { url: url.clone() })?;
     if let Some(id) = &server_id {
         drop_guild(core, id);
@@ -636,6 +651,7 @@ fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         backups::PANEL => backups::get(core, community.as_deref(), guild.as_deref())?,
         hosting::PANEL => hosting::get(core, community.as_deref(), guild.as_deref())?,
         hosts::PANEL => hosts::get(core, community.as_deref(), guild.as_deref())?,
+        invites::PANEL => invites::get(core, community.as_deref(), guild.as_deref())?,
         discord::PANEL => discord::get(core, community.as_deref(), guild.as_deref())?,
         account::PANEL => account::get(core, community.as_deref(), guild.as_deref())?,
         _ => panels::get(core, &panel, community.as_deref())?,
@@ -654,6 +670,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         backups::PANEL => backups::input(core, community.as_deref(), params)?,
         hosting::PANEL => hosting::input(core, community.as_deref(), params)?,
         hosts::PANEL => hosts::input(core, community.as_deref(), params)?,
+        invites::PANEL => invites::input(core, community.as_deref(), params)?,
         discord::PANEL => discord::input(core, community.as_deref(), params)?,
         account::PANEL => account::input(core, community.as_deref(), params)?,
         _ => panels::input(core, &panel, community.as_deref(), params)?,
@@ -700,7 +717,7 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             let community = community_of(core, params);
             account::action(core, community.as_deref(), params)?
         }
-        "desktop" => panels::desktop_action(core, params)?,
+        "this_pc" => panels::this_pc_action(params)?,
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
             let community = community_of(core, params);

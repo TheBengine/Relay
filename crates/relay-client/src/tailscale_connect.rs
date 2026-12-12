@@ -27,6 +27,25 @@ pub fn requires_private_connection(address: &str) -> bool {
         .is_some_and(|url| url.scheme() == "http" && url.host_str().is_some_and(valid_address))
 }
 
+/// The Tailscale machines page filtered to this PC's hosted address.
+pub(crate) fn sharing_page_url(address: &str) -> Option<String> {
+    let host = url::Url::parse(address).ok()?;
+    if host.scheme() != "http"
+        || host.port_or_known_default() != Some(4580)
+        || !host.username().is_empty()
+        || host.password().is_some()
+        || host.path() != "/"
+        || host.query().is_some()
+        || host.fragment().is_some()
+        || !valid_address(host.host_str()?)
+    {
+        return None;
+    }
+    let mut page = url::Url::parse("https://console.tailscale.com/admin/machines").ok()?;
+    page.query_pairs_mut().append_pair("q", host.host_str()?);
+    Some(page.into())
+}
+
 pub fn ensure_private_connection(address: &str) -> Result<(), String> {
     if crate::embedded_network::ensure_route(address)? {
         return Ok(());

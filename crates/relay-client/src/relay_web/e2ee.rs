@@ -1,21 +1,165 @@
-//! Encryption page for the new UI (`e2ee.*` on the Relay-only channel).
+//! Encryption page (`e2ee.*` on the Relay-only channel).
 //!
-//! Everything here reads the same `CryptoUiStatus` the egui Encryption page
-//! reads, and reuses that page's rules (summary, people grouping, notices,
-//! pasted code check), so both UIs say the same thing. Only public
-//! information leaves Rust: names, device ids, fingerprints (security codes)
-//! and safety numbers. Key material never does.
-//!
-//! The actions return the same `network::Command` the egui page sends.
+//! Reads `CryptoUiStatus` and only exposes public information: names, device
+//! ids, fingerprints (security codes) and safety numbers. Key material never
+//! leaves Rust.
 
-use crate::app::encryption_ui::{
-    approval_matches, encryption_summary, fingerprint_matches, people_and_devices,
-    trust_notice_text, EncryptionSummary,
-};
-use crate::e2ee::{CryptoPeerStatus, CryptoUiStatus, TrustNoticeKind};
+use crate::e2ee::{CryptoPeerStatus, CryptoUiStatus, TrustNotice, TrustNoticeKind};
 use crate::network::{Command, CommandOrigin};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
+
+pub(crate) struct PersonDevices<'a> {
+    pub(crate) user_id: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) devices: Vec<&'a CryptoPeerStatus>,
+}
+
+impl PersonDevices<'_> {
+    /// A new code or device of this person waits for the user's decision.
+    pub(crate) fn needs_review(&self) -> bool {
+        self.devices.iter().any(|device| device.needs_review)
+    }
+
+    /// Every listed device was verified with its current code.
+    pub(crate) fn verified(&self) -> bool {
+        self.devices.iter().all(|device| device.verified)
+    }
+}
+
+pub(crate) fn people_and_devices(peers: &[CryptoPeerStatus]) -> Vec<PersonDevices<'_>> {
+    let mut people: Vec<PersonDevices<'_>> = Vec::new();
+    let mut positions: HashMap<&str, usize> = HashMap::new();
+    for peer in peers {
+        if let Some(&index) = positions.get(peer.user_id.as_str()) {
+            people[index].devices.push(peer);
+        } else {
+            positions.insert(peer.user_id.as_str(), people.len());
+            people.push(PersonDevices {
+                user_id: &peer.user_id,
+                name: &peer.name,
+                devices: vec![peer],
+            });
+        }
+    }
+    for person in &mut people {
+        person.devices.sort_by(|a, b| {
+            a.device_id
+                .cmp(&b.device_id)
+                .then_with(|| a.fingerprint.cmp(&b.fingerprint))
+        });
+    }
+    people.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.user_id.cmp(b.user_id))
+    });
+    people
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum EncryptionSummary {
+    NeedsAttention,
+    Unsupported,
+    NotReady,
+    NoOtherDevices,
+    /// People verified by hand with a new device or code that waits for the user.
+    NeedsReview { people: usize },
+    /// Everyone listed is trusted; `verified` of them were verified by hand.
+    Protected { people: usize, verified: usize },
+}
+
+pub(crate) fn encryption_summary(status: &CryptoUiStatus, compatible_server: bool) -> EncryptionSummary {
+    // Cached trust cannot turn a failed refresh or key-store load green.
+    if status.problem.is_some() {
+        return EncryptionSummary::NeedsAttention;
+    }
+    if !status.supported && !compatible_server {
+        return EncryptionSummary::Unsupported;
+    }
+    if status.own_device_id.is_empty()
+        || !fingerprint_matches(&status.own_fingerprint, &status.own_fingerprint)
+    {
+        return EncryptionSummary::NotReady;
+    }
+    let people = people_and_devices(&status.peers);
+    let review = people.iter().filter(|person| person.needs_review()).count();
+    if review > 0 {
+        return EncryptionSummary::NeedsReview { people: review };
+    }
+    if people.is_empty() {
+        EncryptionSummary::NoOtherDevices
+    } else {
+        EncryptionSummary::Protected {
+            people: people.len(),
+            verified: people.iter().filter(|person| person.verified()).count(),
+        }
+    }
+}
+
+/// Title and explanation of a notice Relay already acted on. None of them
+/// blocks messaging; a change that needs the user's decision is a device
+/// with `needs_review` instead.
+pub(crate) fn trust_notice_text(notice: &TrustNotice, name: &str) -> (String, String) {
+    match notice.kind {
+        TrustNoticeKind::CodeChanged => (
+            format!("{name}'s security code changed"),
+            format!("This happens when {name} reinstalls Relay or resets a device. Messages stay end-to-end encrypted. To be sure it is really {name}, compare security codes."),
+        ),
+        TrustNoticeKind::NewOwnDevice => (
+            "A new device was added to your account".into(),
+            format!("Device ID: {}. If this wasn't you, revoke it under Advanced and change your password.", notice.device_id),
+        ),
+    }
+}
+
+pub(crate) fn fingerprint_matches(expected: &str, entered: &str) -> bool {
+    if entered.len() > 4096 {
+        return false;
+    }
+    let entered: String = entered
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    expected.len() == 64
+        && entered.len() == 64
+        && expected.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && entered.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && expected.eq_ignore_ascii_case(&entered)
+}
+
+/// A verification card contains public identity only. It must still come from
+/// a trusted source; a card supplied by the server is not proof of identity.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VerificationCard {
+    relay_device_check: u8,
+    community: String,
+    account: String,
+    device: String,
+    security_code: String,
+}
+
+pub(crate) fn approval_matches(peer: &CryptoPeerStatus, community: &str, entered: &str) -> bool {
+    if entered.len() > 4096 {
+        return false;
+    }
+    if entered.trim_start().starts_with('{') {
+        serde_json::from_str::<VerificationCard>(entered).is_ok_and(|card| {
+            card.relay_device_check == 1
+                && !community.is_empty()
+                && card.community == community
+                && card.account == peer.user_id
+                && card.device == peer.device_id
+                && fingerprint_matches(&peer.fingerprint, &card.security_code)
+        })
+    } else {
+        fingerprint_matches(&peer.fingerprint, entered)
+    }
+}
 
 /// What the Encryption page looks at, gathered by the wiring from the app state.
 pub(crate) struct E2eeView<'a> {
@@ -456,7 +600,7 @@ pub(crate) fn protection(
         "owner": owner,
         "title": if open { "Not end-to-end encrypted" } else { "End-to-end encrypted" },
         "description": if open {
-            format!("The server manages protection for messages, files and calls in this mode and can read them. Calls do not need device approval. {} Earlier encrypted history stays protected.", crate::app::protection_ui::connection_note(address))
+            format!("The server manages protection for messages, files and calls in this mode and can read them. Calls do not need device approval. {} Earlier encrypted history stays protected.", crate::protection::connection_note(address))
         } else {
             "Messages are encrypted on each device. The server host cannot read them.".to_owned()
         },
@@ -616,5 +760,167 @@ mod tests {
         assert!(command(&v, origin(), "u", "e2ee.devices.revoke", &other).is_err());
         let other = json!({"device_id": "d-me-old", "typed": "d-me-old"});
         assert!(matches!(command(&v, origin(), "u", "e2ee.devices.revoke", &other), Ok(Command::CryptoRevokeOwnDevice { .. })));
+    }
+
+    fn ready_status(peers: Vec<CryptoPeerStatus>) -> CryptoUiStatus {
+        CryptoUiStatus {
+            own_device_id: "own-device".into(),
+            own_fingerprint: "0abc".repeat(16),
+            supported: true,
+            peers,
+            ..Default::default()
+        }
+    }
+
+    fn plain_peer(fingerprint: &str) -> CryptoPeerStatus {
+        CryptoPeerStatus {
+            user_id: "person".into(),
+            name: "Person".into(),
+            device_id: "device".into(),
+            fingerprint: fingerprint.into(),
+            verified: false,
+            trusted: true,
+            changed: false,
+            needs_review: false,
+        }
+    }
+
+    #[test]
+    fn page_summary_never_treats_an_empty_list_or_unready_device_as_protected() {
+        assert_eq!(encryption_summary(&CryptoUiStatus::default(), false), EncryptionSummary::Unsupported);
+        assert_eq!(encryption_summary(&CryptoUiStatus::default(), true), EncryptionSummary::NotReady);
+        let empty = ready_status(vec![]);
+        assert_eq!(encryption_summary(&empty, false), EncryptionSummary::NoOtherDevices);
+        for own_fingerprint in [String::new(), "a".repeat(63), "x".repeat(64)] {
+            assert_eq!(
+                encryption_summary(&CryptoUiStatus { own_fingerprint, ..empty.clone() }, true),
+                EncryptionSummary::NotReady
+            );
+        }
+        assert_eq!(
+            encryption_summary(&CryptoUiStatus { own_device_id: String::new(), ..empty }, true),
+            EncryptionSummary::NotReady
+        );
+    }
+
+    #[test]
+    fn people_are_grouped_by_account_and_each_device_stays_visible_under_its_person() {
+        let mut first = plain_peer(&"a".repeat(64));
+        first.device_id = "laptop".into();
+        first.verified = true;
+        let mut second = first.clone();
+        second.device_id = "desktop".into();
+        second.fingerprint = "b".repeat(64);
+        second.verified = false;
+        let mut same_name_other_account = first.clone();
+        same_name_other_account.user_id = "someone-else".into();
+        let status = ready_status(vec![first.clone(), second, same_name_other_account]);
+        let people = people_and_devices(&status.peers);
+        assert_eq!(people.len(), 2, "equal display names must not merge separate people");
+        let owner = people.iter().find(|person| person.user_id == first.user_id).unwrap();
+        assert_eq!(owner.devices.len(), 2);
+        assert_eq!(owner.devices[0].device_id, "desktop");
+        assert_eq!(owner.devices[1].device_id, "laptop");
+        assert!(!owner.verified());
+        assert!(!owner.needs_review());
+        assert_eq!(encryption_summary(&status, true), EncryptionSummary::Protected { people: 2, verified: 1 });
+    }
+
+    #[test]
+    fn only_changes_for_verified_people_stand_out_and_failures_override_cached_trust() {
+        let mut verified = plain_peer(&"a".repeat(64));
+        verified.verified = true;
+        let clean = ready_status(vec![verified.clone()]);
+        assert_eq!(encryption_summary(&clean, true), EncryptionSummary::Protected { people: 1, verified: 1 });
+        let mut unverified = plain_peer(&"c".repeat(64));
+        unverified.user_id = "another-account".into();
+        assert_eq!(
+            encryption_summary(&ready_status(vec![verified.clone(), unverified]), true),
+            EncryptionSummary::Protected { people: 2, verified: 1 }
+        );
+        let mut held = verified.clone();
+        held.device_id = "replacement".into();
+        held.fingerprint = "b".repeat(64);
+        held.verified = false;
+        held.trusted = false;
+        held.needs_review = true;
+        let mut held_again = held.clone();
+        held_again.device_id = "other-replacement".into();
+        assert_eq!(
+            encryption_summary(&ready_status(vec![verified, held, held_again]), true),
+            EncryptionSummary::NeedsReview { people: 1 }
+        );
+        for problem in ["Could not read protected storage", "Refresh failed", ""] {
+            assert_eq!(
+                encryption_summary(&CryptoUiStatus { problem: Some(problem.into()), ..clean.clone() }, true),
+                EncryptionSummary::NeedsAttention
+            );
+        }
+    }
+
+    #[test]
+    fn notices_explain_what_happened_without_asking_for_approval() {
+        let notice = |kind| TrustNotice {
+            user_id: "person".into(),
+            device_id: "laptop".into(),
+            fingerprint: "a".repeat(64),
+            kind,
+        };
+        let (title, body) = trust_notice_text(&notice(TrustNoticeKind::CodeChanged), "Sebastian");
+        assert_eq!(title, "Sebastian's security code changed");
+        assert!(body.contains("stay end-to-end encrypted") && body.contains("compare security codes"));
+        let (title, body) = trust_notice_text(&notice(TrustNoticeKind::NewOwnDevice), "Sebastian");
+        assert_eq!(title, "A new device was added to your account");
+        assert!(body.contains("laptop") && body.contains("revoke"));
+    }
+
+    #[test]
+    fn approval_requires_all_sixty_four_hex_characters_from_the_expected_fingerprint() {
+        let fingerprint = "12ab".repeat(16);
+        assert!(fingerprint_matches(&fingerprint, &"12ab12ab ".repeat(8)));
+        assert!(fingerprint_matches(&fingerprint, &"12ab12ab\n".repeat(8)));
+        assert!(fingerprint_matches(&fingerprint, &fingerprint.to_uppercase()));
+        for entered in [
+            "12ab".repeat(15),
+            format!("{fingerprint}0"),
+            "12ac".repeat(16),
+            "１２ａｂ".repeat(16),
+            "zzab".repeat(16),
+        ] {
+            assert!(!fingerprint_matches(&fingerprint, &entered));
+        }
+        assert!(!fingerprint_matches("", ""));
+        assert!(!fingerprint_matches(&"x".repeat(64), &"x".repeat(64)));
+    }
+
+    #[test]
+    fn pasted_verification_card_is_bound_to_the_exact_community_account_device_and_code() {
+        let peer = plain_peer(&"12ab".repeat(16));
+        let card = VerificationCard {
+            relay_device_check: 1,
+            community: "community-id".into(),
+            account: peer.user_id.clone(),
+            device: peer.device_id.clone(),
+            security_code: peer.fingerprint.clone(),
+        };
+        let valid = serde_json::to_string_pretty(&card).unwrap();
+        assert!(approval_matches(&peer, "community-id", &valid));
+        assert!(!approval_matches(&peer, "different-community", &valid));
+        assert!(!approval_matches(&peer, "", &valid));
+        for (field, value) in [
+            ("community", serde_json::json!("other")),
+            ("account", serde_json::json!("other")),
+            ("device", serde_json::json!("other")),
+            ("security_code", serde_json::json!("12ac".repeat(16))),
+            ("relay_device_check", serde_json::json!(2)),
+            ("private_key", serde_json::json!("unexpected-field")),
+        ] {
+            let mut altered = serde_json::to_value(&card).unwrap();
+            altered[field] = value;
+            assert!(!approval_matches(&peer, "community-id", &altered.to_string()), "accepted changed {field}");
+        }
+        assert!(!approval_matches(&peer, "community-id", &valid[..valid.len() - 1]));
+        assert!(!approval_matches(&peer, "community-id", &format!("{}{}", " ".repeat(4096), peer.fingerprint)));
+        assert!(approval_matches(&peer, "community-id", &peer.fingerprint));
     }
 }

@@ -64,22 +64,29 @@ fn the_scanner_finds_a_claim_and_ignores_tests_and_comments() {
 
 #[test]
 fn no_status_text_makes_an_unbacked_claim() {
+    fn visit(dir: &std::path::Path, scanned: &mut usize, problems: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(&path, scanned, problems);
+                continue;
+            }
+            if path.extension().and_then(|e| e.to_str()) != Some("rs")
+                || path.file_name().and_then(|n| n.to_str()) == Some("honest_claims.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            *scanned += 1;
+            for (line, claim) in offending(&text) {
+                problems.push(format!("{}:{line}: {claim}", path.display()));
+            }
+        }
+    }
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut problems = Vec::new();
     let mut scanned = 0;
-    for entry in std::fs::read_dir(&folder).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().and_then(|e| e.to_str()) != Some("rs")
-            || path.file_name().and_then(|n| n.to_str()) == Some("honest_claims.rs")
-        {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).unwrap();
-        scanned += 1;
-        for (line, claim) in offending(&text) {
-            problems.push(format!("{}:{line}: {claim}", path.display()));
-        }
-    }
+    visit(&folder, &mut scanned, &mut problems);
     assert!(scanned > 100, "the scan must cover the client source");
     assert!(problems.is_empty(), "{problems:#?}");
 }

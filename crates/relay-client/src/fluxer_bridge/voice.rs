@@ -22,9 +22,11 @@ use relay_fluxer_bridge::{Ids, Request, Response};
 use relay_protocol::{Bootstrap, PrivateCall, VoiceTicket};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+const MAX_JOIN_SOUNDS: usize = 32;
 
 pub(super) const AREA: Area = Area {
     name: "voice",
@@ -150,6 +152,7 @@ impl CallEngine for Engine {
             rtc.cancel();
         }
         media::if_engine(|engine| {
+            engine.update_ducking(false, false, 1.0);
             engine.stop_voice();
             engine.stop_microphone_test();
         });
@@ -251,6 +254,12 @@ struct Voice {
     /// Who sat in which voice room at the last snapshot, for the join and
     /// leave sounds (`sound_cues::room_change`, as the egui app plays them).
     room_snapshot: Option<Bootstrap>,
+    /// Custom per-member join sounds fetched for the current server URL.
+    join_for: String,
+    join_sounds: HashMap<String, (u64, Arc<Vec<f32>>)>,
+    join_pending: HashSet<(String, u64)>,
+    join_play_requested: Option<(String, u64, Instant)>,
+    join_playback: Option<crate::voice_clips::Playback>,
     last_line: Option<Instant>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
@@ -277,6 +286,11 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             private_requests: HashMap::new(),
             call_server: None,
             room_snapshot: None,
+            join_for: String::new(),
+            join_sounds: HashMap::new(),
+            join_pending: HashSet::new(),
+            join_play_requested: None,
+            join_playback: None,
             last_line: None,
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
@@ -523,14 +537,27 @@ fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
 /// "decline" button sends no op 4).
 fn stop_ringing(core: &mut Core, server_id: &str, peer: &str) {
     let now = now_unix(core);
-    let Some((call_id, ours)) = core.server(server_id).and_then(|bootstrap| {
+    let Some((call_id, ours, people)) = core.server(server_id).and_then(|bootstrap| {
         let own = bootstrap.user.id.as_str();
+        let people = bootstrap.capabilities.iter().any(|c| c == "people-v1");
         calls::call_with(bootstrap, own, peer, now)
             .filter(|call| call.state == "ringing")
-            .map(|call| (call.id.clone(), call.caller_id == own))
+            .map(|call| (call.id.clone(), call.caller_id == own, people))
     }) else {
         return;
     };
+    // Declining a background Friends call never switches the active server.
+    if !ours && people && core.active_server() != Some(server_id) {
+        if let Some(origin) = origin(core, server_id) {
+            let request_id = core.request_id();
+            let _ = core.send(Command::DeclinePeopleCall {
+                origin,
+                call_id,
+                request_id,
+            });
+            return;
+        }
+    }
     with_voice(core, |core, voice| {
         send(
             core,
@@ -643,6 +670,77 @@ fn on_update(core: &mut Core, update: &Update) {
                 apply(core, voice, outs);
             });
         }
+        Update::WhisperInvalidated { peer } => {
+            media::if_engine(|engine| engine.invalidate_whisper(peer));
+        }
+        Update::WhisperKeys {
+            origin: key_origin,
+            channel_id,
+            peer,
+            keys,
+        } => {
+            with_voice(core, |core, voice| {
+                let matches_call = voice.call.channel() == Some(channel_id.as_str())
+                    && voice
+                        .call
+                        .server_id()
+                        .and_then(|id| origin(core, id))
+                        .as_ref()
+                        == Some(key_origin);
+                if !matches_call {
+                    return;
+                }
+                match keys {
+                    Ok(keys) => {
+                        if let Some(Err(error)) =
+                            media::if_engine(|engine| engine.install_whisper(peer, keys.clone()))
+                        {
+                            core.deliver(&error_event(&error));
+                        }
+                    }
+                    Err(error) => {
+                        core.deliver(&error_event(&format!("Whisper unavailable: {error}")));
+                    }
+                }
+            });
+        }
+        Update::JoinSoundFetched {
+            url,
+            user_id,
+            version,
+            result,
+        } => {
+            with_voice(core, |_, voice| {
+                voice.join_pending.remove(&(user_id.clone(), *version));
+                if voice.join_for != *url {
+                    return;
+                }
+                let Ok(samples) = result
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|bytes| {
+                        relay_protocol::voice_clip::VoiceClip::validate_join_sound(bytes)
+                            .map_err(str::to_string)
+                    })
+                    .and_then(|clip| crate::voice_clips::decode(&clip))
+                else {
+                    return;
+                };
+                let samples = Arc::new(samples);
+                if voice.join_sounds.len() >= MAX_JOIN_SOUNDS {
+                    voice.join_sounds.clear();
+                }
+                voice
+                    .join_sounds
+                    .insert(user_id.clone(), (*version, samples.clone()));
+                if voice.join_play_requested.as_ref().is_some_and(|(u, v, at)| {
+                    u == user_id && *v == *version && at.elapsed() < Duration::from_secs(5)
+                }) {
+                    voice.join_play_requested = None;
+                    start_join_playback(voice, &samples);
+                }
+            });
+        }
         Update::RtcToken {
             ticket,
             request_id,
@@ -727,10 +825,9 @@ fn server_changed(core: &mut Core, server_id: &str) {
     });
 }
 
-/// Someone joined or left the room we are in: Relay's join or leave sound,
-/// through Relay's output device and sound settings. Fluxer's own sounds for
-/// this are silenced in Relay's window (patch 010). Custom join sounds of
-/// the egui app are not played here yet.
+/// Someone joined or left the room we are in: Relay's custom join sound (if
+/// the member has one and join sounds are enabled) or built-in join/leave sound,
+/// through Relay's output device and sound settings.
 fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
     let next = Bootstrap {
         server_id: bootstrap.server_id.clone(),
@@ -750,10 +847,70 @@ fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
     let Some(previous) = previous else {
         return;
     };
+    let joined = crate::sound_cues::joined_members(&previous, bootstrap, &channel);
+    if !joined.is_empty() && play_join_sound(core, voice, bootstrap, &joined) {
+        return;
+    }
     // room_change ignores other servers, our own join or leave and reconnects.
     if let Some(cue) = crate::sound_cues::room_change(&previous, bootstrap, &channel) {
         let _ = media::with_engine(|engine| engine.play_tone(cue));
     }
+}
+
+fn play_join_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap, joined: &[String]) -> bool {
+    if !media::prefs_get::<bool>("join_sounds").unwrap_or(true) {
+        return false;
+    }
+    let Some(url) = core.server_url(&bootstrap.server_id) else {
+        return false;
+    };
+    if voice.join_for != url {
+        voice.join_for = url.to_owned();
+        voice.join_sounds.clear();
+        voice.join_pending.clear();
+    }
+    let Some((user, version)) = joined.iter().find_map(|user| {
+        bootstrap
+            .assets
+            .iter()
+            .find(|a| a.kind == "join_sound" && &a.name == user)
+            .map(|a| (user.clone(), a.version))
+    }) else {
+        return false;
+    };
+    if let Some((cached, samples)) = voice.join_sounds.get(&user) {
+        if *cached == version {
+            let samples = samples.clone();
+            start_join_playback(voice, &samples);
+            return true;
+        }
+    }
+    voice.join_play_requested = Some((user.clone(), version, Instant::now()));
+    if voice.join_pending.insert((user.clone(), version)) {
+        let origin = CommandOrigin {
+            url: url.to_owned(),
+            server_id: bootstrap.server_id.clone(),
+            user_id: bootstrap.user.id.clone(),
+        };
+        if core
+            .send(Command::FetchJoinSound {
+                origin,
+                user_id: user.clone(),
+                version,
+            })
+            .is_err()
+        {
+            voice.join_pending.remove(&(user, version));
+        }
+    }
+    true
+}
+
+fn start_join_playback(voice: &mut Voice, samples: &[f32]) {
+    let settings = media::audio_settings();
+    let volume = settings.sound_volume * 2.0;
+    voice.join_playback =
+        crate::voice_clips::Playback::start(samples, settings.output_device.clone(), volume).ok();
 }
 
 /// The volumes saved per person (here or in the old app) for everyone in
@@ -1019,9 +1176,17 @@ fn speaking(core: &mut Core, voice: &mut Voice) {
     let Some(server_id) = voice.call.server_id().map(str::to_owned) else {
         return;
     };
-    let Some((speaking, transmitting)) =
-        media::if_engine(|engine| (engine.speaking_users(), engine.is_transmitting()))
-    else {
+    let Some((speaking, transmitting)) = media::if_engine(|engine| {
+        let speaking = engine.speaking_users();
+        let transmitting = engine.is_transmitting();
+        let audio = engine.active_settings();
+        engine.update_ducking(
+            audio.ducking_enabled,
+            voice.call.channel().is_some() && (!speaking.is_empty() || transmitting),
+            audio.ducking_volume,
+        );
+        (speaking, transmitting)
+    }) else {
         return;
     };
     let own = core
@@ -1063,15 +1228,43 @@ fn extras(core: &mut Core, voice: &mut Voice) {
         .filter(|user| priority_keys.contains(&peer_key(core, &server_id, user)))
         .cloned()
         .collect();
-    let Some((whisper_enabled, targets, ready)) = media::if_engine(|engine| {
+    let peer_set: BTreeSet<String> = members
+        .iter()
+        .filter(|user| user.as_str() != bootstrap.user.id.as_str())
+        .cloned()
+        .collect();
+    let Some((whisper_enabled, targets, ready, prepare_peers)) = media::if_engine(|engine| {
         engine.set_priority_users(priority.clone());
+        engine.retain_whisper_peers(&peer_set);
+        let enabled = engine.active_settings().whisper_enabled;
+        let mut prepare = Vec::new();
+        if enabled {
+            for peer in &peer_set {
+                if engine.prepare_whisper(peer) {
+                    prepare.push(peer.clone());
+                }
+            }
+        }
         let targets = engine.whisper_targets();
         let ready =
             !targets.is_empty() && targets.iter().all(|target| engine.whisper_ready(target));
-        (engine.active_settings().whisper_enabled, targets, ready)
+        (enabled, targets, ready, prepare)
     }) else {
         return;
     };
+    if let (Some(channel_id), Some(call_origin)) = (&channel, origin(core, &server_id)) {
+        for peer in prepare_peers {
+            let _ = call_command(
+                core,
+                voice,
+                Command::PrepareWhisper {
+                    origin: call_origin.clone(),
+                    channel_id: channel_id.clone(),
+                    peer,
+                },
+            );
+        }
+    }
     let snowflake = |core: &mut Core, user: &String| {
         Ids::existing(
             &*core.ids(),

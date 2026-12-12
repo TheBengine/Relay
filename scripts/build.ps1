@@ -14,9 +14,8 @@ param(
     [switch]$WithoutNativeRtc,
     # Leaves out the account-free connection (relay-iroh.exe) and its route.
     [switch]$WithoutIroh,
-    # The new interface's files: the web.zip made by scripts/build-web-ui.sh
-    # --archive. It is put in dist beside relay.exe, which then starts in the
-    # new window. Without it relay.exe opens the classic window.
+    # The interface archive (`web.zip`) made by scripts/build-web-ui.sh
+    # --archive. Required: put in dist beside relay.exe.
     [string]$WebUiArchive
 )
 $ErrorActionPreference = 'Stop'
@@ -37,10 +36,11 @@ if (-not $OutputDirectory) { $OutputDirectory=$packageRoot }
 $OutputDirectory=Get-RelayDirectPath $OutputDirectory
 if ($NativeSdkDirectory) { $NativeSdkDirectory=Get-RelayDirectPath $NativeSdkDirectory }
 if ($SfuCacheDirectory) { $SfuCacheDirectory=Get-RelayDirectPath $SfuCacheDirectory }
-if ($WebUiArchive) {
-    $WebUiArchive=Get-RelayDirectPath $WebUiArchive
-    if (-not [IO.File]::Exists($WebUiArchive)) { throw 'WebUiArchive must be the web.zip made by scripts/build-web-ui.sh --archive.' }
+if (-not $WebUiArchive) {
+    throw 'WebUiArchive is required: pass the web.zip made by scripts/build-web-ui.sh --archive.'
 }
+$WebUiArchive=Get-RelayDirectPath $WebUiArchive
+if (-not [IO.File]::Exists($WebUiArchive)) { throw 'WebUiArchive must be the web.zip made by scripts/build-web-ui.sh --archive.' }
 $publicationStage=Join-Path $BuildDirectory ('publish-'+[Guid]::NewGuid().ToString('N'))
 if ($CMakeDirectory) {
     $CMakeDirectory = Get-RelayDirectPath $CMakeDirectory
@@ -99,11 +99,8 @@ try {
     foreach ($binary in @('relay.exe', 'relay-server.exe')) {
         Copy-Item -LiteralPath (Join-Path $BuildDirectory "$Target\$profile\$binary") -Destination $dist -Force
     }
-    $webUiNames=@()
-    if($WebUiArchive){
-        Copy-Item -LiteralPath $WebUiArchive -Destination (Join-Path $dist 'web.zip') -Force
-        $webUiNames=@('dist\web.zip')
-    }
+    Copy-Item -LiteralPath $WebUiArchive -Destination (Join-Path $dist 'web.zip') -Force
+    $webUiNames=@('dist\web.zip')
     & (Join-Path $PSScriptRoot 'build-network-helper.ps1') -OutputPath (Join-Path $dist 'relay-network.exe') -GoExecutable $goSettings.Executable -GoModuleCache $goSettings.ModuleCache -GoBuildCache $goSettings.BuildCache | Out-Null
     if(-not $WithoutNativeRtc){
         Copy-Item -LiteralPath (Join-Path $env:LK_CUSTOM_WEBRTC 'LICENSE.md') -Destination (Join-Path $publicationStage 'docs\LICENSE-libwebrtc.md') -Force

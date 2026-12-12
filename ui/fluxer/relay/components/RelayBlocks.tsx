@@ -10,7 +10,7 @@ import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
 import {useLingui} from '@lingui/react';
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {FlowBlock, FlowField} from '../state/FlowTypes';
 import {ChoiceRow, Note, SliderRow} from './RelayControls';
 import styles from './RelaySettings.module.css';
@@ -66,9 +66,41 @@ export function Block({block}: {block: FlowBlock}) {
 }
 
 export function Field({field, onInput}: {field: FlowField; onInput: (id: string, value: string | boolean | number) => void}) {
-	// Text is kept locally while typing and sent after a short pause; passwords are sent once and not kept by Rust's view.
-	const [text, setText] = useState(field.kind === 'text' || field.kind === 'password' ? field.value : '');
+	// Text is kept locally while typing and sent quickly (and flushed on blur);
+	// passwords are sent once and not kept by Rust's view.
+	const initial = field.kind === 'text' || field.kind === 'password' ? field.value : '';
+	const [text, setText] = useState(initial);
+	const focused = useRef(false);
+	const pending = useRef<string | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		if (field.kind === 'text' && !focused.current) {
+			setText(field.value);
+		}
+	}, [field.id, field.kind, field.value]);
+
+	useEffect(() => {
+		return () => {
+			if (timer.current) {
+				clearTimeout(timer.current);
+				timer.current = null;
+			}
+		};
+	}, []);
+
+	const flush = () => {
+		if (timer.current) {
+			clearTimeout(timer.current);
+			timer.current = null;
+		}
+		if (pending.current !== null) {
+			const value = pending.current;
+			pending.current = null;
+			onInput(field.id, value);
+		}
+	};
+
 	if (field.kind === 'choice') {
 		return (
 			<div className={styles.stack}>
@@ -129,11 +161,19 @@ export function Field({field, onInput}: {field: FlowField; onInput: (id: string,
 			error={field.error ?? undefined}
 			autoComplete="off"
 			spellCheck={false}
+			onFocus={() => {
+				focused.current = true;
+			}}
+			onBlur={() => {
+				focused.current = false;
+				flush();
+			}}
 			onChange={(event) => {
 				const value = event.target.value;
 				setText(value);
+				pending.current = value;
 				if (timer.current) clearTimeout(timer.current);
-				timer.current = setTimeout(() => onInput(field.id, value), 200);
+				timer.current = setTimeout(flush, 60);
 			}}
 		/>
 	);

@@ -130,10 +130,13 @@ release contains.
 ## Get started
 
 1. **Download and install** [Relay-Setup.exe](https://github.com/TheBengine/Relay/releases/latest/download/Relay-Setup.exe).
-2. **Create a Relay account.** You don't need an invitation.
-3. **Open Friends** to message and call people, or **create a server** for your group.
-4. **Invite your friends.** Open **Invite friends**, copy the invitation and send it.
-   Your friend opens the link, chooses **Open Relay** and joins.
+2. **Choose how to begin on the start screen:**
+   - **Join with an invitation** — paste a friend's invitation link or code.
+   - **Sign in to a server** — connect to an existing server by address with username and password (or passkey).
+   - **Continue with my Relay account** — sign in to your shared Relay account for Friends and DMs.
+   - **Host a server on this PC** — create and run a server directly on your computer.
+3. **Invite your friends.** Open **Invite friends**, copy the invitation and send it.
+   Your friend opens the link, chooses **Open Relay** (or **Join with an invitation**) and joins.
 
 The server runs on the host's computer, so keep it on while your friends use it,
 or [move it to an always-on machine](docs/operator/README.md).
@@ -162,7 +165,8 @@ Relay is a Rust workspace:
 
 | Crate | What it is |
 | --- | --- |
-| [`relay-client`](crates/relay-client) | The Windows app (egui), with native WebRTC for calls |
+| [`relay-client`](crates/relay-client) | The Windows app (WebView2 / Fluxer UI), with native WebRTC for calls |
+| [`relay-fluxer-bridge`](crates/relay-fluxer-bridge) | Pure bridge translating Relay protocol, E2EE, voice and admin state for the UI |
 | [`relay-server`](crates/relay-server) | The community server: accounts, chat, media signaling, backups |
 | [`relay-protocol`](crates/relay-protocol) | Messages shared by the app and server |
 | [`relay-crypto`](crates/relay-crypto) | End-to-end encryption and device keys |

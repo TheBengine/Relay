@@ -6,7 +6,7 @@
 //! whispering to one person. Nothing new is sent to the server: the server
 //! still checks each recipient, and members who are not in voice are named as
 //! not reachable instead of being silently dropped.
-use super::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_SQUADS: usize = 8;
@@ -129,7 +129,8 @@ impl Squads {
     }
 
     /// The squad after `current` in this scope, wrapping around.
-    pub(super) fn next_after(&self, scope: &str, current: Option<&str>) -> Option<String> {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn next_after(&self, scope: &str, current: Option<&str>) -> Option<String> {
         let list = self.list(scope);
         let index = current
             .and_then(|name| list.iter().position(|s| s.name == name))
@@ -139,15 +140,17 @@ impl Squads {
 }
 
 /// Who a whisper to this squad reaches right now.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Reach {
+pub(crate) struct Reach {
     /// Members in voice in this community, other than you.
     pub reachable: Vec<String>,
     /// Members not in voice: a whisper does not reach them.
     pub absent: Vec<String>,
 }
 
-pub(super) fn reach(squad: &Squad, in_voice: &BTreeSet<String>, me: &str) -> Reach {
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn reach(squad: &Squad, in_voice: &BTreeSet<String>, me: &str) -> Reach {
     let mut result = Reach::default();
     for member in squad.members.iter().filter(|m| m.as_str() != me) {
         if in_voice.contains(member) {
@@ -160,7 +163,8 @@ pub(super) fn reach(squad: &Squad, in_voice: &BTreeSet<String>, me: &str) -> Rea
 }
 
 /// What the squad bar says. Counts only what the voice list shows.
-pub(super) fn reach_text(name: &str, reach: &Reach) -> String {
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn reach_text(name: &str, reach: &Reach) -> String {
     let total = reach.reachable.len() + reach.absent.len();
     match (reach.reachable.len(), total) {
         (_, 0) => format!("{name}: no members yet"),
@@ -168,284 +172,6 @@ pub(super) fn reach_text(name: &str, reach: &Reach) -> String {
         (1, 1) => format!("{name}: 1 in voice"),
         (n, t) if n == t => format!("{name}: all {t} in voice"),
         (n, t) => format!("{name}: {n} of {t} in voice"),
-    }
-}
-
-#[derive(Default)]
-pub(super) struct State {
-    /// The squad the whisper currently points at, in this session only.
-    pub active: Option<String>,
-    pub window_open: bool,
-    pub new_name: String,
-    pub renaming: Option<(String, String)>,
-    pub error: Option<&'static str>,
-}
-
-impl RelayApp {
-    fn squad_scope(&self) -> String {
-        self.conversation_scope()
-            .unwrap_or_else(|| self.login.url.clone())
-    }
-
-    fn voice_user_ids(&self) -> BTreeSet<String> {
-        self.bootstrap
-            .as_ref()
-            .map(|b| b.voice_members.iter().map(|m| m.user.id.clone()).collect())
-            .unwrap_or_default()
-    }
-
-    fn my_user_id(&self) -> String {
-        self.session.as_ref().map(|s| s.user.id.clone()).unwrap_or_default()
-    }
-
-    fn member_name(&self, id: &str) -> String {
-        self.bootstrap
-            .as_ref()
-            .and_then(|b| b.members.iter().find(|m| m.id == id))
-            .map_or_else(|| "Former member".to_owned(), |m| profile_ui::display_name(m).to_owned())
-    }
-
-    /// Point the existing whisper at the squad's members who are in voice.
-    pub(super) fn whisper_to_squad(&mut self, name: &str) {
-        let scope = self.squad_scope();
-        let Some(squad) = self.prefs.squads.list(&scope).iter().find(|s| s.name == name).cloned() else {
-            self.squads.error = Some(SquadError::Missing.text());
-            return;
-        };
-        let whisper_on = self
-            .media
-            .as_ref()
-            .is_some_and(|media| media.active_settings().whisper_enabled);
-        if self.voice_channel.is_none() || !whisper_on {
-            self.notice = Some((
-                if self.voice_channel.is_none() {
-                    "Join voice to whisper to a squad"
-                } else {
-                    "Turn on Private whisper in Voice settings to use squads"
-                }
-                .into(),
-                Instant::now(),
-            ));
-            return;
-        }
-        let reach = reach(&squad, &self.voice_user_ids(), &self.my_user_id());
-        if reach.reachable.is_empty() {
-            self.notice = Some((reach_text(&squad.name, &reach), Instant::now()));
-            return;
-        }
-        if let Some(media) = &self.media {
-            media.select_whisper_group(reach.reachable.clone());
-        }
-        self.squads.active = Some(squad.name.clone());
-        self.notice = Some((
-            format!("Hold F8 to whisper. {}", reach_text(&squad.name, &reach)),
-            Instant::now(),
-        ));
-    }
-
-    pub(super) fn whisper_next_squad(&mut self) {
-        let scope = self.squad_scope();
-        match self.prefs.squads.next_after(&scope, self.squads.active.as_deref()) {
-            Some(name) => self.whisper_to_squad(&name),
-            None => {
-                self.notice = Some(("Create a squad first: open Squads in the voice room".into(), Instant::now()));
-            }
-        }
-    }
-
-    /// The overlay and voice room line for the active squad, if any.
-    pub(super) fn active_squad_line(&self) -> Option<String> {
-        let name = self.squads.active.as_ref()?;
-        let squad = self
-            .prefs
-            .squads
-            .list(&self.squad_scope())
-            .iter()
-            .find(|s| &s.name == name)?;
-        // Only while the whisper still points at this squad's reachable members.
-        let targets: BTreeSet<String> = self
-            .media
-            .as_ref()
-            .map(|media| media.whisper_targets().into_iter().collect())
-            .unwrap_or_default();
-        let reach = reach(squad, &self.voice_user_ids(), &self.my_user_id());
-        let same = !targets.is_empty() && targets.iter().all(|t| squad.members.contains(t));
-        same.then(|| format!("Squad {} · F8", reach_text(&squad.name, &reach)))
-    }
-
-    /// Context-menu entries for one person: add to or remove from each squad.
-    pub(super) fn squad_menu(&mut self, ui: &mut egui::Ui, user_id: &str) {
-        let scope = self.squad_scope();
-        let squads = self.prefs.squads.list(&scope).to_vec();
-        // Flat entries: a nested menu opens only on hover, which keyboard and
-        // screen-reader users cannot reach.
-        ui.separator();
-        {
-            for squad in &squads {
-                let inside = squad.members.contains(user_id);
-                let label = if inside {
-                    format!("Remove from {}", squad.name)
-                } else {
-                    format!("Add to {}", squad.name)
-                };
-                if ui.button(label).clicked() {
-                    let result = if inside {
-                        self.prefs.squads.remove(&scope, &squad.name, user_id)
-                    } else {
-                        self.prefs.squads.add(&scope, &squad.name, user_id)
-                    };
-                    match result {
-                        Ok(()) => self.defer_preferences(),
-                        Err(error) => self.notice = Some((error.text().into(), Instant::now())),
-                    }
-                    ui.close_menu();
-                }
-            }
-            if ui
-                .button(if squads.is_empty() { "Create a squad…" } else { "Manage squads…" })
-                .clicked()
-            {
-                self.squads.window_open = true;
-                ui.close_menu();
-            }
-        }
-    }
-
-    /// The voice room's squad row: one button per squad, plus Manage.
-    pub(super) fn squad_bar(&mut self, ui: &mut egui::Ui) {
-        let scope = self.squad_scope();
-        let squads = self.prefs.squads.list(&scope).to_vec();
-        let in_voice = self.voice_user_ids();
-        let me = self.my_user_id();
-        let mut chosen = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new("SQUADS")
-                    .size(font_size(crate::appearance::TEXT_CAPTION))
-                    .color(c_muted())
-                    .strong(),
-            );
-            for squad in &squads {
-                let text = reach_text(&squad.name, &reach(squad, &in_voice, &me));
-                let active = self.squads.active.as_deref() == Some(squad.name.as_str());
-                if ui
-                    .selectable_label(active, text)
-                    .on_hover_text("Point the whisper at this squad, then hold F8. Ctrl + Shift + S picks the next squad.")
-                    .clicked()
-                {
-                    chosen = Some(squad.name.clone());
-                }
-            }
-            if ui.small_button(if squads.is_empty() { "Create a squad" } else { "Manage" }).clicked() {
-                self.squads.window_open = true;
-            }
-        });
-        if let Some(name) = chosen {
-            self.whisper_to_squad(&name);
-        }
-    }
-
-    /// Drawn with the app's other dialogs, so it can never stay open unseen.
-    pub(super) fn squads_window(&mut self, ctx: &egui::Context) {
-        if !self.squads.window_open {
-            return;
-        }
-        let scope = self.squad_scope();
-        // Esc closes it, like the app's other dialogs.
-        let mut open = !ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let mut changed = false;
-        desktop_ui::dialog(ctx, "Squads")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(380.0)
-            .show(ctx, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new("Saved on this PC for this community. Add people from their voice menu. A whisper reaches only squad members who are in voice.")
-                            .size(font_size(crate::appearance::TEXT_CAPTION))
-                            .color(c_muted()),
-                    )
-                    .wrap(true),
-                );
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.squads.new_name)
-                            .hint_text(crate::app::hint("New squad name"))
-                            .char_limit(MAX_NAME),
-                    );
-                    if ui.add(secondary("Create")).clicked() {
-                        match self.prefs.squads.create(&scope, &self.squads.new_name) {
-                            Ok(_) => {
-                                self.squads.new_name.clear();
-                                self.squads.error = None;
-                                changed = true;
-                            }
-                            Err(error) => self.squads.error = Some(error.text()),
-                        }
-                    }
-                });
-                if let Some(error) = self.squads.error {
-                    ui.colored_label(c_bad(), error);
-                }
-                for squad in self.prefs.squads.list(&scope).to_vec() {
-                    ui.add_space(6.0);
-                    ui.separator();
-                    ui.add_space(2.0);
-                    ui.horizontal(|ui| {
-                        if let Some((from, draft)) = &mut self.squads.renaming {
-                            if *from == squad.name {
-                                ui.add(egui::TextEdit::singleline(draft).char_limit(MAX_NAME));
-                                if ui.small_button("Save").clicked() {
-                                    let (from, draft) = (from.clone(), draft.clone());
-                                    match self.prefs.squads.rename(&scope, &from, &draft) {
-                                        Ok(name) => {
-                                            if self.squads.active.as_deref() == Some(from.as_str()) {
-                                                self.squads.active = Some(name);
-                                            }
-                                            self.squads.renaming = None;
-                                            self.squads.error = None;
-                                            changed = true;
-                                        }
-                                        Err(error) => self.squads.error = Some(error.text()),
-                                    }
-                                }
-                                return;
-                            }
-                        }
-                        ui.label(RichText::new(&squad.name).strong());
-                        if ui.small_button("Rename").clicked() {
-                            self.squads.renaming = Some((squad.name.clone(), squad.name.clone()));
-                        }
-                        if ui.small_button("Delete").clicked()
-                            && self.prefs.squads.delete(&scope, &squad.name).is_ok()
-                        {
-                            if self.squads.active.as_deref() == Some(squad.name.as_str()) {
-                                self.squads.active = None;
-                            }
-                            changed = true;
-                        }
-                    });
-                    if squad.members.is_empty() {
-                        ui.label(RichText::new("No members yet.").color(c_muted()));
-                    }
-                    for member in &squad.members {
-                        ui.horizontal(|ui| {
-                            ui.add_space(12.0);
-                            ui.label(self.member_name(member));
-                            if ui.small_button("Remove").clicked()
-                                && self.prefs.squads.remove(&scope, &squad.name, member).is_ok()
-                            {
-                                changed = true;
-                            }
-                        });
-                    }
-                }
-            });
-        self.squads.window_open = open;
-        if changed {
-            self.defer_preferences();
-        }
     }
 }
 

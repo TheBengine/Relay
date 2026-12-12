@@ -1,5 +1,9 @@
 # Installation og reparation – fase5
 
+## Native reparationsdialog — 12. december 2026
+
+Efter fjernelsen af det klassiske egui-vindue viser klienten en indbygget Windows-dialog (`MessageBoxW` + `ShellExecuteW` i `web_shell::show_installation_repair_dialog`) ved ufuldstændig/beskadiget installation, manglende `web.zip` eller manglende Microsoft Edge WebView2, så reparation virker uden WebView2 eller profilindlæsning.
+
 ## Genstart efter afsluttet installation — 5. november 2026
 
 Installeren kan nå at afslutte, før den genstartede klient åbner dens proces. Hvis Windows angiver, at proces-ID'et ikke længere findes, fortsætter klienten til den normale kontrol af installationens statusmarkører. En uafsluttet installation spærrer fortsat opstart. En observerbar proces skal stadig matche oprettelsestiden og afslutte inden for ventetiden.

@@ -1,10 +1,10 @@
 //! Squads (`squads.*`, R35): named whisper groups saved on this PC per
-//! community, with the egui squads window's rules (`crate::app::squads`).
+//! community (`crate::squads`).
 //! The page speaks Fluxer user ids; this file turns them into Relay ids of
 //! the selected community and back. Whispering to a squad is the voice area's.
 
 use super::super::{media, Core};
-use crate::app::squads::{Squads, MAX_MEMBERS, MAX_NAME, MAX_SQUADS};
+use crate::squads::{Squads, MAX_MEMBERS, MAX_NAME, MAX_SQUADS};
 use crate::community::SavedCommunity;
 use relay_fluxer_bridge::ids::Kind;
 use relay_fluxer_bridge::relay_host::dispatch::param_str;
@@ -39,7 +39,7 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
         });
 }
 
-fn refused(error: crate::app::squads::SquadError) -> ApiError {
+fn refused(error: crate::squads::SquadError) -> ApiError {
     ApiError::new(ErrorCode::Failed, error.text())
 }
 

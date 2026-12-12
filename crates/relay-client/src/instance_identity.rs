@@ -27,7 +27,7 @@ use windows::{
     },
 };
 
-const IDENTITY_ERROR: &str = "Windows could not verify this Relay session. Open Relay and paste the invitation in Join friends.";
+const IDENTITY_ERROR: &str = "Windows could not verify this Relay session. Open Relay and paste the invitation in Join with an invitation.";
 pub const PIPE_ACCESS: u32 = 0x0012019b; // Individual read/write rights; excludes pipe-instance creation.
 
 pub fn wide(value: &str) -> Vec<u16> {

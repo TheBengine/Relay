@@ -12,14 +12,25 @@
 //! account exists it is saved with the exact new server's id, resumed only for
 //! that server, and removed when the way of sharing is actually in place or the
 //! person changes or drops it.
-use super::*;
-use crate::appearance::{TEXT_BODY, TEXT_CAPTION};
-use host_setup_ui::{Choice, Sharing};
 use relay_protocol::ProtectionLevel;
+use serde::{Deserialize, Serialize};
 
-#[cfg(all(test, windows))]
-#[path = "creation_native_fixture.rs"]
-mod native_fixture;
+/// What the host picked under "Change connection", or when creating a server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Choice {
+    #[default]
+    Iroh,
+    Tailscale,
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sharing {
+    Tailscale,
+    Iroh,
+    Both,
+}
 
 pub(crate) const SCOPE: &str =
     "These choices are for this server only. They do not change your Relay account, your other servers or Friends.";
@@ -51,7 +62,8 @@ pub(crate) struct Choices {
 impl Choices {
     /// Missing support must not silently choose another transport. Confirmation
     /// checks availability and leaves an explicit alternative to the user.
-    pub(super) fn recommended(_iroh_available: bool) -> Self {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn recommended(_iroh_available: bool) -> Self {
         Self {
             protection: ProtectionLevel::Protected,
             route: Choice::Iroh,
@@ -127,6 +139,7 @@ pub(crate) fn summary(choices: Choices) -> String {
 // ---------------------------------------------------------------------------
 // The saved plan
 
+#[cfg_attr(not(test), allow(dead_code))]
 const PLAN_LIFETIME_SECS: u64 = 30 * 24 * 60 * 60;
 
 pub(crate) fn now_secs() -> u64 {
@@ -160,21 +173,24 @@ impl Pending {
     }
 
     /// Well formed and not older than 30 days (or from a clock a day ahead).
-    pub(super) fn valid(&self, now: u64) -> bool {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn valid(&self, now: u64) -> bool {
         valid_server_id(&self.server_id)
             && self.created <= now.saturating_add(24 * 60 * 60)
             && now.saturating_sub(self.created) <= PLAN_LIFETIME_SECS
     }
 
     /// The route, only for exactly this server.
-    pub(super) fn route_for(&self, server_id: &str, now: u64) -> Option<Choice> {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn route_for(&self, server_id: &str, now: u64) -> Option<Choice> {
         (self.valid(now) && self.server_id == server_id).then_some(self.route)
     }
 }
 
 /// The plan for the server that is signed in now: it must be this server's own
 /// id and a server on this PC. A plan for another server is never replayed.
-pub(super) fn plan_for(
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn plan_for(
     pending: Option<&Pending>,
     server_id: &str,
     local: bool,
@@ -188,7 +204,8 @@ pub(super) fn plan_for(
 
 /// Read the saved plan leniently: anything unreadable becomes "no plan", so a
 /// damaged value can never cost the person their other preferences.
-pub(super) fn lenient_pending<'de, D>(deserializer: D) -> Result<Option<Pending>, D::Error>
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn lenient_pending<'de, D>(deserializer: D) -> Result<Option<Pending>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -199,7 +216,8 @@ where
 /// Remove the saved plan only if it belongs to this server. A plan made for
 /// another server is left exactly as it is, and so is any plan when nobody is
 /// signed in. Returns whether something was removed.
-pub(super) fn clear_pending_for(pending: &mut Option<Pending>, server_id: Option<&str>) -> bool {
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn clear_pending_for(pending: &mut Option<Pending>, server_id: Option<&str>) -> bool {
     let belongs = matches!(
         (pending.as_ref(), server_id),
         (Some(plan), Some(id)) if plan.server_id == id
@@ -212,7 +230,8 @@ pub(super) fn clear_pending_for(pending: &mut Option<Pending>, server_id: Option
 
 /// Point this server's saved plan at another way. A plan for another server is
 /// left alone. Returns whether the plan was changed.
-pub(super) fn retarget_pending(
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn retarget_pending(
     pending: &mut Option<Pending>,
     server_id: Option<&str>,
     route: Choice,
@@ -229,7 +248,8 @@ pub(super) fn retarget_pending(
 /// A record that is expired, from the future or malformed is useless to every
 /// server, so it is removed whichever server is signed in. A valid record is
 /// never touched here. Returns whether something was removed.
-pub(super) fn drop_invalid(pending: &mut Option<Pending>, now: u64) -> bool {
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn drop_invalid(pending: &mut Option<Pending>, now: u64) -> bool {
     if pending.as_ref().is_some_and(|plan| !plan.valid(now)) {
         *pending = None;
         true
@@ -239,7 +259,8 @@ pub(super) fn drop_invalid(pending: &mut Option<Pending>, now: u64) -> bool {
 }
 
 /// The first account exists: bind the choice made before it to this server.
-pub(super) fn commit_plan(
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn commit_plan(
     chosen: &mut Option<Choice>,
     server_id: &str,
     now: u64,
@@ -252,39 +273,34 @@ pub(super) fn commit_plan(
 // ---------------------------------------------------------------------------
 // Carrying the plan out
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Attempt {
+enum Attempt {
     #[default]
     Idle,
-    /// The account-free sharing was asked to start.
     Starting,
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RouteFailure {
-    /// This copy of Relay cannot do it. Retrying does not help.
+enum RouteFailure {
     Unavailable,
-    /// It was asked to start and did not come up.
     DidNotStart,
 }
 
+#[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum RouteStep {
-    /// Something else is running; look again next frame.
+enum RouteStep {
     Wait,
-    /// Start the account-free sharing now.
     Start,
-    /// Open the Tailscale step; its own button starts the sign-in.
     ShowTailscale,
-    /// The chosen way is in place. The plan is done.
     Established,
-    /// The server is shared another way. Leave it; the plan is done.
     SharedElsewhere,
-    /// The chosen way is not available or did not start. Keep the plan.
     Failed(RouteFailure),
 }
 
-pub(super) fn route_step(
+#[cfg(test)]
+fn route_step(
     route: Choice,
     sharing: Option<Sharing>,
     iroh_available: bool,
@@ -310,448 +326,23 @@ pub(super) fn route_step(
     }
 }
 
-/// The requirements, folded under one line wherever Tailscale is explained,
-/// so the action is not buried under five bullets. The first requirement is
-/// the one that decides it, so it stays visible.
-pub(super) fn tailscale_requirements(ui: &mut egui::Ui) {
-    ui.add(
-        egui::Label::new(
-            RichText::new(TAILSCALE_REQUIREMENTS[0])
-                .size(font_size(TEXT_BODY))
-                .color(c_muted()),
-        )
-        .wrap(true),
-    );
-    egui::CollapsingHeader::new("What everyone needs")
-        .default_open(false)
-        .show(ui, |ui| {
-            for line in &TAILSCALE_REQUIREMENTS[1..] {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("• {line}"))
-                            .size(font_size(TEXT_BODY))
-                            .color(c_muted()),
-                    )
-                    .wrap(true),
-                );
-            }
-        });
-}
-
-enum CardAction {
-    TryAgain,
-    UseTailscale,
-    DecideLater,
-}
-
-impl RelayApp {
-    fn server_creation_has_call(&self) -> bool {
-        self.voice_channel.is_some()
-            || self.joining_voice.is_some()
-            || self.audio_connecting
-            || self.private_calls.intent.is_some()
-            || self.rtc_request.is_some()
-    }
-
-    /// Begin the real thing: the same steps the three "Create a server"
-    /// buttons took before the choices were asked.
-    pub(super) fn start_new_server(&mut self) {
-        if self.call_switch_pending() {
-            self.error = Some("Wait for your call to finish switching before creating this server.".into());
-            return;
-        }
-        let Some(server) = crate::local_host::server_binary() else {
-            self.account_start.hosting_error =
-                Some("The bundled server is missing. Reinstall Relay to restore it.".into());
-            return;
-        };
-        if let Err(error) = self.remember_current_local() {
-            self.error = Some(error);
-            return;
-        }
-        // The final button names the call interruption. Merely opening or
-        // cancelling the choices must leave the current call running.
-        if self.server_creation_has_call() {
-            self.leave_voice();
-        }
-        self.account_start.opening_local = None;
-        self.account_start.home = false;
-        self.hosting_setup.new_host = true;
-        self.hosting_setup.local_ready = false;
-        self.hosting_setup.resume_share = true;
-        self.hosting_setup.entry = host_setup_ui::LoginEntry::Account;
-        self.error = None;
-        self.account_start.hosting_error = None;
-        let request = uuid::Uuid::new_v4().to_string();
-        self.account_start.creation_request = Some(request.clone());
-        self.busy = true;
-        self.send(Command::CreateLocal { server, request });
-    }
-
-    /// The choices for a new server. Returns true when the server was started.
-    /// `new_host` already set means a half-created server is waiting for its
-    /// first account: the choices are still open, so "Continue" replaces
-    /// "Create server" and nothing is started again.
-    pub(super) fn creation_choices(&mut self, ui: &mut egui::Ui) -> bool {
-        let iroh_available = crate::iroh_route::available();
-        let waiting_server = self.hosting_setup.new_host;
-        let mut started = false;
-        if !waiting_server && self.other_local_servers(ui) { return true; }
-        ui.heading("Create your server");
-        ui.label(
-            RichText::new(
-                "Your existing servers are kept. One local server runs at a time on this PC.",
-            )
-            .color(c_muted()),
-        );
-        ui.add(egui::Label::new(RichText::new(SCOPE).color(c_muted())).wrap(true));
-        ui.add_space(14.0);
-
-        ui.label(RichText::new("Server encryption").strong());
-        for level in [ProtectionLevel::Protected, ProtectionLevel::Open] {
-            ui.radio_value(
-                &mut self.hosting_setup.creation_protection,
-                level,
-                protection_title(level),
-            );
-        }
-        ui.add(
-            egui::Label::new(
-                RichText::new(protection_reads(self.hosting_setup.creation_protection))
-                    .size(font_size(TEXT_BODY))
-                    .color(c_muted()),
-            )
-            .wrap(true),
-        );
-        ui.add_space(14.0);
-
-        ui.label(RichText::new("How friends connect").strong());
-        for route in [Choice::Iroh, Choice::Tailscale] {
-            let usable = route != Choice::Iroh || iroh_available;
-            egui::Frame::none()
-                .fill(c_rail())
-                .rounding(6.0)
-                .inner_margin(Margin::same(12.0))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add_enabled_ui(usable, |ui| {
-                        ui.radio_value(
-                            &mut self.hosting_setup.creation_route,
-                            route,
-                            RichText::new(route_title(route)).strong(),
-                        );
-                    });
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(route_about(route))
-                                .size(font_size(TEXT_BODY))
-                                .color(c_muted()),
-                        )
-                        .wrap(true),
-                    );
-                    if route == Choice::Tailscale {
-                        tailscale_requirements(ui);
-                    }
-                    if let Some(note) = route_note(route) {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(note)
-                                    .size(font_size(TEXT_CAPTION))
-                                    .color(c_muted()),
-                            )
-                            .wrap(true),
-                        );
-                    }
-                    if !usable {
-                        ui.add(
-                            egui::Label::new(RichText::new(IROH_UNAVAILABLE).color(c_muted()))
-                                .wrap(true),
-                        );
-                    }
-                });
-            ui.add_space(8.0);
-        }
-        ui.add_space(6.0);
-
-        let in_call = !waiting_server && self.server_creation_has_call();
-        let switching_call = self.call_switch_pending();
-        if in_call {
-            ui.add(egui::Label::new(RichText::new(
-                "You can choose the settings while staying in your call. Creating the server will leave the call and switch to your new server. Cancel keeps your call running."
-            ).color(c_muted())).wrap(true));
-            ui.add_space(8.0);
-        }
-        if switching_call {
-            ui.label("Wait for your call to finish switching before creating this server.");
-        }
-        ui.horizontal(|ui| {
-            let label = if waiting_server {
-                "Continue"
-            } else if in_call {
-                "Leave call and create server"
-            } else {
-                "Create server"
-            };
-            if ui
-                .add_enabled(!self.busy && !switching_call, primary(label).min_size(Vec2::new(180.0, 42.0)))
-                .clicked()
-            {
-                if self.hosting_setup.confirm_creation(iroh_available) {
-                    self.error = None;
-                    if !waiting_server {
-                        self.start_new_server();
-                        started = true;
-                    }
-                } else {
-                    self.error = Some(IROH_UNAVAILABLE.into());
-                }
-            }
-            if !waiting_server && ui.add_enabled(!self.busy, secondary("Cancel")).clicked() {
-                self.hosting_setup.cancel_creation();
-                self.error = None;
-            }
-        });
-        if let Some(error) = &self.error {
-            ui.add_space(8.0);
-            ui.add(egui::Label::new(RichText::new(error).color(c_bad())).wrap(true));
-        }
-        started
-    }
-
-    pub(super) fn creation_summary(&self, ui: &mut egui::Ui) {
-        ui.add(
-            egui::Label::new(
-                RichText::new(summary(Choices {
-                    protection: self.hosting_setup.creation_protection,
-                    route: self.hosting_setup.creation_route,
-                }))
-                .size(font_size(TEXT_CAPTION))
-                .color(c_muted()),
-            )
-            .wrap(true),
-        );
-    }
-
-    /// The first account was just created on this PC's own server: save the
-    /// connection chosen before it, tied to this exact server.
-    pub(super) fn remember_creation_route(&mut self, server_id: &str) {
-        if let Some(pending) = commit_plan(
-            &mut self.hosting_setup.route_to_apply,
-            server_id,
-            now_secs(),
-        ) {
-            self.prefs.pending_creation = Some(pending);
-            self.hosting_setup.route_attempt = Attempt::Idle;
-            self.hosting_setup.route_failure = None;
-            self.defer_preferences();
-        }
-    }
-
-    /// The plan for the server signed in now, if there is one.
-    fn creation_plan(&self) -> Option<Choice> {
-        let local = self.session.is_some() && crate::local_host::is_local_url(&self.login.url);
-        let server_id = &self.bootstrap.as_ref()?.server_id;
-        plan_for(
-            self.prefs.pending_creation.as_ref(),
-            server_id,
-            local,
-            now_secs(),
-        )
-    }
-
-    /// The server whose plan an explicit action may change: the one signed in.
-    fn signed_in_server_id(&self) -> Option<String> {
-        self.bootstrap.as_ref().map(|b| b.server_id.clone())
-    }
-
-    /// The person dropped the plan, changed the way, or it came true. Only the
-    /// signed-in server's own plan is removed: Back and "Use Tailscale instead"
-    /// on one host must never erase the saved choice of another server.
-    pub(super) fn clear_creation_plan(&mut self) {
-        self.hosting_setup.route_attempt = Attempt::Idle;
-        self.hosting_setup.route_failure = None;
-        let server = self.signed_in_server_id();
-        if clear_pending_for(&mut self.prefs.pending_creation, server.as_deref()) {
-            self.defer_preferences();
-        }
-    }
-
-    /// Choose another way for the same server. It stays saved until in place.
-    fn change_creation_plan(&mut self, route: Choice) {
-        let server = self.signed_in_server_id();
-        if retarget_pending(&mut self.prefs.pending_creation, server.as_deref(), route) {
-            self.defer_preferences();
-        }
-        self.hosting_setup.route_attempt = Attempt::Idle;
-        self.hosting_setup.route_failure = None;
-        self.hosting_setup.copy_when_shared = false;
-        self.error = None;
-    }
-
-    /// Carry out the saved plan through the ordinary start paths, for exactly
-    /// the server it was made for. Opens the Invite dialog once per run so a
-    /// restart resumes it. Never acts on another server or on a remote one.
-    pub(super) fn apply_creation_route(&mut self) {
-        let now = now_secs();
-        if drop_invalid(&mut self.prefs.pending_creation, now) {
-            // Expired or unreadable: removed, never replayed.
-            self.hosting_setup.route_attempt = Attempt::Idle;
-            self.hosting_setup.route_failure = None;
-            self.defer_preferences();
-            return;
-        }
-        let Some(route) = self.creation_plan() else {
-            self.hosting_setup.route_failure = None;
-            return;
-        };
-        if self.capture_path.is_some() {
-            return;
-        }
-        let server_id = self
-            .bootstrap
-            .as_ref()
-            .map(|b| b.server_id.clone())
-            .unwrap_or_default();
-        if !self.hosting_setup.open
-            && self.hosting_setup.resumed_server.as_deref() != Some(server_id.as_str())
-        {
-            self.hosting_setup.resumed_server = Some(server_id.clone());
-            self.hosting_setup.open = true;
-        }
-        if !self.hosting_setup.open {
-            return;
-        }
-        let sharing = self
-            .hosting_setup
-            .sharing(crate::iroh_route::hosted_status(&server_id).is_some());
-        let busy = self.busy
-            || self.voice_channel.is_some()
-            || self.joining_voice.is_some()
-            || !self.pending_sends.is_empty();
-        let step = route_step(
-            route,
-            sharing,
-            crate::iroh_route::available(),
-            busy,
-            self.hosting_setup.route_attempt,
-        );
-        self.hosting_setup.route_failure = match step {
-            RouteStep::Failed(reason) => Some(reason),
-            _ => None,
-        };
-        match step {
-            RouteStep::Wait | RouteStep::Failed(_) => {}
-            RouteStep::Established | RouteStep::SharedElsewhere => self.clear_creation_plan(),
-            RouteStep::Start => {
-                self.hosting_setup.route_attempt = Attempt::Starting;
-                self.hosting_setup.copy_when_shared = true;
-                self.error = None;
-                self.start_iroh_host();
-            }
-            RouteStep::ShowTailscale => {
-                self.hosting_setup.copy_when_shared = false;
-                self.hosting_setup.tailscale_step = true;
-            }
-        }
-    }
-
-    /// In the Connect step: what was chosen, and, when it did not start, what
-    /// to do next. Existing invitations and routes are never touched here.
-    pub(super) fn creation_route_card(&mut self, ui: &mut egui::Ui) {
-        let Some(route) = self.creation_plan() else {
-            return;
-        };
-        let failure = self.hosting_setup.route_failure;
-        let mut action = None;
-        egui::Frame::none()
-            .fill(c_rail())
-            .rounding(6.0)
-            .inner_margin(Margin::same(12.0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                match failure {
-                    None => {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!(
-                                    "Chosen when you created this server: {}.",
-                                    route_summary(route)
-                                ))
-                                .size(font_size(TEXT_BODY))
-                                .color(c_muted()),
-                            )
-                            .wrap(true),
-                        );
-                    }
-                    Some(reason) => {
-                        ui.label(
-                            RichText::new("The connection you chose did not start")
-                                .color(c_bad())
-                                .strong(),
-                        );
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(match reason {
-                                    RouteFailure::Unavailable => IROH_UNAVAILABLE,
-                                    RouteFailure::DidNotStart => {
-                                        "Relay could not start it. The reason is shown below. Your server, account and invitations are unchanged."
-                                    }
-                                })
-                                .size(font_size(TEXT_BODY))
-                                .color(c_muted()),
-                            )
-                            .wrap(true),
-                        );
-                        ui.horizontal_wrapped(|ui| {
-                            if reason == RouteFailure::DidNotStart
-                                && ui.add_enabled(!self.busy, primary("Try again")).clicked()
-                            {
-                                action = Some(CardAction::TryAgain);
-                            }
-                            if route == Choice::Iroh
-                                && ui
-                                    .add_enabled(!self.busy, secondary("Use Tailscale instead"))
-                                    .clicked()
-                            {
-                                action = Some(CardAction::UseTailscale);
-                            }
-                            if ui
-                                .add_enabled(!self.busy, secondary("Decide later"))
-                                .clicked()
-                            {
-                                action = Some(CardAction::DecideLater);
-                            }
-                        });
-                    }
-                }
-            });
-        ui.add_space(10.0);
-        match action {
-            Some(CardAction::TryAgain) => {
-                self.hosting_setup.route_attempt = Attempt::Idle;
-                self.hosting_setup.route_failure = None;
-                self.error = None;
-            }
-            Some(CardAction::UseTailscale) => self.change_creation_plan(Choice::Tailscale),
-            Some(CardAction::DecideLater) => {
-                self.clear_creation_plan();
-                self.error = None;
-            }
-            None => {}
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use host_setup_ui::HostSetup;
 
     const SERVER: &str = "4be44aef-8c98-4db6-a9d5-81c2eb311330";
     const NOW: u64 = 1_800_000_000;
 
     fn joined(lines: &[&str]) -> String {
         lines.join(" ")
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct SavedPrefs {
+        #[serde(default, deserialize_with = "lenient_pending")]
+        pending_creation: Option<Pending>,
+        #[serde(default)]
+        username: String,
     }
 
     #[test]
@@ -769,97 +360,6 @@ mod tests {
             Choices::recommended(false).protection,
             ProtectionLevel::Protected
         );
-    }
-
-    #[test]
-    fn begin_resets_to_defaults_and_touches_nothing_else() {
-        let mut state = HostSetup::default();
-        state.creation_protection = ProtectionLevel::Open;
-        state.creation_route = Choice::Tailscale;
-        state.route_to_apply = Some(Choice::Tailscale);
-        state.hosted_address = Some("http://100.64.0.1:4580".into());
-        state.iroh_only = true;
-        state.share_url = "kept".into();
-        state.local_ready = true;
-        state.new_host = false;
-        state.begin_creation(true);
-        assert!(state.choosing_creation && !state.creation_confirmed);
-        assert_eq!(state.creation_protection, ProtectionLevel::Protected);
-        assert_eq!(state.creation_route, Choice::Iroh);
-        assert_eq!(state.route_to_apply, None);
-        // Visiting the choices changes no existing server and starts nothing.
-        assert_eq!(
-            state.hosted_address.as_deref(),
-            Some("http://100.64.0.1:4580")
-        );
-        assert!(state.iroh_only && state.local_ready && !state.new_host);
-        assert_eq!(state.share_url, "kept");
-        assert!(!state.resume_share);
-    }
-
-    #[test]
-    fn cancel_leaves_no_plan_and_no_server() {
-        let mut state = HostSetup::default();
-        state.begin_creation(true);
-        state.creation_route = Choice::Tailscale;
-        state.cancel_creation();
-        assert!(!state.choosing_creation && !state.creation_confirmed);
-        assert_eq!(state.route_to_apply, None);
-        assert!(!state.new_host && !state.resume_share);
-    }
-
-    #[test]
-    fn confirming_remembers_exactly_the_chosen_way_until_the_account_exists() {
-        for route in [Choice::Iroh, Choice::Tailscale] {
-            let mut state = HostSetup::default();
-            state.begin_creation(true);
-            state.creation_route = route;
-            state.creation_protection = ProtectionLevel::Open;
-            assert!(state.confirm_creation(true));
-            assert!(!state.choosing_creation && state.creation_confirmed);
-            assert_eq!(state.route_to_apply, Some(route));
-            assert_eq!(state.creation_protection, ProtectionLevel::Open);
-        }
-    }
-
-    #[test]
-    fn the_account_free_way_cannot_be_confirmed_when_this_copy_lacks_it() {
-        let mut state = HostSetup::default();
-        state.begin_creation(false);
-        assert_eq!(state.creation_route, Choice::Iroh);
-        assert!(!state.confirm_creation(false));
-        assert!(state.choosing_creation && !state.creation_confirmed);
-        assert_eq!(state.route_to_apply, None);
-        // Tailscale remains available only after the person actually chooses it.
-        state.creation_route = Choice::Tailscale;
-        assert!(state.confirm_creation(false));
-        assert_eq!(state.route_to_apply, Some(Choice::Tailscale));
-    }
-
-    #[test]
-    fn a_half_created_server_offers_the_choices_again_but_a_chosen_one_does_not() {
-        let mut login = crate::connection_setup::JoinFlow::default();
-        let mut state = HostSetup::default();
-        state.creation_protection = ProtectionLevel::Open;
-        state.creation_route = Choice::Tailscale;
-        state.local_account_ready(&mut login, Some(true));
-        assert!(state.new_host && !state.creation_confirmed);
-        assert_eq!(state.creation_protection, ProtectionLevel::Protected);
-        assert_eq!(
-            state.creation_route,
-            Choices::recommended(crate::iroh_route::available()).route
-        );
-        let mut chosen = HostSetup::default();
-        chosen.begin_creation(true);
-        chosen.creation_protection = ProtectionLevel::Open;
-        chosen.creation_route = Choice::Tailscale;
-        assert!(chosen.confirm_creation(true));
-        chosen.local_account_ready(&mut login, Some(true));
-        assert_eq!(chosen.creation_protection, ProtectionLevel::Open);
-        assert_eq!(chosen.creation_route, Choice::Tailscale);
-        assert_eq!(chosen.route_to_apply, Some(Choice::Tailscale));
-        chosen.local_account_ready(&mut login, Some(false));
-        assert_eq!(chosen.creation_protection, ProtectionLevel::Open);
     }
 
     // ---- the saved plan: round trip, restart and mismatch -----------------
@@ -915,7 +415,7 @@ mod tests {
 
     #[test]
     fn the_plan_survives_a_restart_as_saved_preferences() {
-        let mut prefs = Preferences::default();
+        let mut prefs = SavedPrefs::default();
         assert!(prefs.pending_creation.is_none());
         prefs.pending_creation = Pending::new(SERVER, Choice::Tailscale, NOW);
         let bytes = serde_json::to_vec(&prefs).unwrap();
@@ -925,7 +425,7 @@ mod tests {
             text.contains(r#""pending_creation":{"server_id":"4be44aef-8c98-4db6-a9d5-81c2eb311330","route":"tailscale","created":1800000000}"#),
             "{text}"
         );
-        let loaded: Preferences = serde_json::from_slice(&bytes).unwrap();
+        let loaded: SavedPrefs = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(loaded.pending_creation, prefs.pending_creation);
         // The restarted app resumes it for that server only.
         let plan = |server: &str, local| {
@@ -937,7 +437,7 @@ mod tests {
         // Preferences written before this feature load with no plan.
         let mut old: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         old.as_object_mut().unwrap().remove("pending_creation");
-        let old: Preferences = serde_json::from_value(old).unwrap();
+        let old: SavedPrefs = serde_json::from_value(old).unwrap();
         assert!(old.pending_creation.is_none());
         // A damaged plan is dropped; the other preferences still load.
         for damage in [
@@ -949,7 +449,7 @@ mod tests {
             let mut damaged: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             damaged["pending_creation"] = damage;
             damaged["username"] = serde_json::json!("kept");
-            let loaded: Preferences = serde_json::from_value(damaged).unwrap();
+            let loaded: SavedPrefs = serde_json::from_value(damaged).unwrap();
             assert!(loaded.pending_creation.is_none());
             assert_eq!(loaded.username, "kept");
         }
@@ -959,8 +459,6 @@ mod tests {
     fn explicit_changes_on_one_server_never_touch_the_plan_of_another() {
         let other = Pending::new(SERVER, Choice::Tailscale, NOW).unwrap();
         let here = "11111111-2222-3333-4444-555555555555";
-        // Back, "Use Tailscale instead", "Decide later" and the card's change,
-        // all on a server that has no plan of its own:
         let mut pending = Some(other.clone());
         assert!(!clear_pending_for(&mut pending, Some(here)));
         assert_eq!(pending, Some(other.clone()));
@@ -972,7 +470,6 @@ mod tests {
         assert!(!retarget_pending(&mut pending, Some(here), Choice::Iroh));
         assert!(!retarget_pending(&mut pending, None, Choice::Iroh));
         assert_eq!(pending, Some(other.clone()));
-        // Near misses do not match either.
         for near in [
             SERVER.to_uppercase(),
             format!("{SERVER}0"),
@@ -985,7 +482,6 @@ mod tests {
             );
             assert_eq!(pending, Some(other.clone()), "{near}");
         }
-        // On its own server the same actions work.
         assert!(retarget_pending(&mut pending, Some(SERVER), Choice::Iroh));
         let changed = pending.as_ref().unwrap();
         assert_eq!(
@@ -1008,7 +504,6 @@ mod tests {
         assert!(!drop_invalid(&mut valid, NOW));
         assert!(valid.is_some());
         assert!(!drop_invalid(&mut None, NOW));
-        // Expired, from the future and malformed records go.
         let mut expired = Pending::new(SERVER, Choice::Iroh, NOW);
         assert!(drop_invalid(&mut expired, NOW + PLAN_LIFETIME_SECS + 1));
         assert!(expired.is_none());
@@ -1030,7 +525,6 @@ mod tests {
         let pending = commit_plan(&mut chosen, SERVER, NOW).unwrap();
         assert_eq!(pending.route_for(SERVER, NOW), Some(Choice::Tailscale));
         assert_eq!(chosen, None, "the in-memory choice is consumed once");
-        // Nothing chosen, or an unusable id: nothing is saved and nothing is lost.
         let mut none = None;
         assert!(commit_plan(&mut none, SERVER, NOW).is_none());
         let mut kept = Some(Choice::Iroh);
@@ -1049,21 +543,16 @@ mod tests {
             route_step(Choice::Iroh, sharing, available, busy, attempt)
         };
         assert_eq!(step(None, true, false, Idle), Start);
-        // While it starts, wait; if it ends without sharing, that is a failure to retry.
         assert_eq!(step(None, true, true, Starting), Wait);
         assert_eq!(step(None, true, false, Starting), Failed(DidNotStart));
-        // After "Try again" the attempt is idle and it starts again.
         assert_eq!(step(None, true, false, Idle), Start);
-        // Unavailable is its own state, not "already shared" and not a silent drop.
         assert_eq!(step(None, false, false, Idle), Failed(Unavailable));
         assert_eq!(step(None, false, true, Idle), Failed(Unavailable));
-        // It came up.
         assert_eq!(
             step(Some(Sharing::Iroh), true, false, Starting),
             Established
         );
         assert_eq!(step(Some(Sharing::Both), true, false, Idle), Established);
-        // The server is shared another way already: never replaced.
         assert_eq!(
             step(Some(Sharing::Tailscale), true, false, Idle),
             SharedElsewhere
@@ -1084,7 +573,6 @@ mod tests {
         assert_eq!(step(Some(Sharing::Tailscale), false), Established);
         assert_eq!(step(Some(Sharing::Both), false), Established);
         assert_eq!(step(Some(Sharing::Iroh), false), SharedElsewhere);
-        // It works without the account-free connection too.
         assert_eq!(
             route_step(Choice::Tailscale, None, false, false, Attempt::Idle),
             ShowTailscale
@@ -1100,7 +588,6 @@ mod tests {
         assert!(on.contains("stores messages and files encrypted"));
         assert!(on.contains("Only the people in a conversation can decrypt"));
         assert!(on.contains("who is in a conversation, when messages are sent and how large"));
-        // The host can also be a participant on the same PC.
         assert!(!on.contains("host's computer"));
         assert!(!on.contains("cannot read"));
         assert!(off.contains("can read all messages and files"));
@@ -1138,7 +625,6 @@ mod tests {
         assert!(note.contains("iroh.link"));
         assert!(note.contains("Your messages are not published"));
         assert!(note.contains("connection details such as the addresses involved"));
-        // No promise that nothing can be learned.
         for absolute in [
             "never learns",
             "your address",
@@ -1163,7 +649,6 @@ mod tests {
         assert!(all.contains("device sharing"));
         assert!(all.contains("A Relay invitation alone does not give that access"));
         assert!(all.contains("Server encryption is a separate choice"));
-        // Not applied to ordinary Relay login, and no claim about public access.
         assert!(all.contains("Signing in to your Relay account does not need Tailscale"));
         assert!(!all.contains("requires Tailscale"));
         assert!(!all.to_lowercase().contains("funnel"));

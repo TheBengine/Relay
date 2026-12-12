@@ -111,151 +111,188 @@ fn default_client() -> Option<PathBuf> {
     })
 }
 
-/// Written when the new window could not show its page, so the next start of
-/// this version opens the classic window instead of failing again.
-const FAILED_MARK: &str = "web-window-failed";
+const DOWNLOAD_PAGE_URL: &str = "https://github.com/TheBengine/Relay/releases/latest";
+const WEBVIEW2_DOWNLOAD_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
-/// The pure part of [`preferred`]: an ordinary start, not opted out, and the
-/// new window did not fail in this version.
-fn ordinary_start(
-    args: &[String],
-    classic_asked: bool,
-    preferences: Option<&serde_json::Value>,
-    failed_version: Option<&str>,
-) -> bool {
-    // Tools, tests and picture runs pass flags of their own and keep the
-    // classic window; only these belong to an ordinary start. The installer
-    // opens Relay after an install or update with `--wait-for-installer=`
-    // (Relay.iss), which is an ordinary start too.
-    let ordinary = args.iter().skip(1).all(|arg| {
-        matches!(arg.as_str(), "--start-in-tray" | "--background")
-            || arg.starts_with("--wait-for-installer=")
-            || !arg.starts_with('-')
-    });
-    let opted_out = classic_asked
-        || preferences
-            .and_then(|preferences| preferences.get("classic_ui"))
-            .and_then(|value| value.as_bool())
-            == Some(true);
-    ordinary && !opted_out && failed_version != Some(env!("CARGO_PKG_VERSION"))
+/// Opens a native Windows prompt with Yes/No and opens `url` via `ShellExecuteW`
+/// (no console window) if the person chooses Yes.
+fn show_native_link_dialog(title: &str, message: &str, url: &str, quiet: bool) {
+    eprintln!("{message}");
+    if quiet {
+        return;
+    }
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, IDYES, MB_ICONERROR, MB_YESNO, SW_SHOWNORMAL,
+        };
+        let body: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
+        let caption: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        if MessageBoxW(
+            None,
+            PCWSTR(body.as_ptr()),
+            PCWSTR(caption.as_ptr()),
+            MB_ICONERROR | MB_YESNO,
+        ) == IDYES
+        {
+            let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+            let target: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+            let _ = ShellExecuteW(
+                None,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(target.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (title, url);
 }
 
-/// Whether `relay` opens the new interface. The classic window stays the
-/// reserve: it opens when the person asked for it (`--classic`,
-/// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
-/// the start carries tool or test flags, when the interface files are
-/// missing, and after the new window failed in this version (for example
-/// because WebView2 is not installed).
-pub(crate) fn preferred(args: &[String]) -> bool {
-    if !cfg!(windows) {
-        return false;
+/// Native repair dialog shown when installation startup verification fails (G15).
+pub(crate) fn show_installation_repair_dialog(quiet: bool) {
+    show_native_link_dialog(
+        "Relay — Installation needs repair",
+        "Installation needs repair. Run the Relay installer again.\n\nOpen the Relay download page now?",
+        DOWNLOAD_PAGE_URL,
+        quiet,
+    );
+}
+
+/// Cleans up legacy classic-interface keys from `preferences.json` through the
+/// protected `preferences_file` helper (never overwriting an unreadable file)
+/// and deletes any stale `web-window-failed` mark from Relay 2.0.x.
+fn migrate_from_classic(config: &std::path::Path) {
+    let failed_mark = config.join("web-window-failed");
+    if failed_mark.exists() {
+        let _ = std::fs::remove_file(&failed_mark);
     }
-    let config = config_dir();
-    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"))
-        .map(serde_json::Value::Object);
-    let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
-    if !ordinary_start(
-        args,
-        std::env::var_os("RELAY_CLASSIC_UI").is_some(),
-        preferences.as_ref(),
-        failed.as_deref().map(str::trim),
-    ) {
-        return false;
+    let prefs_path = config.join("preferences.json");
+    if let Ok(Some(mut map)) = crate::preferences_file::read(&prefs_path) {
+        if map.remove("classic_ui").is_some() {
+            if let Err(error) = crate::preferences_file::write(&prefs_path, &map) {
+                eprintln!("relay-web: could not clean up legacy classic_ui preference: {error}");
+            }
+        }
     }
-    let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
-    // WebView2 is part of Windows 11 and of current Windows 10. Where it is
-    // missing the window fails to open its page, leaves its mark, and the
-    // next start opens the classic window.
-    files
 }
 
 #[cfg(test)]
-mod start_tests {
-    use super::ordinary_start;
+mod migration_tests {
+    use super::migrate_from_classic;
+    use serde_json::json;
 
-    fn args(list: &[&str]) -> Vec<String> {
-        std::iter::once("relay.exe")
-            .chain(list.iter().copied())
-            .map(str::to_owned)
-            .collect()
+    #[test]
+    fn upgrade_removes_classic_ui_and_failed_mark_while_keeping_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs_path = dir.path().join("preferences.json");
+        let mark_path = dir.path().join("web-window-failed");
+        let mut prefs = serde_json::Map::new();
+        prefs.insert("classic_ui".into(), json!(true));
+        prefs.insert("close_to_tray".into(), json!(false));
+        prefs.insert("server".into(), json!("https://friends.example"));
+        crate::preferences_file::write(&prefs_path, &prefs).unwrap();
+        std::fs::write(&mark_path, "2.0.1").unwrap();
+
+        migrate_from_classic(dir.path());
+
+        assert!(!mark_path.exists());
+        let after = crate::preferences_file::read(&prefs_path).unwrap().unwrap();
+        assert!(!after.contains_key("classic_ui"));
+        assert_eq!(after.get("close_to_tray"), Some(&json!(false)));
+        assert_eq!(after.get("server"), Some(&json!("https://friends.example")));
     }
 
     #[test]
-    fn an_ordinary_start_opens_the_new_window() {
-        assert!(ordinary_start(&args(&[]), false, None, None));
-        assert!(ordinary_start(
-            &args(&["--start-in-tray"]),
-            false,
-            None,
-            None
+    fn upgrade_never_overwrites_an_unreadable_preferences_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs_path = dir.path().join("preferences.json");
+        let corrupt = b"RLYPREF1 unreadable bytes";
+        std::fs::write(&prefs_path, corrupt).unwrap();
+
+        migrate_from_classic(dir.path());
+
+        assert_eq!(std::fs::read(&prefs_path).unwrap(), corrupt);
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    #[test]
+    fn start_honors_remember_session_and_always_resumes_guest_places() {
+        let map = |value: serde_json::Value| value.as_object().cloned().unwrap();
+        let member = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": true,
+            "communities": [{"url": "https://a.example", "server_id": "id-a", "name": "A"}]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(member.clone()))),
+            super::Start::Resume { ref url, ref expected_server_id }
+                if url == "https://a.example" && expected_server_id.as_deref() == Some("id-a")
         ));
-        assert!(ordinary_start(
-            &args(&["relay://join?v=5"]),
-            false,
-            None,
-            None
+        let forgotten = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": false,
+            "communities": [{"url": "https://a.example", "server_id": "id-a", "name": "A"}]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(forgotten))),
+            super::Start::Nothing
         ));
-        let other = serde_json::json!({"classic_ui": false, "close_to_tray": true});
-        assert!(ordinary_start(
-            &args(&[]),
-            false,
-            Some(&other),
-            Some("0.0.1-other")
+        let guest = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": false,
+            "communities": [
+                {"url": "https://a.example", "server_id": "id-a", "name": "A"},
+                {"url": "https://g.example", "server_id": "id-g", "name": "G", "guest": true}
+            ]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(guest))),
+            super::Start::Resume { ref url, ref expected_server_id }
+                if url == "https://g.example" && expected_server_id.as_deref() == Some("id-g")
         ));
     }
 
     #[test]
-    fn the_start_after_an_install_or_update_opens_the_new_window() {
-        // Relay.iss: "Open Relay" on the last page and the restart after an
-        // update both start `relay.exe --wait-for-installer=<identity>`.
-        assert!(ordinary_start(
-            &args(&["--wait-for-installer=1234:5678:9"]),
-            false,
-            None,
-            None
-        ));
-        // The installer's helper starts still do their job in the classic
-        // code path.
-        assert!(!ordinary_start(
-            &args(&["--register-windows-startup", "--wait-for-installer=1:2:3"]),
-            false,
-            None,
-            None
-        ));
-        // A chosen classic window stays chosen after an update.
-        let classic = serde_json::json!({"classic_ui": true});
-        assert!(!ordinary_start(
-            &args(&["--wait-for-installer=1:2:3"]),
-            false,
-            Some(&classic),
-            None
-        ));
-    }
-
-    #[test]
-    fn the_classic_window_is_the_reserve() {
-        // Asked for on the command line or in the environment.
-        assert!(!ordinary_start(&args(&["--classic"]), false, None, None));
-        assert!(!ordinary_start(&args(&[]), true, None, None));
-        // Chosen in the settings.
-        let chosen = serde_json::json!({"classic_ui": true});
-        assert!(!ordinary_start(&args(&[]), false, Some(&chosen), None));
-        // Tools, tests and picture runs.
-        assert!(!ordinary_start(
-            &args(&["--capture", "out.png"]),
-            false,
-            None,
-            None
-        ));
-        assert!(!ordinary_start(
-            &args(&["--profile", "qa"]),
-            false,
-            None,
-            None
-        ));
-        // The new window failed in this version.
-        let version = env!("CARGO_PKG_VERSION");
-        assert!(!ordinary_start(&args(&[]), false, None, Some(version)));
+    fn first_start_clipboard_only_reads_once_on_a_fresh_profile() {
+        struct Fake {
+            text: Option<String>,
+            reads: usize,
+        }
+        impl crate::invitation_clipboard::ClipboardSource for Fake {
+            fn text(&mut self) -> Option<String> {
+                self.reads += 1;
+                self.text.clone()
+            }
+        }
+        let invite = crate::invitation::Invitation::new(
+            "http://127.0.0.1:4580",
+            "00000000-0000-4000-8000-000000000001",
+            "WELCOME",
+        )
+        .unwrap()
+        .browser_link();
+        let mut fake = Fake {
+            text: Some(invite),
+            reads: 0,
+        };
+        let found = super::first_start_link(false, false, None, &mut fake);
+        assert!(found.is_some());
+        assert_eq!(fake.reads, 1);
+        // Existing community or initial deep link never touches the clipboard.
+        let used = serde_json::json!({"communities": [{"url": "https://a.example"}]})
+            .as_object()
+            .cloned()
+            .unwrap();
+        assert!(super::first_start_link(false, false, Some(&used), &mut fake).is_none());
+        assert!(super::first_start_link(true, false, None, &mut fake).is_none());
+        assert_eq!(fake.reads, 1);
     }
 }
 
@@ -269,7 +306,8 @@ fn config_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("data"))
 }
 
-/// The session to open first: the one the egui app would resume.
+/// The session to open first: a remembered community when "Remember my login"
+/// is on, or a kept guest place (which has no password to sign in with).
 fn start(config: &std::path::Path) -> Start {
     // Smoke runs supply credentials through the environment, like the egui
     // app. The password is never saved.
@@ -284,35 +322,112 @@ fn start(config: &std::path::Path) -> Start {
             password,
         };
     }
-    let Some(preferences) =
-        crate::preferences_file::read_or_none(&config.join("preferences.json"))
-    else {
+    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
+    start_from_preferences(preferences.as_ref())
+}
+
+fn start_from_preferences(
+    preferences: Option<&serde_json::Map<String, serde_json::Value>>,
+) -> Start {
+    let Some(preferences) = preferences else {
         return Start::Nothing;
     };
-    let Some(url) = preferences
+    let remember = preferences
+        .get("remember_session")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    let last_url = preferences
         .get("server")
         .and_then(|value| value.as_str())
-        .filter(|url| !url.is_empty())
-    else {
-        return Start::Nothing;
+        .unwrap_or_default();
+    let communities: Vec<crate::community::SavedCommunity> = preferences
+        .get("communities")
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    if remember && !last_url.is_empty() {
+        if let Some(entry) = communities.iter().find(|entry| entry.url == last_url) {
+            return Start::Resume {
+                url: entry.url.clone(),
+                expected_server_id: Some(entry.server_id.clone()).filter(|id| !id.is_empty()),
+            };
+        }
+    }
+    // A guest place has no password, so Relay always brings it back at start
+    // even when "Remember my login" is off or another server was last open.
+    if let Some((url, expected_server_id)) = crate::guest_join::resume_at_start(
+        crate::guest_join::StartFacts {
+            account_service: true,
+            relay_identity_saved: false,
+            remember,
+        },
+        last_url,
+        &communities,
+    ) {
+        return Start::Resume {
+            url,
+            expected_server_id,
+        };
+    }
+    Start::Nothing
+}
+
+/// True on a brand-new profile (no saved servers, no chosen name, no account):
+/// the very first start may read a Relay invitation the download page copied.
+fn is_fresh_profile(preferences: Option<&serde_json::Map<String, serde_json::Value>>) -> bool {
+    let Some(preferences) = preferences else {
+        return true;
     };
-    let saved = preferences
+    let empty_str = |key: &str| {
+        preferences
+            .get(key)
+            .and_then(|value| value.as_str())
+            .is_none_or(|text| text.trim().is_empty())
+    };
+    let no_communities = preferences
         .get("communities")
         .and_then(|value| value.as_array())
-        .and_then(|list| {
-            list.iter()
-                .find(|entry| entry.get("url").and_then(|value| value.as_str()) == Some(url))
-        });
-    match saved {
-        Some(entry) => Start::Resume {
-            url: url.to_owned(),
-            expected_server_id: entry
-                .get("server_id")
-                .and_then(|value| value.as_str())
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned),
-        },
-        None => Start::Nothing,
+        .is_none_or(|list| list.is_empty());
+    let no_identity = preferences
+        .get("last_relay_identity")
+        .is_none_or(|value| value.is_null());
+    no_communities
+        && empty_str("server")
+        && empty_str("profile_name")
+        && empty_str("username")
+        && no_identity
+}
+
+fn first_start_link(
+    has_initial: bool,
+    skip_clipboard: bool,
+    preferences: Option<&serde_json::Map<String, serde_json::Value>>,
+    clipboard: &mut dyn crate::invitation_clipboard::ClipboardSource,
+) -> Option<String> {
+    if has_initial || skip_clipboard {
+        return None;
+    }
+    crate::invitation_clipboard::first_start_invitation(is_fresh_profile(preferences), clipboard)
+        .map(|invitation| invitation.link())
+}
+
+static TRAY_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CLOSE_TO_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static UNREAD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn tray_available() -> bool {
+    TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn set_close_to_tray(enabled: bool) {
+    CLOSE_TO_TRAY.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn set_unread(count: u64) {
+    let prev = UNREAD_COUNT.swap(count, std::sync::atomic::Ordering::Relaxed);
+    if prev != count {
+        #[cfg(windows)]
+        window::request_repaint();
     }
 }
 
@@ -393,10 +508,19 @@ fn page_message(
 const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
 
 pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
+    let quiet = std::env::args().any(|arg| arg == "--background")
+        || (cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some());
     let options = match options() {
         Ok(options) => options,
         Err(error) => {
-            eprintln!("{error}");
+            show_native_link_dialog(
+                "Relay — Interface files missing",
+                &format!(
+                    "{error}\n\nReinstall Relay to restore its interface files.\n\nOpen the Relay download page now?"
+                ),
+                DOWNLOAD_PAGE_URL,
+                quiet || std::env::args().any(|arg| arg == "--loopback"),
+            );
             return 2;
         }
     };
@@ -405,6 +529,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
         eprintln!("Relay cannot use its data folder: {error}");
         return 2;
     }
+    migrate_from_classic(&config);
     let (events, inbox) = mpsc::channel::<HostEvent>();
     let wake = {
         let events = std::sync::Mutex::new(events.clone());
@@ -416,11 +541,20 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     };
     let start = start(&config);
     // The link Relay was started with waits in the queue until the bridge
-    // and the page are up.
+    // and the page are up. On a brand-new profile with no link on the command
+    // line, check the clipboard once for an invitation from the download page.
     if let Some(invitation) = &launch.initial {
         let _ = events.send(HostEvent::Invitation {
             link: invitation.link(),
         });
+    } else {
+        let smoke = matches!(start, Start::Password { .. });
+        let proof = cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some();
+        let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
+        let mut clipboard = crate::invitation_clipboard::SystemClipboard;
+        if let Some(link) = first_start_link(false, smoke || proof, preferences.as_ref(), &mut clipboard) {
+            let _ = events.send(HostEvent::Invitation { link });
+        }
     }
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
@@ -593,6 +727,14 @@ mod window {
         }
     }
 
+    pub(super) fn request_repaint() {
+        if let Some(tasks) = VIEW_TASKS.get() {
+            if let Ok(tasks) = tasks.lock() {
+                tasks.1.request_repaint();
+            }
+        }
+    }
+
     fn send(events: &Events, event: HostEvent) -> bool {
         events
             .lock()
@@ -706,8 +848,8 @@ mod window {
         focused: bool,
         /// The notification area icon. Absent in a hidden test run.
         tray: Option<crate::tray::Tray>,
-        /// Closing the window keeps Relay running behind that icon.
-        close_to_tray: bool,
+        /// Unread count overlay on Relay's taskbar button.
+        taskbar: Option<crate::taskbar_badge::Taskbar>,
         /// Set by the bridge: bring the window to the front.
         show: Arc<AtomicBool>,
         /// Set by the bridge: Relay is ending, so a close is a real close.
@@ -868,15 +1010,17 @@ mod window {
                 match self.open(ctx) {
                     Ok(view) => self.view = Some(view),
                     Err(error) => {
-                        // The next start of this version opens the classic
-                        // window; an update tries the new one again.
-                        let _ = std::fs::write(
-                            self.placement_file.with_file_name(super::FAILED_MARK),
-                            env!("CARGO_PKG_VERSION"),
+                        let message = "Relay needs Microsoft Edge WebView2. Install it, then start Relay again.";
+                        super::show_native_link_dialog(
+                            "Relay — Microsoft Edge WebView2 required",
+                            &format!(
+                                "{message}\n\nOpen Microsoft's WebView2 download page now?"
+                            ),
+                            super::WEBVIEW2_DOWNLOAD_URL,
+                            proof_port().is_some(),
                         );
-                        self.failed = Some(format!(
-                            "{error}\n\nClose Relay and start it again: it will open in the classic window."
-                        ));
+                        self.failed = Some(format!("{message}\n\n({error})"));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
             }
@@ -921,7 +1065,7 @@ mod window {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
             if ctx.input(|input| input.viewport().close_requested()) {
-                let hide = self.close_to_tray
+                let hide = super::CLOSE_TO_TRAY.load(Ordering::Relaxed)
                     && !self.ending.load(Ordering::SeqCst)
                     && self
                         .tray
@@ -936,6 +1080,18 @@ mod window {
                         tray.begin_exit();
                     }
                 }
+            }
+            let tray_ready = self.tray.as_ref().is_some_and(|tray| tray.available());
+            super::TRAY_AVAILABLE.store(tray_ready, Ordering::Relaxed);
+            if let Some(taskbar) = &mut self.taskbar {
+                let count = super::UNREAD_COUNT.load(Ordering::Relaxed);
+                let badge = crate::taskbar_badge::Badge::for_count(count);
+                let description = match count {
+                    0 => String::new(),
+                    1 => "1 unread message".to_owned(),
+                    n => format!("{n} unread messages"),
+                };
+                taskbar.show(badge, &description);
             }
             let focused = ctx.input(|input| input.focused);
             // A hidden test window must never take the keyboard.
@@ -1021,6 +1177,7 @@ mod window {
         let close_to_tray = crate::preferences_file::read_or_none(&config.join("preferences.json"))
             .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
             .unwrap_or(true);
+        super::set_close_to_tray(close_to_tray);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
@@ -1108,12 +1265,25 @@ mod window {
                     bounds: None,
                     focused: false,
                     // A hidden test run has no icon and closes for real.
-                    tray: if proof_port().is_none() {
-                        crate::tray::Tray::bind(cc, start_in_tray).ok()
+                    tray: {
+                        let tray = if proof_port().is_none() {
+                            crate::tray::Tray::bind(cc, start_in_tray).ok()
+                        } else {
+                            None
+                        };
+                        let ready = tray.as_ref().is_some_and(|t| t.available());
+                        super::TRAY_AVAILABLE.store(ready, Ordering::Relaxed);
+                        if start_in_tray && proof_port().is_none() && !ready {
+                            cc.egui_ctx
+                                .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                        }
+                        tray
+                    },
+                    taskbar: if proof_port().is_none() {
+                        crate::taskbar_badge::Taskbar::bind(cc)
                     } else {
                         None
                     },
-                    close_to_tray,
                     show,
                     ending,
                     placement_file,

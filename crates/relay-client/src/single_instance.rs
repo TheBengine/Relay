@@ -32,7 +32,7 @@ use windows::{
 };
 
 const INVALID: &str =
-    "Relay could not verify the open invitation. Open Relay and paste it in Join friends.";
+    "Relay could not verify the open invitation. Open Relay and paste it in Join with an invitation.";
 const BUSY: &str="Relay is busy starting, updating or using another invitation. Check its open window, then try again.";
 const MAX_FRAME: usize = 4352;
 const EXCHANGE: Duration = Duration::from_secs(2);

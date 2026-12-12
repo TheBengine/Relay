@@ -10,7 +10,7 @@
 
 use super::super::{media, Core};
 use crate::network::{CommandOrigin, Update};
-use crate::relay_web::panel::{Action, Block, FlowView, Variant};
+use crate::relay_web::panel::{Action, Block, Field, FlowView, Variant};
 use crate::route_choice::ConnectionPrefs;
 use relay_fluxer_bridge::relay_host::dispatch::param_str;
 use relay_fluxer_bridge::relay_host::{ApiError, Dispatcher, ErrorCode, Outgoing};
@@ -30,6 +30,13 @@ mod relay_account;
 pub(super) mod keep_place;
 
 enum Invite {
+    /// A Tailscale-shared server on this PC needs the friend's Tailscale share
+    /// link (or confirmation that the friend already has access) first.
+    NeedTailscaleAccess {
+        share_url: String,
+        existing_access: bool,
+        error: Option<String>,
+    },
     Waiting,
     Ready { link: String, local_only: bool },
     Failed(String),
@@ -37,15 +44,20 @@ enum Invite {
 
 struct InviteFlow {
     origin: CommandOrigin,
-    /// For a server on this PC: the address friends use (its iroh address),
-    /// since the origin is 127.0.0.1.
+    /// For a server on this PC: the address friends use (its iroh or Tailscale
+    /// address), since the origin is 127.0.0.1.
     address: Option<String>,
+    /// Optional Tailscale share link to carry inside the invitation.
+    network_share: Option<String>,
     host_authority: Option<relay_protocol::handover::RoutePin>,
     request_id: u64,
     state: Invite,
     /// "Copy invitation to this channel": the channel the link opens, as
     /// (Relay channel id, name).
     channel: Option<(String, String)>,
+    /// Optional login/open payload carried over from `host_setup` so closing
+    /// the post-setup invite modal still enters the new server from the start page.
+    after_done: Option<Value>,
 }
 
 enum Flow {
@@ -94,6 +106,34 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let value = params.get("value").cloned().unwrap_or(Value::Null);
     known(&id)?;
     let host = FLOWS.with(|flows| match flows.borrow_mut().open.get_mut(&id) {
+        Some(Flow::Invite(invite)) => {
+            let Invite::NeedTailscaleAccess {
+                share_url,
+                existing_access,
+                error,
+            } = &mut invite.state
+            else {
+                return Err(ApiError::field("field", "This step has nothing to fill in."));
+            };
+            match field {
+                "share_url" => {
+                    *share_url = value
+                        .as_str()
+                        .ok_or_else(|| ApiError::field(field, "Expected text."))?
+                        .to_owned();
+                    *error = None;
+                    Ok(true)
+                }
+                "existing_access" => {
+                    *existing_access = value
+                        .as_bool()
+                        .ok_or_else(|| ApiError::field(field, "Expected on or off."))?;
+                    *error = None;
+                    Ok(true)
+                }
+                _ => Err(ApiError::field("field", "This step has no such field.")),
+            }
+        }
         Some(Flow::Join(join)) => join::input(join, field, &value).map(|_| false),
         Some(Flow::Host(host)) => host::input(host, field, &value).map(|_| true),
         Some(Flow::Move(_)) => handover::input(field, &value).map(|_| true),
@@ -238,9 +278,13 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     if let Some(mut flow) = host {
         let outcome = host::action(core, &mut flow, action);
         match &outcome {
-            Ok(host::Outcome::Close) => deliver(core, &id, None),
+            Ok(host::Outcome::Close) => match flow.done_info.take() {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            },
             Ok(host::Outcome::Invite(server_id)) => match start_invite_for(core, Some(server_id.clone()), None) {
-                Ok(invite) => {
+                Ok(mut invite) => {
+                    invite.after_done = flow.done_info.take();
                     FLOWS.with(|flows| flows.borrow_mut().open.insert(id.clone(), Flow::Invite(invite)));
                     redraw(core, &id);
                 }
@@ -272,8 +316,64 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     }
     match action {
         "done" => {
-            FLOWS.with(|flows| flows.borrow_mut().open.remove(&id));
-            deliver(core, &id, None);
+            let after_done = FLOWS.with(|flows| match flows.borrow_mut().open.remove(&id) {
+                Some(Flow::Invite(mut invite)) => invite.after_done.take(),
+                _ => None,
+            });
+            match after_done {
+                Some(done) => deliver_done(core, &id, done),
+                None => deliver(core, &id, None),
+            }
+        }
+        "open_tailscale_sharing" => {
+            let page = FLOWS.with(|flows| {
+                let flows = flows.borrow();
+                let Some(Flow::Invite(invite)) = flows.open.get(&id) else {
+                    return None;
+                };
+                invite
+                    .address
+                    .as_deref()
+                    .and_then(crate::tailscale_connect::sharing_page_url)
+            });
+            if let Some(page) = page {
+                core.open_in_browser(&page);
+            }
+        }
+        "create_invite" => {
+            let request_id = core.request_id();
+            let command = FLOWS.with(|flows| -> Result<Option<crate::network::Command>, ApiError> {
+                let mut flows = flows.borrow_mut();
+                let Some(Flow::Invite(invite)) = flows.open.get_mut(&id) else {
+                    return Ok(None);
+                };
+                let Invite::NeedTailscaleAccess {
+                    share_url,
+                    existing_access,
+                    error,
+                } = &mut invite.state
+                else {
+                    return Err(ApiError::field("action", "This button is not part of this step."));
+                };
+                let trimmed = share_url.trim().to_owned();
+                if !*existing_access && !crate::invitation::valid_share_url(&trimmed) {
+                    *error = Some(
+                        "Choose Share → Copy invite link → Copy share link, then paste the link here.".into(),
+                    );
+                    return Ok(None);
+                }
+                invite.network_share = (!*existing_access).then_some(trimmed);
+                invite.request_id = request_id;
+                invite.state = Invite::Waiting;
+                Ok(Some(crate::network::Command::Invite {
+                    origin: invite.origin.clone(),
+                    request_id: Some(request_id),
+                }))
+            })?;
+            if let Some(command) = command {
+                send(core, command)?;
+            }
+            redraw(core, &id);
         }
         "again" => {
             let request_id = core.request_id();
@@ -460,23 +560,21 @@ fn start_invite_for(
     if !bootstrap.has_permission(relay_protocol::PERMISSION_INVITES) {
         return Err(ApiError::not_available("You cannot invite people to this community."));
     }
-    // A server on this PC is invited to by the way it is shared (egui
-    // `invitation_draft`): without accounts (iroh) works here; Tailscale
-    // sharing needs its access link, which the classic window makes.
-    let address = if crate::local_host::is_local_url(url) {
-        if crate::local_host::shared_address(&bootstrap.server_id).is_some() {
+    // A server on this PC is invited to by the way it is shared: without
+    // accounts (iroh) creates the link directly; Tailscale asks for the
+    // friend's Tailscale share link first.
+    let (address, needs_tailscale_access) = if crate::local_host::is_local_url(url) {
+        if let Some(route) = crate::iroh_route::hosted_status(&bootstrap.server_id) {
+            (Some(route.address()), false)
+        } else if let Some(ts_addr) = crate::local_host::shared_address(&bootstrap.server_id) {
+            (Some(ts_addr), true)
+        } else {
             return Err(ApiError::not_available(
-                "This server is shared through Tailscale. Inviting to it needs the Tailscale access link, which is in the classic Relay window for now.",
+                "Friends cannot reach this server yet. Turn on internet sharing in Host a server on this PC first.",
             ));
         }
-        let route = crate::iroh_route::hosted_status(&bootstrap.server_id).ok_or_else(|| {
-            ApiError::not_available(
-                "Friends cannot reach this server yet. Turn on sharing without extra accounts first: create the server in this window, or use the classic Relay window.",
-            )
-        })?;
-        Some(route.address())
     } else {
-        None
+        (None, false)
     };
     let channel = match channel {
         Some((server, channel)) if server == bootstrap.server_id => {
@@ -489,9 +587,25 @@ fn start_invite_for(
     };
     let origin = super::origin_of(bootstrap, url);
     let host_authority = bootstrap.host_authority.clone();
+    if needs_tailscale_access {
+        return Ok(InviteFlow {
+            origin,
+            address,
+            network_share: None,
+            host_authority,
+            request_id: 0,
+            state: Invite::NeedTailscaleAccess {
+                share_url: String::new(),
+                existing_access: false,
+                error: None,
+            },
+            channel,
+            after_done: None,
+        });
+    }
     let request_id = core.request_id();
     send(core, crate::network::Command::Invite { origin: origin.clone(), request_id: Some(request_id) })?;
-    Ok(InviteFlow { origin, address, host_authority, request_id, state: Invite::Waiting, channel })
+    Ok(InviteFlow { origin, address, network_share: None, host_authority, request_id, state: Invite::Waiting, channel, after_done: None })
 }
 
 /// The same link the egui dialog copies.
@@ -513,6 +627,9 @@ fn invitation_link(
     if invite.address.is_none() {
         let offer = media::prefs_get::<ConnectionPrefs>("connection").unwrap_or_default().offer;
         invitation = invitation.with_alternatives(&offer)?;
+    }
+    if let Some(share) = &invite.network_share {
+        invitation = invitation.with_network_share(share)?;
     }
     if let Some(route) = crate::iroh_route::hosted_status(&origin.server_id) {
         invitation = invitation.with_iroh(route.to_invitation()?);
@@ -539,6 +656,63 @@ fn invite_view(invite: &InviteFlow) -> FlowView {
     };
     let mut view = FlowView { title, ..Default::default() };
     match &invite.state {
+        Invite::NeedTailscaleAccess {
+            share_url,
+            existing_access,
+            error,
+        } => {
+            view.blocks.push(Block::Text {
+                text: "Open the Tailscale sharing page, choose Relay, then the ••• menu, then Share → Copy invite link → Copy share link, then paste the link here.".into(),
+            });
+            if let Some(addr) = &invite.address {
+                view.blocks.push(Block::Note {
+                    text: format!(
+                        "Can't find Relay? Choose Relay at {}.",
+                        addr.trim_start_matches("http://").trim_end_matches(":4580")
+                    ),
+                });
+            }
+            if !*existing_access {
+                let invalid = !share_url.trim().is_empty()
+                    && !crate::invitation::valid_share_url(share_url.trim());
+                view.fields.push(Field::Text {
+                    id: "share_url".into(),
+                    label: "Access link from the sharing page".into(),
+                    value: share_url.clone(),
+                    placeholder: Some("https://login.tailscale.com/admin/invite/…".into()),
+                    max: Some(1024),
+                    error: invalid.then(|| {
+                        "Choose Share → Copy invite link → Copy share link, then paste the link here.".into()
+                    }),
+                });
+            }
+            view.fields.push(Field::check(
+                "existing_access",
+                "This friend already has access",
+                "Skip the Tailscale share link if you already shared this PC with them in Tailscale.",
+                *existing_access,
+            ));
+            if let Some(error) = error {
+                view.blocks.push(Block::Error { text: error.clone() });
+            }
+            if !*existing_access
+                && invite
+                    .address
+                    .as_deref()
+                    .and_then(crate::tailscale_connect::sharing_page_url)
+                    .is_some()
+            {
+                view.actions.push(Action::new(
+                    "open_tailscale_sharing",
+                    "Give access to a friend",
+                    Variant::Secondary,
+                ));
+            }
+            let ready = *existing_access || crate::invitation::valid_share_url(share_url.trim());
+            view.actions.push(
+                Action::new("create_invite", "Create invitation", Variant::Primary).enabled(ready),
+            );
+        }
         Invite::Waiting => view.blocks.push(Block::Status { text: "Creating an invitation…".into(), busy: true }),
         Invite::Ready { link, local_only } => {
             view.blocks.push(Block::Text {
@@ -574,10 +748,12 @@ mod tests {
         InviteFlow {
             origin: CommandOrigin { url: "https://relay.example".into(), server_id: "759d7267-21d3-43f0-a557-f294f6a2bb6b".into(), user_id: "u1".into() },
             address: None,
+            network_share: None,
             host_authority: None,
             request_id: 7,
             state,
             channel: None,
+            after_done: None,
         }
     }
 
@@ -601,5 +777,26 @@ mod tests {
         assert!(!local_only);
         let parsed = crate::invitation::Invitation::parse(&link).unwrap();
         assert_eq!((parsed.server_id.as_str(), parsed.code.as_str()), ("759d7267-21d3-43f0-a557-f294f6a2bb6b", "abc123"));
+    }
+
+    #[test]
+    fn tailscale_invite_asks_for_share_link_and_never_mentions_classic() {
+        let mut f = flow(Invite::NeedTailscaleAccess {
+            share_url: String::new(),
+            existing_access: false,
+            error: None,
+        });
+        f.address = Some("http://100.70.1.2:4580".into());
+        let v = invite_view(&f);
+        assert!(v.actions.iter().any(|a| a.id == "open_tailscale_sharing"));
+        assert!(v.actions.iter().any(|a| a.id == "create_invite" && !a.enabled));
+        assert!(!serde_json::to_string(&v).unwrap().to_lowercase().contains("classic"));
+
+        f.state = Invite::NeedTailscaleAccess {
+            share_url: String::new(),
+            existing_access: true,
+            error: None,
+        };
+        assert!(invite_view(&f).actions.iter().any(|a| a.id == "create_invite" && a.enabled));
     }
 }

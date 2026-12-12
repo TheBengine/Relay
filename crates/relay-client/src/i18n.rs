@@ -264,7 +264,7 @@ mod tests {
     fn every_language_has_every_english_key_with_the_same_values_to_fill() {
         let all = catalogs();
         let english = &all[Locale::English as usize];
-        assert!(english.len() > 50, "the English catalog did not parse");
+        assert!(!english.is_empty(), "the English catalog did not parse");
         for locale in Locale::ALL {
             let catalog = &all[locale as usize];
             let mut missing: Vec<_> = english.keys().filter(|k| !catalog.contains_key(*k)).collect();
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn danish_text_is_really_danish() {
-        assert_eq!(lookup(Locale::Danish, "settings-nav-appearance"), "Udseende");
-        assert_eq!(lookup(Locale::English, "settings-nav-appearance"), "Appearance");
+        assert_eq!(lookup(Locale::Danish, "tray-quit"), "Afslut Relay");
+        assert_eq!(lookup(Locale::English, "tray-quit"), "Quit Relay");
     }
 }

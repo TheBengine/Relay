@@ -4,11 +4,13 @@
 //! which runs the exact rule the server uses to allow or refuse requests
 //! (`relay_protocol::channel_access::resolve`). This file only turns that
 //! answer into sentences. It does not guess from the editor's unsaved rows.
-use super::*;
 use relay_protocol::channel_access::{EffectiveChannelAccess, Rule};
+use relay_protocol::{
+    Channel, PERMISSION_JOIN, PERMISSION_READ, PERMISSION_SEND, PERMISSION_STREAM,
+};
 
 /// The four channel permissions, in the order the channel editor shows them.
-pub(super) const CHANNEL_PERMISSIONS: [(u32, &str); 4] = [
+const CHANNEL_PERMISSIONS: [(u32, &str); 4] = [
     (PERMISSION_READ, "Read and see the channel"),
     (PERMISSION_SEND, "Send messages"),
     (PERMISSION_JOIN, "Join voice"),
@@ -114,16 +116,10 @@ pub(crate) fn explain(
     }
 }
 
-pub(super) fn request_key(channel: &str, user: &str) -> String {
-    format!("access:{channel}:{user}")
-}
-
 pub(crate) fn request_path(channel: &str, user: &str) -> String {
     format!("/api/channels/{channel}/access/{user}")
 }
 
-/// Channels the check can answer for: regular community channels. A voice
-/// channel's text chat is covered by its voice channel.
 /// The permissions that mean something for this kind of channel: a text
 /// channel has no voice to join or screen to share.
 pub(crate) fn relevant(kind: &str, bit: u32) -> bool {
@@ -139,169 +135,11 @@ pub(crate) fn channel_label(channel: &Channel) -> String {
     }
 }
 
-pub(super) fn checkable_channels(bootstrap: &Bootstrap) -> Vec<&Channel> {
-    bootstrap
-        .channels
-        .iter()
-        .filter(|channel| channel.voice_parent_id.is_none())
-        .collect()
-}
-
-impl RelayApp {
-    /// Pick a person (and a channel, unless one is given) and show the
-    /// server's answer. Used in channel settings and in member settings.
-    pub(super) fn access_check_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        bootstrap: &Bootstrap,
-        fixed_channel: Option<&str>,
-        fixed_member: Option<&str>,
-    ) {
-        if let Some(channel) = fixed_channel {
-            self.admin_ui.access_channel = channel.to_owned();
-        }
-        if let Some(member) = fixed_member {
-            self.admin_ui.access_member = member.to_owned();
-        }
-        let small = |text: &str| {
-            RichText::new(text)
-                .size(font_size(TEXT_CAPTION))
-                .color(c_muted())
-                .strong()
-        };
-        ui.horizontal_wrapped(|ui| {
-            if fixed_member.is_none() {
-                let chosen = bootstrap
-                    .members
-                    .iter()
-                    .find(|m| m.id == self.admin_ui.access_member)
-                    .map_or("Choose a person", |m| m.username.as_str())
-                    .to_owned();
-                ui.vertical(|ui| {
-                    ui.label(small("PERSON"));
-                    let response = egui::ComboBox::from_id_source(("access-member", fixed_channel))
-                        .selected_text(&chosen)
-                        .show_ui(ui, |ui| {
-                            for member in &bootstrap.members {
-                                ui.selectable_value(
-                                    &mut self.admin_ui.access_member,
-                                    member.id.clone(),
-                                    &member.username,
-                                );
-                            }
-                        })
-                        .response;
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, format!("Person: {chosen}"))
-                    });
-                });
-            }
-            if fixed_channel.is_none() {
-                let channels = checkable_channels(bootstrap);
-                let chosen = channels
-                    .iter()
-                    .find(|c| c.id == self.admin_ui.access_channel)
-                    .map_or("Choose a channel".to_owned(), |c| channel_label(c));
-                ui.vertical(|ui| {
-                    ui.label(small("CHANNEL"));
-                    let response = egui::ComboBox::from_id_source(("access-channel", fixed_member))
-                        .selected_text(&chosen)
-                        .show_ui(ui, |ui| {
-                            for channel in channels {
-                                ui.selectable_value(
-                                    &mut self.admin_ui.access_channel,
-                                    channel.id.clone(),
-                                    channel_label(channel),
-                                );
-                            }
-                        })
-                        .response;
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, format!("Channel: {chosen}"))
-                    });
-                });
-            }
-        });
-        let (channel, member) = (
-            self.admin_ui.access_channel.clone(),
-            self.admin_ui.access_member.clone(),
-        );
-        if channel.is_empty() || member.is_empty() {
-            ui.label(
-                RichText::new("Choose a person and a channel to see what they can do there and why.")
-                    .size(font_size(TEXT_CAPTION))
-                    .color(c_muted()),
-            );
-            return;
-        }
-        let key = request_key(&channel, &member);
-        self.ensure_admin_data(&key, &request_path(&channel, &member));
-        if self.admin_requests.values().any(|pending| pending == &key) {
-            ui.label("Asking the server…");
-            return;
-        }
-        let Some(answer) = self
-            .admin_data
-            .get(&key)
-            .and_then(|data| serde_json::from_value::<EffectiveChannelAccess>(data.clone()).ok())
-        else {
-            ui.colored_label(c_bad(), "Relay could not get an answer from the server.");
-            if ui.add(secondary("Try again")).clicked() {
-                self.admin_data.remove(&key);
-            }
-            return;
-        };
-        let person = bootstrap
-            .members
-            .iter()
-            .find(|m| m.id == member)
-            .map_or_else(|| "This person".to_owned(), |m| m.username.clone());
-        let roles = bootstrap.roles.clone();
-        let role_name = move |id: &str| roles.iter().find(|r| r.id == id).map(|r| r.name.clone());
-        let text = explain(&answer, &person, &role_name);
-        let kind = bootstrap
-            .channels
-            .iter()
-            .find(|c| c.id == channel)
-            .map_or("text", |c| c.kind.as_str());
-        ui.add_space(6.0);
-        ui.add(egui::Label::new(RichText::new(&text.headline).strong()).wrap(true));
-        ui.add_space(4.0);
-        // Words carry the result; colour only repeats it.
-        egui::Grid::new(("access-lines", &key))
-            .num_columns(3)
-            .spacing([16.0, 6.0])
-            .show(ui, |ui| {
-                for line in text.lines.iter().filter(|l| relevant(kind, l.bit)) {
-                    ui.label(line.label);
-                    let (word, color) = if line.allowed {
-                        ("Allowed", c_good())
-                    } else {
-                        ("Not allowed", c_bad())
-                    };
-                    ui.label(RichText::new(word).color(color).strong());
-                    ui.add(egui::Label::new(RichText::new(&line.why).color(c_muted())).wrap(true));
-                    ui.end_row();
-                }
-            });
-        ui.add_space(4.0);
-        let caption = |text: &str| {
-            egui::Label::new(RichText::new(text).size(font_size(TEXT_CAPTION)).color(c_muted())).wrap(true)
-        };
-        if let Some(note) = text.note {
-            ui.add(caption(note));
-        }
-        ui.add(caption(LIMITS_NOTE));
-        if ui.add(secondary("Check again")).clicked() {
-            self.admin_data.remove(&key);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use relay_protocol::channel_access::{resolve, Facts};
+    use relay_protocol::PERMISSION_ADMIN;
 
     fn answer(facts: Facts, parent: Option<&str>) -> EffectiveChannelAccess {
         EffectiveChannelAccess {

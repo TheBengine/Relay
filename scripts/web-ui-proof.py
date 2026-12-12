@@ -148,6 +148,7 @@ def main():
     parser.add_argument("--username", required=True)
     parser.add_argument("--password", required=True)
     parser.add_argument("--community", required=True)
+    parser.add_argument("--server", help="Optional server address for a fresh profile using 'Sign in to a server'")
     options = parser.parse_args()
     os.makedirs(options.out, exist_ok=True)
 
@@ -167,15 +168,27 @@ def main():
     print("page", pages[0].get("url"))
 
     click = lambda text: page.evaluate(f"{CLICK_TEXT}({json.dumps(text)})")
-    if not page.wait_for("document.body && document.body.innerText.includes('Sign in with username')"):
+    if not page.wait_for(
+        "document.body && (document.body.innerText.includes('Sign in to a server') || document.body.innerText.includes('Sign in again'))"
+    ):
         page.picture(os.path.join(options.out, "0-stuck.png"))
-        sys.exit("the sign-in page did not appear")
+        sys.exit("the start screen did not appear")
     page.picture(os.path.join(options.out, "1-sign-in.png"))
-    click("Sign in with username")
-    page.wait_for("document.querySelectorAll('input').length >= 2")
-    page.type_into(0, options.username)
-    page.type_into(1, options.password)
-    page.press_enter()
+    if options.server:
+        click("Sign in to a server")
+        page.wait_for("document.querySelectorAll('input').length >= 1")
+        page.type_into(0, options.server)
+        click("Continue")
+        page.wait_for("document.querySelectorAll('input').length >= 2")
+        page.type_into(0, options.username)
+        page.type_into(1, options.password)
+        click("Sign in")
+    else:
+        click("Sign in again")
+        page.wait_for("document.querySelectorAll('input').length >= 2")
+        page.type_into(0, options.username)
+        page.type_into(1, options.password)
+        page.press_enter()
     if not page.wait_for(
         f"Boolean(document.querySelector('[aria-label*={json.dumps(options.community)}]'))"
     ):

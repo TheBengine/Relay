@@ -174,7 +174,7 @@ fn connection_patch(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
 
 // ---- LAN voice profile (R34) ----------------------------------------------------
 
-use crate::app::lan_profile;
+use crate::lan_profile;
 
 fn lan_view(core: &Core) -> Value {
     let settings = media::audio_settings();
