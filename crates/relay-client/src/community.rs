@@ -27,6 +27,10 @@ pub struct SavedCommunity {
     /// end-to-end encryption. It applies to that one revision only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_protection_accepted: Option<u64>,
+    /// This PC holds a guest place here: joined with only a name, no password
+    /// and no Relay account. Relay then opens without asking for an account.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guest: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -3,7 +3,12 @@ use super::*;
 
 pub(super) fn permissions(db: &Connection, user_id: &str) -> ApiResult<u32> {
     active_user(db, user_id)?;
-    let base = match get_user(db, user_id)?.role.as_str() {
+    let role = get_user(db, user_id)?.role;
+    // A guest has a member's rights and never more: community roles do not apply.
+    if role == relay_protocol::GUEST_ROLE {
+        return Ok(15);
+    }
+    let base = match role.as_str() {
         "admin" => PERMISSION_ALL,
         "moderator" => 15 | PERMISSION_MESSAGES | PERMISSION_MEMBERS | PERMISSION_INVITES,
         _ => 15,
@@ -220,6 +225,9 @@ pub(super) async fn set_member_roles(
         let tx = db.transaction()?;
         require(&tx, &auth.user.id, PERMISSION_ROLES)?;
         active_user(&tx, &user_id)?;
+        if crate::guests::is_guest(&tx, &user_id)? {
+            return Err(bad(crate::guests::KEEP_PLACE_FIRST));
+        }
         // Built-in administrators may assign themselves; delegated managers never may.
         if get_user(&tx, &auth.user.id)?.role != "admin" {
             require_below(&tx, &auth.user.id, &user_id)?;

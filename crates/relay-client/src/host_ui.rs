@@ -74,7 +74,7 @@ struct Request<'a> {
 
 /// An answer is shown only if it is a valid host view for this community and
 /// account. Anything else is a failure the member can act on.
-fn validate(
+pub(crate) fn validate(
     data: &Value,
     origin: &CommandOrigin,
     instance_id: &str,
@@ -224,7 +224,7 @@ fn chosen(flags: &[bool; 2]) -> Vec<HostRole> {
         .collect()
 }
 
-pub(super) fn state_word(state: CandidateState) -> &'static str {
+pub(crate) fn state_word(state: CandidateState) -> &'static str {
     match state {
         CandidateState::Pending => "Waiting for an answer",
         CandidateState::Approved => "Approved",
@@ -234,7 +234,7 @@ pub(super) fn state_word(state: CandidateState) -> &'static str {
 }
 
 /// One line per offered role, saying who must act next.
-pub(super) fn role_status(view: &CandidateView, role: HostRole) -> String {
+pub(crate) fn role_status(view: &CandidateView, role: HostRole) -> String {
     let candidate = &view.candidate;
     if candidate.holds(role) {
         format!("{}: approved", role.label())
@@ -245,7 +245,7 @@ pub(super) fn role_status(view: &CandidateView, role: HostRole) -> String {
     }
 }
 
-fn takeover_verdict(status: &hosting::TakeoverStatus) -> Verdict {
+pub(crate) fn takeover_verdict(status: &hosting::TakeoverStatus) -> Verdict {
     use hosting::TakeoverState as S;
     match status.state {
         S::CopyUpToDate | S::ProtectedHost | S::TookOver => Verdict::Green,
@@ -1462,7 +1462,7 @@ mod tests {
 
 /// One plain line per machine: rank, name, score, what was measured, and
 /// whether it hosts now or is the preferred host. No colour carries meaning.
-pub(super) fn host_ranking_lines(ranking: &[relay_protocol::hosting::RankedMachine]) -> Vec<String> {
+pub(crate) fn host_ranking_lines(ranking: &[relay_protocol::hosting::RankedMachine]) -> Vec<String> {
     ranking
         .iter()
         .enumerate()

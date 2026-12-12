@@ -101,14 +101,57 @@ function Get-SetupServerPlans([string]$InstallDirectory, $Processes) {
     }
 }
 
+# The app runs its local server as a stack: after the Relay server exits, the
+# stack's supervisor stops this installation's video server (livekit-server.exe)
+# within about a second and then removes stack-instance.json. Setup refused to
+# continue while that video server was still running, so the first Install
+# click after a stop usually failed. Wait for it too; nothing is killed here.
+function Test-SetupStackClosing([string]$InstallDirectory, [string]$Data) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Data 'stack-instance.json'))) { return $false }
+    $install = Get-SetupDirectPath $InstallDirectory
+    $video = @(
+        (Get-SetupComparablePath (Join-Path $install 'livekit-server.exe')),
+        (Get-SetupComparablePath (Join-Path $install 'dist\livekit-server.exe'))
+    )
+    foreach ($process in @(Get-Process -Name 'livekit-server' -ErrorAction SilentlyContinue)) {
+        $path = try { $process.Path } catch { $null }
+        if ($path -and ($video -contains (Get-SetupComparablePath $path))) { return $true }
+    }
+    return $false
+}
+
+# Setup extracts the verified server copy under a .payload name. PowerShell's
+# call operator treats such a file as a document and refused to run it
+# ("Cannot run a document in the middle of a pipeline"), so every stop failed.
+# CreateProcess runs the program whatever its extension, without a window.
+function Invoke-SetupStopRequest([string]$Binary, [string]$Data) {
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $Binary
+    $start.Arguments = '--data "' + $Data.TrimEnd('\') + '" --stop'
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $errors = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(15000)) {
+        throw 'The stop request did not finish. No process was killed.'
+    }
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+        $detail = ($errors.Result + ' ' + $output.Result).Trim()
+        throw ('Graceful stop failed. No process was killed. ' + $detail).Trim()
+    }
+}
+
 function Stop-SetupServers([string]$InstallDirectory, [string]$StopBinary) {
     $binary = Get-SetupDirectPath $StopBinary
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The stop helper is missing.' }
     $processes = @(Get-CimInstance Win32_Process -Filter "Name='relay-server.exe'")
     $plans = @(Get-SetupServerPlans $InstallDirectory $processes)
     foreach ($plan in $plans) {
-        & $binary --data $plan.Data --stop | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'Graceful stop failed. No process was killed.' }
+        Invoke-SetupStopRequest $binary $plan.Data
     }
     foreach ($plan in $plans) {
         $id = [int]$plan.Process.ProcessId
@@ -116,11 +159,15 @@ function Stop-SetupServers([string]$InstallDirectory, [string]$StopBinary) {
         while ((Get-Date) -lt $deadline) {
             $running = Get-Process -Id $id -ErrorAction SilentlyContinue
             $record = Test-Path -LiteralPath (Join-Path $plan.Data 'server-runtime.json')
-            if (-not $running -and -not $record) { break }
-            Start-Sleep -Milliseconds 200
+            if (-not $running -and -not $record -and
+                -not (Test-SetupStackClosing $InstallDirectory $plan.Data)) { break }
+            Start-Sleep -Milliseconds 100
         }
         if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
             throw 'Shutdown was requested but the server is still closing. No process was killed.'
+        }
+        if (Test-SetupStackClosing $InstallDirectory $plan.Data) {
+            throw 'The server stopped but its video server is still closing. No process was killed.'
         }
     }
     return $plans.Count

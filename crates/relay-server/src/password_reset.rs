@@ -93,6 +93,9 @@ pub(super) async fn issue_reset(
         roles::require(&tx, &auth.user.id, PERMISSION_ADMIN)?;
         crate::account_safety::require_confirmation(&tx, &auth)?;
         active_user(&tx, &user)?;
+        if crate::guests::is_guest(&tx, &user)? {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, crate::guests::NO_PASSWORD_YET));
+        }
         if user == auth.user.id {
             return Err(bad("Create a recovery code for yourself instead"));
         }
@@ -122,6 +125,9 @@ pub(super) async fn issue_recovery(
     {
         let db = lock(&state.0.db);
         active_user(&db, &auth.user.id)?;
+        if crate::guests::is_guest(&db, &auth.user.id)? {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, crate::guests::NO_PASSWORD_YET));
+        }
         crate::account_safety::require_confirmation(&db, &auth)?;
         store(&db, &auth.user.id, KIND_RECOVERY, &code, None)?;
         roles::audit(&db, &auth.user.id, "password.recovery_code_created", &auth.user.id)?;

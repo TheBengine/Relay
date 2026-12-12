@@ -1,0 +1,1046 @@
+//! Voice, camera and screen sharing for Fluxer's client.
+//!
+//! The pure call logic is `relay_fluxer_bridge::voice` (`CallController`,
+//! voice states, private calls, call routes). This file is the only owner of
+//! the call in `relay-web`: it gives the controller a real engine over
+//! `MediaEngine` and `RtcSession`, turns the controller's `NetOut` into
+//! `network::Command`, and feeds `network::Update` back. Sound never enters
+//! the page; see `docs/fluxer-ui/voice-video-mapping.md`.
+
+use super::{media, Area, Core, Outcome};
+use crate::audio_settings::AudioCue;
+use crate::network::{AdminMethod, Command, CommandOrigin, Update};
+use relay_fluxer_bridge::voice::controller::{
+    self, CallController, CallEngine, Cue, NetOut, Op4, Out, ShareRequest, SpeakingTracker, Target,
+};
+use relay_fluxer_bridge::voice::extras::{connection_event, Extras, ExtrasTracker, LineQuality};
+use relay_fluxer_bridge::voice::host::{self, Device, DeviceKind, HostCall};
+use relay_fluxer_bridge::voice::rest::{self as call_rest, Plan};
+use relay_fluxer_bridge::voice::{self as pure, calls, states, HostEvent, VoiceTarget};
+use relay_fluxer_bridge::world::Scope;
+use relay_fluxer_bridge::{Ids, Request, Response};
+use relay_protocol::{Bootstrap, PrivateCall, VoiceTicket};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub(super) const AREA: Area = Area {
+    name: "voice",
+    rest,
+    on_update,
+    guild,
+    op,
+    invoke,
+    tick,
+    ..Area::NONE
+};
+
+/// `Update::VoiceJoined` / `VoiceEncryptionChanged`, passed to the engine.
+pub(super) struct Joined {
+    url: String,
+    ticket: VoiceTicket,
+    keys: Arc<crate::e2ee::CallKeys>,
+    gateway: Option<crate::gateway_control::Config>,
+}
+
+/// `Update::RtcToken`, passed to the engine.
+pub(super) struct Video {
+    #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
+    ticket: relay_protocol::RtcTicket,
+    #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
+    keys: Arc<crate::e2ee::CallKeys>,
+}
+
+/// The real engine: Relay's own sound and video, exactly as the egui app
+/// drives them (`start_protected_voice_with_gateway`, `stop_media`,
+/// `start_capture`).
+pub(super) struct Engine {
+    repaint: eframe::egui::Context,
+    #[cfg(feature = "native-rtc")]
+    rtc: Option<crate::rtc::RtcSession>,
+    /// Screens and windows from the last `devices.screens`, by page id.
+    sources: HashMap<String, crate::capture::CaptureSource>,
+}
+
+impl Engine {
+    fn new(repaint: eframe::egui::Context) -> Self {
+        Self {
+            repaint,
+            #[cfg(feature = "native-rtc")]
+            rtc: None,
+            sources: HashMap::new(),
+        }
+    }
+
+    #[cfg(feature = "native-rtc")]
+    fn start_source(&mut self, camera: bool, request: &ShareRequest) -> Result<(), String> {
+        let Some(rtc) = self.rtc.as_ref().filter(|rtc| rtc.is_active()) else {
+            return Err("Video is still connecting. Try again in a moment.".into());
+        };
+        let source = if camera {
+            camera_source(request.source_id.as_deref())?
+        } else {
+            let id = request
+                .source_id
+                .as_deref()
+                .ok_or("Choose a screen or window to share first.")?;
+            self.sources
+                .get(id)
+                .cloned()
+                .ok_or("That screen or window is no longer available. Choose it again.")?
+        };
+        let key = if camera {
+            "camera_options"
+        } else {
+            "screen_options"
+        };
+        let mut options: crate::capture::CaptureOptions = media::prefs_get(key).unwrap_or_default();
+        if !camera {
+            // The picker's choices are remembered like the egui share options.
+            options.application_audio = request.application_audio;
+            options.layered_screen = request.layered;
+            let _ = media::prefs_set(key, &options);
+        }
+        options.application_audio &= !camera && source.kind == crate::capture::SourceKind::Window;
+        if camera {
+            rtc.start_camera(source, options)
+        } else {
+            rtc.start_screen(source, options)
+        }
+    }
+}
+
+#[cfg(feature = "native-rtc")]
+fn camera_source(id: Option<&str>) -> Result<crate::capture::CaptureSource, String> {
+    let cameras = crate::capture::enumerate_cameras()?;
+    match id {
+        Some(id) => cameras.into_iter().find(|camera| camera.id == id),
+        None => cameras.into_iter().next(),
+    }
+    .ok_or_else(|| "No camera was found.".into())
+}
+
+impl CallEngine for Engine {
+    type Joined = Joined;
+    type Video = Video;
+
+    fn set_muted(&mut self, muted: bool) {
+        let _ = media::with_engine(|engine| engine.set_muted(muted));
+    }
+
+    fn set_deafened(&mut self, deafened: bool) {
+        let _ = media::with_engine(|engine| engine.set_deafened(deafened));
+    }
+
+    fn start_voice(&mut self, joined: Joined) -> Result<(), String> {
+        let key = media::ptt_key();
+        media::with_engine(|engine| {
+            engine.stop_microphone_test();
+            engine.set_push_to_talk_key(key);
+            engine.start_voice_with_gateway(&joined.url, joined.ticket, joined.keys, joined.gateway)
+        })?
+    }
+
+    fn stop(&mut self) {
+        #[cfg(feature = "native-rtc")]
+        if let Some(rtc) = self.rtc.take() {
+            rtc.cancel();
+        }
+        media::if_engine(|engine| {
+            engine.stop_voice();
+            engine.stop_microphone_test();
+        });
+    }
+
+    fn connected(&self) -> bool {
+        media::if_engine(|engine| {
+            engine.is_active() && {
+                let stats = engine.network_stats();
+                stats.udp_reachable || stats.tcp_active
+            }
+        })
+        .unwrap_or(false)
+    }
+
+    fn play(&mut self, cue: Cue) {
+        let cue = match cue {
+            Cue::Mute => AudioCue::Mute,
+            Cue::Unmute => AudioCue::Unmute,
+            Cue::Deafen => AudioCue::Deafen,
+            Cue::Undeafen => AudioCue::Undeafen,
+            Cue::CallEnd => AudioCue::CallEnd,
+        };
+        let _ = media::with_engine(|engine| engine.play_tone(cue));
+    }
+
+    fn start_video(&mut self, video: Video) -> Result<(), String> {
+        #[cfg(feature = "native-rtc")]
+        {
+            let rtc =
+                crate::rtc::RtcSession::connect(video.ticket, self.repaint.clone(), video.keys)?;
+            media::if_engine(|engine| {
+                rtc.set_application_audio_sink(engine.application_audio_sink())
+            });
+            self.rtc = Some(rtc);
+            Ok(())
+        }
+        #[cfg(not(feature = "native-rtc"))]
+        {
+            let _ = (video, &self.repaint);
+            Err("This build cannot show or send protected video.".into())
+        }
+    }
+
+    fn start_camera(&mut self, request: &ShareRequest) -> Result<(), String> {
+        #[cfg(feature = "native-rtc")]
+        return self.start_source(true, request);
+        #[cfg(not(feature = "native-rtc"))]
+        {
+            let _ = request;
+            Err("This build cannot send video.".into())
+        }
+    }
+
+    fn stop_camera(&mut self) {
+        #[cfg(feature = "native-rtc")]
+        if let Some(rtc) = &self.rtc {
+            rtc.stop_camera();
+        }
+    }
+
+    fn start_screen(&mut self, request: &ShareRequest) -> Result<(), String> {
+        #[cfg(feature = "native-rtc")]
+        return self.start_source(false, request);
+        #[cfg(not(feature = "native-rtc"))]
+        {
+            let _ = request;
+            Err("This build cannot share a screen.".into())
+        }
+    }
+
+    fn stop_screen(&mut self) {
+        #[cfg(feature = "native-rtc")]
+        if let Some(rtc) = &self.rtc {
+            rtc.stop_screen();
+        }
+    }
+
+    fn set_user_volume(&mut self, user_id: &str, volume: f32) {
+        media::if_engine(|engine| engine.set_user_volume(user_id, volume));
+    }
+}
+
+/// Everything voice keeps between calls of its hooks. The bridge runs on one
+/// thread, so it lives in a thread local.
+struct Voice {
+    call: CallController<Engine>,
+    /// Voice states per server, to send only what changed.
+    states: HashMap<String, states::Tracker>,
+    calls: HashMap<String, calls::Tracker>,
+    speaking: SpeakingTracker,
+    extras: ExtrasTracker,
+    /// Private call requests on their way: request id to server id.
+    private_requests: HashMap<u64, String>,
+    last_line: Option<Instant>,
+    #[cfg(feature = "native-rtc")]
+    last_sharing: [bool; 2],
+}
+
+thread_local! {
+    static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
+}
+
+fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
+    let mut voice = VOICE.with(|slot| slot.borrow_mut().take());
+    if voice.is_none() {
+        let now = core.now_ms();
+        let self_user = core.engine().own_user(now)?["id"].as_str()?.to_owned();
+        voice = Some(Voice {
+            call: CallController::new(Engine::new(core.repaint_context().clone()), self_user),
+            states: HashMap::new(),
+            calls: HashMap::new(),
+            speaking: SpeakingTracker::default(),
+            extras: ExtrasTracker::default(),
+            private_requests: HashMap::new(),
+            last_line: None,
+            #[cfg(feature = "native-rtc")]
+            last_sharing: [false; 2],
+        });
+    }
+    let mut voice = voice?;
+    let result = run(core, &mut voice);
+    VOICE.with(|slot| *slot.borrow_mut() = Some(voice));
+    Some(result)
+}
+
+fn now_unix(core: &Core) -> u64 {
+    core.now_ms() / 1000
+}
+
+fn origin(core: &Core, server_id: &str) -> Option<CommandOrigin> {
+    Some(CommandOrigin {
+        url: core.server_url(server_id)?.to_owned(),
+        server_id: server_id.to_owned(),
+        user_id: core.server(server_id)?.user.id.clone(),
+    })
+}
+
+fn video_capable(bootstrap: &Bootstrap) -> bool {
+    bootstrap
+        .capabilities
+        .iter()
+        .any(|capability| capability == "native-rtc-v1")
+}
+
+/// Carry out what the controller decided.
+fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+    for out in outs {
+        match out {
+            Out::Gateway(dispatch) => core.dispatch(dispatch),
+            Out::Host(event) => core.deliver(&event.to_json()),
+            Out::Net(net) => send(core, voice, net),
+        }
+    }
+}
+
+fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
+    let result = match net {
+        NetOut::Join {
+            channel_id,
+            request_id,
+            ..
+        } => core.send(Command::JoinVoiceRequest {
+            channel_id,
+            request_id,
+        }),
+        NetOut::Leave => {
+            // egui `stop_media`: answers for the old call are stale now.
+            core.network().invalidate_live_media();
+            core.network().next_capture_generation(false);
+            core.network().next_capture_generation(true);
+            core.send(Command::LeaveVoice)
+        }
+        NetOut::State(state) => {
+            let options =
+                |key| media::prefs_get::<crate::capture::CaptureOptions>(key).unwrap_or_default();
+            core.send(Command::VoiceState(relay_protocol::VoiceState {
+                muted: state.muted,
+                deafened: state.deafened,
+                sharing: state.sharing,
+                camera: state.camera,
+                chosen_camera: state
+                    .camera
+                    .then(|| crate::video_quality::chosen(&options("camera_options"))),
+                chosen_screen: state
+                    .sharing
+                    .then(|| crate::video_quality::chosen(&options("screen_options"))),
+            }))
+        }
+        NetOut::VideoTicket {
+            channel_id,
+            request_id,
+        } => core.send(Command::RtcToken {
+            channel_id,
+            request_id,
+        }),
+        NetOut::PrivateCall {
+            server_id,
+            call_id,
+            body,
+        } => {
+            let Some(origin) = origin(core, &server_id) else {
+                return core.deliver(&error_event("Relay is not connected to that server."));
+            };
+            let request_id = core.request_id();
+            voice.private_requests.insert(request_id, server_id);
+            core.send(Command::Admin {
+                origin,
+                method: AdminMethod::Post,
+                path: match call_id {
+                    Some(id) => format!("/api/private-calls/{id}"),
+                    None => "/api/private-calls".into(),
+                },
+                body,
+                request_id,
+            })
+        }
+    };
+    if let Err(response) = result {
+        let message = response.body["message"]
+            .as_str()
+            .unwrap_or("Relay is busy. Try again.")
+            .to_owned();
+        core.deliver(&error_event(&message));
+    }
+}
+
+fn error_event(message: &str) -> Value {
+    HostEvent::call(json!({"type": "error", "message": message})).to_json()
+}
+
+// ---- Gateway ----
+
+/// Client op 4: join, leave, move, mute and deafen.
+fn op(core: &mut Core, op: u8, data: &Value) -> bool {
+    if op != 4 {
+        return false;
+    }
+    let Ok(op4) = Op4::parse(data) else {
+        return true;
+    };
+    with_voice(core, |core, voice| {
+        let target = target_of(core, &op4);
+        let outs = voice.call.on_op4(op4, target);
+        apply(core, voice, outs);
+    });
+    true
+}
+
+fn target_of(core: &mut Core, op4: &Op4) -> Target {
+    let Some(channel) = op4.channel_id.as_deref() else {
+        return Target::Leave;
+    };
+    let resolved = pure::resolve_channel(&*core.ids(), channel);
+    match resolved {
+        Some(VoiceTarget::Room {
+            server_id,
+            channel_id,
+        }) => match core.server(&server_id) {
+            Some(bootstrap) => Target::Room {
+                refusal: controller::join_refusal(bootstrap, &channel_id),
+                server_id,
+                channel_id,
+            },
+            None => Target::Unknown,
+        },
+        Some(VoiceTarget::Peer { server_id, peer }) => {
+            let now = now_unix(core);
+            match core.server(&server_id) {
+                Some(bootstrap) => {
+                    let own_user_id = bootstrap.user.id.clone();
+                    let call = calls::call_with(bootstrap, &own_user_id, &peer, now).cloned();
+                    Target::Peer {
+                        server_id,
+                        peer,
+                        own_user_id,
+                        call,
+                    }
+                }
+                None => Target::Unknown,
+            }
+        }
+        None => Target::Unknown,
+    }
+}
+
+/// Voice states in READY, GUILD_CREATE and GUILD_SYNC.
+fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
+    let Some(bootstrap) = core.server(server_id).cloned() else {
+        return;
+    };
+    let own_user_id = bootstrap.user.id.clone();
+    let scope = Scope {
+        server_id,
+        own_user_id: &own_user_id,
+        now_ms: core.now_ms(),
+    };
+    let voice_states = states::guild_voice_states(&scope, core.ids(), &bootstrap);
+    if let Some(guild) = guild.as_object_mut() {
+        guild.insert("voice_states".into(), Value::Array(voice_states));
+    }
+}
+
+// ---- REST ----
+
+fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
+    let plan = call_rest::route(request, &*core.ids())?;
+    Some(Outcome::Now(match plan {
+        Plan::Now(response) => response,
+        Plan::Eligibility { server_id, peer } => call_rest::eligibility(
+            core.server(&server_id)
+                .is_some_and(|bootstrap| call_rest::ringable(bootstrap, &peer)),
+        ),
+        // Joining the direct conversation (op 4) already placed the call.
+        Plan::Ring { .. } => Response::no_content(),
+        Plan::StopRinging { server_id, peer } => {
+            stop_ringing(core, &server_id, &peer);
+            Response::no_content()
+        }
+    }))
+}
+
+/// Decline a call to us, or cancel our own, without joining (Fluxer's
+/// "decline" button sends no op 4).
+fn stop_ringing(core: &mut Core, server_id: &str, peer: &str) {
+    let now = now_unix(core);
+    let Some((call_id, ours)) = core.server(server_id).and_then(|bootstrap| {
+        let own = bootstrap.user.id.as_str();
+        calls::call_with(bootstrap, own, peer, now)
+            .filter(|call| call.state == "ringing")
+            .map(|call| (call.id.clone(), call.caller_id == own))
+    }) else {
+        return;
+    };
+    with_voice(core, |core, voice| {
+        send(
+            core,
+            voice,
+            NetOut::PrivateCall {
+                server_id: server_id.to_owned(),
+                call_id: Some(call_id),
+                body: json!({"action": if ours { "cancel" } else { "decline" }}),
+            },
+        );
+    });
+}
+
+// ---- Updates from Relay's core ----
+
+fn on_update(core: &mut Core, update: &Update) {
+    match update {
+        Update::Connected { bootstrap, .. } | Update::AccountLoginComplete { bootstrap, .. } => {
+            server_changed(core, &bootstrap.server_id.clone())
+        }
+        Update::Bootstrap(bootstrap) => server_changed(core, &bootstrap.server_id.clone()),
+        Update::VoiceJoined {
+            url,
+            ticket,
+            channel_id,
+            request_id,
+            keys,
+            gateway,
+        } => {
+            let session_id = ticket.session_id;
+            let joined = Joined {
+                url: url.clone(),
+                ticket: ticket.clone(),
+                keys: keys.clone(),
+                // The local gateway's request factories are copied, not shared.
+                gateway: gateway.as_ref().and_then(|config| config.copy()),
+            };
+            with_voice(core, |core, voice| {
+                let video = voice
+                    .call
+                    .server_id()
+                    .and_then(|id| core.server(id))
+                    .is_some_and(video_capable);
+                let outs = voice
+                    .call
+                    .on_joined(channel_id, *request_id, session_id, joined, video);
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceJoinFailed {
+            channel_id,
+            error,
+            request_id,
+        } => {
+            with_voice(core, |core, voice| {
+                let outs = voice
+                    .call
+                    .on_join_failed(channel_id, *request_id, error.clone());
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceCallFailed {
+            channel_id,
+            request_id,
+            error,
+            ..
+        } => {
+            with_voice(core, |core, voice| {
+                let outs = voice
+                    .call
+                    .on_call_failed(channel_id, *request_id, error.clone());
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceLeft => {
+            with_voice(core, |core, voice| {
+                let outs = voice.call.on_left();
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceEncryptionPaused {
+            channel_id, error, ..
+        } => {
+            with_voice(core, |core, voice| {
+                let outs = voice.call.on_encryption_paused(channel_id, error.clone());
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceEncryptionChanged {
+            url,
+            channel_id,
+            ticket,
+            keys,
+            gateway,
+        } => {
+            let joined = Joined {
+                url: url.clone(),
+                ticket: ticket.clone(),
+                keys: keys.clone(),
+                // The local gateway's request factories are copied, not shared.
+                gateway: gateway.as_ref().and_then(|config| config.copy()),
+            };
+            with_voice(core, |core, voice| {
+                let video = voice
+                    .call
+                    .server_id()
+                    .and_then(|id| core.server(id))
+                    .is_some_and(video_capable);
+                let outs = voice.call.on_encryption_changed(channel_id, joined, video);
+                apply(core, voice, outs);
+            });
+        }
+        Update::RtcToken {
+            ticket,
+            request_id,
+            keys,
+        } => {
+            let video = Video {
+                ticket: ticket.clone(),
+                keys: keys.clone(),
+            };
+            with_voice(core, |core, voice| {
+                let outs = voice.call.on_video_ticket(*request_id, video);
+                apply(core, voice, outs);
+            });
+        }
+        Update::AdminResult { request_id, data } => {
+            with_voice(core, |core, voice| {
+                if voice.private_requests.remove(request_id).is_none() {
+                    return;
+                }
+                let call = data.get("call").unwrap_or(data);
+                if let Ok(call) = serde_json::from_value::<PrivateCall>(call.clone()) {
+                    let outs = voice.call.on_private_call_reply(&call);
+                    apply(core, voice, outs);
+                }
+            });
+        }
+        Update::RequestFailed { request_id, error } => {
+            with_voice(core, |core, voice| {
+                if voice.private_requests.remove(request_id).is_none() {
+                    return;
+                }
+                core.deliver(&error_event(error));
+                // The call could not be placed or answered: stop ringing.
+                if voice.call.ringing_peer().is_some() {
+                    let outs = voice.call.on_op4(
+                        Op4 {
+                            self_mute: voice.call.muted(),
+                            self_deaf: voice.call.deafened(),
+                            ..Op4::default()
+                        },
+                        Target::Leave,
+                    );
+                    apply(core, voice, outs);
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+/// A new snapshot of one server: voice states, private calls, and a call
+/// that was waiting to be answered.
+fn server_changed(core: &mut Core, server_id: &str) {
+    let Some(bootstrap) = core.server(server_id).cloned() else {
+        return;
+    };
+    let own_user_id = bootstrap.user.id.clone();
+    let now = calls::server_now(&bootstrap, now_unix(core));
+    with_voice(core, |core, voice| {
+        let scope = Scope {
+            server_id,
+            own_user_id: &own_user_id,
+            now_ms: core.now_ms(),
+        };
+        let mut dispatches = voice
+            .states
+            .entry(server_id.to_owned())
+            .or_default()
+            .update(&scope, core.ids(), &bootstrap);
+        dispatches.extend(voice.calls.entry(server_id.to_owned()).or_default().update(
+            &scope,
+            core.ids(),
+            &bootstrap,
+            now,
+        ));
+        for dispatch in dispatches {
+            core.dispatch(dispatch);
+        }
+        let outs = voice.call.on_calls(&bootstrap.social.calls, now);
+        apply(core, voice, outs);
+    });
+}
+
+// ---- relay.invoke ----
+
+fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+    if !(method.starts_with("call.") || method.starts_with("devices.")) {
+        return false;
+    }
+    let answer = match host::parse(method, params) {
+        Ok(Some(call)) => with_voice(core, |core, voice| run_call(core, voice, call))
+            .unwrap_or_else(|| Err("Relay is not signed in to a server yet.".into())),
+        Ok(None) => {
+            core.deliver(&json!({
+                "kind": "result", "id": id, "ok": false,
+                "error": {"code": "UNKNOWN_METHOD", "message": format!("Relay has no method {method}")}
+            }));
+            return true;
+        }
+        Err(error) => Err(error),
+    };
+    core.deliver(&match answer {
+        Ok(value) => json!({"kind": "result", "id": id, "ok": true, "value": value}),
+        Err(message) => json!({
+            "kind": "result", "id": id, "ok": false,
+            "error": {"code": "RELAY_REFUSED", "message": message}
+        }),
+    });
+    true
+}
+
+fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value, String> {
+    match call {
+        HostCall::SetMicrophoneEnabled(enabled) => {
+            let outs = voice.call.set_microphone_enabled(enabled);
+            apply(core, voice, outs);
+        }
+        HostCall::StartCamera(request) => {
+            let outs = voice.call.set_source(true, Some(&request));
+            apply(core, voice, outs);
+        }
+        HostCall::StopCamera => {
+            let outs = voice.call.set_source(true, None);
+            apply(core, voice, outs);
+        }
+        HostCall::StartScreen(request) => {
+            let outs = voice.call.set_source(false, Some(&request));
+            apply(core, voice, outs);
+        }
+        HostCall::StopScreen => {
+            let outs = voice.call.set_source(false, None);
+            apply(core, voice, outs);
+        }
+        HostCall::SetUserVolume { user, volume } => {
+            let (server_id, user_id) = relay_user(core, &user)?;
+            voice.call.set_user_volume(&user_id, volume);
+            let mut volumes: HashMap<String, f32> =
+                media::prefs_get("peer_volumes").unwrap_or_default();
+            volumes.insert(peer_key(core, &server_id, &user_id), volume);
+            media::prefs_set("peer_volumes", &volumes)?;
+        }
+        HostCall::SetWhisperTargets(users) => {
+            let mut peers = Vec::new();
+            for user in &users {
+                peers.push(relay_user(core, user)?.1);
+            }
+            media::if_engine(|engine| match peers.as_slice() {
+                [] => engine.select_whisper_group(Vec::new()),
+                [one] => engine.select_whisper(one),
+                _ => engine.select_whisper_group(peers.clone()),
+            });
+        }
+        HostCall::SetPriority { user, on } => {
+            let (server_id, user_id) = relay_user(core, &user)?;
+            let mut priority: HashSet<String> =
+                media::prefs_get("priority_speakers").unwrap_or_default();
+            let key = peer_key(core, &server_id, &user_id);
+            if on {
+                priority.insert(key);
+            } else {
+                priority.remove(&key);
+            }
+            media::prefs_set("priority_speakers", &priority)?;
+        }
+        HostCall::FrameAck { .. } => {
+            // Frames go through WebView2 shared buffers once the window offers
+            // them (web_shell); until then no frame is posted, so none is acked.
+        }
+        HostCall::State => {
+            voice.extras.reset();
+            let state = voice.call.host_state();
+            apply(core, voice, vec![state]);
+        }
+        HostCall::DevicesList => return devices_list(),
+        HostCall::DevicesSelect { kind, id } => {
+            let mut settings = media::audio_settings();
+            match kind {
+                DeviceKind::Input => settings.input_device = id,
+                DeviceKind::Output => settings.output_device = id,
+                // The camera is chosen per start (`call.startCamera {deviceId}`).
+                DeviceKind::Camera => return Ok(Value::Null),
+            }
+            media::apply_audio(settings)?;
+            let list = devices_list()?;
+            core.deliver(&json!({"kind": "event", "topic": "devices", "value": list}));
+        }
+        HostCall::DevicesScreens { .. } => return screens(voice),
+    }
+    Ok(Value::Null)
+}
+
+/// A Fluxer user snowflake as (server id, Relay user id).
+fn relay_user(core: &mut Core, snowflake: &str) -> Result<(String, String), String> {
+    let key = Ids::relay_id(
+        &*core.ids(),
+        relay_fluxer_bridge::ids::Kind::User,
+        snowflake,
+    )
+    .ok_or("Relay does not know that person.")?;
+    let (server, user) = key
+        .split_once('/')
+        .ok_or("Relay does not know that person.")?;
+    Ok((server.to_owned(), user.to_owned()))
+}
+
+/// egui `peer_volume_key`: per-person settings are kept per server and person.
+fn peer_key(core: &Core, server_id: &str, user_id: &str) -> String {
+    let scope = core
+        .server_url(server_id)
+        .zip(core.server(server_id))
+        .map(|(url, bootstrap)| {
+            crate::conversation_state::ConversationMemory::scope(url, &bootstrap.user.id)
+        })
+        .unwrap_or_else(|| server_id.to_owned());
+    format!("{scope}\n{user_id}")
+}
+
+fn devices_list() -> Result<Value, String> {
+    let audio = crate::media::enumerate_audio_devices()?;
+    let settings = media::audio_settings();
+    let named = |names: &[String], default: &Option<String>| -> Vec<Device> {
+        names
+            .iter()
+            .map(|name| Device {
+                id: name.clone(),
+                label: name.clone(),
+                is_default: default.as_deref() == Some(name.as_str()),
+                bluetooth: audio.bluetooth.contains(name),
+            })
+            .collect()
+    };
+    let cameras: Vec<Device> = crate::capture::enumerate_cameras()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|camera| Device {
+            id: camera.id,
+            label: camera.name,
+            is_default: false,
+            bluetooth: false,
+        })
+        .collect();
+    Ok(host::device_inventory(
+        &named(&audio.inputs, &audio.default_input),
+        &named(&audio.outputs, &audio.default_output),
+        &cameras,
+        [
+            settings.input_device.as_deref(),
+            settings.output_device.as_deref(),
+            None,
+        ],
+    ))
+}
+
+/// `devices.screens`: Fluxer's `DesktopSource` shape with Electron-style ids.
+fn screens(voice: &mut Voice) -> Result<Value, String> {
+    let sources = crate::capture::enumerate_screen_sources()?;
+    let mut list = Vec::new();
+    voice.call.engine.sources.clear();
+    for source in sources {
+        let rest = source
+            .id
+            .split_once(':')
+            .map_or(source.id.as_str(), |(_, rest)| rest);
+        let id = match source.kind {
+            crate::capture::SourceKind::Window => format!("window:{rest}"),
+            crate::capture::SourceKind::Monitor => format!("screen:{rest}"),
+            crate::capture::SourceKind::Camera => continue,
+        };
+        list.push(json!({"id": id, "name": source.name}));
+        voice.call.engine.sources.insert(id, source);
+    }
+    Ok(Value::Array(list))
+}
+
+// ---- Things that change without an update ----
+
+fn tick(core: &mut Core) {
+    // Nothing to watch outside a call; never create the engine here.
+    let active = VOICE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(|voice| voice.call.channel().is_some() || voice.call.joining().is_some())
+    });
+    if !active {
+        return;
+    }
+    with_voice(core, |core, voice| {
+        speaking(core, voice);
+        extras(core, voice);
+        connection_line(core, voice);
+        engine_errors(core, voice);
+        #[cfg(feature = "native-rtc")]
+        sources_ended(core, voice);
+    });
+}
+
+fn speaking(core: &mut Core, voice: &mut Voice) {
+    let Some(server_id) = voice.call.server_id().map(str::to_owned) else {
+        return;
+    };
+    let Some((speaking, transmitting)) =
+        media::if_engine(|engine| (engine.speaking_users(), engine.is_transmitting()))
+    else {
+        return;
+    };
+    let own = core
+        .server(&server_id)
+        .map(|bootstrap| bootstrap.user.id.clone());
+    let mut users: Vec<String> = Vec::new();
+    for user in speaking.iter().chain(own.iter().filter(|_| transmitting)) {
+        if let Some(snowflake) = Ids::existing(
+            &*core.ids(),
+            relay_fluxer_bridge::ids::Kind::User,
+            &format!("{server_id}/{user}"),
+        ) {
+            users.push(snowflake);
+        }
+    }
+    if let Some(event) = voice.speaking.update(users) {
+        core.deliver(&event.to_json());
+    }
+}
+
+fn extras(core: &mut Core, voice: &mut Voice) {
+    let Some(server_id) = voice.call.server_id().map(str::to_owned) else {
+        return;
+    };
+    let Some(bootstrap) = core.server(&server_id).cloned() else {
+        return;
+    };
+    let channel = voice.call.channel().map(str::to_owned);
+    let priority_keys: HashSet<String> = media::prefs_get("priority_speakers").unwrap_or_default();
+    // Priority speakers are the people in this room marked by the person.
+    let members: Vec<String> = bootstrap
+        .voice_members
+        .iter()
+        .filter(|member| Some(&member.channel_id) == channel.as_ref())
+        .map(|member| member.user.id.clone())
+        .collect();
+    let priority: Vec<String> = members
+        .iter()
+        .filter(|user| priority_keys.contains(&peer_key(core, &server_id, user)))
+        .cloned()
+        .collect();
+    let Some((whisper_enabled, targets, ready)) = media::if_engine(|engine| {
+        engine.set_priority_users(priority.clone());
+        let targets = engine.whisper_targets();
+        let ready =
+            !targets.is_empty() && targets.iter().all(|target| engine.whisper_ready(target));
+        (engine.active_settings().whisper_enabled, targets, ready)
+    }) else {
+        return;
+    };
+    let snowflake = |core: &mut Core, user: &String| {
+        Ids::existing(
+            &*core.ids(),
+            relay_fluxer_bridge::ids::Kind::User,
+            &format!("{server_id}/{user}"),
+        )
+    };
+    let screen: crate::capture::CaptureOptions =
+        media::prefs_get("screen_options").unwrap_or_default();
+    let now = Extras {
+        whisper_enabled,
+        whisper_key: "F8".into(),
+        whisper_targets: targets
+            .iter()
+            .filter_map(|user| snowflake(core, user))
+            .collect(),
+        whisper_ready: ready,
+        priority: priority
+            .iter()
+            .filter_map(|user| snowflake(core, user))
+            .collect(),
+        share_application_audio: screen.application_audio,
+        share_layered: screen.layered_screen,
+    };
+    if let Some(event) = voice.extras.update(now) {
+        core.deliver(&event.to_json());
+    }
+}
+
+fn connection_line(core: &mut Core, voice: &mut Voice) {
+    if voice
+        .last_line
+        .is_some_and(|last| last.elapsed() < Duration::from_secs(1))
+    {
+        return;
+    }
+    voice.last_line = Some(Instant::now());
+    let Some(url) = voice
+        .call
+        .server_id()
+        .and_then(|id| core.server_url(id))
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    let Some(stats) =
+        media::if_engine(|engine| engine.is_active().then(|| engine.network_stats())).flatten()
+    else {
+        return;
+    };
+    crate::connection_path::observe(&url, core.repaint_context());
+    let status = crate::voice_connection::Status::from_stats(&stats);
+    let quality = match status.quality() {
+        crate::connection_path::Quality::Good => LineQuality::Good,
+        crate::connection_path::Quality::Fair => LineQuality::Fair,
+        crate::connection_path::Quality::Poor => LineQuality::Poor,
+        crate::connection_path::Quality::Unknown => LineQuality::Unknown,
+    };
+    let headline = status.headline_for(crate::connection_path::transport_for(&url));
+    let event = connection_event(&headline, quality, &status.explanation(&stats));
+    core.deliver(&event.to_json());
+}
+
+fn engine_errors(core: &mut Core, _voice: &mut Voice) {
+    if let Some(error) = media::if_engine(|engine| engine.take_error()).flatten() {
+        core.deliver(&error_event(&error));
+    }
+    #[cfg(feature = "native-rtc")]
+    if let Some(error) = _voice
+        .call
+        .engine
+        .rtc
+        .as_ref()
+        .and_then(|rtc| rtc.take_error())
+    {
+        core.deliver(&error_event(&error));
+    }
+}
+
+/// A shared window closed or a camera was unplugged: tell everyone.
+#[cfg(feature = "native-rtc")]
+fn sources_ended(core: &mut Core, voice: &mut Voice) {
+    for camera in [false, true] {
+        let sharing = voice
+            .call
+            .engine
+            .rtc
+            .as_ref()
+            .is_some_and(|rtc| rtc.is_sharing(camera) || rtc.is_source_starting(camera));
+        let was = std::mem::replace(&mut voice.last_sharing[usize::from(camera)], sharing);
+        if was && !sharing {
+            let outs = voice.call.source_ended(camera);
+            apply(core, voice, outs);
+        }
+    }
+}

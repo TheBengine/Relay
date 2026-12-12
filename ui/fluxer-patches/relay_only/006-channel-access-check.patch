@@ -1,0 +1,22 @@
+diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx
+index 66ceed129..b53495a8b 100644
+--- a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx
++++ b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx
+@@ -35,6 +35,8 @@ import type {User} from '@app/features/user/models/User';
+ import Users from '@app/features/user/state/Users';
+ import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+ import StageChannels from '@app/features/voice/state/StageChannels';
++// relay-patch: Relay's "Check access" section (R51), see src/relay/PATCHES.md.
++import {AccessCheckSection} from '@app/relay/settings/AccessCheckSection';
+ import {flip, offset, shift, useClick, useDismiss, useFloating, useInteractions, useRole} from '@floating-ui/react';
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import {THREAD_PERMISSIONS, withImplicitThreadBits} from '@fluxer/constants/src/ThreadPermissionUtils';
+@@ -742,6 +744,8 @@ const ChannelPermissionsTab: React.FC<{channelId: string}> = observer(({channelI
+ 								data-flx="channel.channel-tabs.channel-permissions-tab.permission-editor-panel"
+ 							/>
+ 						)}
++						{/* relay-patch: what one person can do here, and why (R51). */}
++						<AccessCheckSection channelId={channelId} />
+ 					</div>
+ 				</div>
+ 			</div>

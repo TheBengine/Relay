@@ -287,6 +287,17 @@ impl RelayApp {
                         .filter_map(|setup| setup.invitation.as_ref())
                         .find(|invitation| invitation.server == url)
                         .and_then(|invitation| invitation.proof.clone());
+                    // An invitation may name the channel to open (version 6).
+                    let invite_landing = [&self.add_community.setup, &self.login.setup]
+                        .into_iter()
+                        .filter_map(|setup| setup.invitation.as_ref())
+                        .find(|invitation| invitation.server == url)
+                        .and_then(|invitation| {
+                            invitation.channel.clone().map(|channel| crate::guest_join::Landing {
+                                server_id: invitation.server_id.clone(),
+                                channel,
+                            })
+                        });
                     self.login.setup = Default::default();
                     self.add_community.setup = Default::default();
                     self.add_community.invite.clear();
@@ -386,6 +397,18 @@ impl RelayApp {
                                 .find(|c| c.kind == "text")
                                 .map(|c| Target::Channel(c.id.clone()))
                         });
+                    let landed = invite_landing
+                        .map(|landing| crate::guest_join::land(&landing, &bootstrap.server_id, &bootstrap.channels))
+                        .unwrap_or(crate::guest_join::Landed::Nowhere);
+                    let explicit_target = match landed {
+                        // A voice room opens on its own page, whose "Join Voice"
+                        // is the person's own click: the mic never turns on by itself.
+                        crate::guest_join::Landed::Text(id) | crate::guest_join::Landed::Voice(id) => {
+                            Some(Target::Channel(id))
+                        }
+                        crate::guest_join::Landed::Nowhere => None,
+                    }
+                    .or(explicit_target);
                     let explicit_target = pending_notification_target(
                         self.notification_target.take(),
                         &self.login.url,
@@ -471,12 +494,20 @@ impl RelayApp {
                     self.message_protection.clear();
                     self.protection_ui.forget_connection();
                     self.sync_open_consent();
+                    let guest = self.session.as_ref().is_some_and(|s| s.user.role == relay_protocol::GUEST_ROLE);
+                    if guest {
+                        // The kept guest place now opens Relay by itself.
+                        self.account_start.guest_join = false;
+                        // A guest never typed a username; the server chose it.
+                        self.login.username = self.session.as_ref().unwrap().user.username.clone();
+                    }
                     if let Some(saved) = self
                         .prefs
                         .communities
                         .iter_mut()
                         .find(|saved| saved.url == self.login.url)
                     {
+                        saved.guest = guest;
                         saved.username = self.login.username.clone();
                         saved.name = self.bootstrap.as_ref().unwrap().server_name.clone();
                         saved.server_id = self.bootstrap.as_ref().unwrap().server_id.clone();
@@ -489,6 +520,7 @@ impl RelayApp {
                             username: self.login.username.clone(),
                             last_target: target.clone(),
                             iroh: crate::iroh_route::saved_for(&self.login.url),
+                            guest,
                             ..Default::default()
                         });
                         if self.prefs.communities.len() > 12 {
@@ -947,6 +979,11 @@ impl RelayApp {
                     }
                 }
                 Update::RequestFailed { request_id, error } => {
+                    if crate::guest_join::refusal_wants_account(&error) {
+                        // The error stays visible above the account form.
+                        self.guests.use_account = true;
+                        self.login.registering = true;
+                    }
                     if self.replica_request_failed(request_id, &error) {
                         continue;
                     }
@@ -1801,6 +1838,10 @@ impl RelayApp {
                     request_id,
                     error,
                 } => {
+                    if !self.hosting_setup.open {
+                        // The failed invitation took its channel with it.
+                        self.hosting_setup.invite_channel = None;
+                    }
                     if self.command_origin().as_ref() == Some(&origin)
                         && self.hosting_setup.fail_invitation_copy(request_id)
                     {
@@ -2081,6 +2122,31 @@ impl RelayApp {
                     self.account_start.hosting_error = Some(error);
                 }
                 Update::LocalOpened(saved) => self.local_server_opened(saved),
+                Update::GuestAccess { origin, enabled } => {
+                    self.guests.access = Some((origin.url, enabled));
+                }
+                Update::GuestKept { origin, user } => {
+                    // The next bootstrap refresh brings the new role and name.
+                    self.busy = false;
+                    if self.command_origin().as_ref() == Some(&origin) {
+                        // The place is kept now: no "Keep your place" card,
+                        // no guest sign-out warning.
+                        if let Some(session) = &mut self.session {
+                            session.user.role = user.role.clone();
+                            session.user.username = user.username.clone();
+                        }
+                    }
+                    if let Some(saved) = self.prefs.communities.iter_mut().find(|s| s.url == origin.url) {
+                        saved.guest = false;
+                        saved.username = user.username.clone();
+                        self.save_preferences();
+                    }
+                    self.guests.keep_password.clear();
+                    self.notice = Some((
+                        format!("Your place is kept. Next time, sign in as {}.", user.username),
+                        Instant::now(),
+                    ));
+                }
                 Update::Error(e) => {
                     self.friends_connection_failed(&e);
                     self.cancel_background_people_answer();

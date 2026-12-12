@@ -340,6 +340,10 @@ pub(super) async fn offer_roles(
         let tx = db.transaction()?;
         roles::require(&tx, &auth.user.id, PERMISSION_ADMIN)?;
         active_user(&tx, &input.user_id)?;
+        // A guest place can vanish; it never holds a copy of the community.
+        if crate::guests::is_guest(&tx, &input.user_id)? {
+            return Err(ApiError::new(StatusCode::BAD_REQUEST, crate::guests::KEEP_PLACE_FIRST));
+        }
         let mut roster = load(&tx)?;
         roster
             .offer(&input.user_id, &input.roles, &auth.user.id, now_ms())

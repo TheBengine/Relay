@@ -287,25 +287,25 @@ impl EncryptionUi {
     }
 }
 
-struct PersonDevices<'a> {
-    user_id: &'a str,
-    name: &'a str,
-    devices: Vec<&'a CryptoPeerStatus>,
+pub(crate) struct PersonDevices<'a> {
+    pub(crate) user_id: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) devices: Vec<&'a CryptoPeerStatus>,
 }
 
 impl PersonDevices<'_> {
     /// A new code or device of this person waits for the user's decision.
-    fn needs_review(&self) -> bool {
+    pub(crate) fn needs_review(&self) -> bool {
         self.devices.iter().any(|device| device.needs_review)
     }
 
     /// Every listed device was verified with its current code.
-    fn verified(&self) -> bool {
+    pub(crate) fn verified(&self) -> bool {
         self.devices.iter().all(|device| device.verified)
     }
 }
 
-fn people_and_devices(peers: &[CryptoPeerStatus]) -> Vec<PersonDevices<'_>> {
+pub(crate) fn people_and_devices(peers: &[CryptoPeerStatus]) -> Vec<PersonDevices<'_>> {
     let mut people: Vec<PersonDevices<'_>> = Vec::new();
     let mut positions: HashMap<&str, usize> = HashMap::new();
     for peer in peers {
@@ -337,7 +337,7 @@ fn people_and_devices(peers: &[CryptoPeerStatus]) -> Vec<PersonDevices<'_>> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum EncryptionSummary {
+pub(crate) enum EncryptionSummary {
     NeedsAttention,
     Unsupported,
     NotReady,
@@ -348,7 +348,7 @@ enum EncryptionSummary {
     Protected { people: usize, verified: usize },
 }
 
-fn encryption_summary(status: &CryptoUiStatus, compatible_server: bool) -> EncryptionSummary {
+pub(crate) fn encryption_summary(status: &CryptoUiStatus, compatible_server: bool) -> EncryptionSummary {
     // Cached trust cannot turn a failed refresh or key-store load green.
     if status.problem.is_some() {
         return EncryptionSummary::NeedsAttention;
@@ -444,7 +444,7 @@ fn encryption_capture_status(panel: &str) -> Option<CryptoUiStatus> {
 /// Title and explanation of a notice Relay already acted on. None of them
 /// blocks messaging; a change that needs the user's decision is a device
 /// with `needs_review` instead.
-fn trust_notice_text(notice: &TrustNotice, name: &str) -> (String, String) {
+pub(crate) fn trust_notice_text(notice: &TrustNotice, name: &str) -> (String, String) {
     match notice.kind {
         TrustNoticeKind::CodeChanged => (
             format!("{name}'s security code changed"),
@@ -457,7 +457,7 @@ fn trust_notice_text(notice: &TrustNotice, name: &str) -> (String, String) {
     }
 }
 
-fn fingerprint_matches(expected: &str, entered: &str) -> bool {
+pub(crate) fn fingerprint_matches(expected: &str, entered: &str) -> bool {
     if entered.len() > 4096 {
         return false;
     }
@@ -484,7 +484,7 @@ struct VerificationCard {
     security_code: String,
 }
 
-fn approval_matches(peer: &CryptoPeerStatus, community: &str, entered: &str) -> bool {
+pub(crate) fn approval_matches(peer: &CryptoPeerStatus, community: &str, entered: &str) -> bool {
     if entered.len() > 4096 {
         return false;
     }
