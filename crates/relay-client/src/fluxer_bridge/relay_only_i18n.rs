@@ -8,8 +8,11 @@
 //! titles, texts, descriptions, placeholders, confirmations, error messages);
 //! ids, values, addresses, code blocks and names of things are left alone.
 //!
-//! The language is Relay's own setting (`language` in the preferences, the
-//! classic window's picker), which follows Windows unless the person chose.
+//! Benjamin chose on 12 Dec 2026 that the whole new window is English,
+//! whatever the PC's language, so [`FOLLOW_LANGUAGE_SETTING`] is off and
+//! everything goes out as written. Turned on, the language is Relay's own
+//! setting (`language` in the preferences), which follows Windows unless the
+//! person chose.
 
 use super::super::{media, Core};
 use crate::i18n::{Language, Locale};
@@ -208,7 +211,13 @@ thread_local! {
     static CHOSEN: Cell<Option<(Language, Locale)>> = const { Cell::new(None) };
 }
 
+/// Off: the new window is English everywhere (Benjamin, 12 Dec 2026).
+const FOLLOW_LANGUAGE_SETTING: bool = false;
+
 fn locale() -> Locale {
+    if !FOLLOW_LANGUAGE_SETTING {
+        return Locale::English;
+    }
     let language = media::prefs_get::<Language>("language").unwrap_or_default();
     CHOSEN.with(|chosen| match chosen.get() {
         Some((was, locale)) if was == language => locale,
