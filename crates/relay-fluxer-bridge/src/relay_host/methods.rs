@@ -110,6 +110,8 @@ pub const METHODS: &[Method] = &[
     write("sounds.patch", "R36", "Choose sounds, volume and join sounds"),
     action("sounds.import", "R36", "Add a WAV file to the local sound library"),
     action("sounds.preview", "R36", "Play one event sound"),
+    action("sounds.play", "R36", "Play Relay's sound for a Fluxer sound that is due (patch 007); a looping ring repeats until sounds.stop"),
+    action("sounds.stop", "R36", "Stop a looping sound (the incoming ring), or all with no name"),
     // Encryption (R1-R11).
     read("e2ee.status", "R1 R2 R6", "Readiness for the selected community and the open-mode choice"),
     read("e2ee.people", "R3", "People with their verification state and pending security-code changes"),

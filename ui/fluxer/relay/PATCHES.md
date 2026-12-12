@@ -26,7 +26,8 @@ The other rows are still to be written as patches.
 | `features/user/components/settings_utils/GuildSettingsTabComponents.ts` | Map the Relay guild tab types to their components | Same |
 | `features/user/components/modals/tabs/account_security_tab/AccountTab.tsx` | Hide Fluxer's "Recovery kit" row (`showsRecoveryKit = false`) | Relay's community recovery code is in the account panel and needs confirm-it's-you; agreed with the friends/DMs thread, who leave `/users/@me/recovery-kit` unanswered (done, 005) |
 | `features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx` | Render `<AccessCheckSection channelId=... />` below the permission editor | R51 (done, 006; the server admin thread adds its own patch to this file on top) |
-| Notifications tab, sound section | Hide Fluxer's browser sounds; render `SoundsSection` | R36: Relay plays sounds natively |
+| `features/user/components/modals/tabs/NotificationsTab.tsx` | In Relay's window render Relay's `SoundsSection` instead of Fluxer's sound section | R36 (done, 008) |
+| `features/ui/state/Sound.ts` | In Relay's window a due sound goes to `RelaySounds` (`sounds.play`/`sounds.stop`) instead of Fluxer's files; Fluxer's own checks still decide when | R36: Relay plays sounds natively (done, 007; the voice thread's patch on `SoundUtils.ts` silences the call sounds it plays from call events) |
 | "Add a Server" modal (`features/guild/components/modals/add_guild_modal/LandingView.tsx`) | "Join community" opens `RelayScreens.openFlow('join')`; "Create community" opens `openFlow('host_setup')`; template import hidden | R39, R41 (done, 003) |
 | Deep-link handler | `relay://` links open `openFlow('join', {link})` | R40 |
 | Sign-in screen | "Use a reset or recovery code" opens `openFlow('password_reset')`; the Relay account start page opens `openFlow('relay_account')` | R54, R56 (screens agreed with the friends/DMs thread) |

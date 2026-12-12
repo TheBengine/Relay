@@ -36,6 +36,8 @@ export const RELAY_METHODS = [
 	'sounds.patch',
 	'sounds.import',
 	'sounds.preview',
+	'sounds.play',
+	'sounds.stop',
 	'e2ee.status',
 	'e2ee.people',
 	'e2ee.verify.get',
