@@ -86,15 +86,7 @@ fn options() -> Result<Options, String> {
     let client = value("--client")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("RELAY_WEB_CLIENT").map(PathBuf::from))
-        .or_else(|| {
-            let folder = std::env::current_exe().ok()?.parent()?.to_owned();
-            let archive = folder.join("web.zip");
-            Some(if archive.is_file() {
-                archive
-            } else {
-                folder.join("web")
-            })
-        })
+        .or_else(default_client)
         .ok_or("Relay could not find its interface files.")?;
     let client = Client::open(&client)?;
     let loopback = match value("--loopback") {
@@ -105,6 +97,135 @@ fn options() -> Result<Options, String> {
         None => None,
     };
     Ok(Options { client, loopback })
+}
+
+/// The interface files a shipped Relay carries beside its program: one
+/// archive, or a folder in a developer build.
+fn default_client() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    let archive = folder.join("web.zip");
+    Some(if archive.is_file() {
+        archive
+    } else {
+        folder.join("web")
+    })
+}
+
+/// Written when the new window could not show its page, so the next start of
+/// this version opens the classic window instead of failing again.
+const FAILED_MARK: &str = "web-window-failed";
+
+/// The pure part of [`preferred`]: an ordinary start, not opted out, and the
+/// new window did not fail in this version.
+fn ordinary_start(
+    args: &[String],
+    classic_asked: bool,
+    preferences: Option<&serde_json::Value>,
+    failed_version: Option<&str>,
+) -> bool {
+    // Tools, tests and picture runs pass flags of their own and keep the
+    // classic window; only these belong to an ordinary start.
+    let ordinary = args.iter().skip(1).all(|arg| {
+        matches!(arg.as_str(), "--start-in-tray" | "--background") || !arg.starts_with('-')
+    });
+    let opted_out = classic_asked
+        || preferences
+            .and_then(|preferences| preferences.get("classic_ui"))
+            .and_then(|value| value.as_bool())
+            == Some(true);
+    ordinary && !opted_out && failed_version != Some(env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether `relay` opens the new interface. The classic window stays the
+/// reserve: it opens when the person asked for it (`--classic`,
+/// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
+/// the start carries tool or test flags, when the interface files are
+/// missing, and after the new window failed in this version (for example
+/// because WebView2 is not installed).
+pub(crate) fn preferred(args: &[String]) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let config = config_dir();
+    let preferences = std::fs::read(config.join("preferences.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
+    if !ordinary_start(
+        args,
+        std::env::var_os("RELAY_CLASSIC_UI").is_some(),
+        preferences.as_ref(),
+        failed.as_deref().map(str::trim),
+    ) {
+        return false;
+    }
+    let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
+    // WebView2 is part of Windows 11 and of current Windows 10. Where it is
+    // missing the window fails to open its page, leaves its mark, and the
+    // next start opens the classic window.
+    files
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::ordinary_start;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        std::iter::once("relay.exe")
+            .chain(list.iter().copied())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn an_ordinary_start_opens_the_new_window() {
+        assert!(ordinary_start(&args(&[]), false, None, None));
+        assert!(ordinary_start(
+            &args(&["--start-in-tray"]),
+            false,
+            None,
+            None
+        ));
+        assert!(ordinary_start(
+            &args(&["relay://join?v=5"]),
+            false,
+            None,
+            None
+        ));
+        let other = serde_json::json!({"classic_ui": false, "close_to_tray": true});
+        assert!(ordinary_start(
+            &args(&[]),
+            false,
+            Some(&other),
+            Some("0.0.1-other")
+        ));
+    }
+
+    #[test]
+    fn the_classic_window_is_the_reserve() {
+        // Asked for on the command line or in the environment.
+        assert!(!ordinary_start(&args(&["--classic"]), false, None, None));
+        assert!(!ordinary_start(&args(&[]), true, None, None));
+        // Chosen in the settings.
+        let chosen = serde_json::json!({"classic_ui": true});
+        assert!(!ordinary_start(&args(&[]), false, Some(&chosen), None));
+        // Tools, tests and picture runs.
+        assert!(!ordinary_start(
+            &args(&["--capture", "out.png"]),
+            false,
+            None,
+            None
+        ));
+        assert!(!ordinary_start(
+            &args(&["--profile", "qa"]),
+            false,
+            None,
+            None
+        ));
+        // The new window failed in this version.
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(!ordinary_start(&args(&[]), false, None, Some(version)));
+    }
 }
 
 fn config_dir() -> PathBuf {
@@ -241,7 +362,7 @@ fn page_message(
 #[cfg(any(windows, feature = "web-ui-loopback"))]
 const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
 
-pub(crate) fn run() -> i32 {
+pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     let options = match options() {
         Ok(options) => options,
         Err(error) => {
@@ -264,6 +385,13 @@ pub(crate) fn run() -> i32 {
         }
     };
     let start = start(&config);
+    // The link Relay was started with waits in the queue until the bridge
+    // and the page are up.
+    if let Some(invitation) = &launch.initial {
+        let _ = events.send(HostEvent::Invitation {
+            link: invitation.link(),
+        });
+    }
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
@@ -298,7 +426,15 @@ pub(crate) fn run() -> i32 {
             2
         }
         #[cfg(windows)]
-        None => window::run(options.client, config, events, inbox, wake, start),
+        None => window::run(
+            options.client,
+            config,
+            events,
+            inbox,
+            wake,
+            start,
+            launch.inbox,
+        ),
         #[cfg(not(windows))]
         None => {
             let _ = (inbox, wake, start, config, events);
@@ -546,7 +682,63 @@ mod window {
         show: Arc<AtomicBool>,
         /// Set by the bridge: Relay is ending, so a close is a real close.
         ending: Arc<AtomicBool>,
+        /// Where the window's size is remembered, and the size to remember.
+        placement_file: PathBuf,
+        placement: Placement,
+        /// What a second start of Relay hands over: come forward, or open an
+        /// invitation link.
+        links: Option<crate::single_instance::Inbox>,
+        /// Kept for as long as the window lives; see where it is bound.
+        _native_wake: Option<crate::native_invitation_wake::WindowWake>,
     }
+
+    /// The window's size between runs. The position is left to Windows, so a
+    /// screen that is gone cannot leave the window out of sight.
+    #[derive(Clone, Copy, PartialEq)]
+    struct Placement {
+        width: f32,
+        height: f32,
+        maximized: bool,
+    }
+
+    impl Placement {
+        const DEFAULT: Self = Self {
+            width: 1280.0,
+            height: 800.0,
+            maximized: false,
+        };
+
+        fn read(file: &std::path::Path) -> Self {
+            let saved = std::fs::read(file)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            let Some(saved) = saved else {
+                return Self::DEFAULT;
+            };
+            let side = |key: &str, least: f32, fallback: f32| {
+                saved
+                    .get(key)
+                    .and_then(|value| value.as_f64())
+                    .map(|value| value as f32)
+                    .filter(|value| value.is_finite() && *value >= least && *value <= 16_000.0)
+                    .unwrap_or(fallback)
+            };
+            Self {
+                width: side("width", MIN_SIZE[0], Self::DEFAULT.width),
+                height: side("height", MIN_SIZE[1], Self::DEFAULT.height),
+                maximized: saved.get("maximized").and_then(|value| value.as_bool()) == Some(true),
+            }
+        }
+
+        fn write(&self, file: &std::path::Path) {
+            let json = serde_json::json!({
+                "width": self.width, "height": self.height, "maximized": self.maximized
+            });
+            let _ = std::fs::write(file, json.to_string());
+        }
+    }
+
+    const MIN_SIZE: [f32; 2] = [940.0, 500.0];
 
     impl App {
         fn open(&mut self, ctx: &egui::Context) -> Result<wry::WebView, String> {
@@ -581,10 +773,14 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
-                    // English, so the picture script finds its buttons on any PC.
-                    format!("--remote-debugging-port={port} --lang=en-US")
-                }))
+                // English whatever the PC's language: Relay's own texts are
+                // English, and before sign-in the page picks its language
+                // from the browser. en-GB gives a 24-hour clock and day-month
+                // dates.
+                .with_additional_browser_args(proof_port().map_or_else(
+                    || "--lang=en-GB".to_owned(),
+                    |port| format!("--remote-debugging-port={port} --lang=en-GB"),
+                ))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
@@ -641,10 +837,51 @@ mod window {
             if self.view.is_none() && self.failed.is_none() {
                 match self.open(ctx) {
                     Ok(view) => self.view = Some(view),
-                    Err(error) => self.failed = Some(error),
+                    Err(error) => {
+                        // The next start of this version opens the classic
+                        // window; an update tries the new one again.
+                        let _ = std::fs::write(
+                            self.placement_file.with_file_name(super::FAILED_MARK),
+                            env!("CARGO_PKG_VERSION"),
+                        );
+                        self.failed = Some(format!(
+                            "{error}\n\nClose Relay and start it again: it will open in the classic window."
+                        ));
+                    }
                 }
             }
             self.fill_window();
+            ctx.input(|input| {
+                let viewport = input.viewport();
+                let maximized = viewport.maximized == Some(true);
+                let minimized = viewport.minimized == Some(true);
+                self.placement.maximized = maximized;
+                // Only a normal window's size is worth coming back to.
+                if let (false, false, Some(rect)) = (maximized, minimized, viewport.inner_rect) {
+                    if rect.width() >= MIN_SIZE[0] && rect.height() >= MIN_SIZE[1] {
+                        self.placement.width = rect.width();
+                        self.placement.height = rect.height();
+                    }
+                }
+            });
+            while let Some(incoming) = self.links.as_ref().and_then(|links| links.next()) {
+                use crate::invitation_launch::Offer;
+                // The other start gave up waiting: do not act on it late.
+                if !incoming.current() {
+                    incoming.respond(Offer::Busy);
+                    continue;
+                }
+                if let crate::single_instance::Action::Open(invitation) = &incoming.action {
+                    send(
+                        &self.events,
+                        HostEvent::Invitation {
+                            link: invitation.link(),
+                        },
+                    );
+                }
+                self.show.store(true, Ordering::SeqCst);
+                incoming.respond(Offer::Accepted);
+            }
             if self.show.swap(false, Ordering::SeqCst) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 if let Some(tray) = &self.tray {
@@ -700,6 +937,10 @@ mod window {
         }
 
         fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+            // A hidden test run leaves the person's saved size alone.
+            if proof_port().is_none() {
+                self.placement.write(&self.placement_file);
+            }
             send(&self.events, HostEvent::Quit);
         }
     }
@@ -711,14 +952,31 @@ mod window {
         inbox: mpsc::Receiver<HostEvent>,
         wake: impl Fn() + Send + Sync + 'static,
         start: Start,
+        links: Option<crate::single_instance::Inbox>,
     ) -> i32 {
         let events: Events = Arc::new(Mutex::new(events));
         let (script_sender, scripts) = mpsc::channel::<String>();
         let token = super::saved_page_token(&config);
-        let viewport = egui::ViewportBuilder::default()
+        let start_in_tray = std::env::args().any(|arg| arg == "--start-in-tray");
+        let placement_file = config.join("web-window.json");
+        let placement = Placement::read(&placement_file);
+        let mut viewport = egui::ViewportBuilder::default()
             .with_title("Relay")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([940.0, 500.0]);
+            .with_inner_size([placement.width, placement.height])
+            .with_min_inner_size(MIN_SIZE)
+            .with_maximized(placement.maximized)
+            .with_active(!start_in_tray)
+            .with_visible(!start_in_tray);
+        // The same icon as the classic window, in the title bar and taskbar.
+        if let Ok(icon) = image::load_from_memory(include_bytes!("../assets/relay.png")) {
+            let icon = icon.into_rgba8();
+            let (width, height) = icon.dimensions();
+            viewport = viewport.with_icon(egui::IconData {
+                rgba: icon.into_raw(),
+                width,
+                height,
+            });
+        }
         let options = eframe::NativeOptions {
             renderer: eframe::Renderer::Glow,
             viewport,
@@ -728,7 +986,6 @@ mod window {
         let bridge_config = config.clone();
         let show = Arc::new(AtomicBool::new(false));
         let ending = Arc::new(AtomicBool::new(false));
-        let start_in_tray = std::env::args().any(|arg| arg == "--start-in-tray");
         // The same choice as in the classic window's settings; on unless the
         // person turned it off.
         let close_to_tray = std::fs::read(config.join("preferences.json"))
@@ -742,6 +999,18 @@ mod window {
             "Relay",
             options,
             Box::new(move |cc| {
+                // A window hidden behind the icon by the clock has a paused
+                // render loop; this wakes it at once for a notification
+                // click or a second start of Relay.
+                let native_wake = if proof_port().is_none() {
+                    crate::native_invitation_wake::WindowWake::bind(cc).ok()
+                } else {
+                    None
+                };
+                let wake_window: Arc<dyn Fn() + Send + Sync> = match &native_wake {
+                    Some(wake) => Arc::new(wake.notifier()),
+                    None => Arc::new(|| {}),
+                };
                 let deliver_scripts = script_sender.clone();
                 let deliver_repaint = cc.egui_ctx.clone();
                 let host = Host {
@@ -764,8 +1033,10 @@ mod window {
                     show: Box::new({
                         let window = cc.egui_ctx.clone();
                         let show = show.clone();
+                        let wake_window = wake_window.clone();
                         move || {
                             show.store(true, Ordering::SeqCst);
+                            wake_window();
                             window.request_repaint();
                         }
                     }),
@@ -778,6 +1049,14 @@ mod window {
                 });
                 if let Ok(mut bridge) = bridge_thread.lock() {
                     *bridge = Some(thread);
+                }
+                if let Some(links) = &links {
+                    let window = cc.egui_ctx.clone();
+                    let wake_window = wake_window.clone();
+                    links.attach(move || {
+                        wake_window();
+                        window.request_repaint();
+                    });
                 }
                 let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
                 let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
@@ -809,6 +1088,10 @@ mod window {
                     close_to_tray,
                     show,
                     ending,
+                    placement_file,
+                    placement,
+                    links,
+                    _native_wake: native_wake,
                 })
             }),
         );

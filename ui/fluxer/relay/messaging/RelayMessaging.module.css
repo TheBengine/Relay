@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Relay-only marks and composer bars; Fluxer's variables, so every theme fits. */
+
+.mark {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 0.25rem;
+	vertical-align: middle;
+	cursor: default;
+}
+
+.markIcon {
+	width: 0.875rem;
+	height: 0.875rem;
+	color: var(--text-tertiary, var(--text-secondary));
+}
+
+.markDanger {
+	width: 0.875rem;
+	height: 0.875rem;
+	color: var(--status-danger);
+}
+
+.notices {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 0 1rem 0.5rem;
+}
+
+.bar {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.75rem;
+	padding: 0.625rem 0.75rem;
+	border-radius: 0.5rem;
+	border: 1px solid var(--background-modifier-accent, var(--border-primary, transparent));
+	background: var(--background-secondary);
+}
+
+.barIcon {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin-top: 0.125rem;
+	color: var(--status-warning, var(--text-secondary));
+}
+
+.barBody {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+}
+
+.barTitle {
+	font-weight: 600;
+	font-size: 0.875rem;
+	color: var(--text-primary);
+}
+
+.barText {
+	font-size: 0.8125rem;
+	line-height: 1.35;
+	color: var(--text-secondary);
+}
+
+.barActions {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.8125rem;
+	color: var(--text-secondary);
+}
+
+.lineIcon {
+	flex: none;
+	width: 1rem;
+	height: 1rem;
+	color: var(--status-danger);
+}
+
+.lineTitle {
+	font-weight: 600;
+	color: var(--status-danger);
+}
+
+.lineText {
+	flex: 1;
+	min-width: 0;
+}

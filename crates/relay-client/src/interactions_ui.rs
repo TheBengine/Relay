@@ -63,6 +63,17 @@ impl RelayApp {
                     }
                 }
             }
+            if b.has_permission(PERMISSION_INVITES) && ui.button("Copy invitation to this channel").clicked() {
+                // The invitation opens this channel after joining; a voice
+                // channel is shown, never joined by itself.
+                self.hosting_setup.invite_channel = Some(channel.id.clone());
+                if crate::local_host::is_local_url(&self.login.url) {
+                    self.open_friend_sharing();
+                } else if let Some(origin) = self.command_origin() {
+                    self.send(Command::Invite { origin, request_id: None });
+                }
+                ui.close_menu();
+            }
             if let Some(target) = chat_target.as_ref() {
                 if ui.button("Mark as read").clicked() {
                     // The server bounds this explicit request to the latest message.

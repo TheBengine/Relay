@@ -1,0 +1,62 @@
+# Edits in Fluxer's own files for Relay calls
+
+The edits are real patch files in `ui/fluxer-patches/voice/`, made against
+Fluxer commit 506ff4b (see `ui/fluxer/UPSTREAM.md`) and applied by
+`scripts/build-web-ui.sh`. Every changed place carries a
+`// relay-patch: <reason>` comment. All new code lives in this folder, which
+the build copies to `fluxer_app/src/relay/voice` (imported as
+`@app/relay/voice/...`); the patches only route into it.
+
+The rule behind every edit: in a Relay call, sound, camera and screen sharing
+are run by Relay's Rust core. The page shows the call and sends button presses
+to Rust over `relay.invoke`; it never gets audio, keys or the media server.
+
+| Patch | Fluxer file | What it does |
+| --- | --- | --- |
+| 001-relay-server-update | `src/features/voice/events/VoiceServerUpdate.ts` | Accepts `VOICE_SERVER_UPDATE` with `relay: true` (token `relay`, endpoint `wss://relay.invalid`) and passes the flag on. |
+| 002-relay-room | `src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts` | `VoiceServerUpdateData.relay`; a Relay update makes the room with `createRelayVoiceRoomForApp` (engine plugged in through `RoomOptions.createEngine`, the door Fluxer's P2P mesh uses). `room.connect` then runs as usual and opens no socket. The region hot-swap path never runs (Relay reports no region change). |
+| 003-relay-ports | `src/features/voice/engine/v2/VoiceEngineV2AppProductionHostPorts.ts` | Media and subscription ports go to Rust in a Relay room (Fluxer's own ports otherwise); inside Relay's window the device port always lists Relay's devices. |
+| 004-relay-share-picker | `src/features/voice/components/modals/ScreenSharePickerModal.tsx` | In a Relay call, "Share screen" and "Change source" open `RelaySharePicker` (built from Fluxer's Modal, SegmentedTabs, PickerGrid and Switch) instead of falling back to the page's `getDisplayMedia`. |
+| 005-relay-encryption-badge | `src/features/voice/components/VoiceE2EEIndicator.tsx` | Inside Relay's window every room shows as encrypted; while Rust reports a pause (sound stopped until the new call key is in) the badge turns to the broken style with Rust's text as its tooltip. |
+| 006-relay-first-join | `src/features/voice/engine/MediaEngineFacade.ts` | Before the first join, `relayBeforeFirstJoin` offers "Set up your sound" once (`RelayScreens.openSoundSetup`), same rule as egui. |
+| 007-relay-connection-line | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call `RelayConnectionLine` replaces Fluxer's latency badge (Fluxer's latency history stays empty). |
+| 008-relay-member-menu | `src/features/ui/action_menu/VoiceParticipantContextMenu.tsx` | In a Relay call the member menu gets `RelayVoiceMemberMenuItems` after Fluxer's volume group (Priority speaker, Whisper, Shout to this room, Stop whispering, Squads…). |
+| 009-relay-microphone | `src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.tsx` | Inside Relay's window the microphone permission warm-up answers granted without asking the browser, and in a Relay room microphone on/off goes to the room's local participant (Rust) instead of capturing in the page. Found in the first Windows run: WebView2 refused `getUserMedia` and Fluxer showed "Microphone permission required" over a working Relay call. |
+| 010-relay-call-sounds | `src/features/notification/utils/SoundUtils.ts` | Inside Relay's window Fluxer does not play the sounds Relay's Rust core already plays through Relay's output device and sound settings: mute, unmute, deafen, undeafen, someone joins, leaves or is moved, call ended. The other page sounds are handled by the Relay-only patch relay_only/007 on `Sound.ts` (messages and the incoming-call ring through Rust, the rest silent); this patch stays as a second guard. |
+| 011-relay-voice-settings-button | `src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx` | In a Relay call the audio processing button shows as on (Relay's noise suppression is always on) and opens Relay's Voice & Video settings instead of Fluxer's audio processing dialog. |
+
+Local media needs no patch: `RelayLocalParticipant.ts` replaces the room's
+local participant methods (`setMicrophoneEnabled`, `setCameraEnabled`,
+`setScreenShareEnabled`, `publishTrack`, the `is…Enabled` getters), so every
+path in Fluxer that turns a microphone, camera or share on ends in Rust.
+
+## Checked
+
+With the patches applied to a full Fluxer checkout at 506ff4b, and the
+`ui/fluxer/relay` folders of this branch and the Relay-only branch copied to
+`fluxer_app/src/relay`, `tsc --noEmit` reports no error in any patched file
+or in `src/relay/` (the build script leaves out the `*.test.ts` files; after
+a full build, with Fluxer's generated files in place, `tsc` reports no error
+at all; checked again with patches 010 and 011).
+
+## Per-person volume
+
+Fluxer's volume slider only writes its own `ParticipantVolume` store, which
+sets the volume of livekit tracks the page plays; a Relay call has none.
+`RelayParticipantVolume.ts` (started from `RelayVoiceAppBinding`) asks Rust
+for the volume Relay saved for each person in the call (`call.userVolumes`,
+the same value the old app uses), sets the slider to it, and sends every
+slider move or local mute to Rust (`call.setUserVolume`). Rust also applies
+the saved volumes to everyone in the call's room on every snapshot, as the
+old app does.
+
+## Still to do
+
+- Hide in Relay mode: Fluxer's push-to-talk keybinding page and region menu,
+  entrance sounds, stage channels, soundboard, camera effects, voice messages.
+- Custom join sounds (the egui app's per-person join sound, which replaces
+  the plain join cue) are not played in this window yet.
+
+## Not edited
+
+`livekit-client` itself.

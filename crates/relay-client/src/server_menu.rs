@@ -480,7 +480,7 @@ impl RelayApp {
                         &community.name
                     };
                     ui.label(format!("Remove {name} from this device?"));
-                    ui.label("This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the server again later.");
+                    ui.add(egui::Label::new(crate::guest_join::removal_text(community.guest)).wrap(true));
                     ui.add_space(12.0);
                     button_row(ui, |ui| {
                         confirm = ui.add(danger("Remove from this device")).clicked();

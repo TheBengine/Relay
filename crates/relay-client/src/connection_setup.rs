@@ -14,6 +14,10 @@ pub struct ServerSummary {
     /// Optional hint from a local server; it is not permission to register.
     #[serde(default)]
     pub setup_required: Option<bool>,
+    /// The server lets people with an invitation join with only a name. A
+    /// hint for the form; the server enforces it. Older servers omit it.
+    #[serde(default)]
+    pub guest_join: bool,
 }
 
 impl ServerSummary {
@@ -505,7 +509,7 @@ mod tests {
             server_id: server_id.into(),
             protocol_version: relay_protocol::API_PROTOCOL_VERSION,
             rtc_enabled: true,
-            setup_required: None,
+            setup_required: None, guest_join: false,
         }
     }
 
@@ -771,7 +775,7 @@ mod authority_flow_tests {
             server_id: pin.server_id.clone(),
             protocol_version: relay_protocol::API_PROTOCOL_VERSION,
             rtc_enabled: true,
-            setup_required: None,
+            setup_required: None, guest_join: false,
         };
         flow.accept_checked(
             &original,
@@ -827,7 +831,7 @@ mod authority_flow_tests {
         flow.setup.begin_check(&source, 19, true).unwrap();
         flow.accept_checked(&source, 19, Ok(ServerSummary {
             ok: true, server_name: "Owned".into(), server_id: pin.server_id.clone(),
-            protocol_version: relay_protocol::API_PROTOCOL_VERSION, rtc_enabled: true, setup_required: None,
+            protocol_version: relay_protocol::API_PROTOCOL_VERSION, rtc_enabled: true, setup_required: None, guest_join: false,
         }), Some(next.address()));
         let found = flow.setup.invitation.as_ref().unwrap();
         assert!(flow.setup.verified_for(&next.address()));

@@ -358,6 +358,10 @@ mod tests {
                     assert!(Instant::now() < deadline, "shutdown retry did not reach its fixture");
                     std::thread::sleep(Duration::from_millis(5));
                 };
+                // On Windows an accepted socket inherits the listener's
+                // non-blocking mode, so a read before the request arrives
+                // fails with WouldBlock instead of waiting for it.
+                stream.set_nonblocking(false).unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
                 let mut request = Vec::new();
                 loop {

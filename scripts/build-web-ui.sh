@@ -81,6 +81,74 @@ print(f"product name replaced in {changed} translated lines")
 PY
 }
 
+# Relay's own strings exist only in English after the extract. Translations
+# for them live in ui/fluxer/relay/locales/<lang>.po (plain msgid/msgstr
+# pairs, msgctxt where the source has one) and are merged into the client's
+# catalogue for that language: an entry that is already there gets the
+# translation, a new one is appended.
+merge_relay_locales() {
+	python3 - "$repo/ui/fluxer/relay/locales" "$source/fluxer_app/src/features/i18n/locales" <<'PY'
+import pathlib, re, sys
+
+def entries(text):
+    """(msgctxt, msgid) -> (first line, end line, msgstr first line) per entry."""
+    lines = text.split("\n")
+    found, index = {}, 0
+    def value(start):
+        parts, at = [lines[start].split(" ", 1)[1]], start + 1
+        while at < len(lines) and lines[at].startswith('"'):
+            parts.append(lines[at])
+            at += 1
+        return "".join(part.strip()[1:-1] for part in parts), at
+    while index < len(lines):
+        context = None
+        if lines[index].startswith("msgctxt "):
+            context, after = value(index)
+            if after < len(lines) and lines[after].startswith("msgid "):
+                start, index = index, after
+            else:
+                index = after
+                continue
+        elif lines[index].startswith("msgid "):
+            start = index
+        else:
+            index += 1
+            continue
+        key, after = value(index)
+        if after < len(lines) and lines[after].startswith("msgstr "):
+            _, end = value(after)
+            found[(context, key)] = (start, end, after)
+            index = end
+        else:
+            index = after
+    return lines, found
+
+source, target = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+for ours in sorted(source.glob("*.po")) if source.is_dir() else []:
+    catalogue = target / ours.stem / "messages.po"
+    if not catalogue.is_file():
+        sys.exit(f"{ours.name}: the client has no language {ours.stem}")
+    our_lines, our_entries = entries(ours.read_text(encoding="utf-8"))
+    lines, known = entries(catalogue.read_text(encoding="utf-8"))
+    replaced, added, edits = 0, 0, []
+    for key, (start, end, text_at) in our_entries.items():
+        if not key[1]:
+            continue  # the header entry
+        translation = our_lines[text_at:end]
+        if key in known:
+            _, known_end, known_text = known[key]
+            edits.append((known_text, known_end, translation))
+            replaced += 1
+        else:
+            edits.append((len(lines), len(lines), [""] + our_lines[start:end]))
+            added += 1
+    for at, end, new in sorted(edits, key=lambda edit: edit[0], reverse=True):
+        lines[at:end] = new
+    catalogue.write_text("\n".join(lines), encoding="utf-8")
+    print(f"{ours.stem}: {replaced} Relay texts translated in place, {added} added")
+PY
+}
+
 (
 	cd "$source/fluxer_app"
 	corepack "pnpm@$PNPM_VERSION" install --frozen-lockfile --ignore-scripts --filter 'fluxer_app...'
@@ -89,8 +157,13 @@ PY
 	# production build shows message ids for them.
 	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
 	rename_product
+	merge_relay_locales
 	corepack "pnpm@$PNPM_VERSION" codegen
-	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
+	# Shown in the settings footer: Relay's own version instead of Fluxer's
+	# "Canary ... dev" label for an unlabelled build.
+	relay_version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)"
+	BUILD_CHANNEL=stable BUILD_VERSION="${relay_version:-dev}" \
+		corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )
 
 rm -rf "$out"

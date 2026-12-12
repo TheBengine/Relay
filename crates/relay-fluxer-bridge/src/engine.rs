@@ -52,8 +52,18 @@ pub enum Asked {
         server_id: String,
         guild: Value,
     },
+    /// The page selected a joined server Relay has not connected to in this
+    /// run. Connect to it; its `GUILD_CREATE` then fills the placeholder.
+    Load { server_id: String },
     /// Any other opcode after READY. Offer it to the areas.
     Op { conn: Conn, op: u8, data: Value },
+}
+
+/// A joined server from Relay's saved list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Saved {
+    pub server_id: String,
+    pub name: String,
 }
 
 struct Connection {
@@ -65,6 +75,8 @@ pub struct Engine {
     ids: IdMap,
     /// Signed-in Relay servers in the order they connected.
     servers: Vec<Bootstrap>,
+    /// Every joined server, connected in this run or not.
+    saved: Vec<Saved>,
     connections: BTreeMap<Conn, Connection>,
     /// Open tickets and when they expire.
     tickets: HashMap<u64, u64>,
@@ -77,6 +89,7 @@ impl Engine {
         Self {
             ids,
             servers: Vec::new(),
+            saved: Vec::new(),
             connections: BTreeMap::new(),
             tickets: HashMap::new(),
             next_ticket: 1,
@@ -111,6 +124,21 @@ impl Engine {
                 true
             }
         }
+    }
+
+    /// The joined servers from Relay's saved list. Those without a snapshot
+    /// are shown as placeholders in READY.
+    pub fn set_saved(&mut self, saved: Vec<Saved>) {
+        self.saved = saved;
+    }
+
+    /// Saved servers Relay has not connected to in this run.
+    fn waiting(&self) -> Vec<Saved> {
+        self.saved
+            .iter()
+            .filter(|saved| self.server(&saved.server_id).is_none())
+            .cloned()
+            .collect()
     }
 
     pub fn remove_server(&mut self, server_id: &str) -> Option<Bootstrap> {
@@ -255,10 +283,27 @@ impl Engine {
             .iter()
             .map(|known| known.server_id.clone())
             .collect();
-        let guilds = server_ids
+        let mut guilds: Vec<Value> = server_ids
             .iter()
             .filter_map(|server_id| self.guild(server_id, now_ms))
             .collect();
+        // Placeholders come last, so the guilds line up with `servers()`.
+        let first = self.servers.first()?;
+        let scope = Scope {
+            server_id: &first.server_id,
+            own_user_id: &first.user.id,
+            now_ms,
+        };
+        let member = world::user(&scope, &mut self.ids, &first.user);
+        for saved in self.waiting() {
+            guilds.push(world::placeholder_guild(
+                &mut self.ids,
+                &saved.server_id,
+                &saved.name,
+                member.clone(),
+                now_ms,
+            ));
+        }
         Some(world::ready(session_id, own, guilds))
     }
 
@@ -346,6 +391,15 @@ impl Engine {
             online,
         );
         let mut asked = Vec::new();
+        for saved in self.waiting() {
+            let wanted = Ids::existing(&self.ids, Kind::Community, &saved.server_id)
+                .and_then(|guild| data.get("subscriptions")?.get(guild.as_str()));
+            if wanted.and_then(|wanted| wanted.get("sync")) == Some(&Value::Bool(true)) {
+                asked.push(Asked::Load {
+                    server_id: saved.server_id,
+                });
+            }
+        }
         for dispatch in dispatches {
             if dispatch.event == "GUILD_SYNC" {
                 let server_id = dispatch

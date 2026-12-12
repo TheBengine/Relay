@@ -1,0 +1,38 @@
+# Messaging changes to Fluxer's own files
+
+Patch files against upstream Fluxer commit `506ff4b`, in `git diff` format
+with paths relative to Fluxer's repository root. Each change in them is
+marked `// relay-patch: <reason>`. When Fluxer's client is vendored under
+`ui/fluxer/`, the foundation applies them there (`git apply <file>` from the
+Fluxer root) and this folder goes away.
+
+| Patch | Fluxer files (fluxer_app/src/...) | Why |
+|---|---|---|
+| `0001-polls-without-end.patch` | `features/messaging/utils/PollUtils.ts`, `features/channel/components/Poll.tsx`, `features/channel/components/MessageActionMenu.tsx`, `features/messaging/components/modals/poll/PollForm.tsx` | Relay polls stay open. The bridge sends a far-future `expiry` (Fluxer requires one); without the patch the poll shows millions of days left and its timer overflows `setTimeout`. The form hides duration, anonymous voting and answer emoji, which Relay's poll format does not carry; "End poll now" is hidden. |
+| `0002-voice-messages-in-rust.patch` | `features/voice/components/VoiceMessageComposerModal.tsx` | The WebView has no microphone. The voice message window records through `ui/fluxer/relay/messaging/RelayClips.ts` (`clips.*` over `relay.invoke`), reviews and trims the take as Ogg Opus as before, and sends it as Relay's `.rvc` voice message, cut and encrypted in Rust. In a plain browser (no Relay core) it records as upstream does. |
+| `0003-speech-on-this-pc-only.patch` | `features/voice/utils/TtsSpeechUtils.ts` | "Speak message" and spoken notifications use only voices installed on this PC. WebView2 also lists online voices ("... Online (Natural)"), which send the decrypted text to a speech service. With no local voice the text is not spoken. |
+| `0004-protection-marks.patch` | `features/messaging/records/MessagingMessage.ts`, `features/channel/components/UserMessage.tsx` | The message keeps the bridge's `relay` field (Fluxer's model drops unknown fields) and the header shows `RelayProtectionMark` beside the time: nothing for end-to-end encrypted messages, an open lock for messages sent without end-to-end encryption, and marks for recovered or unreadable messages. |
+| `0005-composer-bars.patch` | `features/channel/components/ChannelTextarea.tsx` | `RelayComposerNotices` above the text box: why a message waits (device approval, key change, safety number review), and the consent bar when the owner turned off end-to-end encryption (keep encryption, accept and continue, details). |
+| `0006-no-reverse-search-on-local-pictures.patch` | `features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx`, `features/ui/action_menu/items/SearchMenuData.tsx` | "Reverse image search" is left out for pictures served from the window's own local address (decrypted files), which a search engine cannot open. A link preview's picture keeps it: its link is the public one. |
+
+Not patched, on purpose:
+
+- Saving a file: Fluxer's page saves through an `<a download>` link to the
+  file's `/media/attachments/...` URL. The window's download handler (wry)
+  decides where it goes; the bytes there are already decrypted by Relay's
+  core, so no Fluxer change is needed.
+- "Translate" and "Search with ..." in the message menu open the selected
+  text in the user's own browser. That is the user's explicit choice, like
+  copying text, so they stay.
+- The hold-to-record button (`features/channel/components/VoiceMessageRecorder.tsx`)
+  shows only in Fluxer's mobile layout, which Relay's desktop window does not
+  use.
+
+New TypeScript of ours in `ui/fluxer/relay/messaging/` (copied to
+`fluxer_app/src/relay/messaging/`, imported as `@app/relay/messaging/...`):
+`RelayClips.ts` (voice message recording), `RelayMessaging.ts` (MobX store for
+send waits and the community's encryption standing, fed by the events
+`messaging.sendWait` and `messaging.protection`), `RelayProtectionMark.tsx`,
+`RelayComposerNotices.tsx` and `RelayMessaging.module.css`. They use
+`@app/relay/host/RelayHost` and `@app/relay/screens` from the Relay-only
+features branch.

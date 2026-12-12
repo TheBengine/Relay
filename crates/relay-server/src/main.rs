@@ -948,14 +948,35 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// How long requests already in flight may take to finish once a stop is requested.
+/// Idle connections close at once. Without a limit a single peer that never
+/// finishes (half a request, a download nobody reads) kept the server running,
+/// and with it whoever waited for the stop: the app's own four seconds, then Setup.
+const SHUTDOWN_DRAIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Serves until a requested stop has drained, but never longer than the grace period.
+/// Connections still open after it end with the runtime, like every other task.
+async fn until_drained(
+    serving: impl std::future::Future<Output = std::io::Result<()>>,
+    state: AppState,
+) -> std::io::Result<()> {
+    tokio::select! {
+        result = serving => result,
+        _ = async {
+            state.shutdown_requested().await;
+            tokio::time::sleep(SHUTDOWN_DRAIN).await;
+        } => Ok(()),
+    }
+}
+
 async fn serve_http(listener: tokio::net::TcpListener, state: AppState) -> std::io::Result<()> {
     let shutdown = state.clone();
-    axum::serve(
+    let serving = axum::serve(
         listener,
-        router(state).into_make_service_with_connect_info::<SocketAddr>(),
+        router(state.clone()).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await })
-    .await
+    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await });
+    until_drained(std::future::IntoFuture::into_future(serving), state).await
 }
 
 async fn serve_network_http(
@@ -964,12 +985,13 @@ async fn serve_network_http(
     token: String,
 ) -> std::io::Result<()> {
     let shutdown = state.clone();
-    axum::serve(
+    let serving = axum::serve(
         listener,
-        network_ingress_router(state, token).into_make_service_with_connect_info::<SocketAddr>(),
+        network_ingress_router(state.clone(), token)
+            .into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await })
-    .await
+    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await });
+    until_drained(std::future::IntoFuture::into_future(serving), state).await
 }
 
 /// Serves only the LAN pairing redemption on its own listener, until shutdown.
@@ -978,13 +1000,13 @@ async fn serve_lan_pairing(
     state: AppState,
 ) -> std::io::Result<()> {
     let shutdown = state.clone();
-    axum::serve(
+    let serving = axum::serve(
         listener,
-        relay_server::lan_pairing_router(state)
+        relay_server::lan_pairing_router(state.clone())
             .into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await })
-    .await
+    .with_graceful_shutdown(async move { shutdown.shutdown_requested().await });
+    until_drained(std::future::IntoFuture::into_future(serving), state).await
 }
 
 /// A background task which ends with its owner, however the owner ends.
@@ -1509,6 +1531,91 @@ mod tests {
                 .unwrap()
                 .unwrap();
         }
+    }
+
+    /// One peer that never finishes its request must not keep the server, and
+    /// everything waiting for it (the app, Setup), from stopping.
+    #[tokio::test]
+    async fn a_stalled_request_cannot_hold_up_a_requested_stop() {
+        use tokio::io::AsyncWriteExt;
+        let data = tempfile::tempdir().unwrap();
+        let state = AppState::open(data.path(), "stalled stop fixture", 0).unwrap();
+        let mut tasks = Vec::new();
+        let mut stalled = Vec::new();
+        for kind in 0..3 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let state = state.clone();
+            tasks.push(match kind {
+                0 => tokio::spawn(serve_http(listener, state)),
+                1 => tokio::spawn(serve_network_http(
+                    listener,
+                    state,
+                    "fixture-ingress".into(),
+                )),
+                _ => tokio::spawn(serve_lan_pairing(listener, state)),
+            });
+            // Half a request head: the server waits for the rest, which never comes.
+            let mut peer = tokio::net::TcpStream::connect(address).await.unwrap();
+            peer.write_all(b"GET /api/health HTTP/1.1\r\nHost: fixture\r\n")
+                .await
+                .unwrap();
+            stalled.push(peer);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let asked = std::time::Instant::now();
+        state.request_shutdown();
+        for task in tasks {
+            tokio::time::timeout(SHUTDOWN_DRAIN + std::time::Duration::from_secs(2), task)
+                .await
+                .expect("a stalled request kept the server from stopping")
+                .unwrap()
+                .unwrap();
+        }
+        // The grace period itself is kept: requests in flight are not cut at once.
+        assert!(asked.elapsed() >= SHUTDOWN_DRAIN);
+        drop(stalled);
+    }
+
+    /// A request already on its way when the stop is requested still gets its answer.
+    #[tokio::test]
+    async fn a_request_in_flight_is_answered_before_the_server_stops() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let data = tempfile::tempdir().unwrap();
+        let state = AppState::open(data.path(), "in-flight stop fixture", 0).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(serve_http(listener, state.clone()));
+        let body = br#"{"username":"FixtureAdmin","password":"long-fixture-password"}"#;
+        let head = format!(
+            "POST /api/register HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let mut peer = tokio::net::TcpStream::connect(address).await.unwrap();
+        peer.write_all(head.as_bytes()).await.unwrap();
+        peer.write_all(&body[..10]).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        state.request_shutdown();
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        peer.write_all(&body[10..]).await.unwrap();
+        let mut answer = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer.read_to_end(&mut answer),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            answer.starts_with(b"HTTP/1.1 200"),
+            "{}",
+            String::from_utf8_lossy(&answer)
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(5), task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]

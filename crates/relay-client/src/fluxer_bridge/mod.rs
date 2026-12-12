@@ -10,11 +10,15 @@
 #![allow(dead_code)]
 
 mod foundation;
+mod media;
+mod messaging;
 mod people;
+mod relay_only;
+mod voice;
 
 use crate::network::{Command, Network, Update};
 use eframe::egui;
-use relay_fluxer_bridge::engine::{Asked, Conn, Effect, Engine, Ticket};
+use relay_fluxer_bridge::engine::{Asked, Conn, Effect, Engine, Saved, Ticket};
 use relay_fluxer_bridge::ids::IdMap;
 use relay_fluxer_bridge::rest::{self, Target};
 use relay_fluxer_bridge::{discovery, Dispatch, Request, Response};
@@ -84,7 +88,13 @@ impl Area {
 /// Areas are asked in this order and the first answer wins. Every area
 /// returns `None` outside its own written list of routes, so the order only
 /// breaks ties. The foundation's stand-in routes come last.
-pub(crate) const AREAS: &[Area] = &[people::AREA, foundation::AREA];
+pub(crate) const AREAS: &[Area] = &[
+    people::AREA,
+    messaging::AREA,
+    voice::AREA,
+    relay_only::AREA,
+    foundation::AREA,
+];
 
 /// What the window sends to the bridge thread.
 pub(crate) enum HostEvent {
@@ -117,6 +127,11 @@ pub(crate) enum HostEvent {
     /// A `relay.invoke` message from the page, as JSON text.
     Invoke {
         json: String,
+    },
+    /// An invitation link Relay was started with, or one a second start
+    /// handed over. It waits for `Core::take_invitations`.
+    Invitation {
+        link: String,
     },
     /// Relay's core has updates waiting.
     Wake,
@@ -179,7 +194,12 @@ pub(crate) struct Core {
     /// A switch to another server that is under way, with the commands that
     /// wait for it and when they were queued.
     switching: Option<(String, Vec<Command>, u64)>,
+    /// The server that connected last, to return to when a switch fails.
+    home: Option<String>,
     quitting: bool,
+    /// Invitation links nobody has taken yet. The link is a capability, so
+    /// it is never printed.
+    invitations: Vec<String>,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -231,9 +251,42 @@ impl Core {
                 "Relay is not signed in there.",
             ));
         };
-        self.send(Command::SwitchCommunity { url })?;
+        self.switch_to(server_id, url)?;
         self.switching = Some((server_id.to_owned(), vec![command], now_ms()));
         Ok(())
+    }
+
+    /// Connect the core to a joined server. `Resume` reuses the session held
+    /// in memory or the saved sign-in, and refuses a server whose identity
+    /// has changed.
+    fn switch_to(&self, server_id: &str, url: String) -> Result<(), Response> {
+        self.send(Command::Resume {
+            url,
+            expected_server_id: Some(server_id.to_owned()),
+        })
+    }
+
+    /// The page selected a joined server that has no connection yet in this
+    /// run: connect, and its `GUILD_CREATE` fills the placeholder.
+    fn load(&mut self, server_id: &str) {
+        if self.switching.is_some() || self.active.as_deref() == Some(server_id) {
+            return;
+        }
+        let Some(url) = self.urls.get(server_id).cloned() else {
+            return;
+        };
+        match self.switch_to(server_id, url) {
+            Ok(()) => self.switching = Some((server_id.to_owned(), Vec::new(), now_ms())),
+            Err(_) => eprintln!("relay-web: could not connect to a joined server"),
+        }
+    }
+
+    /// Invitation links that arrived from outside (a `relay://` link opened
+    /// in Windows, or the one Relay was started with), oldest first. The
+    /// area that owns the join screen takes them in its `tick` hook; they
+    /// wait here until it does, so none is lost before the page is ready.
+    pub(crate) fn take_invitations(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.invitations)
     }
 
     /// The signed-in Relay servers with their last snapshot.
@@ -421,6 +474,7 @@ impl Core {
                         },
                     );
                 }
+                Asked::Load { server_id } => self.load(&server_id),
                 Asked::Op { op, data, .. } => {
                     let taken = AREAS.iter().any(|area| (area.op)(self, op, &data));
                     if !taken && self.unknown.insert(format!("op {op}")) {
@@ -485,6 +539,7 @@ impl Core {
             Update::Connected { url, bootstrap, .. }
             | Update::AccountLoginComplete { url, bootstrap, .. } => {
                 self.active = Some(bootstrap.server_id.clone());
+                self.home = Some(bootstrap.server_id.clone());
                 self.server_changed(Some(url), (**bootstrap).clone());
                 if let Some((target, queued, _)) = self.switching.take() {
                     if target == bootstrap.server_id {
@@ -591,6 +646,40 @@ pub(crate) enum Start {
     Nothing,
 }
 
+/// The servers the person has joined, from `preferences.json`: id, address
+/// and name. Entries without an id (never connected) are left out.
+fn saved_servers(config: &Path) -> Vec<(String, String, String)> {
+    let Some(preferences) = std::fs::read(config.join("preferences.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return Vec::new();
+    };
+    let text = |entry: &Value, key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    preferences
+        .get("communities")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let (server_id, url) = (text(entry, "server_id"), text(entry, "url"));
+            if server_id.is_empty() || url.is_empty() {
+                return None;
+            }
+            let name = Some(text(entry, "name"))
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| url.clone());
+            Some((server_id, url, name))
+        })
+        .collect()
+}
+
 /// Runs the bridge until `HostEvent::Quit` or until every sender is gone.
 /// `data_dir` holds the id map. `wake` must send `HostEvent::Wake` into
 /// `events`.
@@ -602,6 +691,7 @@ pub(crate) fn run(
     start: Start,
 ) -> Result<(), String> {
     let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
+    media::open(data_dir);
     let repaint = egui::Context::default();
     repaint.set_request_repaint_callback(move |_| wake());
     let mut host = host;
@@ -619,12 +709,20 @@ pub(crate) fn run(
         urls: HashMap::new(),
         active: None,
         switching: None,
+        home: None,
         quitting: false,
+        invitations: Vec::new(),
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
         unknown: HashSet::new(),
     };
+    let mut saved = Vec::new();
+    for (server_id, url, name) in saved_servers(data_dir) {
+        core.urls.insert(server_id.clone(), url);
+        saved.push(Saved { server_id, name });
+    }
+    core.engine.set_saved(saved);
     let started = match start {
         Start::Resume {
             url,
@@ -700,6 +798,12 @@ pub(crate) fn run(
                 }
             }
             Some(HostEvent::Invoke { json }) => core.invoke(&json),
+            Some(HostEvent::Invitation { link }) => {
+                // A few are plenty; more than that is not a person clicking.
+                if core.invitations.len() < 8 {
+                    core.invitations.push(link);
+                }
+            }
             Some(HostEvent::Quit) => break,
             Some(HostEvent::Wake) | None => {}
         }
@@ -713,7 +817,15 @@ pub(crate) fn run(
         // A switch that never connected: its commands' tickets have expired.
         if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
         {
-            core.switching = None;
+            let failed = core.switching.take().map(|(target, _, _)| target);
+            // Go back to the server that worked, so the page is not left
+            // without a connection.
+            if let (None, Some(home)) = (core.active.clone(), core.home.clone()) {
+                if failed.as_deref() != Some(home.as_str()) {
+                    eprintln!("relay-web: the other server did not answer, going back");
+                    core.load(&home);
+                }
+            }
         }
         core.carry_out();
         if core.quitting {

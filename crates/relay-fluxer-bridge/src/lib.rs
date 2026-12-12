@@ -14,8 +14,11 @@ pub mod gateway;
 pub mod ids;
 pub mod inflate;
 pub mod lazy;
+pub mod messaging;
 pub mod people;
+pub mod relay_host;
 pub mod rest;
+pub mod voice;
 pub mod world;
 
 use serde_json::Value;

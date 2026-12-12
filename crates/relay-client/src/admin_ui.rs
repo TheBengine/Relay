@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 #[path = "role_templates.rs"]
 mod role_templates;
 #[path = "access_check.rs"]
-mod access_check;
+pub(crate) mod access_check;
 include!("roles_ui.rs");
 include!("social_ui.rs");
 include!("friends_overview_ui.rs");
@@ -875,7 +875,9 @@ impl RelayApp {
                     if ui.add(secondary("Connect another community")).clicked() {
                         self.open_community_dialog();
                     }
-                    if ui.add(egui::Button::new(RichText::new("Sign out of this community").color(c_bad())).frame(false)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Sign out of this community").color(c_bad())).frame(false)).clicked()
+                        && !self.guest_sign_out_held()
+                    {
                         self.save_preferences();
                         self.stop_media();
                         self.send(Command::Logout);
@@ -887,6 +889,7 @@ impl RelayApp {
                         .size(font_size(TEXT_BODY))
                         .color(c_muted()),
                 );
+                self.guest_place_ui(ui);
                 if admin {
                     self.ensure_admin_data("metadata", "/api/admin/metadata");
                     ui.collapsing("Hosting status",|ui| {
@@ -1576,6 +1579,41 @@ impl RelayApp {
         }
     }
 
+    /// The owner's switch for joining with only a name. On by default.
+    fn guest_access_switch(&mut self, ui: &mut egui::Ui) {
+        if !self.bootstrap.as_ref().is_some_and(|b| b.has_permission(PERMISSION_ADMIN)) {
+            return;
+        }
+        let url = self.login.url.clone();
+        let current = self.guests.access.as_ref().filter(|(u, _)| *u == url).map(|(_, on)| *on);
+        if current.is_none() && self.guests.access_asked.as_deref() != Some(url.as_str()) {
+            if let Some(origin) = self.command_origin() {
+                self.guests.access_asked = Some(url.clone());
+                self.send(Command::GuestAccess { origin, set: None });
+            }
+        }
+        ui.add_space(12.0);
+        let mut on = current.unwrap_or(false);
+        let changed = ui
+            .add_enabled_ui(current.is_some(), |ui| {
+                crate::settings_ui::switch_row(
+                    ui,
+                    ("guest-access", &url),
+                    "Let people join with only a name",
+                    "They still need an invitation. Guests are labelled and cannot invite others.",
+                    &mut on,
+                )
+            })
+            .inner
+            .changed();
+        if changed {
+            if let Some(origin) = self.command_origin() {
+                self.guests.access = Some((url, on));
+                self.send(Command::GuestAccess { origin, set: Some(on) });
+            }
+        }
+    }
+
     fn invite_settings_ui(&mut self, ui: &mut egui::Ui) {
         self.ensure_admin_data("invites", "/api/invites");
         settings_heading(ui, "Invites", "Invite your friends to this server.");
@@ -1589,6 +1627,7 @@ impl RelayApp {
                 });
             }
         }
+        self.guest_access_switch(ui);
         ui.add_space(12.0);
         ui.collapsing("Create an invite with custom limits", |ui| {
         if self.admin_ui.invite_uses == 0 {

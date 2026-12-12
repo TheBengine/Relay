@@ -174,6 +174,10 @@ var
   UpdateInstallDirectory, UpdateBaseVersion, UpdateBaseSequence, UpdateBaseHash: String;
   StopServerChoice: TNewCheckBox;
   StopServerHint: TNewStaticText;
+  StopServerProgress: TOutputProgressWizardPage;
+  StopServerProgressShown: Boolean;
+  { The program folder whose release payload was last verified in full. }
+  SetupReleaseVerifiedFor: String;
 
 function UpdateWindowPid(Window: THandle; var Pid: LongWord): LongWord;
   external 'GetWindowThreadProcessId@user32.dll stdcall';
@@ -808,6 +812,8 @@ begin
   StopServerHint.AutoSize := False;
   StopServerHint.WordWrap := True;
   StopServerHint.Caption := 'Close the Relay window first. Friends using your server will disconnect. Your accounts, messages and keys stay.';
+  StopServerProgress := CreateOutputProgressPage('Preparing to install Relay',
+    'Setup checks its files and, if you chose it, stops your local server first.');
 end;
 
 function RelayWindowClosed(Path: String; var Error: String): Boolean;
@@ -829,12 +835,25 @@ begin
   Result := True;
 end;
 
+{ Called by the generated validation before each release file. Showing the
+  progress page also lets the window repaint between files. }
+procedure SetupReleaseProgress(Position, Total: Integer);
+begin
+  if StopServerProgressShown then
+    StopServerProgress.SetProgress(Position, Total);
+end;
+
 function ValidateSetupRelease: String;
 var Error: String;
 begin
   Result := '';
+  { Installation decompresses from this same installer, so one complete check per
+    program folder is enough. Stopping the server first used to repeat all of it.
+    PrepareToInstall still checks the installed paths again (CheckInstalledPaths). }
+  if (SetupReleaseVerifiedFor <> '') and SamePath(SetupReleaseVerifiedFor, ExpandConstant('{app}')) then exit;
   if not DirectLocalPath(ExpandConstant('{tmp}'), Error) then begin Result := Error; exit; end;
 #include Stage + "\generated-validation.iss"
+  SetupReleaseVerifiedFor := ExpandConstant('{app}');
 end;
 
 function StopLocalServerForSetup(var Error: String): Boolean;
@@ -842,10 +861,14 @@ var Script, Binary, PowerShell, Params: String; ExitCode: Integer;
 begin
   Result := False;
   if not RelayWindowClosed(ExpandConstant('{app}'), Error) then exit;
-  ExtractTemporaryFile('stop-local-server.ps1');
-  ExtractTemporaryFile('{#RelayStopServerPayload}');
   Script := ExpandConstant('{tmp}\stop-local-server.ps1');
   Binary := ExpandConstant('{tmp}\{#RelayStopServerPayload}');
+  { The release check has already extracted the server copy, and the script is
+    first in the solid archive. Extracting the server again restarted
+    decompression of the whole archive while the window could not repaint.
+    The hash checks below verify whichever copy is used. }
+  if not FileExists(Script) then ExtractTemporaryFile('stop-local-server.ps1');
+  if not FileExists(Binary) then ExtractTemporaryFile('{#RelayStopServerPayload}');
   if not InstallationRegularPath(Script, False, Error) or
      not InstallationRegularPath(Binary, False, Error) then exit;
   if (InstallationHash(Script) <> '{#RelayStopScriptSHA256}') or
@@ -869,12 +892,29 @@ begin
   if (CurPageID <> wpReady) or WizardSilent then exit;
   Result := SuitableInstallFolder(ExpandConstant('{app}'), Error);
   if Result then Result := CheckInstalledPaths(ExpandConstant('{app}'), Error);
-  if Result and not ProgramsClosed(ExpandConstant('{app}'), Error) then begin
-    if StopServerChoice.Checked then begin
+  { The full file check runs here, on a progress page that repaints between
+    files. PrepareToInstall then reuses its result instead of checking again
+    with the whole window disabled. }
+  if Result then begin
+    StopServerProgress.SetText('Checking the Relay installer files...', '');
+    StopServerProgress.SetProgress(0, 1);
+    StopServerProgress.Show;
+    StopServerProgressShown := True;
+    try
       Error := ValidateSetupRelease;
       Result := Error = '';
-      if Result then Result := StopLocalServerForSetup(Error);
-    end else Result := False;
+      if Result and not ProgramsClosed(ExpandConstant('{app}'), Error) then begin
+        if StopServerChoice.Checked then begin
+          StopServerProgress.SetText('Stopping your local server...',
+            'Friends using it will disconnect. This usually takes a few seconds. No process is force-closed.');
+          StopServerProgress.SetProgress(1, 1);
+          Result := StopLocalServerForSetup(Error);
+        end else Result := False;
+      end;
+    finally
+      StopServerProgressShown := False;
+      StopServerProgress.Hide;
+    end;
   end;
   { Returning False keeps the Ready page available: close/wait and click
     Install again instead of cancelling and reopening the whole installer. }

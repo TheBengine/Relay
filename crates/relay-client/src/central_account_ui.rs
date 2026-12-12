@@ -52,7 +52,7 @@ impl RelayApp {
         }
         urls.sort();
         urls.dedup();
-        urls
+        crate::guest_join::without_guest_places(urls, &self.prefs.communities)
     }
 
     pub(super) fn stay_signed_in_control(&mut self, ui: &mut egui::Ui) {
@@ -121,6 +121,7 @@ impl RelayApp {
                 self.prefs.profile_name = account.handle.clone();
                 self.account_start.home = true;
                 self.account_start.bypass = false;
+                self.account_start.guest_join = false;
                 self.save_preferences();
             }
         }

@@ -1,0 +1,149 @@
+diff --git a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
+index 1938673..8577252 100644
+--- a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
++++ b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
+@@ -35,6 +35,7 @@ import * as SavedMessageCommands from '@app/features/messaging/commands/SavedMes
+ import {useMessageReactions as useMessageReactionsSnapshot} from '@app/features/messaging/hooks/useMessageReactionStore';
+ import type {Message} from '@app/features/messaging/models/MessagingMessage';
+ import SavedMessages from '@app/features/messaging/state/SavedMessages';
++import {pollHasNoEnd} from '@app/features/messaging/utils/PollUtils';
+ import {openReportMessageModal} from '@app/features/moderation/utils/ReportActionUtils';
+ import Permission from '@app/features/permissions/state/Permission';
+ import {openCreateThread} from '@app/features/threads/commands/ThreadNavigation';
+@@ -344,7 +345,9 @@ export const useMessageActionMenuData = (
+ 				message.poll &&
+ 				!message.pollFinalized &&
+ 				message.state === MessageStates.SENT &&
+-				Date.parse(message.poll.expiry) > Date.now()
++				Date.parse(message.poll.expiry) > Date.now() &&
++				// relay-patch: Relay polls cannot be ended.
++				!pollHasNoEnd(message.poll)
+ 			) {
+ 				interactionActions.push({
+ 					id: messageActionMenuItemIds.endPoll,
+diff --git a/fluxer_app/src/features/channel/components/Poll.tsx b/fluxer_app/src/features/channel/components/Poll.tsx
+index e124d06..8caa329 100644
+--- a/fluxer_app/src/features/channel/components/Poll.tsx
++++ b/fluxer_app/src/features/channel/components/Poll.tsx
+@@ -14,6 +14,7 @@ import {
+ 	getPollRemainingMs,
+ 	getPollState,
+ 	getPollTimerDelay,
++	pollHasNoEnd,
+ 	POLL_VOTE_COUNT_DESCRIPTOR,
+ 	type PollAnswerState,
+ } from '@app/features/messaging/utils/PollUtils';
+@@ -106,10 +107,11 @@ function usePollClock(poll: MessagePoll, finalized: boolean): number {
+ 	const [now, setNow] = useState(() => Date.now());
+ 	const remaining = getPollRemainingMs(poll, now);
+ 	useEffect(() => {
+-		if (finalized || remaining <= 0) return;
++		// relay-patch: a poll with no end needs no clock (its delay would overflow setTimeout).
++		if (finalized || remaining <= 0 || pollHasNoEnd(poll)) return;
+ 		const timer = window.setTimeout(() => setNow(Date.now()), getPollTimerDelay(remaining));
+ 		return () => window.clearTimeout(timer);
+-	}, [finalized, remaining]);
++	}, [finalized, remaining, poll]);
+ 	return remaining;
+ }
+ 
+@@ -426,10 +428,15 @@ export const Poll = observer(({message, poll}: PollProps) => {
+ 					) : (
+ 						<span data-flx="channel.poll.total-votes">{i18n._(POLL_VOTE_COUNT_DESCRIPTOR, {count: total})}</span>
+ 					)}
+-					<span className={styles.separator} aria-hidden={true} data-flx="channel.poll.separator" />
+-					<span data-flx="channel.poll.status">
+-						{closed ? i18n._(POLL_CLOSED_DESCRIPTOR) : formatPollTimeLeft(i18n, remaining)}
+-					</span>
++					{/* relay-patch: a Relay poll has no time left to show. */}
++					{(closed || !pollHasNoEnd(poll)) && (
++						<>
++							<span className={styles.separator} aria-hidden={true} data-flx="channel.poll.separator" />
++							<span data-flx="channel.poll.status">
++								{closed ? i18n._(POLL_CLOSED_DESCRIPTOR) : formatPollTimeLeft(i18n, remaining)}
++							</span>
++						</>
++					)}
+ 				</div>
+ 				{canVote && (
+ 					<div className={styles.footerActions} data-flx="channel.poll.footer-actions">
+diff --git a/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx b/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
+index dff136f..653f903 100644
+--- a/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
++++ b/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
+@@ -101,6 +101,12 @@ export function durationToLabel(i18n: I18n, hours: number): string {
+ 	return i18n._(HOURS_DESCRIPTOR, {count: hours});
+ }
+ 
++// relay-patch: Relay's poll format has no answer emoji, no duration (polls stay
++// open) and no anonymous voting, so the form does not offer them.
++const RELAY_POLL_ANSWER_EMOJI: boolean = false;
++const RELAY_POLL_DURATION: boolean = false;
++const RELAY_POLL_ANONYMOUS: boolean = false;
++
+ interface PollAnswerFieldProps {
+ 	channelId: string;
+ 	answer: PollDraftAnswer;
+@@ -192,7 +198,7 @@ const PollAnswerField = observer(
+ 						placeholder={i18n._(ANSWER_PLACEHOLDER_DESCRIPTOR, {number: position})}
+ 						aria-label={i18n._(ANSWER_PLACEHOLDER_DESCRIPTOR, {number: position})}
+ 						onChange={(event) => onChange({text: event.target.value})}
+-						leftElement={emojiSlot}
++						leftElement={RELAY_POLL_ANSWER_EMOJI ? emojiSlot : undefined}
+ 						rightElement={
+ 							<span
+ 								className={styles.counter}
+@@ -303,14 +309,16 @@ export const PollForm = observer(({channelId, draft, questionRef}: PollFormProps
+ 					</div>
+ 				)}
+ 			</div>
+-			<Combobox<number>
+-				label={i18n._(DURATION_DESCRIPTOR)}
+-				value={draft.duration}
+-				options={durationOptions}
+-				onChange={draft.setDuration}
+-				isSearchable={false}
+-				data-flx="messaging.poll-form.combobox.set-duration"
+-			/>
++			{RELAY_POLL_DURATION && (
++				<Combobox<number>
++					label={i18n._(DURATION_DESCRIPTOR)}
++					value={draft.duration}
++					options={durationOptions}
++					onChange={draft.setDuration}
++					isSearchable={false}
++					data-flx="messaging.poll-form.combobox.set-duration"
++				/>
++			)}
+ 			<SwitchGroup data-flx="messaging.poll-form.switch-group">
+ 				<SwitchGroupItem
+ 					label={i18n._(ALLOW_MULTIPLE_ANSWERS_DESCRIPTOR)}
+@@ -318,7 +326,7 @@ export const PollForm = observer(({channelId, draft, questionRef}: PollFormProps
+ 					onChange={draft.setAllowMultiselect}
+ 					data-flx="messaging.poll-form.switch-group-item.set-allow-multiselect"
+ 				/>
+-				{canBeAnonymous && (
++				{canBeAnonymous && RELAY_POLL_ANONYMOUS && (
+ 					<SwitchGroupItem
+ 						label={i18n._(ANONYMOUS_VOTING_DESCRIPTOR)}
+ 						value={draft.anonymousVoting}
+diff --git a/fluxer_app/src/features/messaging/utils/PollUtils.ts b/fluxer_app/src/features/messaging/utils/PollUtils.ts
+index 013a3da..3773b0f 100644
+--- a/fluxer_app/src/features/messaging/utils/PollUtils.ts
++++ b/fluxer_app/src/features/messaging/utils/PollUtils.ts
+@@ -83,6 +83,15 @@ export function getPollState(poll: MessagePoll, counts: ReadonlyArray<PollAnswer
+ 	return {answers, total, hasVoted: answers.some((answer) => answer.me)};
+ }
+ 
++// relay-patch: Relay polls never end. The bridge sends this far-future expiry
++// (relay_fluxer_bridge::messaging::polls::NO_EXPIRY) because Fluxer requires one.
++const RELAY_NO_EXPIRY_MS = Date.parse('9999-12-31T23:59:59.000Z');
++
++// relay-patch: true for a Relay poll, which has no end time.
++export function pollHasNoEnd(poll: MessagePoll): boolean {
++	return Date.parse(poll.expiry) >= RELAY_NO_EXPIRY_MS;
++}
++
+ export function getPollRemainingMs(poll: MessagePoll, now: number): number {
+ 	return Date.parse(poll.expiry) - now;
+ }

@@ -4,6 +4,8 @@
 //!
 //! Usage: `relay-fluxer-dev <built client folder> [port]`
 
+mod messaging_demo;
+
 use axum::body::Bytes;
 use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -186,7 +188,10 @@ async fn page(
         ))),
         Target::Api(request) => {
             let mut demo = shared.lock().expect("demo lock");
-            json_reply(&api(&mut demo, &request))
+            let response = api(&mut demo, &request);
+            // Gateway events the request caused, like MESSAGE_CREATE.
+            carry_out(&mut demo);
+            json_reply(&response)
         }
         Target::Media(_) => StatusCode::NOT_FOUND.into_response(),
         Target::Asset(asset) => {
@@ -222,6 +227,17 @@ fn api(demo: &mut Demo, request: &Request) -> Response {
         own_user_id: &bootstrap.user.id,
         now_ms: now,
     };
+    // The messaging area's plans run on the demo messages and answer before
+    // the stand-ins below.
+    if let Some(response) = messaging_demo::answer(
+        &mut demo.engine,
+        &bootstrap,
+        &mut demo.messages,
+        request,
+        now,
+    ) {
+        return response;
+    }
     match (request.method.as_str(), request.segments().as_slice()) {
         ("POST", ["auth", "login"]) => {
             let user = demo.engine.own_user(now).unwrap_or(Value::Null);
@@ -326,6 +342,8 @@ fn answer(demo: &mut Demo, ask: Asked) {
                 data: guild,
             },
         ),
+        // The demo has no saved servers, so nothing is ever a placeholder.
+        Asked::Load { .. } => {}
         Asked::Op { op, .. } => {
             if demo.logged.insert(format!("op {op}")) {
                 println!("no handler: gateway op {op}");
