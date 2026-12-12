@@ -930,15 +930,13 @@ impl<E: CallEngine> CallController<E> {
         ]
     }
 
-    /// The media port's `setMicrophoneEnabled`: the same as a mute change via op 4.
-    pub fn set_microphone_enabled(&mut self, enabled: bool) -> Vec<Out> {
-        let mut out = Vec::new();
-        if self.mute_deafen(!enabled, self.deafened, &mut out) {
-            let joined = self.channel.is_some();
-            out.push(self.self_state(joined));
-            out.push(self.host_state());
-        }
-        out
+    /// The media port's `setMicrophoneEnabled` / `publishMicrophone`. Fluxer
+    /// sends every mute and deafen change as op 4 as well, and its media calls
+    /// run on their own async path, so after quick clicks an old "microphone
+    /// off" could land after a newer op 4, mute us again and flip the button
+    /// back to red. Op 4 alone decides mute and deafen; this only answers.
+    pub fn set_microphone_enabled(&mut self, _enabled: bool) -> Vec<Out> {
+        Vec::new()
     }
 
     pub fn set_user_volume(&mut self, user_id: &str, volume: f32) {

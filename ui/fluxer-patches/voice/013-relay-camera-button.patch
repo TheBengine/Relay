@@ -1,0 +1,48 @@
+diff --git a/fluxer_app/src/features/voice/components/VoiceControlBar.tsx b/fluxer_app/src/features/voice/components/VoiceControlBar.tsx
+index c3cf203c..f1daa4c7 100644
+--- a/fluxer_app/src/features/voice/components/VoiceControlBar.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceControlBar.tsx
+@@ -56,6 +56,7 @@ import {
+ 	VoiceOutputSettingsMenu,
+ } from '@app/features/voice/components/VoiceSettingsMenus';
+ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
++import {isRelayShell} from '@app/relay/voice/RelayShell'; // relay-patch: Relay's camera
+ import {VOICE_CAMERA_USER_LIMIT_REACHED_DESCRIPTOR} from '@app/features/voice/engine/media_engine_facade/shared';
+ import {getEffectiveAudioState} from '@app/features/voice/engine/VoiceEffectiveAudioState';
+ import {selectVoiceMediaGraphViewerStreamKeys} from '@app/features/voice/engine/VoiceMediaGraph';
+@@ -337,6 +338,12 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
+ 				if (!isStageChannelId(MediaEngine.channelId) && participantCount > VOICE_CHANNEL_CAMERA_USER_LIMIT) {
+ 					return;
+ 				}
++				if (isRelayShell()) {
++					// relay-patch: Rust opens the camera chosen in Relay's settings; the
++					// page's preview asks the browser, which sees no camera in WebView2.
++					await MediaEngine.setCameraEnabled(true);
++					return;
++				}
+ 				ModalCommands.push(
+ 					modal(() =>
+ 						localParticipant ? (
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/LocalParticipantControls.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/LocalParticipantControls.tsx
+index a35bf1f5..8ec1d383 100644
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/LocalParticipantControls.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/LocalParticipantControls.tsx
+@@ -23,6 +23,7 @@ import {VoiceCameraSettingsMenu} from '@app/features/voice/components/VoiceSetti
+ import {selectLocalParticipantControlsViewState} from '@app/features/voice/components/voice_connection_status/LocalParticipantControlsStateMachine';
+ import {logger} from '@app/features/voice/components/voice_connection_status/shared';
+ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
++import {isRelayShell} from '@app/relay/voice/RelayShell'; // relay-patch: Relay's camera
+ import {VOICE_CAMERA_USER_LIMIT_REACHED_DESCRIPTOR} from '@app/features/voice/engine/media_engine_facade/shared';
+ import type {LivekitParticipantSnapshot} from '@app/features/voice/engine/VoiceParticipantStateMachine';
+ import {useCameraUserCapBlocked} from '@app/features/voice/hooks/useCameraUserCapBlocked';
+@@ -111,6 +112,10 @@ export const LocalParticipantControls = observer(function LocalParticipantContro
+ 		try {
+ 			if (isCameraEnabled) {
+ 				await MediaEngine.setCameraEnabled(false);
++			} else if (isRelayShell()) {
++				// relay-patch: Rust opens the camera chosen in Relay's settings; the
++				// page's preview asks the browser, which sees no camera in WebView2.
++				await MediaEngine.setCameraEnabled(true);
+ 			} else {
+ 				ModalCommands.push(
+ 					modal(() =>

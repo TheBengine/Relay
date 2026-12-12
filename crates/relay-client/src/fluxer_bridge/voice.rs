@@ -23,6 +23,7 @@ use relay_protocol::{Bootstrap, PrivateCall, VoiceTicket};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -261,11 +262,23 @@ struct Voice {
     join_play_requested: Option<(String, u64, Instant)>,
     join_playback: Option<crate::voice_clips::Playback>,
     last_line: Option<Instant>,
+    /// The room whose "you joined" sound has played (the egui app played
+    /// the join sound once the call's sound was connected).
+    joined_cue_for: Option<String>,
+    /// Share picker pictures from the worker thread.
+    thumbnails: Arc<SharePictures>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
     /// Call video on its way into the page.
     #[cfg(all(windows, feature = "native-rtc"))]
     video: super::video_frames::VideoOut,
+}
+
+/// Pictures the share-thumbnails worker made; a newer list stops an older worker.
+#[derive(Default)]
+struct SharePictures {
+    round: std::sync::atomic::AtomicU64,
+    done: std::sync::Mutex<Vec<(String, String)>>,
 }
 
 thread_local! {
@@ -292,6 +305,8 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             join_play_requested: None,
             join_playback: None,
             last_line: None,
+            joined_cue_for: None,
+            thumbnails: Arc::default(),
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
             #[cfg(all(windows, feature = "native-rtc"))]
@@ -733,9 +748,13 @@ fn on_update(core: &mut Core, update: &Update) {
                 voice
                     .join_sounds
                     .insert(user_id.clone(), (*version, samples.clone()));
-                if voice.join_play_requested.as_ref().is_some_and(|(u, v, at)| {
-                    u == user_id && *v == *version && at.elapsed() < Duration::from_secs(5)
-                }) {
+                if voice
+                    .join_play_requested
+                    .as_ref()
+                    .is_some_and(|(u, v, at)| {
+                        u == user_id && *v == *version && at.elapsed() < Duration::from_secs(5)
+                    })
+                {
                     voice.join_play_requested = None;
                     start_join_playback(voice, &samples);
                 }
@@ -857,7 +876,12 @@ fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
     }
 }
 
-fn play_join_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap, joined: &[String]) -> bool {
+fn play_join_sound(
+    core: &Core,
+    voice: &mut Voice,
+    bootstrap: &Bootstrap,
+    joined: &[String],
+) -> bool {
     if !media::prefs_get::<bool>("join_sounds").unwrap_or(true) {
         return false;
     }
@@ -1050,7 +1074,7 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
             let list = devices_list()?;
             core.deliver(&json!({"kind": "event", "topic": "devices", "value": list}));
         }
-        HostCall::DevicesScreens { .. } => return screens(voice),
+        HostCall::DevicesScreens { thumbnails } => return screens(voice, thumbnails),
     }
     Ok(Value::Null)
 }
@@ -1118,10 +1142,11 @@ fn devices_list() -> Result<Value, String> {
 }
 
 /// `devices.screens`: Fluxer's `DesktopSource` shape with Electron-style ids.
-fn screens(voice: &mut Voice) -> Result<Value, String> {
+fn screens(voice: &mut Voice, thumbnails: bool) -> Result<Value, String> {
     let sources = crate::capture::enumerate_screen_sources()?;
     let mut list = Vec::new();
     voice.call.engine.sources.clear();
+    let round = voice.thumbnails.round.fetch_add(1, Ordering::AcqRel) + 1;
     for source in sources {
         let rest = source
             .id
@@ -1135,7 +1160,48 @@ fn screens(voice: &mut Voice) -> Result<Value, String> {
         list.push(json!({"id": id, "name": source.name}));
         voice.call.engine.sources.insert(id, source);
     }
+    if thumbnails {
+        // The list answers at once; the pictures follow as `thumbnails`
+        // call events (see `thumbnails`), so the picker opens without waiting.
+        let wanted: Vec<(String, crate::capture::CaptureSource)> = voice
+            .call
+            .engine
+            .sources
+            .iter()
+            .map(|(id, source)| (id.clone(), source.clone()))
+            .collect();
+        let shared = voice.thumbnails.clone();
+        let repaint = voice.call.engine.repaint.clone();
+        let _ = std::thread::Builder::new()
+            .name("share-thumbnails".into())
+            .spawn(move || {
+                for (id, source) in wanted {
+                    if shared.round.load(Ordering::Acquire) != round {
+                        return;
+                    }
+                    if let Some(url) = crate::share_thumbnails::data_url(&source) {
+                        if let Ok(mut done) = shared.done.lock() {
+                            done.push((id, url));
+                        }
+                        repaint.request_repaint();
+                    }
+                }
+            });
+    }
     Ok(Value::Array(list))
+}
+
+/// Share picker pictures grabbed since the last tick, into the page.
+fn thumbnails(core: &mut Core, voice: &mut Voice) {
+    let done = match voice.thumbnails.done.lock() {
+        Ok(mut done) if !done.is_empty() => std::mem::take(&mut *done),
+        _ => return,
+    };
+    let items: Vec<Value> = done
+        .into_iter()
+        .map(|(id, url)| json!({"id": id, "thumbnailDataUrl": url}))
+        .collect();
+    core.deliver(&HostEvent::call(json!({"type": "thumbnails", "items": items})).to_json());
 }
 
 // ---- Things that change without an update ----
@@ -1148,9 +1214,16 @@ fn tick(core: &mut Core) {
             .is_some_and(|voice| voice.call.channel().is_some() || voice.call.joining().is_some())
     });
     if !active {
+        VOICE.with(|slot| {
+            if let Some(voice) = slot.borrow_mut().as_mut() {
+                voice.joined_cue_for = None;
+            }
+        });
         return;
     }
     with_voice(core, |core, voice| {
+        own_join_sound(voice);
+        thumbnails(core, voice);
         speaking(core, voice);
         extras(core, voice);
         connection_line(core, voice);
@@ -1170,6 +1243,22 @@ fn video(core: &mut Core, voice: &mut Voice) {
         (Some(server_id), Some(rtc)) if rtc.is_active() => voice.video.tick(core, &server_id, rtc),
         _ => voice.video.reset(core),
     }
+}
+
+/// Our own join sound, once per room, when the call's sound is connected.
+fn own_join_sound(voice: &mut Voice) {
+    let channel = voice.call.channel().map(str::to_owned);
+    if channel.is_none() || channel == voice.joined_cue_for {
+        if channel.is_none() {
+            voice.joined_cue_for = None;
+        }
+        return;
+    }
+    if !voice.call.engine.connected() {
+        return;
+    }
+    voice.joined_cue_for = channel;
+    let _ = media::with_engine(|engine| engine.play_tone(AudioCue::Join));
 }
 
 fn speaking(core: &mut Core, voice: &mut Voice) {
@@ -1194,11 +1283,16 @@ fn speaking(core: &mut Core, voice: &mut Voice) {
         .map(|bootstrap| bootstrap.user.id.clone());
     let mut users: Vec<String> = Vec::new();
     for user in speaking.iter().chain(own.iter().filter(|_| transmitting)) {
-        if let Some(snowflake) = Ids::existing(
-            &*core.ids(),
-            relay_fluxer_bridge::ids::Kind::User,
-            &format!("{server_id}/{user}"),
-        ) {
+        // The page knows us by the "self" key (world::Scope::user_id), so our
+        // own id must be looked up there, or our own ring never lights.
+        let key = if own.as_deref() == Some(user.as_str()) {
+            relay_fluxer_bridge::world::OWN_USER_KEY.to_owned()
+        } else {
+            format!("{server_id}/{user}")
+        };
+        if let Some(snowflake) =
+            Ids::existing(&*core.ids(), relay_fluxer_bridge::ids::Kind::User, &key)
+        {
             users.push(snowflake);
         }
     }
