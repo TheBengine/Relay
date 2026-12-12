@@ -76,6 +76,8 @@ struct State {
     selected_url: Option<String>,
     /// The open-mode consent last handed to the core, per server id.
     consent_sent: std::collections::HashMap<String, Option<u64>>,
+    /// Screens Relay asked the page to open, oldest first (`screens.take`).
+    screens: std::collections::VecDeque<Value>,
 }
 
 thread_local! {
@@ -99,6 +101,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("protection.get", protection_get)
         .register("protection.set", protection_set)
         .register("e2ee.open_mode.accept", open_mode_accept)
+        .register("screens.take", |_, _| Ok(STATE.with(|state| state.borrow_mut().screens.pop_front()).unwrap_or(Value::Null)))
         .register("communities.list", communities_list)
         .register("communities.switch", communities_switch)
         .register("communities.sign_out", |core, params| communities_leave(core, params, false))
@@ -204,6 +207,27 @@ fn on_update(core: &mut Core, update: &Update) {
 
 pub(super) fn push(core: &Core, topic: &str) {
     core.deliver(&Outgoing::event(topic, Value::Null).to_json());
+}
+
+// ---- screens Relay opens (R40) -------------------------------------------------
+
+/// Opens the join flow for a relay:// link or invitation that started Relay
+/// or came from a second copy of it. For the window's startup code.
+#[allow(dead_code)] // called by the foundation's startup once it passes links on
+pub(crate) fn open_invitation(core: &Core, link: &str) {
+    open_screen(core, json!({ "kind": "join", "params": { "invitation": link } }));
+}
+
+fn open_screen(core: &Core, request: Value) {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        // A burst of links opens the latest few, not a pile of dialogs.
+        while state.screens.len() >= 4 {
+            state.screens.pop_front();
+        }
+        state.screens.push_back(request);
+    });
+    push(core, "screens");
 }
 
 // ---- the selected community -------------------------------------------------

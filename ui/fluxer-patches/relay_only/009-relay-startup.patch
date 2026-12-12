@@ -1,0 +1,13 @@
+diff --git a/fluxer_app/src/app/AppBootstrap.tsx b/fluxer_app/src/app/AppBootstrap.tsx
+index 6e08fa9e1..e6463167b 100644
+--- a/fluxer_app/src/app/AppBootstrap.tsx
++++ b/fluxer_app/src/app/AppBootstrap.tsx
+@@ -340,6 +340,8 @@ async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle, i18nRea
+ 		mountRoot(<AuthRoot loadApp={loadSignedInAppAfterLogin} data-flx="index.bootstrap.auth-root" />, 'index.bootstrap');
+ 	}
+ 	afterBootReveal(() => {
++		// relay-patch: Relay can ask the page to open a screen (relay:// links), see src/relay/PATCHES.md.
++		void import('@app/relay/RelayStartup').then(({startRelay}) => startRelay());
+ 		void loadLazyModule(() => import('@app/features/platform/service_worker/Register'))
+ 			.then(({registerServiceWorker}) => {
+ 				registerServiceWorker();
