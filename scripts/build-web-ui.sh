@@ -60,6 +60,27 @@ if [ -n "$(ls -A "$repo/ui/fluxer/relay" 2>/dev/null)" ]; then
 	find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
 fi
 
+# Fluxer's name is not taken: where a text names the product outright, it
+# says Relay. Only translations change, never the keys they are found by.
+rename_product() {
+	python3 - "$source/fluxer_app/src/features/i18n/locales" <<'PY'
+import pathlib, sys
+changed = 0
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*/messages.po")):
+    lines, in_text = path.read_text(encoding="utf-8").split("\n"), False
+    for index, line in enumerate(lines):
+        if line.startswith("msgstr"):
+            in_text = True
+        elif not line.startswith('"'):
+            in_text = False
+        if in_text and "Fluxer" in line:
+            lines[index] = line.replace("Fluxer", "Relay")
+            changed += 1
+    path.write_text("\n".join(lines), encoding="utf-8")
+print(f"product name replaced in {changed} translated lines")
+PY
+}
+
 (
 	cd "$source/fluxer_app"
 	corepack "pnpm@$PNPM_VERSION" install --frozen-lockfile --ignore-scripts --filter 'fluxer_app...'
@@ -67,6 +88,7 @@ fi
 	# Relay's own strings are not in Fluxer's catalogues; without this the
 	# production build shows message ids for them.
 	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
+	rename_product
 	corepack "pnpm@$PNPM_VERSION" codegen
 	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )

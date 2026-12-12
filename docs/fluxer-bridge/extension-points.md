@@ -73,9 +73,10 @@ fn features(features: &mut discovery::Features)
 - Relay's core holds one active server connection. For a command that belongs to one server use `core.on_server(server_id, command)`: it switches to that server first when needed and sends the command once the server is connected. It answers 503 `RELAY_BUSY` when a switch to another server is already running, and drops a queued command after 30 s. `core.active_server()` names the connected server.
 - `tick` runs about every 100 ms on the bridge thread, for timeouts of your own.
 - `core.data_dir()` is the folder for small files of your area (the config folder of this install).
-- `features` turns on the parts of the client your area serves in the discovery document (`|features| features.gifs = true`). Do not edit the discovery call in `mod.rs`.
+- `features` turns on the parts of the client your area serves in the discovery document (`|features| features.gifs = true`). Do not edit the discovery call in `mod.rs`. Limits that differ from the client's defaults go in `features.limits` by Fluxer's limit key (`features.limits.insert("max_guild_emojis", 250)`); they are sent as one rule for everyone.
 - A binary answer (media decrypted in Rust): `Outcome::Bytes(Bytes { status, content_type, bytes })` when it is known now, or `Outcome::Later(ticket)` and `core.complete_bytes(ticket, bytes)`. `bytes` is a `Zeroizing<Vec<u8>>`; it is sent from memory with `Cache-Control: no-store` and `nosniff`. There are no Range requests yet.
 - `core.quit()` ends Relay cleanly: the bridge finishes its loop turn, saves its state and stops, then the window closes.
+- `core.show_window()` brings the window back from the notification area icon and to the front (for a click on a notification). The window has the same icon by the clock as the classic one and hides to it on close when `close_to_tray` is on in `preferences.json`.
 - `core.request_id()` gives a `request_id` for a `Command` that no other area uses.
 - The bridge runs on one thread. Keep your pending requests in a `thread_local!` map in your file, or ask for a field on `Core`.
 - `Core` also has: `servers()` and `server(id)` (last `Bootstrap` per signed-in server), `server_url(id)`, `ids()`, `engine()`, `origin()` (media URLs must be absolute on it), `now_ms()`, `dispatch(Dispatch)`, `deliver(&json)`, `repaint_context()`, `page_token()`.
