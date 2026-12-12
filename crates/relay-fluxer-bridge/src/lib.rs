@@ -11,6 +11,7 @@
 pub mod discovery;
 pub mod engine;
 pub mod gateway;
+pub mod guild_admin;
 pub mod ids;
 pub mod inflate;
 pub mod lazy;

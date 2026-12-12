@@ -10,6 +10,7 @@
 #![allow(dead_code)]
 
 mod foundation;
+mod guild_admin;
 mod media;
 mod messaging;
 mod people;
@@ -93,6 +94,7 @@ impl Area {
 pub(crate) const AREAS: &[Area] = &[
     people::AREA,
     messaging::AREA,
+    guild_admin::AREA,
     voice::AREA,
     relay_only::AREA,
     foundation::AREA,

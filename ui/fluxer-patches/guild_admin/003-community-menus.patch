@@ -1,0 +1,69 @@
+diff --git a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+index d1aa323..c109d24 100644
+--- a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
++++ b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {GuildSettingsModal, UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
+ import {useRovingFocusList} from '@app/features/app/hooks/useRovingFocusList';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -358,13 +359,16 @@ export const GuildHeaderPopout = observer(({guild}: {guild: Guild}) => {
+ 			/>
+ 			{!guild.isOwner(Authentication.currentUserId) && (
+ 				<>
+-					<GuildHeaderPopoutItem
+-						danger={true}
+-						icon={TrashIcon}
+-						onClick={() => deleteMyMessagesInGuild(guild.id)}
+-						title={i18n._(DELETE_MY_MESSAGES_DESCRIPTOR)}
+-						data-flx="guild.guild-header-popout.guild-header-popout-item.delete-my-messages-in-guild"
+-					/>
++					{/* relay-patch: Relay has no "delete all my messages" */}
++					{relayOffers('delete_my_messages') && (
++						<GuildHeaderPopoutItem
++							danger={true}
++							icon={TrashIcon}
++							onClick={() => deleteMyMessagesInGuild(guild.id)}
++							title={i18n._(DELETE_MY_MESSAGES_DESCRIPTOR)}
++							data-flx="guild.guild-header-popout.guild-header-popout-item.delete-my-messages-in-guild"
++						/>
++					)}
+ 					{!isStockCommunityGuild(guild.id) && (
+ 						<GuildHeaderPopoutItem
+ 							danger={true}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+index 706bdda..3e298c6 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {Routes} from '@app/app/Routes';
+ import {GuildSettingsModal, UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -470,15 +471,17 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
+ 		};
+ 		muteItems.push(hideMutedChannelsItem);
+ 		menuGroups.push({items: muteItems});
+-		const dangerActions: Array<MenuItemType> = [
+-			{
++		const dangerActions: Array<MenuItemType> = [];
++		// relay-patch: Relay has no "delete all my messages" and no community reports
++		if (relayOffers('delete_my_messages')) {
++			dangerActions.push({
+ 				icon: <DeleteIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.delete-icon" />,
+ 				label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+ 				onClick: handlers.handleDeleteMyMessagesInCommunity,
+ 				danger: true,
+-			},
+-		];
+-		if (!isOwner) {
++			});
++		}
++		if (!isOwner && relayOffers('report_community')) {
+ 			dangerActions.push({
+ 				icon: <ReportMessageIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.report-icon" />,
+ 				label: i18n._(REPORT_COMMUNITY_DESCRIPTOR),

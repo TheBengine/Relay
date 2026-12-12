@@ -1,0 +1,62 @@
+diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+index 52d6a98..9639e72 100644
+--- a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
++++ b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+ import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
+@@ -430,12 +431,14 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
+ 	const isLinkChannel = channel.type === ChannelTypes.GUILD_LINK;
+ 	const showGeneralSection = canManageChannel;
+ 	const showMessagingSection = canManageChannel && isMessageableGuildChannel;
+-	const showVoiceSection = isGuildVoiceChannel && (canManageChannel || canUpdateRtcRegion);
++	// relay-patch: Relay voice channels have no bitrate, user limit or region; channels no age gate or content warning
++	const showVoiceSection = relayOffers('voice_channel_settings') && isGuildVoiceChannel && (canManageChannel || canUpdateRtcRegion);
+ 	const showSafetySection =
++		relayOffers('channel_safety') &&
+ 		canManageChannel &&
+ 		Boolean(channel.guildId) &&
+ 		(isTextChannel || isGuildVoiceChannel || isLinkChannel || isCategory);
+-	const showAdvancedSection = canManageChannel && channel.type === ChannelTypes.GUILD_VOICE;
++	const showAdvancedSection = relayOffers('voice_channel_settings') && canManageChannel && channel.type === ChannelTypes.GUILD_VOICE; // relay-patch
+ 	return (
+ 		<div className={styles.sectionWrapper} data-flx="channel.channel-tabs.channel-overview-tab.section-wrapper">
+ 			<Form form={form} onSubmit={handleSave} data-flx="channel.channel-tabs.channel-overview-tab.form.save">
+@@ -475,7 +478,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
+ 							data-flx="channel.channel-tabs.channel-overview-tab.channel-overview-topic-editor"
+ 						/>
+ 						<SlowmodeControl form={form} data-flx="channel.channel-tabs.channel-overview-tab.slowmode-control" />
+-						{isAnnouncementConvertible && (
++						{isAnnouncementConvertible && relayOffers('channel_kind_change') && ( // relay-patch: a Relay channel keeps its kind
+ 							<Controller
+ 								name="announcement"
+ 								control={form.control}
+diff --git a/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts b/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
+index d60ce50..359b6d1 100644
+--- a/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
++++ b/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as ChannelCommands from '@app/features/channel/commands/ChannelCommands';
+ import type {Channel} from '@app/features/channel/models/Channel';
+ import {getForumChannelTypeOptions} from '@app/features/forum/utils/ForumChannelTypeOptions';
+@@ -108,8 +109,11 @@ export function getChannelTypeOptions(
+ 		name: i18n._(option.name),
+ 		desc: i18n._(option.desc),
+ 	}));
+-	if (!forums) return options;
+-	return [...options, ...getForumChannelTypeOptions(i18n)];
++	// relay-patch: Relay has no link or media channels
++	const relayKinds = (list: Array<ChannelTypeOption>) =>
++		list.filter((option) => relayOffers('link_and_media_channels') || (option.value !== ChannelTypes.GUILD_LINK && option.value !== ChannelTypes.GUILD_MEDIA));
++	if (!forums) return relayKinds(options);
++	return relayKinds([...options, ...getForumChannelTypeOptions(i18n)]);
+ }
+ 
+ export interface ChannelCreateOverwrite {

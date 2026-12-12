@@ -1397,6 +1397,8 @@ impl RelayApp {
                         }
                     }
                 }
+                // Only the Fluxer bridge asks for community images as bytes.
+                Update::AssetBytes { .. } => {}
                 Update::AdminResult { request_id, data } => {
                     self.confirm_ui.forget(request_id);
                     if let Some(key) = self.admin_requests.remove(&request_id) {

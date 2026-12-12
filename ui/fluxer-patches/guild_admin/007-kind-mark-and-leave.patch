@@ -1,0 +1,181 @@
+diff --git a/fluxer_app/src/features/app/components/layout/GuildHeader.tsx b/fluxer_app/src/features/app/components/layout/GuildHeader.tsx
+index 3d46f7c..0a1fb9c 100644
+--- a/fluxer_app/src/features/app/components/layout/GuildHeader.tsx
++++ b/fluxer_app/src/features/app/components/layout/GuildHeader.tsx
+@@ -15,6 +15,7 @@ import {
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import {GuildHeaderBottomSheet} from '@app/features/guild/components/bottomsheets/GuildHeaderBottomSheet';
+ import {GuildBadge} from '@app/features/guild/components/GuildBadge';
++import {RelayKindMark} from '@app/relay/guild_admin/RelayKindMark'; // relay-patch
+ import {GuildHeaderPopout} from '@app/features/guild/components/popouts/GuildHeaderPopout';
+ import type {Guild} from '@app/features/guild/models/Guild';
+ import {useRecoveringBackgroundImageURL} from '@app/features/messaging/hooks/useImageRecovery';
+@@ -164,6 +165,8 @@ export const GuildHeader = observer(({guild, banner}: {guild: Guild; banner: Gui
+ 								tooltipPosition="bottom"
+ 								data-flx="app.guild-header.guild-badge"
+ 							/>
++							{/* relay-patch: end-to-end encrypted or open */}
++							<RelayKindMark guildId={guild.id} />
+ 							<span
+ 								ref={guildNameRef}
+ 								className={onBanner ? styles.guildNameWithBanner : styles.guildNameDefault}
+diff --git a/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx b/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
+index 3be0b9f..abd5a80 100644
+--- a/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
++++ b/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
+@@ -26,6 +26,10 @@ interface LeaveConfirmModalProps {
+ 	errorModal: () => React.ReactElement;
+ 	toastText: string;
+ 	dataFlx: string;
++	/** relay-patch: Relay keeps your messages; there is nothing to delete. */
++	hideDeleteMessages?: boolean;
++	/** relay-patch: the button's words when they differ from the title. */
++	confirmLabel?: string;
+ }
+ export function LeaveConfirmModal({
+ 	title,
+@@ -35,6 +39,8 @@ export function LeaveConfirmModal({
+ 	errorModal,
+ 	toastText,
+ 	dataFlx,
++	hideDeleteMessages = false,
++	confirmLabel,
+ }: LeaveConfirmModalProps) {
+ 	const {i18n} = useLingui();
+ 	const [deleteMessages, setDeleteMessages] = useState(false);
+@@ -61,13 +67,13 @@ export function LeaveConfirmModal({
+ 				<Modal.ContentLayout data-flx="guild.leave-confirm-modal.modal-content-layout">
+ 					<Modal.Description data-flx="guild.leave-confirm-modal.modal-description">{body}</Modal.Description>
+ 					{extraSwitches}
+-					<Switch
++					{hideDeleteMessages ? null : <Switch
+ 						label={i18n._(DELETE_MY_MESSAGES_DESCRIPTOR)}
+ 						description={i18n._(DELETE_MY_MESSAGES_DESCRIPTION_DESCRIPTOR)}
+ 						value={deleteMessages}
+ 						onChange={setDeleteMessages}
+ 						data-flx="guild.leave-confirm-modal.switch.set-delete-messages"
+-					/>
++					/>}
+ 				</Modal.ContentLayout>
+ 			</Modal.Content>
+ 			<Modal.Footer data-flx="guild.leave-confirm-modal.modal-footer">
+@@ -81,7 +87,7 @@ export function LeaveConfirmModal({
+ 					ref={initialFocusRef}
+ 					data-flx="guild.leave-confirm-modal.button.confirm"
+ 				>
+-					{title}
++					{confirmLabel ?? title}
+ 				</Button>
+ 			</Modal.Footer>
+ 		</Modal.Root>
+diff --git a/fluxer_app/src/features/guild/hooks/useLeaveGuild.tsx b/fluxer_app/src/features/guild/hooks/useLeaveGuild.tsx
+index 3de8980..5b4b4b9 100644
+--- a/fluxer_app/src/features/guild/hooks/useLeaveGuild.tsx
++++ b/fluxer_app/src/features/guild/hooks/useLeaveGuild.tsx
+@@ -7,6 +7,8 @@ import {LeaveConfirmModal} from '@app/features/guild/components/modals/LeaveConf
+ import {isStockCommunityGuild} from '@app/features/guild/utils/GuildCommunityUtils';
+ import {LEAVE_COMMUNITY_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+ import SelectedGuild from '@app/features/navigation/state/SelectedGuild';
++import Guilds from '@app/features/guild/state/Guilds';
++import {isRelayGuild, RELAY_LEAVE} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as RouterUtils from '@app/features/navigation/utils/RouterUtils';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+ import {modal} from '@app/features/ui/commands/ModalCommands';
+@@ -34,10 +36,15 @@ const WE_COULDN_T_REMOVE_YOU_FROM_THE_COMMUNITY_DESCRIPTOR = msg({
+ 
+ const LeaveGuildModal = ({guildId}: {guildId: string}) => {
+ 	const {i18n} = useLingui();
++	// relay-patch: leaving a Relay community removes it from this PC only
++	const relay = isRelayGuild(guildId);
++	const name = Guilds.getGuild(guildId)?.name ?? '';
+ 	return (
+ 		<LeaveConfirmModal
+-			title={i18n._(LEAVE_COMMUNITY_DESCRIPTOR)}
+-			body={i18n._(ARE_YOU_SURE_YOU_WANT_TO_LEAVE_THIS_DESCRIPTOR)}
++			title={relay ? RELAY_LEAVE.title(name) : i18n._(LEAVE_COMMUNITY_DESCRIPTOR)}
++			body={relay ? RELAY_LEAVE.body : i18n._(ARE_YOU_SURE_YOU_WANT_TO_LEAVE_THIS_DESCRIPTOR)}
++			hideDeleteMessages={relay}
++			confirmLabel={relay ? RELAY_LEAVE.menu : undefined}
+ 			onLeave={async (deleteMessages) => {
+ 				const wasSelected = SelectedGuild.selectedGuildId === guildId;
+ 				await GuildCommands.leave(guildId, {deleteMessages});
+@@ -47,12 +54,12 @@ const LeaveGuildModal = ({guildId}: {guildId: string}) => {
+ 			}}
+ 			errorModal={() => (
+ 				<GenericErrorModal
+-					title={i18n._(FAILED_TO_LEAVE_COMMUNITY_DESCRIPTOR)}
+-					message={i18n._(WE_COULDN_T_REMOVE_YOU_FROM_THE_COMMUNITY_DESCRIPTOR)}
++					title={relay ? RELAY_LEAVE.failedTitle : i18n._(FAILED_TO_LEAVE_COMMUNITY_DESCRIPTOR)}
++					message={relay ? RELAY_LEAVE.failedBody : i18n._(WE_COULDN_T_REMOVE_YOU_FROM_THE_COMMUNITY_DESCRIPTOR)}
+ 					data-flx="guild.use-leave-guild.handle-confirm.generic-error-modal"
+ 				/>
+ 			)}
+-			toastText={i18n._(LEFT_COMMUNITY_DESCRIPTOR)}
++			toastText={relay ? RELAY_LEAVE.toast : i18n._(LEFT_COMMUNITY_DESCRIPTOR)}
+ 			dataFlx="guild.use-leave-guild.leave-guild-modal.modal-root"
+ 			data-flx="guild.use-leave-guild.leave-guild-modal.leave-confirm-modal"
+ 		/>
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+index e548205..26561c5 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+@@ -16,6 +16,7 @@ import {OwnerTransferSection} from '@app/features/guild/components/modals/guild_
+ import {SystemWelcomeSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection';
+ import {TextChannelNamesSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/TextChannelNamesSection';
+ import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {RelayKindNotice} from '@app/relay/guild_admin/RelayKindMark'; // relay-patch
+ import type {FormInputs} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
+ import {GUILD_OVERVIEW_TAB_ID, useGuildOverviewData} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
+ import * as UnsavedChangesCommands from '@app/features/ui/commands/UnsavedChangesCommands';
+@@ -110,6 +111,8 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 	if (!guild) return null;
+ 	return (
+ 		<div className={styles.container} data-flx="guild.guild-tabs.guild-overview-tab.container">
++			{/* relay-patch: whether this community is end-to-end encrypted */}
++			<RelayKindNotice guildId={guildId} style={{marginBottom: 24}} />
+ 			<Form form={form} onSubmit={handleSave} data-flx="guild.guild-tabs.guild-overview-tab.form.save">
+ 				<BrandingSection
+ 					guildId={guildId}
+diff --git a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+index c109d24..43c92e7 100644
+--- a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
++++ b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {isRelayGuild, RELAY_LEAVE} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {GuildSettingsModal, UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
+ import {useRovingFocusList} from '@app/features/app/hooks/useRovingFocusList';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -374,7 +375,7 @@ export const GuildHeaderPopout = observer(({guild}: {guild: Guild}) => {
+ 							danger={true}
+ 							icon={SignOutIcon}
+ 							onClick={() => leaveGuild(guild.id)}
+-							title={i18n._(LEAVE_COMMUNITY_DESCRIPTOR)}
++							title={isRelayGuild(guild.id) ? RELAY_LEAVE.menu : i18n._(LEAVE_COMMUNITY_DESCRIPTOR) /* relay-patch */}
+ 							data-flx="guild.guild-header-popout.guild-header-popout-item.leave-guild"
+ 						/>
+ 					)}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+index 3e298c6..e2d7282 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {isRelayGuild, RELAY_LEAVE} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {Routes} from '@app/app/Routes';
+ import {GuildSettingsModal, UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -492,7 +493,8 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
+ 		if (!isOwner && !isStockCommunityGuild(guild.id)) {
+ 			dangerActions.push({
+ 				icon: <LeaveIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.leave-icon" />,
+-				label: i18n._(LEAVE_COMMUNITY_DESCRIPTOR),
++				// relay-patch: Relay communities are removed from this PC only
++				label: isRelayGuild(guild.id) ? RELAY_LEAVE.menu : i18n._(LEAVE_COMMUNITY_DESCRIPTOR),
+ 				onClick: handlers.handleLeaveCommunity,
+ 				danger: true,
+ 			});
