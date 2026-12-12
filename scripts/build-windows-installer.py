@@ -603,6 +603,7 @@ def main():
         generated.append(f'Source: "{path}"; DestDir: "{destination}"; Flags: ignoreversion' + hook)
         generated.append(f'Source: "{path}"; DestDir: "{{tmp}}"; DestName: "{temp_name}"; Flags: dontcopy')
         validation.extend([
+            f'  SetupReleaseProgress({index}, {len(names)});',
             '  if not InstallationRegularPath(ExpandConstant(' + pascal('{app}\\' + relative) + '), True, Error) then begin Result := Error; exit; end;',
             '  ExtractTemporaryFile(' + pascal(temp_name) + ');',
             '  if not InstallationRegularPath(ExpandConstant(' + pascal('{tmp}\\' + temp_name) + '), False, Error) then begin Result := Error; exit; end;',
@@ -622,6 +623,14 @@ def main():
         "  if not InstallationRegularPath(AddBackslash(Path) + 'relay-installation.ini', False, Error) then begin Result := False; exit; end;",
         "  if InstallationHash(AddBackslash(Path) + 'relay-installation.ini') <> " + pascal(marker_hash) + " then begin Error := 'The installed ownership record could not be verified. Run the Relay installer again.'; Result := False; exit; end;",
     ])
+    staged_stop = direct_path(stage / 'stop-local-server.ps1')
+    with direct_reader(stop_script) as source, staged_stop.open('xb') as target:
+        shutil.copyfileobj(source, target)
+    if digest(staged_stop) != before_hashes['stop_script_sha256']:
+        raise RuntimeError('Installer shutdown helper changed during staging.')
+    # The tiny stop script goes first: with solid compression, extracting a file
+    # means decompressing every file listed before it, and it used to be last.
+    generated.insert(0, f'Source: "{staged_stop}"; DestDir: "{{tmp}}"; DestName: "stop-local-server.ps1"; Flags: dontcopy')
     direct_path(stage / 'generated-files.iss').write_text('\n'.join(generated) + '\n', encoding='utf-8-sig')
     # An upgrade must not leave a program from an older release that this one
     # no longer ships (e.g. relay-iroh.exe): the new client could still run it.
@@ -634,13 +643,6 @@ def main():
     direct_path(stage / 'generated-validation.iss').write_text('\n'.join(validation) + '\n', encoding='utf-8-sig')
     direct_path(stage / 'generated-path-validation.iss').write_text('\n'.join(path_validation) + '\n', encoding='utf-8-sig')
     direct_path(stage / 'generated-final-validation.iss').write_text('\n'.join(final_validation) + '\n', encoding='utf-8-sig')
-    staged_stop = direct_path(stage / 'stop-local-server.ps1')
-    with direct_reader(stop_script) as source, staged_stop.open('xb') as target:
-        shutil.copyfileobj(source, target)
-    if digest(staged_stop) != before_hashes['stop_script_sha256']:
-        raise RuntimeError('Installer shutdown helper changed during staging.')
-    with direct_path(stage / 'generated-files.iss').open('a', encoding='utf-8-sig') as target:
-        target.write(f'Source: "{staged_stop}"; DestDir: "{{tmp}}"; DestName: "stop-local-server.ps1"; Flags: dontcopy\n')
     before = ('Install Relay for your Windows account. Run a newer installer later to update the same installation; you do not need to uninstall first.\r\n\r\n'
               'Your accounts, conversations, encryption keys and server data are kept in their existing folders.\r\n\r\n'
               'Close the Relay window before updating. Setup can stop this installation\'s local server normally, then continue. No process is force-closed. Accounts, messages and keys are kept.\r\n\r\n'
