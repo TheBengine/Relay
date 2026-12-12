@@ -14,6 +14,7 @@ include!("assets_ui.rs");
 include!("interactions_ui.rs");
 include!("welcome_ui.rs");
 include!("discord_ui.rs");
+include!("discord_live_ui.rs");
 include!("upload_settings_ui.rs");
 include!("chat_features_admin_ui.rs");
 
@@ -81,6 +82,11 @@ pub(super) struct ServerUi {
         relay_protocol::discord::DiscordBridgeSettings,
         relay_protocol::discord::DiscordBridgeSettings,
     )>,
+    discord_live: Option<(
+        relay_protocol::discord_live::DiscordLiveSettings,
+        relay_protocol::discord_live::DiscordLiveSettings,
+    )>,
+    discord_webhook: zeroize::Zeroizing<String>,
     custom_role_name: String,
     custom_role_edits: HashMap<String, CommunityRole>,
     member_role_edits: HashMap<String, Vec<String>>,
@@ -727,6 +733,7 @@ impl RelayApp {
                 bootstrap.member_roles.push(assignment);
             }
         }
+        self.discord_live_received(&key, &data);
         if key == "discord" || key == "action:discord" || key == "action:discord-status" {
             if let Ok(value) =
                 serde_json::from_value::<relay_protocol::discord::DiscordBridgeView>(data.clone())

@@ -908,6 +908,11 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let discord = tokio::spawn(async move {
         relay_server::run_discord_bridge(discord_state, discord_token).await
     });
+    let live_state = state.clone();
+    let live_webhook = std::env::var("RELAY_DISCORD_WEBHOOK_URL").ok();
+    let discord_live = tokio::spawn(async move {
+        relay_server::run_discord_live(live_state, live_webhook).await
+    });
     println!("Relay HTTP listening on {http_address}");
     if let Some(listener) = &tailscale_http {
         println!(
@@ -941,7 +946,11 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     cleanup.abort();
     drop(lan_task);
     drop(pairing_task);
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(7), discord).await;
+    // Both share the host's seven-second shutdown budget.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(7), async {
+        let _ = tokio::join!(discord, discord_live);
+    })
+    .await;
     let _ = std::fs::remove_file(data.join("server-runtime.json"));
     drop(lock);
     serving?;

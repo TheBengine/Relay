@@ -1234,6 +1234,7 @@ pub fn unwrap_whisper(packet: &[u8]) -> Option<(&str, &[u8])> {
     (inner.first() == Some(&AUDIO_PACKET_V3)).then_some((target, inner))
 }
 pub mod discord;
+pub mod discord_live;
 
 #[cfg(test)]
 mod chosen_video_tests {

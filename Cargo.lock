@@ -6750,6 +6750,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "url",
  "windows-sys 0.59.0",
 ]
 
