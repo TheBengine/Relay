@@ -326,7 +326,7 @@ fn answer(demo: &mut Demo, ask: Asked) {
                 data: guild,
             },
         ),
-        // The demo has one server, always connected.
+        // The demo has no saved servers, so nothing is ever a placeholder.
         Asked::Load { .. } => {}
         Asked::Op { op, .. } => {
             if demo.logged.insert(format!("op {op}")) {
