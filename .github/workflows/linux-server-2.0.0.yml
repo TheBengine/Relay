@@ -1,0 +1,53 @@
+name: Build Relay server 2.0.0 for the Linux host
+on:
+  push:
+    branches: [build/linux-server-2.0.0]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: rust:1-bookworm
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: e4e972d51976f4956a3f8459c1882db0c5d7c043
+          persist-credentials: false
+      - name: Verify pinned source and compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = e4e972d51976f4956a3f8459c1882db0c5d7c043
+          mkdir out test-fixtures
+          echo "RELAY_TEST_WORK_ROOT=$GITHUB_WORKSPACE/test-fixtures" >> "$GITHUB_ENV"
+          rustc --version | tee out/compiler.txt
+          cargo --version | tee -a out/compiler.txt
+          git rev-parse HEAD > out/source-commit.txt
+      - name: Test server and shared protocol on Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p relay-protocol -p relay-server -- --test-threads=2 2>&1 | tee out/tests.log
+      - name: Build the production server without QA features
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p relay-server --bin relay-server
+          cp target/release/relay-server out/relay-server
+          out/relay-server --help > out/server-help.txt
+          (out/relay-server --version || true) > out/server-version.txt
+          sha256sum out/relay-server > out/SHA256SUMS.txt
+          ldd out/relay-server > out/runtime-libraries.txt
+          ldd --version | head -1 >> out/runtime-libraries.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: relay-server-2.0.0-linux-amd64
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
