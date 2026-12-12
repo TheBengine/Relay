@@ -320,7 +320,7 @@ fn main() -> eframe::Result<()> {
     // here so the profile, the single-instance owner and the data location
     // are set up exactly as for the classic window.
     #[cfg(feature = "web-ui")]
-    if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
+    if option_env!("CARGO_BIN_NAME") == Some("relay-web") || web_shell::preferred(&args) {
         std::process::exit(web_shell::run(launch));
     }
     let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))

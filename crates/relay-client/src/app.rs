@@ -337,6 +337,10 @@ struct Preferences {
     compact: bool,
     #[serde(default = "default_remember_drafts")]
     close_to_tray: bool,
+    /// Start in this classic window instead of the new interface. Read at
+    /// startup by `web_shell::preferred`; the new interface sets it too.
+    #[serde(default)]
+    classic_ui: bool,
     #[serde(default = "legacy_audio_settings")]
     audio: AudioSettings,
     #[serde(default = "default_ptt_key")]
@@ -682,6 +686,7 @@ impl Default for Preferences {
             ui_scale: 1.0,
             compact: false,
             close_to_tray: true,
+            classic_ui: false,
             audio: AudioSettings::new_profile(),
             ptt_key: default_ptt_key(),
             screen_options: CaptureOptions::default(),

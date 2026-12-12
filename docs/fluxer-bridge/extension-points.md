@@ -140,6 +140,13 @@ Fluxer's source is not kept in Relay's repository (Benjamin, 11 December 2026). 
 - Work on your own branch and draft PR. Base on `main` now; merge `claude/project-thread-wqjr3a` into your branch when you need the crate or the wiring. The crate with `ids` and the shared types is there from the first push.
 - Do not edit foundation files. If something is missing, message the foundation thread with the signature you need.
 
-## Packaging (opt-in, not live)
+## How Relay starts in the new interface
 
-`scripts/build.ps1 -WebUiArchive <web.zip>` also builds `relay-web.exe` (feature `web-ui`) and puts it in `dist` next to `web.zip`, where `relay-web.exe` looks for it by default. It is refused if it is not a GUI program. Without the switch the build is unchanged. Nothing starts `relay-web.exe` yet: the launcher, the binary manifest, the installer payload and the update publication do not know it. Those follow once it is decided how the new interface goes live. This switch has not been run on Windows yet.
+Decided by Benjamin on 12 December 2026: the new interface is the default and the classic window is the reserve.
+
+- `web-ui` is a default feature, so `relay.exe` carries both windows. `web_shell::preferred` picks at startup. The new window opens on an ordinary start (no flags other than `--start-in-tray` and `--background`, or an invitation link) when `web.zip` (or a `web` folder) lies beside the program and WebView2 is installed.
+- The classic window opens when the person chose it (`"classic_ui": true` in `preferences.json`, the switch "Use the classic interface" in the classic settings, `--classic`, or the `RELAY_CLASSIC_UI` environment variable), when the start carries any tool or test flag, when the files or WebView2 are missing, and after the new window failed to show its page in this version (mark file `web-window-failed` in the settings folder; an update tries again).
+- A switch in the new interface's settings sets `classic_ui` through the preferences call and asks for a restart (owned by the Relay-only area).
+- `relay-web` stays as the developer entry: it always opens the new interface and takes `--client`, `--loopback` and the picture mode.
+- Packaging: `scripts/build.ps1 -WebUiArchive <web.zip>` puts the archive in `dist`; `scripts/assemble-windows-payload.py --web-ui <web.zip>` adds `dist/web.zip` and `licenses/NOTICE-fluxer-client.md` to the payload; the installer accepts `dist/web.zip` and removes it again when a later payload has none. The archive is about 200 MB, so the installer and every update grow by that much until the unused wasm is pruned (limit for an installer is 512 MB).
+- Not run on Windows yet: the two packaging scripts with the archive, and an installed Relay starting in the new window.
