@@ -382,6 +382,15 @@ impl Core {
         &self.repaint
     }
 
+    /// Open an http(s) address in the person's browser. The repaint context
+    /// is headless: nothing reads its output, so its `open_url` opens nothing
+    /// (Relay account sign-ins waited for a browser that never came).
+    pub(crate) fn open_in_browser(&self, url: &str) {
+        if let Err(error) = open_in_browser(url) {
+            eprintln!("relay-web: {error}");
+        }
+    }
+
     /// The token the page must present. Only the sign-in route hands it out.
     pub(crate) fn page_token(&self) -> &str {
         &self.token
@@ -846,4 +855,38 @@ pub(crate) fn run(
         (core.host.close)();
     }
     Ok(())
+}
+
+/// Hand an http(s) address to Windows, which opens the default browser.
+fn open_in_browser(url: &str) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only web addresses open in the browser.".into());
+    }
+    #[cfg(windows)]
+    {
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+        let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(wide.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize <= 32 {
+            return Err("Windows could not open your browser.".into());
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        // Development runs only: no browser is started here.
+        eprintln!("relay-web: open in a browser: {url}");
+        Ok(())
+    }
 }

@@ -274,7 +274,6 @@ fn handoff(core: &mut Core, slot: Slot, account: &Account) -> bool {
         cancel_slot(slot);
         return true;
     }
-    let ctx = core.repaint_context().clone();
     let (open, finish, failed) = slot.with(|friends| {
         let mut friends = friends.borrow_mut();
         let Some(attempt) = friends.attempt.as_mut() else { return (None, None, None) };
@@ -299,7 +298,7 @@ fn handoff(core: &mut Core, slot: Slot, account: &Account) -> bool {
         (open, finish, None)
     });
     if let Some(url) = open {
-        ctx.open_url(eframe::egui::OpenUrl::new_tab(url.as_str()));
+        core.open_in_browser(url.as_str());
     }
     if let Some(error) = failed {
         slot.with(|friends| {
