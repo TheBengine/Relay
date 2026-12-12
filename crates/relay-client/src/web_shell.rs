@@ -775,10 +775,11 @@ mod window {
                 // Keep the runtime's security defaults.
                 // English whatever the PC's language: Relay's own texts are
                 // English, and before sign-in the page picks its language
-                // from the browser.
+                // from the browser. en-GB gives a 24-hour clock and day-month
+                // dates.
                 .with_additional_browser_args(proof_port().map_or_else(
-                    || "--lang=en-US".to_owned(),
-                    |port| format!("--remote-debugging-port={port} --lang=en-US"),
+                    || "--lang=en-GB".to_owned(),
+                    |port| format!("--remote-debugging-port={port} --lang=en-GB"),
                 ))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
