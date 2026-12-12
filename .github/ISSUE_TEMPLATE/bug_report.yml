@@ -48,7 +48,7 @@ body:
     attributes:
       label: Relay version
       description: Shown under the logo on the sign-in screen. Include the build identity if there is one.
-      placeholder: 1.1.0
+      placeholder: 2.0.0
     validations:
       required: true
   - type: input
