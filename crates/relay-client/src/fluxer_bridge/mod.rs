@@ -692,6 +692,91 @@ fn saved_servers(config: &Path) -> Vec<(String, String, String)> {
         .collect()
 }
 
+/// Which hosted local server (if any) belongs to this PC and should start
+/// again before saved logins reopen. Joining someone else's server never
+/// creates an `AppHost` record or matches `managed-instance.json`, so this
+/// returns `None` there.
+fn local_restore_expected(
+    data: &Path,
+    communities: &[crate::community::SavedCommunity],
+) -> Option<String> {
+    crate::local_host::AppHost::load(data)
+        .map(|p| p.server_id)
+        .or_else(|| {
+            let managed =
+                crate::local_host::read_record(&data.join("managed-instance.json")).ok()?;
+            communities
+                .iter()
+                .find(|c| managed["server_id"].as_str() == Some(c.server_id.as_str()))
+                .map(|c| c.server_id.clone())
+        })
+        .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+}
+
+/// Replay saved transport settings (iroh routes, accepted plain-http
+/// addresses, remember-session choice) and restart this PC's own hosted
+/// server before any saved session resumes.
+fn prepare_startup(core: &Core, smoke_run: bool) {
+    let communities: Vec<crate::community::SavedCommunity> =
+        media::prefs_get("communities").unwrap_or_default();
+    for community in &communities {
+        if let Some(iroh) = &community.iroh {
+            crate::iroh_route::register(iroh);
+        }
+    }
+    let unencrypted_ok: Vec<String> = media::prefs_get("unencrypted_ok").unwrap_or_default();
+    for url in unencrypted_ok {
+        let _ = core.network.send(Command::AllowUnencrypted { url });
+    }
+    let remember = media::prefs_get::<bool>("remember_session").unwrap_or(true);
+    let _ = core
+        .network
+        .send(Command::RememberNextLogins { enabled: remember });
+    if smoke_run {
+        return;
+    }
+    match crate::handover_runtime::remembered() {
+        Ok(Some(_)) => {
+            if let Err(error) = core.network.send(Command::RestoreHandoverHost) {
+                eprintln!("relay-web: could not restart the transferred host: {error}");
+            }
+        }
+        Err(fault) => {
+            eprintln!(
+                "relay-web: the saved transferred host could not start: {}",
+                fault.message()
+            );
+        }
+        Ok(None) => {
+            if let (Some(server), Ok(data)) = (
+                crate::local_host::server_binary(),
+                crate::local_host::data_directory(),
+            ) {
+                if let Some(expected) = local_restore_expected(&data, &communities) {
+                    if let Err(error) = core.network.send(Command::RestoreLocal {
+                        server,
+                        data,
+                        expected,
+                    }) {
+                        eprintln!("relay-web: could not restart this PC's server: {error}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn total_unread(core: &Core) -> u64 {
+    if !media::prefs_get::<bool>("taskbar_badge").unwrap_or(true) {
+        return 0;
+    }
+    core.servers()
+        .iter()
+        .flat_map(|bootstrap| &bootstrap.read_states)
+        .map(|read| read.unread_count)
+        .fold(0u64, u64::saturating_add)
+}
+
 /// Runs the bridge until `HostEvent::Quit` or until every sender is gone.
 /// `data_dir` holds the id map. `wake` must send `HostEvent::Wake` into
 /// `events`.
@@ -735,6 +820,8 @@ pub(crate) fn run(
         saved.push(Saved { server_id, name });
     }
     core.engine.set_saved(saved);
+    let smoke_run = matches!(start, Start::Password { .. });
+    prepare_startup(&core, smoke_run);
     let started = match start {
         Start::Resume {
             url,
@@ -825,6 +912,7 @@ pub(crate) fn run(
         for area in AREAS {
             (area.tick)(&mut core);
         }
+        crate::web_shell::set_unread(total_unread(&core));
         core.engine.expire(now_ms());
         // A switch that never connected: its commands' tickets have expired.
         if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
@@ -851,6 +939,8 @@ pub(crate) fn run(
         }
     }
     let _ = core.engine.ids().save();
+    relay_only::shutdown();
+    crate::embedded_network::shutdown();
     if core.quitting {
         (core.host.close)();
     }
@@ -888,5 +978,51 @@ fn open_in_browser(url: &str) -> Result<(), String> {
         // Development runs only: no browser is started here.
         eprintln!("relay-web: open in a browser: {url}");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_restore_only_runs_for_a_server_owned_by_this_pc() {
+        let dir = std::env::temp_dir().join(format!("relay-restore-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let own_id = "6f1c2b9e-4d4f-4c4e-9a59-2f1d6c1d0a11";
+        let other_id = "11111111-2222-4333-8444-555555555555";
+        let remote = vec![crate::community::SavedCommunity {
+            url: "https://friend.example".into(),
+            server_id: other_id.into(),
+            ..Default::default()
+        }];
+        // Joining someone else's server never starts a local server.
+        assert_eq!(local_restore_expected(&dir, &remote), None);
+
+        // A managed-instance.json for another server not in communities starts nothing.
+        let managed = dir.join("managed-instance.json");
+        std::fs::write(&managed, serde_json::json!({ "server_id": own_id }).to_string()).unwrap();
+        assert_eq!(local_restore_expected(&dir, &remote), None);
+
+        // Matching a saved community restores that server.
+        let own = vec![crate::community::SavedCommunity {
+            url: "http://127.0.0.1:4580".into(),
+            server_id: own_id.into(),
+            ..Default::default()
+        }];
+        assert_eq!(local_restore_expected(&dir, &own), Some(own_id.into()));
+
+        // An explicit AppHost marker restores even before communities lists it.
+        let _ = std::fs::remove_file(&managed);
+        let plan = crate::local_host::AppHost {
+            server_id: own_id.into(),
+            mode: "local".into(),
+            address: None,
+            lan_discovery: false,
+        };
+        plan.save(&dir).unwrap();
+        assert_eq!(local_restore_expected(&dir, &[]), Some(own_id.into()));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

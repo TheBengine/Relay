@@ -10,9 +10,8 @@
 //! community): it checks that server and opens on "Use a reset or recovery
 //! code" (egui `password_reset_ui.rs`), which then signs in.
 //!
-//! Not in this window yet, said in the dialog instead of hidden: invitations
-//! that need a private network (Tailscale) and passkey sign-in. Finding a
-//! server on the local network is left out; an invitation is needed.
+//! Invitations over Tailscale start Relay's built-in private network (or use an
+//! existing Tailscale installation), and passkey sign-in uses Windows Hello.
 
 use super::super::super::{media, Core};
 use crate::community::{normalize_url, SavedCommunity};
@@ -24,7 +23,71 @@ use crate::route_choice::{self, Capabilities, ConnectionPrefs, Job, Plan, Refuse
 use relay_fluxer_bridge::relay_host::ApiError;
 use relay_protocol::AuthRequest;
 use serde_json::Value;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+#[derive(Default)]
+pub(super) struct PrivateState {
+    pending: Option<mpsc::Receiver<Result<crate::embedded_network::Status, String>>>,
+    result: Option<Result<crate::embedded_network::Status, String>>,
+    last_poll: Option<Instant>,
+    system_pending: Option<mpsc::Receiver<Result<crate::tailscale_connect::Status, String>>>,
+    system_result: Option<Result<crate::tailscale_connect::Status, String>>,
+}
+
+impl PrivateState {
+    fn start_embedded(&mut self, ctx: &eframe::egui::Context, connect: bool) {
+        if self.pending.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.pending = Some(receiver);
+        if connect {
+            self.result = None;
+        }
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let result = if connect {
+                crate::embedded_network::connect()
+            } else {
+                crate::embedded_network::status()
+            };
+            let _ = sender.send(result);
+            wake.request_repaint();
+        });
+    }
+
+    fn check_system(&mut self, ctx: &eframe::egui::Context) {
+        if self.system_pending.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.system_pending = Some(receiver);
+        self.system_result = None;
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::tailscale_connect::check());
+            wake.request_repaint();
+        });
+    }
+
+    fn auth_url(&self) -> Option<&str> {
+        let Ok(status) = self.result.as_ref()? else {
+            return None;
+        };
+        if status.phase != "needs_login" {
+            return None;
+        }
+        status
+            .auth_url
+            .as_deref()
+            .filter(|url| crate::embedded_network::valid_auth_url(url))
+    }
+
+    fn system_ready(&self) -> bool {
+        matches!(&self.system_result, Some(Ok(status)) if status.address.is_some())
+    }
+}
 
 pub(super) enum Step {
     /// Waiting for the invitation text.
@@ -33,8 +96,8 @@ pub(super) enum Step {
     Routing(Job),
     /// The chosen route was refused; it may be allowed once.
     Refused(Refused),
-    /// The invitation needs a private network this window cannot open yet.
-    Private,
+    /// The invitation needs a Tailscale private connection.
+    Private(Box<PrivateState>),
     /// Checking the server's identity (`CheckServer`), or showing why not.
     Checking,
     /// Username and password.
@@ -78,6 +141,8 @@ pub(super) struct Join {
     use_account: bool,
     /// The plain-http question came from the only-a-name form.
     guest_pending: bool,
+    /// The plain-http question came from the passkey sign-in button.
+    passkey_pending: bool,
     /// Where the page goes once the dialog closes after joining: the new
     /// community, and the invitation's channel when it named one.
     pub(super) landing: Option<Value>,
@@ -106,6 +171,7 @@ pub(super) fn start(params: &Value) -> Join {
         guest_name: String::new(),
         use_account: false,
         guest_pending: false,
+        passkey_pending: false,
         landing: None,
     };
     join.text = text;
@@ -219,7 +285,9 @@ fn adopt(core: &mut Core, join: &mut Join, invitation: Invitation, note: Option<
     join.form.setup.invitation = Some(invitation);
     join.form.setup.route_note = note.filter(|n| !n.is_empty());
     if private {
-        join.step = Step::Private;
+        let mut state = Box::new(PrivateState::default());
+        state.start_embedded(core.repaint_context(), true);
+        join.step = Step::Private(state);
         return;
     }
     check(core, join, false);
@@ -285,12 +353,46 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
                 Err(_) => join.error = Some(error),
             },
         },
-        ("cancel", Step::Routing(_)) | ("another", Step::Refused(_) | Step::Private | Step::Checking | Step::Account) => {
+        ("cancel", Step::Routing(_)) | ("another", Step::Refused(_) | Step::Private(_) | Step::Checking | Step::Account) => {
             join.form.setup.edited(&mut join.form.invite);
             join.form.password.clear();
             join.form.url.clear();
             join.error = None;
             join.step = Step::Paste;
+        }
+        ("tailscale_access", Step::Private(_)) => {
+            if let Some(share) = join
+                .form
+                .setup
+                .invitation
+                .as_ref()
+                .and_then(|i| i.network_share.as_deref())
+                .filter(|url| crate::invitation::valid_share_url(url))
+            {
+                core.open_in_browser(share);
+            }
+        }
+        ("tailscale_sign_in", Step::Private(state)) => {
+            if let Some(auth) = state.auth_url().map(str::to_owned) {
+                core.open_in_browser(&auth);
+            }
+        }
+        ("retry_private", Step::Private(_)) => {
+            join.error = None;
+            let ctx = core.repaint_context().clone();
+            if let Step::Private(state) = &mut join.step {
+                state.start_embedded(&ctx, true);
+            }
+        }
+        ("check_system_tailscale", Step::Private(_)) => {
+            join.error = None;
+            let ctx = core.repaint_context().clone();
+            if let Step::Private(state) = &mut join.step {
+                state.check_system(&ctx);
+            }
+        }
+        ("use_system_tailscale", Step::Private(state)) if state.system_ready() => {
+            check(core, join, false);
         }
         ("retry" | "allow_once", Step::Refused(_)) => {
             let Step::Refused(refused) = std::mem::replace(&mut join.step, Step::Paste) else { unreachable!() };
@@ -323,6 +425,9 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.error = None;
         }
         ("submit", Step::Account) => submit(core, join, false)?,
+        ("passkey", Step::Account) if !join.form.registering && !join.resetting && crate::passkeys::available() => {
+            submit_passkey(core, join, false)?;
+        }
         ("guest_join", Step::Account) if only_a_name(join) => submit_guest(core, join, false)?,
         ("use_account", Step::Account) => {
             join.use_account = true;
@@ -333,7 +438,7 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.use_account = false;
             join.error = None;
         }
-        ("relay_account", Step::Account) if !join.own_server || join.account_ok => with_account(core, join)?,
+        ("relay_account", Step::Account) => with_account(core, join)?,
         ("cancel_account", Step::Signing) if join.via_account => {
             super::super::friends::cancel_account_login();
             join.via_account = false;
@@ -343,12 +448,15 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.step = Step::Account;
             if std::mem::take(&mut join.guest_pending) {
                 submit_guest(core, join, true)?;
+            } else if std::mem::take(&mut join.passkey_pending) {
+                submit_passkey(core, join, true)?;
             } else {
                 submit(core, join, true)?;
             }
         }
         ("cancel_plain", Step::Cleartext) => {
             join.guest_pending = false;
+            join.passkey_pending = false;
             join.step = Step::Account;
             join.error = Some(crate::cleartext::DECLINED.into());
         }
@@ -508,6 +616,22 @@ fn submit_guest(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(
     Ok(())
 }
 
+/// "Sign in with a passkey" (Windows Hello).
+fn submit_passkey(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), ApiError> {
+    if !join.form.setup.verified_for(&join.form.url) {
+        return Err(ApiError::field("action", "Relay has not checked this server yet."));
+    }
+    if !plain_http_allowed(core, join, allow_plain)? {
+        join.passkey_pending = true;
+        return Ok(());
+    }
+    send(core, Command::RememberNextLogins { enabled: join.remember })?;
+    send(core, Command::PasskeySignIn { url: join.form.url.trim().to_owned() })?;
+    join.error = None;
+    join.step = Step::Signing;
+    Ok(())
+}
+
 /// "Continue with my Relay account" (egui `relay_server_account_form`):
 /// the same checked server, and the invitation's code for a new member.
 fn with_account(core: &mut Core, join: &mut Join) -> Result<(), ApiError> {
@@ -517,6 +641,9 @@ fn with_account(core: &mut Core, join: &mut Join) -> Result<(), ApiError> {
     let url = crate::community::account_destination(&join.form.url).map_err(|error| ApiError::field("action", error))?;
     let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
     let expected = join.form.setup.expected_id_with_saved(&join.form.url, &saved).map_err(|error| ApiError::field("action", error))?;
+    let initial_protection = join
+        .initial_protection
+        .filter(|_| join.form.registering && crate::local_host::is_local_url(&join.form.url));
     super::super::friends::account_login(
         core,
         url,
@@ -524,6 +651,7 @@ fn with_account(core: &mut Core, join: &mut Join) -> Result<(), ApiError> {
         join.form.invite.trim().to_owned(),
         expected,
         join.form.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+        initial_protection,
     )
     .map_err(|error| ApiError::field("action", error))?;
     join.error = None;
@@ -667,6 +795,55 @@ pub(super) fn tick(core: &mut Core, join: &mut Join) -> bool {
             }
         };
     }
+    if let Step::Private(state) = &mut join.step {
+        let mut changed = false;
+        let mut ready = false;
+        if let Some(rx) = &state.pending {
+            match rx.try_recv() {
+                Ok(result) => {
+                    ready = result.as_ref().is_ok_and(|s| s.phase == "ready");
+                    state.result = Some(result);
+                    state.pending = None;
+                    state.last_poll = Some(Instant::now());
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    state.pending = None;
+                    state.result = Some(Err("The private connection check stopped.".into()));
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = &state.system_pending {
+            match rx.try_recv() {
+                Ok(result) => {
+                    state.system_result = Some(result);
+                    state.system_pending = None;
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    state.system_pending = None;
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if ready {
+            check(core, join, false);
+            return true;
+        }
+        let should_poll = state.pending.is_none()
+            && state.last_poll.is_none_or(|at| at.elapsed() >= Duration::from_secs(2))
+            && state.result.as_ref().is_some_and(|r| {
+                r.as_ref()
+                    .is_ok_and(|s| matches!(s.phase.as_str(), "connecting" | "needs_login"))
+            });
+        if should_poll {
+            state.start_embedded(core.repaint_context(), false);
+        }
+        return changed;
+    }
     let Step::Routing(job) = &mut join.step else {
         return false;
     };
@@ -752,11 +929,106 @@ pub(super) fn view(join: &Join) -> FlowView {
                 view.actions.push(Action::new("retry", "Try again", Variant::Primary));
             }
         }
-        Step::Private => {
-            view.blocks.push(Block::Warning {
-                title: "This invitation uses a private network".into(),
-                text: "Your friend shared this server over Tailscale. Joining that way is not in this window yet. Open the invitation in the classic Relay window, or ask your friend to turn on internet sharing and send a new invitation.".into(),
+        Step::Private(state) => {
+            view.blocks.push(Block::Text {
+                text: "Your friend shared this server over Tailscale. Connect with your Tailscale account so Relay can reach it.".into(),
             });
+            let share = join
+                .form
+                .setup
+                .invitation
+                .as_ref()
+                .and_then(|i| i.network_share.as_deref())
+                .filter(|url| crate::invitation::valid_share_url(url));
+            if share.is_some() {
+                view.blocks.push(Block::Note {
+                    text: "If you haven't accepted your friend's Tailscale share yet, accept it in your browser first.".into(),
+                });
+                view.actions.push(Action::new(
+                    "tailscale_access",
+                    "Accept Tailscale access",
+                    Variant::Secondary,
+                ));
+            }
+            let waiting = state.pending.is_some()
+                || state.result.as_ref().is_some_and(|r| {
+                    r.as_ref()
+                        .is_ok_and(|s| matches!(s.phase.as_str(), "connecting" | "needs_login"))
+                });
+            match &state.result {
+                Some(Err(error)) => {
+                    view.blocks.push(Block::Error { text: error.clone() });
+                }
+                Some(Ok(status)) if status.phase == "needs_login" => {
+                    view.blocks.push(Block::Status {
+                        text: "Sign in with Tailscale in your browser, then come back here. Relay continues automatically.".into(),
+                        busy: true,
+                    });
+                    if state.auth_url().is_some() {
+                        view.actions.push(Action::new(
+                            "tailscale_sign_in",
+                            "Sign in with Tailscale",
+                            Variant::Primary,
+                        ));
+                    }
+                }
+                Some(Ok(status)) if status.phase == "ready" => {
+                    view.blocks.push(Block::Success {
+                        text: "Signed in to Tailscale.".into(),
+                    });
+                }
+                Some(Ok(status)) if matches!(status.phase.as_str(), "error" | "stopped") => {
+                    view.blocks.push(Block::Error {
+                        text: status.message.clone(),
+                    });
+                }
+                _ => {
+                    view.blocks.push(Block::Status {
+                        text: "Preparing your private connection…".into(),
+                        busy: true,
+                    });
+                }
+            }
+            if !waiting {
+                view.actions.push(Action::new(
+                    "retry_private",
+                    "Try connection again",
+                    Variant::Primary,
+                ));
+            }
+            if state.system_pending.is_some() {
+                view.blocks.push(Block::Status {
+                    text: "Checking installed Tailscale…".into(),
+                    busy: true,
+                });
+            } else if let Some(result) = &state.system_result {
+                match result {
+                    Ok(status) if status.address.is_some() => {
+                        view.blocks.push(Block::Success {
+                            text: status.message.clone(),
+                        });
+                        view.actions.push(Action::new(
+                            "use_system_tailscale",
+                            "Continue with Tailscale",
+                            Variant::Primary,
+                        ));
+                    }
+                    Ok(status) => {
+                        view.blocks.push(Block::Note {
+                            text: status.message.clone(),
+                        });
+                    }
+                    Err(error) => {
+                        view.blocks.push(Block::Error { text: error.clone() });
+                    }
+                }
+            } else {
+                view.actions.push(Action::new(
+                    "check_system_tailscale",
+                    "Use installed Tailscale",
+                    Variant::Secondary,
+                ));
+            }
             view.actions.push(another());
         }
         Step::Checking => match &join.form.setup.result {
@@ -858,7 +1130,7 @@ fn account_view(join: &Join, view: &mut FlowView) {
         view.actions.push(Action::new("cancel_account", "Cancel", Variant::Secondary));
         return;
     }
-    if (!join.own_server || join.account_ok) && super::super::account::relay_account().is_some() {
+    if super::super::account::relay_account().is_some() {
         let mut account = Action::new("relay_account", "Continue with my Relay account", Variant::Secondary);
         account.enabled = !signing;
         view.actions.push(account);
@@ -895,7 +1167,11 @@ fn account_view(join: &Join, view: &mut FlowView) {
         let mut forgot = Action::new("forgot", "Forgot your password?", Variant::Secondary);
         forgot.enabled = !signing;
         view.actions.insert(0, forgot);
-        view.blocks.push(Block::Note { text: "Passkeys are in the classic Relay window for now.".into() });
+        if crate::passkeys::available() {
+            let mut passkey = Action::new("passkey", "Sign in with a passkey", Variant::Secondary);
+            passkey.enabled = !signing;
+            view.actions.insert(1, passkey);
+        }
     }
 }
 
@@ -984,12 +1260,27 @@ mod tests {
     fn private_and_refused_steps_offer_a_way_back() {
         let invitation = Invitation::new("http://203.0.113.9:4580", ID, "CODE").unwrap();
         for step in [
-            Step::Private,
+            Step::Private(Box::new(PrivateState::default())),
             Step::Refused(Refused { invitation, message: "plain".into(), overridable: true, shared_account: false }),
         ] {
             let v = view(&join(step));
             assert!(v.actions.iter().any(|a| a.id == "another"));
         }
+    }
+
+    #[test]
+    fn private_step_offers_tailscale_sign_in_and_never_mentions_classic() {
+        let mut state = Box::new(PrivateState::default());
+        state.result = Some(Ok(crate::embedded_network::Status {
+            phase: "needs_login".into(),
+            message: String::new(),
+            auth_url: Some("https://login.tailscale.com/a/example".into()),
+            address: None,
+        }));
+        let j = join(Step::Private(state));
+        let v = view(&j);
+        assert!(v.actions.iter().any(|a| a.id == "tailscale_sign_in"));
+        assert!(!serde_json::to_string(&v).unwrap().to_lowercase().contains("classic"));
     }
 
     #[test]

@@ -10,19 +10,16 @@
 //! 3. The first account, in the join dialog's account step on
 //!    http://127.0.0.1:4580 (`join::start_local`): registering carries the
 //!    chosen protection as `initial_protection`, as egui does.
-//! 4. The chosen way of connecting: it is saved as egui's `pending_creation`
-//!    plan for exactly this server, so the classic window resumes it too.
-//!    "Without extra accounts" starts at once (`Command::HostIroh`), then
-//!    the plan is done; Tailscale needs its own sign-in, which is in the
-//!    classic window for now, so that plan stays saved for it.
+//! 4. The chosen way of connecting: it is saved as `pending_creation`
+//!    for exactly this server. "Without extra accounts" starts at once
+//!    (`Command::HostIroh`), and Tailscale signs in through Relay's built-in
+//!    private network (`Command::HostEmbedded`) or an existing Tailscale app
+//!    (`Command::HostTailscale`), then the plan is done.
 //! 5. Ready: "Invite friends" turns the dialog into the invite dialog.
 //!
 //! Older servers kept on this PC are listed above the choices (egui
 //! `other_local_servers`): "Open chosen server" sends `Command::OpenLocal`,
 //! then `Update::LocalOpened` leads to the sign-in step (`join::start_opened`).
-//!
-//! Not in this window yet: making the first account from the Relay account;
-//! the dialog says so.
 
 use super::super::super::{media, Core};
 use super::join;
@@ -33,6 +30,77 @@ use crate::relay_web::panel::{self, Action, Block, Field, FlowView, Variant};
 use relay_fluxer_bridge::relay_host::ApiError;
 use relay_protocol::ProtectionLevel;
 use serde_json::Value;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+#[derive(Default)]
+pub(super) struct TailscaleState {
+    pending: Option<mpsc::Receiver<Result<crate::embedded_network::Status, String>>>,
+    result: Option<Result<crate::embedded_network::Status, String>>,
+    last_poll: Option<Instant>,
+    system_pending: Option<mpsc::Receiver<Result<crate::tailscale_connect::Status, String>>>,
+    system_result: Option<Result<crate::tailscale_connect::Status, String>>,
+}
+
+impl TailscaleState {
+    fn start_embedded(&mut self, ctx: &eframe::egui::Context, connect: bool) {
+        if self.pending.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.pending = Some(receiver);
+        if connect {
+            self.result = None;
+        }
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let result = if connect {
+                crate::embedded_network::connect()
+            } else {
+                crate::embedded_network::status()
+            };
+            let _ = sender.send(result);
+            wake.request_repaint();
+        });
+    }
+
+    fn check_system(&mut self, ctx: &eframe::egui::Context) {
+        if self.system_pending.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.system_pending = Some(receiver);
+        self.system_result = None;
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::tailscale_connect::check());
+            wake.request_repaint();
+        });
+    }
+
+    fn auth_url(&self) -> Option<&str> {
+        let Ok(status) = self.result.as_ref()? else {
+            return None;
+        };
+        if status.phase != "needs_login" {
+            return None;
+        }
+        status
+            .auth_url
+            .as_deref()
+            .filter(|url| crate::embedded_network::valid_auth_url(url))
+    }
+
+    fn system_address(&self) -> Option<&str> {
+        let Ok(status) = self.system_result.as_ref()? else {
+            return None;
+        };
+        status
+            .address
+            .as_deref()
+            .filter(|addr| crate::tailscale_connect::valid_address(addr))
+    }
+}
 
 pub(super) enum Step {
     Choose,
@@ -42,13 +110,14 @@ pub(super) enum Step {
     Opening { server_id: String },
     /// The first account (or signing in, when the server already has one).
     Account(Box<join::Join>),
-    /// `HostIroh` went out for this server.
-    Sharing { server_id: String },
+    /// `HostIroh`, `HostEmbedded` or `HostTailscale` went out for this server.
+    Sharing { server_id: String, tailscale: bool },
+    /// Waiting for Tailscale sign-in before starting Tailscale sharing.
+    TailscaleConnect { server_id: String, state: Box<TailscaleState> },
     /// The way of connecting did not start; the plan stays saved.
     ShareFailed { server_id: String, error: String },
-    /// Done. `server_id` is the new server; `tailscale` says its sharing is
-    /// still to be set up in the classic window.
-    Ready { server_id: String, tailscale: bool },
+    /// Done. `server_id` is the new server; `shared` says friends can be invited.
+    Ready { server_id: String, shared: bool },
 }
 
 pub(super) struct HostSetup {
@@ -204,9 +273,42 @@ fn start_iroh(core: &mut Core, host: &mut HostSetup, server_id: String) {
         .ok_or_else(|| "Extract the complete Relay package before hosting.".to_owned())
         .and_then(|server| Ok(Command::HostIroh { server, data: crate::local_host::data_directory()? }));
     match command.and_then(|command| send(core, command)) {
-        Ok(()) => host.step = Step::Sharing { server_id },
+        Ok(()) => host.step = Step::Sharing { server_id, tailscale: false },
         Err(error) => host.step = Step::ShareFailed { server_id, error },
     }
+}
+
+fn start_embedded_tailscale(core: &mut Core, host: &mut HostSetup, server_id: String, address: String) {
+    let command = crate::local_host::server_binary()
+        .ok_or_else(|| "Extract the complete Relay package before hosting.".to_owned())
+        .and_then(|server| Ok(Command::HostEmbedded { server, data: crate::local_host::data_directory()?, address }));
+    match command.and_then(|command| send(core, command)) {
+        Ok(()) => host.step = Step::Sharing { server_id, tailscale: true },
+        Err(error) => host.step = Step::ShareFailed { server_id, error },
+    }
+}
+
+fn start_system_tailscale(core: &mut Core, host: &mut HostSetup, server_id: String, address: String) {
+    if !crate::tailscale_connect::valid_address(&address) {
+        host.step = Step::ShareFailed {
+            server_id,
+            error: "Tailscale returned an invalid address.".into(),
+        };
+        return;
+    }
+    let command = crate::local_host::server_binary()
+        .ok_or_else(|| "Extract the complete Relay package before hosting.".to_owned())
+        .and_then(|server| Ok(Command::HostTailscale { server, data: crate::local_host::data_directory()?, address }));
+    match command.and_then(|command| send(core, command)) {
+        Ok(()) => host.step = Step::Sharing { server_id, tailscale: true },
+        Err(error) => host.step = Step::ShareFailed { server_id, error },
+    }
+}
+
+fn begin_tailscale(core: &Core, host: &mut HostSetup, server_id: String) {
+    let mut state = Box::new(TailscaleState::default());
+    state.start_embedded(core.repaint_context(), true);
+    host.step = Step::TailscaleConnect { server_id, state };
 }
 
 /// egui `remember_creation_route`: the plan, bound to this exact server.
@@ -231,13 +333,13 @@ fn clear_plan(server_id: &str) {
 /// The first account exists and Relay is signed in to the new server.
 fn signed_in(core: &mut Core, host: &mut HostSetup, server_id: String) {
     if host.opened {
-        host.step = Step::Ready { server_id, tailscale: false };
+        host.step = Step::Ready { server_id, shared: false };
         return;
     }
     save_plan(&server_id, host.route);
     match host.route {
         Choice::Iroh => start_iroh(core, host, server_id),
-        Choice::Tailscale => host.step = Step::Ready { server_id, tailscale: true },
+        Choice::Tailscale => begin_tailscale(core, host, server_id),
     }
 }
 
@@ -258,19 +360,46 @@ pub(super) fn action(core: &mut Core, host: &mut HostSetup, action: &str) -> Res
         join::action(core, join, action)?;
         return Ok(Outcome::Stay);
     }
-    match (action, &host.step) {
+    match (action, &mut host.step) {
         ("create", Step::Choose) => create(core, host),
         ("open_older", Step::Choose) => open_older(core, host),
         ("cancel", Step::Choose) | ("done", Step::Ready { .. }) => return Ok(Outcome::Close),
+        ("tailscale_sign_in", Step::TailscaleConnect { state, .. }) => {
+            if let Some(auth) = state.auth_url().map(str::to_owned) {
+                core.open_in_browser(&auth);
+            }
+        }
+        ("retry_tailscale", Step::TailscaleConnect { state, .. }) => {
+            host.error = None;
+            state.start_embedded(core.repaint_context(), true);
+        }
+        ("check_system_tailscale", Step::TailscaleConnect { state, .. }) => {
+            host.error = None;
+            state.check_system(core.repaint_context());
+        }
+        ("start_system_tailscale", Step::TailscaleConnect { server_id, state }) => {
+            if let Some(address) = state.system_address().map(str::to_owned) {
+                let server_id = server_id.clone();
+                start_system_tailscale(core, host, server_id, address);
+            }
+        }
+        ("later", Step::TailscaleConnect { server_id, .. }) => {
+            let server_id = server_id.clone();
+            clear_plan(&server_id);
+            host.step = Step::Ready { server_id, shared: false };
+        }
         ("retry", Step::ShareFailed { server_id, .. }) => {
             let server_id = server_id.clone();
-            start_iroh(core, host, server_id);
+            match host.route {
+                Choice::Iroh => start_iroh(core, host, server_id),
+                Choice::Tailscale => begin_tailscale(core, host, server_id),
+            }
         }
         // egui "Decide later": the server stays as it is, the plan is dropped.
         ("later", Step::ShareFailed { server_id, .. }) => {
             let server_id = server_id.clone();
             clear_plan(&server_id);
-            host.step = Step::Ready { server_id, tailscale: false };
+            host.step = Step::Ready { server_id, shared: false };
         }
         ("invite", Step::Ready { server_id, .. }) => return Ok(Outcome::Invite(server_id.clone())),
         _ => return Err(ApiError::field("action", "This button is not part of this step.")),
@@ -320,13 +449,14 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
                 None => (changed, false),
             }
         }
-        (Step::Sharing { server_id }, Update::IrohReady { .. }) => {
+        (Step::Sharing { server_id, tailscale: false }, Update::IrohReady { .. })
+        | (Step::Sharing { server_id, tailscale: true }, Update::TailscaleReady { .. }) => {
             let server_id = server_id.clone();
             clear_plan(&server_id);
-            host.step = Step::Ready { server_id, tailscale: false };
+            host.step = Step::Ready { server_id, shared: true };
             (true, false)
         }
-        (Step::Sharing { server_id }, Update::LocalHostFailed(error)) => {
+        (Step::Sharing { server_id, .. }, Update::LocalHostFailed(error)) => {
             host.step = Step::ShareFailed { server_id: server_id.clone(), error: error.clone() };
             (true, false)
         }
@@ -337,6 +467,60 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
 pub(super) fn tick(core: &mut Core, host: &mut HostSetup) -> bool {
     match &mut host.step {
         Step::Account(join) => join::tick(core, join),
+        Step::TailscaleConnect { server_id, state } => {
+            let mut changed = false;
+            let mut ready_address: Option<String> = None;
+            if let Some(rx) = &state.pending {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        if let Ok(status) = &result {
+                            if status.phase == "ready" {
+                                ready_address = status.address.clone();
+                            }
+                        }
+                        state.result = Some(result);
+                        state.pending = None;
+                        state.last_poll = Some(Instant::now());
+                        changed = true;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        state.pending = None;
+                        state.result = Some(Err("The private connection check stopped.".into()));
+                        changed = true;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            if let Some(rx) = &state.system_pending {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        state.system_result = Some(result);
+                        state.system_pending = None;
+                        changed = true;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        state.system_pending = None;
+                        changed = true;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+            if let Some(address) = ready_address {
+                let server_id = server_id.clone();
+                start_embedded_tailscale(core, host, server_id, address);
+                return true;
+            }
+            let should_poll = state.pending.is_none()
+                && state.last_poll.is_none_or(|at| at.elapsed() >= Duration::from_secs(2))
+                && state.result.as_ref().is_some_and(|r| {
+                    r.as_ref()
+                        .is_ok_and(|s| matches!(s.phase.as_str(), "connecting" | "needs_login"))
+                });
+            if should_poll {
+                state.start_embedded(core.repaint_context(), false);
+            }
+            changed
+        }
         _ => false,
     }
 }
@@ -392,7 +576,7 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
         Choice::Iroh if !iroh_available => format!("{} {}", words::route_about(route), words::IROH_UNAVAILABLE),
         Choice::Iroh => format!("{} {}", words::route_about(route), words::route_note(route).unwrap_or_default()),
         Choice::Tailscale => format!(
-            "{} {} Setting up Tailscale is in the classic Relay window for now; it continues there once the server is made.",
+            "{} {}",
             words::route_about(route),
             words::TAILSCALE_REQUIREMENTS.join(" "),
         ),
@@ -411,7 +595,7 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
         error: None,
     });
     view.blocks.push(Block::Note {
-        text: "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account is in the classic Relay window for now.".into(),
+        text: "Creating the server switches Relay to it, and a call you are in ends.".into(),
     });
     view.actions.push(Action::new("cancel", "Cancel", Variant::Secondary));
     view.actions.push(Action::new("create", "Create server", Variant::Primary));
@@ -442,9 +626,83 @@ pub(super) fn view(host: &HostSetup) -> FlowView {
             }
             return inner;
         }
-        Step::Sharing { .. } => {
-            view.blocks.push(Block::Status { text: "Letting friends connect without extra accounts…".into(), busy: true });
-            view.blocks.push(Block::Note { text: words::IROH_DISCLOSURE.into() });
+        Step::Sharing { tailscale, .. } => {
+            if *tailscale {
+                view.blocks.push(Block::Status { text: "Setting up Tailscale sharing for your server…".into(), busy: true });
+                view.blocks.push(Block::Note { text: "Relay may briefly restart your server. Your account, channels, history and encryption keys stay.".into() });
+            } else {
+                view.blocks.push(Block::Status { text: "Letting friends connect without extra accounts…".into(), busy: true });
+                view.blocks.push(Block::Note { text: words::IROH_DISCLOSURE.into() });
+            }
+        }
+        Step::TailscaleConnect { state, .. } => {
+            view.blocks.push(Block::Text {
+                text: "Relay uses Tailscale to connect you privately. First time, sign in with your Tailscale account in the browser. No separate app is needed.".into(),
+            });
+            let waiting = state.pending.is_some()
+                || state.result.as_ref().is_some_and(|r| {
+                    r.as_ref()
+                        .is_ok_and(|s| matches!(s.phase.as_str(), "connecting" | "needs_login"))
+                });
+            match &state.result {
+                Some(Err(error)) => {
+                    view.blocks.push(Block::Error { text: error.clone() });
+                }
+                Some(Ok(status)) if status.phase == "needs_login" => {
+                    view.blocks.push(Block::Status {
+                        text: "Finish signing in with Tailscale in your browser, then come back here. Relay continues automatically.".into(),
+                        busy: true,
+                    });
+                    if state.auth_url().is_some() {
+                        view.actions.push(Action::new(
+                            "tailscale_sign_in",
+                            "Sign in with Tailscale",
+                            Variant::Primary,
+                        ));
+                    }
+                }
+                Some(Ok(status)) if status.phase == "ready" => {
+                    view.blocks.push(Block::Success { text: "Signed in to Tailscale.".into() });
+                }
+                Some(Ok(status)) if matches!(status.phase.as_str(), "error" | "stopped") => {
+                    view.blocks.push(Block::Error { text: status.message.clone() });
+                }
+                _ => {
+                    view.blocks.push(Block::Status {
+                        text: "Preparing your Tailscale connection…".into(),
+                        busy: true,
+                    });
+                }
+            }
+            if !waiting {
+                view.actions.push(Action::new("retry_tailscale", "Try again", Variant::Primary));
+            }
+            if state.system_pending.is_some() {
+                view.blocks.push(Block::Status {
+                    text: "Checking installed Tailscale…".into(),
+                    busy: true,
+                });
+            } else if let Some(result) = &state.system_result {
+                match result {
+                    Ok(status) if status.address.is_some() => {
+                        view.blocks.push(Block::Success { text: status.message.clone() });
+                        view.actions.push(Action::new(
+                            "start_system_tailscale",
+                            "Start with installed Tailscale",
+                            Variant::Primary,
+                        ));
+                    }
+                    Ok(status) => view.blocks.push(Block::Note { text: status.message.clone() }),
+                    Err(error) => view.blocks.push(Block::Error { text: error.clone() }),
+                }
+            } else {
+                view.actions.push(Action::new(
+                    "check_system_tailscale",
+                    "Use installed Tailscale",
+                    Variant::Secondary,
+                ));
+            }
+            view.actions.push(Action::new("later", "Decide later", Variant::Secondary));
         }
         Step::ShareFailed { error, .. } => {
             view.blocks.push(Block::Warning {
@@ -455,14 +713,14 @@ pub(super) fn view(host: &HostSetup) -> FlowView {
             view.actions.push(Action::new("later", "Decide later", Variant::Secondary));
             view.actions.push(Action::new("retry", "Try again", Variant::Primary));
         }
-        Step::Ready { tailscale, .. } => {
+        Step::Ready { shared, .. } => {
             view.blocks.push(Block::Success { text: "Your server is ready.".into() });
             if host.opened {
                 view.blocks.push(Block::Text { text: "You're signed in to it again.".into() });
                 view.actions.push(Action::new("done", "Done", Variant::Primary));
-            } else if *tailscale {
+            } else if !*shared {
                 view.blocks.push(Block::Text {
-                    text: "Next, set up Tailscale so friends can reach it. Open the classic Relay window: it continues with the Tailscale step for this server.".into(),
+                    text: "Your server is running on this PC. You can set up internet sharing later when you are ready to invite friends.".into(),
                 });
                 view.actions.push(Action::new("done", "Done", Variant::Primary));
             } else {
@@ -520,9 +778,27 @@ mod tests {
     #[test]
     fn ready_offers_invite_only_when_friends_can_connect() {
         let mut host = start();
-        host.step = Step::Ready { server_id: "s1".into(), tailscale: false };
+        host.step = Step::Ready { server_id: "s1".into(), shared: true };
         assert!(view(&host).actions.iter().any(|a| a.id == "invite"));
-        host.step = Step::Ready { server_id: "s1".into(), tailscale: true };
+        host.step = Step::Ready { server_id: "s1".into(), shared: false };
         assert!(!view(&host).actions.iter().any(|a| a.id == "invite"));
+    }
+
+    #[test]
+    fn tailscale_connect_offers_sign_in_and_never_mentions_classic() {
+        let mut state = Box::new(TailscaleState::default());
+        state.result = Some(Ok(crate::embedded_network::Status {
+            phase: "needs_login".into(),
+            message: String::new(),
+            auth_url: Some("https://login.tailscale.com/a/host".into()),
+            address: None,
+        }));
+        let mut host = start();
+        host.step = Step::TailscaleConnect { server_id: "s1".into(), state };
+        let shown = view(&host);
+        assert!(shown.actions.iter().any(|a| a.id == "tailscale_sign_in"));
+        assert!(!serde_json::to_string(&shown).unwrap().to_lowercase().contains("classic"));
+        let choose = view(&start());
+        assert!(!serde_json::to_string(&choose).unwrap().to_lowercase().contains("classic"));
     }
 }

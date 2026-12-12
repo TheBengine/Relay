@@ -259,6 +259,82 @@ mod start_tests {
     }
 }
 
+#[cfg(test)]
+mod startup_tests {
+    #[test]
+    fn start_honors_remember_session_and_always_resumes_guest_places() {
+        let map = |value: serde_json::Value| value.as_object().cloned().unwrap();
+        let member = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": true,
+            "communities": [{"url": "https://a.example", "server_id": "id-a", "name": "A"}]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(member.clone()))),
+            super::Start::Resume { ref url, ref expected_server_id }
+                if url == "https://a.example" && expected_server_id.as_deref() == Some("id-a")
+        ));
+        let forgotten = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": false,
+            "communities": [{"url": "https://a.example", "server_id": "id-a", "name": "A"}]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(forgotten))),
+            super::Start::Nothing
+        ));
+        let guest = serde_json::json!({
+            "server": "https://a.example",
+            "remember_session": false,
+            "communities": [
+                {"url": "https://a.example", "server_id": "id-a", "name": "A"},
+                {"url": "https://g.example", "server_id": "id-g", "name": "G", "guest": true}
+            ]
+        });
+        assert!(matches!(
+            super::start_from_preferences(Some(&map(guest))),
+            super::Start::Resume { ref url, ref expected_server_id }
+                if url == "https://g.example" && expected_server_id.as_deref() == Some("id-g")
+        ));
+    }
+
+    #[test]
+    fn first_start_clipboard_only_reads_once_on_a_fresh_profile() {
+        struct Fake {
+            text: Option<String>,
+            reads: usize,
+        }
+        impl crate::invitation_clipboard::ClipboardSource for Fake {
+            fn text(&mut self) -> Option<String> {
+                self.reads += 1;
+                self.text.clone()
+            }
+        }
+        let invite = crate::invitation::Invitation::new(
+            "http://127.0.0.1:4580",
+            "00000000-0000-4000-8000-000000000001",
+            "WELCOME",
+        )
+        .unwrap()
+        .browser_link();
+        let mut fake = Fake {
+            text: Some(invite),
+            reads: 0,
+        };
+        let found = super::first_start_link(false, false, None, &mut fake);
+        assert!(found.is_some());
+        assert_eq!(fake.reads, 1);
+        // Existing community or initial deep link never touches the clipboard.
+        let used = serde_json::json!({"communities": [{"url": "https://a.example"}]})
+            .as_object()
+            .cloned()
+            .unwrap();
+        assert!(super::first_start_link(false, false, Some(&used), &mut fake).is_none());
+        assert!(super::first_start_link(true, false, None, &mut fake).is_none());
+        assert_eq!(fake.reads, 1);
+    }
+}
+
 fn config_dir() -> PathBuf {
     std::env::var_os("RELAY_CONFIG_DIR")
         .map(PathBuf::from)
@@ -269,7 +345,8 @@ fn config_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("data"))
 }
 
-/// The session to open first: the one the egui app would resume.
+/// The session to open first: a remembered community when "Remember my login"
+/// is on, or a kept guest place (which has no password to sign in with).
 fn start(config: &std::path::Path) -> Start {
     // Smoke runs supply credentials through the environment, like the egui
     // app. The password is never saved.
@@ -284,35 +361,112 @@ fn start(config: &std::path::Path) -> Start {
             password,
         };
     }
-    let Some(preferences) =
-        crate::preferences_file::read_or_none(&config.join("preferences.json"))
-    else {
+    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
+    start_from_preferences(preferences.as_ref())
+}
+
+fn start_from_preferences(
+    preferences: Option<&serde_json::Map<String, serde_json::Value>>,
+) -> Start {
+    let Some(preferences) = preferences else {
         return Start::Nothing;
     };
-    let Some(url) = preferences
+    let remember = preferences
+        .get("remember_session")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    let last_url = preferences
         .get("server")
         .and_then(|value| value.as_str())
-        .filter(|url| !url.is_empty())
-    else {
-        return Start::Nothing;
+        .unwrap_or_default();
+    let communities: Vec<crate::community::SavedCommunity> = preferences
+        .get("communities")
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    if remember && !last_url.is_empty() {
+        if let Some(entry) = communities.iter().find(|entry| entry.url == last_url) {
+            return Start::Resume {
+                url: entry.url.clone(),
+                expected_server_id: Some(entry.server_id.clone()).filter(|id| !id.is_empty()),
+            };
+        }
+    }
+    // A guest place has no password, so Relay always brings it back at start
+    // even when "Remember my login" is off or another server was last open.
+    if let Some((url, expected_server_id)) = crate::guest_join::resume_at_start(
+        crate::guest_join::StartFacts {
+            account_service: true,
+            relay_identity_saved: false,
+            remember,
+        },
+        last_url,
+        &communities,
+    ) {
+        return Start::Resume {
+            url,
+            expected_server_id,
+        };
+    }
+    Start::Nothing
+}
+
+/// True on a brand-new profile (no saved servers, no chosen name, no account):
+/// the very first start may read a Relay invitation the download page copied.
+fn is_fresh_profile(preferences: Option<&serde_json::Map<String, serde_json::Value>>) -> bool {
+    let Some(preferences) = preferences else {
+        return true;
     };
-    let saved = preferences
+    let empty_str = |key: &str| {
+        preferences
+            .get(key)
+            .and_then(|value| value.as_str())
+            .is_none_or(|text| text.trim().is_empty())
+    };
+    let no_communities = preferences
         .get("communities")
         .and_then(|value| value.as_array())
-        .and_then(|list| {
-            list.iter()
-                .find(|entry| entry.get("url").and_then(|value| value.as_str()) == Some(url))
-        });
-    match saved {
-        Some(entry) => Start::Resume {
-            url: url.to_owned(),
-            expected_server_id: entry
-                .get("server_id")
-                .and_then(|value| value.as_str())
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned),
-        },
-        None => Start::Nothing,
+        .is_none_or(|list| list.is_empty());
+    let no_identity = preferences
+        .get("last_relay_identity")
+        .is_none_or(|value| value.is_null());
+    no_communities
+        && empty_str("server")
+        && empty_str("profile_name")
+        && empty_str("username")
+        && no_identity
+}
+
+fn first_start_link(
+    has_initial: bool,
+    skip_clipboard: bool,
+    preferences: Option<&serde_json::Map<String, serde_json::Value>>,
+    clipboard: &mut dyn crate::invitation_clipboard::ClipboardSource,
+) -> Option<String> {
+    if has_initial || skip_clipboard {
+        return None;
+    }
+    crate::invitation_clipboard::first_start_invitation(is_fresh_profile(preferences), clipboard)
+        .map(|invitation| invitation.link())
+}
+
+static TRAY_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CLOSE_TO_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static UNREAD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn tray_available() -> bool {
+    TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn set_close_to_tray(enabled: bool) {
+    CLOSE_TO_TRAY.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn set_unread(count: u64) {
+    let prev = UNREAD_COUNT.swap(count, std::sync::atomic::Ordering::Relaxed);
+    if prev != count {
+        #[cfg(windows)]
+        window::request_repaint();
     }
 }
 
@@ -416,11 +570,20 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     };
     let start = start(&config);
     // The link Relay was started with waits in the queue until the bridge
-    // and the page are up.
+    // and the page are up. On a brand-new profile with no link on the command
+    // line, check the clipboard once for an invitation from the download page.
     if let Some(invitation) = &launch.initial {
         let _ = events.send(HostEvent::Invitation {
             link: invitation.link(),
         });
+    } else {
+        let smoke = matches!(start, Start::Password { .. });
+        let proof = cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some();
+        let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
+        let mut clipboard = crate::invitation_clipboard::SystemClipboard;
+        if let Some(link) = first_start_link(false, smoke || proof, preferences.as_ref(), &mut clipboard) {
+            let _ = events.send(HostEvent::Invitation { link });
+        }
     }
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
@@ -593,6 +756,14 @@ mod window {
         }
     }
 
+    pub(super) fn request_repaint() {
+        if let Some(tasks) = VIEW_TASKS.get() {
+            if let Ok(tasks) = tasks.lock() {
+                tasks.1.request_repaint();
+            }
+        }
+    }
+
     fn send(events: &Events, event: HostEvent) -> bool {
         events
             .lock()
@@ -706,8 +877,8 @@ mod window {
         focused: bool,
         /// The notification area icon. Absent in a hidden test run.
         tray: Option<crate::tray::Tray>,
-        /// Closing the window keeps Relay running behind that icon.
-        close_to_tray: bool,
+        /// Unread count overlay on Relay's taskbar button.
+        taskbar: Option<crate::taskbar_badge::Taskbar>,
         /// Set by the bridge: bring the window to the front.
         show: Arc<AtomicBool>,
         /// Set by the bridge: Relay is ending, so a close is a real close.
@@ -921,7 +1092,7 @@ mod window {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
             if ctx.input(|input| input.viewport().close_requested()) {
-                let hide = self.close_to_tray
+                let hide = super::CLOSE_TO_TRAY.load(Ordering::Relaxed)
                     && !self.ending.load(Ordering::SeqCst)
                     && self
                         .tray
@@ -936,6 +1107,18 @@ mod window {
                         tray.begin_exit();
                     }
                 }
+            }
+            let tray_ready = self.tray.as_ref().is_some_and(|tray| tray.available());
+            super::TRAY_AVAILABLE.store(tray_ready, Ordering::Relaxed);
+            if let Some(taskbar) = &mut self.taskbar {
+                let count = super::UNREAD_COUNT.load(Ordering::Relaxed);
+                let badge = crate::taskbar_badge::Badge::for_count(count);
+                let description = match count {
+                    0 => String::new(),
+                    1 => "1 unread message".to_owned(),
+                    n => format!("{n} unread messages"),
+                };
+                taskbar.show(badge, &description);
             }
             let focused = ctx.input(|input| input.focused);
             // A hidden test window must never take the keyboard.
@@ -1021,6 +1204,7 @@ mod window {
         let close_to_tray = crate::preferences_file::read_or_none(&config.join("preferences.json"))
             .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
             .unwrap_or(true);
+        super::set_close_to_tray(close_to_tray);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
@@ -1108,12 +1292,25 @@ mod window {
                     bounds: None,
                     focused: false,
                     // A hidden test run has no icon and closes for real.
-                    tray: if proof_port().is_none() {
-                        crate::tray::Tray::bind(cc, start_in_tray).ok()
+                    tray: {
+                        let tray = if proof_port().is_none() {
+                            crate::tray::Tray::bind(cc, start_in_tray).ok()
+                        } else {
+                            None
+                        };
+                        let ready = tray.as_ref().is_some_and(|t| t.available());
+                        super::TRAY_AVAILABLE.store(ready, Ordering::Relaxed);
+                        if start_in_tray && proof_port().is_none() && !ready {
+                            cc.egui_ctx
+                                .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                        }
+                        tray
+                    },
+                    taskbar: if proof_port().is_none() {
+                        crate::taskbar_badge::Taskbar::bind(cc)
                     } else {
                         None
                     },
-                    close_to_tray,
                     show,
                     ending,
                     placement_file,

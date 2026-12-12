@@ -31,6 +31,12 @@ enum Step {
     Resuming,
     /// `AccountLoginBegin` sent; the challenge comes next.
     Begun,
+    /// This PC's own hosted server accepted a fresh identity proof without the browser.
+    LocalProof {
+        receiver: std::sync::mpsc::Receiver<Zeroizing<String>>,
+        nonce: String,
+        since: Instant,
+    },
     /// The account page is open in the browser.
     Browser(Controller),
     /// `AccountLoginFinish` sent.
@@ -121,7 +127,7 @@ pub(super) fn connect(core: &mut Core) -> Result<(), String> {
         return Ok(());
     }
     let expected = saved_server_id(&url);
-    begin(core, &FRIENDS, account, url, true, None, String::new(), expected, true)
+    begin(core, &FRIENDS, account, url, true, None, String::new(), expected, true, None)
 }
 
 /// Sign in to a community with the Relay account: `register` with an
@@ -133,10 +139,22 @@ pub(super) fn account_login(
     invite: String,
     expected: Option<String>,
     authority: Option<relay_protocol::handover::RoutePin>,
+    initial_protection: Option<relay_protocol::ProtectionLevel>,
 ) -> Result<(), String> {
     let account = super::account::relay_account().ok_or("Sign in to your Relay account first.")?;
     cancel_slot(&COMMUNITY);
-    begin(core, &COMMUNITY, account, url, false, authority, invite, expected, register)
+    begin(
+        core,
+        &COMMUNITY,
+        account,
+        url,
+        false,
+        authority,
+        invite,
+        expected,
+        register,
+        initial_protection,
+    )
 }
 
 /// Where the community sign-in is: `Connecting` while it runs, `Failed`
@@ -168,6 +186,7 @@ fn begin(
     invite: String,
     expected: Option<String>,
     register: bool,
+    initial_protection: Option<relay_protocol::ProtectionLevel>,
 ) -> Result<(), String> {
     let request = core.request_id();
     let stay = media::prefs_get::<bool>("stay_signed_in").unwrap_or(true);
@@ -178,7 +197,7 @@ fn begin(
         expected_server_id: expected,
         invite: Zeroizing::new(invite),
         register,
-        initial_protection: None,
+        initial_protection,
         request_id: request,
     })
     .map_err(|_| "Relay is busy. Try again.".to_string())?;
@@ -274,28 +293,68 @@ fn handoff(core: &mut Core, slot: Slot, account: &Account) -> bool {
         cancel_slot(slot);
         return true;
     }
+    let ctx = core.repaint_context().clone();
+    let service = super::account::with_controller(|controller| controller.provider.clone());
     let (open, finish, failed) = slot.with(|friends| {
         let mut friends = friends.borrow_mut();
         let Some(attempt) = friends.attempt.as_mut() else { return (None, None, None) };
-        let Step::Browser(browser) = &mut attempt.step else { return (None, None, None) };
-        let open = browser.poll();
-        if let Some(error) = browser.error {
-            return (open, None, Some(error.to_owned()));
+        match &mut attempt.step {
+            Step::LocalProof { receiver, nonce, since } => {
+                let fallback_nonce = match receiver.try_recv() {
+                    Ok(proof) if !proof.is_empty() => {
+                        let command = Command::AccountLoginFinish {
+                            authority: attempt.authority.clone(),
+                            url: attempt.url.clone(),
+                            expected_server_id: attempt.expected.clone().unwrap_or_default(),
+                            challenge_id: attempt.challenge.take().unwrap_or_default(),
+                            proof,
+                            cancel: attempt.cancel.clone(),
+                            request_id: attempt.request,
+                            local_owner: true,
+                        };
+                        attempt.step = Step::Finishing;
+                        return (None, Some(command), None);
+                    }
+                    Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(nonce.clone()),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        (since.elapsed() > Duration::from_secs(15)).then(|| nonce.clone())
+                    }
+                };
+                if let Some(nonce) = fallback_nonce {
+                    let Some(service) = service.clone() else {
+                        return (None, None, Some("The Relay account service is unavailable.".into()));
+                    };
+                    let mut browser = Controller::default();
+                    browser.provider = Some(service);
+                    browser.start_community(ctx.clone(), nonce, attempt.account.clone());
+                    let open = browser.poll();
+                    attempt.step = Step::Browser(browser);
+                    return (open, None, None);
+                }
+                (None, None, None)
+            }
+            Step::Browser(browser) => {
+                let open = browser.poll();
+                if let Some(error) = browser.error {
+                    return (open, None, Some(error.to_owned()));
+                }
+                let finish = browser.take_link_proof().map(|proof| Command::AccountLoginFinish {
+                    authority: attempt.authority.clone(),
+                    url: attempt.url.clone(),
+                    expected_server_id: attempt.expected.clone().unwrap_or_default(),
+                    challenge_id: attempt.challenge.take().unwrap_or_default(),
+                    proof: proof.id_token,
+                    cancel: attempt.cancel.clone(),
+                    request_id: attempt.request,
+                    local_owner: false,
+                });
+                if finish.is_some() {
+                    attempt.step = Step::Finishing;
+                }
+                (open, finish, None)
+            }
+            _ => (None, None, None),
         }
-        let finish = browser.take_link_proof().map(|proof| Command::AccountLoginFinish {
-            authority: attempt.authority.clone(),
-            url: attempt.url.clone(),
-            expected_server_id: attempt.expected.clone().unwrap_or_default(),
-            challenge_id: attempt.challenge.take().unwrap_or_default(),
-            proof: proof.id_token,
-            cancel: attempt.cancel.clone(),
-            request_id: attempt.request,
-            local_owner: false,
-        });
-        if finish.is_some() {
-            attempt.step = Step::Finishing;
-        }
-        (open, finish, None)
     });
     if let Some(url) = open {
         core.open_in_browser(url.as_str());
@@ -332,12 +391,15 @@ fn slot_update(core: &mut Core, slot: Slot, update: &Update) -> bool {
         slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| a.request == request && a.url == url))
     };
     match update {
-        Update::AccountLoginChallenge { url, data, request_id, .. } if current(*request_id, url) => {
+        Update::AccountLoginChallenge { url, data, request_id, local_owner } if current(*request_id, url) => {
             let provider = serde_json::from_value::<relay_protocol::AccountProvider>(data["provider"].clone()).ok();
             let server = data["server_id"].as_str().filter(|s| uuid::Uuid::parse_str(s).is_ok()).map(str::to_owned);
             let nonce = data["nonce"].as_str().map(str::to_owned);
             let challenge = data["challenge_id"].as_str().filter(|s| uuid::Uuid::parse_str(s).is_ok()).map(str::to_owned);
             let service = super::account::with_controller(|controller| controller.provider.clone());
+            let local_proof = (*local_owner)
+                .then(|| super::account::with_controller(|controller| controller.request_server_proof()))
+                .flatten();
             let ctx = core.repaint_context().clone();
             slot.with(|slot| {
                 let mut slot = slot.borrow_mut();
@@ -361,11 +423,20 @@ fn slot_update(core: &mut Core, slot: Slot, update: &Update) -> bool {
                     });
                     return;
                 }
-                let mut browser = Controller::default();
-                browser.provider = service;
-                browser.start_community(ctx, nonce.unwrap_or_default(), attempt.account.clone());
                 attempt.expected = server;
                 attempt.challenge = challenge;
+                let nonce = nonce.unwrap_or_default();
+                if let Some(receiver) = local_proof {
+                    attempt.step = Step::LocalProof {
+                        receiver,
+                        nonce,
+                        since: Instant::now(),
+                    };
+                    return;
+                }
+                let mut browser = Controller::default();
+                browser.provider = service;
+                browser.start_community(ctx, nonce, attempt.account.clone());
                 attempt.step = Step::Browser(browser);
             });
             true

@@ -98,6 +98,7 @@ export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'p
 export const RELAY_PANELS = [
 	'hosting',
 	'hosts',
+	'invites',
 	'backups',
 	'discord',
 	'uploads',

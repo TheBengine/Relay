@@ -1,11 +1,9 @@
 //! The Hosting panel (`panel: "hosting"`, rows R42 and R46) in Server
-//! settings: the egui "Hosting status" section (`admin_ui.rs`) with Stop this
-//! server, the "Find on my local network" switch (`lan_host_ui.rs`, same
-//! wording and the same rule that a saved choice is never shown as running)
-//! and the server id from "Server details". Administrators only, as in egui.
-//!
-//! Starting a stopped server again belongs to the start page: once it stops,
-//! this community is not connected and its settings are closed.
+//! settings: the egui "Hosting status" section (`admin_ui.rs`) with Stop and
+//! Start server for this PC's hosted server, the "Find on my local network"
+//! switch (`lan_host_ui.rs`, same wording and the same rule that a saved
+//! choice is never shown as running) and the server id from "Server details".
+//! Administrators only, as in egui.
 
 use super::super::Core;
 use crate::app::lan_host_ui::{self, Standing};
@@ -33,6 +31,10 @@ struct Hosting {
     pending: Option<(u64, Asked)>,
     /// `StopLocal` went to the network worker; its answer is `LocalStopped`.
     stopping_local: bool,
+    /// `HostLocal` or `RestoreHandoverHost` went out; waiting for `LocalReady`.
+    starting_local: bool,
+    /// This PC's server was stopped and can be started again from here.
+    stopped_local: bool,
     error: Option<String>,
     notice: Option<String>,
     lan_error: Option<String>,
@@ -95,10 +97,12 @@ fn view(bootstrap: &Bootstrap, state: &Hosting, local: Option<&Local>) -> PanelV
     if let Some(notice) = &state.notice {
         status.blocks.push(Block::Success { text: notice.clone() });
     }
-    let busy = state.pending.is_some() || state.stopping_local;
+    let busy = state.pending.is_some() || state.stopping_local || state.starting_local;
     match (&state.metadata, state.pending) {
         (_, Some((_, Asked::Shutdown))) => status.blocks.push(Block::Status { text: "Stopping the server…".into(), busy: true }),
         _ if state.stopping_local => status.blocks.push(Block::Status { text: "Stopping the server…".into(), busy: true }),
+        _ if state.starting_local => status.blocks.push(Block::Status { text: "Starting the server…".into(), busy: true }),
+        _ if state.stopped_local => status.blocks.push(Block::Status { text: "Server is stopped.".into(), busy: false }),
         (Some(_), _) => status.blocks.push(Block::Status { text: "Server is reachable.".into(), busy: false }),
         (None, Some(_)) => status.blocks.push(Block::Status { text: "Checking server…".into(), busy: true }),
         (None, None) => {}
@@ -107,7 +111,12 @@ fn view(bootstrap: &Bootstrap, state: &Hosting, local: Option<&Local>) -> PanelV
         status.blocks.push(Block::Text { text: format!("This server runs on this PC. {}", sharing_line(local)) });
     }
     let managed = state.metadata.as_ref().and_then(|metadata| metadata.get("managed_instance")).and_then(Value::as_bool) == Some(true);
-    if managed {
+    let can_start_local = local.is_some()
+        && (state.stopped_local || (state.metadata.is_none() && state.error.is_some()));
+    if can_start_local {
+        status.actions.push(Action::new("start", "Start server", Variant::Primary).enabled(!busy));
+    }
+    if managed && !state.stopped_local {
         status.actions.push(
             Action::new("stop", "Stop this server", Variant::Danger)
                 .enabled(!busy)
@@ -230,7 +239,7 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
 pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
     let action = params.get("action").and_then(Value::as_str).unwrap_or_default().to_owned();
     with_state(core, community, |core, bootstrap, url, state| {
-        if state.pending.is_some() || state.stopping_local {
+        if state.pending.is_some() || state.stopping_local || state.starting_local {
             return Err(ApiError::field("action", "Wait for the current step."));
         }
         match action.as_str() {
@@ -238,6 +247,39 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
                 state.metadata = None;
                 state.lan_error = None;
                 admin(core, bootstrap, url, state, Asked::Metadata)
+            }
+            "start" if crate::local_host::is_local_url(url) => {
+                let command = match crate::handover_runtime::remembered() {
+                    Ok(Some(_)) => Command::RestoreHandoverHost,
+                    Err(fault) => {
+                        return Err(ApiError::failed(format!(
+                            "The saved transferred host could not be opened. {}",
+                            fault.message()
+                        )));
+                    }
+                    Ok(None) => {
+                        let server = crate::local_host::server_binary().ok_or_else(|| {
+                            ApiError::failed(
+                                "The bundled server is missing. Reinstall Relay to restore it.",
+                            )
+                        })?;
+                        let data = crate::local_host::data_directory().map_err(ApiError::failed)?;
+                        Command::HostLocal { server, data }
+                    }
+                };
+                core.send(command).map_err(|refused| {
+                    let message = refused
+                        .body
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Relay is busy. Try again.");
+                    ApiError::new(ErrorCode::Busy, message)
+                })?;
+                state.starting_local = true;
+                state.stopped_local = false;
+                state.error = None;
+                state.notice = None;
+                Ok(())
             }
             "stop" if crate::local_host::is_local_url(url) => {
                 // The worker checks the running instance's identity and also
@@ -267,6 +309,7 @@ fn redraw(core: &mut Core, key: &str) {
 }
 
 pub(super) fn on_update(core: &mut Core, update: &Update) {
+    let mut resume_target: Option<(String, String)> = None;
     let key = HOSTING.with(|all| {
         let mut all = all.borrow_mut();
         let (key, state) = match update {
@@ -274,13 +317,19 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
                 all.iter_mut().find(|(_, state)| state.pending.is_some_and(|(pending, _)| pending == *request_id))?
             }
             Update::LocalStopped => all.iter_mut().find(|(_, state)| state.stopping_local)?,
-            // A refused StopLocal comes back as a plain error.
-            Update::Error(_) => all.iter_mut().find(|(_, state)| state.stopping_local)?,
+            Update::LocalReady { .. } | Update::LocalHostFailed(_) => {
+                all.iter_mut().find(|(_, state)| state.starting_local)?
+            }
+            // A refused StopLocal or HostLocal comes back as a plain error.
+            Update::Error(_) => all.iter_mut().find(|(_, state)| state.stopping_local || state.starting_local)?,
             _ => return None,
         };
         match update {
             Update::AdminResult { data, .. } => match state.pending.take()?.1 {
-                Asked::Metadata => state.metadata = Some(data.clone()),
+                Asked::Metadata => {
+                    state.metadata = Some(data.clone());
+                    state.stopped_local = false;
+                }
                 Asked::Shutdown => state.notice = Some("The server is stopping. Everyone disconnects now.".into()),
             },
             Update::RequestFailed { error, .. } => {
@@ -289,16 +338,42 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
             }
             Update::LocalStopped => {
                 state.stopping_local = false;
-                state.notice = Some("The server stopped. Start it again from Relay's start page.".into());
+                state.stopped_local = true;
+                state.metadata = None;
+                state.notice = Some("The server stopped. Choose Start server to start it again.".into());
+            }
+            Update::LocalReady { .. } => {
+                state.starting_local = false;
+                state.stopped_local = false;
+                state.notice = Some("The server is running again.".into());
+                let server_id = key.split('|').next().unwrap_or_default().to_owned();
+                if !server_id.is_empty() {
+                    resume_target = Some(("http://127.0.0.1:4580".to_owned(), server_id));
+                }
+            }
+            Update::LocalHostFailed(error) => {
+                state.starting_local = false;
+                state.stopped_local = true;
+                state.error = Some(error.clone());
             }
             Update::Error(error) => {
+                if state.starting_local {
+                    state.stopped_local = true;
+                }
                 state.stopping_local = false;
+                state.starting_local = false;
                 state.error = Some(error.clone());
             }
             _ => {}
         }
         Some(key.clone())
     });
+    if let Some((url, server_id)) = resume_target {
+        let _ = core.send(Command::Resume {
+            url,
+            expected_server_id: Some(server_id),
+        });
+    }
     if let Some(key) = key {
         redraw(core, &key);
     }
@@ -344,5 +419,22 @@ mod tests {
     fn members_see_only_why() {
         let v = view(&Bootstrap::default(), &Hosting::default(), None);
         assert!(v.sections.len() == 1 && v.sections[0].actions.is_empty());
+    }
+
+    #[test]
+    fn start_is_offered_when_a_local_server_is_stopped_and_never_for_a_remote_server() {
+        let here = Local { tailscale: false, iroh: false, lan: None };
+        let stopped = Hosting { stopped_local: true, ..Default::default() };
+        let ids = |v: &PanelView| v.sections[0].actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+        let local_view = view(&admin_bootstrap(), &stopped, Some(&here));
+        assert_eq!(ids(&local_view), ["start", "refresh"]);
+        assert!(local_view.sections[0].actions[0].enabled);
+
+        let remote_view = view(&admin_bootstrap(), &stopped, None);
+        assert_eq!(ids(&remote_view), ["refresh"]);
+
+        let starting = Hosting { starting_local: true, stopped_local: false, ..Default::default() };
+        let busy_view = view(&admin_bootstrap(), &starting, Some(&here));
+        assert!(busy_view.sections[0].actions.iter().all(|a| !a.enabled));
     }
 }
