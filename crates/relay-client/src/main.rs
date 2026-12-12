@@ -40,6 +40,8 @@ mod audio_duck;
 mod audio_echo;
 mod audio_resample;
 mod audio_settings;
+#[cfg(feature = "web-ui")]
+mod relay_web;
 mod audio_gain;
 mod silero_vad;
 mod self_listen;

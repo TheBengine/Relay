@@ -29,7 +29,7 @@ impl State {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Standing {
+pub(crate) enum Standing {
     Off,
     On,
     /// Saved on; the running server was started without it.
@@ -42,7 +42,7 @@ enum Standing {
     Unknown,
 }
 
-fn standing(choice: bool, actual: LanActual, shared_privately: bool) -> Standing {
+pub(crate) fn standing(choice: bool, actual: LanActual, shared_privately: bool) -> Standing {
     match (choice, actual) {
         // Without a record of the running instance, "off" is never claimed.
         (_, LanActual::Unknown) => Standing::Unknown,
@@ -54,7 +54,7 @@ fn standing(choice: bool, actual: LanActual, shared_privately: bool) -> Standing
     }
 }
 
-fn headline(standing: Standing) -> &'static str {
+pub(crate) fn headline(standing: Standing) -> &'static str {
     match standing {
         Standing::Off => "Off. This community is not announced on your local network.",
         Standing::On => "On. Devices on your private local network can find this community.",
@@ -65,9 +65,9 @@ fn headline(standing: Standing) -> &'static str {
     }
 }
 
-const WHAT_IT_DOES: &str = "Devices on your private local network can find the community name and ask for a short-lived code from the host. Only the sealed code exchange is exposed on the local network; login, administration and calls keep their existing connection. The code carries a secure invitation, and sign-in still uses HTTPS or Relay's encrypted private connection. Discovery never adds a person or replaces a saved server identity. Windows may ask whether Relay may use the network; Relay changes no firewall or router setting.";
+pub(crate) const WHAT_IT_DOES: &str = "Devices on your private local network can find the community name and ask for a short-lived code from the host. Only the sealed code exchange is exposed on the local network; login, administration and calls keep their existing connection. The code carries a secure invitation, and sign-in still uses HTTPS or Relay's encrypted private connection. Discovery never adds a person or replaces a saved server identity. Windows may ask whether Relay may use the network; Relay changes no firewall or router setting.";
 
-const WHEN_IT_APPLIES: &str = "Relay never restarts your server for this switch. To apply a change, use Stop this server above and then start the server from Relay again. If the community has no owner account yet, it starts on this PC only until one exists.";
+pub(crate) const WHEN_IT_APPLIES: &str = "Relay never restarts your server for this switch. To apply a change, use Stop this server above and then start the server from Relay again. If the community has no owner account yet, it starts on this PC only until one exists.";
 
 impl RelayApp {
     pub(super) fn lan_host_section(&mut self, ui: &mut egui::Ui) {

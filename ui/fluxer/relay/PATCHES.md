@@ -1,0 +1,37 @@
+# Changes to Fluxer's own files for Relay-only screens
+
+Fluxer's source is not kept in this repository. `scripts/build-web-ui.sh`
+fetches it at the commit in `ui/fluxer/UPSTREAM.md`, applies the patches in
+`ui/fluxer-patches/` and copies this folder to `fluxer_app/src/relay`, so
+Fluxer files import it as `@app/relay/...`. Each changed place is marked
+`relay-patch: <reason>`.
+
+Done, in `ui/fluxer-patches/relay_only/001-settings-tabs.patch`: the first six
+rows below (settings tab types, tab list, tab components, the extra sections
+in Account, Privacy and Advanced). Also done: `002-group-invitations.patch`
+(the invitations row in the DM list) and `003-add-community.patch` (the
+"Add a Server" row below; the template import button is hidden, agreed with
+the server admin thread), `004-guild-tabs.patch` (the two server settings
+rows below) and `005-hide-recovery-kit.patch` (the Recovery kit row below).
+The other rows are still to be written as patches.
+
+| Fluxer file (fluxer_app/src/...) | Change | Why |
+|---|---|---|
+| `features/user/components/settings_utils/section_registry/SectionRegistryTypes.ts` | Add the `RELAY_USER_TABS` types (`relay_encryption`, `relay_connections`, `relay_storage`, `relay_updates`, `relay_help`) to `UserSettingsTabType` | New user-settings tabs |
+| `features/user/components/settings_utils/SettingsConstants.tsx` | Spread `RELAY_USER_TABS` into `ALL_TABS_DESCRIPTORS`, each after its `after` tab | Tab list and icons |
+| `features/user/components/settings_utils/SettingsSectionRegistry.ts` | Register the Relay section ids (`relay-e2ee-people`, `relay-e2ee-devices`, `relay-e2ee-backup`, ...) | Settings search and deep links (`RelayScreens.openEncryption`) |
+| `features/user/components/settings_utils/DesktopSettingsTabs.ts` | `voice_video: RELAY_REPLACED_USER_TABS.voice_video`; add the `RELAY_USER_TABS` components | Relay's audio runs in Rust |
+| `features/user/components/modals/tabs/AccountSecurityTab.tsx`, `PrivacySafetyTab.tsx`, `AdvancedSettingsTab.tsx` | Render `RELAY_USER_TAB_ADDITIONS[tab]` at the end | Relay account, This PC, desktop/about panels |
+| `features/user/components/settings_utils/GuildSettingsConstants.ts` | Add `RELAY_GUILD_TABS` types to `GuildSettingsTabType` and descriptors (`adminOnly` → `Permissions.ADMINISTRATOR`) | Hosting, Hosts, Backups, File limits, Chat features, Discord sharing (agreed with the server admin thread: this thread edits the file first; done, 004) |
+| `features/user/components/settings_utils/GuildSettingsTabComponents.ts` | Map the Relay guild tab types to their components | Same |
+| `features/user/components/modals/tabs/account_security_tab/AccountTab.tsx` | Hide Fluxer's "Recovery kit" row (`showsRecoveryKit = false`) | Relay's community recovery code is in the account panel and needs confirm-it's-you; agreed with the friends/DMs thread, who leave `/users/@me/recovery-kit` unanswered (done, 005) |
+| `features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx` | Render `<AccessCheckSection channelId=... />` below the permission editor | R51 (done, 006; the server admin thread adds its own patch to this file on top) |
+| Notifications tab, sound section | Hide Fluxer's browser sounds; render `SoundsSection` | R36: Relay plays sounds natively |
+| "Add a Server" modal (`features/guild/components/modals/add_guild_modal/LandingView.tsx`) | "Join community" opens `RelayScreens.openFlow('join')`; "Create community" opens `openFlow('host_setup')`; template import hidden | R39, R41 (done, 003) |
+| Deep-link handler | `relay://` links open `openFlow('join', {link})` | R40 |
+| Sign-in screen | "Use a reset or recovery code" opens `openFlow('password_reset')`; the Relay account start page opens `openFlow('relay_account')` | R54, R56 (screens agreed with the friends/DMs thread) |
+| (build script) | Run `lingui extract --locale en-US` before `codegen`, so the Relay screens' English text is in the source catalogue (asked of the foundation) | Build |
+
+Hooks other areas call (no Fluxer file change): `RelayScreens.openEncryption`,
+`openVerify` (messaging and profile card), `openSoundSetup` and `openSquads`
+(voice), `openFlow`.

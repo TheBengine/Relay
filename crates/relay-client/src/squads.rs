@@ -9,12 +9,12 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const MAX_SQUADS: usize = 8;
-pub(super) const MAX_MEMBERS: usize = 16;
-pub(super) const MAX_NAME: usize = 32;
+pub(crate) const MAX_SQUADS: usize = 8;
+pub(crate) const MAX_MEMBERS: usize = 16;
+pub(crate) const MAX_NAME: usize = 32;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Squad {
+pub(crate) struct Squad {
     pub name: String,
     /// User ids in this community.
     pub members: BTreeSet<String>,
@@ -22,13 +22,13 @@ pub(super) struct Squad {
 
 /// Squads per community scope (the same scope that keeps per-person volume).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Squads {
+pub(crate) struct Squads {
     #[serde(default)]
     scopes: BTreeMap<String, Vec<Squad>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum SquadError {
+pub(crate) enum SquadError {
     EmptyName,
     NameTooLong,
     NameTaken,
@@ -38,7 +38,7 @@ pub(super) enum SquadError {
 }
 
 impl SquadError {
-    pub(super) fn text(&self) -> &'static str {
+    pub(crate) fn text(&self) -> &'static str {
         match self {
             Self::EmptyName => "Give the squad a name.",
             Self::NameTooLong => "Use a name of 32 characters or fewer.",
@@ -62,7 +62,7 @@ fn clean_name(name: &str) -> Result<String, SquadError> {
 }
 
 impl Squads {
-    pub(super) fn list(&self, scope: &str) -> &[Squad] {
+    pub(crate) fn list(&self, scope: &str) -> &[Squad] {
         self.scopes.get(scope).map_or(&[], Vec::as_slice)
     }
 
@@ -79,7 +79,7 @@ impl Squads {
             .any(|s| Some(s.name.as_str()) != except && s.name.to_lowercase() == name.to_lowercase())
     }
 
-    pub(super) fn create(&mut self, scope: &str, name: &str) -> Result<String, SquadError> {
+    pub(crate) fn create(&mut self, scope: &str, name: &str) -> Result<String, SquadError> {
         let name = clean_name(name)?;
         if self.taken(scope, &name, None) {
             return Err(SquadError::NameTaken);
@@ -92,7 +92,7 @@ impl Squads {
         Ok(name)
     }
 
-    pub(super) fn rename(&mut self, scope: &str, from: &str, to: &str) -> Result<String, SquadError> {
+    pub(crate) fn rename(&mut self, scope: &str, from: &str, to: &str) -> Result<String, SquadError> {
         let to = clean_name(to)?;
         if self.taken(scope, &to, Some(from)) {
             return Err(SquadError::NameTaken);
@@ -101,7 +101,7 @@ impl Squads {
         Ok(to)
     }
 
-    pub(super) fn delete(&mut self, scope: &str, name: &str) -> Result<(), SquadError> {
+    pub(crate) fn delete(&mut self, scope: &str, name: &str) -> Result<(), SquadError> {
         let list = self.scopes.get_mut(scope).ok_or(SquadError::Missing)?;
         let before = list.len();
         list.retain(|s| s.name != name);
@@ -114,7 +114,7 @@ impl Squads {
         Ok(())
     }
 
-    pub(super) fn add(&mut self, scope: &str, name: &str, user: &str) -> Result<(), SquadError> {
+    pub(crate) fn add(&mut self, scope: &str, name: &str, user: &str) -> Result<(), SquadError> {
         let squad = self.find_mut(scope, name)?;
         if !squad.members.contains(user) && squad.members.len() >= MAX_MEMBERS {
             return Err(SquadError::TooManyMembers);
@@ -123,7 +123,7 @@ impl Squads {
         Ok(())
     }
 
-    pub(super) fn remove(&mut self, scope: &str, name: &str, user: &str) -> Result<(), SquadError> {
+    pub(crate) fn remove(&mut self, scope: &str, name: &str, user: &str) -> Result<(), SquadError> {
         self.find_mut(scope, name)?.members.remove(user);
         Ok(())
     }

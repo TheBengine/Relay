@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 #[path = "role_templates.rs"]
 mod role_templates;
 #[path = "access_check.rs"]
-mod access_check;
+pub(crate) mod access_check;
 include!("roles_ui.rs");
 include!("social_ui.rs");
 include!("friends_overview_ui.rs");

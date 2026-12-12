@@ -1,0 +1,21 @@
+diff --git a/fluxer_app/src/features/channel/components/direct_message/DirectMessageList.tsx b/fluxer_app/src/features/channel/components/direct_message/DirectMessageList.tsx
+index 5b37f846b..120dfded4 100644
+--- a/fluxer_app/src/features/channel/components/direct_message/DirectMessageList.tsx
++++ b/fluxer_app/src/features/channel/components/direct_message/DirectMessageList.tsx
+@@ -69,6 +69,7 @@ import {
+ 	UserPlusIcon,
+ 	UsersThreeIcon,
+ } from '@phosphor-icons/react';
++import {RelayGroupInvitationsRow} from '@app/relay/people/GroupInvitationsRow'; // relay-patch
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
+ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+@@ -613,6 +614,8 @@ export const DMList = observer(() => {
+ 							</div>
+ 						</ClickableItem>
+ 					)}
++					{/* relay-patch: invitations to Friends groups, which are joined only by accepting */}
++					<RelayGroupInvitationsRow Item={ClickableItem} styles={styles} />
+ 					{personalNotesVisible && (
+ 						<ClickableItem
+ 							isSelected={shouldHighlightPersonalNotes}

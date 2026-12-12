@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Draws one Rust-driven Relay flow (see state/FlowTypes.ts) with Fluxer's
+// Modal, Input, RadioGroup, Checkbox-style Switch and Buttons.
+
+import * as Modal from '@app/features/app/components/dialogs/Modal';
+import {Button} from '@app/features/ui/button/Button';
+import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {useEffect, useState} from 'react';
+import {Block, Field} from '../components/RelayBlocks';
+import {FieldError, Note} from '../components/RelayControls';
+import styles from '../components/RelaySettings.module.css';
+import {RelayError, RelayHost} from '../host/RelayHost';
+import type {FlowEvent, FlowKind, FlowView} from '../state/FlowTypes';
+
+export function FlowModal({kind, params}: {kind: FlowKind; params?: Record<string, unknown>}) {
+	const [flowId, setFlowId] = useState<string | null>(null);
+	const [view, setView] = useState<FlowView | null>(null);
+	const [error, setError] = useState<RelayError | null>(null);
+	const [pending, setPending] = useState<string | null>(null);
+
+	useEffect(() => {
+		let id: string | null = null;
+		let live = true;
+		const stop = RelayHost.subscribe('flow', (value) => {
+			const event = value as FlowEvent;
+			if (!live || event.flow_id !== id) return;
+			if (event.view === null) ModalCommands.pop();
+			else setView(event.view);
+		});
+		RelayHost.call<{flow_id: string; view: FlowView}>('flow.open', {kind, params: params ?? {}})
+			.then((opened) => {
+				if (!live) return;
+				id = opened.flow_id;
+				setFlowId(opened.flow_id);
+				setView(opened.view);
+			})
+			.catch((e: RelayError) => live && setError(e));
+		return () => {
+			live = false;
+			stop();
+			if (id) void RelayHost.call('flow.close', {flow_id: id}).catch(() => undefined);
+		};
+	}, [kind, params]);
+
+	const input = (field: string, value: string | boolean | number) => {
+		if (!flowId) return;
+		void RelayHost.call('flow.input', {flow_id: flowId, field, value}).catch(setError);
+	};
+	const act = async (action: string) => {
+		if (!flowId) return;
+		setPending(action);
+		setError(null);
+		try {
+			await RelayHost.call('flow.action', {flow_id: flowId, action});
+		} catch (e) {
+			setError(e as RelayError);
+		} finally {
+			setPending(null);
+		}
+	};
+
+	return (
+		<Modal.Root size="medium" centered data-flx={`relay.flow.${kind}`}>
+			<Modal.Header title={view?.title ?? ''} />
+			<Modal.Content>
+				<Modal.ContentLayout>
+					<div className={styles.stack}>
+						{view?.step && <Note>{view.step}</Note>}
+						{view?.blocks.map((block, index) => <Block key={`${index}-${block.kind}`} block={block} />)}
+						{view?.fields.map((field) => <Field key={field.id} field={field} onInput={input} />)}
+						<FieldError error={error} />
+					</div>
+				</Modal.ContentLayout>
+			</Modal.Content>
+			<Modal.Footer>
+				{view?.actions.map((action) => (
+					<Button
+						key={action.id}
+						variant={action.variant}
+						disabled={!action.enabled || pending !== null}
+						submitting={pending === action.id || action.busy}
+						onClick={() => void act(action.id)}
+						data-flx={`relay.flow.${kind}.${action.id}`}
+					>
+						{action.label}
+					</Button>
+				))}
+			</Modal.Footer>
+		</Modal.Root>
+	);
+}

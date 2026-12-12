@@ -205,7 +205,7 @@ impl Config {
     pub(crate) fn prepared_list_for_test(&self) -> reqwest::blocking::Request {
         self.list.try_clone().unwrap().build().unwrap()
     }
-    fn copy(&self) -> Option<Self> {
+    pub(crate) fn copy(&self) -> Option<Self> {
         Some(Self {
             session: self.session,
             private_route: self.private_route.clone(),

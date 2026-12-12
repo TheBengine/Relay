@@ -1,0 +1,698 @@
+//! The "Join a friend's server" flow (`flow.open {kind: "join"}`), the
+//! relay-web form of the egui invitation steps (`onboarding_ui.rs`
+//! friend_invitation_entry / friend_server_step / the account form). The
+//! decisions are the egui ones, reused rather than copied: the invitation
+//! parser, the route measuring job (`route_choice`), the server identity
+//! check (`connection_setup`), and `Command::CheckServer`, then
+//! `RememberNextLogins` + `Command::Auth`.
+//!
+//! The same dialog is the `password_reset` flow (`params.url` of a saved
+//! community): it checks that server and opens on "Use a reset or recovery
+//! code" (egui `password_reset_ui.rs`), which then signs in.
+//!
+//! Not in this window yet, said in the dialog instead of hidden: invitations
+//! that need a private network (Tailscale) and passkey sign-in. Finding a
+//! server on the local network is left out; an invitation is needed.
+
+use super::super::super::{media, Core};
+use crate::community::{normalize_url, SavedCommunity};
+use crate::connection_setup::JoinFlow;
+use crate::invitation::Invitation;
+use crate::network::{Command, CommandOrigin, Update};
+use crate::relay_web::panel::{Action, Block, Field, FlowView, Variant};
+use crate::route_choice::{self, Capabilities, ConnectionPrefs, Job, Plan, Refused};
+use relay_fluxer_bridge::relay_host::ApiError;
+use relay_protocol::AuthRequest;
+use serde_json::Value;
+use std::time::Duration;
+
+pub(super) enum Step {
+    /// Waiting for the invitation text.
+    Paste,
+    /// Several routes are being measured.
+    Routing(Job),
+    /// The chosen route was refused; it may be allowed once.
+    Refused(Refused),
+    /// The invitation needs a private network this window cannot open yet.
+    Private,
+    /// Checking the server's identity (`CheckServer`), or showing why not.
+    Checking,
+    /// Username and password.
+    Account,
+    /// The address is plain http:// to another machine: ask before the
+    /// password goes out, as the egui "This connection is not encrypted".
+    Cleartext,
+    /// `Auth` was sent; waiting for `Connected` or `Error`.
+    Signing,
+}
+
+pub(super) struct Join {
+    pub(super) step: Step,
+    form: JoinFlow,
+    /// The page has typed this much; the paste box keeps it.
+    text: String,
+    error: Option<String>,
+    remember: bool,
+    /// The server asked for an authenticator code.
+    factor_required: bool,
+    /// "Forgot your password?": a reset or recovery code and a new password
+    /// instead of the password.
+    resetting: bool,
+}
+
+fn connection_prefs() -> ConnectionPrefs {
+    media::prefs_get::<ConnectionPrefs>("connection").unwrap_or_default()
+}
+
+/// `params.invitation`: a link opened from outside (deep link) fills the box.
+pub(super) fn start(params: &Value) -> Join {
+    let text = params.get("invitation").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let mut join = Join {
+        step: Step::Paste,
+        form: JoinFlow::default(),
+        text: String::new(),
+        error: None,
+        remember: media::prefs_get::<bool>("remember_session").unwrap_or(true),
+        factor_required: false,
+        resetting: false,
+    };
+    join.text = text;
+    if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
+        join.form.username = name;
+    }
+    join
+}
+
+/// `flow.open {kind: "password_reset", params: {url}}` for a saved community,
+/// and `kind: "sign_in"` (`resetting` false) to sign in to it again.
+pub(super) fn start_saved(core: &mut Core, params: &Value, resetting: bool) -> Result<Join, ApiError> {
+    let url = params.get("url").and_then(Value::as_str).ok_or_else(|| ApiError::field("url", "Which community?"))?;
+    let url = normalize_url(url).map_err(|error| ApiError::field("url", error))?;
+    let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let entry = saved.iter().find(|s| normalize_url(&s.url).ok().as_deref() == Some(url.as_str()));
+    let mut join = start(params);
+    join.form.url = url;
+    join.form.registering = false;
+    join.resetting = resetting;
+    if let Some(entry) = entry {
+        if !entry.username.is_empty() {
+            join.form.username = entry.username.clone();
+        }
+        join.form.setup.saved_server_id = (!entry.server_id.is_empty()).then(|| entry.server_id.clone());
+    }
+    check(core, &mut join, false);
+    Ok(join)
+}
+
+/// Starts measuring or deciding the route, as `start_joining_with_prefs`.
+fn begin(core: &mut Core, join: &mut Join, invitation: Invitation, prefs: ConnectionPrefs) {
+    join.error = None;
+    join.form.setup.edited(&mut join.form.invite);
+    let caps = Capabilities::current();
+    let all = route_choice::candidates(&invitation);
+    if matches!(route_choice::plan(&all, prefs.mode, caps), Plan::Probe(_)) {
+        let wake = core.repaint_context().clone();
+        join.step = Step::Routing(Job::start_for_login(invitation, prefs, caps, false, move || wake.request_repaint()));
+        return;
+    }
+    // One route needs no measuring, so deciding does not touch the network.
+    let prober = route_choice::HealthProber::for_invitation(&invitation);
+    let outcome = route_choice::decide_for_login(&invitation, &prefs, caps, &prober, false);
+    finish(core, join, invitation, outcome);
+}
+
+fn finish(core: &mut Core, join: &mut Join, original: Invitation, outcome: route_choice::Outcome) {
+    match outcome.invitation {
+        Ok(invitation) => adopt(core, join, invitation, Some(outcome.summary)),
+        Err(message) => {
+            join.step = Step::Refused(Refused {
+                invitation: original,
+                message,
+                overridable: outcome.needs_consent,
+                shared_account: false,
+            });
+        }
+    }
+}
+
+/// `adopt_invitation`: the chosen route becomes the form's address.
+fn adopt(core: &mut Core, join: &mut Join, invitation: Invitation, note: Option<String>) {
+    if crate::iroh_route::is_iroh(&invitation.server) {
+        if let Some(route) = &invitation.iroh {
+            crate::iroh_route::register(&crate::iroh_route::SavedIroh::from_invitation(route));
+        }
+    }
+    let private = crate::invitation::private_address(&invitation.server);
+    join.form.url = invitation.server.clone();
+    join.form.invite = invitation.code.clone();
+    join.form.password.clear();
+    join.form.registering = true;
+    join.form.setup.invitation = Some(invitation);
+    join.form.setup.route_note = note.filter(|n| !n.is_empty());
+    if private {
+        join.step = Step::Private;
+        return;
+    }
+    check(core, join, false);
+}
+
+/// `check_friend_server`.
+fn check(core: &mut Core, join: &mut Join, retry: bool) {
+    join.step = Step::Checking;
+    join.error = None;
+    let request_id = core.request_id();
+    let state = &mut join.form.setup;
+    match state.begin_check(&join.form.url, request_id, retry) {
+        Ok(Some(url)) => {
+            let command = Command::CheckServer {
+                cancel: state.check_cancellation(),
+                authority: state.invitation.as_ref().and_then(|i| i.authority.clone()),
+                locator_invite: state.invitation.as_ref().filter(|i| i.authority.is_some()).map(|i| i.code.clone()),
+                url: url.clone(),
+                request_id,
+            };
+            if let Err(refused) = core.send(command) {
+                let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.").to_owned();
+                state.accept(&join.form.url, &url, request_id, Err(message));
+            }
+        }
+        Ok(None) => {}
+        Err(error) => state.result = Some(Err(error)),
+    }
+}
+
+pub(super) fn input(join: &mut Join, field: &str, value: &Value) -> Result<(), ApiError> {
+    let text = || value.as_str().map(str::to_owned).ok_or_else(|| ApiError::field(field, "Expected text."));
+    match (field, &join.step) {
+        ("invitation", Step::Paste) => join.text = text()?,
+        ("username", Step::Account) => join.form.username = text()?,
+        ("password", Step::Account) => join.form.password = text()?,
+        ("second_factor", Step::Account) => join.form.second_factor = text()?,
+        ("reset_code", Step::Account) if join.resetting => join.form.reset_code = text()?,
+        ("new_password", Step::Account) if join.resetting => join.form.new_password = text()?,
+        ("remember", Step::Account) => {
+            join.remember = value.as_bool().ok_or_else(|| ApiError::field(field, "Expected on or off."))?;
+            media::prefs_set("remember_session", &join.remember).map_err(ApiError::failed)?;
+        }
+        _ => return Err(ApiError::field("field", "This step has no such field.")),
+    }
+    Ok(())
+}
+
+/// A button. Returns true when the dialog should close.
+pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<bool, ApiError> {
+    match (action, &join.step) {
+        ("join", Step::Paste) => match Invitation::parse(&join.text) {
+            Ok(invitation) => begin(core, join, invitation, connection_prefs()),
+            Err(error) => join.error = Some(error),
+        },
+        ("cancel", Step::Routing(_)) | ("another", Step::Refused(_) | Step::Private | Step::Checking | Step::Account) => {
+            join.form.setup.edited(&mut join.form.invite);
+            join.form.password.clear();
+            join.form.url.clear();
+            join.error = None;
+            join.step = Step::Paste;
+        }
+        ("retry" | "allow_once", Step::Refused(_)) => {
+            let Step::Refused(refused) = std::mem::replace(&mut join.step, Step::Paste) else { unreachable!() };
+            let mut prefs = connection_prefs();
+            if action == "allow_once" {
+                if !refused.overridable {
+                    join.step = Step::Refused(refused);
+                    return Err(ApiError::field("action", "This connection cannot be allowed."));
+                }
+                // For this one invitation only; the setting itself is untouched.
+                prefs.allow_plain_public_login = true;
+            }
+            begin(core, join, refused.invitation, prefs);
+        }
+        ("retry", Step::Checking) => check(core, join, true),
+        ("switch_mode", Step::Account) => {
+            join.form.registering = !join.form.registering;
+            join.resetting = false;
+            join.error = None;
+            join.factor_required = false;
+        }
+        ("forgot", Step::Account) if !join.form.registering => {
+            join.resetting = true;
+            join.error = None;
+        }
+        ("back_to_sign_in", Step::Account) => {
+            join.resetting = false;
+            join.form.reset_code.clear();
+            join.form.new_password.clear();
+            join.error = None;
+        }
+        ("submit", Step::Account) => submit(core, join, false)?,
+        ("allow_plain", Step::Cleartext) => {
+            join.step = Step::Account;
+            submit(core, join, true)?;
+        }
+        ("cancel_plain", Step::Cleartext) => {
+            join.step = Step::Account;
+            join.error = Some(crate::cleartext::DECLINED.into());
+        }
+        _ => return Err(ApiError::field("action", "This button is not part of this step.")),
+    }
+    Ok(false)
+}
+
+fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), ApiError> {
+    if !join.form.setup.verified_for(&join.form.url) {
+        return Err(ApiError::field("action", "Relay has not checked this server yet."));
+    }
+    if join.resetting {
+        // As `password_reset_ui::ready`.
+        let whole_code = join.form.reset_code.chars().filter(char::is_ascii_hexdigit).count() == 32;
+        if join.form.username.trim().is_empty() || !whole_code || !(10..=256).contains(&join.form.new_password.len()) {
+            join.error = Some("Fill in your username, the whole code and a new password of at least 10 characters.".into());
+            return Ok(());
+        }
+    } else if join.form.username.trim().is_empty() || join.form.password.is_empty() {
+        join.error = Some("Fill in a username and a password.".into());
+        return Ok(());
+    }
+    let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let expected_server_id = match join.form.setup.expected_id_with_saved(&join.form.url, &saved) {
+        Ok(id) => id,
+        Err(error) => {
+            join.error = Some(error);
+            return Ok(());
+        }
+    };
+    let send = |core: &Core, command| core.send(command).map_err(|refused| {
+        let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.");
+        ApiError::new(relay_fluxer_bridge::relay_host::ErrorCode::Busy, message)
+    });
+    // The worker refuses a password over plain http:// without this; the
+    // list is the one the egui window keeps (`unencrypted_ok`).
+    if let Some(canonical) = crate::cleartext::needs_consent(&join.form.url) {
+        let mut allowed: Vec<String> = media::prefs_get("unencrypted_ok").unwrap_or_default();
+        if !allowed.contains(&canonical) {
+            if !allow_plain {
+                join.step = Step::Cleartext;
+                return Ok(());
+            }
+            allowed.push(canonical.clone());
+            // Bounded: the oldest acknowledgement is asked again first.
+            let extra = allowed.len().saturating_sub(64);
+            allowed.drain(..extra);
+            media::prefs_set("unencrypted_ok", &allowed).map_err(ApiError::failed)?;
+        }
+        send(core, Command::AllowUnencrypted { url: canonical })?;
+    }
+    send(core, Command::RememberNextLogins { enabled: join.remember })?;
+    if join.resetting {
+        // The code and new password live only in the open form: cleared once sent.
+        send(core, Command::ResetPassword {
+            url: join.form.url.trim().to_owned(),
+            username: join.form.username.trim().to_owned(),
+            code: std::mem::take(&mut join.form.reset_code),
+            new_password: std::mem::take(&mut join.form.new_password),
+        })?;
+        join.error = None;
+        join.step = Step::Signing;
+        return Ok(());
+    }
+    let request_id = core.request_id();
+    send(core, Command::Auth {
+        authority: join.form.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+        url: join.form.url.clone(),
+        expected_server_id,
+        request: AuthRequest {
+            second_factor: (!join.form.registering && !join.form.second_factor.trim().is_empty())
+                .then(|| join.form.second_factor.trim().to_owned()),
+            initial_protection: None,
+            username: join.form.username.trim().into(),
+            password: join.form.password.clone(),
+            invite: join.form.invite.trim().into(),
+        },
+        register: join.form.registering,
+        request_id,
+    })?;
+    join.error = None;
+    join.step = Step::Signing;
+    Ok(())
+}
+
+/// Answers from Relay's core. Returns (changed, close).
+pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (bool, bool) {
+    match update {
+        Update::ServerChecked { resolved, url, request_id, result } if matches!(join.step, Step::Checking) => {
+            join.form.accept_checked(url, *request_id, result.clone(), resolved.clone());
+            if join.form.setup.verified_for(&join.form.url) {
+                join.step = Step::Account;
+            }
+            (true, false)
+        }
+        Update::Error(error) if matches!(join.step, Step::Signing) => {
+            // As `authenticator_ui::required`.
+            join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
+            join.error = Some(friendly(error));
+            join.form.password.clear();
+            join.step = Step::Account;
+            (true, false)
+        }
+        Update::Connected { url, bootstrap, .. } | Update::AccountLoginComplete { url, bootstrap, .. }
+            if matches!(join.step, Step::Signing) && normalize_url(&join.form.url).ok().as_deref() == Some(url.as_str()) =>
+        {
+            joined(core, join, url, bootstrap);
+            (true, true)
+        }
+        _ => (false, false),
+    }
+}
+
+/// What egui does after a successful join: remember the community, make it
+/// the one Relay opens next time, and send the invitation's device proof once.
+fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protocol::Bootstrap) {
+    let mut saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let username = join.form.username.trim().to_owned();
+    if let Some(entry) = saved.iter_mut().find(|s| s.url == url) {
+        entry.username = username;
+        entry.name = bootstrap.server_name.clone();
+        entry.server_id = bootstrap.server_id.clone();
+        entry.iroh = crate::iroh_route::saved_for(url).or(entry.iroh.take());
+    } else {
+        saved.push(SavedCommunity {
+            url: url.to_owned(),
+            server_id: bootstrap.server_id.clone(),
+            name: bootstrap.server_name.clone(),
+            username,
+            iroh: crate::iroh_route::saved_for(url),
+            ..Default::default()
+        });
+        if saved.len() > 12 {
+            saved.remove(0);
+        }
+    }
+    if let Err(error) = media::prefs_set("communities", &saved).and_then(|_| media::prefs_set("server", &url)) {
+        eprintln!("relay-web: could not remember the joined community: {error}");
+    }
+    let proof = join.form.setup.invitation.as_ref().and_then(|i| i.proof.clone());
+    if let Some(proof) = proof {
+        let origin = CommandOrigin { url: url.to_owned(), server_id: bootstrap.server_id.clone(), user_id: bootstrap.user.id.clone() };
+        if let Err(refused) = core.send(Command::AttestInvitation { origin, proof }) {
+            eprintln!("relay-web: the invitation proof was not sent: {:?}", refused.body);
+        }
+    }
+    join.form.password.clear();
+}
+
+fn friendly(error: &str) -> String {
+    match error {
+        relay_protocol::AUTHENTICATOR_REQUIRED => "Enter the code from your authenticator app.".into(),
+        relay_protocol::AUTHENTICATOR_INVALID => "That authenticator code didn't work. Try the newest code.".into(),
+        other => other.to_owned(),
+    }
+}
+
+/// The routing job, polled on every pass of the bridge loop.
+pub(super) fn tick(core: &mut Core, join: &mut Join) -> bool {
+    let Step::Routing(job) = &mut join.step else {
+        return false;
+    };
+    match job.poll() {
+        Some(outcome) => {
+            let original = job.original.clone();
+            finish(core, join, original, outcome);
+            true
+        }
+        // The waiting text changes after 2 s and 10 s.
+        None => {
+            let waited = job.waited();
+            [Duration::from_secs(2), Duration::from_secs(10)]
+                .iter()
+                .any(|mark| waited >= *mark && waited < *mark + Duration::from_millis(150))
+        }
+    }
+}
+
+fn text_field(id: &str, label: &str, value: &str, placeholder: Option<&str>, max: u32) -> Field {
+    Field::Text {
+        id: id.into(),
+        label: label.into(),
+        value: value.into(),
+        placeholder: placeholder.map(Into::into),
+        max: Some(max),
+        error: None,
+    }
+}
+
+pub(super) fn view(join: &Join) -> FlowView {
+    let mut view = FlowView { title: "Join a friend's server".into(), ..Default::default() };
+    let another = || Action::new("another", "Use another invitation", Variant::Secondary);
+    match &join.step {
+        Step::Paste => {
+            view.blocks.push(Block::Text { text: "Paste the invitation your friend sent you.".into() });
+            view.fields.push(text_field("invitation", "Invitation", &join.text, Some("https://… or relay://…"), 8192));
+            view.blocks.push(Block::Note { text: "Relay checks the connection before you sign in.".into() });
+            let mut join_button = Action::new("join", "Join server", Variant::Primary);
+            join_button.enabled = !join.text.trim().is_empty();
+            view.actions.push(join_button);
+        }
+        Step::Routing(job) => {
+            let waited = job.waited();
+            let detail = if waited > Duration::from_secs(10) {
+                "This is taking longer than usual. Your friend's PC may be off or Relay closed there. You can cancel and try again later."
+            } else if waited > Duration::from_secs(2) {
+                "Trying each way your friend offered and picking the fastest."
+            } else {
+                "This usually takes a few seconds."
+            };
+            view.blocks.push(Block::Status { text: "Connecting to your friend's server…".into(), busy: true });
+            view.blocks.push(Block::Note { text: detail.into() });
+            view.actions.push(Action::new("cancel", "Cancel", Variant::Secondary));
+        }
+        Step::Refused(refused) => {
+            if refused.overridable {
+                view.blocks.push(Block::Warning { title: "This connection isn't secure".into(), text: refused.message.clone() });
+                view.blocks.push(Block::Note {
+                    text: "Only continue if you trust the network you are on, for example your own home.".into(),
+                });
+                view.actions.push(another());
+                view.actions.push(Action::new("allow_once", "Use it anyway", Variant::Danger));
+            } else {
+                view.blocks.push(Block::Warning { title: "Relay could not connect".into(), text: refused.message.clone() });
+                view.actions.push(another());
+                view.actions.push(Action::new("retry", "Try again", Variant::Primary));
+            }
+        }
+        Step::Private => {
+            view.blocks.push(Block::Warning {
+                title: "This invitation uses a private network".into(),
+                text: "Your friend shared this server over Tailscale. Joining that way is not in this window yet. Open the invitation in the classic Relay window, or ask your friend to turn on internet sharing and send a new invitation.".into(),
+            });
+            view.actions.push(another());
+        }
+        Step::Checking => match &join.form.setup.result {
+            Some(Err(error)) => {
+                let unreachable = error.contains("Cannot reach") || error == crate::network::SERVER_TIMEOUT;
+                if unreachable {
+                    view.blocks.push(Block::Warning {
+                        title: "Your friend's server didn't respond".into(),
+                        text: "Ask your friend to open Relay. Under their server's name it should say \"Friends can join\".".into(),
+                    });
+                } else {
+                    view.blocks.push(Block::Warning { title: "Relay could not connect".into(), text: error.clone() });
+                }
+                view.actions.push(another());
+                view.actions.push(Action::new("retry", "Try again", Variant::Primary));
+            }
+            _ => {
+                view.blocks.push(Block::Status { text: "Connecting to your friend's server…".into(), busy: true });
+                view.actions.push(another());
+            }
+        },
+        Step::Account | Step::Signing => account_view(join, &mut view),
+        Step::Cleartext => {
+            let (title, body) = crate::cleartext::dialog_text(&join.form.url);
+            view.blocks.push(Block::Warning { title, text: body });
+            view.blocks.push(Block::Note { text: "Safer: ask the host for an https:// or iroh invitation.".into() });
+            view.actions.push(Action::new("cancel_plain", "Cancel", Variant::Secondary));
+            view.actions.push(Action::new("allow_plain", "Sign in anyway", Variant::Danger));
+        }
+    }
+    if let Some(error) = &join.error {
+        view.blocks.push(Block::Error { text: error.clone() });
+    }
+    view
+}
+
+fn account_view(join: &Join, view: &mut FlowView) {
+    let server_name = match &join.form.setup.result {
+        Some(Ok(server)) => Some(server.server_name.clone()),
+        _ => None,
+    };
+    let registering = join.form.registering;
+    view.title = match (&server_name, registering) {
+        (Some(name), true) => format!("Join {name}"),
+        (Some(name), false) => format!("Sign in to {name}"),
+        (None, true) => "Create your account".into(),
+        (None, false) => "Sign in".into(),
+    };
+    if let Some(note) = &join.form.setup.route_note {
+        view.blocks.push(Block::Success { text: note.clone() });
+    }
+    view.blocks.push(Block::Text {
+        text: if registering {
+            "Choose a username and password for this server."
+        } else {
+            "Use the username and password you made on this server."
+        }
+        .into(),
+    });
+    if join.resetting {
+        reset_view(join, view);
+        return;
+    }
+    view.fields.push(text_field("username", "Username", &join.form.username, None, 32));
+    view.fields.push(Field::password(
+        "password",
+        "Password",
+        if registering { "Use at least 10 characters." } else { "" },
+    ));
+    if !registering && join.factor_required {
+        view.fields.push(text_field("second_factor", "Authenticator code", "", Some("123456"), 16));
+    }
+    view.fields.push(Field::Check {
+        id: "remember".into(),
+        label: "Keep me signed in".into(),
+        description: None,
+        value: join.remember,
+    });
+    let signing = matches!(join.step, Step::Signing);
+    let mut switch = Action::new(
+        "switch_mode",
+        if registering { "I already have an account here" } else { "Create an account" },
+        Variant::Secondary,
+    );
+    switch.enabled = !signing;
+    view.actions.push(switch);
+    let mut submit = Action::new(
+        "submit",
+        if signing {
+            "Connecting…"
+        } else if registering {
+            "Create account and join"
+        } else {
+            "Sign in"
+        },
+        Variant::Primary,
+    );
+    submit.enabled = !signing;
+    submit.busy = signing;
+    view.actions.push(submit);
+    if !registering {
+        let mut forgot = Action::new("forgot", "Forgot your password?", Variant::Secondary);
+        forgot.enabled = !signing;
+        view.actions.insert(0, forgot);
+        view.blocks.push(Block::Note { text: "Passkeys are in the classic Relay window for now.".into() });
+    }
+}
+
+/// "Use a reset or recovery code", as the egui section under sign-in.
+fn reset_view(join: &Join, view: &mut FlowView) {
+    view.title = "Set a new password".into();
+    view.blocks.push(Block::Text {
+        text: "For a community password: after the community moved to a new host, or if you forgot it. Ask an administrator for a reset code, or use the recovery code you saved.".into(),
+    });
+    view.fields.push(text_field("username", "Username", &join.form.username, None, 32));
+    view.fields.push(Field::password("reset_code", "Reset or recovery code", "1a2b-3c4d-…"));
+    view.fields.push(Field::password("new_password", "New password", "At least 10 characters"));
+    view.fields.push(Field::Check {
+        id: "remember".into(),
+        label: "Keep me signed in".into(),
+        description: None,
+        value: join.remember,
+    });
+    let signing = matches!(join.step, Step::Signing);
+    let mut back = Action::new("back_to_sign_in", "Back to sign in", Variant::Secondary);
+    back.enabled = !signing;
+    view.actions.push(back);
+    let mut submit = Action::new("submit", if signing { "Connecting…" } else { "Set new password and sign in" }, Variant::Primary);
+    submit.enabled = !signing;
+    submit.busy = signing;
+    view.actions.push(submit);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "759d7267-21d3-43f0-a557-f294f6a2bb6b";
+
+    fn join(step: Step) -> Join {
+        let mut j = start(&serde_json::json!({}));
+        j.step = step;
+        j
+    }
+
+    #[test]
+    fn paste_step_needs_text_before_join() {
+        let mut j = join(Step::Paste);
+        let empty = view(&j);
+        assert!(empty.actions.iter().any(|a| a.id == "join" && !a.enabled));
+        input(&mut j, "invitation", &Value::String("x".into())).unwrap();
+        assert!(view(&j).actions.iter().any(|a| a.id == "join" && a.enabled));
+        assert!(input(&mut j, "password", &Value::String("x".into())).is_err(), "no password on the paste step");
+    }
+
+    #[test]
+    fn account_step_switches_between_register_and_sign_in() {
+        let mut j = join(Step::Account);
+        j.form.registering = true;
+        let v = view(&j);
+        assert_eq!(v.title, "Create your account");
+        assert!(v.actions.iter().any(|a| a.id == "submit" && a.label == "Create account and join"));
+        j.form.registering = false;
+        j.factor_required = true;
+        let v = view(&j);
+        assert!(v.fields.iter().any(|f| f.id() == "second_factor"));
+        assert!(v.actions.iter().any(|a| a.label == "Sign in"));
+    }
+
+    #[test]
+    fn private_and_refused_steps_offer_a_way_back() {
+        let invitation = Invitation::new("http://203.0.113.9:4580", ID, "CODE").unwrap();
+        for step in [
+            Step::Private,
+            Step::Refused(Refused { invitation, message: "plain".into(), overridable: true, shared_account: false }),
+        ] {
+            let v = view(&join(step));
+            assert!(v.actions.iter().any(|a| a.id == "another"));
+        }
+    }
+
+    #[test]
+    fn plain_http_to_another_machine_asks_before_the_password_goes_out() {
+        let mut j = join(Step::Cleartext);
+        j.form.url = "http://203.0.113.9:4580".into();
+        let v = view(&j);
+        assert!(v.blocks.iter().any(|b| matches!(b, Block::Warning { title, .. } if title == "This connection is not encrypted")));
+        assert!(v.actions.iter().any(|a| a.id == "allow_plain") && v.actions.iter().any(|a| a.id == "cancel_plain"));
+    }
+
+    #[test]
+    fn reset_asks_for_the_code_and_a_new_password_and_never_echoes_them() {
+        let mut j = join(Step::Account);
+        j.form.registering = false;
+        assert!(view(&j).actions.iter().any(|a| a.id == "forgot"));
+        j.resetting = true;
+        input(&mut j, "reset_code", &Value::String("1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d".into())).unwrap();
+        input(&mut j, "new_password", &Value::String("copper meadow lantern".into())).unwrap();
+        let v = view(&j);
+        assert_eq!(v.title, "Set a new password");
+        assert!(v.fields.iter().any(|f| f.id() == "reset_code") && v.fields.iter().any(|f| f.id() == "new_password"));
+        let text = serde_json::to_string(&v).unwrap();
+        assert!(!text.contains("1a2b3c4d") && !text.contains("copper meadow"));
+    }
+
+    #[test]
+    fn the_password_is_never_sent_to_the_page() {
+        let mut j = join(Step::Account);
+        j.form.password = "secret-password".into();
+        let text = serde_json::to_string(&view(&j)).unwrap();
+        assert!(!text.contains("secret-password"));
+    }
+}

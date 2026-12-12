@@ -11,6 +11,9 @@
 
 mod foundation;
 mod guild_admin;
+mod media;
+mod relay_only;
+mod voice;
 
 use crate::network::{Command, Network, Update};
 use eframe::egui;
@@ -84,7 +87,12 @@ impl Area {
 /// Areas are asked in this order and the first answer wins. Every area
 /// returns `None` outside its own written list of routes, so the order only
 /// breaks ties. The foundation's stand-in routes come last.
-pub(crate) const AREAS: &[Area] = &[guild_admin::AREA, foundation::AREA];
+pub(crate) const AREAS: &[Area] = &[
+    guild_admin::AREA,
+    voice::AREA,
+    relay_only::AREA,
+    foundation::AREA,
+];
 
 /// What the window sends to the bridge thread.
 pub(crate) enum HostEvent {
@@ -602,6 +610,7 @@ pub(crate) fn run(
     start: Start,
 ) -> Result<(), String> {
     let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
+    media::open(data_dir);
     let repaint = egui::Context::default();
     repaint.set_request_repaint_callback(move |_| wake());
     let mut host = host;
