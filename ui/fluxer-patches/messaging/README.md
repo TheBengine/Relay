@@ -13,6 +13,7 @@ Fluxer root) and this folder goes away.
 | `0003-speech-on-this-pc-only.patch` | `features/voice/utils/TtsSpeechUtils.ts` | "Speak message" and spoken notifications use only voices installed on this PC. WebView2 also lists online voices ("... Online (Natural)"), which send the decrypted text to a speech service. With no local voice the text is not spoken. |
 | `0004-protection-marks.patch` | `features/messaging/records/MessagingMessage.ts`, `features/channel/components/UserMessage.tsx` | The message keeps the bridge's `relay` field (Fluxer's model drops unknown fields) and the header shows `RelayProtectionMark` beside the time: nothing for end-to-end encrypted messages, an open lock for messages sent without end-to-end encryption, and marks for recovered or unreadable messages. |
 | `0005-composer-bars.patch` | `features/channel/components/ChannelTextarea.tsx` | `RelayComposerNotices` above the text box: why a message waits (device approval, key change, safety number review), and the consent bar when the owner turned off end-to-end encryption (keep encryption, accept and continue, details). |
+| `0006-no-reverse-search-on-local-pictures.patch` | `features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx`, `features/ui/action_menu/items/SearchMenuData.tsx` | "Reverse image search" is left out for pictures served from the window's own local address (decrypted files), which a search engine cannot open. A link preview's picture keeps it: its link is the public one. |
 
 Not patched, on purpose:
 
