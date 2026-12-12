@@ -473,14 +473,30 @@ fn saved_media_is_the_local_folder() {
             name: Some("cat".into())
         }
     );
+    // A message's embed: its GIF or its link preview's picture.
     assert_eq!(
-        status(plan(
+        plan(
             &mut f.ids,
             "POST",
             &format!("/channels/{c}/messages/{m}/memes"),
             json!({"embed_index": 0})
-        )),
-        404
+        ),
+        Plan::SaveMeme {
+            source: MemeSource::Embed {
+                conversation: general(&f),
+                message_id: "m1".into(),
+                index: 0
+            },
+            name: None
+        }
+    );
+    assert_eq!(
+        saved_preview_name("https://user@www.Example.com:8443/a?b", "0123456789abcdef"),
+        "Example.com-012345.png"
+    );
+    assert_eq!(
+        saved_preview_name("nonsense", "abcdef12"),
+        "preview-abcdef.png"
     );
     assert_eq!(
         plan(

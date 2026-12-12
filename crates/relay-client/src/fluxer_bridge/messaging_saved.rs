@@ -236,7 +236,49 @@ pub(super) fn save(core: &mut Core, source: MemeSource, name: Option<String>) ->
             attachment_id,
         } => save_attachment(core, conversation, &message_id, attachment_id, name),
         MemeSource::Url(link) => save_gif(core, &link, name),
+        MemeSource::Embed {
+            conversation,
+            message_id,
+            index,
+        } => save_embed(core, conversation, &message_id, index, name),
     }
+}
+
+/// A message's one embed: the GIF its link shows, or the link preview's
+/// picture, which is still in memory from being shown.
+fn save_embed(
+    core: &mut Core,
+    conversation: Conversation,
+    message_id: &str,
+    index: u64,
+    name: Option<String>,
+) -> Outcome {
+    let target = super::target_of(&conversation);
+    let Some(message) = super::cached(&conversation.server_id, &target, message_id) else {
+        return Outcome::Now(super::unknown_message());
+    };
+    let Some(link) = super::first_link(&message.content).filter(|_| index == 0) else {
+        return Outcome::Now(not_media());
+    };
+    if inbox::gif_id(&link).is_some() {
+        return save_gif(core, &link, name);
+    }
+    let key = relay_fluxer_bridge::messaging::embeds::preview_key(&link);
+    let Some(picture) = super::preview_picture(&key).filter(|p| p.status == 200) else {
+        return Outcome::Now(Response::error(
+            404,
+            "UNKNOWN_EMBED",
+            "The preview picture is no longer loaded. Open the message again and retry.",
+        ));
+    };
+    let file = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => inbox::renamed("x.png", name),
+        None => inbox::saved_preview_name(&link, &key),
+    };
+    if let Some(answer) = already_saved(core, &file) {
+        return Outcome::Now(answer);
+    }
+    Outcome::Now(write(core, &file, None, &picture.bytes))
 }
 
 fn save_attachment(

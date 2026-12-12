@@ -241,7 +241,7 @@ content is the GIF link (`online_gifs::message_id`).
 
 | Fluxer | Relay | Status |
 | --- | --- | --- |
-| Favourite memes `GET/POST/PATCH/DELETE /users/@me/memes...`, `POST /channels/{c}/messages/{m}/memes` (save from a message) | Relay keeps saved media as files in the local `saved-media` folder (`host_chat_ui`, `gif_library.rs`) and never on the host. The bridge lists that folder, saves a decrypted attachment there, and emits `FAVORITE_MEME_CREATE/DELETE`. Sending one uploads the file. | Local |
+| Favourite memes `GET/POST/PATCH/DELETE /users/@me/memes...`, `POST /channels/{c}/messages/{m}/memes` (save from a message) | Relay keeps saved media as files in the local `saved-media` folder (`host_chat_ui`, `gif_library.rs`) and never on the host. The bridge lists that folder, saves a decrypted attachment, a GIF or a link preview's picture (`embed_index`) there, and emits `FAVORITE_MEME_CREATE/DELETE`. Sending one uploads the file. | Local |
 | Favourite GIFs `.../favorite-gifs/resolve` | Relay's persisted favourite GIF ids. | Local |
 | Saved messages `GET/POST/DELETE /users/@me/saved-messages...` | Not in Relay. The bridge stores message references (not text) per account and loads the messages with `AroundMessage` when the list opens; emits `SAVED_MESSAGE_CREATE/DELETE`. | Local (new, small) |
 
@@ -276,16 +276,23 @@ Phosphor `LockSimple` / `LockSimpleOpen`.
 1. **Send waits** (`Update::SendWaiting {wait: SendWait}`): waiting for this
    device to be approved, for a key change, for key updates, for the other
    person's device, or for the user to review a changed security code. The
-   message stays in Fluxer's "sending" state; a line under it says why, with
-   Relay's existing wording, and the key-change case links to the review
-   screen (`CryptoAcceptKey` / `CryptoDismissNotice`).
+   send answers 400 `RELAY_SEND_WAITING` (`messaging/waits.rs`) and a
+   `messaging.sendWait` event puts a bar above the composer
+   (`RelayComposerNotices.tsx`, patch 0005) with Relay's existing wording and
+   a button to Encryption settings; the next send clears it.
 2. **Protection badges** (`Update::MessageProtections`, undecryptable
    placeholders, "Legacy message - not end-to-end encrypted"): a small lock or
-   warning mark in the message header. Carried to the client in a `relay`
-   object on the message JSON, which Fluxer's zod schemas ignore.
+   warning mark beside the message time (`RelayProtectionMark.tsx`, patch
+   0004). Carried to the client in a `relay` object on the message JSON;
+   patch 0004 keeps it on Fluxer's message model.
 3. **Sending without encryption** (`Command::OpenConsent`): in a community
    whose owner allows plain messages, the composer shows Relay's consent bar
-   before the first plain send.
+   (keep encryption / accept and continue / details) until the person
+   decides, then a one-line "Not end-to-end encrypted" reminder.
+   `messaging.protection`, `messaging.allowPlain`, `messaging.keepEncrypted`
+   write the same preference as the classic window and the Encryption tab;
+   handing the stored choice to the core after a start is the Relay-only
+   area's (`e2ee.open_mode.*`).
 4. **Community search off** notice (above).
 
 ## Changes Relay's core needs

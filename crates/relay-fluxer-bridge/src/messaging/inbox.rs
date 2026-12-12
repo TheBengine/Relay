@@ -120,6 +120,13 @@ pub enum MemeSource {
     },
     /// A GIF link (Relay saves GIFs from its GIF backend).
     Url(String),
+    /// The picture of a message's embed: its GIF, or its link preview's
+    /// picture that Relay's core fetched through the community's host.
+    Embed {
+        conversation: Conversation,
+        message_id: String,
+        index: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -651,10 +658,19 @@ fn save_meme_from_message(
             Some((_, attachment)) => Some(attachment.to_owned()),
             None => return Plan::Now(routes::invalid("attachment_id", "Unknown file.")),
         },
-        None if request.body["embed_index"].is_u64() => {
-            return Plan::Now(Response::unsupported("saving media from link previews"))
-        }
-        None => None,
+        None => match request.body["embed_index"].as_u64() {
+            Some(index) => {
+                return Plan::SaveMeme {
+                    source: MemeSource::Embed {
+                        conversation,
+                        message_id,
+                        index,
+                    },
+                    name: name(&request.body),
+                }
+            }
+            None => None,
+        },
     };
     Plan::SaveMeme {
         source: MemeSource::Attachment {
@@ -752,6 +768,22 @@ pub fn saved_name(attachment_id: &str, attachment_name: &str, wanted: Option<&st
 /// The classic window's name for a kept GIPHY GIF.
 pub fn saved_gif_name(gif_id: &str) -> String {
     format!("giphy-{}.gif", safe_file_name(gif_id))
+}
+
+/// The name for a kept link-preview picture (always PNG, as the bridge
+/// serves it), from the page's host when there is one.
+pub fn saved_preview_name(link: &str, key: &str) -> String {
+    let rest = link.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    let host = host.trim_start_matches("www.");
+    let short: String = key.chars().take(6).collect();
+    if host.is_empty() {
+        format!("preview-{short}.png")
+    } else {
+        format!("{}-{short}.png", safe_file_name(host))
+    }
 }
 
 /// `file` renamed to `name`, keeping its extension.
