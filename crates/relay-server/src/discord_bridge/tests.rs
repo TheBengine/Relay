@@ -344,6 +344,40 @@ struct Fixture {
 }
 
 #[tokio::test]
+async fn a_notice_that_keeps_the_binding_does_not_abandon_a_connection_being_set_up() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "private", 0).unwrap();
+    let app = router(state.clone());
+    let admin = signup(&app, "Admin", "").await;
+    let saved = policy(&state);
+    assert_eq!(save(&app, &admin.token, &saved).await.0, StatusCode::OK);
+    let revision = lock(&state.0.discord_credential).revision();
+    let mut changes = state.0.discord_changes.subscribe();
+    changes.borrow_and_update();
+    {
+        let waiting = binding_changed(&state, &mut changes, &saved, revision);
+        tokio::pin!(waiting);
+        // A status text or a retry request uses the same channel.
+        state
+            .0
+            .discord_changes
+            .send_modify(|v| *v = v.wrapping_add(1));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), &mut waiting)
+                .await
+                .is_err(),
+            "an unrelated notice must not end the attempt"
+        );
+        let mut off = saved.clone();
+        off.enabled = false;
+        assert_eq!(save(&app, &admin.token, &off).await.0, StatusCode::OK);
+        tokio::time::timeout(Duration::from_secs(1), &mut waiting)
+            .await
+            .expect("turning sharing off ends the attempt");
+    }
+}
+
+#[tokio::test]
 async fn host_key_rotation_replaces_gateway_and_removal_stops_reconnects() {
     use crate::discord_host::tests::host_request;
     let (events_tx, mut events) = tokio::sync::mpsc::unbounded_channel();
