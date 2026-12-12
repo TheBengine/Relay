@@ -1,0 +1,22 @@
+diff --git a/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css b/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
+index 5b79e69..ca75fea 100644
+--- a/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
++++ b/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
+@@ -75,6 +75,17 @@
+ 	gap: 0;
+ }
+ 
++/* relay-patch: a thin line between channel groups (text, voice, categories), as in Discord */
++.channelGroup + .channelGroup::before {
++	content: '';
++	display: block;
++	flex: 0 0 auto;
++	height: 0.0625rem;
++	margin: 0.5rem 0.75rem 0.25rem;
++	background: var(--background-modifier-hover);
++	pointer-events: none;
++}
++
+ .bottomDropZone {
+ 	position: relative;
+ 	height: 0.625rem;
