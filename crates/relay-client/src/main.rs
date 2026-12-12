@@ -19,6 +19,10 @@ mod windows_audio;
 
 #[cfg(windows)]
 mod account_webview;
+#[cfg(feature = "web-ui")]
+mod fluxer_bridge;
+#[cfg(feature = "web-ui")]
+mod web_shell;
 mod adaptive_audio;
 mod arrival_delay;
 #[cfg(feature = "native-rtc")]
@@ -313,6 +317,13 @@ fn main() -> eframe::Result<()> {
         }
     }
     relay_updater::initialize_tls_provider();
+    // The new UI is this binary's module tree with its own window. It starts
+    // here so the profile, the single-instance owner and the data location
+    // are set up exactly as for the classic window.
+    #[cfg(feature = "web-ui")]
+    if option_env!("CARGO_BIN_NAME") == Some("relay-web") || web_shell::preferred(&args) {
+        std::process::exit(web_shell::run(launch));
+    }
     let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))
         .expect("The bundled Relay icon must be a valid PNG")
         .into_rgba8();

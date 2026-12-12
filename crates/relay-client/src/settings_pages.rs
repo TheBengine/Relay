@@ -2320,6 +2320,16 @@ impl RelayApp {
             if !self.tray.as_ref().is_some_and(|tray| tray.available()) {
                 controls::description(ui, "The notification-area icon is unavailable. Closing the window will quit Relay.");
             }
+            #[cfg(feature = "web-ui")]
+            {
+                let before = self.prefs.classic_ui;
+                controls::switch_row(ui, "classic-interface", "Use the classic interface",
+                    "Relay opens in this earlier window. Turn it off and start Relay again to use the new interface.",
+                    &mut self.prefs.classic_ui);
+                if before != self.prefs.classic_ui {
+                    self.defer_preferences();
+                }
+            }
             controls::description(ui, "When you quit, the window disappears immediately while your servers finish shutting down in the background.");
             controls::divider(ui);
         }

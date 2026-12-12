@@ -1,0 +1,336 @@
+use super::*;
+use serde_json::json;
+
+const NOW: u64 = 1_765_454_400_000;
+
+fn bootstrap(server_id: &str, name: &str) -> Bootstrap {
+    serde_json::from_value(json!({
+        "server_name": name,
+        "server_id": server_id,
+        "server_presentation": {"name": name, "description": "", "accent": 1},
+        "user": {"id": "u1", "username": "benjamin", "role": "admin", "profile": {"display_name": "Benjamin"}},
+        "members": [
+            {"id": "u1", "username": "benjamin", "role": "admin", "profile": {"display_name": "Benjamin"}},
+            {"id": "u2", "username": "alice", "role": "member"}
+        ],
+        "channels": [{"id": "c1", "name": "general", "kind": "text", "topic": "", "position": 1}],
+        "roles": [],
+        "member_roles": [],
+        "voice_members": []
+    }))
+    .unwrap()
+}
+
+fn engine() -> (tempfile::TempDir, Engine) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Engine::new(IdMap::open(dir.path()).unwrap());
+    (dir, engine)
+}
+
+fn everyone_online(_: &str, _: &str) -> bool {
+    true
+}
+
+fn frames(effects: &[Effect]) -> Vec<Value> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Frame { text, .. } => Some(serde_json::from_str(text).unwrap()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Opens a connection and takes it through IDENTIFY and READY.
+fn identified(engine: &mut Engine, conn: Conn) {
+    engine.open(conn).unwrap();
+    let asked = engine.text(
+        conn,
+        r#"{"op":2,"d":{"token":"t","flags":30}}"#,
+        NOW,
+        &everyone_online,
+    );
+    assert_eq!(
+        asked,
+        [Asked::Identify {
+            conn,
+            token: "t".into()
+        }]
+    );
+    let ready = engine.build_ready("s", NOW).unwrap();
+    engine.ready(conn, ready);
+}
+
+#[test]
+fn a_new_connection_gets_hello_first() {
+    let (_dir, mut engine) = engine();
+    engine.open(1).unwrap();
+    let sent = frames(&engine.take_effects());
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["op"], 10);
+}
+
+#[test]
+fn ready_cannot_be_built_before_a_server_is_signed_in() {
+    let (_dir, mut engine) = engine();
+    assert!(engine.build_ready("s", NOW).is_none());
+    assert!(engine.own_user(NOW).is_none());
+}
+
+#[test]
+fn ready_lists_every_signed_in_server_and_one_own_user() {
+    let (_dir, mut engine) = engine();
+    assert!(engine.set_server(bootstrap("srv-a", "Alpha")));
+    assert!(engine.set_server(bootstrap("srv-b", "Beta")));
+    assert!(!engine.set_server(bootstrap("srv-a", "Alpha renamed")));
+    identified(&mut engine, 1);
+    let sent = frames(&engine.take_effects());
+    let ready = sent.iter().find(|frame| frame["t"] == "READY").unwrap();
+    let names: Vec<&str> = ready["d"]["guilds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|guild| guild["properties"]["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Alpha renamed", "Beta"]);
+    assert_eq!(
+        ready["d"]["user"]["id"],
+        engine.own_user(NOW).unwrap()["id"]
+    );
+}
+
+#[test]
+fn events_reach_only_connections_that_had_ready() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    engine.open(2).unwrap();
+    engine.take_effects();
+    engine.dispatch(&Dispatch {
+        event: "TYPING_START",
+        data: json!({}),
+    });
+    let effects = engine.take_effects();
+    assert_eq!(effects.len(), 1);
+    assert!(matches!(effects[0], Effect::Frame { conn: 1, .. }));
+}
+
+#[test]
+fn a_guild_sync_request_comes_back_for_the_area_hooks() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let guild = engine.guild("srv", NOW).unwrap();
+    let guild_id = guild["id"].as_str().unwrap().to_owned();
+    let channel_id = guild["channels"][0]["id"].as_str().unwrap().to_owned();
+    let frame = json!({"op": 14, "d": {"subscriptions": {guild_id.clone(): {
+        "sync": true, "member_list_channels": {channel_id: [[0, 99]]}
+    }}}});
+    let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
+    assert_eq!(asked.len(), 1);
+    match &asked[0] {
+        Asked::GuildSync {
+            conn,
+            server_id,
+            guild,
+        } => {
+            assert_eq!(*conn, 1);
+            assert_eq!(server_id, "srv");
+            assert_eq!(guild["id"], guild_id);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    let sent = frames(&engine.take_effects());
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["t"], "GUILD_MEMBER_LIST_UPDATE");
+    assert!(engine.server_of_guild(&guild_id).is_some());
+}
+
+#[test]
+fn other_opcodes_are_offered_to_the_areas() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    let asked = engine.text(
+        1,
+        r#"{"op":4,"d":{"channel_id":null}}"#,
+        NOW,
+        &everyone_online,
+    );
+    assert_eq!(
+        asked,
+        [Asked::Op {
+            conn: 1,
+            op: 4,
+            data: json!({"channel_id": null})
+        }]
+    );
+}
+
+#[test]
+fn a_rejected_token_closes_with_the_sign_out_code_and_forgets_the_connection() {
+    let (_dir, mut engine) = engine();
+    engine.open(1).unwrap();
+    engine.text(1, r#"{"op":2,"d":{"token":"bad"}}"#, NOW, &everyone_online);
+    engine.take_effects();
+    engine.reject(1);
+    let effects = engine.take_effects();
+    assert!(matches!(
+        effects[0],
+        Effect::Close {
+            conn: 1,
+            code: 4004,
+            ..
+        }
+    ));
+    assert_eq!(engine.connections().count(), 0);
+}
+
+#[test]
+fn bytes_that_cannot_be_decoded_make_the_client_reconnect() {
+    let (_dir, mut engine) = engine();
+    engine.open(1).unwrap();
+    engine.take_effects();
+    engine.binary(1, b"not zstd at all", NOW, &everyone_online);
+    let effects = engine.take_effects();
+    assert!(matches!(
+        effects[0],
+        Effect::Close {
+            conn: 1,
+            code: 4000,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn losing_the_server_asks_every_connection_to_reconnect() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    identified(&mut engine, 2);
+    engine.take_effects();
+    engine.server_lost();
+    let closes = engine
+        .take_effects()
+        .iter()
+        .filter(|effect| matches!(effect, Effect::Close { code: 4000, .. }))
+        .count();
+    assert_eq!(closes, 2);
+}
+
+#[test]
+fn a_ticket_is_answered_once() {
+    let (_dir, mut engine) = engine();
+    let ticket = engine.defer(NOW);
+    engine.complete(ticket, Response::no_content());
+    engine.complete(ticket, Response::ok(json!({})));
+    let effects = engine.take_effects();
+    assert_eq!(
+        effects,
+        [Effect::Answer {
+            ticket,
+            response: Response::no_content()
+        }]
+    );
+}
+
+#[test]
+fn a_ticket_nobody_answers_gets_504_after_thirty_seconds() {
+    let (_dir, mut engine) = engine();
+    let early = engine.defer(NOW);
+    let late = engine.defer(NOW + 10_000);
+    assert_eq!(engine.expire(NOW + 29_999), Some(NOW + 30_000));
+    assert!(engine.take_effects().is_empty());
+    assert_eq!(engine.expire(NOW + 30_000), Some(NOW + 40_000));
+    let effects = engine.take_effects();
+    assert_eq!(effects.len(), 1);
+    match &effects[0] {
+        Effect::Answer { ticket, response } => {
+            assert_eq!(*ticket, early);
+            assert_eq!(response.status, 504);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    engine.complete(early, Response::no_content());
+    assert!(engine.take_effects().is_empty());
+    engine.complete(late, Response::no_content());
+    assert_eq!(engine.take_effects().len(), 1);
+    assert_eq!(engine.expire(NOW + 60_000), None);
+}
+
+#[test]
+fn removing_a_server_takes_it_out_of_the_next_ready() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv-a", "Alpha"));
+    engine.set_server(bootstrap("srv-b", "Beta"));
+    assert!(engine.remove_server("srv-a").is_some());
+    assert!(engine.remove_server("srv-a").is_none());
+    let ready = engine.build_ready("s", NOW).unwrap();
+    assert_eq!(ready["guilds"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn guild_counts_are_answered_for_known_guilds_only() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let guild_id = engine.guild("srv", NOW).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let frame = json!({"op": 15, "d": {"guild_ids": [guild_id.clone(), "12345"]}});
+    let asked = engine.text(1, &frame.to_string(), NOW, &|_, user| user == "u1");
+    assert!(asked.is_empty());
+    let sent = frames(&engine.take_effects());
+    assert_eq!(sent[0]["t"], "GUILD_COUNTS_UPDATE");
+    assert_eq!(
+        sent[0]["d"]["counts"],
+        json!([{"guild_id": guild_id, "member_count": 2, "online_count": 1}])
+    );
+}
+
+#[test]
+fn a_joined_server_without_a_connection_is_a_placeholder_until_it_is_selected() {
+    let (_dir, mut engine) = engine();
+    engine.set_saved(vec![
+        Saved {
+            server_id: "srv".into(),
+            name: "Alpha".into(),
+        },
+        Saved {
+            server_id: "other".into(),
+            name: "Beta".into(),
+        },
+    ]);
+    engine.set_server(bootstrap("srv", "Alpha"));
+    let ready = engine.build_ready("s", NOW).unwrap();
+    let guilds = ready["guilds"].as_array().unwrap();
+    assert_eq!(guilds.len(), 2, "the connected server is not listed twice");
+    assert_eq!(guilds[1]["properties"]["name"], "Beta");
+    assert_eq!(guilds[1]["channels"], json!([]));
+    assert_eq!(guilds[1]["members"][0]["user"]["id"], ready["user"]["id"]);
+    let placeholder = guilds[1]["id"].as_str().unwrap().to_owned();
+
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let frame = json!({"op": 14, "d": {"subscriptions": {placeholder.clone(): {"active": true, "sync": true}}}});
+    let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
+    assert_eq!(
+        asked,
+        vec![Asked::Load {
+            server_id: "other".into()
+        }]
+    );
+
+    // Once it is connected it is a full guild under the same id, and a sync
+    // is answered as usual.
+    engine.set_server(bootstrap("other", "Beta"));
+    assert_eq!(engine.guild("other", NOW).unwrap()["id"], placeholder);
+    let ready = engine.build_ready("s", NOW).unwrap();
+    assert_eq!(ready["guilds"].as_array().unwrap().len(), 2);
+    let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
+    assert!(matches!(&asked[0], Asked::GuildSync { server_id, .. } if server_id == "other"));
+}
