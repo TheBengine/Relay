@@ -1,5 +1,5 @@
 diff --git a/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
-index 7caac908c..735898b09 100644
+index 7caac908c..6625b3e56 100644
 --- a/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
 +++ b/fluxer_app/src/features/user/components/modals/tabs/NotificationsTab.tsx
 @@ -17,6 +17,9 @@ import {
@@ -17,7 +17,7 @@ index 7caac908c..735898b09 100644
  				<MentionPreferenceTabContent data-flx={`${flx}.mention-preference-tab-content`} />
  			</SettingsSection>
 +			{RelayHost.connected ? (
-+				<RelaySoundsSection />
++				<RelaySoundsSection id="sounds" />
 +			) : (
  			<SettingsSection id="sounds" title={i18n._(SOUNDS_DESCRIPTOR)} data-flx={`${flx}.sounds`}>
  				<Sounds

@@ -253,7 +253,7 @@ interface Sounds {
 }
 
 /** R36: Relay plays event sounds natively, from its own WAV library. */
-export function SoundsSection() {
+export function SoundsSection({id = 'relay-sounds'}: {id?: string} = {}) {
 	// A chosen WAV is copied in Rust; its `audio` event redraws the list.
 	const {value: sounds, error, setError, reload} = useRelay<Sounds>('sounds.get', 'audio');
 	if (!sounds) return <FieldError error={error} />;
@@ -263,7 +263,7 @@ export function SoundsSection() {
 	};
 	return (
 		<SettingsSection
-			id="relay-sounds"
+			id={id}
 			title={<Trans>Sounds</Trans>}
 			description={<Trans>Make every notification and call sound your own.</Trans>}
 		>
