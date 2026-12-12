@@ -1597,7 +1597,7 @@ impl RelayApp {
             &mut self.prefs.audio.tcp_fallback_enabled,
             "Use TCP voice if UDP is blocked",
         );
-        controls::description(ui, "Account-free connections use this fallback automatically when voice packets cannot get through.");
+        controls::description(ui, "Relay switches to it only while voice packets cannot get through, and back when they can. Account-free connections always have it.");
         });
         controls::description(
             ui,
@@ -1980,7 +1980,7 @@ impl RelayApp {
             .add(secondary("Reset voice and video settings"))
             .clicked()
         {
-            self.prefs.audio = AudioSettings::default();
+            self.prefs.audio.reset_to_new_profile();
             self.prefs.screen_options = CaptureOptions::default();
             self.prefs.camera_options = CaptureOptions::default();
             self.defer_preferences();

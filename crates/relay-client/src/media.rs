@@ -10482,8 +10482,7 @@ mod tests {
 
     #[test]
     fn automatic_fallback_survives_settings_changes_and_does_not_follow_a_normal_call() {
-        let settings = AudioSettings::default();
-        assert!(!settings.tcp_fallback_enabled);
+        let settings = AudioSettings { tcp_fallback_enabled: false, ..Default::default() };
         let controls = AudioControls::new(&settings);
         let address = format!("http://{}.iroh:4580", "ab".repeat(32));
         controls.set_voice_connection(&address, true);

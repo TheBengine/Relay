@@ -286,6 +286,9 @@ pub struct AudioSettings {
     pub priority_enabled: bool,
     pub priority_volume: f32,
     pub whisper_enabled: bool,
+    /// Carry voice over the TLS WebSocket while UDP cannot get through. On in
+    /// new profiles: the tunnel opens only while the UDP link is down and
+    /// closes when it returns. A saved choice is kept.
     pub tcp_fallback_enabled: bool,
     /// Best-effort voice traffic classification; drivers/routers may ignore it.
     pub voice_qos: bool,
@@ -357,7 +360,7 @@ impl Default for AudioSettings {
             priority_enabled: false,
             priority_volume: 0.3,
             whisper_enabled: false,
-            tcp_fallback_enabled: false,
+            tcp_fallback_enabled: true,
             voice_qos: true,
             jitter_ms: 10,
             adaptive_jitter: true,
@@ -450,6 +453,12 @@ impl AudioSettings {
             .voice_chain
             .apply_preset(crate::voice_chain::VoiceChainPreset::Natural);
         settings
+    }
+
+    /// "Reset voice and video settings": everything a brand-new profile starts
+    /// with, so the voice chain goes back to Natural, not Off.
+    pub(crate) fn reset_to_new_profile(&mut self) {
+        *self = Self::new_profile();
     }
 
     pub fn automatic_sensitivity(&self) -> bool {
@@ -1056,14 +1065,12 @@ mod tests {
                 && !defaults.ducking_enabled
                 && !defaults.priority_enabled
                 && !defaults.whisper_enabled
-                && !defaults.tcp_fallback_enabled
         );
         for field in [
             "overlay_enabled",
             "ducking_enabled",
             "priority_enabled",
             "whisper_enabled",
-            "tcp_fallback_enabled",
         ] {
             let value = serde_json::json!({field: true});
             let settings: AudioSettings = serde_json::from_value(value).unwrap();
@@ -1075,7 +1082,6 @@ mod tests {
                 settings.ducking_enabled,
                 settings.priority_enabled,
                 settings.whisper_enabled,
-                settings.tcp_fallback_enabled,
             ]
             .into_iter()
             .filter(|enabled| *enabled)
@@ -1094,6 +1100,36 @@ mod tests {
         assert_eq!(settings.priority_volume, 1.0);
         assert_eq!(settings.overlay_x, 0.0);
         assert_eq!(settings.overlay_y, defaults.overlay_y);
+    }
+    #[test]
+    fn resetting_voice_settings_gives_what_a_new_profile_starts_with() {
+        use crate::voice_chain::VoiceChainPreset;
+        let mut changed = AudioSettings {
+            microphone_gain: 3.0,
+            packet_ms: 20,
+            tcp_fallback_enabled: false,
+            input_device: Some("Other microphone".into()),
+            ..Default::default()
+        };
+        changed.voice_chain.apply_preset(VoiceChainPreset::Gaming);
+        changed.reset_to_new_profile();
+        assert_eq!(changed, AudioSettings::new_profile());
+        assert_eq!(changed.voice_chain.preset, VoiceChainPreset::Natural);
+        assert!(changed.voice_chain.active());
+    }
+    #[test]
+    fn tcp_voice_fallback_is_on_by_default_and_a_saved_choice_is_kept() {
+        assert!(AudioSettings::default().tcp_fallback_enabled);
+        assert!(AudioSettings::new_profile().tcp_fallback_enabled);
+        // A file written before the setting existed gets the default.
+        let old: AudioSettings = serde_json::from_str(r#"{"noise_suppression":true}"#).unwrap();
+        assert!(old.tcp_fallback_enabled);
+        // Someone who saved it off keeps it off.
+        let off = AudioSettings { tcp_fallback_enabled: false, ..Default::default() };
+        let text = serde_json::to_string(&off).unwrap();
+        let back: AudioSettings = serde_json::from_str(&text).unwrap();
+        assert!(!back.tcp_fallback_enabled);
+        assert_eq!(back, off);
     }
     #[test]
     fn packet_duration_preferences_round_trip_and_preserve_explicit_choices() {
