@@ -41,6 +41,7 @@ Relay uses the same cut:
 | Room creation branch | patch `engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts` (`// relay-patch`) | `raw.relay ? createRelayVoiceRoom(...) : raw.ice_servers ? createVoiceMeshRoom(...) : new LiveKitRoom(...)` |
 | Media port | patch `engine/v2/VoiceEngineV2AppProductionHostPorts.ts` (`// relay-patch`) | When the room is a Relay room, `LiveKitMediaPort` calls (microphone, camera, screen, screen audio, output device) go to `relay.invoke` `call.*` instead of the LiveKit adapters, so no browser capture starts |
 | Subscription port | same patch | `setParticipantVolume` goes to `call.setUserVolume`; `setRemoteTrackSubscription` goes to `call.watch` |
+| Per-person volume | new `ui/fluxer/relay/voice/RelayParticipantVolume.ts` | Fluxer's slider only writes its `ParticipantVolume` store; in a Relay call this module starts the slider from Relay's saved value (`call.userVolumes`) and sends every move or local mute to `call.setUserVolume` |
 | Speaking | `RelayVoiceEngine` calls `setVoiceEngineV2ParticipantAudioLevelSpeaking()` (`engine/VoiceMediaEngineBridge.ts`) and emits `EngineEvent.ActiveSpeakersUpdate` from Rust's `call.speaking` events | The browser analysers in `VoiceEngineV2AppRemoteSpeakingAdapter` see no audio tracks and stay idle |
 | Desktop sources | relay-patch at the `getDesktopSources` call site (the page runs without `window.electron`, see the foundation's host-and-rest.md) | Calls `RelayHost.call("devices.screens")`, answered from Rust `capture::enumerate_screen_sources` + `share_thumbnails`, so Fluxer's own picker lists Relay's sources. Exact edits: `ui/fluxer/relay/voice/PATCHES.md` |
 
@@ -101,7 +102,8 @@ This thread owns `call.*` and `devices.*`; the settings page (other thread) owns
 | `call.stopCamera` | | `RtcSession::stop_camera` |
 | `call.startScreen` | `{sourceId, applicationAudio?, layered?, quality?, fps?}` | `RtcSession::start_screen`; `applicationAudio` and `layered` (VP9 SVC) are Relay extras shown in the picker |
 | `call.stopScreen` | | `RtcSession::stop_screen` |
-| `call.setUserVolume` | `{userId, volume}` (0 to 2) | `MediaEngine::set_user_volume` |
+| `call.setUserVolume` | `{userId, volume}` (0 to 2) | `MediaEngine::set_user_volume`, saved per server and person like the egui slider (`peer_volumes`) |
+| `call.userVolumes` | `{users: [userId]}` | `{volumes: {userId: volume}}` for the people Relay has a saved volume for |
 | `call.watch` | `{streams: [key]}` | which remote video to decode; `RtcSession::set_video_visible` plus a per-stream filter |
 | `call.setWhisperTargets`, `call.setPriority` | `{users: [userId]}` (empty = stop), `{userId, on}` | `MediaEngine::select_whisper/select_whisper_group`; priority saved per person in prefs like the egui tick, then `set_priority_users` (Relay only, voice member menu) |
 | `call.frameAck` | `{stream, slot}` | frees a shared frame slot |
@@ -197,8 +199,12 @@ not use), voice messages (messaging thread), region selection.
 - Mute/deafen act in Rust at once; Fluxer's local voice state follows the result.
 - Push-to-talk key and voice activity are Relay's (Rust hook), not Fluxer's keybinding engine.
   Fluxer's PTT keybinding is hidden in Relay mode.
-- Audio cues (mute, unmute, deafen, join, leave) are played by Rust (`MediaEngine::play_tone`);
-  Fluxer's `SoundPlayer` voice sounds are turned off in Relay mode so nothing plays twice.
+- Audio cues (mute, unmute, deafen, someone joins or leaves the room, call ended) are played by
+  Rust (`MediaEngine::play_tone`, join/leave from `sound_cues::room_change` on each snapshot);
+  Fluxer's matching sounds are skipped inside Relay's window (patch 010) so nothing plays twice.
+  Fluxer's ring for an incoming private call still plays in the page for now.
+- The audio processing button next to the call status opens Relay's Voice & Video settings
+  (patch 011); Relay's noise suppression stays on.
 - Join refused for permission, consent or approval keeps Relay's message text.
 
 ## Rust side: where the code is
