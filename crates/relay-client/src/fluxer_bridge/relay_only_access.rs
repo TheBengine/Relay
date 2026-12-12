@@ -40,7 +40,7 @@ thread_local! {
 /// with the people to choose from.
 pub(super) fn invoke(core: &mut Core, call: u32, params: &Value) {
     if let Err(error) = start(core, call, params) {
-        core.deliver(&Outgoing::Result { id: call, result: Err(error) }.to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::Result { id: call, result: Err(error) }.to_json());
     }
 }
 
@@ -72,7 +72,7 @@ fn start(core: &mut Core, call: u32, params: &Value) -> Result<(), ApiError> {
         "result": null,
     });
     let Some(user_sf) = snowflake(params, "user_id")? else {
-        core.deliver(&Outgoing::Result { id: call, result: Ok(reply) }.to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::Result { id: call, result: Ok(reply) }.to_json());
         return Ok(());
     };
     let user_id = match core.ids().relay_id(user_sf) {
@@ -174,7 +174,7 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         _ => return,
     };
     if let Some(asked) = PENDING.with(|pending| pending.borrow_mut().remove(request_id)) {
-        core.deliver(&answer(asked, data).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &answer(asked, data).to_json());
     }
 }
 
@@ -185,7 +185,7 @@ pub(super) fn tick(core: &mut Core) {
         ids.into_iter().filter_map(|id| pending.remove(&id)).collect()
     });
     for asked in late {
-        core.deliver(&answer(asked, Err("The server did not answer in time. Try again.")).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &answer(asked, Err("The server did not answer in time. Try again.")).to_json());
     }
 }
 

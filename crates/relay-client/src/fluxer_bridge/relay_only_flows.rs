@@ -288,12 +288,12 @@ fn finish_account_flows(core: &mut Core, update: &Update) {
         finished
     });
     for (id, result) in done {
-        core.deliver(&Outgoing::event("flow", json!({ "flow_id": id, "view": Value::Null, "done": result })).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("flow", json!({ "flow_id": id, "view": Value::Null, "done": result })).to_json());
     }
 }
 
 fn deliver(core: &Core, id: &str, view: Option<FlowView>) {
-    core.deliver(&Outgoing::event("flow", json!({ "flow_id": id, "view": view })).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("flow", json!({ "flow_id": id, "view": view })).to_json());
 }
 
 fn redraw(core: &Core, id: &str) {

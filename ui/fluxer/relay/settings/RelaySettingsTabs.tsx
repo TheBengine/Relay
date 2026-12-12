@@ -20,6 +20,8 @@ import {
 	SparkleIcon,
 	UsersThreeIcon,
 } from '@phosphor-icons/react';
+import type {I18n, MessageDescriptor} from '@lingui/core';
+import {msg} from '@lingui/core/macro';
 import type React from 'react';
 import {createElement} from 'react';
 import {RELAY_ADMIN_GUILD_TABS, type RelayAdminGuildTabType} from '../guild_admin/RelayAdminTabs';
@@ -38,10 +40,17 @@ function panelTab(panel: PanelId, tabId: string): TabComponent {
 	return Tab;
 }
 
+/** A tab's name: Relay's own tabs use lingui descriptors so they follow the page language. */
+export type RelayTabLabel = string | MessageDescriptor;
+
+export function relayTabLabel(i18n: I18n, label: RelayTabLabel): string {
+	return typeof label === 'string' ? label : i18n._(label);
+}
+
 export interface RelayUserTab {
 	type: string;
 	category: 'user_settings' | 'app_settings';
-	label: string;
+	label: MessageDescriptor;
 	icon: Icon;
 	/** Fluxer tab this one is placed after in the list. */
 	after: string;
@@ -50,11 +59,11 @@ export interface RelayUserTab {
 
 /** New user-settings tabs. */
 export const RELAY_USER_TABS: Array<RelayUserTab> = [
-	{type: 'relay_encryption', category: 'user_settings', label: 'Encryption', icon: LockKeyIcon, after: 'privacy_safety', component: RelayEncryptionTab as TabComponent}, // R1-R9
-	{type: 'relay_connections', category: 'app_settings', label: 'Network', icon: ShareNetworkIcon, after: 'voice_video', component: RelayConnectionsTab as TabComponent}, // R37-R40
-	{type: 'relay_storage', category: 'app_settings', label: 'Storage', icon: DatabaseIcon, after: 'advanced_settings', component: panelTab('storage', 'relay_storage')}, // R52
-	{type: 'relay_updates', category: 'app_settings', label: 'Updates', icon: ArrowsClockwiseIcon, after: 'relay_storage', component: panelTab('updates', 'relay_updates')}, // R61
-	{type: 'relay_help', category: 'app_settings', label: 'Help', icon: LifebuoyIcon, after: 'relay_updates', component: panelTab('help', 'relay_help')}, // R62
+	{type: 'relay_encryption', category: 'user_settings', label: msg`Encryption`, icon: LockKeyIcon, after: 'privacy_safety', component: RelayEncryptionTab as TabComponent}, // R1-R9
+	{type: 'relay_connections', category: 'app_settings', label: msg`Network`, icon: ShareNetworkIcon, after: 'voice_video', component: RelayConnectionsTab as TabComponent}, // R37-R40
+	{type: 'relay_storage', category: 'app_settings', label: msg`Storage`, icon: DatabaseIcon, after: 'advanced_settings', component: panelTab('storage', 'relay_storage')}, // R52
+	{type: 'relay_updates', category: 'app_settings', label: msg`Updates`, icon: ArrowsClockwiseIcon, after: 'relay_storage', component: panelTab('updates', 'relay_updates')}, // R61
+	{type: 'relay_help', category: 'app_settings', label: msg`Help`, icon: LifebuoyIcon, after: 'relay_updates', component: panelTab('help', 'relay_help')}, // R62
 ];
 
 /** Fluxer tabs whose content Relay replaces (same place in the list, same id). */
@@ -88,7 +97,7 @@ export type RelayGuildTabType =
 export interface RelayGuildTab {
 	type: RelayGuildTabType;
 	category: 'guild_settings' | 'integrations';
-	label: string;
+	label: RelayTabLabel;
 	icon: Icon;
 	/** Only the community's owner/administrators see it (the panel says why if not). */
 	adminOnly: boolean;
@@ -99,12 +108,12 @@ export interface RelayGuildTab {
 
 /** New server-settings tabs (the admin thread agreed they go in GuildSettingsConstants first). */
 export const RELAY_GUILD_TABS: Array<RelayGuildTab> = [
-	{type: 'relay_hosting', category: 'guild_settings', label: 'Hosting', icon: HardDrivesIcon, adminOnly: true, component: panelTab('hosting', 'relay_hosting')}, // R42 R46
-	{type: 'relay_hosts', category: 'guild_settings', label: 'Hosts', icon: UsersThreeIcon, adminOnly: false, component: panelTab('hosts', 'relay_hosts')}, // R43-R45
-	{type: 'relay_backups', category: 'guild_settings', label: 'Backups', icon: CloudArrowUpIcon, adminOnly: true, component: panelTab('backups', 'relay_backups')}, // R47
-	{type: 'relay_uploads', category: 'guild_settings', label: 'File limits', icon: FileArrowUpIcon, adminOnly: true, component: panelTab('uploads', 'relay_uploads')}, // R49
-	{type: 'relay_chat_features', category: 'integrations', label: 'Chat features', icon: SparkleIcon, adminOnly: true, component: panelTab('chat_features', 'relay_chat_features')}, // R50
-	{type: 'relay_discord', category: 'integrations', label: 'Discord sharing', icon: DiscordLogoIcon, adminOnly: true, component: panelTab('discord', 'relay_discord')}, // R48
+	{type: 'relay_hosting', category: 'guild_settings', label: msg`Hosting`, icon: HardDrivesIcon, adminOnly: true, component: panelTab('hosting', 'relay_hosting')}, // R42 R46
+	{type: 'relay_hosts', category: 'guild_settings', label: msg`Hosts`, icon: UsersThreeIcon, adminOnly: false, component: panelTab('hosts', 'relay_hosts')}, // R43-R45
+	{type: 'relay_backups', category: 'guild_settings', label: msg`Backups`, icon: CloudArrowUpIcon, adminOnly: true, component: panelTab('backups', 'relay_backups')}, // R47
+	{type: 'relay_uploads', category: 'guild_settings', label: msg`File limits`, icon: FileArrowUpIcon, adminOnly: true, component: panelTab('uploads', 'relay_uploads')}, // R49
+	{type: 'relay_chat_features', category: 'integrations', label: msg`Chat features`, icon: SparkleIcon, adminOnly: true, component: panelTab('chat_features', 'relay_chat_features')}, // R50
+	{type: 'relay_discord', category: 'integrations', label: msg`Discord sharing`, icon: DiscordLogoIcon, adminOnly: true, component: panelTab('discord', 'relay_discord')}, // R48
 	// The server admin thread's tabs (reports ...), filled in guild_admin/RelayAdminTabs.ts.
 	...RELAY_ADMIN_GUILD_TABS,
 ];

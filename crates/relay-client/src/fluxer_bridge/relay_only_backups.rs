@@ -259,7 +259,7 @@ fn redraw(core: &mut Core, key: &str) {
     let Some(bootstrap) = core.server(&server_id).cloned() else { return };
     let found = BACKUPS.with(|all| all.borrow().get(key).map(|state| (view(&bootstrap, state), state.guild_id.clone())));
     if let Some((view, guild_id)) = found {
-        core.deliver(&Outgoing::event("panel", super::panels::event(PANEL, guild_id.as_deref(), &view)).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, guild_id.as_deref(), &view)).to_json());
     }
 }
 

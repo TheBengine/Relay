@@ -34,6 +34,8 @@ mod discord;
 mod flows;
 #[path = "relay_only_friends.rs"]
 mod friends;
+#[path = "relay_only_i18n.rs"]
+pub(crate) mod i18n;
 #[path = "relay_only_history.rs"]
 mod history;
 #[path = "relay_only_hosting.rs"]
@@ -132,7 +134,7 @@ fn tick(core: &mut Core) {
     sounds::tick(core);
     let wake = core.repaint_context().clone();
     if let Some(view) = storage::tick(&wake) {
-        core.deliver(&Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());
     }
 }
 
@@ -169,7 +171,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
         // cut id would reach the wrong caller.
         Err(_) => return true,
     };
-    core.deliver(&reply.to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &reply.to_json());
     true
 }
 
@@ -209,7 +211,7 @@ fn on_update(core: &mut Core, update: &Update) {
 }
 
 pub(super) fn push(core: &Core, topic: &str) {
-    core.deliver(&Outgoing::event(topic, Value::Null).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event(topic, Value::Null).to_json());
 }
 
 // ---- screens Relay opens (R40) -------------------------------------------------
@@ -434,7 +436,7 @@ fn open_mode_accept(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
     // The messaging area's composer bar shows the same standing; it asks
     // `messaging.protection` again on this event.
     if let Some(guild) = core.ids().existing(Kind::Community, &server_id) {
-        core.deliver(&Outgoing::event("messaging.protection", json!({ "guild_id": guild.to_string() })).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("messaging.protection", json!({ "guild_id": guild.to_string() })).to_json());
     }
     Ok(json!({}))
 }
@@ -650,7 +652,7 @@ fn panel_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     };
     // Other open copies of this panel (another settings window) redraw.
     let guild = params.get("guild_id").and_then(Value::as_str);
-    core.deliver(&Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
     serde_json::to_value(view).map_err(|error| ApiError::failed(error.to_string()))
 }
 
@@ -698,7 +700,7 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             return Err(ApiError::field("action", "This button is not available in this version of Relay yet."));
         }
     };
-    core.deliver(&Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", panels::event(&panel, guild, &view)).to_json());
     Ok(json!({}))
 }
 

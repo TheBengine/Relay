@@ -183,7 +183,7 @@ fn transfer_get(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
 
 fn push_transfer(core: &Core) {
     let view = with_transfer(core, |t, origin| transfer_view(t, &origin));
-    core.deliver(&Outgoing::event("e2ee.transfer", view).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("e2ee.transfer", view).to_json());
 }
 
 fn transfer_start(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
@@ -252,7 +252,7 @@ fn transfer_cancel(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
 
 fn push_backup(core: &Core) {
     let view = BACKUP.with(|b| b.borrow().view());
-    core.deliver(&Outgoing::event("e2ee.backup", view).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("e2ee.backup", view).to_json());
 }
 
 /// Checks the passphrase, then asks where the backup goes (or which one to

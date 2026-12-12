@@ -356,7 +356,7 @@ fn push(core: &mut Core) {
     });
     let chosen = selected_bootstrap(core, community.as_deref());
     let view = view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap));
-    core.deliver(&Outgoing::event("panel", super::panels::event(PANEL, guild.as_deref(), &view)).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, guild.as_deref(), &view)).to_json());
 }
 
 /// Browser hand-off, account changes and the save dialog's answer.

@@ -329,7 +329,7 @@ pub(super) fn tick(core: &mut Core) {
             library.borrow_mut().problem = Some(problem);
         }
     });
-    core.deliver(&Outgoing::event("audio", Value::Null).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("audio", Value::Null).to_json());
 }
 
 // ---- push-to-talk key -------------------------------------------------------

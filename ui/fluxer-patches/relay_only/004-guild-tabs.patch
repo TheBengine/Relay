@@ -1,12 +1,12 @@
 diff --git a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
-index e363c1ad2..1326ec93d 100644
+index e363c1ad2..54b5bde8c 100644
 --- a/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
 +++ b/fluxer_app/src/features/user/components/settings_utils/GuildSettingsConstants.ts
 @@ -4,6 +4,7 @@ import {
  	EXPRESSIONS_DESCRIPTOR as EXPRESSIONS_CATEGORY_DESCRIPTOR,
  	INTEGRATIONS_DESCRIPTOR as INTEGRATIONS_CATEGORY_DESCRIPTOR,
  } from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
-+import {RELAY_GUILD_TABS, type RelayGuildTabType} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
++import {RELAY_GUILD_TABS, type RelayGuildTabType, relayTabLabel} from '@app/relay/settings/RelaySettingsTabs'; // relay-patch
  import {Permissions} from '@fluxer/constants/src/ChannelConstants';
  import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
  import type {I18n, MessageDescriptor} from '@lingui/core';
@@ -21,16 +21,19 @@ index e363c1ad2..1326ec93d 100644
  export type GuildSettingsTabCategories =
  	| 'guild_settings'
  	| 'expressions'
-@@ -249,6 +252,8 @@ export function getGuildSettingsCategoryLabel(i18n: I18n, category: GuildSetting
+@@ -249,6 +252,11 @@ export function getGuildSettingsCategoryLabel(i18n: I18n, category: GuildSetting
  
  function getGuildSettingsTabLabel(i18n: I18n, tabType: GuildSettingsTabType): string {
  	const tab = GUILD_SETTINGS_TABS_DESCRIPTORS.find((candidate) => candidate.type === tabType);
-+	// relay-patch: Relay tabs carry plain English labels
-+	if (!tab) return RELAY_GUILD_TABS.find((candidate) => candidate.type === tabType)?.label ?? '';
++	// relay-patch: Relay tabs carry their own labels (descriptors, or plain text from the admin thread's tabs)
++	if (!tab) {
++		const relayTab = RELAY_GUILD_TABS.find((candidate) => candidate.type === tabType);
++		return relayTab ? relayTabLabel(i18n, relayTab.label) : '';
++	}
  	return tab ? i18n._(tab.label) : '';
  }
  
-@@ -257,8 +262,17 @@ export function formatGuildSettingsPath(i18n: I18n, tabType: GuildSettingsTabTyp
+@@ -257,8 +265,17 @@ export function formatGuildSettingsPath(i18n: I18n, tabType: GuildSettingsTabTyp
  }
  
  export const getGuildSettingsTabs = (i18n: I18n): Array<GuildSettingsTab> => {
@@ -43,7 +46,7 @@ index e363c1ad2..1326ec93d 100644
 +	const relayTabs: Array<GuildSettingsTab> = RELAY_GUILD_TABS.map((tab) => ({
 +		type: tab.type,
 +		category: tab.category,
-+		label: tab.label,
++		label: relayTabLabel(i18n, tab.label),
 +		icon: tab.icon,
 +		permission: tab.permission ?? (tab.adminOnly ? Permissions.ADMINISTRATOR : undefined),
 +	}));

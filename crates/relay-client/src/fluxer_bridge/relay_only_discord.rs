@@ -524,7 +524,7 @@ fn redraw(core: &mut Core, key: &str) {
     let local = core.server_url(&server_id).is_some_and(crate::local_host::is_local_url);
     let found = DISCORD.with(|all| all.borrow().get(key).map(|state| (view(&bootstrap, local, state), state.guild_id.clone())));
     if let Some((view, guild_id)) = found {
-        core.deliver(&Outgoing::event("panel", super::panels::event(PANEL, guild_id.as_deref(), &view)).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, guild_id.as_deref(), &view)).to_json());
     }
 }
 

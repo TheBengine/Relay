@@ -49,7 +49,7 @@ fn send(core: &Core) {
     // Never opens the sound devices just to show statistics.
     let stats = media::if_engine(|engine| engine.is_active().then(|| engine.network_stats())).flatten();
     let lines = stats.as_ref().map(lines).unwrap_or_default();
-    core.deliver(&Outgoing::event("audio.diagnostics", json!({ "lines": lines })).to_json());
+    crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("audio.diagnostics", json!({ "lines": lines })).to_json());
     // Keep the page's once-a-second refresh going while it watches.
     core.repaint_context().request_repaint_after(EVERY);
 }

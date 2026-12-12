@@ -159,6 +159,6 @@ pub(super) fn tick(core: &mut Core) {
     // A verified download can begin handoff: hold new network commands.
     core.network().set_update_hold(hold);
     if let Some(view) = changed {
-        core.deliver(&Outgoing::event("panel", super::panels::event(PANEL, None, &view)).to_json());
+        crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, None, &view)).to_json());
     }
 }

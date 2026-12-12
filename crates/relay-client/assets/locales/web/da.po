@@ -1,0 +1,4705 @@
+# Danish for Relay's own texts that Rust sends to the new window
+# (panels, dialogs, answers). Matched on the whole English text;
+# an empty or missing msgstr leaves the English text.
+
+#: fluxer_bridge/relay_only.rs:165
+msgid "Parameters must be an object."
+msgstr "Parametre skal være et objekt."
+
+#: fluxer_bridge/relay_only.rs:281
+msgid "Relay is busy. Try again."
+msgstr "Relay har travlt. Prøv igen."
+
+#: fluxer_bridge/relay_only.rs:371
+msgid "Connect to a community first."
+msgstr "Forbind til et fællesskab først."
+
+#: fluxer_bridge/relay_only.rs:374
+msgid "Only the community's owner can change message protection."
+msgstr "Kun fællesskabets ejer kan ændre beskedbeskyttelse."
+
+#: fluxer_bridge/relay_only.rs:414
+msgid "Relay can remember this only for a community saved on this PC."
+msgstr "Relay kan kun huske dette for et fællesskab, der er gemt på denne pc."
+
+#: fluxer_bridge/relay_only.rs:430
+msgid "This community is end-to-end encrypted again. Nothing to accept."
+msgstr "Dette fællesskab er end-to-end-krypteret igen. Intet at acceptere."
+
+#: fluxer_bridge/relay_only.rs:521
+msgid "Relay is not signed in to that community in this window."
+msgstr "Relay er ikke logget ind på det fællesskab i dette vindue."
+
+#: fluxer_bridge/relay_only.rs:558
+msgid "This community is not saved on this PC."
+msgstr "Dette fællesskab er ikke gemt på denne pc."
+
+#: fluxer_bridge/relay_only.rs:567
+msgid "This is the only community you are signed in to here. Use Log out in your account menu instead."
+msgstr "Dette er det eneste fællesskab, du er logget ind på her. Brug Log ud i din kontomenu i stedet."
+
+#: fluxer_bridge/relay_only.rs:700
+msgid "This button is not available in this version of Relay yet."
+msgstr "Denne knap er ikke tilgængelig i denne version af Relay endnu."
+
+#: fluxer_bridge/relay_only_access.rs:48
+msgid "Which channel?"
+msgstr "Hvilken kanal?"
+
+#: fluxer_bridge/relay_only_access.rs:50
+msgid "Unknown channel."
+msgstr "Ukendt kanal."
+
+#: fluxer_bridge/relay_only_access.rs:56
+msgid "Relay is not signed in to this community."
+msgstr "Relay er ikke logget ind på dette fællesskab."
+
+#: fluxer_bridge/relay_only_access.rs:82
+msgid "This person is not in this community."
+msgstr "Denne person er ikke i dette fællesskab."
+
+#: fluxer_bridge/relay_only_access.rs:84
+msgid "Unknown person."
+msgstr "Ukendt person."
+
+#: fluxer_bridge/relay_only_access.rs:120
+msgid "Expected an id."
+msgstr "Forventede et id."
+
+#: fluxer_bridge/relay_only_access.rs:163
+msgid "The server's answer could not be read. This server may be older than this copy of Relay."
+msgstr "Serverens svar kunne ikke læses. Serveren er måske ældre end denne kopi af Relay."
+
+#: fluxer_bridge/relay_only_access.rs:188
+msgid "The server did not answer in time. Try again."
+msgstr "Serveren svarede ikke i tide. Prøv igen."
+
+#: fluxer_bridge/relay_only_account.rs:82
+msgid "Relay must confirm it's you first. Sign in to this community again, then try once more within ten minutes."
+msgstr "Relay skal bekræfte, at det er dig, først. Log ind på dette fællesskab igen, og prøv så igen inden for ti minutter."
+
+#: fluxer_bridge/relay_only_account.rs:102
+msgid "Relay account"
+msgstr "Relay-konto"
+
+#: fluxer_bridge/relay_only_account.rs:102
+msgid "Optional shared account"
+msgstr "Valgfri fælles konto"
+
+#: fluxer_bridge/relay_only_account.rs:106
+msgid "Your unique Relay name at the shared account service."
+msgstr "Dit unikke Relay-navn hos den fælles kontotjeneste."
+
+#: fluxer_bridge/relay_only_account.rs:110
+msgid "Stay signed in on this PC"
+msgstr "Forbliv logget ind på denne pc"
+
+#: fluxer_bridge/relay_only_account.rs:111
+msgid "Remember your Relay account and connected servers in Windows' protected credential storage. Sign out to remove saved logins."
+msgstr "Husk din Relay-konto og forbundne servere i Windows' beskyttede lager til loginoplysninger. Log ud for at fjerne gemte logins."
+
+#: fluxer_bridge/relay_only_account.rs:117
+msgid "Manage password, authenticator and recovery"
+msgstr "Administrer adgangskode, godkendelsesapp og gendannelse"
+
+#: fluxer_bridge/relay_only_account.rs:119
+msgid "Sign out of Relay"
+msgstr "Log ud af Relay"
+
+#: fluxer_bridge/relay_only_account.rs:121
+msgid "Sign out of Relay?"
+msgstr "Log ud af Relay?"
+
+#: fluxer_bridge/relay_only_account.rs:121
+msgid "Relay forgets your Relay account and the saved logins of its servers on this PC."
+msgstr "Relay glemmer din Relay-konto og de gemte logins til dens servere på denne pc."
+
+#: fluxer_bridge/relay_only_account.rs:121
+msgid "Sign out"
+msgstr "Log ud"
+
+#: fluxer_bridge/relay_only_account.rs:124
+msgid "Renew saved login"
+msgstr "Forny gemt login"
+
+#: fluxer_bridge/relay_only_account.rs:128
+msgid "Friends is connected."
+msgstr "Venner er forbundet."
+
+#: fluxer_bridge/relay_only_account.rs:130
+msgid "Connecting to Friends… If your browser opened, confirm there."
+msgstr "Forbinder til Venner… Hvis din browser åbnede, så bekræft dér."
+
+#: fluxer_bridge/relay_only_account.rs:131
+msgid "Cancel"
+msgstr "Annuller"
+
+#: fluxer_bridge/relay_only_account.rs:135
+msgid "Connect to Friends"
+msgstr "Forbind til Venner"
+
+#: fluxer_bridge/relay_only_account.rs:138
+msgid "Friends: messages and calls with your Relay friends, across servers."
+msgstr "Venner: beskeder og opkald med dine Relay-venner på tværs af servere."
+
+#: fluxer_bridge/relay_only_account.rs:144
+msgid "Continue in your browser. Relay will show your account here when sign-in finishes."
+msgstr "Fortsæt i din browser. Relay viser din konto her, når login er færdigt."
+
+#: fluxer_bridge/relay_only_account.rs:146
+msgid "Restoring your saved login…"
+msgstr "Gendanner dit gemte login…"
+
+#: fluxer_bridge/relay_only_account.rs:148
+msgid "Contacting the Relay account service…"
+msgstr "Kontakter Relays kontotjeneste…"
+
+#: fluxer_bridge/relay_only_account.rs:151
+msgid "Cancel sign-in"
+msgstr "Annuller login"
+
+#: fluxer_bridge/relay_only_account.rs:153
+msgid "Sign in to Relay account"
+msgstr "Log ind på Relay-konto"
+
+#: fluxer_bridge/relay_only_account.rs:156
+msgid "Removing the previous account's saved logins…"
+msgstr "Fjerner den forrige kontos gemte logins…"
+
+#: fluxer_bridge/relay_only_account.rs:165
+msgid "Use this account to join participating servers. Existing server accounts can be linked explicitly; their messages and private chat keys stay with them."
+msgstr "Brug denne konto til at blive medlem af deltagende servere. Eksisterende serverkonti kan kobles på udtrykkeligt; deres beskeder og private chatnøgler bliver hos dem."
+
+#: fluxer_bridge/relay_only_account.rs:174
+msgid "Download my data"
+msgstr "Download mine data"
+
+#: fluxer_bridge/relay_only_account.rs:175
+msgid "A ZIP of what this community's server keeps about you: your profile, messages, files, friends and reports."
+msgstr "En ZIP med det, dette fællesskabs server gemmer om dig: din profil, beskeder, filer, venner og anmeldelser."
+
+#: fluxer_bridge/relay_only_account.rs:178
+msgid "The server can't read protected messages, so Relay adds the readable copies stored on this PC. You'll be asked to confirm it's you."
+msgstr "Serveren kan ikke læse beskyttede beskeder, så Relay tilføjer de læsbare kopier, der er gemt på denne pc. Du bliver bedt om at bekræfte, at det er dig."
+
+#: fluxer_bridge/relay_only_account.rs:187
+msgid "Saving your data to this PC…"
+msgstr "Gemmer dine data på denne pc…"
+
+#: fluxer_bridge/relay_only_account.rs:194
+msgid "Community password recovery code"
+msgstr "Gendannelseskode til fællesskabets adgangskode"
+
+#: fluxer_bridge/relay_only_account.rs:195
+msgid "Save a recovery code somewhere safe. If this community moves to a new host, community passwords do not move with it; the code lets you set a new one."
+msgstr "Gem en gendannelseskode et sikkert sted. Hvis dette fællesskab flytter til en ny vært, flytter adgangskoder til fællesskabet ikke med; koden lader dig vælge en ny."
+
+#: fluxer_bridge/relay_only_account.rs:200
+msgid "Write this down now"
+msgstr "Skriv den ned nu"
+
+#: fluxer_bridge/relay_only_account.rs:200
+msgid "It is shown only once."
+msgstr "Den vises kun én gang."
+
+#: fluxer_bridge/relay_only_account.rs:203
+msgid "Create recovery code"
+msgstr "Lav gendannelseskode"
+
+#: fluxer_bridge/relay_only_account.rs:205
+msgid "Create a new recovery code?"
+msgstr "Lav en ny gendannelseskode?"
+
+#: fluxer_bridge/relay_only_account.rs:205
+msgid "Creating a new code replaces the old one."
+msgstr "En ny kode erstatter den gamle."
+
+#: fluxer_bridge/relay_only_account.rs:205
+msgid "Create"
+msgstr "Lav"
+
+#: fluxer_bridge/relay_only_account.rs:250
+msgid "Unknown setting."
+msgstr "Ukendt indstilling."
+
+#: fluxer_bridge/relay_only_account.rs:275
+msgid "Relay could not remove the previous account's saved logins. Try again."
+msgstr "Relay kunne ikke fjerne den forrige kontos gemte logins. Prøv igen."
+
+#: fluxer_bridge/relay_only_account.rs:306
+msgid "Unknown button."
+msgstr "Ukendt knap."
+
+#: fluxer_bridge/relay_only_account.rs:317
+msgid "Wait for the current step."
+msgstr "Vent på det nuværende trin."
+
+#: fluxer_bridge/relay_only_account.rs:334
+msgid "ZIP archive"
+msgstr "ZIP-arkiv"
+
+#: fluxer_bridge/relay_only_account.rs:451
+msgid "Windows could not remove the previous account's saved logins. Try again before opening this account."
+msgstr "Windows kunne ikke fjerne den forrige kontos gemte logins. Prøv igen, før du åbner denne konto."
+
+#: fluxer_bridge/relay_only_account.rs:465
+msgid "The server's answer could not be read."
+msgstr "Serverens svar kunne ikke læses."
+
+#: fluxer_bridge/relay_only_backups.rs:58
+msgid "Unknown date"
+msgstr "Ukendt dato"
+
+#: fluxer_bridge/relay_only_backups.rs:78
+msgid "Community backups"
+msgstr "Backups af fællesskabet"
+
+#: fluxer_bridge/relay_only_backups.rs:78
+msgid "Back up accounts, messages and uploaded files together."
+msgstr "Tag backup af konti, beskeder og uploadede filer samlet."
+
+#: fluxer_bridge/relay_only_backups.rs:80
+msgid "Only administrators can make or restore backups."
+msgstr "Kun administratorer kan lave eller gendanne backups."
+
+#: fluxer_bridge/relay_only_backups.rs:84
+msgid "A server backup preserves encrypted messages but cannot restore a PC's private encryption keys. To read old messages on another PC, use Encryption → Backup and recovery."
+msgstr "En serverbackup bevarer krypterede beskeder, men kan ikke gendanne en pc's private krypteringsnøgler. For at læse gamle beskeder på en anden pc, brug Kryptering → Backup og gendannelse."
+
+#: fluxer_bridge/relay_only_backups.rs:94
+msgid "Creating a backup on the server…"
+msgstr "Laver en backup på serveren…"
+
+#: fluxer_bridge/relay_only_backups.rs:95
+msgid "Restoring…"
+msgstr "Gendanner…"
+
+#: fluxer_bridge/relay_only_backups.rs:96
+msgid "Loading backups…"
+msgstr "Indlæser backups…"
+
+#: fluxer_bridge/relay_only_backups.rs:97
+msgid "Saving the backup to this PC…"
+msgstr "Gemmer backuppen på denne pc…"
+
+#: fluxer_bridge/relay_only_backups.rs:100
+msgid "Save backup to this PC"
+msgstr "Gem backup på denne pc"
+
+#: fluxer_bridge/relay_only_backups.rs:101
+msgid "Create backup on server"
+msgstr "Lav backup på serveren"
+
+#: fluxer_bridge/relay_only_backups.rs:102
+msgid "Refresh"
+msgstr "Opdater"
+
+#: fluxer_bridge/relay_only_backups.rs:105
+msgid "There are no backups on the server yet."
+msgstr "Der er ingen backups på serveren endnu."
+
+#: fluxer_bridge/relay_only_backups.rs:118
+msgid "Restore a server backup"
+msgstr "Gendan en serverbackup"
+
+#: fluxer_bridge/relay_only_backups.rs:119
+msgid "Restoring replaces this community and signs everyone out. The server saves a recovery backup first."
+msgstr "Gendannelse erstatter dette fællesskab og logger alle ud. Serveren gemmer først en sikkerhedsbackup."
+
+#: fluxer_bridge/relay_only_backups.rs:122
+msgid "Choose a backup"
+msgstr "Vælg en backup"
+
+#: fluxer_bridge/relay_only_backups.rs:134
+msgid "Restore community"
+msgstr "Gendan fællesskab"
+
+#: fluxer_bridge/relay_only_backups.rs:137
+msgid "Replace this community?"
+msgstr "Erstat dette fællesskab?"
+
+#: fluxer_bridge/relay_only_backups.rs:138
+msgid "Replace this community with the selected backup. Everyone is signed out; the server saves a recovery backup first."
+msgstr "Erstat dette fællesskab med den valgte backup. Alle bliver logget ud; serveren gemmer først en sikkerhedsbackup."
+
+#: fluxer_bridge/relay_only_backups.rs:217
+msgid "Choose a backup from the list."
+msgstr "Vælg en backup på listen."
+
+#: fluxer_bridge/relay_only_backups.rs:242
+msgid "Relay backup"
+msgstr "Relay-backup"
+
+#: fluxer_bridge/relay_only_backups.rs:322
+msgid "Backup created on the server."
+msgstr "Backup lavet på serveren."
+
+#: fluxer_bridge/relay_only_backups.rs:326
+msgid "The community was restored. Everyone was signed out."
+msgstr "Fællesskabet blev gendannet. Alle blev logget ud."
+
+#: fluxer_bridge/relay_only_chat_features.rs:44
+msgid "Chat features"
+msgstr "Chatfunktioner"
+
+#: fluxer_bridge/relay_only_chat_features.rs:44
+msgid "Extras that run on the host of this community."
+msgstr "Ekstra funktioner, der kører på dette fællesskabs vært."
+
+#: fluxer_bridge/relay_only_chat_features.rs:46
+msgid "Only administrators of an up-to-date server can change chat features."
+msgstr "Kun administratorer på en opdateret server kan ændre chatfunktioner."
+
+#: fluxer_bridge/relay_only_chat_features.rs:51
+msgid "These features need an open community. In a protected community the host cannot read messages, so it cannot preview links, search them or post for other services. Your choices are kept and start working if the community becomes open."
+msgstr "Disse funktioner kræver et åbent fællesskab. I et beskyttet fællesskab kan værten ikke læse beskeder, så den kan ikke vise forhåndsvisninger af links, søge i dem eller poste for andre tjenester. Dine valg gemmes og begynder at virke, hvis fællesskabet bliver åbent."
+
+#: fluxer_bridge/relay_only_chat_features.rs:63
+msgid "Loading chat features…"
+msgstr "Indlæser chatfunktioner…"
+
+#: fluxer_bridge/relay_only_chat_features.rs:65
+msgid "Try again"
+msgstr "Prøv igen"
+
+#: fluxer_bridge/relay_only_chat_features.rs:71
+msgid "Link Previews"
+msgstr "Forhåndsvisning af links"
+
+#: fluxer_bridge/relay_only_chat_features.rs:72
+msgid "The host fetches the title, description and picture of links posted here, so members' PCs never contact those sites. Members can still turn previews off for themselves."
+msgstr "Værten henter titel, beskrivelse og billede for links, der postes her, så medlemmernes pc'er aldrig kontakter de sider. Medlemmer kan stadig slå forhåndsvisninger fra for sig selv."
+
+#: fluxer_bridge/relay_only_chat_features.rs:77
+msgid "Fast Community Search"
+msgstr "Hurtig søgning i fællesskabet"
+
+#: fluxer_bridge/relay_only_chat_features.rs:78
+msgid "Search uses the message index the host already keeps. No extra program runs; a search costs about as much as loading a page of messages."
+msgstr "Søgning bruger det beskedindeks, værten allerede har. Der kører intet ekstra program; en søgning koster omtrent det samme som at indlæse en side beskeder."
+
+#: fluxer_bridge/relay_only_chat_features.rs:83
+msgid "Saving…"
+msgstr "Gemmer…"
+
+#: fluxer_bridge/relay_only_chat_features.rs:85
+msgid "Save chat features"
+msgstr "Gem chatfunktioner"
+
+#: fluxer_bridge/relay_only_chat_features.rs:115
+msgid "Only administrators can change chat features."
+msgstr "Kun administratorer kan ændre chatfunktioner."
+
+#: fluxer_bridge/relay_only_chat_features.rs:141
+msgid "Expected on or off."
+msgstr "Forventede til eller fra."
+
+#: fluxer_bridge/relay_only_chat_features.rs:143
+msgid "Reload the page first."
+msgstr "Genindlæs siden først."
+
+#: fluxer_bridge/relay_only_chat_features.rs:159
+msgid "Wait for the current request."
+msgstr "Vent på den nuværende forespørgsel."
+
+#: fluxer_bridge/relay_only_chat_features.rs:169
+msgid "Nothing to save."
+msgstr "Intet at gemme."
+
+#: fluxer_bridge/relay_only_chat_features.rs:193
+msgid "Chat features saved"
+msgstr "Chatfunktioner gemt"
+
+#: fluxer_bridge/relay_only_chat_features.rs:195
+msgid "The server returned unexpected chat settings. Reload this page."
+msgstr "Serveren sendte uventede chatindstillinger. Genindlæs siden."
+
+#: fluxer_bridge/relay_only_diagnostics.rs:71
+msgid "Receive target: waiting for a speaker"
+msgstr "Modtagemål: venter på en taler"
+
+#: fluxer_bridge/relay_only_diagnostics.rs:77
+msgid "Microphone"
+msgstr "Mikrofon"
+
+#: fluxer_bridge/relay_only_diagnostics.rs:77
+msgid "Speakers"
+msgstr "Højttalere"
+
+#: fluxer_bridge/relay_only_diagnostics.rs:88
+msgid "Voice connected through TCP fallback. UDP recovery probes continue."
+msgstr "Stemmen er forbundet via TCP-reserve. UDP-genopretningsforsøg fortsætter."
+
+#: fluxer_bridge/relay_only_diagnostics.rs:90
+msgid "UDP reachable"
+msgstr "UDP kan nås"
+
+#: fluxer_bridge/relay_only_diagnostics.rs:92
+msgid "Voice is reconnecting. Disconnecting cancels recovery. If the connection does not return, join the room again."
+msgstr "Stemmen forbinder igen. Afbryd stopper genopretningen. Hvis forbindelsen ikke kommer tilbage, så gå ind i rummet igen."
+
+#: fluxer_bridge/relay_only_diagnostics.rs:94
+msgid "UDP probe timed out. Check the host and firewall."
+msgstr "UDP-forsøget fik ikke svar i tide. Tjek værten og firewallen."
+
+#: fluxer_bridge/relay_only_diagnostics.rs:96
+msgid "UDP status pending."
+msgstr "UDP-status afventer."
+
+#: fluxer_bridge/relay_only_diagnostics.rs:100
+msgid "Relay RTT excludes microphone capture, encoding and playback delay."
+msgstr "Relay-RTT omfatter ikke mikrofonoptagelse, kodning og afspilningsforsinkelse."
+
+#: fluxer_bridge/relay_only_discord.rs:69
+msgid "Connected · /relay is ready"
+msgstr "Forbundet · /relay er klar"
+
+#: fluxer_bridge/relay_only_discord.rs:70
+msgid "Connecting to Discord…"
+msgstr "Forbinder til Discord…"
+
+#: fluxer_bridge/relay_only_discord.rs:71
+msgid "Setup needed · add the bot token on the host below"
+msgstr "Opsætning mangler · tilføj bot-tokenet på værten herunder"
+
+#: fluxer_bridge/relay_only_discord.rs:72
+msgid "Setup needed · the bot token belongs to a different Discord application"
+msgstr "Opsætning mangler · bot-tokenet hører til en anden Discord-applikation"
+
+#: fluxer_bridge/relay_only_discord.rs:73
+msgid "Setup needed · check the Discord server ID and install the app there"
+msgstr "Opsætning mangler · tjek Discord-serverens id, og installer appen dér"
+
+#: fluxer_bridge/relay_only_discord.rs:74
+msgid "Connection failed · check the host's internet connection and bot setup"
+msgstr "Forbindelsen mislykkedes · tjek værtens internetforbindelse og botopsætningen"
+
+#: fluxer_bridge/relay_only_discord.rs:75
+msgid "Discord's connection limit is reached · wait before reconnecting"
+msgstr "Discords forbindelsesgrænse er nået · vent, før du forbinder igen"
+
+#: fluxer_bridge/relay_only_discord.rs:76
+msgid "Sharing is off"
+msgstr "Deling er slået fra"
+
+#: fluxer_bridge/relay_only_discord.rs:82
+msgid "One status message is active · updates when the call changes"
+msgstr "Én statusbesked er aktiv · opdateres, når opkaldet ændrer sig"
+
+#: fluxer_bridge/relay_only_discord.rs:83
+msgid "Waiting for the Discord connection"
+msgstr "Venter på forbindelsen til Discord"
+
+#: fluxer_bridge/relay_only_discord.rs:84
+msgid "Discord may have received the message. Relay has paused new posts to avoid duplicates. Recover it below."
+msgstr "Discord har måske modtaget beskeden. Relay har sat nye opslag på pause for at undgå dubletter. Gendan den herunder."
+
+#: fluxer_bridge/relay_only_discord.rs:85
+msgid "The status message or channel is missing. Turn updates off and remove the old reference before enabling again."
+msgstr "Statusbeskeden eller kanalen mangler. Slå opdateringer fra, og fjern den gamle henvisning, før du slår dem til igen."
+
+#: fluxer_bridge/relay_only_discord.rs:86
+msgid "The old status may still be visible. Restore the original bot's access and remove it below."
+msgstr "Den gamle status kan stadig være synlig. Giv den oprindelige bot adgang igen, og fjern den herunder."
+
+#: fluxer_bridge/relay_only_discord.rs:87
+msgid "The old status belongs to a different host, app or bot. It is kept untouched; use its original host to remove it."
+msgstr "Den gamle status hører til en anden vært, app eller bot. Den lades urørt; brug dens oprindelige vært til at fjerne den."
+
+#: fluxer_bridge/relay_only_discord.rs:88
+msgid "Check the bot's View Channel, Send Messages and Read Message History permissions."
+msgstr "Tjek bottens tilladelser Se kanal, Send beskeder og Læs beskedhistorik."
+
+#: fluxer_bridge/relay_only_discord.rs:89
+msgid "Choose a text channel in the configured Discord server."
+msgstr "Vælg en tekstkanal i den valgte Discord-server."
+
+#: fluxer_bridge/relay_only_discord.rs:90
+msgid "Discord did not answer · Relay will retry with a longer delay"
+msgstr "Discord svarede ikke · Relay prøver igen med længere ventetid"
+
+#: fluxer_bridge/relay_only_discord.rs:91
+msgid "Relay could not read the saved status information. Contact the host."
+msgstr "Relay kunne ikke læse de gemte statusoplysninger. Kontakt værten."
+
+#: fluxer_bridge/relay_only_discord.rs:92
+msgid "Automatic channel updates are off"
+msgstr "Automatiske kanalopdateringer er slået fra"
+
+#: fluxer_bridge/relay_only_discord.rs:119
+msgid "Enter the Discord Application ID: digits only, with no spaces. Copy it from your app's General Information page."
+msgstr "Indtast Discord-applikationens id: kun cifre, uden mellemrum. Kopiér det fra din apps side General Information."
+
+#: fluxer_bridge/relay_only_discord.rs:122
+msgid "Enter the Discord Server ID: digits only, with no spaces. Enable Developer Mode, then right-click your Discord server and choose Copy Server ID."
+msgstr "Indtast Discord-serverens id: kun cifre, uden mellemrum. Slå udviklertilstand til, højreklik så på din Discord-server, og vælg Kopiér server-id."
+
+#: fluxer_bridge/relay_only_discord.rs:125
+msgid "Choose the public Relay voice room you want to share."
+msgstr "Vælg det offentlige Relay-stemmerum, du vil dele."
+
+#: fluxer_bridge/relay_only_discord.rs:128
+msgid "Add a public label so your friends can recognise the call."
+msgstr "Tilføj en offentlig betegnelse, så dine venner kan genkende opkaldet."
+
+#: fluxer_bridge/relay_only_discord.rs:131
+msgid "Add instructions explaining how your friends can join Relay."
+msgstr "Tilføj en vejledning i, hvordan dine venner kan komme med i Relay."
+
+#: fluxer_bridge/relay_only_discord.rs:134
+msgid "For channel updates, enter a Discord text Channel ID. Enable Developer Mode, then right-click the text channel and choose Copy Channel ID."
+msgstr "Til kanalopdateringer skal du indtaste et Discord-tekstkanal-id. Slå udviklertilstand til, højreklik så på tekstkanalen, og vælg Kopiér kanal-id."
+
+#: fluxer_bridge/relay_only_discord.rs:137
+msgid "Check the field lengths and remove unsupported control characters before saving."
+msgstr "Tjek feltlængderne, og fjern ikke-understøttede kontroltegn, før du gemmer."
+
+#: fluxer_bridge/relay_only_discord.rs:160
+msgid "Let friends use /relay in your Discord server to see the shared call and how to join."
+msgstr "Lad venner bruge /relay på din Discord-server til at se det fælles opkald, og hvordan man kommer med."
+
+#: fluxer_bridge/relay_only_discord.rs:162
+msgid "Only administrators can set up Discord sharing."
+msgstr "Kun administratorer kan sætte Discord-deling op."
+
+#: fluxer_bridge/relay_only_discord.rs:166
+msgid "Update the community host to configure Discord sharing."
+msgstr "Opdater fællesskabets vært for at sætte Discord-deling op."
+
+#: fluxer_bridge/relay_only_discord.rs:171
+msgid "Off by default. Only the public label, participant count and instructions below are shared. Names, messages and encryption keys are kept private."
+msgstr "Slået fra som standard. Kun den offentlige betegnelse, antal deltagere og vejledningen herunder deles. Navne, beskeder og krypteringsnøgler holdes private."
+
+#: fluxer_bridge/relay_only_discord.rs:173
+msgid "Sharing runs on the community host while the server is running. Turn it off here to stop it."
+msgstr "Deling kører på fællesskabets vært, mens serveren kører. Slå den fra her for at stoppe den."
+
+#: fluxer_bridge/relay_only_discord.rs:184
+msgid "Loading Discord settings…"
+msgstr "Indlæser Discord-indstillinger…"
+
+#: fluxer_bridge/relay_only_discord.rs:187
+msgid "Refresh status & preview"
+msgstr "Opdater status og forhåndsvisning"
+
+#: fluxer_bridge/relay_only_discord.rs:191
+msgid "Bot token · host computer only"
+msgstr "Bot-token · kun på værtens computer"
+
+#: fluxer_bridge/relay_only_discord.rs:193
+msgid "Update the community host to save the bot token through Relay."
+msgstr "Opdater fællesskabets vært for at gemme bot-tokenet gennem Relay."
+
+#: fluxer_bridge/relay_only_discord.rs:196
+msgid "Open Relay on the computer hosting this community and connect to its local address to configure the token."
+msgstr "Åbn Relay på den computer, der er vært for dette fællesskab, og forbind til dens lokale adresse for at sætte tokenet op."
+
+#: fluxer_bridge/relay_only_discord.rs:203
+msgid "Windows could not read this host's credential. Refresh or paste a replacement."
+msgstr "Windows kunne ikke læse værtens loginoplysning. Opdater, eller indsæt en ny."
+
+#: fluxer_bridge/relay_only_discord.rs:205
+msgid "Token saved on this Windows host"
+msgstr "Token gemt på denne Windows-vært"
+
+#: fluxer_bridge/relay_only_discord.rs:206
+msgid "Token supplied by the host's environment"
+msgstr "Token leveret af værtens miljø"
+
+#: fluxer_bridge/relay_only_discord.rs:207
+msgid "Token removed · old environment credentials remain disabled"
+msgstr "Token fjernet · gamle loginoplysninger fra miljøet forbliver slået fra"
+
+#: fluxer_bridge/relay_only_discord.rs:208
+msgid "No bot token saved"
+msgstr "Intet bot-token gemt"
+
+#: fluxer_bridge/relay_only_discord.rs:210
+msgid "Checking local host access…"
+msgstr "Tjekker adgang til den lokale vært…"
+
+#: fluxer_bridge/relay_only_discord.rs:214
+msgid "Paste your Discord bot token here. Windows protects it on this host; it is kept out of Relay backups and other clients. Saving does not enable sharing."
+msgstr "Indsæt dit Discord-bot-token her. Windows beskytter det på denne vært; det holdes uden for Relay-backups og andre klienter. At gemme slår ikke deling til."
+
+#: fluxer_bridge/relay_only_discord.rs:216
+msgid "Bot token"
+msgstr "Bot-token"
+
+#: fluxer_bridge/relay_only_discord.rs:216
+msgid "Paste bot token"
+msgstr "Indsæt bot-token"
+
+#: fluxer_bridge/relay_only_discord.rs:218
+msgid "Save token"
+msgstr "Gem token"
+
+#: fluxer_bridge/relay_only_discord.rs:220
+msgid "Remove token"
+msgstr "Fjern token"
+
+#: fluxer_bridge/relay_only_discord.rs:222
+msgid "Remove the bot token?"
+msgstr "Fjern bot-tokenet?"
+
+#: fluxer_bridge/relay_only_discord.rs:222
+msgid "Remove"
+msgstr "Fjern"
+
+#: fluxer_bridge/relay_only_discord.rs:224
+msgid "Reconnect Discord"
+msgstr "Forbind Discord igen"
+
+#: fluxer_bridge/relay_only_discord.rs:225
+msgid "Refresh host access"
+msgstr "Opdater adgang til værten"
+
+#: fluxer_bridge/relay_only_discord.rs:236
+msgid "Enable /relay in Discord"
+msgstr "Slå /relay til i Discord"
+
+#: fluxer_bridge/relay_only_discord.rs:237
+msgid "None"
+msgstr "Ingen"
+
+#: fluxer_bridge/relay_only_discord.rs:245
+msgid "Shared voice room"
+msgstr "Fælles stemmerum"
+
+#: fluxer_bridge/relay_only_discord.rs:246
+msgid "Public label"
+msgstr "Offentlig betegnelse"
+
+#: fluxer_bridge/relay_only_discord.rs:247
+msgid "How friends join"
+msgstr "Sådan kommer venner med"
+
+#: fluxer_bridge/relay_only_discord.rs:247
+msgid "Open Relay, connect to … and ask … for an invitation."
+msgstr "Åbn Relay, forbind til … og bed … om en invitation."
+
+#: fluxer_bridge/relay_only_discord.rs:248
+msgid "Discord application ID"
+msgstr "Discord-applikations-id"
+
+#: fluxer_bridge/relay_only_discord.rs:248
+msgid "Application ID from the Discord Developer Portal"
+msgstr "Applikations-id fra Discord Developer Portal"
+
+#: fluxer_bridge/relay_only_discord.rs:249
+msgid "Discord server ID"
+msgstr "Discord-server-id"
+
+#: fluxer_bridge/relay_only_discord.rs:249
+msgid "The Discord server where /relay will be available"
+msgstr "Den Discord-server, hvor /relay bliver tilgængelig"
+
+#: fluxer_bridge/relay_only_discord.rs:251
+msgid "Choose a public community room without special channel permissions. Write join instructions you are happy to share in Discord: no invitation, server address or key is added automatically."
+msgstr "Vælg et offentligt rum i fællesskabet uden særlige kanaltilladelser. Skriv en vejledning, du er glad for at dele i Discord: ingen invitation, serveradresse eller nøgle tilføjes automatisk."
+
+#: fluxer_bridge/relay_only_discord.rs:254
+msgid "Create a Discord app, allow installation to a server, then copy its Application ID from General Information. Save its bot token on the host above. For the Server ID, enable Developer Mode in Discord, right-click your Discord server and choose Copy Server ID."
+msgstr "Lav en Discord-app, tillad installation på en server, og kopiér så dens Application ID fra General Information. Gem dens bot-token på værten ovenfor. For server-id'et skal du slå udviklertilstand til i Discord, højreklikke på din Discord-server og vælge Kopiér server-id."
+
+#: fluxer_bridge/relay_only_discord.rs:256
+msgid "Create or open your Discord app"
+msgstr "Lav eller åbn din Discord-app"
+
+#: fluxer_bridge/relay_only_discord.rs:260
+msgid "Keep one call status message in a Discord channel"
+msgstr "Hold én statusbesked om opkaldet i en Discord-kanal"
+
+#: fluxer_bridge/relay_only_discord.rs:261
+msgid "Off by default. Posts the public preview once, then edits it only when the call changes, at most once every 15 seconds. No names, private rooms, automatic invitations or pings."
+msgstr "Slået fra som standard. Poster den offentlige forhåndsvisning én gang og retter den kun, når opkaldet ændrer sig, højst hvert 15. sekund. Ingen navne, private rum, automatiske invitationer eller pings."
+
+#: fluxer_bridge/relay_only_discord.rs:264
+msgid "Discord text channel ID"
+msgstr "Discord-tekstkanal-id"
+
+#: fluxer_bridge/relay_only_discord.rs:264
+msgid "Right-click the text channel in Developer Mode → Copy Channel ID"
+msgstr "Højreklik på tekstkanalen i udviklertilstand → Kopiér kanal-id"
+
+#: fluxer_bridge/relay_only_discord.rs:266
+msgid "Update the community host to enable automatic channel updates."
+msgstr "Opdater fællesskabets vært for at slå automatiske kanalopdateringer til."
+
+#: fluxer_bridge/relay_only_discord.rs:271
+msgid "Install app in this Discord server"
+msgstr "Installer appen på denne Discord-server"
+
+#: fluxer_bridge/relay_only_discord.rs:274
+msgid "This also requests the rights the live message needs (View Channel and Send Messages, and Manage Channels for the voice channel status). Allow them in the chosen channels too."
+msgstr "Dette beder også om de rettigheder, live-beskeden kræver (Se kanal og Send beskeder, og Administrer kanaler til stemmekanalens status). Tillad dem også i de valgte kanaler."
+
+#: fluxer_bridge/relay_only_discord.rs:276
+msgid "This requests View Channel, Send Messages and Read Message History. Allow these in the chosen text channel too."
+msgstr "Dette beder om Se kanal, Send beskeder og Læs beskedhistorik. Tillad dem også i den valgte tekstkanal."
+
+#: fluxer_bridge/relay_only_discord.rs:278
+msgid "This installs /relay without requesting channel-message permissions. If you enable channel updates later, use this link again to grant their permissions."
+msgstr "Dette installerer /relay uden at bede om tilladelse til kanalbeskeder. Hvis du slår kanalopdateringer til senere, så brug dette link igen for at give deres tilladelser."
+
+#: fluxer_bridge/relay_only_discord.rs:283
+msgid "Enter a valid Application ID and Server ID to get the installation link."
+msgstr "Indtast et gyldigt applikations-id og server-id for at få installationslinket."
+
+#: fluxer_bridge/relay_only_discord.rs:289
+msgid "Before saving"
+msgstr "Før du gemmer"
+
+#: fluxer_bridge/relay_only_discord.rs:292
+msgid "Save changes"
+msgstr "Gem ændringer"
+
+#: fluxer_bridge/relay_only_discord.rs:296
+msgid "Current public preview"
+msgstr "Nuværende offentlige forhåndsvisning"
+
+#: fluxer_bridge/relay_only_discord.rs:296
+msgid "The /relay command replies only to the person who uses it."
+msgstr "Kommandoen /relay svarer kun den person, der bruger den."
+
+#: fluxer_bridge/relay_only_discord.rs:299
+msgid "Nothing is shared. Enable a valid public room to see its current preview."
+msgstr "Intet deles. Slå et gyldigt offentligt rum til for at se dets forhåndsvisning."
+
+#: fluxer_bridge/relay_only_discord.rs:308
+msgid "Discord channel updates"
+msgstr "Kanalopdateringer i Discord"
+
+#: fluxer_bridge/relay_only_discord.rs:309
+msgid "Removal needs the original bot's access. If Discord is unavailable or creation was uncertain, Relay keeps a warning rather than claiming the message was removed."
+msgstr "Fjernelse kræver den oprindelige bots adgang. Hvis Discord ikke er tilgængelig, eller oprettelsen var usikker, beholder Relay en advarsel i stedet for at påstå, at beskeden er fjernet."
+
+#: fluxer_bridge/relay_only_discord.rs:314
+msgid "In Discord, enable Developer Mode and right-click this bot's status message → Copy Message ID. Relay checks the author and original creation nonce; it never searches other messages."
+msgstr "I Discord skal du slå udviklertilstand til og højreklikke på bottens statusbesked → Kopiér besked-id. Relay tjekker afsenderen og den oprindelige nonce; den søger aldrig i andre beskeder."
+
+#: fluxer_bridge/relay_only_discord.rs:316
+msgid "Discord message ID"
+msgstr "Discord-besked-id"
+
+#: fluxer_bridge/relay_only_discord.rs:317
+msgid "Recover this status message"
+msgstr "Gendan denne statusbesked"
+
+#: fluxer_bridge/relay_only_discord.rs:320
+msgid "Turn off channel updates & remove status"
+msgstr "Slå kanalopdateringer fra og fjern status"
+
+#: fluxer_bridge/relay_only_discord.rs:322
+msgid "Turn off channel updates?"
+msgstr "Slå kanalopdateringer fra?"
+
+#: fluxer_bridge/relay_only_discord.rs:322
+msgid "Relay removes its status message from the Discord channel."
+msgstr "Relay fjerner sin statusbesked fra Discord-kanalen."
+
+#: fluxer_bridge/relay_only_discord.rs:322
+msgid "Turn off"
+msgstr "Slå fra"
+
+#: fluxer_bridge/relay_only_discord.rs:424
+msgid "The Discord settings are not loaded."
+msgstr "Discord-indstillingerne er ikke indlæst."
+
+#: fluxer_bridge/relay_only_discord.rs:478
+msgid "Check the live settings."
+msgstr "Tjek live-indstillingerne."
+
+#: fluxer_bridge/relay_only_discord.rs:485
+msgid "Check the settings."
+msgstr "Tjek indstillingerne."
+
+#: fluxer_bridge/relay_only_discord.rs:506
+msgid "Paste the bot token first."
+msgstr "Indsæt bot-tokenet først."
+
+#: fluxer_bridge/relay_only_discord.rs:516
+msgid "This button is not available now."
+msgstr "Denne knap er ikke tilgængelig lige nu."
+
+#: fluxer_bridge/relay_only_discord.rs:553
+msgid "Live call settings saved."
+msgstr "Indstillinger for live-opkald gemt."
+
+#: fluxer_bridge/relay_only_discord.rs:556
+msgid "Webhook URL saved on the host."
+msgstr "Webhook-URL gemt på værten."
+
+#: fluxer_bridge/relay_only_discord.rs:556
+msgid "Webhook URL removed."
+msgstr "Webhook-URL fjernet."
+
+#: fluxer_bridge/relay_only_discord.rs:575
+msgid "Discord settings saved."
+msgstr "Discord-indstillinger gemt."
+
+#: fluxer_bridge/relay_only_discord_live.rs:80
+msgid "Ready · a message appears when someone joins the room"
+msgstr "Klar · en besked vises, når nogen går ind i rummet"
+
+#: fluxer_bridge/relay_only_discord_live.rs:81
+msgid "Live · the message is in Discord now"
+msgstr "Live · beskeden er i Discord nu"
+
+#: fluxer_bridge/relay_only_discord_live.rs:82
+msgid "Setup needed · paste the webhook URL below"
+msgstr "Opsætning mangler · indsæt webhook-URL'en herunder"
+
+#: fluxer_bridge/relay_only_discord_live.rs:83
+msgid "Setup needed · save the bot token on the host, and the Discord server ID and text channel ID below"
+msgstr "Opsætning mangler · gem bot-tokenet på værten, og Discord-server-id og tekstkanal-id herunder"
+
+#: fluxer_bridge/relay_only_discord_live.rs:84
+msgid "The bot needs View Channel and Send Messages in the Discord text channel"
+msgstr "Botten skal have Se kanal og Send beskeder i Discord-tekstkanalen"
+
+#: fluxer_bridge/relay_only_discord_live.rs:85
+msgid "Choose a text channel in the configured Discord server"
+msgstr "Vælg en tekstkanal i den valgte Discord-server"
+
+#: fluxer_bridge/relay_only_discord_live.rs:86
+msgid "Discord says this webhook no longer exists · paste a new webhook URL"
+msgstr "Discord siger, at denne webhook ikke findes længere · indsæt en ny webhook-URL"
+
+#: fluxer_bridge/relay_only_discord_live.rs:87
+msgid "Discord did not answer · Relay tries again at the next call"
+msgstr "Discord svarede ikke · Relay prøver igen ved næste opkald"
+
+#: fluxer_bridge/relay_only_discord_live.rs:88
+msgid "Someone removed the message in Discord · it comes back at the next call"
+msgstr "Nogen fjernede beskeden i Discord · den kommer tilbage ved næste opkald"
+
+#: fluxer_bridge/relay_only_discord_live.rs:89
+msgid "A message may be left in Discord · delete it there by hand"
+msgstr "En besked kan være efterladt i Discord · slet den dér i hånden"
+
+#: fluxer_bridge/relay_only_discord_live.rs:90
+msgid "Live announcements are off"
+msgstr "Live-meddelelser er slået fra"
+
+#: fluxer_bridge/relay_only_discord_live.rs:96
+msgid "The Discord voice channel shows the live count"
+msgstr "Discord-stemmekanalen viser antallet live"
+
+#: fluxer_bridge/relay_only_discord_live.rs:97
+msgid "For the voice channel status the bot needs Manage Channels and Set Voice Channel Status"
+msgstr "Til stemmekanalens status skal botten have Administrer kanaler og Angiv status for stemmekanal"
+
+#: fluxer_bridge/relay_only_discord_live.rs:98
+msgid "Discord did not accept the voice channel status · the message still works"
+msgstr "Discord accepterede ikke stemmekanalens status · beskeden virker stadig"
+
+#: fluxer_bridge/relay_only_discord_live.rs:121
+msgid "Choose a room and a name for the call."
+msgstr "Vælg et rum og et navn til opkaldet."
+
+#: fluxer_bridge/relay_only_discord_live.rs:124
+msgid "The voice channel ID is digits only."
+msgstr "Stemmekanalens id er kun cifre."
+
+#: fluxer_bridge/relay_only_discord_live.rs:127
+msgid "With the link on, add a server address people on the internet can reach."
+msgstr "Med linket slået til skal du tilføje en serveradresse, som folk på internettet kan nå."
+
+#: fluxer_bridge/relay_only_discord_live.rs:144
+msgid "Live calls in Discord"
+msgstr "Live-opkald i Discord"
+
+#: fluxer_bridge/relay_only_discord_live.rs:145
+msgid "While someone is in the shared room, one message in a Discord channel says the call is live, with the number of people. It disappears a minute after the room is empty. Off by default; no names are shared."
+msgstr "Mens nogen er i det fælles rum, siger én besked i en Discord-kanal, at opkaldet er live, med antallet af personer. Den forsvinder et minut efter, rummet er tomt. Slået fra som standard; ingen navne deles."
+
+#: fluxer_bridge/relay_only_discord_live.rs:148
+msgid "Loading…"
+msgstr "Indlæser…"
+
+#: fluxer_bridge/relay_only_discord_live.rs:163
+msgid "Post with"
+msgstr "Post med"
+
+#: fluxer_bridge/relay_only_discord_live.rs:165
+msgid "Off"
+msgstr "Fra"
+
+#: fluxer_bridge/relay_only_discord_live.rs:165
+msgid "Webhook (easiest)"
+msgstr "Webhook (nemmest)"
+
+#: fluxer_bridge/relay_only_discord_live.rs:165
+msgid "Discord bot"
+msgstr "Discord-bot"
+
+#: fluxer_bridge/relay_only_discord_live.rs:173
+msgid "In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Anyone with this URL can post in that channel, so Relay keeps it on the host and never shows it again."
+msgstr "I Discord: kanalindstillinger, Integrationer, Webhooks, Ny webhook, Kopiér webhook-URL. Alle med denne URL kan poste i kanalen, så Relay beholder den på værten og viser den aldrig igen."
+
+#: fluxer_bridge/relay_only_discord_live.rs:175
+msgid "A webhook URL is saved on the host"
+msgstr "En webhook-URL er gemt på værten"
+
+#: fluxer_bridge/relay_only_discord_live.rs:175
+msgid "No webhook URL saved"
+msgstr "Ingen webhook-URL gemt"
+
+#: fluxer_bridge/relay_only_discord_live.rs:178
+msgid "Webhook URL"
+msgstr "Webhook-URL"
+
+#: fluxer_bridge/relay_only_discord_live.rs:180
+msgid "Paste the webhook URL from Discord"
+msgstr "Indsæt webhook-URL'en fra Discord"
+
+#: fluxer_bridge/relay_only_discord_live.rs:184
+msgid "Save webhook URL"
+msgstr "Gem webhook-URL"
+
+#: fluxer_bridge/relay_only_discord_live.rs:186
+msgid "Remove webhook URL"
+msgstr "Fjern webhook-URL"
+
+#: fluxer_bridge/relay_only_discord_live.rs:188
+msgid "Remove the webhook URL?"
+msgstr "Fjern webhook-URL'en?"
+
+#: fluxer_bridge/relay_only_discord_live.rs:188
+msgid "Live messages stop until a webhook URL is saved again."
+msgstr "Live-beskeder stopper, til en webhook-URL er gemt igen."
+
+#: fluxer_bridge/relay_only_discord_live.rs:193
+msgid "The live message"
+msgstr "Live-beskeden"
+
+#: fluxer_bridge/relay_only_discord_live.rs:196
+msgid "Uses the bot token saved on the host and the Discord server ID and text channel ID above. Install the app again with the link above so it gets the rights to post."
+msgstr "Bruger bot-tokenet, der er gemt på værten, og Discord-server-id og tekstkanal-id ovenfor. Installer appen igen med linket ovenfor, så den får rettighed til at poste."
+
+#: fluxer_bridge/relay_only_discord_live.rs:208
+msgid "Name of the call"
+msgstr "Navn på opkaldet"
+
+#: fluxer_bridge/relay_only_discord_live.rs:209
+msgid "Extra text (optional)"
+msgstr "Ekstra tekst (valgfri)"
+
+#: fluxer_bridge/relay_only_discord_live.rs:212
+msgid "Language in Discord"
+msgstr "Sprog i Discord"
+
+#: fluxer_bridge/relay_only_discord_live.rs:219
+msgid "Add a “Join in Relay” link"
+msgstr "Tilføj et link “Deltag i Relay”"
+
+#: fluxer_bridge/relay_only_discord_live.rs:221
+msgid "Everyone who can read that Discord channel can join this server while a call is live. Each call gets its own invitation for up to 25 people, which stops working 30 minutes after the call. People who join this way are trusted on first use, not marked Verified."
+msgstr "Alle, der kan læse den Discord-kanal, kan blive medlem af denne server, mens et opkald er live. Hvert opkald får sin egen invitation til op til 25 personer, som holder op med at virke 30 minutter efter opkaldet. Folk, der kommer ind på denne måde, stoles på ved første brug og markeres ikke som Verificeret."
+
+#: fluxer_bridge/relay_only_discord_live.rs:226
+msgid "Server address in the link"
+msgstr "Serveradresse i linket"
+
+#: fluxer_bridge/relay_only_discord_live.rs:228
+msgid "Use an address people on the internet can reach. A home network, Tailscale or this-PC address does not work from Discord."
+msgstr "Brug en adresse, som folk på internettet kan nå. En adresse på hjemmenetværket, Tailscale eller denne pc virker ikke fra Discord."
+
+#: fluxer_bridge/relay_only_discord_live.rs:234
+msgid "Discord voice channel status (optional)"
+msgstr "Status i Discord-stemmekanal (valgfri)"
+
+#: fluxer_bridge/relay_only_discord_live.rs:236
+msgid "Discord voice channel ID"
+msgstr "Discord-stemmekanal-id"
+
+#: fluxer_bridge/relay_only_discord_live.rs:240
+msgid "Shows “🔴 Live on Relay · 3 people” under a Discord voice channel during the call. The bot then also needs Manage Channels."
+msgstr "Viser “🔴 Live på Relay · 3 personer” under en Discord-stemmekanal under opkaldet. Botten skal så også have Administrer kanaler."
+
+#: fluxer_bridge/relay_only_discord_live.rs:249
+msgid "Reset"
+msgstr "Nulstil"
+
+#: fluxer_bridge/relay_only_discord_live.rs:254
+msgid "Preview of the live message"
+msgstr "Forhåndsvisning af live-beskeden"
+
+#: fluxer_bridge/relay_only_discord_live.rs:271
+msgid "The live settings are not loaded."
+msgstr "Live-indstillingerne er ikke indlæst."
+
+#: fluxer_bridge/relay_only_discord_live.rs:317
+msgid "Paste the webhook URL first."
+msgstr "Indsæt webhook-URL'en først."
+
+#: fluxer_bridge/relay_only_flows.rs:79
+msgid "This dialog has ended. Open it again."
+msgstr "Denne dialog er afsluttet. Åbn den igen."
+
+#: fluxer_bridge/relay_only_flows.rs:95
+msgid "This step has nothing to fill in."
+msgstr "Dette trin har intet at udfylde."
+
+#: fluxer_bridge/relay_only_flows.rs:118
+msgid "Unknown dialog."
+msgstr "Ukendt dialog."
+
+#: fluxer_bridge/relay_only_flows.rs:384
+msgid "You cannot invite people to this community."
+msgstr "Du kan ikke invitere folk til dette fællesskab."
+
+#: fluxer_bridge/relay_only_flows.rs:392
+msgid "This server is shared through Tailscale. Inviting to it needs the Tailscale access link, which is in the classic Relay window for now."
+msgstr "Denne server deles via Tailscale. At invitere til den kræver Tailscale-adgangslinket, som indtil videre findes i det klassiske Relay-vindue."
+
+#: fluxer_bridge/relay_only_flows.rs:397
+msgid "Friends cannot reach this server yet. Turn on sharing without extra accounts first: create the server in this window, or use the classic Relay window."
+msgstr "Venner kan ikke nå denne server endnu. Slå deling uden ekstra konti til først: opret serveren i dette vindue, eller brug det klassiske Relay-vindue."
+
+#: fluxer_bridge/relay_only_flows.rs:448
+msgid "Invite someone"
+msgstr "Inviter nogen"
+
+#: fluxer_bridge/relay_only_flows.rs:450
+msgid "Creating an invitation…"
+msgstr "Laver en invitation…"
+
+#: fluxer_bridge/relay_only_flows.rs:453
+msgid "Send this link to a friend in any chat. Opening it brings them straight into Relay."
+msgstr "Send dette link til en ven i en hvilken som helst chat. Når de åbner det, kommer de direkte ind i Relay."
+
+#: fluxer_bridge/relay_only_flows.rs:457
+msgid "Works only on your network"
+msgstr "Virker kun på dit netværk"
+
+#: fluxer_bridge/relay_only_flows.rs:458
+msgid "Friends must be on the same Wi-Fi or VPN. For friends in other homes, turn on internet sharing on the PC that hosts this server."
+msgstr "Venner skal være på samme wi-fi eller VPN. For venner i andre hjem skal du slå internetdeling til på den pc, der er vært for denne server."
+
+#: fluxer_bridge/relay_only_flows.rs:462
+msgid "Done"
+msgstr "Færdig"
+
+#: fluxer_bridge/relay_only_friends.rs:115
+msgid "Sign in to your Relay account first."
+msgstr "Log ind på din Relay-konto først."
+
+#: fluxer_bridge/relay_only_friends.rs:116
+msgid "The Friends service address has not been configured."
+msgstr "Adressen på Venner-tjenesten er ikke sat op."
+
+#: fluxer_bridge/relay_only_friends.rs:359
+msgid "The Friends service identity changed. Check your connection and try again."
+msgstr "Venner-tjenestens identitet har ændret sig. Tjek din forbindelse, og prøv igen."
+
+#: fluxer_bridge/relay_only_friends.rs:361
+msgid "The account service or server identity changed. Check the invitation and try again."
+msgstr "Kontotjenestens eller serverens identitet har ændret sig. Tjek invitationen, og prøv igen."
+
+#: fluxer_bridge/relay_only_friends.rs:380
+msgid "This address is not the Relay Friends service."
+msgstr "Denne adresse er ikke Relays Venner-tjeneste."
+
+#: fluxer_bridge/relay_only_handover.rs:122
+msgid "This community's server cannot move to another PC."
+msgstr "Dette fællesskabs server kan ikke flytte til en anden pc."
+
+#: fluxer_bridge/relay_only_handover.rs:165
+msgid "Expected text."
+msgstr "Forventede tekst."
+
+#: fluxer_bridge/relay_only_handover.rs:175
+msgid "This step has no such field."
+msgstr "Dette trin har ikke sådan et felt."
+
+#: fluxer_bridge/relay_only_handover.rs:186
+msgid "Connect to this community again first."
+msgstr "Forbind til dette fællesskab igen først."
+
+#: fluxer_bridge/relay_only_handover.rs:213
+msgid "Tick the box that confirms this first."
+msgstr "Sæt flueben i feltet, der bekræfter dette, først."
+
+#: fluxer_bridge/relay_only_handover.rs:215
+msgid "This button is not part of this step."
+msgstr "Denne knap hører ikke til dette trin."
+
+#: fluxer_bridge/relay_only_handover.rs:249
+msgid "Keep Relay open on the new PC. The old host must stay retired."
+msgstr "Hold Relay åben på den nye pc. Den gamle vært skal forblive pensioneret."
+
+#: fluxer_bridge/relay_only_handover.rs:252
+msgid "On the new PC, open this community's Hosts settings, accept the Data copy role, and prepare a setup code. Send that code privately to the administrator on the old host."
+msgstr "På den nye pc skal du åbne dette fællesskabs indstillinger for Værter, acceptere rollen Datakopi og forberede en opsætningskode. Send den kode privat til administratoren på den gamle vært."
+
+#: fluxer_bridge/relay_only_handover.rs:255
+msgid "Prepare a setup code on the new PC, then paste it below on the administrator's PC. The current server keeps running; preparing a code does not copy its database."
+msgstr "Forbered en opsætningskode på den nye pc, og indsæt den så herunder på administratorens pc. Den nuværende server kører videre; at forberede en kode kopierer ikke dens database."
+
+#: fluxer_bridge/relay_only_handover.rs:258
+msgid "Your account was selected. Continue on the new PC and review the separate full-data consent below. Accepting the Data copy role alone does not authorize receiving all accounts, messages and files."
+msgstr "Din konto blev valgt. Fortsæt på den nye pc, og gennemgå det separate samtykke til alle data herunder. At acceptere rollen Datakopi alene giver ikke lov til at modtage alle konti, beskeder og filer."
+
+#: fluxer_bridge/relay_only_handover.rs:259
+msgid "Ask the selected member to open this same Hosts page and accept the full server data. Then refresh the move status here."
+msgstr "Bed det valgte medlem åbne denne side for Værter og acceptere alle serverens data. Opdater så flyttestatus her."
+
+#: fluxer_bridge/relay_only_handover.rs:260
+msgid "Preparation saved — final switch unavailable"
+msgstr "Forberedelse gemt — det endelige skift er ikke tilgængeligt"
+
+#: fluxer_bridge/relay_only_handover.rs:260
+msgid "The current host still runs normally. This build keeps the service pause and permanent handover disabled until the complete two-PC flow has been accepted. Keep this preparation; do not manually stop or replace either database."
+msgstr "Den nuværende vært kører normalt. Denne version holder pausen i tjenesten og den permanente overdragelse slået fra, til hele forløbet med to pc'er er godkendt. Behold denne forberedelse; stop eller erstat ikke nogen af databaserne i hånden."
+
+#: fluxer_bridge/relay_only_handover.rs:261
+msgid "An administrator must confirm the service pause below. Then the new PC downloads or resumes the final transfer. Chat and calls stay paused until the move completes or is cancelled before the grant."
+msgstr "En administrator skal bekræfte pausen i tjenesten herunder. Så henter eller genoptager den nye pc den endelige overførsel. Chat og opkald er sat på pause, til flytningen er færdig eller annulleret før tilladelsen."
+
+#: fluxer_bridge/relay_only_handover.rs:262
+msgid "The old host has permanently stopped serving this community. On the new PC, refresh this page and choose Resume this PC as host. Relay validates its signed grant before activation; do not restart the old database."
+msgstr "Den gamle vært er permanent holdt op med at betjene dette fællesskab. På den nye pc skal du opdatere denne side og vælge Genoptag denne pc som vært. Relay tjekker den underskrevne tilladelse før aktivering; start ikke den gamle database igen."
+
+#: fluxer_bridge/relay_only_handover.rs:263
+msgid "On the new PC, choose Download or resume transfer below. Keep Relay open. Verification must complete before that PC can stand by for the final grant."
+msgstr "På den nye pc skal du vælge Hent eller genoptag overførsel herunder. Hold Relay åben. Kontrollen skal være færdig, før den pc kan stå klar til den endelige tilladelse."
+
+#: fluxer_bridge/relay_only_handover.rs:264
+msgid "Ask the selected member to choose Download or resume transfer on this page. Refresh here after that PC has verified the complete copy."
+msgstr "Bed det valgte medlem vælge Hent eller genoptag overførsel på denne side. Opdater her, når den pc har kontrolleret den komplette kopi."
+
+#: fluxer_bridge/relay_only_handover.rs:265
+msgid "On the new PC, choose Start this PC and wait. The administrator then checks that PC's connection and generated media before permanently granting the move. This standby copy is not yet the active server."
+msgstr "På den nye pc skal du vælge Start denne pc og vente. Administratoren tjekker så den pc's forbindelse og genererede medier, før flytningen gives permanent. Denne reservekopi er endnu ikke den aktive server."
+
+#: fluxer_bridge/relay_only_handover.rs:266
+msgid "The new PC must choose Start this PC and wait. Then check its connection below. Finishing requires a fresh voice/video check and separate confirmation that the old host can never resume."
+msgstr "Den nye pc skal vælge Start denne pc og vente. Tjek så dens forbindelse herunder. For at afslutte kræves et nyt tjek af stemme og video og en separat bekræftelse af, at den gamle vært aldrig kan genoptage."
+
+#: fluxer_bridge/relay_only_handover.rs:279
+msgid "Move this community"
+msgstr "Flyt dette fællesskab"
+
+#: fluxer_bridge/relay_only_handover.rs:282
+msgid "Prepare another PC to host this community. The current host stays in charge until a completed move."
+msgstr "Gør en anden pc klar til at være vært for dette fællesskab. Den nuværende vært bestemmer, til flytningen er gennemført."
+
+#: fluxer_bridge/relay_only_handover.rs:298
+msgid "Preparing the encrypted transfer…"
+msgstr "Forbereder den krypterede overførsel…"
+
+#: fluxer_bridge/relay_only_handover.rs:299
+msgid "Receiving the encrypted transfer…"
+msgstr "Modtager den krypterede overførsel…"
+
+#: fluxer_bridge/relay_only_handover.rs:300
+msgid "Checking the complete server copy…"
+msgstr "Kontrollerer den komplette serverkopi…"
+
+#: fluxer_bridge/relay_only_handover.rs:301
+msgid "This PC is standing by. Waiting for the old host to grant the move…"
+msgstr "Denne pc står klar. Venter på, at den gamle vært giver tilladelse til flytningen…"
+
+#: fluxer_bridge/relay_only_handover.rs:302
+msgid "Checking the host…"
+msgstr "Tjekker værten…"
+
+#: fluxer_bridge/relay_only_handover.rs:307
+msgid "The new host's connection check passed. Finishing the move runs a fresh check again."
+msgstr "Den nye værts forbindelsestjek bestod. At afslutte flytningen kører et nyt tjek igen."
+
+#: fluxer_bridge/relay_only_handover.rs:310
+msgid "The old host is offline. Relay recovered and verified this PC's saved signed grant. The new host has not been started by this status check."
+msgstr "Den gamle vært er offline. Relay gendannede og kontrollerede denne pc's gemte underskrevne tilladelse. Den nye vært er ikke startet af dette statustjek."
+
+#: fluxer_bridge/relay_only_handover.rs:313
+msgid "This PC is hosting the transferred community. Relay will resume it when the app starts again."
+msgstr "Denne pc er vært for det overførte fællesskab. Relay genoptager det, når appen starter igen."
+
+#: fluxer_bridge/relay_only_handover.rs:322
+msgid "Send this private setup code only to the community administrator. It contains the new connection invitation, but no login password or server data."
+msgstr "Send kun denne private opsætningskode til fællesskabets administrator. Den indeholder den nye forbindelsesinvitation, men ingen adgangskode eller serverdata."
+
+#: fluxer_bridge/relay_only_handover.rs:327
+msgid "This copy needs a new preparation"
+msgstr "Denne kopi kræver en ny forberedelse"
+
+#: fluxer_bridge/relay_only_handover.rs:328
+msgid "A damaged or changed export needs a new preparation. Refresh the status, then ask the administrator to cancel this ungranted move and prepare it again. Existing received data and keys are kept; do not replace that database manually."
+msgstr "En beskadiget eller ændret eksport kræver en ny forberedelse. Opdater status, og bed så administratoren annullere denne flytning uden tilladelse og forberede den igen. Modtagne data og nøgler beholdes; erstat ikke den database i hånden."
+
+#: fluxer_bridge/relay_only_handover.rs:334
+msgid "Stop on this PC"
+msgstr "Stop på denne pc"
+
+#: fluxer_bridge/relay_only_handover.rs:338
+msgid "Refresh move status"
+msgstr "Opdater flyttestatus"
+
+#: fluxer_bridge/relay_only_handover.rs:338
+msgid "Check move status"
+msgstr "Tjek flyttestatus"
+
+#: fluxer_bridge/relay_only_handover.rs:366
+msgid "Relay keeps you signed in to this community on this PC until you sign out, so you can continue the move after a restart."
+msgstr "Relay holder dig logget ind på dette fællesskab på denne pc, til du logger ud, så du kan fortsætte flytningen efter en genstart."
+
+#: fluxer_bridge/relay_only_handover.rs:368
+msgid "The selected member"
+msgstr "Det valgte medlem"
+
+#: fluxer_bridge/relay_only_handover.rs:372
+msgid "Waiting for the new host to accept."
+msgstr "Venter på, at den nye vært accepterer."
+
+#: fluxer_bridge/relay_only_handover.rs:375
+msgid "This PC would hold the whole community"
+msgstr "Denne pc ville rumme hele fællesskabet"
+
+#: fluxer_bridge/relay_only_handover.rs:376
+msgid "Hosting gives this PC the whole community database, including accounts, history and files. End-to-end encrypted content stays encrypted. This is broader access than keeping a member copy."
+msgstr "At være vært giver denne pc hele fællesskabets database, inklusive konti, historik og filer. End-to-end-krypteret indhold forbliver krypteret. Det er bredere adgang end at have en medlemskopi."
+
+#: fluxer_bridge/relay_only_handover.rs:380
+msgid "I agree to receive and host the full community data on this PC."
+msgstr "Jeg accepterer at modtage og være vært for alle fællesskabets data på denne pc."
+
+#: fluxer_bridge/relay_only_handover.rs:384
+msgid "Decline"
+msgstr "Afvis"
+
+#: fluxer_bridge/relay_only_handover.rs:385
+msgid "Accept full server data"
+msgstr "Accepter alle serverens data"
+
+#: fluxer_bridge/relay_only_handover.rs:389
+msgid "The new host has accepted. Chat and calls can continue on the current host."
+msgstr "Den nye vært har accepteret. Chat og opkald kan fortsætte på den nuværende vært."
+
+#: fluxer_bridge/relay_only_handover.rs:391
+msgid "Pausing stops chat and calls while the final copy is transferred. The old host can resume until you permanently grant the move."
+msgstr "En pause stopper chat og opkald, mens den endelige kopi overføres. Den gamle vært kan genoptage, til du permanent giver tilladelse til flytningen."
+
+#: fluxer_bridge/relay_only_handover.rs:394
+msgid "I agree to pause this community for the final transfer."
+msgstr "Jeg accepterer at sætte dette fællesskab på pause til den endelige overførsel."
+
+#: fluxer_bridge/relay_only_handover.rs:398
+msgid "Pause and prepare final transfer"
+msgstr "Sæt på pause og forbered endelig overførsel"
+
+#: fluxer_bridge/relay_only_handover.rs:400
+msgid "Waiting for an administrator to pause this community for the final transfer."
+msgstr "Venter på, at en administrator sætter dette fællesskab på pause til den endelige overførsel."
+
+#: fluxer_bridge/relay_only_handover.rs:402
+msgid "Finishing a move is not available in this build."
+msgstr "At afslutte en flytning er ikke tilgængeligt i denne version."
+
+#: fluxer_bridge/relay_only_handover.rs:407
+msgid "The old host has granted this move and cannot resume hosting."
+msgstr "Den gamle vært har givet tilladelse til flytningen og kan ikke genoptage som vært."
+
+#: fluxer_bridge/relay_only_handover.rs:409
+msgid "Chat and calls are stopped"
+msgstr "Chat og opkald er stoppet"
+
+#: fluxer_bridge/relay_only_handover.rs:409
+msgid "The old host is paused for this move."
+msgstr "Den gamle vært er sat på pause til denne flytning."
+
+#: fluxer_bridge/relay_only_handover.rs:412
+msgid "The complete copy has been verified. The selected new host must keep Relay open and choose Start this PC and wait."
+msgstr "Den komplette kopi er kontrolleret. Den valgte nye vært skal holde Relay åben og vælge Start denne pc og vente."
+
+#: fluxer_bridge/relay_only_handover.rs:414
+msgid "Check new host connection"
+msgstr "Tjek den nye værts forbindelse"
+
+#: fluxer_bridge/relay_only_handover.rs:417
+msgid "This cannot be undone"
+msgstr "Dette kan ikke fortrydes"
+
+#: fluxer_bridge/relay_only_handover.rs:418
+msgid "Permanently granting the move prevents this old host from serving the community again. Cancelling or restoring a backup cannot undo it."
+msgstr "At give permanent tilladelse til flytningen forhindrer den gamle vært i at betjene fællesskabet igen. At annullere eller gendanne en backup kan ikke fortryde det."
+
+#: fluxer_bridge/relay_only_handover.rs:422
+msgid "I understand: permanently stop the old host and transfer authority."
+msgstr "Jeg forstår: stop den gamle vært permanent, og overfør myndigheden."
+
+#: fluxer_bridge/relay_only_handover.rs:427
+msgid "Finish move"
+msgstr "Afslut flytning"
+
+#: fluxer_bridge/relay_only_handover.rs:429
+msgid "The final switch is not available in this build. You can check a prepared new host's connection."
+msgstr "Det endelige skift er ikke tilgængeligt i denne version. Du kan tjekke en forberedt ny værts forbindelse."
+
+#: fluxer_bridge/relay_only_handover.rs:434
+msgid "Retry grant delivery"
+msgstr "Prøv at levere tilladelsen igen"
+
+#: fluxer_bridge/relay_only_handover.rs:437
+msgid "Download or resume transfer"
+msgstr "Hent eller genoptag overførsel"
+
+#: fluxer_bridge/relay_only_handover.rs:442
+msgid "Uses this PC's own private invitation and voice/video service. Keep Relay open while the old host completes the move."
+msgstr "Bruger denne pc's egen private invitation og stemme- og videotjeneste. Hold Relay åben, mens den gamle vært fuldfører flytningen."
+
+#: fluxer_bridge/relay_only_handover.rs:444
+msgid "Uses this PC's own voice/video service and its configured HTTPS address."
+msgstr "Bruger denne pc's egen stemme- og videotjeneste og dens opsatte HTTPS-adresse."
+
+#: fluxer_bridge/relay_only_handover.rs:448
+msgid "Resume this PC as host"
+msgstr "Genoptag denne pc som vært"
+
+#: fluxer_bridge/relay_only_handover.rs:448
+msgid "Start this PC and wait"
+msgstr "Start denne pc og vent"
+
+#: fluxer_bridge/relay_only_handover.rs:454
+msgid "Cancel move and resume old host"
+msgstr "Annuller flytning og genoptag den gamle vært"
+
+#: fluxer_bridge/relay_only_handover.rs:454
+msgid "Cancel move"
+msgstr "Annuller flytning"
+
+#: fluxer_bridge/relay_only_handover.rs:460
+msgid "On the new PC, accept the Data copy role under Hosts first. Then prepare that PC and send its setup code to the administrator."
+msgstr "På den nye pc skal du først acceptere rollen Datakopi under Værter. Forbered så den pc, og send dens opsætningskode til administratoren."
+
+#: fluxer_bridge/relay_only_handover.rs:462
+msgid "Create this PC's own private invitation without starting a community or receiving its data."
+msgstr "Lav denne pc's egen private invitation uden at starte et fællesskab eller modtage dets data."
+
+#: fluxer_bridge/relay_only_handover.rs:463
+msgid "Prepare private setup code"
+msgstr "Forbered privat opsætningskode"
+
+#: fluxer_bridge/relay_only_handover.rs:467
+msgid "Or use an existing HTTPS address for the new host"
+msgstr "Eller brug en eksisterende HTTPS-adresse til den nye vært"
+
+#: fluxer_bridge/relay_only_handover.rs:473
+msgid "Prepare this PC"
+msgstr "Forbered denne pc"
+
+#: fluxer_bridge/relay_only_handover.rs:477
+msgid "Setup code from the new host"
+msgstr "Opsætningskode fra den nye vært"
+
+#: fluxer_bridge/relay_only_handover.rs:497
+msgid "Ask this member to host"
+msgstr "Bed dette medlem være vært"
+
+#: fluxer_bridge/relay_only_history.rs:150
+msgid "Sign in and open Friends or a community to transfer its history."
+msgstr "Log ind, og åbn Venner eller et fællesskab for at overføre dets historik."
+
+#: fluxer_bridge/relay_only_history.rs:152
+msgid "Update this server before transferring history between PCs."
+msgstr "Opdater denne server, før du overfører historik mellem pc'er."
+
+#: fluxer_bridge/relay_only_history.rs:193
+msgid "A transfer is already running."
+msgstr "En overførsel kører allerede."
+
+#: fluxer_bridge/relay_only_history.rs:222
+msgid "Choose This is my new PC first."
+msgstr "Vælg Det er min nye pc først."
+
+#: fluxer_bridge/relay_only_history.rs:263
+msgid "Use at least 12 characters."
+msgstr "Brug mindst 12 tegn."
+
+#: fluxer_bridge/relay_only_history.rs:268
+msgid "Connect to a community to create a backup."
+msgstr "Forbind til et fællesskab for at lave en backup."
+
+#: fluxer_bridge/relay_only_history.rs:271
+msgid "This PC's encryption is not ready yet. Try again in a moment."
+msgstr "Denne pc's kryptering er ikke klar endnu. Prøv igen om lidt."
+
+#: fluxer_bridge/relay_only_history.rs:277
+msgid "A history backup is still being processed."
+msgstr "En backup af historik er stadig under behandling."
+
+#: fluxer_bridge/relay_only_history.rs:282
+msgid "Relay history backup"
+msgstr "Relay-historikbackup"
+
+#: fluxer_bridge/relay_only_history.rs:304
+msgid "No history backup is open."
+msgstr "Ingen backup af historik er åben."
+
+#: fluxer_bridge/relay_only_host_setup.rs:105
+msgid "Unknown choice."
+msgstr "Ukendt valg."
+
+#: fluxer_bridge/relay_only_host_setup.rs:110
+msgid "Choose one of the listed servers."
+msgstr "Vælg en af serverne på listen."
+
+#: fluxer_bridge/relay_only_host_setup.rs:172
+msgid "The bundled server is missing. Reinstall Relay to restore it."
+msgstr "Den medfølgende server mangler. Geninstaller Relay for at få den tilbage."
+
+#: fluxer_bridge/relay_only_host_setup.rs:204
+msgid "Extract the complete Relay package before hosting."
+msgstr "Pak hele Relay-pakken ud, før du er vært."
+
+#: fluxer_bridge/relay_only_host_setup.rs:361
+msgid "Kept on this PC. Opening it stops the server that runs now; its data is kept."
+msgstr "Gemt på denne pc. At åbne den stopper den server, der kører nu; dens data beholdes."
+
+#: fluxer_bridge/relay_only_host_setup.rs:366
+msgid "Other servers on this PC"
+msgstr "Andre servere på denne pc"
+
+#: fluxer_bridge/relay_only_host_setup.rs:371
+msgid "Open chosen server"
+msgstr "Åbn valgt server"
+
+#: fluxer_bridge/relay_only_host_setup.rs:374
+msgid "Your existing servers are kept. One local server runs at a time on this PC."
+msgstr "Dine eksisterende servere beholdes. Én lokal server kører ad gangen på denne pc."
+
+#: fluxer_bridge/relay_only_host_setup.rs:379
+msgid "Server encryption"
+msgstr "Serverkryptering"
+
+#: fluxer_bridge/relay_only_host_setup.rs:402
+msgid "How friends connect"
+msgstr "Sådan forbinder venner"
+
+#: fluxer_bridge/relay_only_host_setup.rs:414
+msgid "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account is in the classic Relay window for now."
+msgstr "At oprette serveren skifter Relay over til den, og et opkald, du er i, slutter. At lave dens første konto fra din Relay-konto findes indtil videre i det klassiske Relay-vindue."
+
+#: fluxer_bridge/relay_only_host_setup.rs:417
+msgid "Create server"
+msgstr "Opret server"
+
+#: fluxer_bridge/relay_only_host_setup.rs:421
+msgid "Open your server"
+msgstr "Åbn din server"
+
+#: fluxer_bridge/relay_only_host_setup.rs:421
+msgid "Create your server"
+msgstr "Opret din server"
+
+#: fluxer_bridge/relay_only_host_setup.rs:426
+msgid "Opening your server…"
+msgstr "Åbner din server…"
+
+#: fluxer_bridge/relay_only_host_setup.rs:429
+msgid "Starting your server…"
+msgstr "Starter din server…"
+
+#: fluxer_bridge/relay_only_host_setup.rs:430
+msgid "This takes a few seconds the first time."
+msgstr "Det tager nogle sekunder første gang."
+
+#: fluxer_bridge/relay_only_host_setup.rs:446
+msgid "Letting friends connect without extra accounts…"
+msgstr "Lader venner forbinde uden ekstra konti…"
+
+#: fluxer_bridge/relay_only_host_setup.rs:451
+msgid "The connection you chose did not start"
+msgstr "Den forbindelse, du valgte, startede ikke"
+
+#: fluxer_bridge/relay_only_host_setup.rs:452
+msgid "Relay could not start it. Your server, account and invitations are unchanged."
+msgstr "Relay kunne ikke starte den. Din server, konto og invitationer er uændrede."
+
+#: fluxer_bridge/relay_only_host_setup.rs:455
+msgid "Decide later"
+msgstr "Bestem senere"
+
+#: fluxer_bridge/relay_only_host_setup.rs:459
+msgid "Your server is ready."
+msgstr "Din server er klar."
+
+#: fluxer_bridge/relay_only_host_setup.rs:461
+msgid "You're signed in to it again."
+msgstr "Du er logget ind på den igen."
+
+#: fluxer_bridge/relay_only_host_setup.rs:465
+msgid "Next, set up Tailscale so friends can reach it. Open the classic Relay window: it continues with the Tailscale step for this server."
+msgstr "Sæt nu Tailscale op, så venner kan nå den. Åbn det klassiske Relay-vindue: det fortsætter med Tailscale-trinnet for denne server."
+
+#: fluxer_bridge/relay_only_host_setup.rs:469
+msgid "Invite friends with a link they can open in any chat."
+msgstr "Inviter venner med et link, de kan åbne i en hvilken som helst chat."
+
+#: fluxer_bridge/relay_only_host_setup.rs:470
+msgid "Later"
+msgstr "Senere"
+
+#: fluxer_bridge/relay_only_host_setup.rs:471
+msgid "Invite friends"
+msgstr "Inviter venner"
+
+#: fluxer_bridge/relay_only_hosting.rs:79
+msgid "Only this PC can join."
+msgstr "Kun denne pc kan komme med."
+
+#: fluxer_bridge/relay_only_hosting.rs:80
+msgid "Friends can join without extra accounts."
+msgstr "Venner kan komme med uden ekstra konti."
+
+#: fluxer_bridge/relay_only_hosting.rs:81
+msgid "Friends can join through Tailscale."
+msgstr "Venner kan komme med via Tailscale."
+
+#: fluxer_bridge/relay_only_hosting.rs:82
+msgid "Friends can join through Tailscale and without extra accounts."
+msgstr "Venner kan komme med via Tailscale og uden ekstra konti."
+
+#: fluxer_bridge/relay_only_hosting.rs:87
+msgid "Hosting status"
+msgstr "Værtsstatus"
+
+#: fluxer_bridge/relay_only_hosting.rs:87
+msgid "Whether this community's server is running, and stopping it."
+msgstr "Om dette fællesskabs server kører, og hvordan den stoppes."
+
+#: fluxer_bridge/relay_only_hosting.rs:89
+msgid "Only administrators can see and change hosting."
+msgstr "Kun administratorer kan se og ændre hosting."
+
+#: fluxer_bridge/relay_only_hosting.rs:100
+msgid "Stopping the server…"
+msgstr "Stopper serveren…"
+
+#: fluxer_bridge/relay_only_hosting.rs:102
+msgid "Server is reachable."
+msgstr "Serveren kan nås."
+
+#: fluxer_bridge/relay_only_hosting.rs:103
+msgid "Checking server…"
+msgstr "Tjekker serveren…"
+
+#: fluxer_bridge/relay_only_hosting.rs:112
+msgid "Stop this server"
+msgstr "Stop denne server"
+
+#: fluxer_bridge/relay_only_hosting.rs:114
+msgid "Stop this server?"
+msgstr "Stop denne server?"
+
+#: fluxer_bridge/relay_only_hosting.rs:114
+msgid "Everyone will disconnect until the host starts the server again."
+msgstr "Alle bliver afbrudt, til værten starter serveren igen."
+
+#: fluxer_bridge/relay_only_hosting.rs:117
+msgid "Refresh hosting status"
+msgstr "Opdater værtsstatus"
+
+#: fluxer_bridge/relay_only_hosting.rs:122
+msgid "Find on my local network"
+msgstr "Find på mit lokale netværk"
+
+#: fluxer_bridge/relay_only_hosting.rs:123
+msgid "Let people on my local network find this community"
+msgstr "Lad folk på mit lokale netværk finde dette fællesskab"
+
+#: fluxer_bridge/relay_only_hosting.rs:131
+msgid "What local network discovery changes"
+msgstr "Hvad lokal netværkssøgning ændrer"
+
+#: fluxer_bridge/relay_only_hosting.rs:139
+msgid "Server details"
+msgstr "Serverdetaljer"
+
+#: fluxer_bridge/relay_only_hosting.rs:141
+msgid "Server ID"
+msgstr "Server-id"
+
+#: fluxer_bridge/relay_only_hosting.rs:167
+msgid "Refresh hosting status first."
+msgstr "Opdater værtsstatus først."
+
+#: fluxer_bridge/relay_only_hosting.rs:221
+msgid "Only a server on this PC can be found on the local network."
+msgstr "Kun en server på denne pc kan findes på det lokale netværk."
+
+#: fluxer_bridge/relay_only_hosting.rs:284
+msgid "The server is stopping. Everyone disconnects now."
+msgstr "Serveren stopper. Alle bliver afbrudt nu."
+
+#: fluxer_bridge/relay_only_hosting.rs:292
+msgid "The server stopped. Start it again from Relay's start page."
+msgstr "Serveren stoppede. Start den igen fra Relays startside."
+
+#: fluxer_bridge/relay_only_hosts.rs:144
+msgid "Running now"
+msgstr "Kører nu"
+
+#: fluxer_bridge/relay_only_hosts.rs:144
+msgid "Who runs this community, and who has agreed to help."
+msgstr "Hvem der driver dette fællesskab, og hvem der har sagt ja til at hjælpe."
+
+#: fluxer_bridge/relay_only_hosts.rs:147
+msgid "Move this community…"
+msgstr "Flyt dette fællesskab…"
+
+#: fluxer_bridge/relay_only_hosts.rs:151
+msgid "Hosting is paused"
+msgstr "Hosting er sat på pause"
+
+#: fluxer_bridge/relay_only_hosts.rs:152
+msgid "This community is being moved to another host. Open the move to finish or cancel it."
+msgstr "Dette fællesskab er ved at blive flyttet til en anden vært. Åbn flytningen for at afslutte eller annullere den."
+
+#: fluxer_bridge/relay_only_hosts.rs:175
+msgid "Retry"
+msgstr "Prøv igen"
+
+#: fluxer_bridge/relay_only_hosts.rs:178
+msgid "Loading host settings…"
+msgstr "Indlæser værtsindstillinger…"
+
+#: fluxer_bridge/relay_only_hosts.rs:189
+msgid "Your connection to this host has not been measured yet."
+msgstr "Din forbindelse til denne vært er ikke målt endnu."
+
+#: fluxer_bridge/relay_only_hosts.rs:194
+msgid "Choose who can help with data copies or local voice gateways. Each member must accept their role and enable the work separately. Use Move this community to hand hosting to a prepared member."
+msgstr "Vælg, hvem der kan hjælpe med datakopier eller lokale stemme-gateways. Hvert medlem skal acceptere sin rolle og slå arbejdet til for sig. Brug Flyt dette fællesskab for at overlade hosting til et forberedt medlem."
+
+#: fluxer_bridge/relay_only_hosts.rs:196
+msgid "Choose who can help with data copies or local voice gateways. Each member must accept their role and enable the work separately. Community handover is not available yet."
+msgstr "Vælg, hvem der kan hjælpe med datakopier eller lokale stemme-gateways. Hvert medlem skal acceptere sin rolle og slå arbejdet til for sig. Overdragelse af fællesskabet er ikke tilgængelig endnu."
+
+#: fluxer_bridge/relay_only_hosts.rs:206
+msgid "If the host goes offline"
+msgstr "Hvis værten går offline"
+
+#: fluxer_bridge/relay_only_hosts.rs:207
+msgid "Takeover protection pauses changes during setup. Once enabled, changes need confirmation from a co-host and stop while both co-hosts are offline."
+msgstr "Overtagelsesbeskyttelse sætter ændringer på pause under opsætningen. Når den er slået til, kræver ændringer bekræftelse fra en medvært og stopper, mens begge medværter er offline."
+
+#: fluxer_bridge/relay_only_hosts.rs:230
+msgid "Not yet"
+msgstr "Ikke endnu"
+
+#: fluxer_bridge/relay_only_hosts.rs:238
+msgid "Turn on takeover protection"
+msgstr "Slå overtagelsesbeskyttelse til"
+
+#: fluxer_bridge/relay_only_hosts.rs:239
+msgid "Turn on takeover protection?"
+msgstr "Slå overtagelsesbeskyttelse til?"
+
+#: fluxer_bridge/relay_only_hosts.rs:240
+msgid "Changes pause for a few minutes while both co-hosts install the same copy. Afterwards every change waits for a co-host to confirm it, and changes stop while both co-hosts are offline."
+msgstr "Ændringer holder pause i nogle minutter, mens begge medværter installerer den samme kopi. Derefter venter hver ændring på, at en medvært bekræfter den, og ændringer stopper, mens begge medværter er offline."
+
+#: fluxer_bridge/relay_only_hosts.rs:241
+msgid "Turn on"
+msgstr "Slå til"
+
+#: fluxer_bridge/relay_only_hosts.rs:248
+msgid "What members can still do if the host disappears now"
+msgstr "Hvad medlemmer stadig kan, hvis værten forsvinder nu"
+
+#: fluxer_bridge/relay_only_hosts.rs:263
+msgid "Choosing the host"
+msgstr "Valg af vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:265
+msgid "Best machine to host, by measurement"
+msgstr "Bedste maskine til at være vært, efter måling"
+
+#: fluxer_bridge/relay_only_hosts.rs:285
+msgid "How the host may change"
+msgstr "Hvordan værten må skifte"
+
+#: fluxer_bridge/relay_only_hosts.rs:288
+msgid "Keep the current host"
+msgstr "Behold den nuværende vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:289
+msgid "Choose a specific host"
+msgstr "Vælg en bestemt vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:290
+msgid "Allow automatic switching"
+msgstr "Tillad automatisk skift"
+
+#: fluxer_bridge/relay_only_hosts.rs:294
+msgid "Choose an approved host"
+msgstr "Vælg en godkendt vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:298
+msgid "Host"
+msgstr "Vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:310
+msgid "No member holds an approved data copy yet, so no backup can be chosen."
+msgstr "Intet medlem har en godkendt datakopi endnu, så der kan ikke vælges en reserve."
+
+#: fluxer_bridge/relay_only_hosts.rs:322
+msgid "Save choice"
+msgstr "Gem valg"
+
+#: fluxer_bridge/relay_only_hosts.rs:326
+msgid "The administrators keep the current host."
+msgstr "Administratorerne beholder den nuværende vært."
+
+#: fluxer_bridge/relay_only_hosts.rs:327
+msgid "The administrators asked to move to another approved host."
+msgstr "Administratorerne har bedt om at flytte til en anden godkendt vært."
+
+#: fluxer_bridge/relay_only_hosts.rs:328
+msgid "Automatic switching between approved hosts is allowed."
+msgstr "Automatisk skift mellem godkendte værter er tilladt."
+
+#: fluxer_bridge/relay_only_hosts.rs:340
+msgid "An administrator asked you to help host"
+msgstr "En administrator har bedt dig hjælpe som vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:340
+msgid "Your host roles"
+msgstr "Dine værtsroller"
+
+#: fluxer_bridge/relay_only_hosts.rs:341
+msgid "Accepting starts nothing by itself. You can step down at any time."
+msgstr "At acceptere starter ikke noget i sig selv. Du kan træde tilbage når som helst."
+
+#: fluxer_bridge/relay_only_hosts.rs:351
+msgid "Save my answer"
+msgstr "Gem mit svar"
+
+#: fluxer_bridge/relay_only_hosts.rs:353
+msgid "Step down"
+msgstr "Træd tilbage"
+
+#: fluxer_bridge/relay_only_hosts.rs:355
+msgid "Step down?"
+msgstr "Træd tilbage?"
+
+#: fluxer_bridge/relay_only_hosts.rs:355
+msgid "Decline?"
+msgstr "Afvis?"
+
+#: fluxer_bridge/relay_only_hosts.rs:355
+msgid "You give up every host role in this community."
+msgstr "Du opgiver alle værtsroller i dette fællesskab."
+
+#: fluxer_bridge/relay_only_hosts.rs:359
+msgid "Keeping a copy of this community on this PC is set up from the classic Relay window for now."
+msgstr "At have en kopi af dette fællesskab på denne pc sættes indtil videre op fra det klassiske Relay-vindue."
+
+#: fluxer_bridge/relay_only_hosts.rs:364
+msgid "Your voice gateway role is accepted. Join a voice call with local voice gateways on to help people on your local network. Relay measures the whole path before using it; video is separate."
+msgstr "Din rolle som stemme-gateway er accepteret. Gå ind i et stemmeopkald med lokale stemme-gateways slået til for at hjælpe folk på dit lokale netværk. Relay måler hele vejen, før den bruges; video er for sig."
+
+#: fluxer_bridge/relay_only_hosts.rs:368
+msgid "Stop local voice gateways"
+msgstr "Stop lokale stemme-gateways"
+
+#: fluxer_bridge/relay_only_hosts.rs:368
+msgid "Enable local voice gateways for calls"
+msgstr "Slå lokale stemme-gateways til i opkald"
+
+#: fluxer_bridge/relay_only_hosts.rs:377
+msgid "Host candidates"
+msgstr "Værtskandidater"
+
+#: fluxer_bridge/relay_only_hosts.rs:380
+msgid "No one has been asked to host yet."
+msgstr "Ingen er blevet bedt om at være vært endnu."
+
+#: fluxer_bridge/relay_only_hosts.rs:380
+msgid "No member holds a host role yet."
+msgstr "Intet medlem har en værtsrolle endnu."
+
+#: fluxer_bridge/relay_only_hosts.rs:383
+msgid "Is each machine ready?"
+msgstr "Er hver maskine klar?"
+
+#: fluxer_bridge/relay_only_hosts.rs:383
+msgid "A dimension no machine has measured is shown as Not measured, never as a guess."
+msgstr "En egenskab, som ingen maskine har målt, vises som Ikke målt, aldrig som et gæt."
+
+#: fluxer_bridge/relay_only_hosts.rs:391
+msgid "Withdraw roles"
+msgstr "Træk roller tilbage"
+
+#: fluxer_bridge/relay_only_hosts.rs:393
+msgid "Withdraw roles?"
+msgstr "Træk roller tilbage?"
+
+#: fluxer_bridge/relay_only_hosts.rs:393
+msgid "Withdraw"
+msgstr "Træk tilbage"
+
+#: fluxer_bridge/relay_only_hosts.rs:429
+msgid "Ask a member to help host"
+msgstr "Bed et medlem hjælpe som vært"
+
+#: fluxer_bridge/relay_only_hosts.rs:430
+msgid "The member must accept and enable their work separately. Adding a role needs a new answer; taking one away is immediate."
+msgstr "Medlemmet skal acceptere og slå sit arbejde til for sig. At tilføje en rolle kræver et nyt svar; at fjerne en sker med det samme."
+
+#: fluxer_bridge/relay_only_hosts.rs:432
+msgid "Choose a member"
+msgstr "Vælg et medlem"
+
+#: fluxer_bridge/relay_only_hosts.rs:439
+msgid "Member"
+msgstr "Medlem"
+
+#: fluxer_bridge/relay_only_hosts.rs:449
+msgid "Send offer"
+msgstr "Send tilbud"
+
+#: fluxer_bridge/relay_only_hosts.rs:500
+msgid "Hosts"
+msgstr "Værter"
+
+#: fluxer_bridge/relay_only_hosts.rs:501
+msgid "This server does not support host roles. Update the server to use them."
+msgstr "Denne server understøtter ikke værtsroller. Opdater serveren for at bruge dem."
+
+#: fluxer_bridge/relay_only_hosts.rs:544
+msgid "The host settings are not loaded."
+msgstr "Værtsindstillingerne er ikke indlæst."
+
+#: fluxer_bridge/relay_only_hosts.rs:560
+msgid "Choose one of the options."
+msgstr "Vælg en af mulighederne."
+
+#: fluxer_bridge/relay_only_hosts.rs:598
+msgid "Refresh first: what is shown may be out of date."
+msgstr "Opdater først: det viste kan være forældet."
+
+#: fluxer_bridge/relay_only_hosts.rs:618
+msgid "Choose a member from the list."
+msgstr "Vælg et medlem på listen."
+
+#: fluxer_bridge/relay_only_hosts.rs:624
+msgid "Choose a member and at least one role."
+msgstr "Vælg et medlem og mindst én rolle."
+
+#: fluxer_bridge/relay_only_hosts.rs:683
+msgid "Host settings saved."
+msgstr "Værtsindstillinger gemt."
+
+#: fluxer_bridge/relay_only_join.rs:108
+msgid "Which community?"
+msgstr "Hvilket fællesskab?"
+
+#: fluxer_bridge/relay_only_join.rs:277
+msgid "This connection cannot be allowed."
+msgstr "Denne forbindelse kan ikke tillades."
+
+#: fluxer_bridge/relay_only_join.rs:323
+msgid "Relay has not checked this server yet."
+msgstr "Relay har ikke tjekket denne server endnu."
+
+#: fluxer_bridge/relay_only_join.rs:329
+msgid "Fill in your username, the whole code and a new password of at least 10 characters."
+msgstr "Udfyld dit brugernavn, hele koden og en ny adgangskode på mindst 10 tegn."
+
+#: fluxer_bridge/relay_only_join.rs:333
+msgid "Fill in a username and a password."
+msgstr "Udfyld et brugernavn og en adgangskode."
+
+#: fluxer_bridge/relay_only_join.rs:510
+msgid "Enter the code from your authenticator app."
+msgstr "Indtast koden fra din godkendelsesapp."
+
+#: fluxer_bridge/relay_only_join.rs:511
+msgid "That authenticator code didn't work. Try the newest code."
+msgstr "Den kode fra godkendelsesappen virkede ikke. Prøv den nyeste kode."
+
+#: fluxer_bridge/relay_only_join.rs:569
+msgid "Join a friend's server"
+msgstr "Bliv medlem af en vens server"
+
+#: fluxer_bridge/relay_only_join.rs:579
+msgid "Use another invitation"
+msgstr "Brug en anden invitation"
+
+#: fluxer_bridge/relay_only_join.rs:584
+msgid "Paste the invitation your friend sent you."
+msgstr "Indsæt den invitation, din ven sendte dig."
+
+#: fluxer_bridge/relay_only_join.rs:586
+msgid "Relay checks the connection before you sign in."
+msgstr "Relay tjekker forbindelsen, før du logger ind."
+
+#: fluxer_bridge/relay_only_join.rs:587
+msgid "Join server"
+msgstr "Bliv medlem af server"
+
+#: fluxer_bridge/relay_only_join.rs:594
+msgid "This is taking longer than usual. Your friend's PC may be off or Relay closed there. You can cancel and try again later."
+msgstr "Det tager længere tid end normalt. Din vens pc er måske slukket, eller Relay er lukket dér. Du kan annullere og prøve igen senere."
+
+#: fluxer_bridge/relay_only_join.rs:596
+msgid "Trying each way your friend offered and picking the fastest."
+msgstr "Prøver hver vej, din ven tilbød, og vælger den hurtigste."
+
+#: fluxer_bridge/relay_only_join.rs:598
+msgid "This usually takes a few seconds."
+msgstr "Det tager som regel nogle sekunder."
+
+#: fluxer_bridge/relay_only_join.rs:600
+msgid "Connecting to your friend's server…"
+msgstr "Forbinder til din vens server…"
+
+#: fluxer_bridge/relay_only_join.rs:606
+msgid "This connection isn't secure"
+msgstr "Denne forbindelse er ikke sikker"
+
+#: fluxer_bridge/relay_only_join.rs:608
+msgid "Only continue if you trust the network you are on, for example your own home."
+msgstr "Fortsæt kun, hvis du stoler på det netværk, du er på, for eksempel dit eget hjem."
+
+#: fluxer_bridge/relay_only_join.rs:611
+msgid "Use it anyway"
+msgstr "Brug den alligevel"
+
+#: fluxer_bridge/relay_only_join.rs:613
+msgid "Relay could not connect"
+msgstr "Relay kunne ikke forbinde"
+
+#: fluxer_bridge/relay_only_join.rs:620
+msgid "This invitation uses a private network"
+msgstr "Denne invitation bruger et privat netværk"
+
+#: fluxer_bridge/relay_only_join.rs:621
+msgid "Your friend shared this server over Tailscale. Joining that way is not in this window yet. Open the invitation in the classic Relay window, or ask your friend to turn on internet sharing and send a new invitation."
+msgstr "Din ven delte denne server via Tailscale. At komme med på den måde findes ikke i dette vindue endnu. Åbn invitationen i det klassiske Relay-vindue, eller bed din ven slå internetdeling til og sende en ny invitation."
+
+#: fluxer_bridge/relay_only_join.rs:627
+msgid "Cannot reach"
+msgstr "Kan ikke nås"
+
+#: fluxer_bridge/relay_only_join.rs:630
+msgid "Your server didn't respond"
+msgstr "Din server svarede ikke"
+
+#: fluxer_bridge/relay_only_join.rs:631
+msgid "It may still be starting. Try again in a moment."
+msgstr "Den er måske stadig ved at starte. Prøv igen om lidt."
+
+#: fluxer_bridge/relay_only_join.rs:635
+msgid "Your friend's server didn't respond"
+msgstr "Din vens server svarede ikke"
+
+#: fluxer_bridge/relay_only_join.rs:636
+msgid "Ask your friend to open Relay. Under their server's name it should say \"Friends can join\"."
+msgstr "Bed din ven åbne Relay. Under deres servers navn skal der stå \"Venner kan komme med\"."
+
+#: fluxer_bridge/relay_only_join.rs:645
+msgid "Connecting to your new server…"
+msgstr "Forbinder til din nye server…"
+
+#: fluxer_bridge/relay_only_join.rs:654
+msgid "Safer: ask the host for an https:// or iroh invitation."
+msgstr "Mere sikkert: bed værten om en https://- eller iroh-invitation."
+
+#: fluxer_bridge/relay_only_join.rs:656
+msgid "Sign in anyway"
+msgstr "Log ind alligevel"
+
+#: fluxer_bridge/relay_only_join.rs:674
+msgid "Create your account"
+msgstr "Opret din konto"
+
+#: fluxer_bridge/relay_only_join.rs:675
+msgid "Sign in"
+msgstr "Log ind"
+
+#: fluxer_bridge/relay_only_join.rs:685
+msgid "Create the first account. It owns and manages this server."
+msgstr "Opret den første konto. Den ejer og administrerer denne server."
+
+#: fluxer_bridge/relay_only_join.rs:687
+msgid "Choose a username and password for this server."
+msgstr "Vælg et brugernavn og en adgangskode til denne server."
+
+#: fluxer_bridge/relay_only_join.rs:689
+msgid "Use the username and password you made on this server."
+msgstr "Brug det brugernavn og den adgangskode, du lavede på denne server."
+
+#: fluxer_bridge/relay_only_join.rs:697
+msgid "Username"
+msgstr "Brugernavn"
+
+#: fluxer_bridge/relay_only_join.rs:700
+msgid "Password"
+msgstr "Adgangskode"
+
+#: fluxer_bridge/relay_only_join.rs:701
+msgid "Use at least 10 characters."
+msgstr "Brug mindst 10 tegn."
+
+#: fluxer_bridge/relay_only_join.rs:704
+msgid "Authenticator code"
+msgstr "Kode fra godkendelsesapp"
+
+#: fluxer_bridge/relay_only_join.rs:708
+msgid "Keep me signed in"
+msgstr "Hold mig logget ind"
+
+#: fluxer_bridge/relay_only_join.rs:715
+msgid "Confirm in your browser that it's you…"
+msgstr "Bekræft i din browser, at det er dig…"
+
+#: fluxer_bridge/relay_only_join.rs:716
+msgid "Relay opened your Relay account's page. Come back here when it says you're done."
+msgstr "Relay åbnede din Relay-kontos side. Kom tilbage hertil, når der står, at du er færdig."
+
+#: fluxer_bridge/relay_only_join.rs:721
+msgid "Continue with my Relay account"
+msgstr "Fortsæt med min Relay-konto"
+
+#: fluxer_bridge/relay_only_join.rs:727
+msgid "I already have an account here"
+msgstr "Jeg har allerede en konto her"
+
+#: fluxer_bridge/relay_only_join.rs:727
+msgid "Create an account"
+msgstr "Opret en konto"
+
+#: fluxer_bridge/relay_only_join.rs:735
+msgid "Connecting…"
+msgstr "Forbinder…"
+
+#: fluxer_bridge/relay_only_join.rs:737
+msgid "Create account"
+msgstr "Opret konto"
+
+#: fluxer_bridge/relay_only_join.rs:739
+msgid "Create account and join"
+msgstr "Opret konto og bliv medlem"
+
+#: fluxer_bridge/relay_only_join.rs:749
+msgid "Forgot your password?"
+msgstr "Glemt din adgangskode?"
+
+#: fluxer_bridge/relay_only_join.rs:752
+msgid "Passkeys are in the classic Relay window for now."
+msgstr "Adgangsnøgler findes indtil videre i det klassiske Relay-vindue."
+
+#: fluxer_bridge/relay_only_join.rs:758
+msgid "Set a new password"
+msgstr "Vælg en ny adgangskode"
+
+#: fluxer_bridge/relay_only_join.rs:760
+msgid "For a community password: after the community moved to a new host, or if you forgot it. Ask an administrator for a reset code, or use the recovery code you saved."
+msgstr "For en adgangskode til et fællesskab: efter fællesskabet er flyttet til en ny vært, eller hvis du har glemt den. Bed en administrator om en nulstillingskode, eller brug den gendannelseskode, du gemte."
+
+#: fluxer_bridge/relay_only_join.rs:763
+msgid "Reset or recovery code"
+msgstr "Nulstillings- eller gendannelseskode"
+
+#: fluxer_bridge/relay_only_join.rs:764
+msgid "New password"
+msgstr "Ny adgangskode"
+
+#: fluxer_bridge/relay_only_join.rs:764
+msgid "At least 10 characters"
+msgstr "Mindst 10 tegn"
+
+#: fluxer_bridge/relay_only_join.rs:772
+msgid "Back to sign in"
+msgstr "Tilbage til login"
+
+#: fluxer_bridge/relay_only_join.rs:775
+msgid "Set new password and sign in"
+msgstr "Vælg ny adgangskode og log ind"
+
+#: fluxer_bridge/relay_only_panels.rs:61
+msgid "Use the classic interface"
+msgstr "Brug den klassiske brugerflade"
+
+#: fluxer_bridge/relay_only_panels.rs:62
+msgid "Relay opens in the earlier window from the next start. Turn it off there under Settings, then start Relay again to come back."
+msgstr "Relay åbner i det tidligere vindue fra næste start. Slå det fra dér under Indstillinger, og start Relay igen for at komme tilbage."
+
+#: fluxer_bridge/relay_only_panels.rs:66
+msgid "Start Relay again to open the classic interface."
+msgstr "Start Relay igen for at åbne den klassiske brugerflade."
+
+#: fluxer_bridge/relay_only_panels.rs:67
+msgid "Quit Relay now"
+msgstr "Luk Relay nu"
+
+#: fluxer_bridge/relay_only_panels.rs:105
+msgid "This page is not available in this version of Relay yet."
+msgstr "Denne side er ikke tilgængelig i denne version af Relay endnu."
+
+#: fluxer_bridge/relay_only_panels.rs:107
+msgid "Unknown panel."
+msgstr "Ukendt panel."
+
+#: fluxer_bridge/relay_only_panels.rs:124
+msgid "This setting cannot be changed here."
+msgstr "Denne indstilling kan ikke ændres her."
+
+#: fluxer_bridge/relay_only_relay_account.rs:74
+msgid "Choose one of the listed communities."
+msgstr "Vælg et af fællesskaberne på listen."
+
+#: fluxer_bridge/relay_only_relay_account.rs:95
+msgid "Choose a community first."
+msgstr "Vælg et fællesskab først."
+
+#: fluxer_bridge/relay_only_relay_account.rs:175
+msgid "Your Relay account signs you in to your communities without a password for each."
+msgstr "Din Relay-konto logger dig ind på dine fællesskaber uden en adgangskode til hvert."
+
+#: fluxer_bridge/relay_only_relay_account.rs:179
+msgid "No Relay account service here"
+msgstr "Ingen Relay-kontotjeneste her"
+
+#: fluxer_bridge/relay_only_relay_account.rs:180
+msgid "This copy of Relay has no Relay account service set up. Sign in with your username, or join with an invitation."
+msgstr "Denne kopi af Relay har ingen Relay-kontotjeneste sat op. Log ind med dit brugernavn, eller bliv medlem med en invitation."
+
+#: fluxer_bridge/relay_only_relay_account.rs:182
+msgid "Join with an invitation"
+msgstr "Bliv medlem med en invitation"
+
+#: fluxer_bridge/relay_only_relay_account.rs:187
+msgid "Join with an invitation instead"
+msgstr "Bliv medlem med en invitation i stedet"
+
+#: fluxer_bridge/relay_only_relay_account.rs:188
+msgid "Sign in with my browser"
+msgstr "Log ind med min browser"
+
+#: fluxer_bridge/relay_only_relay_account.rs:208
+msgid "This PC doesn't know any community yet. Join one with the invitation a friend sent you."
+msgstr "Denne pc kender ikke noget fællesskab endnu. Bliv medlem af et med den invitation, en ven sendte dig."
+
+#: fluxer_bridge/relay_only_relay_account.rs:214
+msgid "Open a community"
+msgstr "Åbn et fællesskab"
+
+#: fluxer_bridge/relay_only_relay_account.rs:219
+msgid "Join another with an invitation"
+msgstr "Bliv medlem af et andet med en invitation"
+
+#: fluxer_bridge/relay_only_relay_account.rs:220
+msgid "Continue"
+msgstr "Fortsæt"
+
+#: fluxer_bridge/relay_only_settings.rs:119
+msgid "Leave the current call to test here."
+msgstr "Forlad det nuværende opkald for at teste her."
+
+#: fluxer_bridge/relay_only_sounds.rs:36
+msgid "Messages"
+msgstr "Beskeder"
+
+#: fluxer_bridge/relay_only_sounds.rs:37
+msgid "Calls"
+msgstr "Opkald"
+
+#: fluxer_bridge/relay_only_sounds.rs:38
+msgid "Voice Channels"
+msgstr "Stemmekanaler"
+
+#: fluxer_bridge/relay_only_sounds.rs:39
+msgid "Microphone & Headphones"
+msgstr "Mikrofon og hovedtelefoner"
+
+#: fluxer_bridge/relay_only_sounds.rs:62
+msgid "Unknown sound event."
+msgstr "Ukendt lydbegivenhed."
+
+#: fluxer_bridge/relay_only_sounds.rs:150
+msgid "Expected a number."
+msgstr "Forventede et tal."
+
+#: fluxer_bridge/relay_only_sounds.rs:154
+msgid "Expected a list of events."
+msgstr "Forventede en liste af begivenheder."
+
+#: fluxer_bridge/relay_only_sounds.rs:161
+msgid "Unknown sound."
+msgstr "Ukendt lyd."
+
+#: fluxer_bridge/relay_only_sounds.rs:168
+msgid "That sound is not in Relay's library."
+msgstr "Den lyd findes ikke i Relays bibliotek."
+
+#: fluxer_bridge/relay_only_sounds.rs:185
+msgid "Turn sounds on and raise the volume to hear a preview."
+msgstr "Slå lyde til, og skru op for at høre en forhåndsvisning."
+
+#: fluxer_bridge/relay_only_sounds.rs:202
+msgid "A sound chooser is already open."
+msgstr "En lydvælger er allerede åben."
+
+#: fluxer_bridge/relay_only_sounds.rs:210
+msgid "WAV sound (up to 5 seconds)"
+msgstr "WAV-lyd (op til 5 sekunder)"
+
+#: fluxer_bridge/relay_only_sounds.rs:244
+msgid "Which sound?"
+msgstr "Hvilken lyd?"
+
+#: fluxer_bridge/relay_only_sounds.rs:340
+msgid "Space"
+msgstr "Mellemrum"
+
+#: fluxer_bridge/relay_only_sounds.rs:380
+msgid "Left Ctrl"
+msgstr "Venstre Ctrl"
+
+#: fluxer_bridge/relay_only_sounds.rs:381
+msgid "Right Ctrl"
+msgstr "Højre Ctrl"
+
+#: fluxer_bridge/relay_only_sounds.rs:382
+msgid "Left Alt"
+msgstr "Venstre Alt"
+
+#: fluxer_bridge/relay_only_sounds.rs:383
+msgid "Right Alt"
+msgstr "Højre Alt"
+
+#: fluxer_bridge/relay_only_sounds.rs:384
+msgid "Left Shift"
+msgstr "Venstre Shift"
+
+#: fluxer_bridge/relay_only_sounds.rs:385
+msgid "Right Shift"
+msgstr "Højre Shift"
+
+#: fluxer_bridge/relay_only_sounds.rs:397
+msgid "Mouse button 4"
+msgstr "Museknap 4"
+
+#: fluxer_bridge/relay_only_sounds.rs:398
+msgid "Mouse button 5"
+msgstr "Museknap 5"
+
+#: fluxer_bridge/relay_only_sounds.rs:412
+msgid "Relay can't use that key for push to talk. Choose a letter, number, F-key, Space, Ctrl, Alt or Shift."
+msgstr "Relay kan ikke bruge den tast til tryk-for-at-tale. Vælg et bogstav, et tal, en F-tast, Mellemrum, Ctrl, Alt eller Shift."
+
+#: fluxer_bridge/relay_only_squads.rs:30
+msgid "Relay does not know that person."
+msgstr "Relay kender ikke den person."
+
+#: fluxer_bridge/relay_only_squads.rs:89
+msgid "Former member"
+msgstr "Tidligere medlem"
+
+#: fluxer_bridge/relay_only_storage.rs:97
+msgid "Data location"
+msgstr "Dataplacering"
+
+#: fluxer_bridge/relay_only_storage.rs:98
+msgid "Where Relay keeps messages, encryption keys, servers you host and settings on this PC."
+msgstr "Hvor Relay gemmer beskeder, krypteringsnøgler, servere du er vært for og indstillinger på denne pc."
+
+#: fluxer_bridge/relay_only_storage.rs:102
+msgid "This window uses a separate profile (--profile-dir or a storage override), so its data location is fixed. Change the location from your normal Relay."
+msgstr "Dette vindue bruger en separat profil (--profile-dir eller en lagringsoverstyring), så dets dataplacering er fast. Skift placeringen fra din normale Relay."
+
+#: fluxer_bridge/relay_only_storage.rs:134
+msgid "Dismiss"
+msgstr "Afvis"
+
+#: fluxer_bridge/relay_only_storage.rs:142
+msgid "Working…"
+msgstr "Arbejder…"
+
+#: fluxer_bridge/relay_only_storage.rs:162
+msgid "Delete old copy…"
+msgstr "Slet gammel kopi…"
+
+#: fluxer_bridge/relay_only_storage.rs:165
+msgid "Delete the old copy?"
+msgstr "Slet den gamle kopi?"
+
+#: fluxer_bridge/relay_only_storage.rs:166
+msgid "Delete the old copy permanently? This cannot be undone."
+msgstr "Slet den gamle kopi permanent? Det kan ikke fortrydes."
+
+#: fluxer_bridge/relay_only_storage.rs:167
+msgid "Delete permanently"
+msgstr "Slet permanent"
+
+#: fluxer_bridge/relay_only_storage.rs:171
+msgid "Move back"
+msgstr "Flyt tilbage"
+
+#: fluxer_bridge/relay_only_storage.rs:172
+msgid "Forget old copy (keep files)"
+msgstr "Glem gammel kopi (behold filer)"
+
+#: fluxer_bridge/relay_only_storage.rs:177
+msgid "Allow a removable or network drive"
+msgstr "Tillad et flytbart drev eller netværksdrev"
+
+#: fluxer_bridge/relay_only_storage.rs:178
+msgid "Relay will not start while such a drive is disconnected. It never starts with an empty profile instead."
+msgstr "Relay starter ikke, mens sådan et drev er frakoblet. Den starter aldrig med en tom profil i stedet."
+
+#: fluxer_bridge/relay_only_storage.rs:181
+msgid "Choose folder…"
+msgstr "Vælg mappe…"
+
+#: fluxer_bridge/relay_only_storage.rs:183
+msgid "Use Windows default folders"
+msgstr "Brug Windows' standardmapper"
+
+#: fluxer_bridge/relay_only_storage.rs:193
+msgid "Move at next start"
+msgstr "Flyt ved næste start"
+
+#: fluxer_bridge/relay_only_storage.rs:216
+msgid "This window's data location is fixed."
+msgstr "Dette vindues dataplacering er fast."
+
+#: fluxer_bridge/relay_only_storage.rs:220
+msgid "Relay is still working on the last step."
+msgstr "Relay arbejder stadig på det sidste trin."
+
+#: fluxer_bridge/relay_only_storage.rs:223
+msgid "This button is not part of the page right now."
+msgstr "Denne knap er ikke en del af siden lige nu."
+
+#: fluxer_bridge/relay_only_storage.rs:233
+msgid "The move was cancelled."
+msgstr "Flytningen blev annulleret."
+
+#: fluxer_bridge/relay_only_storage.rs:242
+msgid "Relay will move your data back at the next start."
+msgstr "Relay flytter dine data tilbage ved næste start."
+
+#: fluxer_bridge/relay_only_storage.rs:246
+msgid "Relay no longer tracks the old copy. Its files were not deleted."
+msgstr "Relay holder ikke længere styr på den gamle kopi. Dens filer blev ikke slettet."
+
+#: fluxer_bridge/relay_only_storage.rs:253
+msgid "Choose an empty folder for your Relay data"
+msgstr "Vælg en tom mappe til dine Relay-data"
+
+#: fluxer_bridge/relay_only_storage.rs:264
+msgid "Move scheduled. Quit Relay and start it again to move your data."
+msgstr "Flytning planlagt. Luk Relay, og start den igen for at flytte dine data."
+
+#: fluxer_bridge/relay_only_storage.rs:296
+msgid "The old copy was deleted."
+msgstr "Den gamle kopi blev slettet."
+
+#: fluxer_bridge/relay_only_uploads.rs:47
+msgid "Disabled"
+msgstr "Slået fra"
+
+#: fluxer_bridge/relay_only_uploads.rs:58
+msgid "The server returned incomplete upload limits. Reload before saving."
+msgstr "Serveren sendte ufuldstændige uploadgrænser. Genindlæs, før du gemmer."
+
+#: fluxer_bridge/relay_only_uploads.rs:61
+msgid "The server returned invalid upload limits. Reload before saving."
+msgstr "Serveren sendte ugyldige uploadgrænser. Genindlæs, før du gemmer."
+
+#: fluxer_bridge/relay_only_uploads.rs:66
+msgid "The upload settings changed unexpectedly. Your draft is kept; reload before saving."
+msgstr "Uploadindstillingerne ændrede sig uventet. Din kladde beholdes; genindlæs, før du gemmer."
+
+#: fluxer_bridge/relay_only_uploads.rs:76
+msgid "Relay is not signed in there."
+msgstr "Relay er ikke logget ind dér."
+
+#: fluxer_bridge/relay_only_uploads.rs:96
+msgid "Use default"
+msgstr "Brug standard"
+
+#: fluxer_bridge/relay_only_uploads.rs:112
+msgid "File allowances for this community."
+msgstr "Filgrænser for dette fællesskab."
+
+#: fluxer_bridge/relay_only_uploads.rs:114
+msgid "Choose the default and role allowances for files. Only server administrators can edit this policy."
+msgstr "Vælg standardgrænsen og rollernes grænser for filer. Kun serveradministratorer kan redigere denne politik."
+
+#: fluxer_bridge/relay_only_uploads.rs:117
+msgid "Limits cover the whole transferred file, including encryption overhead. Relay supports at most 25 MiB per file and 50 MiB of pending files."
+msgstr "Grænserne dækker hele den overførte fil, inklusive krypteringens ekstra data. Relay understøtter højst 25 MiB pr. fil og 50 MiB ventende filer."
+
+#: fluxer_bridge/relay_only_uploads.rs:124
+msgid "Saving upload limits…"
+msgstr "Gemmer uploadgrænser…"
+
+#: fluxer_bridge/relay_only_uploads.rs:124
+msgid "Loading upload limits…"
+msgstr "Indlæser uploadgrænser…"
+
+#: fluxer_bridge/relay_only_uploads.rs:132
+msgid "Maximum file size"
+msgstr "Største filstørrelse"
+
+#: fluxer_bridge/relay_only_uploads.rs:133
+msgid "Default member limit"
+msgstr "Standardgrænse for medlemmer"
+
+#: fluxer_bridge/relay_only_uploads.rs:135
+msgid "The default must not exceed the server maximum."
+msgstr "Standarden må ikke overstige serverens maksimum."
+
+#: fluxer_bridge/relay_only_uploads.rs:138
+msgid "Role entries inherit the default unless set explicitly. The largest explicit allowance among a member's roles wins, capped by the server maximum. Disabled means zero only when no other explicit role grants more. Server administrators use the maximum."
+msgstr "Roller arver standarden, medmindre de er sat udtrykkeligt. Den største udtrykkelige grænse blandt et medlems roller gælder, begrænset af serverens maksimum. Slået fra betyder kun nul, når ingen anden udtrykkelig rolle giver mere. Serveradministratorer bruger maksimum."
+
+#: fluxer_bridge/relay_only_uploads.rs:150
+msgid "An unavailable role still has an override."
+msgstr "En utilgængelig rolle har stadig en overstyring."
+
+#: fluxer_bridge/relay_only_uploads.rs:151
+msgid "Remove override"
+msgstr "Fjern overstyring"
+
+#: fluxer_bridge/relay_only_uploads.rs:155
+msgid "Unsaved upload limits"
+msgstr "Ikke-gemte uploadgrænser"
+
+#: fluxer_bridge/relay_only_uploads.rs:157
+msgid "Upload limits saved."
+msgstr "Uploadgrænser gemt."
+
+#: fluxer_bridge/relay_only_uploads.rs:159
+msgid "Save upload limits"
+msgstr "Gem uploadgrænser"
+
+#: fluxer_bridge/relay_only_uploads.rs:160
+msgid "Reload and discard edits"
+msgstr "Genindlæs og kassér ændringer"
+
+#: fluxer_bridge/relay_only_uploads.rs:160
+msgid "Reload settings"
+msgstr "Genindlæs indstillinger"
+
+#: fluxer_bridge/relay_only_uploads.rs:162
+msgid "Retry loading upload limits"
+msgstr "Prøv at indlæse uploadgrænser igen"
+
+#: fluxer_bridge/relay_only_uploads.rs:171
+msgid "Only the server owner can change upload limits."
+msgstr "Kun serverens ejer kan ændre uploadgrænser."
+
+#: fluxer_bridge/relay_only_uploads.rs:174
+msgid "Update this server to configure upload limits and role allowances. Its current file limit still applies."
+msgstr "Opdater denne server for at sætte uploadgrænser og rollegrænser op. Dens nuværende filgrænse gælder stadig."
+
+#: fluxer_bridge/relay_only_uploads.rs:213
+msgid "Choose a size from the list."
+msgstr "Vælg en størrelse på listen."
+
+#: fluxer_bridge/relay_only_uploads.rs:226
+msgid "Unknown role."
+msgstr "Ukendt rolle."
+
+#: fluxer_bridge/relay_only_uploads.rs:260
+msgid "Reload before saving."
+msgstr "Genindlæs, før du gemmer."
+
+#: relay_web/audio.rs:74
+msgid "Send settings or choices."
+msgstr "Send indstillinger eller valg."
+
+#: relay_web/audio.rs:103
+msgid "Choose a preset."
+msgstr "Vælg en forudindstilling."
+
+#: relay_web/audio.rs:132
+msgid "Choices must be an object."
+msgstr "Valg skal være et objekt."
+
+#: relay_web/audio.rs:136
+msgid "Expected a name."
+msgstr "Forventede et navn."
+
+#: relay_web/audio.rs:142
+msgid "Unknown loss recovery choice."
+msgstr "Ukendt valg for tabsgenopretning."
+
+#: relay_web/audio.rs:149
+msgid "Unknown receive latency choice."
+msgstr "Ukendt valg for modtageforsinkelse."
+
+#: relay_web/audio.rs:154
+msgid "Choose 2.5, 5, 10 or 20 ms."
+msgstr "Vælg 2,5, 5, 10 eller 20 ms."
+
+#: relay_web/audio.rs:160
+msgid "Expected true or false."
+msgstr "Forventede sand eller falsk."
+
+#: relay_web/audio.rs:168
+msgid "This noise model is not in this copy of Relay."
+msgstr "Denne støjmodel er ikke i denne kopi af Relay."
+
+#: relay_web/audio.rs:173
+msgid "There is no such choice."
+msgstr "Det valg findes ikke."
+
+#: relay_web/audio.rs:187
+msgid "Microphone capture"
+msgstr "Mikrofonoptagelse"
+
+#: relay_web/audio.rs:188
+msgid "Noise suppression"
+msgstr "Støjdæmpning"
+
+#: relay_web/audio.rs:189
+msgid "Keep the beginning of words"
+msgstr "Behold begyndelsen af ord"
+
+#: relay_web/audio.rs:190
+msgid "Voice codec"
+msgstr "Stemmecodec"
+
+#: relay_web/audio.rs:191
+msgid "Playback"
+msgstr "Afspilning"
+
+#: relay_web/audio.rs:192
+msgid "Clean up what I hear"
+msgstr "Rens det, jeg hører"
+
+#: relay_web/audio.rs:193
+msgid "Receive buffer"
+msgstr "Modtagebuffer"
+
+#: relay_web/audio.rs:230
+msgid "Unknown voice chain preset."
+msgstr "Ukendt forudindstilling for stemmekæden."
+
+#: relay_web/audio.rs:278
+msgid "Voice Activity"
+msgstr "Stemmeaktivitet"
+
+#: relay_web/audio.rs:278
+msgid "Automatically transmit while you are speaking."
+msgstr "Send automatisk, mens du taler."
+
+#: relay_web/audio.rs:279
+msgid "Push to Talk"
+msgstr "Tryk for at tale"
+
+#: relay_web/audio.rs:279
+msgid "Only transmit while your shortcut is held."
+msgstr "Send kun, mens din genvej holdes nede."
+
+#: relay_web/audio.rs:280
+msgid "Always on"
+msgstr "Altid til"
+
+#: relay_web/audio.rs:280
+msgid "Keep transmitting until you mute your microphone."
+msgstr "Bliv ved med at sende, til du slår mikrofonen fra."
+
+#: relay_web/audio.rs:284
+msgid "Enhanced (recommended)"
+msgstr "Forbedret (anbefalet)"
+
+#: relay_web/audio.rs:284
+msgid "Reduce background noise and keyboard clicks while keeping your voice clear."
+msgstr "Dæmp baggrundsstøj og tastaturklik, mens din stemme forbliver klar."
+
+#: relay_web/audio.rs:285
+msgid "No noise filter. Other microphone settings still apply."
+msgstr "Intet støjfilter. Andre mikrofonindstillinger gælder stadig."
+
+#: relay_web/audio.rs:288
+msgid "Use Listen to Myself above to compare. Changes are heard live; Save changes keeps your choice for calls. Enhanced remains the recommended default."
+msgstr "Brug Lyt til mig selv ovenfor til at sammenligne. Ændringer høres live; Gem ændringer beholder dit valg til opkald. Forbedret er fortsat den anbefalede standard."
+
+#: relay_web/audio.rs:289
+msgid "Automatic volume (Relay / Sonora), speech detection (Silero) and receive buffering are separate controls. Keep them the same for a fair model comparison."
+msgstr "Automatisk lydstyrke (Relay / Sonora), taledetektion (Silero) og modtagebuffer er separate indstillinger. Hold dem ens for en fair sammenligning af modeller."
+
+#: relay_web/audio.rs:292
+msgid "Low"
+msgstr "Lav"
+
+#: relay_web/audio.rs:292
+msgid "Low: clicks between your words are softened; your voice is never touched."
+msgstr "Lav: klik mellem dine ord blødes op; din stemme røres aldrig."
+
+#: relay_web/audio.rs:293
+msgid "Normal: clicks between words are removed and softened while you talk; noise that is not voice is lowered."
+msgstr "Normal: klik mellem ord fjernes og blødes op, mens du taler; lyd, der ikke er stemme, dæmpes."
+
+#: relay_web/audio.rs:294
+msgid "High"
+msgstr "Høj"
+
+#: relay_web/audio.rs:294
+msgid "High: as quiet as possible while you game or type. Quiet word endings can sound a little thinner."
+msgstr "Høj: så stille som muligt, mens du spiller eller skriver. Stille ordendelser kan lyde lidt tyndere."
+
+#: relay_web/audio.rs:298
+msgid "Sonora · Experimental"
+msgstr "Sonora · Eksperimentel"
+
+#: relay_web/audio.rs:298
+msgid "Try an alternative way to keep speech volume even. Use the microphone test to compare. Processes at least 10 ms at a time, including with shorter voice packets."
+msgstr "Prøv en anden måde at holde talens lydstyrke jævn på. Brug mikrofontesten til at sammenligne. Behandler mindst 10 ms ad gangen, også med kortere stemmepakker."
+
+#: relay_web/audio.rs:301
+msgid "Automatic · 10–80 ms · Recommended"
+msgstr "Automatisk · 10–80 ms · Anbefalet"
+
+#: relay_web/audio.rs:302
+msgid "Low latency · 10 ms · Stable networks"
+msgstr "Lav forsinkelse · 10 ms · Stabile netværk"
+
+#: relay_web/audio.rs:303
+msgid "Balanced · 40 ms"
+msgstr "Balanceret · 40 ms"
+
+#: relay_web/audio.rs:304
+msgid "Custom receive buffer"
+msgstr "Tilpasset modtagebuffer"
+
+#: relay_web/audio.rs:306
+msgid "Automatic is the default for new profiles. It starts at 10 ms and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay."
+msgstr "Automatisk er standard for nye profiler. Den starter på 10 ms og lægger kun buffer til for hver taler for sig, når deres lyd ankommer ujævnt. Lav forsinkelse bruger et fast mål på 10 ms med mindre plads til ujævn ankomst, så brug den på en stabil kablet eller lokal forbindelse. Hvis lyden hakker, så vælg Automatisk eller Balanceret. Det er modtagemål, ikke den samlede forsinkelse i opkaldet."
+
+#: relay_web/audio.rs:313
+msgid "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time."
+msgstr "Kortere pakker sender lyd hurtigere og bruger mere netværk. Alle skal have en opdateret Relay for at modtage pakker på 2,5 ms. Støjdæmpning og ekkodæmpning behandler mindst 10 ms ad gangen."
+
+#: relay_web/audio.rs:315
+msgid "Automatic (recommended)"
+msgstr "Automatisk (anbefalet)"
+
+#: relay_web/audio.rs:315
+msgid "Turns on by itself when more than 2 in 100 of the packets you receive go missing, and off again after a clean minute. Adds about 4 ms of delay only while it is on."
+msgstr "Slår sig selv til, når mere end 2 ud af 100 modtagne pakker forsvinder, og fra igen efter et rent minut. Lægger kun omkring 4 ms forsinkelse til, mens den er slået til."
+
+#: relay_web/audio.rs:316
+msgid "Always"
+msgstr "Altid"
+
+#: relay_web/audio.rs:316
+msgid "Sends extra speech recovery data in every 10 or 20 ms packet. The displayed delay budget includes the extra codec delay."
+msgstr "Sender ekstra data til genopretning af tale i hver pakke på 10 eller 20 ms. Den viste forsinkelse inkluderer codec'ets ekstra forsinkelse."
+
+#: relay_web/audio.rs:317
+msgid "The shortest codec delay. A lost packet is filled in by guessing."
+msgstr "Den korteste codec-forsinkelse. En tabt pakke udfyldes ved at gætte."
+
+#: relay_web/audio.rs:321
+msgid "Natural (recommended)"
+msgstr "Naturlig (anbefalet)"
+
+#: relay_web/audio.rs:359
+msgid "Rumble filter"
+msgstr "Rumlefilter"
+
+#: relay_web/audio.rs:359
+msgid "Removes low hum, desk bumps and breath pops that no voice needs."
+msgstr "Fjerner lav brummen, stød i bordet og vejrtrækningspuf, som ingen stemme har brug for."
+
+#: relay_web/audio.rs:360
+msgid "Cutoff"
+msgstr "Grænse"
+
+#: relay_web/audio.rs:360
+msgid "Higher removes more low sound. 80–100 Hz suits most voices."
+msgstr "Højere fjerner mere lav lyd. 80–100 Hz passer til de fleste stemmer."
+
+#: relay_web/audio.rs:361
+msgid "Quiet between words"
+msgstr "Stille mellem ord"
+
+#: relay_web/audio.rs:361
+msgid "Gently lowers breathing and room sound in the gaps."
+msgstr "Dæmper forsigtigt vejrtrækning og rumlyd i pauserne."
+
+#: relay_web/audio.rs:363
+msgid "Threshold"
+msgstr "Tærskel"
+
+#: relay_web/audio.rs:363
+msgid "Sound below this level is turned down."
+msgstr "Lyd under dette niveau skrues ned."
+
+#: relay_web/audio.rs:364
+msgid "Strength"
+msgstr "Styrke"
+
+#: relay_web/audio.rs:364
+msgid "How quickly it turns down below the threshold."
+msgstr "Hvor hurtigt den skruer ned under tærsklen."
+
+#: relay_web/audio.rs:365
+msgid "Most reduction"
+msgstr "Største dæmpning"
+
+#: relay_web/audio.rs:365
+msgid "It never turns down more than this."
+msgstr "Den skruer aldrig mere ned end dette."
+
+#: relay_web/audio.rs:366
+msgid "Soften S sounds"
+msgstr "Blødgør S-lyde"
+
+#: relay_web/audio.rs:366
+msgid "Tames sharp S, T and hiss sounds."
+msgstr "Tæmmer skarpe S-, T- og hvæselyde."
+
+#: relay_web/audio.rs:368
+msgid "Frequency"
+msgstr "Frekvens"
+
+#: relay_web/audio.rs:368
+msgid "Where your S sounds sit. Lower for deeper voices."
+msgstr "Hvor dine S-lyde ligger. Lavere for dybere stemmer."
+
+#: relay_web/audio.rs:369
+msgid "How much a sharp S can be softened."
+msgstr "Hvor meget et skarpt S kan blødes op."
+
+#: relay_web/audio.rs:370
+msgid "Tone"
+msgstr "Klang"
+
+#: relay_web/audio.rs:370
+msgid "Shape warmth, clarity and brightness."
+msgstr "Form varme, klarhed og lysstyrke."
+
+#: relay_web/audio.rs:372
+msgid "Warmth"
+msgstr "Varme"
+
+#: relay_web/audio.rs:372
+msgid "Low end, around 150 Hz."
+msgstr "Bas, omkring 150 Hz."
+
+#: relay_web/audio.rs:373
+msgid "Boxiness"
+msgstr "Kasselyd"
+
+#: relay_web/audio.rs:373
+msgid "Lower it if you sound boxy or muffled (around 350 Hz)."
+msgstr "Skru ned, hvis du lyder kasseagtig eller dæmpet (omkring 350 Hz)."
+
+#: relay_web/audio.rs:374
+msgid "Clarity"
+msgstr "Klarhed"
+
+#: relay_web/audio.rs:374
+msgid "Raise it so words cut through (around 3.5 kHz)."
+msgstr "Skru op, så ordene skærer igennem (omkring 3,5 kHz)."
+
+#: relay_web/audio.rs:375
+msgid "Air"
+msgstr "Luft"
+
+#: relay_web/audio.rs:375
+msgid "Brightness above 10 kHz."
+msgstr "Lysstyrke over 10 kHz."
+
+#: relay_web/audio.rs:376
+msgid "Even out volume"
+msgstr "Udjævn lydstyrken"
+
+#: relay_web/audio.rs:376
+msgid "Keeps quiet and loud speech closer together, so you stay clear over game audio."
+msgstr "Holder stille og høj tale tættere sammen, så du forbliver tydelig over spillyd."
+
+#: relay_web/audio.rs:378
+msgid "Speech above this level is turned down."
+msgstr "Tale over dette niveau skrues ned."
+
+#: relay_web/audio.rs:379
+msgid "Ratio"
+msgstr "Forhold"
+
+#: relay_web/audio.rs:379
+msgid "Higher keeps your level steadier."
+msgstr "Højere holder dit niveau mere stabilt."
+
+#: relay_web/audio.rs:380
+msgid "Attack"
+msgstr "Anslag"
+
+#: relay_web/audio.rs:380
+msgid "How fast it reacts to a louder sound."
+msgstr "Hvor hurtigt den reagerer på en højere lyd."
+
+#: relay_web/audio.rs:381
+msgid "Release"
+msgstr "Slip"
+
+#: relay_web/audio.rs:381
+msgid "How fast it lets go afterwards."
+msgstr "Hvor hurtigt den slipper bagefter."
+
+#: relay_web/audio.rs:382
+msgid "Makeup gain"
+msgstr "Ekstra forstærkning"
+
+#: relay_web/audio.rs:382
+msgid "Brings the overall level back up."
+msgstr "Hæver det samlede niveau igen."
+
+#: relay_web/audio.rs:383
+msgid "Peak limiter"
+msgstr "Toppbegrænser"
+
+#: relay_web/audio.rs:383
+msgid "Catches laughs and shouts before they distort."
+msgstr "Fanger grin og råb, før de forvrænger."
+
+#: relay_web/audio.rs:384
+msgid "Ceiling"
+msgstr "Loft"
+
+#: relay_web/audio.rs:384
+msgid "Nothing goes louder than this."
+msgstr "Intet bliver højere end dette."
+
+#: relay_web/connections.rs:55
+msgid "Expected an object"
+msgstr "Forventede et objekt"
+
+#: relay_web/connections.rs:62
+msgid "Unknown connection method"
+msgstr "Ukendt forbindelsesmetode"
+
+#: relay_web/connections.rs:74
+msgid "Expected true or false"
+msgstr "Forventede sand eller falsk"
+
+#: relay_web/e2ee.rs:49
+msgid "Encryption needs attention"
+msgstr "Kryptering kræver opmærksomhed"
+
+#: relay_web/e2ee.rs:50
+msgid "For a protected conversation, open Advanced for details. For an open-mode call, follow the message in the call and use Try again; device approval is not required."
+msgstr "For en beskyttet samtale skal du åbne Avanceret for detaljer. For et opkald i åben tilstand skal du følge beskeden i opkaldet og bruge Prøv igen; godkendelse af enheder er ikke nødvendig."
+
+#: relay_web/e2ee.rs:51
+msgid "Retry the affected conversation or call. If it still cannot connect, open Advanced for details and the next step."
+msgstr "Prøv den berørte samtale eller det berørte opkald igen. Hvis det stadig ikke kan forbinde, så åbn Avanceret for detaljer og næste skridt."
+
+#: relay_web/e2ee.rs:54
+msgid "Protected conversations are unavailable"
+msgstr "Beskyttede samtaler er ikke tilgængelige"
+
+#: relay_web/e2ee.rs:54
+msgid "Encryption is unavailable"
+msgstr "Kryptering er ikke tilgængelig"
+
+#: relay_web/e2ee.rs:55
+msgid "Protected messages need a compatible Relay version. Open-mode calls use the server's choice above and do not need device approval."
+msgstr "Beskyttede beskeder kræver en kompatibel version af Relay. Opkald i åben tilstand bruger serverens valg ovenfor og kræver ikke godkendelse af enheder."
+
+#: relay_web/e2ee.rs:56
+msgid "This server needs a compatible Relay version. Sending messages and starting calls stay unavailable until encryption is ready."
+msgstr "Denne server kræver en kompatibel version af Relay. At sende beskeder og starte opkald er ikke muligt, før kryptering er klar."
+
+#: relay_web/e2ee.rs:59
+msgid "No protected device loaded"
+msgstr "Ingen beskyttet enhed indlæst"
+
+#: relay_web/e2ee.rs:59
+msgid "Encryption is not ready"
+msgstr "Kryptering er ikke klar"
+
+#: relay_web/e2ee.rs:60
+msgid "You can accept this server's open mode and use its calls without a protected device. Earlier encrypted messages still need their original keys."
+msgstr "Du kan acceptere denne servers åbne tilstand og bruge dens opkald uden en beskyttet enhed. Tidligere krypterede beskeder kræver stadig deres oprindelige nøgler."
+
+#: relay_web/e2ee.rs:61
+msgid "Your device is not ready for protected conversations yet. Refresh to check again; details are available under Advanced."
+msgstr "Din enhed er ikke klar til beskyttede samtaler endnu. Opdater for at tjekke igen; detaljer findes under Avanceret."
+
+#: relay_web/e2ee.rs:64
+msgid "Messages are end-to-end encrypted"
+msgstr "Beskeder er end-to-end-krypterede"
+
+#: relay_web/e2ee.rs:65
+msgid "When other people join, Relay sets up encryption with them automatically. There is nothing to do."
+msgstr "Når andre kommer med, sætter Relay automatisk kryptering op med dem. Der er intet, du skal gøre."
+
+#: relay_web/e2ee.rs:68
+msgid "A security code changed"
+msgstr "En sikkerhedskode har ændret sig"
+
+#: relay_web/e2ee.rs:69
+msgid "You verified these people before, so Relay waits for you before trusting their new code. Accept it, or compare codes with them first."
+msgstr "Du har verificeret disse personer før, så Relay venter på dig, før deres nye kode stoles på. Accepter den, eller sammenlign koder med dem først."
+
+#: relay_web/e2ee.rs:74
+msgid "Relay set up encryption with everyone automatically. To be sure you are talking to the right person, compare security codes with them. This is optional."
+msgstr "Relay har automatisk sat kryptering op med alle. For at være sikker på, at du taler med den rigtige person, kan du sammenligne sikkerhedskoder med dem. Det er valgfrit."
+
+#: relay_web/e2ee.rs:89
+msgid "Check the devices you trust with private messages and calls."
+msgstr "Tjek de enheder, du stoler på med private beskeder og opkald."
+
+#: relay_web/e2ee.rs:114
+msgid "Someone"
+msgstr "Nogen"
+
+#: relay_web/e2ee.rs:137
+msgid "Review this server's choice and your encrypted history."
+msgstr "Gennemse denne servers valg og din krypterede historik."
+
+#: relay_web/e2ee.rs:183
+msgid "Security code changed · nothing is shared with the new code yet"
+msgstr "Sikkerhedskoden har ændret sig · intet deles med den nye kode endnu"
+
+#: relay_web/e2ee.rs:185
+msgid "New device · nothing is shared with it yet"
+msgstr "Ny enhed · intet deles med den endnu"
+
+#: relay_web/e2ee.rs:187
+msgid "Verified via invitation"
+msgstr "Verificeret via invitation"
+
+#: relay_web/e2ee.rs:189
+msgid "Verified"
+msgstr "Verificeret"
+
+#: relay_web/e2ee.rs:191
+msgid "Encrypted · not verified"
+msgstr "Krypteret · ikke verificeret"
+
+#: relay_web/e2ee.rs:194
+msgid "Approved through the one-time invitation you shared or received. Compare the safety number any time to confirm it yourself."
+msgstr "Godkendt via den engangsinvitation, du delte eller modtog. Sammenlign sikkerhedsnummeret når som helst for selv at bekræfte det."
+
+#: relay_web/e2ee.rs:196
+msgid "The invitation proof for this device could not be confirmed. Compare security codes to verify it."
+msgstr "Invitationsbeviset for denne enhed kunne ikke bekræftes. Sammenlign sikkerhedskoder for at verificere den."
+
+#: relay_web/e2ee.rs:224
+msgid "Security code changed · your decision"
+msgstr "Sikkerhedskoden har ændret sig · din beslutning"
+
+#: relay_web/e2ee.rs:227
+msgid "Verified · invitation used"
+msgstr "Verificeret · invitation brugt"
+
+#: relay_web/e2ee.rs:241
+msgid "Review"
+msgstr "Gennemse"
+
+#: relay_web/e2ee.rs:241
+msgid "Devices"
+msgstr "Enheder"
+
+#: relay_web/e2ee.rs:241
+msgid "Verify"
+msgstr "Verificer"
+
+#: relay_web/e2ee.rs:264
+msgid "This Device"
+msgstr "Denne enhed"
+
+#: relay_web/e2ee.rs:264
+msgid "Another Device on Your Account"
+msgstr "En anden enhed på din konto"
+
+#: relay_web/e2ee.rs:302
+msgid "No encryption device of this person is known in this community yet."
+msgstr "Ingen krypteringsenhed for denne person er kendt i dette fællesskab endnu."
+
+#: relay_web/e2ee.rs:322
+msgid "This device is no longer listed. Refresh devices and try again."
+msgstr "Denne enhed er ikke længere på listen. Opdater enheder, og prøv igen."
+
+#: relay_web/e2ee.rs:341
+msgid "This security code changed while you were comparing. Compare the new numbers again."
+msgstr "Denne sikkerhedskode ændrede sig, mens du sammenlignede. Sammenlign de nye tal igen."
+
+#: relay_web/e2ee.rs:369
+msgid "No match yet. Ask them to copy their full code or card and check that this is the right device."
+msgstr "Ingen match endnu. Bed dem kopiere hele deres kode eller kort, og tjek, at det er den rigtige enhed."
+
+#: relay_web/e2ee.rs:374
+msgid "Connect to a community before verifying its devices."
+msgstr "Forbind til et fællesskab, før du verificerer dets enheder."
+
+#: relay_web/e2ee.rs:383
+msgid "Connect to a community before changing device verification."
+msgstr "Forbind til et fællesskab, før du ændrer verificering af enheder."
+
+#: relay_web/e2ee.rs:391
+msgid "Connect to a community before accepting a security code."
+msgstr "Forbind til et fællesskab, før du accepterer en sikkerhedskode."
+
+#: relay_web/e2ee.rs:420
+msgid "Type RESET DEVICE to confirm."
+msgstr "Skriv RESET DEVICE for at bekræfte."
+
+#: relay_web/e2ee.rs:423
+msgid "This device changed while the dialog was open. Check again."
+msgstr "Denne enhed ændrede sig, mens dialogen var åben. Tjek igen."
+
+#: relay_web/e2ee.rs:457
+msgid "Not end-to-end encrypted"
+msgstr "Ikke end-to-end-krypteret"
+
+#: relay_web/e2ee.rs:457
+msgid "End-to-end encrypted"
+msgstr "End-to-end-krypteret"
+
+#: relay_web/e2ee.rs:461
+msgid "Messages are encrypted on each device. The server host cannot read them."
+msgstr "Beskeder krypteres på hver enhed. Serverens vært kan ikke læse dem."
+
+#: relay_web/e2ee.rs:472
+msgid "The owner changed this setting while you were reading it. Check it again."
+msgstr "Ejeren ændrede denne indstilling, mens du læste den. Tjek den igen."
+
+#: relay_web/panel.rs:205
+msgid "This PC"
+msgstr "Denne pc"
+
+#: relay_web/panel.rs:205
+msgid "Control what this PC remembers."
+msgstr "Bestem, hvad denne pc husker."
+
+#: relay_web/panel.rs:209
+msgid "Remember my login"
+msgstr "Husk mit login"
+
+#: relay_web/panel.rs:210
+msgid "Keep this community's session in the Windows credential vault."
+msgstr "Behold dette fællesskabs session i Windows' lager til loginoplysninger."
+
+#: relay_web/panel.rs:216
+msgid "Remember message drafts"
+msgstr "Husk beskedkladder"
+
+#: relay_web/panel.rs:217
+msgid "Restore drafts and unconfirmed outgoing messages after restarting Relay. They are protected by Windows for this PC's user account. Turning this off keeps them only until Relay closes."
+msgstr "Gendan kladder og ubekræftede udgående beskeder efter genstart af Relay. De beskyttes af Windows for denne pc's brugerkonto. Slås det fra, beholdes de kun, til Relay lukker."
+
+#: relay_web/panel.rs:222
+msgid "Show the game I'm playing to my friends"
+msgstr "Vis det spil, jeg spiller, til mine venner"
+
+#: relay_web/panel.rs:223
+msgid "Relay compares the names of running programs with a short built-in list of games every 15 seconds. Only the game you choose is shared, only with your accepted friends on the Friends service, and only while it runs. Program lists, file locations and window titles never leave this PC. It stops when you turn this off, go invisible or close Relay (it also lapses about two minutes after it was last renewed)."
+msgstr "Relay sammenligner navnene på kørende programmer med en kort indbygget liste over spil hvert 15. sekund. Kun det spil, du vælger, deles, kun med dine accepterede venner på Venner-tjenesten, og kun mens det kører. Programlister, filplaceringer og vinduestitler forlader aldrig denne pc. Det stopper, når du slår det fra, bliver usynlig eller lukker Relay (det udløber også omkring to minutter efter seneste fornyelse)."
+
+#: relay_web/panel.rs:229
+msgid "Clear drafts and unsent messages on this PC"
+msgstr "Ryd kladder og ikke-sendte beskeder på denne pc"
+
+#: relay_web/panel.rs:230
+msgid "This affects all your communities on this PC. Messages already delivered are kept."
+msgstr "Det påvirker alle dine fællesskaber på denne pc. Beskeder, der allerede er leveret, beholdes."
+
+#: relay_web/panel.rs:233
+msgid "Clear saved drafts"
+msgstr "Ryd gemte kladder"
+
+#: relay_web/panel.rs:242
+msgid "Clear saved outgoing messages"
+msgstr "Ryd gemte udgående beskeder"
+
+#: relay_web/panel.rs:245
+msgid "Clear saved outgoing messages?"
+msgstr "Ryd gemte udgående beskeder?"
+
+#: relay_web/panel.rs:246
+msgid "Remove saved outgoing attempts for every community on this PC."
+msgstr "Fjern gemte udgående forsøg for alle fællesskaber på denne pc."
+
+#: relay_web/panel.rs:247
+msgid "Clear"
+msgstr "Ryd"
+
+#: relay_web/panel.rs:273
+msgid "Window behavior"
+msgstr "Vinduets opførsel"
+
+#: relay_web/panel.rs:273
+msgid "Choose when Relay starts and what happens when you close it."
+msgstr "Vælg, hvornår Relay starter, og hvad der sker, når du lukker den."
+
+#: relay_web/panel.rs:275
+msgid "Start Relay with Windows"
+msgstr "Start Relay med Windows"
+
+#: relay_web/panel.rs:275
+msgid "Start quietly in the notification area when you sign in to this PC."
+msgstr "Start stille i meddelelsesområdet, når du logger ind på denne pc."
+
+#: relay_web/panel.rs:282
+msgid "Keep Relay running in the background"
+msgstr "Hold Relay kørende i baggrunden"
+
+#: relay_web/panel.rs:283
+msgid "The close button hides Relay in the notification area (hidden icons). Calls and hosted servers keep running. Right-click its icon and choose Quit Relay to stop everything."
+msgstr "Lukkeknappen skjuler Relay i meddelelsesområdet (skjulte ikoner). Opkald og servere, du er vært for, kører videre. Højreklik på ikonet, og vælg Luk Relay for at stoppe det hele."
+
+#: relay_web/panel.rs:287
+msgid "The notification-area icon is unavailable. Closing the window will quit Relay."
+msgstr "Ikonet i meddelelsesområdet er ikke tilgængeligt. Lukkes vinduet, lukker Relay."
+
+#: relay_web/panel.rs:289
+msgid "When you quit, the window disappears immediately while your servers finish shutting down in the background."
+msgstr "Når du lukker, forsvinder vinduet med det samme, mens dine servere lukker færdigt ned i baggrunden."
+
+#: relay_web/panel.rs:291
+msgid "Communities that turn this on fetch a title and picture for links, so your PC never contacts the site."
+msgstr "Fællesskaber, der slår dette til, henter en titel og et billede for links, så din pc aldrig kontakter siden."
+
+#: relay_web/panel.rs:292
+msgid "Show link previews from communities"
+msgstr "Vis forhåndsvisning af links fra fællesskaber"
+
+#: relay_web/panel.rs:294
+msgid "Reset appearance"
+msgstr "Nulstil udseende"
+
+#: relay_web/panel.rs:294
+msgid "Appearance, saved community addresses and optional drafts stay on this PC."
+msgstr "Udseende, gemte fællesskabsadresser og valgfrie kladder bliver på denne pc."
+
+#: relay_web/panel.rs:296
+msgid "This resets themes, text sizes, message layout and motion preferences."
+msgstr "Dette nulstiller temaer, tekststørrelser, beskedlayout og indstillinger for bevægelse."
+
+#: relay_web/panel.rs:297
+msgid "Reset appearance settings"
+msgstr "Nulstil udseende"
+
+#: relay_web/panel.rs:298
+msgid "Reset appearance settings?"
+msgstr "Nulstil udseende?"
+
+#: relay_web/panel.rs:304
+msgid "About Relay"
+msgstr "Om Relay"
+
+#: relay_web/panel.rs:304
+msgid "A native Rust desktop app with self-hosted communities."
+msgstr "En indfødt Rust-desktopapp med selvhostede fællesskaber."
+
+#: relay_web/panel.rs:308
+msgid "Emoji artwork: Twemoji (CC BY 4.0)"
+msgstr "Emoji-grafik: Twemoji (CC BY 4.0)"
+
+#: relay_web/panel.rs:309
+msgid "Twemoji by Twitter and contributors / jdecked. Artwork resized and packed for Relay. Unicode 17 data; emoji shortcodes by iamcal/emoji-data (MIT)."
+msgstr "Twemoji af Twitter og bidragydere / jdecked. Grafikken er skaleret og pakket til Relay. Unicode 17-data; emoji-genveje fra iamcal/emoji-data (MIT)."
+
+#: relay_web/panel.rs:310
+msgid "This window shows Fluxer's client (fluxerapp/fluxer, AGPL-3.0-or-later), adapted for Relay."
+msgstr "Dette vindue viser Fluxers klient (fluxerapp/fluxer, AGPL-3.0-or-later), tilpasset til Relay."
+
+#: relay_web/panel.rs:311
+msgid "Relay source code: GNU AGPL v3 (AGPL-3.0-or-later)"
+msgstr "Relays kildekode: GNU AGPL v3 (AGPL-3.0-or-later)"
+
+#: relay_web/video.rs:54
+msgid "Unknown preset"
+msgstr "Ukendt forudindstilling"
+
+#: server_creation.rs:25
+msgid "These choices are for this server only. They do not change your Relay account, your other servers or Friends."
+msgstr "Disse valg gælder kun denne server. De ændrer ikke din Relay-konto, dine andre servere eller Venner."
+
+#: server_creation.rs:28
+msgid "This copy of Relay does not include iroh. Install the complete Relay package, or choose Tailscale explicitly."
+msgstr "Denne kopi af Relay indeholder ikke iroh. Installer den komplette Relay-pakke, eller vælg Tailscale udtrykkeligt."
+
+#: server_creation.rs:33
+msgid "To let friends find your server, Relay publishes its endpoint key and the address of the relay it uses to a public directory (iroh.link). Your messages are not published. Network services along the way can still see connection details such as the addresses involved."
+msgstr "For at lade venner finde din server offentliggør Relay dens endepunktsnøgle og adressen på det relæ, den bruger, i et offentligt katalog (iroh.link). Dine beskeder offentliggøres ikke. Netværkstjenester undervejs kan stadig se forbindelsesdetaljer som de involverede adresser."
+
+#: server_creation.rs:38
+msgid "Everyone who connects to this server, including you, needs Tailscale: the connection built into Relay, or the Tailscale app."
+msgstr "Alle, der forbinder til denne server, også dig, skal have Tailscale: forbindelsen indbygget i Relay eller Tailscale-appen."
+
+#: server_creation.rs:39
+msgid "Everyone signs in to their own Tailscale account. The accounts do not have to belong to the same network."
+msgstr "Alle logger ind på deres egen Tailscale-konto. Kontiene behøver ikke høre til samme netværk."
+
+#: server_creation.rs:40
+msgid "Everyone's Tailscale account needs access to this PC, for example through Tailscale device sharing. A Relay invitation alone does not give that access."
+msgstr "Alles Tailscale-konto skal have adgang til denne pc, for eksempel via Tailscale-enhedsdeling. En Relay-invitation alene giver ikke den adgang."
+
+#: server_creation.rs:41
+msgid "Tailscale encrypts the connection. Server encryption is a separate choice."
+msgstr "Tailscale krypterer forbindelsen. Serverkryptering er et separat valg."
+
+#: server_creation.rs:42
+msgid "Signing in to your Relay account does not need Tailscale."
+msgstr "At logge ind på din Relay-konto kræver ikke Tailscale."
+
+#: server_creation.rs:64
+msgid "End-to-end encryption on (recommended)"
+msgstr "End-to-end-kryptering til (anbefalet)"
+
+#: server_creation.rs:65
+msgid "End-to-end encryption off"
+msgstr "End-to-end-kryptering fra"
+
+#: server_creation.rs:74
+msgid "The server stores messages and files encrypted. Only the people in a conversation can decrypt them or hear its calls. The server still knows who is in a conversation, when messages are sent and how large they are."
+msgstr "Serveren gemmer beskeder og filer krypteret. Kun personerne i en samtale kan dekryptere dem eller høre dens opkald. Serveren ved stadig, hvem der er i en samtale, hvornår beskeder sendes, og hvor store de er."
+
+#: server_creation.rs:77
+msgid "The person who runs the server can read all messages and files and can listen to calls. The connection to the server is still encrypted in transit. Every friend is asked to agree before sending messages or calling."
+msgstr "Den, der driver serveren, kan læse alle beskeder og filer og kan lytte med i opkald. Forbindelsen til serveren er stadig krypteret undervejs. Hver ven bliver bedt om at sige ja, før de sender beskeder eller ringer."
+
+#: server_creation.rs:84
+msgid "Without extra accounts"
+msgstr "Uden ekstra konti"
+
+#: server_creation.rs:85
+msgid "With Tailscale"
+msgstr "Med Tailscale"
+
+#: server_creation.rs:92
+msgid "Friends join with your Relay invitation alone. No extra network account or app is needed; everyone still signs in to this Relay server as usual. The connection is encrypted whether or not server encryption is on."
+msgstr "Venner kommer med alene med din Relay-invitation. Ingen ekstra netværkskonto eller app er nødvendig; alle logger stadig ind på denne Relay-server som normalt. Forbindelsen er krypteret, uanset om serverkryptering er slået til."
+
+#: server_creation.rs:95
+msgid "Chat, voice, video and screen sharing over a private Tailscale network. Everyone needs the following."
+msgstr "Chat, stemme, video og skærmdeling over et privat Tailscale-netværk. Alle skal have følgende."
+
+#: server_creation.rs:325
+msgid "What everyone needs"
+msgstr "Det skal alle have"
+
+#: server_creation.rs:360
+msgid "Wait for your call to finish switching before creating this server."
+msgstr "Vent, til dit opkald er færdigt med at skifte, før du opretter denne server."
+
+#: server_creation.rs:480
+msgid "You can choose the settings while staying in your call. Creating the server will leave the call and switch to your new server. Cancel keeps your call running."
+msgstr "Du kan vælge indstillingerne, mens du bliver i dit opkald. At oprette serveren forlader opkaldet og skifter til din nye server. Annuller lader dit opkald køre videre."
+
+#: server_creation.rs:491
+msgid "Leave call and create server"
+msgstr "Forlad opkald og opret server"
+
+#: server_creation.rs:697
+msgid "Relay could not start it. The reason is shown below. Your server, account and invitations are unchanged."
+msgstr "Relay kunne ikke starte den. Årsagen vises herunder. Din server, konto og invitationer er uændrede."
+
+#: server_creation.rs:713
+msgid "Use Tailscale instead"
+msgstr "Brug Tailscale i stedet"
+
+#: help_ui.rs:37
+msgid "Join friends"
+msgstr "Kom med hos venner"
+
+#: help_ui.rs:38
+msgid "Open Encryption"
+msgstr "Åbn Kryptering"
+
+#: help_ui.rs:39
+msgid "Keyboard shortcuts"
+msgstr "Tastaturgenveje"
+
+#: help_ui.rs:54
+msgid "Create a server and invite friends"
+msgstr "Opret en server og inviter venner"
+
+#: help_ui.rs:56
+msgid "On the start screen, choose Create a server."
+msgstr "På startskærmen skal du vælge Opret en server."
+
+#: help_ui.rs:57
+msgid "Create your account for the new server."
+msgstr "Opret din konto til den nye server."
+
+#: help_ui.rs:58
+msgid "Relay then opens Invite friends so you can send an invitation."
+msgstr "Relay åbner så Inviter venner, så du kan sende en invitation."
+
+#: help_ui.rs:60
+msgid "Your server runs on this PC, so keep Relay open while friends use it. The Invite friends guide explains how friends reach it and lets you copy the invitation."
+msgstr "Din server kører på denne pc, så hold Relay åben, mens venner bruger den. Guiden Inviter venner forklarer, hvordan venner når den, og lader dig kopiere invitationen."
+
+#: help_ui.rs:67
+msgid "Choose Invite friends."
+msgstr "Vælg Inviter venner."
+
+#: help_ui.rs:68
+msgid "Copy the invitation and send it in any chat."
+msgstr "Kopiér invitationen, og send den i en hvilken som helst chat."
+
+#: help_ui.rs:69
+msgid "Your friend chooses Join friends in Relay and pastes it."
+msgstr "Din ven vælger Kom med hos venner i Relay og indsætter den."
+
+#: help_ui.rs:71
+msgid "A server you host runs on this PC, so keep Relay open while friends use it. The Invite friends guide explains how friends reach it."
+msgstr "En server, du er vært for, kører på denne pc, så hold Relay åben, mens venner bruger den. Guiden Inviter venner forklarer, hvordan venner når den."
+
+#: help_ui.rs:78
+msgid "This account cannot invite people to this server."
+msgstr "Denne konto kan ikke invitere folk til denne server."
+
+#: help_ui.rs:79
+msgid "Ask the host or an admin for an invitation to share."
+msgstr "Bed værten eller en administrator om en invitation, du kan dele."
+
+#: help_ui.rs:80
+msgid "Friends you invite then choose Join friends in Relay and paste it."
+msgstr "Venner, du inviterer, vælger så Kom med hos venner i Relay og indsætter den."
+
+#: help_ui.rs:82
+msgid "The host decides who may invite. Your own server runs on your PC while Relay is open."
+msgstr "Værten bestemmer, hvem der må invitere. Din egen server kører på din pc, mens Relay er åben."
+
+#: help_ui.rs:89
+msgid "Ask your friend for an invitation. It starts with relay://join."
+msgstr "Bed din ven om en invitation. Den starter med relay://join."
+
+#: help_ui.rs:91
+msgid "Choose Join friends and paste the invitation."
+msgstr "Vælg Kom med hos venner, og indsæt invitationen."
+
+#: help_ui.rs:93
+msgid "On the start screen, choose Join friends and paste the invitation."
+msgstr "På startskærmen skal du vælge Kom med hos venner og indsætte invitationen."
+
+#: help_ui.rs:95
+msgid "Relay checks the server, then you create your own account there."
+msgstr "Relay tjekker serveren, og så opretter du din egen konto dér."
+
+#: help_ui.rs:97
+msgid "You do not need to start a server to join. If the invitation does not work, ask your friend for a new one."
+msgstr "Du behøver ikke starte en server for at komme med. Hvis invitationen ikke virker, så bed din ven om en ny."
+
+#: help_ui.rs:101
+msgid "Encryption and confirming devices"
+msgstr "Kryptering og bekræftelse af enheder"
+
+#: help_ui.rs:104
+msgid "Open Encryption and choose Verify next to the person to see their devices."
+msgstr "Åbn Kryptering, og vælg Verificer ved siden af personen for at se deres enheder."
+
+#: help_ui.rs:105
+msgid "Get their security code or verification card through a contact you already trust, and paste it."
+msgstr "Få deres sikkerhedskode eller verificeringskort via en kontakt, du allerede stoler på, og indsæt den."
+
+#: help_ui.rs:106
+msgid "When it matches their device, choose Approve device."
+msgstr "Når den passer med deres enhed, så vælg Godkend enhed."
+
+#: help_ui.rs:110
+msgid "Friends messages and calls, and servers with encryption on, are end-to-end encrypted."
+msgstr "Beskeder og opkald i Venner og servere med kryptering slået til er end-to-end-krypterede."
+
+#: help_ui.rs:111
+msgid "After you sign in, Encryption shows the devices to confirm."
+msgstr "Når du har logget ind, viser Kryptering de enheder, der skal bekræftes."
+
+#: help_ui.rs:114
+msgid "Verify only opens the person's devices; nothing is approved until you choose Approve device, and a name alone does not prove who someone is. When someone gets a new device, check the new security code with them again. An earlier approval does not cover a replacement device."
+msgstr "Verificer åbner kun personens enheder; intet godkendes, før du vælger Godkend enhed, og et navn alene beviser ikke, hvem nogen er. Når nogen får en ny enhed, så tjek den nye sikkerhedskode med dem igen. En tidligere godkendelse dækker ikke en ny enhed."
+
+#: help_ui.rs:120
+msgid "Ctrl + K finds a conversation."
+msgstr "Ctrl + K finder en samtale."
+
+#: help_ui.rs:121
+msgid "Ctrl + F searches message history."
+msgstr "Ctrl + F søger i beskedhistorikken."
+
+#: help_ui.rs:122
+msgid "Esc closes settings or a dialog."
+msgstr "Esc lukker indstillinger eller en dialog."
+
+#: help_ui.rs:124
+msgid "Keybinds also lets you set push to talk."
+msgstr "Under Tastebindinger kan du også sætte tryk-for-at-tale."
+
+#: help_ui.rs:146
+msgid "More"
+msgstr "Mere"
+
+#: help_ui.rs:178
+msgid "Help"
+msgstr "Hjælp"
+
+#: help_ui.rs:178
+msgid "Get started, check your connection or recover access."
+msgstr "Kom i gang, tjek din forbindelse, eller få adgang igen."
+
+#: help_ui.rs:182
+msgid "Getting started"
+msgstr "Kom i gang"
+
+#: help_ui.rs:182
+msgid "Connection status"
+msgstr "Forbindelsesstatus"
+
+#: help_ui.rs:182
+msgid "Recovery & support"
+msgstr "Gendannelse og support"
+
+#: update_ui.rs:366
+msgid "Update paused because a call or another operation started. Relay stays open; choose Update and restart when you're ready."
+msgstr "Opdateringen er sat på pause, fordi et opkald eller en anden handling startede. Relay forbliver åben; vælg Opdater og genstart, når du er klar."
+
+#: update_ui.rs:410
+msgid "Installation cancelled. Relay was left open."
+msgstr "Installationen blev annulleret. Relay blev holdt åben."
+
+#: update_ui.rs:427
+msgid "Installation stopped because another operation started. Relay was left open."
+msgstr "Installationen stoppede, fordi en anden handling startede. Relay blev holdt åben."
+
+#: update_ui.rs:482
+msgid "Download update"
+msgstr "Hent opdatering"
+
+#: update_ui.rs:483
+msgid "Open this release on GitHub, then run Relay-Setup.exe"
+msgstr "Åbn denne udgivelse på GitHub, og kør så Relay-Setup.exe"
+
+#: update_ui.rs:492
+msgid "Show download"
+msgstr "Vis download"
+
+#: update_ui.rs:504
+msgid "Hide this until Relay starts again"
+msgstr "Skjul dette, til Relay starter igen"
+
+#: update_ui.rs:533
+msgid "Download and verify the installer. Relay stays open."
+msgstr "Hent og kontrollér installationsprogrammet. Relay forbliver åben."
+
+#: update_ui.rs:551
+msgid "Cancelling download…"
+msgstr "Annullerer download…"
+
+#: update_ui.rs:575
+msgid "Restart now"
+msgstr "Genstart nu"
+
+#: update_ui.rs:576
+msgid "Update and reopen Relay now. Servers hosted on this PC pause briefly."
+msgstr "Opdater og åbn Relay igen nu. Servere, du er vært for på denne pc, holder kort pause."
+
+#: update_ui.rs:589
+msgid "Install and reopen Relay"
+msgstr "Installer og åbn Relay igen"
+
+#: update_ui.rs:596
+msgid "Stop local hosting first"
+msgstr "Stop lokal hosting først"
+
+#: update_ui.rs:613
+msgid "The update couldn't be verified. Relay will try again later."
+msgstr "Opdateringen kunne ikke kontrolleres. Relay prøver igen senere."
+
+#: update_ui.rs:614
+msgid "View releases"
+msgstr "Se udgivelser"
+
+#: update_ui.rs:672
+msgid "Relay update"
+msgstr "Relay-opdatering"
+
+#: update_ui.rs:676
+msgid "Cancel download"
+msgstr "Annuller download"
+
+#: update_ui.rs:684
+msgid "Preparing installation…"
+msgstr "Forbereder installation…"
+
+#: update_ui.rs:686
+msgid "Download verified. Ready to install."
+msgstr "Download kontrolleret. Klar til at installere."
+
+#: update_ui.rs:689
+msgid "Update failed. Open Settings → Advanced → Updates to try again."
+msgstr "Opdateringen mislykkedes. Åbn Indstillinger → Avanceret → Opdateringer for at prøve igen."
+
+#: update_ui.rs:755
+msgid "Updates"
+msgstr "Opdateringer"
+
+#: update_ui.rs:756
+msgid "Choose when to download a new version of Relay."
+msgstr "Vælg, hvornår en ny version af Relay hentes."
+
+#: update_ui.rs:760
+msgid "Checking GitHub for a newer release…"
+msgstr "Tjekker GitHub for en nyere udgivelse…"
+
+#: update_ui.rs:762
+msgid "Couldn't check GitHub. You can try again or view the releases."
+msgstr "Kunne ikke tjekke GitHub. Du kan prøve igen eller se udgivelserne."
+
+#: update_ui.rs:764
+msgid "A new Relay preview is available."
+msgstr "En ny prøveversion af Relay er tilgængelig."
+
+#: update_ui.rs:766
+msgid "No newer published build was found."
+msgstr "Ingen nyere udgivet version blev fundet."
+
+#: update_ui.rs:768
+msgid "Relay can check GitHub for a newer preview."
+msgstr "Relay kan tjekke GitHub for en nyere prøveversion."
+
+#: update_ui.rs:775
+msgid "Open this release on GitHub"
+msgstr "Åbn denne udgivelse på GitHub"
+
+#: update_ui.rs:781
+msgid "For this preview, updates open on GitHub and you run the installer. Automatic installation will be available once signed updates are configured."
+msgstr "For denne prøveversion åbner opdateringer på GitHub, og du kører installationsprogrammet. Automatisk installation bliver tilgængelig, når underskrevne opdateringer er sat op."
+
+#: update_ui.rs:784
+msgid "Check for updates"
+msgstr "Tjek for opdateringer"
+
+#: update_ui.rs:787
+msgid "View all releases"
+msgstr "Se alle udgivelser"
+
+#: update_ui.rs:795
+msgid "Online updates aren't available in this build. Use a new Relay installer to update."
+msgstr "Online-opdateringer er ikke tilgængelige i denne version. Brug et nyt Relay-installationsprogram for at opdatere."
+
+#: update_ui.rs:796
+msgid "Relay couldn't safely prepare updates. Use a new Relay installer to update."
+msgstr "Relay kunne ikke forberede opdateringer sikkert. Brug et nyt Relay-installationsprogram for at opdatere."
+
+#: update_ui.rs:797
+msgid "Ready to check for updates."
+msgstr "Klar til at tjekke for opdateringer."
+
+#: update_ui.rs:798
+msgid "Checking for updates…"
+msgstr "Tjekker for opdateringer…"
+
+#: update_ui.rs:799
+msgid "You're up to date."
+msgstr "Du har den nyeste version."
+
+#: update_ui.rs:800
+msgid "A new version is available."
+msgstr "En ny version er tilgængelig."
+
+#: update_ui.rs:801
+msgid "Downloading and checking the update…"
+msgstr "Henter og kontrollerer opdateringen…"
+
+#: update_ui.rs:802
+msgid "Stopping the update operation…"
+msgstr "Stopper opdateringen…"
+
+#: update_ui.rs:803
+msgid "Update ready. Relay restarts by itself when you're not using it."
+msgstr "Opdateringen er klar. Relay genstarter af sig selv, når du ikke bruger den."
+
+#: update_ui.rs:804
+msgid "Download verified. Run the installer to finish this update."
+msgstr "Download kontrolleret. Kør installationsprogrammet for at gøre opdateringen færdig."
+
+#: update_ui.rs:805
+msgid "Couldn't check or verify the update. Try again in a moment."
+msgstr "Kunne ikke tjekke eller kontrollere opdateringen. Prøv igen om lidt."
+
+#: update_ui.rs:834
+msgid "Leave the call before downloading an update."
+msgstr "Forlad opkaldet, før du henter en opdatering."
+
+#: update_ui.rs:837
+msgid "Update and restart"
+msgstr "Opdater og genstart"
+
+#: update_ui.rs:840
+msgid "Relay also does this by itself when you're not using it. Servers hosted on this PC pause briefly."
+msgstr "Relay gør også dette af sig selv, når du ikke bruger den. Servere, du er vært for på denne pc, holder kort pause."
+
+#: update_ui.rs:841
+msgid "Finish pending work to update."
+msgstr "Gør igangværende arbejde færdigt for at opdatere."
+
+#: update_ui.rs:843
+msgid "Download only"
+msgstr "Kun download"
+
+#: update_ui.rs:867
+msgid "Leave the call before installing an update."
+msgstr "Forlad opkaldet, før du installerer en opdatering."
+
+#: update_ui.rs:870
+msgid "Finish pending work before updating."
+msgstr "Gør igangværende arbejde færdigt, før du opdaterer."
+
+#: update_ui.rs:874
+msgid "Stop your local server normally and wait for other operations before installing."
+msgstr "Stop din lokale server normalt, og vent på andre handlinger, før du installerer."
+
+#: update_ui.rs:943
+msgid "Preparing update… Relay will close when the installer is ready."
+msgstr "Forbereder opdatering… Relay lukker, når installationsprogrammet er klar."
+
+#: update_ui.rs:944
+msgid "Cancel installation"
+msgstr "Annuller installation"
+
+#: update_ui.rs:964
+msgid "Preparing download…"
+msgstr "Forbereder download…"
+
+#: update_ui.rs:970
+msgid "Checking update information…"
+msgstr "Tjekker opdateringsoplysninger…"
+
+#: update_ui.rs:971
+msgid "Checking downloaded file…"
+msgstr "Tjekker den hentede fil…"
+
+#: update_ui.rs:1015
+msgid "Your update storage folder is unavailable."
+msgstr "Din mappe til opdateringer er ikke tilgængelig."
+
+#: update_ui.rs:1036
+msgid "Couldn't open your download folder."
+msgstr "Kunne ikke åbne din downloadmappe."
+
+#: update_ui.rs:1043
+msgid "This update is for Windows."
+msgstr "Denne opdatering er til Windows."
+
+#: update_ui/web_panel.rs:121
+msgid "Automatically check for updates"
+msgstr "Tjek automatisk for opdateringer"
+
+#: update_ui/web_panel.rs:122
+msgid "Check after startup and every six hours. An installed copy then downloads and verifies a new version by itself and restarts after two minutes without use, never during a call or with an unsent message. Later or Cancel stops this until Relay starts again; Update and restart installs at once."
+msgstr "Tjek efter start og hver sjette time. En installeret kopi henter og kontrollerer så en ny version af sig selv og genstarter efter to minutter uden brug, aldrig under et opkald eller med en ikke-sendt besked. Senere eller Annuller stopper det, til Relay starter igen; Opdater og genstart installerer med det samme."
+
+#: update_ui/web_panel.rs:148
+msgid "This is not possible right now. The page shows why."
+msgstr "Det er ikke muligt lige nu. Siden viser hvorfor."
+
+#: update_ui/release_notice.rs:52
+msgid "Couldn't start the release check."
+msgstr "Kunne ikke starte tjekket af udgivelser."
+
+#: update_ui/release_notice.rs:61
+msgid "The release check stopped unexpectedly."
+msgstr "Tjekket af udgivelser stoppede uventet."
+
+#: update_ui/release_notice.rs:77
+msgid "Couldn't prepare the release check."
+msgstr "Kunne ikke forberede tjekket af udgivelser."
+
+#: update_ui/release_notice.rs:82
+msgid "Couldn't reach Relay's releases. Try again later."
+msgstr "Kunne ikke nå Relays udgivelser. Prøv igen senere."
+
+#: update_ui/release_notice.rs:84
+msgid "Relay's releases are unavailable. Try again later."
+msgstr "Relays udgivelser er ikke tilgængelige. Prøv igen senere."
+
+#: update_ui/release_notice.rs:90
+msgid "The release response is too large."
+msgstr "Svaret om udgivelser er for stort."
+
+#: update_ui/release_notice.rs:96
+msgid "Couldn't read Relay's releases. Try again later."
+msgstr "Kunne ikke læse Relays udgivelser. Prøv igen senere."
+
+#: update_ui/release_notice.rs:151
+msgid "This build has no comparable release identity."
+msgstr "Denne version har ingen sammenlignelig udgivelsesidentitet."
+
+#: update_ui/release_notice.rs:194
+msgid "Build:"
+msgstr "Version:"
+
+#: update_ui/release_notice.rs:218
+msgid "Relay's release response could not be read."
+msgstr "Relays svar om udgivelser kunne ikke læses."
+
+#: update_ui/release_notice.rs:220
+msgid "Relay's release response exceeds the requested limit."
+msgstr "Relays svar om udgivelser overstiger den ønskede grænse."
+
+#: handover_ui.rs:186
+msgid "Copy setup code"
+msgstr "Kopiér opsætningskode"
+
+#: handover_ui.rs:222
+msgid "The old host is paused for this move. Chat and calls are stopped."
+msgstr "Den gamle vært er sat på pause til denne flytning. Chat og opkald er stoppet."
+
+#: host_ui.rs:84
+msgid "This server uses a different version of the host settings than this Relay understands. Update Relay and try again."
+msgstr "Denne server bruger en anden version af værtsindstillingerne, end denne Relay forstår. Opdater Relay, og prøv igen."
+
+#: host_ui.rs:93
+msgid "The answer was meant for a different account."
+msgstr "Svaret var tiltænkt en anden konto."
+
+#: host_ui.rs:96
+msgid "The answer came from a different server session than this connection. Refresh and try again."
+msgstr "Svaret kom fra en anden serversession end denne forbindelse. Opdater, og prøv igen."
+
+#: host_ui.rs:137
+msgid "Connect to a community before changing its settings."
+msgstr "Forbind til et fællesskab, før du ændrer dets indstillinger."
+
+#: host_ui.rs:229
+msgid "Waiting for an answer"
+msgstr "Venter på svar"
+
+#: host_ui.rs:230
+msgid "Approved"
+msgstr "Godkendt"
+
+#: host_ui.rs:231
+msgid "Declined"
+msgstr "Afvist"
+
+#: host_ui.rs:232
+msgid "Withdrawn"
+msgstr "Trukket tilbage"
+
+#: host_ui.rs:393
+msgid "Host settings saved"
+msgstr "Værtsindstillinger gemt"
+
+#: host_ui.rs:479
+msgid "Takeover copy on this computer"
+msgstr "Overtagelseskopi på denne computer"
+
+#: host_ui.rs:481
+msgid "Keeps a verified full copy here, so this computer can continue the community if the host disappears and the other approved copies agree. It is fetched over your current connection and resumes where it stopped. Sign-ins and passwords in it are unusable without the host."
+msgstr "Holder en kontrolleret komplet kopi her, så denne computer kan videreføre fællesskabet, hvis værten forsvinder, og de andre godkendte kopier er enige. Den hentes over din nuværende forbindelse og fortsætter, hvor den slap. Logins og adgangskoder i den kan ikke bruges uden værten."
+
+#: host_ui.rs:487
+msgid "Keep a takeover copy on this computer"
+msgstr "Behold en overtagelseskopi på denne computer"
+
+#: host_ui.rs:513
+msgid "This host does not prove its identity yet, so no takeover copy can be kept."
+msgstr "Denne vært beviser ikke sin identitet endnu, så der kan ikke holdes en overtagelseskopi."
+
+#: host_ui.rs:517
+msgid "No private folder is available for the copy."
+msgstr "Der er ingen privat mappe til kopien."
+
+#: host_ui.rs:551
+msgid "Relay could not load the host settings."
+msgstr "Relay kunne ikke indlæse værtsindstillingerne."
+
+#: host_ui.rs:672
+msgid "Setting it up"
+msgstr "Sætter den op"
+
+#: host_ui.rs:777
+msgid "Standby host"
+msgstr "Reservevært"
+
+#: host_ui.rs:858
+msgid "Accepting starts nothing by itself. Choose a copy below or enable local voice gateways for your calls. You can step down at any time."
+msgstr "At acceptere starter ikke noget i sig selv. Vælg en kopi herunder, eller slå lokale stemme-gateways til i dine opkald. Du kan træde tilbage når som helst."
+
+#: host_ui.rs:877
+msgid "Your voice gateway role is accepted"
+msgstr "Din rolle som stemme-gateway er accepteret"
+
+#: host_ui.rs:878
+msgid "Join a voice call and enable local voice gateways to help other people on your local network. Relay measures the complete path before selecting it; accepting this role does not start sharing by itself."
+msgstr "Gå ind i et stemmeopkald, og slå lokale stemme-gateways til for at hjælpe andre på dit lokale netværk. Relay måler hele vejen, før den vælges; at acceptere rollen starter ikke deling i sig selv."
+
+#: host_ui.rs:883
+msgid "This preference applies to your calls. You can also change it inside a call; video is separate."
+msgstr "Denne indstilling gælder dine opkald. Du kan også ændre den i et opkald; video er for sig."
+
+#: host_ui.rs:925
+msgid "No role is offered, so there is nothing to judge."
+msgstr "Ingen rolle er tilbudt, så der er intet at tage stilling til."
+
+#: host_ui.rs:944
+msgid "Confirm withdraw"
+msgstr "Bekræft tilbagetrækning"
+
+#: lan_host_ui.rs:59
+msgid "Off. This community is not announced on your local network."
+msgstr "Fra. Dette fællesskab annonceres ikke på dit lokale netværk."
+
+#: lan_host_ui.rs:60
+msgid "On. Devices on your private local network can find this community."
+msgstr "Til. Enheder på dit private lokale netværk kan finde dette fællesskab."
+
+#: lan_host_ui.rs:61
+msgid "Saved. It starts working the next time this server starts."
+msgstr "Gemt. Det begynder at virke, næste gang denne server starter."
+
+#: lan_host_ui.rs:62
+msgid "Saved as off. The running server keeps announcing itself until it is stopped and started again."
+msgstr "Gemt som fra. Den kørende server bliver ved med at annoncere sig selv, til den stoppes og startes igen."
+
+#: lan_host_ui.rs:63
+msgid "Saved. This Tailscale host uses its existing invitation instead of local code discovery. Each participant needs their own Tailscale account and access. Local code discovery works with Relay's built-in private connection."
+msgstr "Gemt. Denne Tailscale-vært bruger sin eksisterende invitation i stedet for lokal kodesøgning. Hver deltager skal have sin egen Tailscale-konto og adgang. Lokal kodesøgning virker med Relays indbyggede private forbindelse."
+
+#: lan_host_ui.rs:64
+msgid "Relay can't tell whether the running server is announcing itself on your network: it was not started by this Relay, or its record is missing. Your saved choice applies the next time it is started from Relay. To be sure now, stop it and start it again here."
+msgstr "Relay kan ikke se, om den kørende server annoncerer sig selv på dit netværk: den blev ikke startet af denne Relay, eller dens registrering mangler. Dit gemte valg gælder, næste gang den startes fra Relay. For at være sikker nu, så stop den, og start den igen her."
+
+#: lan_host_ui.rs:68
+msgid "Devices on your private local network can find the community name and ask for a short-lived code from the host. Only the sealed code exchange is exposed on the local network; login, administration and calls keep their existing connection. The code carries a secure invitation, and sign-in still uses HTTPS or Relay's encrypted private connection. Discovery never adds a person or replaces a saved server identity. Windows may ask whether Relay may use the network; Relay changes no firewall or router setting."
+msgstr "Enheder på dit private lokale netværk kan finde fællesskabets navn og bede værten om en kortlivet kode. Kun den forseglede kodeudveksling er synlig på det lokale netværk; login, administration og opkald beholder deres eksisterende forbindelse. Koden indeholder en sikker invitation, og login bruger stadig HTTPS eller Relays krypterede private forbindelse. Søgningen tilføjer aldrig en person og erstatter aldrig en gemt serveridentitet. Windows spørger måske, om Relay må bruge netværket; Relay ændrer ingen firewall- eller routerindstilling."
+
+#: lan_host_ui.rs:70
+msgid "Relay never restarts your server for this switch. To apply a change, use Stop this server above and then start the server from Relay again. If the community has no owner account yet, it starts on this PC only until one exists."
+msgstr "Relay genstarter aldrig din server for denne indstilling. For at bruge en ændring, så brug Stop denne server ovenfor, og start serveren fra Relay igen. Hvis fællesskabet ikke har en ejerkonto endnu, starter den kun på denne pc, til der findes en."
+
+#: lan_host_ui.rs:91
+msgid "Checking the running server…"
+msgstr "Tjekker den kørende server…"
+
+#: lan_host_ui.rs:153
+msgid "What this changes"
+msgstr "Hvad det ændrer"
+
+#: encryption_ui.rs:15
+msgid "New message"
+msgstr "Ny besked"
+
+#: encryption_ui.rs:17
+msgid "Sent an attachment"
+msgstr "Sendte en vedhæftet fil"
+
+#: encryption_ui.rs:94
+msgid "Read these numbers to {name} on a call or in person. If they match, choose They match."
+msgstr "Læs disse tal op for {name} i et opkald eller ansigt til ansigt. Hvis de passer, så vælg De passer."
+
+#: encryption_ui.rs:112
+msgid "You both see the same numbers. Compare them on a call or in person, not in a message sent through this app or the server."
+msgstr "I ser begge de samme tal. Sammenlign dem i et opkald eller ansigt til ansigt, ikke i en besked sendt gennem denne app eller serveren."
+
+#: encryption_ui.rs:118
+msgid "Do not approve this device. If it is already approved, close this dialog and remove its verification. The numbers should be identical. Ask the person to open Encryption on their PC and check that it is the right device, then compare again. If they still differ, someone may be impersonating one of you."
+msgstr "Godkend ikke denne enhed. Hvis den allerede er godkendt, så luk dialogen og fjern dens verificering. Tallene skal være ens. Bed personen åbne Kryptering på sin pc og tjekke, at det er den rigtige enhed, og sammenlign igen. Hvis de stadig er forskellige, udgiver nogen sig måske for at være en af jer."
+
+#: encryption_ui.rs:123
+msgid "Close"
+msgstr "Luk"
+
+#: encryption_ui.rs:128
+msgid "They match"
+msgstr "De passer"
+
+#: encryption_ui.rs:133
+msgid "They don't match"
+msgstr "De passer ikke"
+
+#: encryption_ui.rs:454
+msgid "A new device was added to your account"
+msgstr "En ny enhed blev føjet til din konto"
+
+#: encryption_ui.rs:550
+msgid "Paste their security code or verification card here"
+msgstr "Indsæt deres sikkerhedskode eller verificeringskort her"
+
+#: encryption_ui.rs:558
+msgid "Security code or verification card"
+msgstr "Sikkerhedskode eller verificeringskort"
+
+#: encryption_ui.rs:574
+msgid "Approve device"
+msgstr "Godkend enhed"
+
+#: encryption_ui.rs:597
+msgid "Security code unavailable"
+msgstr "Sikkerhedskode ikke tilgængelig"
+
+#: encryption_ui.rs:612
+msgid "This community runs without end-to-end encryption. The server host can read this message."
+msgstr "Dette fællesskab kører uden end-to-end-kryptering. Serverens vært kan læse denne besked."
+
+#: encryption_ui.rs:614
+msgid "Legacy message · Not end-to-end encrypted"
+msgstr "Ældre besked · Ikke end-to-end-krypteret"
+
+#: encryption_ui.rs:615
+msgid "This older message was stored without end-to-end encryption. The server could read its content."
+msgstr "Denne ældre besked blev gemt uden end-to-end-kryptering. Serveren kunne læse dens indhold."
+
+#: encryption_ui.rs:621
+msgid "Cannot decrypt this message"
+msgstr "Kan ikke dekryptere denne besked"
+
+#: encryption_ui.rs:630
+msgid "History transferred from your other PC"
+msgstr "Historik overført fra din anden pc"
+
+#: encryption_ui.rs:631
+msgid "This copy was unlocked with your transfer code. Live encryption and device verification are separate."
+msgstr "Denne kopi blev låst op med din overførselskode. Live-kryptering og verificering af enheder er for sig."
+
+#: encryption_ui.rs:667
+msgid "Encryption"
+msgstr "Kryptering"
+
+#: encryption_ui.rs:684
+msgid "Connect to check your devices"
+msgstr "Forbind for at tjekke dine enheder"
+
+#: encryption_ui.rs:687
+msgid "Join a community to confirm people and devices. You can still open a saved history backup below."
+msgstr "Bliv medlem af et fællesskab for at bekræfte personer og enheder. Du kan stadig åbne en gemt backup af historik herunder."
+
+#: encryption_ui.rs:691
+msgid "Backup and recovery"
+msgstr "Backup og gendannelse"
+
+#: encryption_ui.rs:701
+msgid "Protected conversations and history"
+msgstr "Beskyttede samtaler og historik"
+
+#: encryption_ui.rs:702
+msgid "Device checks below apply to end-to-end encrypted messages and history. Open-mode calls do not need device approval."
+msgstr "Tjek af enheder herunder gælder end-to-end-krypterede beskeder og historik. Opkald i åben tilstand kræver ikke godkendelse af enheder."
+
+#: encryption_ui.rs:766
+msgid "Review changes"
+msgstr "Gennemse ændringer"
+
+#: encryption_ui.rs:768
+msgid "Refresh devices"
+msgstr "Opdater enheder"
+
+#: encryption_ui.rs:772
+msgid "Show my security code"
+msgstr "Vis min sikkerhedskode"
+
+#: encryption_ui.rs:786
+msgid "People and devices"
+msgstr "Personer og enheder"
+
+#: encryption_ui.rs:787
+msgid "Optional: compare security codes with a person to mark them Verified. After that, Relay asks you before trusting a new device or code of theirs."
+msgstr "Valgfrit: sammenlign sikkerhedskoder med en person for at markere vedkommende som Verificeret. Derefter spørger Relay dig, før en ny enhed eller kode fra vedkommende stoles på."
+
+#: encryption_ui.rs:790
+msgid "No other devices are registered in this community yet."
+msgstr "Ingen andre enheder er registreret i dette fællesskab endnu."
+
+#: encryption_ui.rs:867
+msgid "Accept new code"
+msgstr "Accepter ny kode"
+
+#: encryption_ui.rs:872
+msgid "Compare security code"
+msgstr "Sammenlign sikkerhedskode"
+
+#: encryption_ui.rs:876
+msgid "Remove verified mark"
+msgstr "Fjern verificeret-mærke"
+
+#: encryption_ui.rs:881
+msgid "Advanced · paste a code or card"
+msgstr "Avanceret · indsæt en kode eller et kort"
+
+#: encryption_ui.rs:882
+msgid "Or paste the full code or card they sent you. Do not copy the code from this device list."
+msgstr "Eller indsæt hele koden eller kortet, de sendte dig. Kopiér ikke koden fra denne enhedsliste."
+
+#: encryption_ui.rs:892
+msgid "Matches this device. Verify only if it came from the person you trust."
+msgstr "Passer med denne enhed. Verificer kun, hvis den kom fra den person, du stoler på."
+
+#: encryption_ui.rs:904
+msgid "Updating verification…"
+msgstr "Opdaterer verificering…"
+
+#: encryption_ui.rs:913
+msgid "Your security code"
+msgstr "Din sikkerhedskode"
+
+#: encryption_ui.rs:918
+msgid "Optional. Compare this code with someone on a call or in person, or send it through a contact method you already trust, so they can mark you Verified. It contains public information only."
+msgstr "Valgfrit. Sammenlign denne kode med nogen i et opkald eller ansigt til ansigt, eller send den via en kontaktvej, du allerede stoler på, så de kan markere dig som Verificeret. Den indeholder kun offentlige oplysninger."
+
+#: encryption_ui.rs:923
+msgid "Copy my security code"
+msgstr "Kopiér min sikkerhedskode"
+
+#: encryption_ui.rs:929
+msgid "Copy verification card"
+msgstr "Kopiér verificeringskort"
+
+#: encryption_ui.rs:943
+msgid "A new device of yours joins each conversation automatically once the device that manages its keys is online."
+msgstr "En ny enhed af dine kommer automatisk med i hver samtale, når den enhed, der styrer dens nøgler, er online."
+
+#: encryption_ui.rs:947
+msgid "Using a new PC? Open Backup and recovery to request message history from your original PC, or read a saved backup."
+msgstr "Bruger du en ny pc? Åbn Backup og gendannelse for at bede om beskedhistorik fra din oprindelige pc, eller læs en gemt backup."
+
+#: encryption_ui.rs:954
+msgid "Advanced"
+msgstr "Avanceret"
+
+#: encryption_ui.rs:966
+msgid "Your registered devices"
+msgstr "Dine registrerede enheder"
+
+#: encryption_ui.rs:966
+msgid "Revoke a device you no longer use. This does not approve other people's devices."
+msgstr "Tilbagekald en enhed, du ikke bruger længere. Det godkender ikke andres enheder."
+
+#: encryption_ui.rs:975
+msgid "Revoke this device"
+msgstr "Tilbagekald denne enhed"
+
+#: encryption_ui.rs:980
+msgid "People's device identities"
+msgstr "Personers enhedsidentiteter"
+
+#: encryption_ui.rs:994
+msgid "Resetting creates a new device identity. It does not recover old encrypted messages; keep your existing device keys."
+msgstr "Nulstilling laver en ny enhedsidentitet. Den gendanner ikke gamle krypterede beskeder; behold dine eksisterende enhedsnøgler."
+
+#: encryption_ui.rs:995
+msgid "Reset this encryption device"
+msgstr "Nulstil denne krypteringsenhed"
+
+#: encryption_ui.rs:1002
+msgid "New people and devices are trusted the first time they are seen. A new device or code of someone you verified is only trusted after you accept it. There is no server-side recovery for encryption keys. The server can still see account, channel, membership, timing and traffic metadata."
+msgstr "Nye personer og enheder stoles på, første gang de ses. En ny enhed eller kode hos en, du har verificeret, stoles først på, når du accepterer den. Der er ingen gendannelse af krypteringsnøgler på serveren. Serveren kan stadig se konto, kanal, medlemskab, tidspunkter og trafikmetadata."
+
+#: encryption_ui.rs:1094
+msgid "The safety number is unavailable for this device. Use its security code instead."
+msgstr "Sikkerhedsnummeret er ikke tilgængeligt for denne enhed. Brug dens sikkerhedskode i stedet."
+
+#: encryption_ui.rs:1213
+msgid "Reset This Device?"
+msgstr "Nulstil denne enhed?"
+
+#: encryption_ui.rs:1213
+msgid "This creates a new device and fingerprint. People must verify the new fingerprint before protected conversations and calls can resume."
+msgstr "Dette laver en ny enhed og et nyt fingeraftryk. Folk skal verificere det nye fingeraftryk, før beskyttede samtaler og opkald kan fortsætte."
+
+#: encryption_ui.rs:1214
+msgid "Previous encrypted history may become unreadable on this new device. The server cannot recover its keys. Relay keeps a Windows-protected archive of old local state, but automatic key restore is not available."
+msgstr "Tidligere krypteret historik kan blive ulæselig på denne nye enhed. Serveren kan ikke gendanne dens nøgler. Relay beholder et Windows-beskyttet arkiv af gammel lokal tilstand, men automatisk gendannelse af nøgler er ikke tilgængelig."
+
+#: encryption_ui.rs:1219
+msgid "Revoke Your Other Device?"
+msgstr "Tilbagekald din anden enhed?"
+
+#: encryption_ui.rs:1219
+msgid "This removes this device's server registration. Conversations must rotate their keys before that device can receive new protected content."
+msgstr "Dette fjerner enhedens registrering på serveren. Samtaler skal skifte deres nøgler, før den enhed kan modtage nyt beskyttet indhold."
+
+#: encryption_ui.rs:1225
+msgid "Exact confirmation text"
+msgstr "Præcis bekræftelsestekst"
+
+#: encryption_ui.rs:1228
+msgid "Reset Device"
+msgstr "Nulstil enhed"
+
+#: encryption_ui.rs:1228
+msgid "Revoke Device"
+msgstr "Tilbagekald enhed"
+
+#: encryption_ui.rs:1230
+msgid "Waiting for confirmation…"
+msgstr "Venter på bekræftelse…"
+
+#: protection_ui.rs:170
+msgid "Messages, files and calls here can be read by whoever runs the server."
+msgstr "Beskeder, filer og opkald her kan læses af den, der driver serveren."
+
+#: protection_ui.rs:195
+msgid "Before you join voice"
+msgstr "Før du går ind i stemme"
+
+#: protection_ui.rs:196
+msgid "The owner turned off end-to-end encryption"
+msgstr "Ejeren slog end-to-end-kryptering fra"
+
+#: protection_ui.rs:199
+msgid "Your messages stay encrypted until you accept. If you accept, messages, files and calls in this community can be read by whoever runs the server."
+msgstr "Dine beskeder forbliver krypterede, til du accepterer. Hvis du accepterer, kan beskeder, filer og opkald i dette fællesskab læses af den, der driver serveren."
+
+#: protection_ui.rs:201
+msgid "You can keep using encrypted text. Accepting does not join a call or open your microphone."
+msgstr "Du kan blive ved med at bruge krypteret tekst. At acceptere går ikke ind i et opkald og åbner ikke din mikrofon."
+
+#: protection_ui.rs:206
+msgid "Keep encryption"
+msgstr "Behold kryptering"
+
+#: protection_ui.rs:208
+msgid "Accept and continue"
+msgstr "Accepter og fortsæt"
+
+#: protection_ui.rs:209
+msgid "Details"
+msgstr "Detaljer"
+
+#: protection_ui.rs:251
+msgid "Message protection"
+msgstr "Beskedbeskyttelse"
+
+#: protection_ui.rs:252
+msgid "Whether messages, files and calls in this community use end-to-end encryption."
+msgstr "Om beskeder, filer og opkald i dette fællesskab bruger end-to-end-kryptering."
+
+#: protection_ui.rs:277
+msgid "You accepted this server without end-to-end encryption."
+msgstr "Du accepterede denne server uden end-to-end-kryptering."
+
+#: protection_ui.rs:279
+msgid "Keep my messages encrypted"
+msgstr "Hold mine beskeder krypterede"
+
+#: protection_ui.rs:280
+msgid "This keeps your new messages encrypted and ends any current call here. To join again, you must accept the server's choice."
+msgstr "Det holder dine nye beskeder krypterede og afslutter et igangværende opkald her. For at komme ind igen skal du acceptere serverens valg."
+
+#: protection_ui.rs:283
+msgid "Your messages stay encrypted until you agree."
+msgstr "Dine beskeder forbliver krypterede, til du siger ja."
+
+#: protection_ui.rs:295
+msgid "Turn off end-to-end encryption…"
+msgstr "Slå end-to-end-kryptering fra…"
+
+#: protection_ui.rs:299
+msgid "Turn off end-to-end encryption?"
+msgstr "Slå end-to-end-kryptering fra?"
+
+#: protection_ui.rs:299
+msgid "This is for the whole community."
+msgstr "Dette gælder hele fællesskabet."
+
+#: protection_ui.rs:300
+msgid "Nobody is switched automatically. Each person is asked, and until they agree their messages stay encrypted."
+msgstr "Ingen skiftes automatisk. Hver person bliver spurgt, og indtil de siger ja, forbliver deres beskeder krypterede."
+
+#: protection_ui.rs:301
+msgid "Messages, files and calls in this mode can be read by whoever runs the server. Earlier encrypted history stays encrypted. You can turn encryption back on at any time."
+msgstr "Beskeder, filer og opkald i denne tilstand kan læses af den, der driver serveren. Tidligere krypteret historik forbliver krypteret. Du kan slå kryptering til igen når som helst."
+
+#: protection_ui.rs:303
+msgid "Turn off for this community"
+msgstr "Slå fra for dette fællesskab"
+
+#: protection_ui.rs:311
+msgid "Turn end-to-end encryption back on"
+msgstr "Slå end-to-end-kryptering til igen"
+
+#: protection_ui.rs:316
+msgid "Waiting for the server…"
+msgstr "Venter på serveren…"
+
+#: protection_ui.rs:346
+msgid "Tailscale still encrypts the connection to the host."
+msgstr "Tailscale krypterer stadig forbindelsen til værten."
+
+#: protection_ui.rs:350
+msgid "This plain address does not encrypt the connection to the host either."
+msgstr "Denne almindelige adresse krypterer heller ikke forbindelsen til værten."
+
+msgid "Rejected: {}   Input drops: {}   Playback drops: {}"
+msgstr "Afvist: {}   Tab ved input: {}   Tab ved afspilning: {}"
+
+msgid "Late frames: {}   Reordered: {}   Concealed: {}"
+msgstr "Sene rammer: {}   Omordnet: {}   Skjult: {}"
+
+msgid "Automatic adjustment: {} held frames · {} quiet intervals omitted"
+msgstr "Automatisk justering: {} holdte rammer · {} stille perioder udeladt"
+
+msgid "Relay will copy your data to {} the next time it starts, check every file against the original, then switch. Your current data stays where it is. Quit Relay (including servers hosted on this PC) and start it again to move now."
+msgstr "Relay kopierer dine data til {} næste gang den starter, tjekker hver fil mod originalen og skifter derefter. Dine nuværende data bliver, hvor de er. Luk Relay (også servere, du er vært for på denne pc), og start den igen for at flytte nu."
+
+msgid "The old copy is still in {}. Delete it when Relay works as expected. Until then you can move back; Relay then copies your current data there."
+msgstr "Den gamle kopi ligger stadig i {}. Slet den, når Relay virker som forventet. Indtil da kan du flytte tilbage; Relay kopierer så dine nuværende data dertil."
+
+msgid "Stop server"
+msgstr "Stop serveren"
+
+msgid "An approved co-host with an up-to-date full copy continues the community after the host has been silent for {} seconds, but only when 2 of 3 approved copies agree. Nobody has to approve anything during the outage, and two hosts can never accept changes at the same time."
+msgstr "En godkendt medvært med en opdateret fuld kopi fører fællesskabet videre, når værten har været tavs i {} sekunder, men kun når 2 af 3 godkendte kopier er enige. Ingen skal godkende noget under udfaldet, og to værter kan aldrig tage imod ændringer på samme tid."
+
+msgid "Automatic switching moves only to an approved host that is clearly better on every measured aspect for {} minutes, and at most once an hour. One good ping is never enough."
+msgstr "Automatisk skift flytter kun til en godkendt vært, der er tydeligt bedre på alle målte punkter i {} minutter, og højst én gang i timen. Ét godt ping er aldrig nok."
+
+msgid "Chosen for this server: {} · {}"
+msgstr "Valgt for denne server: {} · {}"
+
+msgid "Chosen when you created this server: {}."
+msgstr "Valgt, da du oprettede denne server: {}."
+
+msgid "Relay {version} is available. It updates {}."
+msgstr "Relay {version} er klar. Den opdaterer {}."
+
+msgid "Relay {version} is downloaded. Run the installer to update this copy."
+msgstr "Relay {version} er hentet. Kør installationsprogrammet for at opdatere denne kopi."
+
+msgid "Could not refresh: {} Showing the last copy{age}. It may be out of date, so changes are paused."
+msgstr "Kunne ikke opdatere: {} Viser den seneste kopi{age}. Den kan være forældet, så ændringer er sat på pause."
+
+msgid "Only to an approved host that is clearly better on every measured aspect for {} minutes, and at most once an hour. One good ping is never enough."
+msgstr "Kun til en godkendt vært, der er tydeligt bedre på alle målte punkter i {} minutter, og højst én gang i timen. Ét godt ping er aldrig nok."
+
+msgid "Account-free first (recommended)"
+msgstr "Uden konto først (anbefalet)"
+
+msgid "Automatic (fastest available)"
+msgstr "Automatisk (hurtigste mulige)"
+
+msgid "Direct address"
+msgstr "Direkte adresse"
+
+msgid "Account-free only"
+msgstr "Kun uden konto"
+
+msgid "Use the account-free connection (iroh) when your friend's invitation offers it and it works. Otherwise use an offered direct address. Tailscale is a separate choice."
+msgstr "Brug forbindelsen uden konto (iroh), når din vens invitation tilbyder den, og den virker. Ellers bruges en tilbudt direkte adresse. Tailscale er et særskilt valg."
+
+msgid "Use the fastest working route offered by the invitation. If no direct or account-free route works, fall back to Tailscale, which needs a separate sign-in."
+msgstr "Brug den hurtigste vej, der virker, blandt dem invitationen tilbyder. Virker hverken en direkte vej eller en uden konto, bruges Tailscale, som kræver et særskilt login."
+
+msgid "Needs a free Tailscale account for you and your friend. Works almost everywhere."
+msgstr "Kræver en gratis Tailscale-konto til dig og din ven. Virker næsten overalt."
+
+msgid "The fastest when it works: your friend's address on the home network or the internet. It needs your friend's router to allow it."
+msgstr "Den hurtigste, når den virker: din vens adresse på hjemmenetværket eller internettet. Din vens router skal tillade det."
+
+msgid "Use only the account-free connection (iroh). The invitation must include it, and this copy of Relay must support it. No fallback to another connection."
+msgstr "Brug kun forbindelsen uden konto (iroh). Invitationen skal indeholde den, og denne kopi af Relay skal understøtte den. Der skiftes ikke til en anden forbindelse."
+
+msgid "Each line must be an https:// address, or an http:// address ending in :4580."
+msgstr "Hver linje skal være en https://-adresse eller en http://-adresse, der ender på :4580."
+
+msgid "At most {} extra addresses fit in one invitation."
+msgstr "Der er højst plads til {} ekstra adresser i en invitation."
+
+msgid "Your friend's server only answers without encryption, so your password would cross the internet unprotected. Ask your friend for a new invitation with a secure address."
+msgstr "Din vens server svarer kun uden kryptering, så din adgangskode ville blive sendt ubeskyttet over internettet. Bed din ven om en ny invitation med en sikker adresse."
+
+msgid "This version of Relay cannot use iroh yet. Choose Automatic in Settings → Connections."
+msgstr "Denne version af Relay kan ikke bruge iroh endnu. Vælg Automatisk under Indstillinger → Netværk."
+
+msgid "This invitation offers no usable iroh or direct connection. To use its Tailscale connection, choose Tailscale or Automatic in Settings → Connections."
+msgstr "Invitationen tilbyder ingen brugbar iroh- eller direkte forbindelse. Vælg Tailscale eller Automatisk under Indstillinger → Netværk for at bruge dens Tailscale-forbindelse."
+
+msgid "This invitation offers no route this version of Relay can use. Update Relay and try again."
+msgstr "Invitationen tilbyder ingen vej, som denne version af Relay kan bruge. Opdater Relay, og prøv igen."
+
+msgid "This invitation has no {} route. Ask your friend to turn it on, or choose Automatic in Settings → Connections."
+msgstr "Invitationen har ingen {}-vej. Bed din ven om at slå den til, eller vælg Automatisk under Indstillinger → Netværk."
+
+msgid "Cannot reach this community. Ask your friend to keep Relay open."
+msgstr "Kan ikke nå dette fællesskab. Bed din ven om at holde Relay åben."
+
+msgid "Cannot reach this community. Ask your friend to keep Relay open. ({})"
+msgstr "Kan ikke nå dette fællesskab. Bed din ven om at holde Relay åben. ({})"
+
+msgid "Natural"
+msgstr "Naturlig"
+
+msgid "Broadcast"
+msgstr "Radio"
+
+msgid "Custom"
+msgstr "Egen"
+
+msgid "Your voice as Relay sent it before. No extra processing."
+msgstr "Din stemme, som Relay sendte den før. Ingen ekstra behandling."
+
+msgid "Cuts rumble and evens out loud moments. Still sounds like you."
+msgstr "Fjerner rumlen og udjævner høje øjeblikke. Lyder stadig som dig."
+
+msgid "Close, clear radio sound with softer S sounds and steady level."
+msgstr "Tæt, klar radiolyd med blødere S-lyde og jævnt niveau."
+
+msgid "Keeps you steady and clear over game audio and music."
+msgstr "Holder dig jævn og klar over spillyd og musik."
+
+msgid "Your own settings."
+msgstr "Dine egne indstillinger."
+
+msgid "Enhanced · Recommended"
+msgstr "Forbedret · Anbefalet"
+
+msgid "Studio · Automatic"
+msgstr "Studio · Automatisk"
+
+msgid "WebRTC noise suppression"
+msgstr "WebRTC-støjdæmpning"
+
+msgid "DeepFilterNet 3 · Low latency"
+msgstr "DeepFilterNet 3 · Lav forsinkelse"
+
+msgid "RNNoise · Newer model"
+msgstr "RNNoise · Nyere model"
+
+msgid "DPDFNet 8 · Exact model"
+msgstr "DPDFNet 8 · Præcis model"
+
+msgid "DPDFNet 2 · Exact model"
+msgstr "DPDFNet 2 · Præcis model"
+
+msgid "The current recommended sound: RNNoise with Relay's click removal and voice isolation."
+msgstr "Den lyd, der anbefales nu: RNNoise med Relays fjernelse af klik og stemmeisolering."
+
+msgid "RNNoise alone, without Relay's extra click removal."
+msgstr "RNNoise alene, uden Relays ekstra fjernelse af klik."
+
+msgid "Automatically switches between DPDFNet 8, DPDFNet 2 and RNNoise if this PC cannot keep up. Use an exact model below for comparisons."
+msgstr "Skifter automatisk mellem DPDFNet 8, DPDFNet 2 og RNNoise, hvis denne pc ikke kan følge med. Brug en præcis model nedenfor til sammenligninger."
+
+msgid "WebRTC's high-strength noise filter, without extra gain or echo processing."
+msgstr "WebRTCs kraftige støjfilter, uden ekstra forstærkning eller ekkobehandling."
+
+msgid "RNNoise first, then WebRTC's high-strength noise filter."
+msgstr "RNNoise først, derefter WebRTCs kraftige støjfilter."
+
+msgid "WebRTC's high-strength noise filter first, then RNNoise."
+msgstr "WebRTCs kraftige støjfilter først, derefter RNNoise."
+
+msgid "DeepFilterNet 3 with its original settings. Compare voice clarity and background music."
+msgstr "DeepFilterNet 3 med sine oprindelige indstillinger. Sammenlign stemmens klarhed og baggrundsmusik."
+
+msgid "DeepFilterNet 3's separate low-latency model, with its original settings."
+msgstr "DeepFilterNet 3s separate model med lav forsinkelse, med sine oprindelige indstillinger."
+
+msgid "A lightweight 16 kHz model. The comparison includes sample-rate conversion; high frequencies are reduced."
+msgstr "En let model på 16 kHz. Sammenligningen omfatter konvertering af samplingsfrekvens; høje frekvenser dæmpes."
+
+msgid "The newer native RNNoise model, separate from the RNNoise used in Enhanced."
+msgstr "Den nyere indbyggede RNNoise-model, adskilt fra den RNNoise, der bruges i Forbedret."
+
+msgid "The full Studio model, kept fixed so you can hear exactly this model."
+msgstr "Den fulde Studio-model, låst så du hører præcis denne model."
+
+msgid "The smaller Studio model, kept fixed so you can compare its sound and speed."
+msgstr "Den mindre Studio-model, låst så du kan sammenligne dens lyd og hastighed."
+
+msgid "https://… or relay://…"
+msgstr "https://… eller relay://…"
+
+msgid "e.g. Let's play"
+msgstr "f.eks. Lad os spille"
+
+msgid "e.g. Friday games"
+msgstr "f.eks. Fredagsspil"
+
+msgid "e.g. New here? Download Relay first."
+msgstr "f.eks. Ny her? Hent Relay først."
+
+msgid "iroh is not included in this copy of Relay. Your saved choice is kept."
+msgstr "iroh er ikke med i denne kopi af Relay. Dit gemte valg bevares."
+
+msgid "iroh is not included in this copy. Use a direct address offered by the invitation, or choose Tailscale below."
+msgstr "iroh er ikke med i denne kopi. Brug en direkte adresse fra invitationen, eller vælg Tailscale nedenfor."
+
+msgid "iroh is not included in this copy of Relay."
+msgstr "iroh er ikke med i denne kopi af Relay."
+
+msgid "connecting without extra accounts"
+msgstr "forbindelse uden ekstra konti"
+
+msgid "connecting with Tailscale"
+msgstr "forbindelse med Tailscale"
+
+msgid "end-to-end encryption on"
+msgstr "end-to-end-kryptering til"
+
+msgid "end-to-end encryption off"
+msgstr "end-to-end-kryptering fra"
+
+msgid "after your call"
+msgstr "efter dit opkald"
+
+msgid "when pending work is done"
+msgstr "når igangværende arbejde er færdigt"
+
+msgid "in a moment"
+msgstr "om et øjeblik"
+
+msgid "iroh still encrypts the connection to the host."
+msgstr "iroh krypterer stadig forbindelsen til værten."
+
+msgid "a direct connection"
+msgstr "en direkte forbindelse"
+
+msgid "the fastest route is inside its own window"
+msgstr "den hurtigste vej findes i sit eget vindue"
+
+msgid "the check failed"
+msgstr "tjekket mislykkedes"
+
+msgid "not available in this version"
+msgstr "ikke tilgængelig i denne version"
+
+msgid "this is not a Relay community"
+msgstr "dette er ikke et Relay-fællesskab"
+
+msgid "a different community answered"
+msgstr "et andet fællesskab svarede"
+
+msgid "comparison models handled above"
+msgstr "sammenligningsmodeller håndteret ovenfor"
+
+msgid "Join {name}"
+msgstr "Deltag i {name}"
+
+msgid "Sign in to {name}"
+msgstr "Log ind på {name}"
+
+msgid "Packets sent: {}   Received: {}"
+msgstr "Pakker sendt: {}   Modtaget: {}"
+
+msgid "Highest current receive target: {ms} ms"
+msgstr "Højeste nuværende modtagemål: {ms} ms"
+
+msgid "Current location: {}"
+msgstr "Nuværende placering: {}"
+
+msgid "This server runs on this PC. {}"
+msgstr "Denne server kører på denne pc. {}"
+
+msgid "Could not save squads: {error}"
+msgstr "Kunne ikke gemme hold: {error}"
+
+msgid "Backup saved: {}"
+msgstr "Backup gemt: {}"
+
+msgid "Account service: {}"
+msgstr "Kontotjeneste: {}"
+
+msgid "Your data was saved: {}"
+msgstr "Dine data blev gemt: {}"
+
+msgid "History backup saved · {count} records. Keep its passphrase somewhere safe."
+msgstr "Backup af historik gemt · {count} poster. Opbevar adgangssætningen et sikkert sted."
+
+msgid "History backup opened · {count} records. Your current device and conversations are unchanged."
+msgstr "Backup af historik åbnet · {count} poster. Din nuværende enhed og dine samtaler er uændrede."
+
+msgid "New host: {name}"
+msgstr "Ny vært: {name}"
+
+msgid "Ask {name} to host this community on their PC, over its own private connection."
+msgstr "Bed {name} om at være vært for fællesskabet på sin pc, over sin egen private forbindelse."
+
+msgid "Ask {name} to host at {}"
+msgstr "Bed {name} om at være vært på {}"
+
+msgid "Could not save: {error}"
+msgstr "Kunne ikke gemme: {error}"
+
+msgid "Relay could not save your choice: {error}"
+msgstr "Relay kunne ikke gemme dit valg: {error}"
+
+msgid "Relay could not save your settings: {error}"
+msgstr "Relay kunne ikke gemme dine indstillinger: {error}"
+
+msgid "Signed in as @{handle}."
+msgstr "Logget ind som @{handle}."
+
+msgid "Relay could not load the host settings. {}"
+msgstr "Relay kunne ikke hente værtsindstillingerne. {}"
+
+msgid "Your change was not saved: {}"
+msgstr "Din ændring blev ikke gemt: {}"
+
+msgid "Your connection to this host: {}"
+msgstr "Din forbindelse til denne vært: {}"
+
+msgid "Standby host: {name}"
+msgstr "Reservevært: {name}"
+
+msgid "Choose a sound for {}"
+msgstr "Vælg en lyd til {}"
+
+msgid "Numpad {}"
+msgstr "Numerisk {}"
+
+msgid "Microphone preview: {error}"
+msgstr "Mikrofontest: {error}"
+
+msgid "Could not save voice settings: {error}"
+msgstr "Kunne ikke gemme stemmeindstillinger: {error}"
+
+msgid "A setting has a value Relay cannot use: {error}"
+msgstr "En indstilling har en værdi, Relay ikke kan bruge: {error}"
+
+msgid "Relay could not read its voice settings: {error}"
+msgstr "Relay kunne ikke læse sine stemmeindstillinger: {error}"
+
+msgid "Not a valid choice: {e}"
+msgstr "Ikke et gyldigt valg: {e}"
+
+msgid "Security codes changed · {n} people"
+msgstr "Sikkerhedskoder ændret · {n} personer"
+
+msgid "You verified all {p} people by comparing security codes."
+msgstr "Du har verificeret alle {p} personer ved at sammenligne sikkerhedskoder."
+
+msgid "You verified {v} of {p} people by comparing security codes. Comparing is optional."
+msgstr "Du har verificeret {v} af {p} personer ved at sammenligne sikkerhedskoder. Det er frivilligt at sammenligne."
+
+msgid "You verified {name} before. This is usually a new PC or a reinstalled app, but it could also be someone else. Accept the new code, or compare it with {name} first."
+msgstr "Du har verificeret {name} før. Det er som regel en ny pc eller en geninstalleret app, men det kan også være en anden. Accepter den nye kode, eller sammenlign den med {name} først."
+
+msgid "Type this exact device ID to confirm: {device_id}"
+msgstr "Skriv præcis dette enheds-id for at bekræfte: {device_id}"
+
+msgid "The server manages protection for messages, files and calls in this mode and can read them. Calls do not need device approval. {} Earlier encrypted history stays protected."
+msgstr "I denne tilstand styrer serveren beskyttelsen af beskeder, filer og opkald og kan læse dem. Opkald kræver ikke godkendelse af enheder. {} Tidligere krypteret historik forbliver beskyttet."
+
+msgid "Relay {} is available."
+msgstr "Relay {} er klar."
+
+msgid "Relay {version} is available."
+msgstr "Relay {version} er klar."
+
+msgid "Relay {version} update"
+msgstr "Opdatering til Relay {version}"
+
+msgid "Updating to Relay {version}. Relay restarts by itself."
+msgstr "Opdaterer til Relay {version}. Relay genstarter af sig selv."
+
+msgid "Relay {version} is ready. It restarts {reason}."
+msgstr "Relay {version} er klar. Den genstarter {reason}."
+
+msgid "Relay {version} is ready. It restarts when you're not using it."
+msgstr "Relay {version} er klar. Den genstarter, når du ikke bruger den."
+
+msgid "Relay {version} is downloaded."
+msgstr "Relay {version} er hentet."
+
+msgid "Download {}"
+msgstr "Hent {}"
+
+msgid "Ask {} to host this community on their PC, over its own private connection."
+msgstr "Bed {} om at være vært for fællesskabet på sin pc, over sin egen private forbindelse."
+
+msgid "Ask {} to host at {}"
+msgstr "Bed {} om at være vært på {}"
+
+msgid "Is {} ready?"
+msgstr "Er {} klar?"
+
+msgid "Verify {name}"
+msgstr "Verificer {name}"
+
+msgid "This happens when {name} reinstalls Relay or resets a device. Messages stay end-to-end encrypted. To be sure it is really {name}, compare security codes."
+msgstr "Det sker, når {name} geninstallerer Relay eller nulstiller en enhed. Beskeder forbliver end-to-end-krypterede. Sammenlign sikkerhedskoder for at være sikker på, at det virkelig er {name}."
+
+msgid "Device ID: {}. If this wasn't you, revoke it under Advanced and change your password."
+msgstr "Enheds-id: {}. Hvis det ikke var dig, så tilbagekald den under Avanceret, og skift din adgangskode."
+
+msgid "Device {}"
+msgstr "Enhed {}"
+
+msgid "You verified {} before. This is usually a new PC or a reinstalled app, but it could also be someone else. Accept the new code, or compare it with {} first."
+msgstr "Du har verificeret {} før. Det er som regel en ny pc eller en geninstalleret app, men det kan også være en anden. Accepter den nye kode, eller sammenlign den med {} først."
+
+msgid "Current device ID: {}"
+msgstr "Nuværende enheds-id: {}"
+
+msgid "Device ID: {}"
+msgstr "Enheds-id: {}"
+
+msgid "Current device: {device_id}"
+msgstr "Nuværende enhed: {device_id}"
+
+msgid "Type this exact device ID to confirm: {}"
+msgstr "Skriv præcis dette enheds-id for at bekræfte: {}"
+
+msgid "Calls require accepting this server's choice. If you accept, the host can read your messages, files and calls. {}"
+msgstr "Opkald kræver, at du accepterer serverens valg. Accepterer du, kan værten læse dine beskeder, filer og opkald. {}"
+
+msgid "This invitation needs an HTTPS or iroh connection. Ask the host to enable sharing for friends."
+msgstr "Invitationen kræver en HTTPS- eller iroh-forbindelse. Bed værten om at slå deling med venner til."
+
+msgid "Using your home network ({} ms)"
+msgstr "Bruger dit hjemmenetværk ({} ms)"
+
+msgid "Connected without extra accounts ({} ms)"
+msgstr "Forbundet uden ekstra konti ({} ms)"
+
+msgid "Using {} ({} ms)"
+msgstr "Bruger {} ({} ms)"
+
+msgid "Using {}"
+msgstr "Bruger {}"
+
+msgid "Relay could not check the connection. Try again."
+msgstr "Relay kunne ikke tjekke forbindelsen. Prøv igen."
+
+msgid "Estimate unavailable"
+msgstr "Intet skøn"
+
+msgid "Message notification"
+msgstr "Beskednotifikation"
+
+msgid "Incoming call"
+msgstr "Indgående opkald"
+
+msgid "Outgoing call"
+msgstr "Udgående opkald"
+
+msgid "Joining voice"
+msgstr "Går ind i talekanal"
+
+msgid "Leaving voice"
+msgstr "Forlader talekanal"
+
+msgid "Call ended"
+msgstr "Opkald afsluttet"
+
+msgid "Microphone muted"
+msgstr "Mikrofon slået fra"
+
+msgid "Microphone unmuted"
+msgstr "Mikrofon slået til"
+
+msgid "Deafen on"
+msgstr "Lyd fra for dig selv"
+
+msgid "Deafen off"
+msgstr "Lyd til for dig selv"
+
+msgid "Numpad"
+msgstr "Numerisk"
+
+msgid "Key {key:#04x}"
+msgstr "Tast {key:#04x}"
+
+msgid "Encryption device storage requires an OS-protected key store on this platform."
+msgstr "Krypteringsenheder kræver et nøglelager, som styresystemet beskytter, på denne platform."
