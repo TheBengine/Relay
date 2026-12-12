@@ -62,10 +62,16 @@ pub(super) struct Join {
     /// `host_setup` flow): no invitation to change, and the protection chosen
     /// there goes with the registration.
     own_server: bool,
+    /// An older server of this PC opened again: its owner may have no
+    /// password (made from the Relay account), so that button is offered.
+    account_ok: bool,
     initial_protection: Option<relay_protocol::ProtectionLevel>,
     /// Signing in with the Relay account (browser confirmation) instead of
     /// a password; its progress is in `friends::account_login_status`.
     via_account: bool,
+    /// The request id of the `Auth` sent last: its failure comes back as
+    /// `RequestFailed` with this id.
+    auth_request: Option<u64>,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -84,8 +90,10 @@ pub(super) fn start(params: &Value) -> Join {
         factor_required: false,
         resetting: false,
         own_server: false,
+        account_ok: false,
         initial_protection: None,
         via_account: false,
+        auth_request: None,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
@@ -129,6 +137,22 @@ pub(super) fn start_local(
     join.form.url = LOCAL_URL.into();
     join.form.registering = setup_required != Some(false);
     join.initial_protection = Some(protection);
+    check(core, &mut join, false);
+    join
+}
+
+/// Sign in to an older server of this PC that was just opened again (egui
+/// `local_server_opened`: its saved username, never registering).
+pub(super) fn start_opened(core: &mut Core, saved: &SavedCommunity) -> Join {
+    let mut join = start(&Value::Null);
+    join.own_server = true;
+    join.account_ok = true;
+    join.form.url = LOCAL_URL.into();
+    join.form.registering = false;
+    if !saved.username.is_empty() {
+        join.form.username = saved.username.clone();
+    }
+    join.form.setup.saved_server_id = (!saved.server_id.is_empty()).then(|| saved.server_id.clone());
     check(core, &mut join, false);
     join
 }
@@ -275,7 +299,7 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.error = None;
         }
         ("submit", Step::Account) => submit(core, join, false)?,
-        ("relay_account", Step::Account) if !join.own_server => with_account(core, join)?,
+        ("relay_account", Step::Account) if !join.own_server || join.account_ok => with_account(core, join)?,
         ("cancel_account", Step::Signing) if join.via_account => {
             super::super::friends::cancel_account_login();
             join.via_account = false;
@@ -370,6 +394,7 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
         register: join.form.registering,
         request_id,
     })?;
+    join.auth_request = Some(request_id);
     join.error = None;
     join.step = Step::Signing;
     Ok(())
@@ -404,9 +429,26 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
     match update {
         Update::ServerChecked { resolved, url, request_id, result } if matches!(join.step, Step::Checking) => {
             join.form.accept_checked(url, *request_id, result.clone(), resolved.clone());
+            // A server this PC just created has a new identity; an older
+            // community saved at the same local address must not be expected.
+            if join.own_server && !join.account_ok && join.form.setup.verified_for(&join.form.url) {
+                if let Ok(summary) = result {
+                    join.form.setup.saved_server_id = Some(summary.server_id.clone());
+                }
+            }
             if join.form.setup.verified_for(&join.form.url) {
                 join.step = Step::Account;
             }
+            (true, false)
+        }
+        Update::RequestFailed { request_id, error }
+            if matches!(join.step, Step::Signing) && join.auth_request == Some(*request_id) =>
+        {
+            join.auth_request = None;
+            join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
+            join.error = Some(friendly(error));
+            join.form.password.clear();
+            join.step = Step::Account;
             (true, false)
         }
         Update::Error(error) if matches!(join.step, Step::Signing) => {
@@ -521,7 +563,11 @@ fn text_field(id: &str, label: &str, value: &str, placeholder: Option<&str>, max
 }
 
 pub(super) fn view(join: &Join) -> FlowView {
-    let title = if join.own_server { "Create your server" } else { "Join a friend's server" };
+    let title = match (join.own_server, join.account_ok) {
+        (true, true) => "Open your server",
+        (true, false) => "Create your server",
+        _ => "Join a friend's server",
+    };
     let mut view = FlowView { title: title.into(), ..Default::default() };
     let own = join.own_server;
     // On this PC's own server there is no invitation to swap; its dialog
@@ -629,7 +675,7 @@ fn account_view(join: &Join, view: &mut FlowView) {
         (None, false) => "Sign in".into(),
     };
     if join.own_server {
-        view.title = "Create your server".into();
+        view.title = if join.account_ok { "Open your server" } else { "Create your server" }.into();
     }
     if let Some(note) = &join.form.setup.route_note {
         view.blocks.push(Block::Success { text: note.clone() });
@@ -671,7 +717,7 @@ fn account_view(join: &Join, view: &mut FlowView) {
         view.actions.push(Action::new("cancel_account", "Cancel", Variant::Secondary));
         return;
     }
-    if !join.own_server && super::super::account::relay_account().is_some() {
+    if (!join.own_server || join.account_ok) && super::super::account::relay_account().is_some() {
         let mut account = Action::new("relay_account", "Continue with my Relay account", Variant::Secondary);
         account.enabled = !signing;
         view.actions.push(account);

@@ -17,9 +17,12 @@
 //!    classic window for now, so that plan stays saved for it.
 //! 5. Ready: "Invite friends" turns the dialog into the invite dialog.
 //!
-//! Not in this window yet: choosing an older server kept on this PC
-//! (egui's list above the choices) and making the first account from the
-//! Relay account; both are said in the dialog.
+//! Older servers kept on this PC are listed above the choices (egui
+//! `other_local_servers`): "Open chosen server" sends `Command::OpenLocal`,
+//! then `Update::LocalOpened` leads to the sign-in step (`join::start_opened`).
+//!
+//! Not in this window yet: making the first account from the Relay account;
+//! the dialog says so.
 
 use super::super::super::{media, Core};
 use super::join;
@@ -35,6 +38,8 @@ pub(super) enum Step {
     Choose,
     /// `CreateLocal` went out; waiting for the server to answer.
     Starting,
+    /// `OpenLocal` went out for an older server of this PC.
+    Opening { server_id: String },
     /// The first account (or signing in, when the server already has one).
     Account(Box<join::Join>),
     /// `HostIroh` went out for this server.
@@ -49,6 +54,10 @@ pub(super) enum Step {
 pub(super) struct HostSetup {
     protection: ProtectionLevel,
     route: Choice,
+    /// The older server chosen in the list, and whether one was opened
+    /// (then nothing is created or shared, only signed in to).
+    older: String,
+    opened: bool,
     pub(super) step: Step,
     error: Option<String>,
 }
@@ -70,7 +79,14 @@ fn protection_value(level: ProtectionLevel) -> &'static str {
 pub(super) fn start() -> HostSetup {
     // egui's recommendation: encryption on, connecting without extra accounts.
     // When iroh is missing the choice is shown as unavailable, never swapped.
-    HostSetup { protection: ProtectionLevel::Protected, route: Choice::Iroh, step: Step::Choose, error: None }
+    HostSetup {
+        protection: ProtectionLevel::Protected,
+        route: Choice::Iroh,
+        older: String::new(),
+        opened: false,
+        step: Step::Choose,
+        error: None,
+    }
 }
 
 pub(super) fn input(host: &mut HostSetup, field: &str, value: &Value) -> Result<(), ApiError> {
@@ -88,6 +104,12 @@ pub(super) fn input(host: &mut HostSetup, field: &str, value: &Value) -> Result<
                 "open" => ProtectionLevel::Open,
                 _ => return Err(ApiError::field(field, "Unknown choice.")),
             }
+        }
+        "older" => {
+            if !older_servers().iter().any(|s| s.server_id == text) {
+                return Err(ApiError::field(field, "Choose one of the listed servers."));
+            }
+            host.older = text.to_owned();
         }
         "route" => {
             host.route = match text {
@@ -118,6 +140,42 @@ fn remember_current_local() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Servers kept on this PC other than the one in the community list now
+/// (egui `other_local_servers`). Unreadable folders just leave the list out.
+fn older_servers() -> Vec<crate::community::SavedCommunity> {
+    let current = media::prefs_get::<Vec<crate::community::SavedCommunity>>("communities")
+        .unwrap_or_default()
+        .into_iter()
+        .find(|c| c.url == join::LOCAL_URL)
+        .map(|c| c.server_id);
+    crate::local_host::saved_communities()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| Some(&s.server_id) != current.as_ref())
+        .collect()
+}
+
+/// egui `open_local_server`.
+fn open_older(core: &mut Core, host: &mut HostSetup) {
+    host.error = None;
+    if !older_servers().iter().any(|s| s.server_id == host.older) {
+        host.error = Some("Choose one of the listed servers.".into());
+        return;
+    }
+    if let Err(error) = remember_current_local() {
+        host.error = Some(error);
+        return;
+    }
+    let Some(server) = crate::local_host::server_binary() else {
+        host.error = Some("The bundled server is missing. Reinstall Relay to restore it.".into());
+        return;
+    };
+    match send(core, Command::OpenLocal { server, server_id: host.older.clone() }) {
+        Ok(()) => host.step = Step::Opening { server_id: host.older.clone() },
+        Err(error) => host.error = Some(error),
+    }
 }
 
 fn create(core: &mut Core, host: &mut HostSetup) {
@@ -172,6 +230,10 @@ fn clear_plan(server_id: &str) {
 
 /// The first account exists and Relay is signed in to the new server.
 fn signed_in(core: &mut Core, host: &mut HostSetup, server_id: String) {
+    if host.opened {
+        host.step = Step::Ready { server_id, tailscale: false };
+        return;
+    }
     save_plan(&server_id, host.route);
     match host.route {
         Choice::Iroh => start_iroh(core, host, server_id),
@@ -198,6 +260,7 @@ pub(super) fn action(core: &mut Core, host: &mut HostSetup, action: &str) -> Res
     }
     match (action, &host.step) {
         ("create", Step::Choose) => create(core, host),
+        ("open_older", Step::Choose) => open_older(core, host),
         ("cancel", Step::Choose) | ("done", Step::Ready { .. }) => return Ok(Outcome::Close),
         ("retry", Step::ShareFailed { server_id, .. }) => {
             let server_id = server_id.clone();
@@ -223,7 +286,19 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
             host.step = Step::Account(Box::new(join));
             (true, false)
         }
-        (Step::Starting, Update::LocalHostFailed(error)) => {
+        (Step::Opening { server_id }, Update::LocalOpened(saved)) if &saved.server_id == server_id => {
+            // egui `local_server_opened`: the loopback slot now means this server.
+            let mut communities: Vec<crate::community::SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+            communities.retain(|entry| entry.url != saved.url);
+            communities.push(saved.clone());
+            if let Err(error) = media::prefs_set("communities", &communities) {
+                eprintln!("relay-web: the opened server was not remembered: {error}");
+            }
+            host.opened = true;
+            host.step = Step::Account(Box::new(join::start_opened(core, saved)));
+            (true, false)
+        }
+        (Step::Starting | Step::Opening { .. }, Update::LocalHostFailed(error)) => {
             host.error = Some(error.clone());
             host.step = Step::Choose;
             (true, false)
@@ -272,6 +347,29 @@ fn choice(value: &str, label: &str, description: &str, disabled: bool) -> panel:
 
 fn choose_view(host: &HostSetup, view: &mut FlowView) {
     let iroh_available = crate::iroh_route::available();
+    let older = older_servers();
+    if !older.is_empty() {
+        let options = older
+            .iter()
+            .map(|s| {
+                let duplicate = older.iter().filter(|o| o.name.eq_ignore_ascii_case(&s.name)).count() > 1;
+                let label = if duplicate {
+                    format!("{} · {}", s.name, s.server_id.get(..8).unwrap_or(&s.server_id))
+                } else {
+                    s.name.clone()
+                };
+                choice(&s.server_id, &label, "Kept on this PC. Opening it stops the server that runs now; its data is kept.", false)
+            })
+            .collect();
+        view.fields.push(Field::Choice {
+            id: "older".into(),
+            label: "Other servers on this PC".into(),
+            value: host.older.clone(),
+            options,
+            error: None,
+        });
+        view.actions.push(Action::new("open_older", "Open chosen server", Variant::Secondary).enabled(!host.older.is_empty()));
+    }
     view.blocks.push(Block::Text {
         text: "Your existing servers are kept. One local server runs at a time on this PC.".into(),
     });
@@ -313,28 +411,35 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
         error: None,
     });
     view.blocks.push(Block::Note {
-        text: "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account, and opening an older server kept on this PC, are in the classic Relay window for now.".into(),
+        text: "Creating the server switches Relay to it, and a call you are in ends. Making its first account from your Relay account is in the classic Relay window for now.".into(),
     });
     view.actions.push(Action::new("cancel", "Cancel", Variant::Secondary));
     view.actions.push(Action::new("create", "Create server", Variant::Primary));
 }
 
 pub(super) fn view(host: &HostSetup) -> FlowView {
-    let mut view = FlowView { title: "Create your server".into(), ..Default::default() };
+    let title = if host.opened || matches!(host.step, Step::Opening { .. }) { "Open your server" } else { "Create your server" };
+    let mut view = FlowView { title: title.into(), ..Default::default() };
     match &host.step {
         Step::Choose => choose_view(host, &mut view),
+        Step::Opening { .. } => {
+            view.blocks.push(Block::Status { text: "Opening your server…".into(), busy: true });
+        }
         Step::Starting => {
             view.blocks.push(Block::Status { text: "Starting your server…".into(), busy: true });
             view.blocks.push(Block::Note { text: "This takes a few seconds the first time.".into() });
         }
         Step::Account(join) => {
             let mut inner = join::view(join);
-            inner.blocks.insert(
-                0,
-                Block::Note {
-                    text: words::summary(words::Choices { protection: host.protection, route: host.route }),
-                },
-            );
+            // The choices belong to a new server, not to an older one opened again.
+            if !host.opened {
+                inner.blocks.insert(
+                    0,
+                    Block::Note {
+                        text: words::summary(words::Choices { protection: host.protection, route: host.route }),
+                    },
+                );
+            }
             return inner;
         }
         Step::Sharing { .. } => {
@@ -352,7 +457,10 @@ pub(super) fn view(host: &HostSetup) -> FlowView {
         }
         Step::Ready { tailscale, .. } => {
             view.blocks.push(Block::Success { text: "Your server is ready.".into() });
-            if *tailscale {
+            if host.opened {
+                view.blocks.push(Block::Text { text: "You're signed in to it again.".into() });
+                view.actions.push(Action::new("done", "Done", Variant::Primary));
+            } else if *tailscale {
                 view.blocks.push(Block::Text {
                     text: "Next, set up Tailscale so friends can reach it. Open the classic Relay window: it continues with the Tailscale step for this server.".into(),
                 });
