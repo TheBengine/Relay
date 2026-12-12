@@ -90,9 +90,10 @@ impl AudioDraft {
     }
 
     /// `audio.settings.reset`, as "Reset voice and video settings" on the
-    /// egui Troubleshooting page: everything back to defaults, in the draft.
+    /// egui Troubleshooting page: everything back to what a new profile starts
+    /// with, in the draft.
     pub(crate) fn reset(&mut self) {
-        self.draft = AudioSettings::default();
+        self.draft = AudioSettings::new_profile();
     }
 
     /// `audio.chain.preset`.
@@ -406,7 +407,9 @@ mod tests {
         let snap = d.snapshot(None);
         assert_eq!(snap["dirty"], false);
         assert_eq!(snap["draft"], snap["saved"]);
-        assert_eq!(snap["choices"]["chain_preset"], "natural");
+        // New profiles: Natural plus expander and de-esser, shown as Custom.
+        assert_eq!(snap["choices"]["chain_preset"], "custom");
+        assert!(d.draft.voice_chain.expander && d.draft.voice_chain.de_esser);
         assert_eq!(snap["choices"]["noise"], "enhanced");
         assert!(snap["delay"]["label"].as_str().unwrap().ends_with("ms"));
         assert_eq!(snap["delay"]["output_period_measured"], false);
