@@ -84,10 +84,15 @@ fn push_invitations(core: &Core, invitations: &[Value]) {
 
 enum Pending {
     Calls(Box<Calls>),
+    /// `Command::SaveProfile`, and the banner call when the banner changed.
     Profile {
         ticket: Ticket,
         server_id: String,
         at_ms: u64,
+        left: usize,
+        error: Option<String>,
+        /// The saved user, from `ProfileSaved`.
+        user: Option<User>,
     },
 }
 
@@ -372,6 +377,14 @@ fn answered(core: &mut Core, request_id: u64, result: Result<Value, String>) {
 
 /// One call of a group came back.
 fn call_done(core: &mut Core, request_id: u64, result: Result<Value, String>) {
+    let profile = with_state(|state| {
+        let (group, _) = state.calls.get(&request_id)?;
+        matches!(state.groups.get(group), Some(Pending::Profile { .. })).then_some(*group)
+    });
+    if let Some(group) = profile {
+        with_state(|state| state.calls.remove(&request_id));
+        return profile_step(core, group, result.map(|_| None));
+    }
     let finished = with_state(|state| {
         let (group, server_id) = state.calls.remove(&request_id)?;
         let Some(Pending::Calls(calls)) = state.groups.get_mut(&group) else {
@@ -488,11 +501,41 @@ fn save_profile(core: &mut Core, edit: ProfileEdit) -> Outcome {
             }
         },
     };
-    if edit.banner != AvatarChange::Keep {
-        // Profile banners are pictures on Relay's media route, which is not
-        // served to the new interface yet.
-        eprintln!("relay-web: profile banner changes are not wired yet");
-    }
+    // The banner is the person's `profile_banner` asset on that server.
+    let user_id = core
+        .server(&server_id)
+        .map(|server| server.user.id.clone())
+        .unwrap_or_default();
+    let banner = match edit.banner {
+        AvatarChange::Keep => None,
+        AvatarChange::Remove => Some(RelayCall {
+            server_id: server_id.clone(),
+            method: Method::Delete,
+            path: format!("/api/assets/profile_banner/{user_id}"),
+            body: Value::Null,
+        }),
+        AvatarChange::Set(bytes) => match banner_png(&bytes) {
+            Some(png) => {
+                use base64::Engine;
+                Some(RelayCall {
+                    server_id: server_id.clone(),
+                    method: Method::Put,
+                    path: format!("/api/assets/profile_banner/{user_id}"),
+                    body: json!({
+                        "image_base64": base64::engine::general_purpose::STANDARD.encode(png),
+                        "crop": null,
+                    }),
+                })
+            }
+            None => {
+                return Outcome::Now(Response::error(
+                    400,
+                    "INVALID_FORM_BODY",
+                    "Relay could not read that banner picture.",
+                ))
+            }
+        },
+    };
     let appearance = ProfileAppearance {
         pronouns: edit
             .pronouns
@@ -519,12 +562,55 @@ fn save_profile(core: &mut Core, edit: ProfileEdit) -> Outcome {
             request_id,
             Pending::Profile {
                 ticket,
-                server_id,
+                server_id: server_id.clone(),
                 at_ms,
+                left: 1 + usize::from(banner.is_some()),
+                error: None,
+                user: None,
             },
         )
     });
+    if let Some(call) = banner {
+        let banner_request = core.request_id();
+        with_state(|state| {
+            state
+                .calls
+                .insert(banner_request, (request_id, server_id.clone()))
+        });
+        send_call(core, banner_request, &call);
+    }
     Outcome::Later(ticket)
+}
+
+/// Relay's profile banner: a 1200 x 480 PNG, cut from the middle of the
+/// picture like the egui crop does by default.
+fn banner_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    const WIDTH: u32 = 1200;
+    const HEIGHT: u32 = 480;
+    let picture = image::load_from_memory(bytes).ok()?;
+    let (width, height) = (picture.width(), picture.height());
+    if width == 0 || height == 0 {
+        return None;
+    }
+    // The largest 5:2 area in the middle.
+    let (cut_width, cut_height) = if u64::from(width) * 2 >= u64::from(height) * 5 {
+        ((height * 5 / 2).max(1), height)
+    } else {
+        (width, (width * 2 / 5).max(1))
+    };
+    let banner = picture
+        .crop_imm(
+            (width - cut_width) / 2,
+            (height - cut_height) / 2,
+            cut_width,
+            cut_height,
+        )
+        .resize_exact(WIDTH, HEIGHT, image::imageops::FilterType::Lanczos3);
+    let mut png = std::io::Cursor::new(Vec::new());
+    banner
+        .write_to(&mut png, image::ImageOutputFormat::Png)
+        .ok()?;
+    Some(png.into_inner())
 }
 
 /// Fluxer sends the picture as the person picked it. Relay wants a square
@@ -559,28 +645,57 @@ fn avatar_png(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn profile_done(core: &mut Core, request_id: u64, result: Result<User, String>) {
-    let pending = with_state(|state| match state.groups.remove(&request_id) {
-        Some(Pending::Profile {
-            ticket, server_id, ..
-        }) => Some((ticket, server_id)),
-        Some(other) => {
-            state.groups.insert(request_id, other);
-            None
+    let known =
+        with_state(|state| matches!(state.groups.get(&request_id), Some(Pending::Profile { .. })));
+    if known {
+        profile_step(core, request_id, result.map(Some));
+    }
+}
+
+/// One part of a profile save came back; answer the page after the last.
+fn profile_step(core: &mut Core, group: u64, result: Result<Option<User>, String>) {
+    let finished = with_state(|state| {
+        let Some(Pending::Profile {
+            left, error, user, ..
+        }) = state.groups.get_mut(&group)
+        else {
+            return None;
+        };
+        match result {
+            Ok(Some(saved)) => *user = Some(saved),
+            Ok(None) => {}
+            Err(message) => {
+                error.get_or_insert(message);
+            }
         }
-        None => None,
+        *left = left.saturating_sub(1);
+        if *left > 0 {
+            return None;
+        }
+        match state.groups.remove(&group) {
+            Some(Pending::Profile {
+                ticket,
+                server_id,
+                error,
+                user,
+                ..
+            }) => Some((ticket, server_id, error, user)),
+            _ => None,
+        }
     });
-    let Some((ticket, server_id)) = pending else {
+    let Some((ticket, server_id, error, user)) = finished else {
         return;
     };
-    let user = match result {
-        Ok(user) => user,
-        Err(error) => return core.complete(ticket, relay_error(&error)),
-    };
+    if let Some(error) = error {
+        return core.complete(ticket, relay_error(&error));
+    }
     let Some(mut server) = core.server(&server_id).cloned() else {
         return core.complete(ticket, Response::no_content());
     };
     // The server's next snapshot carries the same change.
-    server.user = user;
+    if let Some(user) = user {
+        server.user = user;
+    }
     let local = with_state(|state| state.local(core).clone());
     let private = with_view(core, &local, |core, view| {
         users::private(core.ids(), view, &server, false)
