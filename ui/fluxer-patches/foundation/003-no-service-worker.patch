@@ -1,0 +1,20 @@
+diff --git a/fluxer_app/src/features/platform/service_worker/Register.ts b/fluxer_app/src/features/platform/service_worker/Register.ts
+index 05dc4157..5fb5d839 100644
+--- a/fluxer_app/src/features/platform/service_worker/Register.ts
++++ b/fluxer_app/src/features/platform/service_worker/Register.ts
+@@ -42,7 +42,14 @@ async function clearFluxerServiceWorkerCaches(): Promise<Array<string>> {
+ }
+ 
+ export function shouldDisableServiceWorkersForLocalDev(): boolean {
+-	return import.meta.env.MODE === 'development' || (Config.BUILD_VERSION ?? 'dev').trim().toLowerCase() === 'dev';
++	// relay-patch: Relay's window never registers a service worker. Notifications, the taskbar badge and
++	// updates are the program's own, and a worker left by an earlier build is removed like in a local build.
++	const relayHasNoServiceWorker = true;
++	return (
++		relayHasNoServiceWorker ||
++		import.meta.env.MODE === 'development' ||
++		(Config.BUILD_VERSION ?? 'dev').trim().toLowerCase() === 'dev'
++	);
+ }
+ 
+ async function unregisterFluxerServiceWorkers({

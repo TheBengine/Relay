@@ -7,7 +7,7 @@ From 1.0.0 on, Relay uses [semantic versioning](https://semver.org/):
 | --- | --- | --- |
 | Patch | 1.0.0 → 1.0.1 | Bug and security fixes only. |
 | Minor | 1.0.1 → 1.1.0 | New features that keep existing profiles, servers and invites working. |
-| Major | 1.4.2 → 2.0.0 | A change that breaks compatibility, such as a client that can no longer talk to an older server. |
+| Major | 1.0.0 → 2.0.0 | A change that breaks compatibility, such as a client that can no longer talk to an older server, or a new generation of the app. 2.0.0 is the release where Relay opens in the new interface; it keeps existing profiles, servers and invites working. |
 
 The version is set in one place: `version` under `[workspace.package]` in the
 root `Cargo.toml`. Every crate inherits it, and the installer, the update
