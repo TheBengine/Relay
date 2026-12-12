@@ -125,25 +125,39 @@ Fluxer stores user settings and per-guild notification settings on its server
 on the PC: notification policies per scope (`notifications::NotificationPolicy`,
 modes `all`/`mentions`/`none`/default and `muted_until`), theme, language and
 keybinds in its preference files. The bridge answers Fluxer's settings routes
-from a local JSON file per account and **writes through** to Relay's own
-preference where one exists, so the Rust side (notifications, tray) keeps
-working from the same values.
+from a local JSON file per account (`fluxer-people.json`). Notification
+choices are applied by Fluxer itself before it asks Rust to notify (1.5);
+`local::policies` still maps them to Relay's `NotificationPolicy` scopes for
+the Rust-side alerts that do not pass through the page (call ringing).
 
 Notes on users (`/users/@me/notes/{id}`) and pinned DMs
 (`/users/@me/channels/{id}/pin`) do not exist in Relay: the bridge keeps them
 in the same local file (bridge). They never leave the PC.
 
-### 1.5 Notifications stay in Rust
+### 1.5 Notifications are shown by Rust
 
 Relay shows native Windows notifications and a tray icon from Rust
-(`notifications.rs`, `tray.rs`, `taskbar_badge.rs`). Fluxer's web client would
-use the browser Notification API. The WebView denies the notification
-permission (as `account_webview.rs` already denies permissions), so Fluxer
-never shows its own; Rust keeps deciding with Relay's policy and showing them.
-A click on a Relay notification navigates the WebView to the Fluxer route
-(`/channels/@me/<dm>` or `/channels/<guild>/<channel>`) through the host shim.
-Unread counts for the taskbar badge come from Relay read states, as today.
-Fluxer's push subscription routes (`/users/@me/push/*`) are hidden.
+(`notifications.rs`, `tray.rs`, `taskbar_badge.rs`). Built (commit 78e8992):
+Fluxer keeps deciding *when* to notify, with its own settings screen (the
+person's notification settings, mutes, mentions, focus, streamer mode), and
+`ui/fluxer-patches/people/002-native-notifications.patch` sends each
+notification from `NotificationUtils.showNotification` to the Relay method
+`people.notify {title, body, url}` instead of the browser Notification API
+(`ui/fluxer/relay/people/RelayNotifications.ts`). Rust shows it with Relay's
+`Notifications` and reports a click as the `people` event
+`{notification_click: {url}}`; the page then opens that address. The text the
+page sends is already on its screen, so nothing secret passes. Fluxer's
+"enable desktop notifications" bar asks once (opt-in, as Relay's default);
+no browser permission is involved. The WebView still denies every browser
+permission.
+
+Not in this area's files: the tray icon, close-to-tray and bringing the
+window forward on a click live in the window host (`web_shell.rs`, the
+foundation's); asked of the foundation 12 Dec. Native ringing for private
+calls (`call_alerts`) is the voice thread's; in relay-web an incoming call
+rings with Fluxer's own page sound for now, and native ringing will reuse
+this area's `Notifications`. Fluxer's push subscription routes
+(`/users/@me/push/*`) are hidden.
 
 ### 1.6 Relay-only behaviour that must survive
 
@@ -259,7 +273,7 @@ WebView.
 | `POST /auth/register` | `auth/commands/AccountEntryCommands.ts` | `Command::Auth {register: true}` with the invite code (Relay sign-up needs an invite or a Relay account) | partial |
 | `POST /auth/logout` | `platform/state/auth_session/AuthSessionDependencies.ts`, `auth/utils/AccountSwitcherModalUtils.tsx` | `Command::Logout`; "Remove account" in the switcher also `Command::ForgetCommunity` | direct |
 | `GET /auth/sessions`, `POST /auth/sessions/logout` | `auth/commands/AuthSessionCommands.ts` | `GET /api/sessions`, `DELETE /api/sessions/{id}` per server | direct |
-| account switcher (several accounts) | `auth/...AccountSwitcher...` | each saved Relay account is one Fluxer account entry; switching = `Command::SwitchCommunity`/`Resume`, then a new READY | partial |
+| account switcher (several accounts) | `auth/...AccountSwitcher...` | Fluxer's switcher is hidden (`ui/fluxer-patches/people/001-hide-account-switcher.patch`: the user-menu entry, its keybinds and the nagbar action). Relay accounts are switched in the Relay-only "Relay account" flow (sibling thread); the page then signs in again through `POST /auth/login`. Servers inside one account are Fluxer guilds, switched with `Core::on_server` | hidden, Relay flow |
 | "remember me" | Fluxer stores the token | `Command::RememberSession` / `RememberNextLogins`, kept in the Windows vault | direct |
 | `PATCH /users/@me/password`, password change flow | `user/...` | `PATCH /api/password` (with Relay's confirm-it's-you rule, `CONFIRMATION_REQUIRED`) | direct |
 | TOTP enable/disable, backup codes | `auth/...` | `/api/authenticator` GET/POST, recovery codes | partial |
@@ -359,9 +373,15 @@ Pure layer: `crates/relay-fluxer-bridge/src/people/` (see
 | `relationships.rs` | relationship list, precedence, first-seen times, `RELATIONSHIP_*` diff |
 | `channels.rs` | DM and group channels, the DM list, group invitations, `CHANNEL_*` diff |
 | `presence.rs` | status mapping, presence list and diff, opcode 3 and status patches to `PUT /api/presence` per server |
-| `local.rs` | the per-account file, Fluxer's default settings, notification settings and their Relay policies |
+| `local.rs` | the per-account file, Fluxer's default settings (locale from the PC's language until the person picks one), notification settings and their Relay policies |
 | `auth.rs` | `/auth/...`: sign-in with `name@host`, the TOTP step, sign-up, sign-out, sessions |
 | `routes.rs` | `route()`: every REST route above as a `Plan` (answer now, Relay calls, save profile, sign-in) |
+| `mod.rs` `notification()` | cleans a notification the page asks Rust to show; the address must stay inside the page |
+
+Wiring: `crates/relay-client/src/fluxer_bridge/people.rs` (sends the plans to
+Relay's core, answers the page, READY and diffs, the `people.*` invoke
+methods `groupInvitations`, `answerGroupInvitation`, `notify`, the profile
+avatar and banner pictures, native notifications and their clicks).
 
 Route ownership (agreed with the foundation and messaging threads): each
 area answers only its own list and returns `None` for everything else. This
@@ -376,3 +396,13 @@ The pure mapping functions (Relay types in, Fluxer JSON out; Fluxer request in,
 Relay request out; old/new state in, gateway events out) are tested with plain
 Rust unit tests. The JSON they produce is checked against Fluxer's zod schemas
 (`packages/schema`) by the foundation's contract test once it exists.
+
+Live check (12 Dec, Linux, relay-server community + relay-web loopback +
+Fluxer's built client in Chromium): sign-in, friends list, Pending tab,
+accepting a request, opening a DM, Do Not Disturb, blocking and unblocking,
+removing a friend and asking again by id, a note on a user, settings saved to
+the local file, and a profile save (display name, bio, pronouns, avatar and
+banner picture all on the Relay server afterwards). Adding friends by name and
+groups answer "sign in to your Relay account" without the Friends service,
+which needs an account provider and cannot run locally. Toasts only appear on
+Windows.
