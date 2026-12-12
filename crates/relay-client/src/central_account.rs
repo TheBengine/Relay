@@ -980,7 +980,13 @@ fn account_client_reusing(
         provider: provider.clone(),
         cancelled: cancel.clone(),
     };
-    let kept = if reuse { kept_discovery(provider) } else { None };
+    // Tests start a fresh fake service with its own keys on each run, and a
+    // reused port must not hand one test another's keys.
+    let kept = if reuse && !cfg!(test) {
+        kept_discovery(provider)
+    } else {
+        None
+    };
     let metadata = match kept {
         Some(metadata) => metadata,
         None => {
