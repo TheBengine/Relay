@@ -407,7 +407,9 @@ mod tests {
         let snap = d.snapshot(None);
         assert_eq!(snap["dirty"], false);
         assert_eq!(snap["draft"], snap["saved"]);
-        assert_eq!(snap["choices"]["chain_preset"], "natural");
+        // New profiles: Natural plus expander and de-esser, shown as Custom.
+        assert_eq!(snap["choices"]["chain_preset"], "custom");
+        assert!(d.draft.voice_chain.expander && d.draft.voice_chain.de_esser);
         assert_eq!(snap["choices"]["noise"], "enhanced");
         assert!(snap["delay"]["label"].as_str().unwrap().ends_with("ms"));
         assert_eq!(snap["delay"]["output_period_measured"], false);
