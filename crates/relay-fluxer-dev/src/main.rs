@@ -326,6 +326,8 @@ fn answer(demo: &mut Demo, ask: Asked) {
                 data: guild,
             },
         ),
+        // The demo has one server, always connected.
+        Asked::Load { .. } => {}
         Asked::Op { op, .. } => {
             if demo.logged.insert(format!("op {op}")) {
                 println!("no handler: gateway op {op}");
