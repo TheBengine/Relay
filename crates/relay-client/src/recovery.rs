@@ -24,7 +24,9 @@ pub enum BackupResult {
     Opened(HistoryArchive),
 }
 
-#[derive(Serialize, Deserialize)]
+// Clone: the new window takes its own copy from the update; both copies are
+// wiped by Drop.
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HistoryArchive {
     version: u8,

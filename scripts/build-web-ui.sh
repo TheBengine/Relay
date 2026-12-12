@@ -2,7 +2,11 @@
 # Builds the folder relay-web serves: Fluxer's client at a fixed commit with
 # Relay's changes, plus emoji images and notices. See ui/fluxer/UPSTREAM.md.
 #
-#   scripts/build-web-ui.sh --out <folder> [--source <fluxer checkout>] [--work <folder>]
+#   scripts/build-web-ui.sh --out <folder> [--archive <web.zip>]
+#       [--source <fluxer checkout>] [--work <folder>]
+#
+# --archive also packs the folder into the one file a shipped Relay carries
+# beside relay-web (web.zip); relay-web reads either form.
 set -euo pipefail
 
 FLUXER_REPOSITORY="https://github.com/fluxerapp/fluxer"
@@ -12,11 +16,13 @@ PNPM_VERSION="11.27.0"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 out=""
 source=""
+archive=""
 work="${TMPDIR:-/tmp}/relay-web-ui"
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--out) out="$2"; shift 2 ;;
 		--source) source="$2"; shift 2 ;;
+		--archive) archive="$2"; shift 2 ;;
 		--work) work="$2"; shift 2 ;;
 		*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
@@ -54,6 +60,95 @@ if [ -n "$(ls -A "$repo/ui/fluxer/relay" 2>/dev/null)" ]; then
 	find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
 fi
 
+# Fluxer's name is not taken: where a text names the product outright, it
+# says Relay. Only translations change, never the keys they are found by.
+rename_product() {
+	python3 - "$source/fluxer_app/src/features/i18n/locales" <<'PY'
+import pathlib, sys
+changed = 0
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*/messages.po")):
+    lines, in_text = path.read_text(encoding="utf-8").split("\n"), False
+    for index, line in enumerate(lines):
+        if line.startswith("msgstr"):
+            in_text = True
+        elif not line.startswith('"'):
+            in_text = False
+        if in_text and "Fluxer" in line:
+            lines[index] = line.replace("Fluxer", "Relay")
+            changed += 1
+    path.write_text("\n".join(lines), encoding="utf-8")
+print(f"product name replaced in {changed} translated lines")
+PY
+}
+
+# Relay's own strings exist only in English after the extract. Translations
+# for them live in ui/fluxer/relay/locales/<lang>.po (plain msgid/msgstr
+# pairs, msgctxt where the source has one) and are merged into the client's
+# catalogue for that language: an entry that is already there gets the
+# translation, a new one is appended.
+merge_relay_locales() {
+	python3 - "$repo/ui/fluxer/relay/locales" "$source/fluxer_app/src/features/i18n/locales" <<'PY'
+import pathlib, re, sys
+
+def entries(text):
+    """(msgctxt, msgid) -> (first line, end line, msgstr first line) per entry."""
+    lines = text.split("\n")
+    found, index = {}, 0
+    def value(start):
+        parts, at = [lines[start].split(" ", 1)[1]], start + 1
+        while at < len(lines) and lines[at].startswith('"'):
+            parts.append(lines[at])
+            at += 1
+        return "".join(part.strip()[1:-1] for part in parts), at
+    while index < len(lines):
+        context = None
+        if lines[index].startswith("msgctxt "):
+            context, after = value(index)
+            if after < len(lines) and lines[after].startswith("msgid "):
+                start, index = index, after
+            else:
+                index = after
+                continue
+        elif lines[index].startswith("msgid "):
+            start = index
+        else:
+            index += 1
+            continue
+        key, after = value(index)
+        if after < len(lines) and lines[after].startswith("msgstr "):
+            _, end = value(after)
+            found[(context, key)] = (start, end, after)
+            index = end
+        else:
+            index = after
+    return lines, found
+
+source, target = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+for ours in sorted(source.glob("*.po")) if source.is_dir() else []:
+    catalogue = target / ours.stem / "messages.po"
+    if not catalogue.is_file():
+        sys.exit(f"{ours.name}: the client has no language {ours.stem}")
+    our_lines, our_entries = entries(ours.read_text(encoding="utf-8"))
+    lines, known = entries(catalogue.read_text(encoding="utf-8"))
+    replaced, added, edits = 0, 0, []
+    for key, (start, end, text_at) in our_entries.items():
+        if not key[1]:
+            continue  # the header entry
+        translation = our_lines[text_at:end]
+        if key in known:
+            _, known_end, known_text = known[key]
+            edits.append((known_text, known_end, translation))
+            replaced += 1
+        else:
+            edits.append((len(lines), len(lines), [""] + our_lines[start:end]))
+            added += 1
+    for at, end, new in sorted(edits, key=lambda edit: edit[0], reverse=True):
+        lines[at:end] = new
+    catalogue.write_text("\n".join(lines), encoding="utf-8")
+    print(f"{ours.stem}: {replaced} Relay texts translated in place, {added} added")
+PY
+}
+
 (
 	cd "$source/fluxer_app"
 	corepack "pnpm@$PNPM_VERSION" install --frozen-lockfile --ignore-scripts --filter 'fluxer_app...'
@@ -61,8 +156,14 @@ fi
 	# Relay's own strings are not in Fluxer's catalogues; without this the
 	# production build shows message ids for them.
 	corepack "pnpm@$PNPM_VERSION" exec lingui extract --locale en-US
+	rename_product
+	merge_relay_locales
 	corepack "pnpm@$PNPM_VERSION" codegen
-	corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
+	# Shown in the settings footer: Relay's own version instead of Fluxer's
+	# "Canary ... dev" label for an unlabelled build.
+	relay_version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)"
+	BUILD_CHANNEL=stable BUILD_VERSION="${relay_version:-dev}" \
+		corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )
 
 rm -rf "$out"
@@ -83,3 +184,24 @@ cp "$source/LICENSE" "$out/LICENSE"
 printf '%s\n' "$FLUXER_COMMIT" > "$out/FLUXER_COMMIT"
 [ -f "$out/index.html" ] || { echo "the build left no index.html" >&2; exit 1; }
 echo "interface files written to $out"
+if [ -n "$archive" ]; then
+	# Fixed order and dates, so the same input gives the same file.
+	python3 - "$out" "$archive" <<'PY'
+import os, sys, zipfile
+folder, archive = sys.argv[1], sys.argv[2]
+names = sorted(
+    os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
+    for base, _, files in os.walk(folder)
+    for name in files
+)
+stored = (".woff2", ".png", ".webp", ".avif", ".mp3", ".ogg", ".gz", ".jpg")
+with zipfile.ZipFile(archive, "w") as out:
+    for name in names:
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        info.external_attr = 0o644 << 16
+        info.compress_type = zipfile.ZIP_STORED if name.endswith(stored) else zipfile.ZIP_DEFLATED
+        with open(os.path.join(folder, name), "rb") as file:
+            out.writestr(info, file.read(), compresslevel=9)
+print(f"{len(names)} files packed into {archive}")
+PY
+fi

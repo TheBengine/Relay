@@ -1,0 +1,78 @@
+diff --git a/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx b/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
+index a6a1f527d..d37f69968 100644
+--- a/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
++++ b/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
+@@ -3,18 +3,16 @@
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import styles from '@app/features/guild/components/modals/AddGuildModal.module.css';
+-import {
+-	type AddGuildModalView,
+-	IMPORT_THE_OTHER_PLATFORM_TEMPLATE_DESCRIPTOR,
+-} from '@app/features/guild/components/modals/add_guild_modal/shared';
++import type {AddGuildModalView} from '@app/features/guild/components/modals/add_guild_modal/shared';
+ import {
+ 	CREATE_COMMUNITY_DESCRIPTOR,
+ 	JOIN_COMMUNITY_DESCRIPTOR,
+ } from '@app/features/i18n/utils/CommonMessageDescriptors';
+ import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+-import {THE_OTHER_PLATFORM} from '@fluxer/constants/src/ExternalPlatformConstants';
++import * as ModalCommands from '@app/features/ui/commands/ModalCommands'; // relay-patch
++import {RelayScreens} from '@app/relay/screens'; // relay-patch
+ import {Trans, useLingui} from '@lingui/react/macro';
+-import {DownloadSimpleIcon, HouseIcon, LinkIcon} from '@phosphor-icons/react';
++import {HouseIcon, LinkIcon} from '@phosphor-icons/react';
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
+ 
+@@ -39,7 +37,15 @@ const ActionButton: React.FC<ActionButtonProps> = ({onClick, icon, label}) => (
+ 		</span>
+ 	</button>
+ );
+-export const LandingView = observer(({onViewChange}: {onViewChange: (view: AddGuildModalView) => void}) => {
++// relay-patch: a Relay community is a server. Creating one is Relay's
++// "host a server" setup and joining one is Relay's invitation dialog; both
++// run in Rust (RelayScreens.openFlow). Template import has no Relay meaning.
++const openRelayFlow = (kind: 'join' | 'host_setup') => {
++	ModalCommands.pop();
++	void RelayScreens.openFlow(kind);
++};
++
++export const LandingView = observer(({onViewChange: _onViewChange}: {onViewChange: (view: AddGuildModalView) => void}) => {
+ 	const {i18n} = useLingui();
+ 	if (RuntimeConfig.singleCommunityEnabled) {
+ 		return null;
+@@ -52,13 +58,13 @@ export const LandingView = observer(({onViewChange}: {onViewChange: (view: AddGu
+ 			<div className={styles.actionButtonsGroup} data-flx="guild.add-guild-modal.landing-view.action-buttons-group">
+ 				<div className={styles.actionButtons} data-flx="guild.add-guild-modal.landing-view.action-buttons">
+ 					<ActionButton
+-						onClick={() => onViewChange('create_guild')}
++						onClick={() => openRelayFlow('host_setup')}
+ 						icon={<HouseIcon size={remFromPx(24)} data-flx="guild.add-guild-modal.landing-view.house-icon" />}
+ 						label={i18n._(CREATE_COMMUNITY_DESCRIPTOR)}
+ 						data-flx="guild.add-guild-modal.landing-view.action-button.view-change"
+ 					/>
+ 					<ActionButton
+-						onClick={() => onViewChange('join_guild')}
++						onClick={() => openRelayFlow('join')}
+ 						icon={
+ 							<LinkIcon size={remFromPx(24)} weight="bold" data-flx="guild.add-guild-modal.landing-view.link-icon" />
+ 						}
+@@ -66,17 +72,6 @@ export const LandingView = observer(({onViewChange}: {onViewChange: (view: AddGu
+ 						data-flx="guild.add-guild-modal.landing-view.action-button.view-change--2"
+ 					/>
+ 				</div>
+-				<ActionButton
+-					onClick={() => onViewChange('import_template')}
+-					icon={
+-						<DownloadSimpleIcon
+-							size={remFromPx(24)}
+-							data-flx="guild.add-guild-modal.landing-view.download-simple-icon"
+-						/>
+-					}
+-					label={i18n._(IMPORT_THE_OTHER_PLATFORM_TEMPLATE_DESCRIPTOR, {theOtherPlatform: THE_OTHER_PLATFORM})}
+-					data-flx="guild.add-guild-modal.landing-view.action-button.view-change--3"
+-				/>
+ 			</div>
+ 		</div>
+ 	);

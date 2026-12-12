@@ -15,10 +15,10 @@ pub(super) const CHANNEL_PERMISSIONS: [(u32, &str); 4] = [
     (PERMISSION_STREAM, "Share camera and screen"),
 ];
 
-pub(super) const LIMITS_NOTE: &str = "Checked by the server with its current rules. Slowmode and moderation actions such as a voice mute can still limit a person at a given moment.";
+pub(crate) const LIMITS_NOTE: &str = "Checked by the server with its current rules. Slowmode and moderation actions such as a voice mute can still limit a person at a given moment.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Line {
+pub(crate) struct Line {
     pub bit: u32,
     pub label: &'static str,
     pub allowed: bool,
@@ -26,7 +26,7 @@ pub(super) struct Line {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Explanation {
+pub(crate) struct Explanation {
     pub headline: String,
     pub lines: Vec<Line>,
     pub note: Option<&'static str>,
@@ -56,7 +56,7 @@ fn base_role_name(role: &str) -> &'static str {
 }
 
 /// Sentences for one answer. `role_name` maps a custom role id to its name.
-pub(super) fn explain(
+pub(crate) fn explain(
     answer: &EffectiveChannelAccess,
     person: &str,
     role_name: &dyn Fn(&str) -> Option<String>,
@@ -118,7 +118,7 @@ pub(super) fn request_key(channel: &str, user: &str) -> String {
     format!("access:{channel}:{user}")
 }
 
-pub(super) fn request_path(channel: &str, user: &str) -> String {
+pub(crate) fn request_path(channel: &str, user: &str) -> String {
     format!("/api/channels/{channel}/access/{user}")
 }
 
@@ -126,12 +126,12 @@ pub(super) fn request_path(channel: &str, user: &str) -> String {
 /// channel's text chat is covered by its voice channel.
 /// The permissions that mean something for this kind of channel: a text
 /// channel has no voice to join or screen to share.
-pub(super) fn relevant(kind: &str, bit: u32) -> bool {
+pub(crate) fn relevant(kind: &str, bit: u32) -> bool {
     kind == "voice" || matches!(bit, PERMISSION_READ | PERMISSION_SEND)
 }
 
 /// "#name" for text channels; voice channels say so instead of a "#".
-pub(super) fn channel_label(channel: &Channel) -> String {
+pub(crate) fn channel_label(channel: &Channel) -> String {
     if channel.kind == "voice" {
         format!("{} · voice", channel.name)
     } else {

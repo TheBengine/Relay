@@ -1,0 +1,53 @@
+diff --git a/fluxer_app/src/features/ui/state/Sound.ts b/fluxer_app/src/features/ui/state/Sound.ts
+index f47e1ce28..df154ee30 100644
+--- a/fluxer_app/src/features/ui/state/Sound.ts
++++ b/fluxer_app/src/features/ui/state/Sound.ts
+@@ -8,6 +8,8 @@ import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
+ import {makeSyncedField} from '@app/features/user/state/SyncedField';
+ import {SoundSettingsSchema} from '@fluxer/schema/src/gen/fluxer/user/preferences/v1/pickers_pb';
+ import {makeAutoObservable, reaction, runInAction} from 'mobx';
++// relay-patch: Relay plays sounds natively (R36), see src/relay/PATCHES.md.
++import {RelaySounds} from '@app/relay/state/RelaySounds';
+ 
+ export interface SoundSettings {
+ 	allSoundsDisabled: boolean;
+@@ -259,6 +261,11 @@ class Sound {
+ 			return;
+ 		}
+ 		const effectiveVolume = this.volume * this.getEffectiveMultiplier(sound);
++		// relay-patch: due now; Relay plays its own sound for it.
++		if (RelaySounds.active()) {
++			RelaySounds.play(sound, loop);
++			return;
++		}
+ 		if (!loop) {
+ 			this.queueOneShotSound(sound, effectiveVolume, options.bypassSelfDeafened === true);
+ 			return;
+@@ -311,7 +318,10 @@ class Sound {
+ 		}
+ 		this.clearPendingOneShotSound(sound);
+ 		const effectiveVolume = this.volume * this.getEffectiveMultiplier(sound);
+-		const played = await this.playOneShotSoundNow(
++		// relay-patch: Relay plays its own sound for it.
++		const played = RelaySounds.active()
++			? RelaySounds.play(sound)
++			: await this.playOneShotSoundNow(
+ 			sound,
+ 			effectiveVolume,
+ 			options.bypassSelfDeafened === true,
+@@ -346,6 +356,7 @@ class Sound {
+ 			this.detachUnlockListenersIfIdle();
+ 		}
+ 		SoundUtils.stopSound(sound);
++		if (RelaySounds.active()) RelaySounds.stop(sound); // relay-patch
+ 		const newPlaying = new Set(this.currentlyPlaying);
+ 		newPlaying.delete(sound);
+ 		this.currentlyPlaying = newPlaying;
+@@ -358,6 +369,7 @@ class Sound {
+ 		this.inFlightLoopSounds.clear();
+ 		this.loopPlayTokens.clear();
+ 		SoundUtils.stopAllSounds();
++		if (RelaySounds.active()) RelaySounds.stop(null); // relay-patch
+ 		this.currentlyPlaying = new Set();
+ 		this.incomingCallActive = false;
+ 	}

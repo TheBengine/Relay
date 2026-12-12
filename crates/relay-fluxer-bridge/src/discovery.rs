@@ -15,6 +15,10 @@ pub struct Features {
     pub personal_notes: bool,
     pub create_communities: bool,
     pub gifs: bool,
+    /// Limits that differ from the client's built-in defaults, by Fluxer's
+    /// limit key (for example `max_guild_emojis`). Sent as one rule that
+    /// applies to everyone.
+    pub limits: std::collections::BTreeMap<&'static str, u64>,
 }
 
 impl Features {
@@ -27,6 +31,7 @@ impl Features {
             personal_notes: false,
             create_communities: false,
             gifs: false,
+            limits: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -36,6 +41,12 @@ impl Features {
 /// client opens (the window replaces `WebSocket`, so it never leaves the app).
 pub fn document(origin: &str, gateway: &str, features: &Features) -> Value {
     let origin = origin.trim_end_matches('/');
+    // Version 2 rules carry `overrides` on top of the client's defaults.
+    let rules = if features.limits.is_empty() {
+        json!([])
+    } else {
+        json!([{"id": "relay", "overrides": features.limits}])
+    };
     json!({
         "codename": "tungsten",
         "api_code_version": 1,
@@ -108,7 +119,7 @@ pub fn document(origin: &str, gateway: &str, features: &Features) -> Value {
             "bluesky_enabled": false,
             "connection_providers": []
         },
-        "limits": {"version": 2, "traitDefinitions": [], "rules": [], "defaultsHash": "relay"},
+        "limits": {"version": 2, "traitDefinitions": [], "rules": rules, "defaultsHash": "relay"},
         "push": {"public_vapid_key": null},
         "app_public": {
             "branding": {
@@ -212,5 +223,22 @@ mod tests {
         let doc = document("http://o", "ws://o/gateway", &features);
         assert_eq!(doc["community"]["friends_disabled"], false);
         assert_eq!(doc["features"]["voice_enabled"], true);
+    }
+
+    #[test]
+    fn an_area_can_raise_a_limit_with_one_rule_for_everyone() {
+        let mut features = Features::stage_one();
+        assert_eq!(
+            document("http://o", "ws://o/gateway", &features)["limits"]["rules"],
+            json!([])
+        );
+        features.limits.insert("max_guild_emojis", 250);
+        features.limits.insert("max_guild_stickers", 250);
+        let doc = document("http://o", "ws://o/gateway", &features);
+        assert_eq!(doc["limits"]["version"], 2);
+        assert_eq!(
+            doc["limits"]["rules"],
+            json!([{"id": "relay", "overrides": {"max_guild_emojis": 250, "max_guild_stickers": 250}}])
+        );
     }
 }

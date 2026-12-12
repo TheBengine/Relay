@@ -40,6 +40,8 @@ mod audio_duck;
 mod audio_echo;
 mod audio_resample;
 mod audio_settings;
+#[cfg(feature = "web-ui")]
+mod relay_web;
 mod audio_gain;
 mod silero_vad;
 mod self_listen;
@@ -320,8 +322,8 @@ fn main() -> eframe::Result<()> {
     // here so the profile, the single-instance owner and the data location
     // are set up exactly as for the classic window.
     #[cfg(feature = "web-ui")]
-    if option_env!("CARGO_BIN_NAME") == Some("relay-web") {
-        std::process::exit(web_shell::run());
+    if option_env!("CARGO_BIN_NAME") == Some("relay-web") || web_shell::preferred(&args) {
+        std::process::exit(web_shell::run(launch));
     }
     let icon = image::load_from_memory(include_bytes!("../assets/relay.png"))
         .expect("The bundled Relay icon must be a valid PNG")

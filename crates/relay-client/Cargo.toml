@@ -16,14 +16,17 @@ name = "audio-bench"
 path = "src/main.rs"
 required-features = ["audio-bench"]
 
-# The new UI: Fluxer's client in a window, on this binary's module tree.
+# Developer entry to the new UI: always opens it, and takes the loopback and
+# picture-taking features. The shipped `relay` opens the same window by
+# itself (see `web_shell::preferred`). Its tests are the `relay` tests.
 [[bin]]
 name = "relay-web"
 path = "src/main.rs"
 required-features = ["web-ui"]
+test = false
 
 [features]
-default = ["native-rtc"]
+default = ["native-rtc", "web-ui"]
 native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc-sys", "dep:cxx"]
 # The account-free (iroh) route. Off until it has been tried on two real PCs.
 iroh-route = []

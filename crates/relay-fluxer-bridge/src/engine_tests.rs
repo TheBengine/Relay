@@ -291,3 +291,46 @@ fn guild_counts_are_answered_for_known_guilds_only() {
         json!([{"guild_id": guild_id, "member_count": 2, "online_count": 1}])
     );
 }
+
+#[test]
+fn a_joined_server_without_a_connection_is_a_placeholder_until_it_is_selected() {
+    let (_dir, mut engine) = engine();
+    engine.set_saved(vec![
+        Saved {
+            server_id: "srv".into(),
+            name: "Alpha".into(),
+        },
+        Saved {
+            server_id: "other".into(),
+            name: "Beta".into(),
+        },
+    ]);
+    engine.set_server(bootstrap("srv", "Alpha"));
+    let ready = engine.build_ready("s", NOW).unwrap();
+    let guilds = ready["guilds"].as_array().unwrap();
+    assert_eq!(guilds.len(), 2, "the connected server is not listed twice");
+    assert_eq!(guilds[1]["properties"]["name"], "Beta");
+    assert_eq!(guilds[1]["channels"], json!([]));
+    assert_eq!(guilds[1]["members"][0]["user"]["id"], ready["user"]["id"]);
+    let placeholder = guilds[1]["id"].as_str().unwrap().to_owned();
+
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let frame = json!({"op": 14, "d": {"subscriptions": {placeholder.clone(): {"active": true, "sync": true}}}});
+    let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
+    assert_eq!(
+        asked,
+        vec![Asked::Load {
+            server_id: "other".into()
+        }]
+    );
+
+    // Once it is connected it is a full guild under the same id, and a sync
+    // is answered as usual.
+    engine.set_server(bootstrap("other", "Beta"));
+    assert_eq!(engine.guild("other", NOW).unwrap()["id"], placeholder);
+    let ready = engine.build_ready("s", NOW).unwrap();
+    assert_eq!(ready["guilds"].as_array().unwrap().len(), 2);
+    let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
+    assert!(matches!(&asked[0], Asked::GuildSync { server_id, .. } if server_id == "other"));
+}

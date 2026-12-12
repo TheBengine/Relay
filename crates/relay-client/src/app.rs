@@ -41,7 +41,7 @@ mod account_start_ui;
 #[path = "dm_navigation_native_fixture.rs"]
 mod dm_navigation_native_fixture;
 #[path = "admin_ui.rs"]
-mod admin_ui;
+pub(crate) mod admin_ui;
 #[path = "app_dialogs.rs"]
 mod app_dialogs;
 #[path = "image_viewer.rs"]
@@ -88,7 +88,7 @@ mod durable_outbox;
 #[path = "emoji_ui.rs"]
 mod emoji_ui;
 #[path = "encryption_ui.rs"]
-mod encryption_ui;
+pub(crate) mod encryption_ui;
 #[path = "entry_surface.rs"]
 mod entry_surface;
 #[path = "game_activity_ui.rs"]
@@ -98,17 +98,17 @@ mod desktop_extras_ui;
 #[path = "handover_ui.rs"]
 mod handover_ui;
 #[path = "help_ui.rs"]
-mod help_ui;
+pub(crate) mod help_ui;
 #[path = "host_setup_ui.rs"]
-mod host_setup_ui;
+pub(crate) mod host_setup_ui;
 #[path = "host_ui.rs"]
-mod host_ui;
+pub(crate) mod host_ui;
 #[path = "invitation_launch_ui.rs"]
 mod invitation_launch_ui;
 #[path = "invitation_ui.rs"]
 mod invitation_ui;
 #[path = "lan_host_ui.rs"]
-mod lan_host_ui;
+pub(crate) mod lan_host_ui;
 #[path = "lan_pairing_ui.rs"]
 mod lan_pairing_ui;
 #[path = "main_view.rs"]
@@ -141,13 +141,13 @@ mod profile_ui;
 #[path = "reaction_ui.rs"]
 mod reaction_ui;
 #[path = "protection_ui.rs"]
-mod protection_ui;
+pub(crate) mod protection_ui;
 #[path = "quick_switch_ui.rs"]
 mod quick_switch_ui;
 #[path = "routing_ui.rs"]
 mod routing_ui;
 #[path = "server_creation.rs"]
-mod server_creation;
+pub(crate) mod server_creation;
 #[path = "server_menu.rs"]
 mod server_menu;
 #[path = "settings_pages.rs"]
@@ -170,11 +170,11 @@ pub(crate) mod share_thumbnails;
 #[path = "support_report.rs"]
 mod support_report;
 #[path = "lan_profile.rs"]
-mod lan_profile;
+pub(crate) mod lan_profile;
 #[path = "shortcuts.rs"]
 mod shortcuts;
 #[path = "squads.rs"]
-mod squads;
+pub(crate) mod squads;
 #[path = "voice_room_ui.rs"]
 mod voice_room_ui;
 #[path = "voice_view.rs"]
@@ -337,6 +337,10 @@ struct Preferences {
     compact: bool,
     #[serde(default = "default_remember_drafts")]
     close_to_tray: bool,
+    /// Start in this classic window instead of the new interface. Read at
+    /// startup by `web_shell::preferred`; the new interface sets it too.
+    #[serde(default)]
+    classic_ui: bool,
     #[serde(default = "legacy_audio_settings")]
     audio: AudioSettings,
     #[serde(default = "default_ptt_key")]
@@ -682,6 +686,7 @@ impl Default for Preferences {
             ui_scale: 1.0,
             compact: false,
             close_to_tray: true,
+            classic_ui: false,
             audio: AudioSettings::new_profile(),
             ptt_key: default_ptt_key(),
             screen_options: CaptureOptions::default(),

@@ -11,10 +11,66 @@ use crate::fluxer_bridge::{HostEvent, Start};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+/// The installed interface files. A shipped Relay carries them as one
+/// archive (`web.zip`), so the updater checks a single file; a developer
+/// build can point at the folder the build script wrote.
+#[derive(Clone)]
+pub(crate) struct Client(std::sync::Arc<ClientFiles>);
+
+enum ClientFiles {
+    Folder(PathBuf),
+    Archive(std::sync::Mutex<zip::ZipArchive<std::fs::File>>),
+}
+
+impl Client {
+    fn open(path: &std::path::Path) -> Result<Self, String> {
+        let missing = || {
+            format!(
+                "Relay's interface files are missing: no index.html in {}",
+                path.display()
+            )
+        };
+        let files = if path.is_file() {
+            let file = std::fs::File::open(path).map_err(|_| missing())?;
+            ClientFiles::Archive(std::sync::Mutex::new(
+                zip::ZipArchive::new(file).map_err(|_| missing())?,
+            ))
+        } else {
+            ClientFiles::Folder(path.to_owned())
+        };
+        let client = Self(std::sync::Arc::new(files));
+        if client.read("index.html").is_none() {
+            return Err(missing());
+        }
+        Ok(client)
+    }
+
+    /// One file, by its path inside the client (`assets/app.js`).
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        match &*self.0 {
+            ClientFiles::Folder(folder) => std::fs::read(folder.join(path)).ok(),
+            ClientFiles::Archive(archive) => {
+                use std::io::Read;
+                let mut archive = archive.lock().ok()?;
+                let mut file = archive.by_name(path).ok()?;
+                let mut bytes = Vec::with_capacity(file.size() as usize);
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            }
+        }
+    }
+
+    #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
+    fn page(&self) -> Option<String> {
+        String::from_utf8(self.read("index.html")?).ok()
+    }
+}
+
 #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
 struct Options {
-    /// The folder with the built client (`index.html`, `assets/`).
-    client: PathBuf,
+    /// The built client (`index.html`, `assets/`): a folder or one archive.
+    client: Client,
     /// Serve on this loopback port for a browser. Developer builds only.
     loopback: Option<u16>,
 }
@@ -30,18 +86,9 @@ fn options() -> Result<Options, String> {
     let client = value("--client")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("RELAY_WEB_CLIENT").map(PathBuf::from))
-        .or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(|folder| folder.join("web")))
-        })
+        .or_else(default_client)
         .ok_or("Relay could not find its interface files.")?;
-    if !client.join("index.html").is_file() {
-        return Err(format!(
-            "Relay's interface files are missing: no index.html in {}",
-            client.display()
-        ));
-    }
+    let client = Client::open(&client)?;
     let loopback = match value("--loopback") {
         Some(port) => Some(
             port.parse::<u16>()
@@ -50,6 +97,135 @@ fn options() -> Result<Options, String> {
         None => None,
     };
     Ok(Options { client, loopback })
+}
+
+/// The interface files a shipped Relay carries beside its program: one
+/// archive, or a folder in a developer build.
+fn default_client() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    let archive = folder.join("web.zip");
+    Some(if archive.is_file() {
+        archive
+    } else {
+        folder.join("web")
+    })
+}
+
+/// Written when the new window could not show its page, so the next start of
+/// this version opens the classic window instead of failing again.
+const FAILED_MARK: &str = "web-window-failed";
+
+/// The pure part of [`preferred`]: an ordinary start, not opted out, and the
+/// new window did not fail in this version.
+fn ordinary_start(
+    args: &[String],
+    classic_asked: bool,
+    preferences: Option<&serde_json::Value>,
+    failed_version: Option<&str>,
+) -> bool {
+    // Tools, tests and picture runs pass flags of their own and keep the
+    // classic window; only these belong to an ordinary start.
+    let ordinary = args.iter().skip(1).all(|arg| {
+        matches!(arg.as_str(), "--start-in-tray" | "--background") || !arg.starts_with('-')
+    });
+    let opted_out = classic_asked
+        || preferences
+            .and_then(|preferences| preferences.get("classic_ui"))
+            .and_then(|value| value.as_bool())
+            == Some(true);
+    ordinary && !opted_out && failed_version != Some(env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether `relay` opens the new interface. The classic window stays the
+/// reserve: it opens when the person asked for it (`--classic`,
+/// `RELAY_CLASSIC_UI`, or `"classic_ui": true` in `preferences.json`), when
+/// the start carries tool or test flags, when the interface files are
+/// missing, and after the new window failed in this version (for example
+/// because WebView2 is not installed).
+pub(crate) fn preferred(args: &[String]) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let config = config_dir();
+    let preferences = std::fs::read(config.join("preferences.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let failed = std::fs::read_to_string(config.join(FAILED_MARK)).ok();
+    if !ordinary_start(
+        args,
+        std::env::var_os("RELAY_CLASSIC_UI").is_some(),
+        preferences.as_ref(),
+        failed.as_deref().map(str::trim),
+    ) {
+        return false;
+    }
+    let files = default_client().is_some_and(|path| Client::open(&path).is_ok());
+    // WebView2 is part of Windows 11 and of current Windows 10. Where it is
+    // missing the window fails to open its page, leaves its mark, and the
+    // next start opens the classic window.
+    files
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::ordinary_start;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        std::iter::once("relay.exe")
+            .chain(list.iter().copied())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn an_ordinary_start_opens_the_new_window() {
+        assert!(ordinary_start(&args(&[]), false, None, None));
+        assert!(ordinary_start(
+            &args(&["--start-in-tray"]),
+            false,
+            None,
+            None
+        ));
+        assert!(ordinary_start(
+            &args(&["relay://join?v=5"]),
+            false,
+            None,
+            None
+        ));
+        let other = serde_json::json!({"classic_ui": false, "close_to_tray": true});
+        assert!(ordinary_start(
+            &args(&[]),
+            false,
+            Some(&other),
+            Some("0.0.1-other")
+        ));
+    }
+
+    #[test]
+    fn the_classic_window_is_the_reserve() {
+        // Asked for on the command line or in the environment.
+        assert!(!ordinary_start(&args(&["--classic"]), false, None, None));
+        assert!(!ordinary_start(&args(&[]), true, None, None));
+        // Chosen in the settings.
+        let chosen = serde_json::json!({"classic_ui": true});
+        assert!(!ordinary_start(&args(&[]), false, Some(&chosen), None));
+        // Tools, tests and picture runs.
+        assert!(!ordinary_start(
+            &args(&["--capture", "out.png"]),
+            false,
+            None,
+            None
+        ));
+        assert!(!ordinary_start(
+            &args(&["--profile", "qa"]),
+            false,
+            None,
+            None
+        ));
+        // The new window failed in this version.
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(!ordinary_start(&args(&[]), false, None, Some(version)));
+    }
 }
 
 fn config_dir() -> PathBuf {
@@ -186,7 +362,7 @@ fn page_message(
 #[cfg(any(windows, feature = "web-ui-loopback"))]
 const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
 
-pub(crate) fn run() -> i32 {
+pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     let options = match options() {
         Ok(options) => options,
         Err(error) => {
@@ -209,6 +385,13 @@ pub(crate) fn run() -> i32 {
         }
     };
     let start = start(&config);
+    // The link Relay was started with waits in the queue until the bridge
+    // and the page are up.
+    if let Some(invitation) = &launch.initial {
+        let _ = events.send(HostEvent::Invitation {
+            link: invitation.link(),
+        });
+    }
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
@@ -224,6 +407,7 @@ pub(crate) fn run() -> i32 {
                 token: None,
                 // Nothing to close: the process ends when the bridge does.
                 close: Box::new(|| {}),
+                show: Box::new(|| {}),
             };
             let server = std::thread::spawn(move || loopback::serve(port, shared));
             let result = fluxer_bridge::run(inbox, wake, host, &config, start);
@@ -242,7 +426,15 @@ pub(crate) fn run() -> i32 {
             2
         }
         #[cfg(windows)]
-        None => window::run(options.client, config, events, inbox, wake, start),
+        None => window::run(
+            options.client,
+            config,
+            events,
+            inbox,
+            wake,
+            start,
+            launch.inbox,
+        ),
         #[cfg(not(windows))]
         None => {
             let _ = (inbox, wake, start, config, events);
@@ -283,13 +475,14 @@ mod window {
     //! to the page as `http://relay.localhost`), its gateway frames through
     //! the IPC channel. No port is opened.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
     use eframe::egui;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle, WindowHandle};
     use relay_fluxer_bridge::rest;
     use std::borrow::Cow;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex, OnceLock};
     use windows::Win32::{
         Foundation::{HWND, RECT},
@@ -389,7 +582,7 @@ mod window {
     /// One request of the page: ask the bridge, then read a file or send JSON.
     fn serve(
         events: &Events,
-        client: PathBuf,
+        client: Client,
         request: wry::http::Request<Vec<u8>>,
         responder: wry::RequestAsyncResponder,
     ) {
@@ -404,21 +597,21 @@ mod window {
             // up the gateway.
             HttpReply::File(path) => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read(client.join(&path)) {
-                        Ok(bytes) => answer(200, rest::content_type(&path), bytes),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                    responder.respond(match client.read(&path) {
+                        Some(bytes) => answer(200, rest::content_type(&path), bytes),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
             HttpReply::Page => {
                 std::thread::spawn(move || {
-                    responder.respond(match std::fs::read_to_string(client.join("index.html")) {
-                        Ok(html) => answer(
+                    responder.respond(match client.page() {
+                        Some(html) => answer(
                             200,
                             "text/html; charset=utf-8",
                             rest::page(&html, ORIGIN, "relay").into_bytes(),
                         ),
-                        Err(_) => answer(404, "text/plain; charset=utf-8", Vec::new()),
+                        None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
                 });
             }
@@ -474,14 +667,78 @@ mod window {
         context: wry::WebContext,
         view: Option<wry::WebView>,
         failed: Option<String>,
-        client: PathBuf,
+        client: Client,
         events: Events,
         scripts: mpsc::Receiver<String>,
         script_sender: mpsc::Sender<String>,
         view_tasks: mpsc::Receiver<ViewTask>,
         bounds: Option<(u32, u32)>,
         focused: bool,
+        /// The notification area icon. Absent in a hidden test run.
+        tray: Option<crate::tray::Tray>,
+        /// Closing the window keeps Relay running behind that icon.
+        close_to_tray: bool,
+        /// Set by the bridge: bring the window to the front.
+        show: Arc<AtomicBool>,
+        /// Set by the bridge: Relay is ending, so a close is a real close.
+        ending: Arc<AtomicBool>,
+        /// Where the window's size is remembered, and the size to remember.
+        placement_file: PathBuf,
+        placement: Placement,
+        /// What a second start of Relay hands over: come forward, or open an
+        /// invitation link.
+        links: Option<crate::single_instance::Inbox>,
+        /// Kept for as long as the window lives; see where it is bound.
+        _native_wake: Option<crate::native_invitation_wake::WindowWake>,
     }
+
+    /// The window's size between runs. The position is left to Windows, so a
+    /// screen that is gone cannot leave the window out of sight.
+    #[derive(Clone, Copy, PartialEq)]
+    struct Placement {
+        width: f32,
+        height: f32,
+        maximized: bool,
+    }
+
+    impl Placement {
+        const DEFAULT: Self = Self {
+            width: 1280.0,
+            height: 800.0,
+            maximized: false,
+        };
+
+        fn read(file: &std::path::Path) -> Self {
+            let saved = std::fs::read(file)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            let Some(saved) = saved else {
+                return Self::DEFAULT;
+            };
+            let side = |key: &str, least: f32, fallback: f32| {
+                saved
+                    .get(key)
+                    .and_then(|value| value.as_f64())
+                    .map(|value| value as f32)
+                    .filter(|value| value.is_finite() && *value >= least && *value <= 16_000.0)
+                    .unwrap_or(fallback)
+            };
+            Self {
+                width: side("width", MIN_SIZE[0], Self::DEFAULT.width),
+                height: side("height", MIN_SIZE[1], Self::DEFAULT.height),
+                maximized: saved.get("maximized").and_then(|value| value.as_bool()) == Some(true),
+            }
+        }
+
+        fn write(&self, file: &std::path::Path) {
+            let json = serde_json::json!({
+                "width": self.width, "height": self.height, "maximized": self.maximized
+            });
+            let _ = std::fs::write(file, json.to_string());
+        }
+    }
+
+    const MIN_SIZE: [f32; 2] = [940.0, 500.0];
 
     impl App {
         fn open(&mut self, ctx: &egui::Context) -> Result<wry::WebView, String> {
@@ -516,10 +773,14 @@ mod window {
                 })
                 .with_url(format!("{SCHEME}://localhost/"))
                 // Keep the runtime's security defaults.
-                .with_additional_browser_args(proof_port().map_or_else(String::new, |port| {
-                    // English, so the picture script finds its buttons on any PC.
-                    format!("--remote-debugging-port={port} --lang=en-US")
-                }))
+                // English whatever the PC's language: Relay's own texts are
+                // English, and before sign-in the page picks its language
+                // from the browser. en-GB gives a 24-hour clock and day-month
+                // dates.
+                .with_additional_browser_args(proof_port().map_or_else(
+                    || "--lang=en-GB".to_owned(),
+                    |port| format!("--remote-debugging-port={port} --lang=en-GB"),
+                ))
                 .with_devtools(cfg!(debug_assertions))
                 .with_general_autofill_enabled(false)
                 .with_autoplay(true)
@@ -576,10 +837,76 @@ mod window {
             if self.view.is_none() && self.failed.is_none() {
                 match self.open(ctx) {
                     Ok(view) => self.view = Some(view),
-                    Err(error) => self.failed = Some(error),
+                    Err(error) => {
+                        // The next start of this version opens the classic
+                        // window; an update tries the new one again.
+                        let _ = std::fs::write(
+                            self.placement_file.with_file_name(super::FAILED_MARK),
+                            env!("CARGO_PKG_VERSION"),
+                        );
+                        self.failed = Some(format!(
+                            "{error}\n\nClose Relay and start it again: it will open in the classic window."
+                        ));
+                    }
                 }
             }
             self.fill_window();
+            ctx.input(|input| {
+                let viewport = input.viewport();
+                let maximized = viewport.maximized == Some(true);
+                let minimized = viewport.minimized == Some(true);
+                self.placement.maximized = maximized;
+                // Only a normal window's size is worth coming back to.
+                if let (false, false, Some(rect)) = (maximized, minimized, viewport.inner_rect) {
+                    if rect.width() >= MIN_SIZE[0] && rect.height() >= MIN_SIZE[1] {
+                        self.placement.width = rect.width();
+                        self.placement.height = rect.height();
+                    }
+                }
+            });
+            while let Some(incoming) = self.links.as_ref().and_then(|links| links.next()) {
+                use crate::invitation_launch::Offer;
+                // The other start gave up waiting: do not act on it late.
+                if !incoming.current() {
+                    incoming.respond(Offer::Busy);
+                    continue;
+                }
+                if let crate::single_instance::Action::Open(invitation) = &incoming.action {
+                    send(
+                        &self.events,
+                        HostEvent::Invitation {
+                            link: invitation.link(),
+                        },
+                    );
+                }
+                self.show.store(true, Ordering::SeqCst);
+                incoming.respond(Offer::Accepted);
+            }
+            if self.show.swap(false, Ordering::SeqCst) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                if let Some(tray) = &self.tray {
+                    tray.prepare_show();
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            if ctx.input(|input| input.viewport().close_requested()) {
+                let hide = self.close_to_tray
+                    && !self.ending.load(Ordering::SeqCst)
+                    && self
+                        .tray
+                        .as_ref()
+                        .is_some_and(|tray| tray.available() && !tray.quitting());
+                if let Some(tray) = &self.tray {
+                    if hide {
+                        // Calls and messages go on; the icon brings Relay back.
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                        tray.hide();
+                    } else {
+                        tray.begin_exit();
+                    }
+                }
+            }
             let focused = ctx.input(|input| input.focused);
             // A hidden test window must never take the keyboard.
             if focused && !self.focused && proof_port().is_none() {
@@ -610,25 +937,46 @@ mod window {
         }
 
         fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+            // A hidden test run leaves the person's saved size alone.
+            if proof_port().is_none() {
+                self.placement.write(&self.placement_file);
+            }
             send(&self.events, HostEvent::Quit);
         }
     }
 
     pub(super) fn run(
-        client: PathBuf,
+        client: Client,
         config: PathBuf,
         events: mpsc::Sender<HostEvent>,
         inbox: mpsc::Receiver<HostEvent>,
         wake: impl Fn() + Send + Sync + 'static,
         start: Start,
+        links: Option<crate::single_instance::Inbox>,
     ) -> i32 {
         let events: Events = Arc::new(Mutex::new(events));
         let (script_sender, scripts) = mpsc::channel::<String>();
         let token = super::saved_page_token(&config);
-        let viewport = egui::ViewportBuilder::default()
+        let start_in_tray = std::env::args().any(|arg| arg == "--start-in-tray");
+        let placement_file = config.join("web-window.json");
+        let placement = Placement::read(&placement_file);
+        let mut viewport = egui::ViewportBuilder::default()
             .with_title("Relay")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([940.0, 500.0]);
+            .with_inner_size([placement.width, placement.height])
+            .with_min_inner_size(MIN_SIZE)
+            .with_maximized(placement.maximized)
+            .with_active(!start_in_tray)
+            .with_visible(!start_in_tray);
+        // The same icon as the classic window, in the title bar and taskbar.
+        if let Ok(icon) = image::load_from_memory(include_bytes!("../assets/relay.png")) {
+            let icon = icon.into_rgba8();
+            let (width, height) = icon.dimensions();
+            viewport = viewport.with_icon(egui::IconData {
+                rgba: icon.into_raw(),
+                width,
+                height,
+            });
+        }
         let options = eframe::NativeOptions {
             renderer: eframe::Renderer::Glow,
             viewport,
@@ -636,12 +984,33 @@ mod window {
         };
         let profile = config.join("web-profile");
         let bridge_config = config.clone();
+        let show = Arc::new(AtomicBool::new(false));
+        let ending = Arc::new(AtomicBool::new(false));
+        // The same choice as in the classic window's settings; on unless the
+        // person turned it off.
+        let close_to_tray = std::fs::read(config.join("preferences.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
+            .unwrap_or(true);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
             "Relay",
             options,
             Box::new(move |cc| {
+                // A window hidden behind the icon by the clock has a paused
+                // render loop; this wakes it at once for a notification
+                // click or a second start of Relay.
+                let native_wake = if proof_port().is_none() {
+                    crate::native_invitation_wake::WindowWake::bind(cc).ok()
+                } else {
+                    None
+                };
+                let wake_window: Arc<dyn Fn() + Send + Sync> = match &native_wake {
+                    Some(wake) => Arc::new(wake.notifier()),
+                    None => Arc::new(|| {}),
+                };
                 let deliver_scripts = script_sender.clone();
                 let deliver_repaint = cc.egui_ctx.clone();
                 let host = Host {
@@ -654,8 +1023,20 @@ mod window {
                     token: Some(token),
                     close: Box::new({
                         let window = cc.egui_ctx.clone();
+                        let ending = ending.clone();
                         move || {
+                            ending.store(true, Ordering::SeqCst);
                             window.send_viewport_cmd(egui::ViewportCommand::Close);
+                            window.request_repaint();
+                        }
+                    }),
+                    show: Box::new({
+                        let window = cc.egui_ctx.clone();
+                        let show = show.clone();
+                        let wake_window = wake_window.clone();
+                        move || {
+                            show.store(true, Ordering::SeqCst);
+                            wake_window();
                             window.request_repaint();
                         }
                     }),
@@ -668,6 +1049,14 @@ mod window {
                 });
                 if let Ok(mut bridge) = bridge_thread.lock() {
                     *bridge = Some(thread);
+                }
+                if let Some(links) = &links {
+                    let window = cc.egui_ctx.clone();
+                    let wake_window = wake_window.clone();
+                    links.attach(move || {
+                        wake_window();
+                        window.request_repaint();
+                    });
                 }
                 let (task_sender, view_tasks) = mpsc::channel::<ViewTask>();
                 let _ = VIEW_TASKS.set(Mutex::new((task_sender, cc.egui_ctx.clone())));
@@ -690,6 +1079,19 @@ mod window {
                     view_tasks,
                     bounds: None,
                     focused: false,
+                    // A hidden test run has no icon and closes for real.
+                    tray: if proof_port().is_none() {
+                        crate::tray::Tray::bind(cc, start_in_tray).ok()
+                    } else {
+                        None
+                    },
+                    close_to_tray,
+                    show,
+                    ending,
+                    placement_file,
+                    placement,
+                    links,
+                    _native_wake: native_wake,
                 })
             }),
         );
@@ -712,7 +1114,7 @@ mod loopback {
     //! Developer only. The same origin the window serves, on 127.0.0.1, so a
     //! browser can show the new interface on a system without WebView2.
 
-    use super::{page_message, PageOut, INIT_SCRIPT};
+    use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{HostEvent, HttpReply};
     use axum::body::Bytes;
     use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
@@ -722,11 +1124,10 @@ mod loopback {
     use axum::routing::get;
     use axum::Router;
     use relay_fluxer_bridge::rest;
-    use std::path::PathBuf;
     use std::sync::{mpsc, Arc, Mutex};
 
     pub(super) struct Shared {
-        client: PathBuf,
+        client: Client,
         events: Mutex<mpsc::Sender<HostEvent>>,
         /// The host channel of the page that is open, if any.
         page: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
@@ -778,7 +1179,7 @@ mod loopback {
 
     pub(super) fn shared(
         port: u16,
-        client: PathBuf,
+        client: Client,
         events: mpsc::Sender<HostEvent>,
     ) -> Arc<Shared> {
         Arc::new(Shared {
@@ -876,26 +1277,24 @@ mod loopback {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
         match answer.await {
-            Ok(HttpReply::File(path)) => match tokio::fs::read(shared.client.join(&path)).await {
-                Ok(bytes) => {
+            Ok(HttpReply::File(path)) => match shared.client.read(&path) {
+                Some(bytes) => {
                     ([(header::CONTENT_TYPE, rest::content_type(&path))], bytes).into_response()
                 }
-                Err(_) => StatusCode::NOT_FOUND.into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
             },
-            Ok(HttpReply::Page) => {
-                match tokio::fs::read_to_string(shared.client.join("index.html")).await {
-                    Ok(html) => (
-                        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                        with_host_scripts(&rest::page(
-                            &html,
-                            &format!("http://{}", shared.authority),
-                            "relay",
-                        )),
-                    )
-                        .into_response(),
-                    Err(_) => StatusCode::NOT_FOUND.into_response(),
-                }
-            }
+            Ok(HttpReply::Page) => match shared.client.page() {
+                Some(html) => (
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    with_host_scripts(&rest::page(
+                        &html,
+                        &format!("http://{}", shared.authority),
+                        "relay",
+                    )),
+                )
+                    .into_response(),
+                None => StatusCode::NOT_FOUND.into_response(),
+            },
             Ok(HttpReply::Json(response)) => {
                 let status = StatusCode::from_u16(response.status)
                     .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);

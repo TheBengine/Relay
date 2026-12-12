@@ -1,0 +1,958 @@
+# Danish for Relay's own strings in the new window (ui/fluxer/relay).
+# Merged into Fluxer's Danish catalogue by scripts/build-web-ui.sh.
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "{0} registered devices"
+msgstr "{0} registrerede enheder"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "{removed} is no longer included in Relay, so your saved choice now uses Enhanced."
+msgstr "{removed} er ikke længere med i Relay, så dit gemte valg bruger nu Forbedret."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "1 registered device"
+msgstr "1 registreret enhed"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "A new device of yours joins each conversation automatically once the device that manages its keys is online."
+msgstr "En ny enhed af dine kommer automatisk med i hver samtale, når den enhed, der styrer dens nøgler, er online."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Accept and continue"
+msgstr "Accepter og fortsæt"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Accept new code"
+msgstr "Accepter ny kode"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Account-free connections use this fallback automatically when voice packets cannot get through."
+msgstr "Forbindelser uden konto bruger automatisk denne reserve, når stemmepakker ikke kan komme igennem."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Adjust"
+msgstr "Juster"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Advanced · paste a code or card"
+msgstr "Avanceret · indsæt en kode eller et kort"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Advanced audio and voice connections"
+msgstr "Avanceret lyd og stemmeforbindelser"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Advanced video encoding"
+msgstr "Avanceret videokodning"
+
+#: src/relay/modals/SoundSetupModal.tsx
+msgid "Aim for the green bar to move when you speak and stay short of the right edge."
+msgstr "Sigt efter, at den grønne bjælke bevæger sig, når du taler, og holder sig fra højre kant."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Allow approved local voice gateways"
+msgstr "Tillad godkendte lokale stemme-gateways"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Allow signing in without encryption over the internet"
+msgstr "Tillad login uden kryptering over internettet"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Approve and send history"
+msgstr "Godkend og send historik"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Approve on a PC that can already read your messages. Both PCs must be signed in to the same account and community. A temporary encrypted copy travels through the server. The transfer code stays on your PCs. The server stops serving it after 15 minutes, or on restart. This is not an online backup."
+msgstr "Godkend på en pc, der allerede kan læse dine beskeder. Begge pc'er skal være logget ind på samme konto og fællesskab. En midlertidig krypteret kopi går gennem serveren. Overførselskoden bliver på dine pc'er. Serveren holder op med at udlevere den efter 15 minutter eller ved genstart. Dette er ikke en online-backup."
+
+#: src/relay/settings/AccessCheckSection.tsx
+msgid "Asking the server…"
+msgstr "Spørger serveren…"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Audio per packet"
+msgstr "Lyd pr. pakke"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Automatic tries hardware H.264 and can fall back to software VP8. Target frame rates depend on your device and connection. Restart sharing to apply changes."
+msgstr "Automatisk prøver hardware-H.264 og kan falde tilbage til software-VP8. Billedhastigheden afhænger af din enhed og forbindelse. Start deling igen for at bruge ændringerne."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Automatically determine input sensitivity"
+msgstr "Find automatisk inputfølsomhed"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Backup and recovery"
+msgstr "Backup og gendannelse"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Bluetooth headset"
+msgstr "Bluetooth-headset"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Bluetooth headsets switch to a low-quality mode while their microphone is in use, and add delay. A wired headset or a separate microphone sounds better in calls."
+msgstr "Bluetooth-headsets skifter til en dårlig lydkvalitet, mens mikrofonen bruges, og giver forsinkelse. Et headset med ledning eller en separat mikrofon lyder bedre i opkald."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Boost quieter speech automatically and limit loud peaks."
+msgstr "Løft stille tale automatisk og begræns høje toppe."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Both participants must enable this. Your network address is shared with the other participant. Encrypted voice returns to the server if the direct route fails. Rooms with two people only."
+msgstr "Begge deltagere skal slå dette til. Din netværksadresse deles med den anden deltager. Krypteret stemme går tilbage via serveren, hvis den direkte vej svigter. Kun rum med to personer."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Camera encoder"
+msgstr "Kamerakoder"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Camera Quality"
+msgstr "Kamerakvalitet"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Cancel transfer"
+msgstr "Annuller overførsel"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Change key"
+msgstr "Skift nøgle"
+
+#: src/relay/settings/AccessCheckSection.tsx
+msgid "Check access"
+msgstr "Tjek adgang"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Check your current call before changing any settings."
+msgstr "Tjek dit igangværende opkald, før du ændrer indstillinger."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Choose a built-in sound or import your own WAV file, up to 5 seconds and 10 MB. Imported sounds are copied into Relay, so moving the original file is fine."
+msgstr "Vælg en indbygget lyd, eller importer din egen WAV-fil på højst 5 sekunder og 10 MB. Importerede lyde kopieres ind i Relay, så det er fint at flytte den oprindelige fil."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Choose a display or application window each time you go live."
+msgstr "Vælg en skærm eller et programvindue, hver gang du går live."
+
+#: src/relay/settings/AccessCheckSection.tsx
+msgid "Choose a person to see what they can do here and why."
+msgstr "Vælg en person for at se, hvad vedkommende kan her, og hvorfor."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Choose a person, a room or a squad from its voice member menu. Whisper uses a separately verified private conversation; if its keys are unavailable, no whisper audio is sent."
+msgstr "Vælg en person, et rum eller et hold i stemmemedlemmets menu. Hvisken bruger en separat verificeret privat samtale; hvis nøglerne ikke er tilgængelige, sendes ingen hviskelyd."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Choose an overlay, quieter background apps, whispers or priority speakers."
+msgstr "Vælg overlay, dæmpning af baggrundsprogrammer, hvisken eller prioriterede talere."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Choose Receive history after approving the code on your original PC. Keep this window open until the transfer finishes."
+msgstr "Vælg Modtag historik, når du har godkendt koden på din oprindelige pc. Hold vinduet åbent, til overførslen er færdig."
+
+#: src/relay/modals/SoundSetupModal.tsx
+msgid "Choose the microphone and headphones you use for calls."
+msgstr "Vælg den mikrofon og de hovedtelefoner, du bruger til opkald."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Choose WAV…"
+msgstr "Vælg WAV…"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Clean up background noise and speaker echo."
+msgstr "Fjern baggrundsstøj og ekko fra højttalere."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Clean up what I hear"
+msgstr "Rens det, jeg hører"
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "Close saved history"
+msgstr "Luk gemt historik"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Compare security code"
+msgstr "Sammenlign sikkerhedskode"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Compare speech detection"
+msgstr "Sammenlign taledetektion"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Compare voice models"
+msgstr "Sammenlign stemmemodeller"
+
+#: src/relay/settings/RelayEncryptionTab.tsx
+msgid "Connect to check your devices"
+msgstr "Forbind for at tjekke dine enheder"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Connected"
+msgstr "Forbundet"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Connection settings are not available"
+msgstr "Forbindelsesindstillinger er ikke tilgængelige"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Continue with my Relay account"
+msgstr "Fortsæt med min Relay-konto"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Copy my security code"
+msgstr "Kopiér min sikkerhedskode"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Copy transfer code"
+msgstr "Kopiér overførselskode"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Copy verification card"
+msgstr "Kopiér verificeringskort"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Create history backup"
+msgstr "Lav backup af historik"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Current device ID: {0}"
+msgstr "Nuværende enheds-id: {0}"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Custom: you changed a preset. Pick one above to start again from it."
+msgstr "Tilpasset: du har ændret en forudindstilling. Vælg en ovenfor for at starte forfra med den."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx src/relay/settings/encryption/Encry
+msgid "Device {0}"
+msgstr "Enhed {0}"
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "Do not approve this device. If it is already approved, close this dialog and remove its verification. The numbers should be identical. Ask the person to open Encryption on their PC and check that it is the right device, then compare again. If they still differ, someone may be impersonating one of you."
+msgstr "Godkend ikke denne enhed. Hvis den allerede er godkendt, så luk dialogen og fjern dens verificering. Tallene skal være ens. Bed personen åbne Kryptering på sin pc og tjekke, at det er den rigtige enhed, og sammenlign igen. Hvis de stadig er forskellige, udgiver nogen sig måske for at være en af jer."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Enable priority speakers"
+msgstr "Slå prioriterede talere til"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Enable private whispers (hold F8)"
+msgstr "Slå private hvisken til (hold F8)"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Enable Sounds"
+msgstr "Slå lyde til"
+
+#: src/relay/settings/RelayEncryptionTab.tsx
+msgid "Encryption settings are not available"
+msgstr "Krypteringsindstillinger er ikke tilgængelige"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Enhanced strength"
+msgstr "Forbedret styrke"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Estimated added filter delay: {0} ms. Includes model buffering and worker handoff; your audio devices add more delay."
+msgstr "Anslået ekstra filterforsinkelse: {0} ms. Inklusive modellens buffer og overlevering mellem tråde; dine lydenheder lægger mere forsinkelse til."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Expected voice delay: {0}"
+msgstr "Forventet stemmeforsinkelse: {0}"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Fade in"
+msgstr "Fade ind"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Fade out"
+msgstr "Fade ud"
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Go Live"
+msgstr "Gå live"
+
+#: src/relay/modals/GroupInvitationsModal.tsx src/relay/people/GroupInvitationsRow.
+msgid "Group invitations"
+msgstr "Gruppeinvitationer"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Guided sound setup"
+msgstr "Guidet lydopsætning"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Hear your microphone through the same processing as a call, on your selected output device. Only you hear this; nothing is sent or saved. Use headphones to avoid feedback. Changes below are heard immediately; Save changes applies them to calls."
+msgstr "Hør din mikrofon gennem samme behandling som i et opkald, på din valgte udgangsenhed. Kun du hører det; intet sendes eller gemmes. Brug hovedtelefoner for at undgå hyletone. Ændringer herunder høres med det samme; Gem ændringer bruger dem i opkald."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Help others hear me through brief network losses"
+msgstr "Hjælp andre med at høre mig gennem korte netværkstab"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Help Viewers on Slow Connections"
+msgstr "Hjælp seere med langsomme forbindelser"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "History archive nearly full"
+msgstr "Historikarkivet er næsten fuldt"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "History backup"
+msgstr "Backup af historik"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Hold"
+msgstr "Hold"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "How long the microphone stays open after you stop speaking."
+msgstr "Hvor længe mikrofonen forbliver åben, efter du holder op med at tale."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "How quickly your microphone opens and closes around speech."
+msgstr "Hvor hurtigt mikrofonen åbner og lukker omkring tale."
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "How Relay connects, and your saved self-hosted communities."
+msgstr "Hvordan Relay forbinder, og dine gemte selvhostede fællesskaber."
+
+#: src/relay/modals/SoundSetupModal.tsx
+msgid "How should Relay know when you are talking?"
+msgstr "Hvordan skal Relay vide, hvornår du taler?"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "How to connect"
+msgstr "Sådan forbinder du"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "In-game voice tools"
+msgstr "Stemmeværktøjer i spil"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Include the selected window's process audio when screen sharing. You can change this in the share picker."
+msgstr "Medtag lyd fra det valgte vindues proces, når du deler skærm. Du kan ændre det i delingsvælgeren."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Input mode"
+msgstr "Inputtilstand"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Input sensitivity"
+msgstr "Inputfølsomhed"
+
+#: src/relay/modals/GroupInvitationsModal.tsx
+msgid "Invited by {from}"
+msgstr "Inviteret af {from}"
+
+#: src/relay/settings/RelayEncryptionTab.tsx
+msgid "Join a community to confirm people and devices. You can still open a saved history backup below."
+msgstr "Bliv medlem af et fællesskab for at bekræfte personer og enheder. Du kan stadig åbne en gemt backup af historik herunder."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Join a voice channel to see live connection diagnostics."
+msgstr "Gå ind i en stemmekanal for at se live forbindelsesdiagnostik."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Keep a private copy of messages this PC has already opened. Its separate passphrase lets you read the backup on another PC, even while signed out. A backup shows saved messages. It does not confirm a new device or let it send messages. Attached files must still be available separately."
+msgstr "Behold en privat kopi af beskeder, som denne pc allerede har åbnet. Dens egen adgangssætning lader dig læse backuppen på en anden pc, også når du er logget ud. En backup viser gemte beskeder. Den bekræfter ikke en ny enhed og lader den ikke sende beskeder. Vedhæftede filer skal stadig være tilgængelige for sig."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Keep microphone volume even"
+msgstr "Hold mikrofonlydstyrken jævn"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Keep my messages encrypted"
+msgstr "Hold mine beskeder krypterede"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Keep the beginning of words"
+msgstr "Behold begyndelsen af ord"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Keeps the microphone open this long after you let go, so your last word is not cut off."
+msgstr "Holder mikrofonen åben så længe efter du slipper, så dit sidste ord ikke bliver skåret af."
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Layered video (VP9)"
+msgstr "Lagdelt video (VP9)"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Level each person you hear toward the same loudness, before their own volume."
+msgstr "Udjævn alle, du hører, til samme lydstyrke, før deres egen lydstyrke."
+
+#: src/relay/modals/SoundSetupModal.tsx src/relay/settings/voice/VoiceSections.tsx
+msgid "Listen to Myself"
+msgstr "Lyt til mig selv"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Lower other applications while someone speaks"
+msgstr "Skru ned for andre programmer, mens nogen taler"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Make every notification and call sound your own."
+msgstr "Gør alle notifikations- og opkaldslyde til dine egne."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Make everyone the same volume"
+msgstr "Giv alle samme lydstyrke"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Manage squads"
+msgstr "Administrer hold"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Manage the servers you have joined."
+msgstr "Administrer de servere, du er med i."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Mark a priority speaker from their voice menu. Others get quieter while they talk."
+msgstr "Markér en prioriteret taler i deres stemmemenu. Andre bliver stillere, mens de taler."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Mark voice packets as high priority"
+msgstr "Markér stemmepakker som højt prioriterede"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Measured voice round trip on the active route: {0}. Shown separately, not added to the one-way estimate."
+msgstr "Målt stemme-tur-retur på den aktive rute: {0}. Vist for sig, ikke lagt til envejs-skønnet."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Message protection"
+msgstr "Beskedbeskyttelse"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Messages, files and calls in this mode can be read by whoever runs the server. Earlier encrypted history stays encrypted. You can turn encryption back on at any time."
+msgstr "Beskeder, filer og opkald i denne tilstand kan læses af den, der driver serveren. Tidligere krypteret historik forbliver krypteret. Du kan slå kryptering til igen når som helst."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Move history to another PC"
+msgstr "Flyt historik til en anden pc"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Named whisper groups, saved on this PC for each community. Point the whisper at a squad, then hold F8. Ctrl + Shift + S picks the next squad."
+msgstr "Navngivne hviskegrupper, gemt på denne pc for hvert fællesskab. Peg hvisken mod et hold, og hold F8 nede. Ctrl + Shift + S vælger det næste hold."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "New people and devices are trusted the first time they are seen. A new device or code of someone you verified is only trusted after you accept it. There is no server-side recovery for encryption keys. The server can still see account, channel, membership, timing and traffic metadata."
+msgstr "Nye personer og enheder stoles på, første gang de ses. En ny enhed eller kode hos en, du har verificeret, stoles først på, når du accepterer den. Der er ingen gendannelse af krypteringsnøgler på serveren. Serveren kan stadig se konto, kanal, medlemskab, tidspunkter og trafikmetadata."
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "Next saved messages"
+msgstr "Næste gemte beskeder"
+
+#: src/relay/modals/GroupInvitationsModal.tsx
+msgid "No invitations right now."
+msgstr "Ingen invitationer lige nu."
+
+#: src/relay/modals/SquadsModal.tsx
+msgid "No members yet."
+msgstr "Ingen medlemmer endnu."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "No other devices are registered in this community yet."
+msgstr "Ingen andre enheder er registreret i dette fællesskab endnu."
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "No saved messages match this search."
+msgstr "Ingen gemte beskeder matcher søgningen."
+
+#: src/relay/settings/RelayPanel.tsx
+msgid "Not available"
+msgstr "Ikke tilgængelig"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Not working right now"
+msgstr "Virker ikke lige nu"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Nothing is used until Relay has measured a complete working voice path through the gateway, and it falls back to the normal route if that fails. Voice stays encrypted as usual."
+msgstr "Intet bruges, før Relay har målt en komplet fungerende stemmevej gennem gatewayen, og Relay falder tilbage til den normale rute, hvis det svigter. Stemmen forbliver krypteret som normalt."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "On the original PC, open Encryption → Backup and recovery and enter this code:"
+msgstr "På den oprindelige pc skal du åbne Kryptering → Backup og gendannelse og indtaste denne kode:"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Only for an address that starts with http:// and is not on your home network. Anyone on the way can read your password. Automatic never uses such an address unless this is on. If you need it only once, Relay asks when you join."
+msgstr "Kun for en adresse, der starter med http:// og ikke er på dit hjemmenetværk. Alle undervejs kan læse din adgangskode. Automatisk bruger aldrig sådan en adresse, medmindre dette er slået til. Hvis du kun har brug for det én gang, spørger Relay, når du bliver medlem."
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Only the sound of the window you share. Your voice and other apps are not included."
+msgstr "Kun lyden fra det vindue, du deler. Din stemme og andre programmer er ikke med."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Open history backup"
+msgstr "Åbn backup af historik"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Optional device and network tuning. Keep the defaults unless you need a different connection."
+msgstr "Valgfri justering af enheder og netværk. Behold standarderne, medmindre du har brug for en anden forbindelse."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Optional: compare security codes with a person to mark them Verified. After that, Relay asks you before trusting a new device or code of theirs."
+msgstr "Valgfrit: sammenlign sikkerhedskoder med en person for at markere vedkommende som Verificeret. Derefter spørger Relay dig, før en ny enhed eller kode fra vedkommende stoles på."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Optional. Compare this code with someone on a call or in person, or send it through a contact method you already trust, so they can mark you Verified. It contains public information only."
+msgstr "Valgfrit. Sammenlign denne kode med nogen i et opkald eller ansigt til ansigt, eller send den via en kontaktvej, du allerede stoler på, så de kan markere dig som Verificeret. Den indeholder kun offentlige oplysninger."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Or paste the full code or card they sent you. Do not copy the code from this device list."
+msgstr "Eller indsæt hele koden eller kortet, de sendte dig. Kopiér ikke koden fra denne enhedsliste."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Other app volume"
+msgstr "Lydstyrke for andre programmer"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Other speakers volume"
+msgstr "Lydstyrke for andre talere"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "People and devices"
+msgstr "Personer og enheder"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "People's device identities"
+msgstr "Personers enhedsidentiteter"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Play event sounds. Notification rules and Do Not Disturb still apply."
+msgstr "Afspil lyde ved begivenheder. Notifikationsregler og Forstyr ikke gælder stadig."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Polish how you sound, like a streaming setup. Every stage works instantly, so it adds no delay."
+msgstr "Pift din lyd op som et streaming-setup. Hvert trin virker med det samme, så det giver ingen forsinkelse."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Press a key…"
+msgstr "Tryk på en tast…"
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "Previous saved messages"
+msgstr "Forrige gemte beskeder"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Protecting or opening history…"
+msgstr "Beskytter eller åbner historik…"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Push-to-talk key"
+msgstr "Tast til tryk-for-at-tale"
+
+#: src/relay/modals/SoundSetupModal.tsx
+msgid "Put on headphones and talk normally. You hear yourself the way others will. Nothing is sent."
+msgstr "Tag hovedtelefoner på og tal normalt. Du hører dig selv, som andre vil høre dig. Intet sendes."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "Read these numbers to {0} on a call or in person. If they match, choose They match."
+msgstr "Læs disse tal op for {0} i et opkald eller ansigt til ansigt. Hvis de passer, så vælg De passer."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Receive buffer"
+msgstr "Modtagebuffer"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Receive history"
+msgstr "Modtag historik"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Receive latency"
+msgstr "Modtageforsinkelse"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Recovery is inactive with 2.5 or 5 ms packets. Choose 10 or 20 ms packets to use it."
+msgstr "Genopretning er inaktiv med pakker på 2,5 eller 5 ms. Vælg pakker på 10 eller 20 ms for at bruge den."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Reduce speaker echo. Relay adapts automatically; headphones usually need no correction."
+msgstr "Dæmp ekko fra højttalere. Relay tilpasser sig automatisk; hovedtelefoner kræver som regel ingen korrektion."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Refresh devices"
+msgstr "Opdater enheder"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Relay asks the device for its smallest supported shared audio period. If the device cannot use it, Relay automatically uses the normal audio driver. Other apps can keep playing audio."
+msgstr "Relay beder enheden om dens korteste delte lydperiode. Hvis enheden ikke kan bruge den, bruger Relay automatisk den normale lyddriver. Andre programmer kan blive ved med at afspille lyd."
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Relay could not list your screens and windows."
+msgstr "Relay kunne ikke vise dine skærme og vinduer."
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Relay signed in, but this window could not open the community. Sign in below."
+msgstr "Relay er logget ind, men dette vindue kunne ikke åbne fællesskabet. Log ind herunder."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Remove noise from incoming voices. Adds about 67 ms to what you hear."
+msgstr "Fjern støj fra indgående stemmer. Lægger omkring 67 ms til det, du hører."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Remove verified mark"
+msgstr "Fjern verificeret-mærke"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Reset this encryption device"
+msgstr "Nulstil denne krypteringsenhed"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Reset voice and video settings"
+msgstr "Nulstil stemme- og videoindstillinger"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Resetting creates a new device identity. It does not recover old encrypted messages; keep your existing device keys."
+msgstr "Nulstilling laver en ny enhedsidentitet. Den gendanner ikke gamle krypterede beskeder; behold dine eksisterende enhedsnøgler."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Resolution and frame rate for your next camera session."
+msgstr "Opløsning og billedhastighed til din næste kamerasession."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Restore earlier voice settings"
+msgstr "Gendan tidligere stemmeindstillinger"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Review changes"
+msgstr "Gennemse ændringer"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Revoke a device you no longer use. This does not approve other people's devices."
+msgstr "Tilbagekald en enhed, du ikke bruger længere. Det godkender ikke andres enheder."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Revoke this device"
+msgstr "Tilbagekald denne enhed"
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "Saved History"
+msgstr "Gemt historik"
+
+#: src/relay/modals/SquadsModal.tsx
+msgid "Saved on this PC for this community. Add people from their voice menu. A whisper reaches only squad members who are in voice."
+msgstr "Gemt på denne pc for dette fællesskab. Tilføj personer fra deres stemmemenu. En hvisken når kun holdmedlemmer, der er i stemme."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Screen Share"
+msgstr "Skærmdeling"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Screen share encoder"
+msgstr "Koder til skærmdeling"
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Screens"
+msgstr "Skærme"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Select automatic hardware acceleration or a software encoder."
+msgstr "Vælg automatisk hardwareacceleration eller en softwarekoder."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Sends your screen as one layered VP9 stream. Viewers whose connection cannot keep up get a half-size or lower frame rate picture instead of a frozen one, and everyone else keeps full quality. Uses the software encoder, which takes more processor time than hardware encoding. Restart sharing to apply."
+msgstr "Sender din skærm som én lagdelt VP9-strøm. Seere, hvis forbindelse ikke kan følge med, får et billede i halv størrelse eller med lavere billedhastighed i stedet for et frosset, og alle andre beholder fuld kvalitet. Bruger softwarekoderen, som bruger mere processortid end hardwarekodning. Start deling igen for at bruge det."
+
+#: src/relay/modals/SoundSetupModal.tsx
+msgid "Set up your sound"
+msgstr "Sæt din lyd op"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Share Application Audio"
+msgstr "Del programlyd"
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Share application sound"
+msgstr "Del programmets lyd"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Shortcut: Ctrl + Shift + L while Relay is focused."
+msgstr "Genvej: Ctrl + Shift + L, mens Relay har fokus."
+
+#: src/relay/voice/components/RelayVoiceMemberMenuItems.tsx
+msgid "Shout to this room - hold {key}"
+msgstr "Råb til dette rum - hold {key}"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Show its settings"
+msgstr "Vis dens indstillinger"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Show my security code"
+msgstr "Vis min sikkerhedskode"
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Show saved history"
+msgstr "Vis gemt historik"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Show Silero's speech estimate during a call or microphone test. It does not change your sound or decide when you transmit."
+msgstr "Vis Silero's taleskøn under et opkald eller en mikrofontest. Det ændrer ikke din lyd og bestemmer ikke, hvornår du sender."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Show speaking overlay"
+msgstr "Vis overlay for hvem der taler"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Some saved sounds could not be loaded"
+msgstr "Nogle gemte lyde kunne ikke indlæses"
+
+#: src/relay/modals/SquadsModal.tsx src/relay/settings/voice/VideoSections.tsx
+msgid "Squads"
+msgstr "Hold"
+
+#: src/relay/voice/components/RelayVoiceMemberMenuItems.tsx
+msgid "Squads…"
+msgstr "Hold…"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Start Listen to Myself or join a call to see each stage working."
+msgstr "Start Lyt til mig selv, eller gå ind i et opkald for at se hvert trin arbejde."
+
+#: src/relay/modals/SoundSetupModal.tsx src/relay/settings/voice/VoiceSections.tsx
+msgid "Stop Listening"
+msgstr "Stop med at lytte"
+
+#: src/relay/voice/components/RelayVoiceMemberMenuItems.tsx
+msgid "Stop whispering"
+msgstr "Stop med at hviske"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "The key works while Relay is in the background, also in games."
+msgstr "Tasten virker, mens Relay er i baggrunden, også i spil."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "The safety number is unavailable for this device. Use its security code instead."
+msgstr "Sikkerhedsnummeret er ikke tilgængeligt for denne enhed. Brug dens sikkerhedskode i stedet."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "They don't match"
+msgstr "De passer ikke"
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "They match"
+msgstr "De passer"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "This community's server is on your local network, so the LAN profile may suit this call."
+msgstr "Dette fællesskabs server er på dit lokale netværk, så LAN-profilen passer måske til dette opkald."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "This is for the whole community. Nobody is switched automatically. Each person is asked, and until they agree their messages stay encrypted."
+msgstr "Dette gælder hele fællesskabet. Ingen skiftes automatisk. Hver person bliver spurgt, og indtil de siger ja, forbliver deres beskeder krypterede."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "This is my new PC"
+msgstr "Det er min nye pc"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "This keeps your new messages encrypted and ends any current call here. To join again, you must accept the server's choice."
+msgstr "Det holder dine nye beskeder krypterede og afslutter et igangværende opkald her. For at komme ind igen skal du acceptere serverens valg."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "This sound is unavailable. Relay will use the default until you choose a replacement."
+msgstr "Denne lyd er ikke tilgængelig. Relay bruger standardlyden, til du vælger en anden."
+
+#: src/relay/modals/BackupViewerModal.tsx
+msgid "This view comes from the backup you opened. It is separate from live chat and does not verify new messages or devices."
+msgstr "Denne visning kommer fra den backup, du åbnede. Den er adskilt fra live-chatten og verificerer ikke nye beskeder eller enheder."
+
+#: src/relay/settings/RelayConnectionsTab.tsx src/relay/settings/RelayEncryptionTab
+msgid "This window is not connected to Relay."
+msgstr "Dette vindue er ikke forbundet til Relay."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Turn end-to-end encryption back on"
+msgstr "Slå end-to-end-kryptering til igen"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Turn off end-to-end encryption?"
+msgstr "Slå end-to-end-kryptering fra?"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Turn off end-to-end encryption…"
+msgstr "Slå end-to-end-kryptering fra…"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Turn off for this community"
+msgstr "Slå fra for dette fællesskab"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Turn off if your router has trouble with it. Applies when you next join a call; the network may ignore this hint."
+msgstr "Slå fra, hvis din router har problemer med det. Gælder, næste gang du går ind i et opkald; netværket kan ignorere dette hint."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Turning down {0} dB"
+msgstr "Skruer {0} dB ned"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Updating verification…"
+msgstr "Opdaterer verificering…"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Use a direct connection when faster"
+msgstr "Brug direkte forbindelse, når det er hurtigere"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Use TCP voice if UDP is blocked"
+msgstr "Brug TCP til stemme, hvis UDP er blokeret"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Use the LAN profile for voice"
+msgstr "Brug LAN-profilen til stemme"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Use the shortest supported Windows audio period"
+msgstr "Brug den korteste understøttede Windows-lydperiode"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Used when you join a community with an invitation. Communities you already joined keep the way they connect."
+msgstr "Bruges, når du bliver medlem af et fællesskab med en invitation. Fællesskaber, du allerede er med i, beholder deres måde at forbinde på."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "Using a new PC? Request message history from your original PC, or read a saved backup."
+msgstr "Bruger du en ny pc? Bed om beskedhistorik fra din oprindelige pc, eller læs en gemt backup."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "Verify {0}"
+msgstr "Verificer {0}"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Verify device"
+msgstr "Verificer enhed"
+
+#: src/relay/voice/components/RelaySharePicker.tsx
+msgid "Viewers on slow connections get a smaller picture instead of stutter. Uses the software encoder."
+msgstr "Seere med langsomme forbindelser får et mindre billede i stedet for hakken. Bruger softwarekoderen."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Voice Activity includes the preceding 10 ms so quiet word beginnings are not cut off (20 ms with 20 ms packets). Adds that much speech delay; never records a push-to-talk lead-in."
+msgstr "Stemmeaktivitet medtager de forudgående 10 ms, så stille begyndelser på ord ikke skæres af (20 ms med pakker på 20 ms). Lægger lige så meget forsinkelse til talen; optager aldrig et forløb før tryk-for-at-tale."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Voice activity timing"
+msgstr "Timing af stemmeaktivitet"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Voice chain"
+msgstr "Stemmekæde"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Voice delay and connection stability"
+msgstr "Stemmeforsinkelse og forbindelsens stabilitet"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Voice model"
+msgstr "Stemmemodel"
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Voice on a local network"
+msgstr "Stemme på et lokalt netværk"
+
+#: src/relay/settings/RelayVoiceVideoTab.tsx
+msgid "Voice settings are not available"
+msgstr "Stemmeindstillinger er ikke tilgængelige"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Volume model"
+msgstr "Lydstyrkemodel"
+
+#: src/relay/settings/AccessCheckSection.tsx
+msgid "What one person can do in this channel, and why. The server answers with its current rules, so save your changes first."
+msgstr "Hvad én person kan i denne kanal, og hvorfor. Serveren svarer med sine nuværende regler, så gem dine ændringer først."
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "What you hear"
+msgstr "Det, du hører"
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Whether messages, files and calls in this community use end-to-end encryption."
+msgstr "Om beskeder, filer og opkald i dette fællesskab bruger end-to-end-kryptering."
+
+#: src/relay/voice/components/RelayVoiceMemberMenuItems.tsx
+msgid "Whisper to this person - hold {key}"
+msgstr "Hvisk til denne person - hold {key}"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Works with windowed and borderless games; clicks pass through it."
+msgstr "Virker med spil i vindue og uden kant; klik går igennem."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "You accepted this server without end-to-end encryption."
+msgstr "Du accepterede denne server uden end-to-end-kryptering."
+
+#: src/relay/modals/VerifySecurityCodeModal.tsx
+msgid "You both see the same numbers. Compare them on a call or in person, not in a message sent through this app or the server."
+msgstr "I ser begge de samme tal. Sammenlign dem i et opkald eller ansigt til ansigt, ikke i en besked sendt gennem denne app eller serveren."
+
+#: src/relay/settings/encryption/BackupSection.tsx
+msgid "You can open an existing backup here. Connect to a community to create a new one."
+msgstr "Du kan åbne en eksisterende backup her. Forbind til et fællesskab for at lave en ny."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "You changed a voice setting after turning the LAN profile on, so it is no longer fully applied. Turn it off to restore your earlier values."
+msgstr "Du ændrede en stemmeindstilling, efter du slog LAN-profilen til, så den er ikke længere helt i brug. Slå den fra for at få dine tidligere værdier tilbage."
+
+#: src/relay/settings/voice/VideoSections.tsx
+msgid "Your camera turns on only while you test it here or share it in a call."
+msgstr "Dit kamera tændes kun, mens du tester det her eller deler det i et opkald."
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Your communities"
+msgstr "Dine fællesskaber"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Your joined communities will appear here."
+msgstr "Dine fællesskaber vises her."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Your messages stay encrypted until you agree."
+msgstr "Dine beskeder forbliver krypterede, til du siger ja."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Your protected history archive is nearly full. Make a history backup before moving to a new device. Relay preserves existing messages and keys when the limit is reached."
+msgstr "Dit beskyttede historikarkiv er næsten fuldt. Lav en backup af historik, før du skifter til en ny enhed. Relay bevarer eksisterende beskeder og nøgler, når grænsen er nået."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Your registered devices"
+msgstr "Dine registrerede enheder"
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Your saved connection method is unavailable in this copy of Relay."
+msgstr "Din gemte forbindelsesmetode er ikke tilgængelig i denne kopi af Relay."
+
+#: src/relay/settings/RelayConnectionsTab.tsx
+msgid "Your saved iroh-only choice needs a copy of Relay with iroh. Choose another option here if you want a different connection."
+msgstr "Dit gemte valg kun med iroh kræver en kopi af Relay med iroh. Vælg en anden mulighed her, hvis du vil have en anden forbindelse."
+
+#: src/relay/settings/encryption/EncryptionSections.tsx
+msgid "Your security code"
+msgstr "Din sikkerhedskode"
+
+#: src/relay/settings/voice/VoiceSections.tsx
+msgid "Your speech must cross this level before others hear you."
+msgstr "Din tale skal over dette niveau, før andre hører dig."
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Storage"
+msgstr "Lager"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Hosting"
+msgstr "Hosting"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Hosts"
+msgstr "Værter"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Backups"
+msgstr "Backups"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "File limits"
+msgstr "Filgrænser"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Chat features"
+msgstr "Chatfunktioner"
+
+#: src/relay/settings/RelaySettingsTabs.tsx
+msgid "Discord sharing"
+msgstr "Deling til Discord"
