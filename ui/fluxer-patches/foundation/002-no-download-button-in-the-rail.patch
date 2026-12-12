@@ -1,0 +1,15 @@
+diff --git a/fluxer_app/src/features/app/components/layout/sidebar_nav/DownloadButton.tsx b/fluxer_app/src/features/app/components/layout/sidebar_nav/DownloadButton.tsx
+index c5bcd6b2..a93938f6 100644
+--- a/fluxer_app/src/features/app/components/layout/sidebar_nav/DownloadButton.tsx
++++ b/fluxer_app/src/features/app/components/layout/sidebar_nav/DownloadButton.tsx
+@@ -20,7 +20,9 @@ const DOWNLOAD_DESCRIPTOR = msg({
+ });
+ export const DownloadButton = observer(() => {
+ 	const {i18n} = useLingui();
+-	if (HiddenGuildListButtons.downloadButtonHidden) {
++	// relay-patch: Relay is the desktop app; there is nothing to download.
++	const relayIsTheDesktopApp = true;
++	if (relayIsTheDesktopApp || HiddenGuildListButtons.downloadButtonHidden) {
+ 		return null;
+ 	}
+ 	const handleDownload = () => {
