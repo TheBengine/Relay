@@ -21,20 +21,20 @@ use relay_protocol::ProtectionLevel;
 #[path = "creation_native_fixture.rs"]
 mod native_fixture;
 
-pub(super) const SCOPE: &str =
+pub(crate) const SCOPE: &str =
     "These choices are for this server only. They do not change your Relay account, your other servers or Friends.";
 
-pub(super) const IROH_UNAVAILABLE: &str =
+pub(crate) const IROH_UNAVAILABLE: &str =
     "This copy of Relay does not include iroh. Install the complete Relay package, or choose Tailscale explicitly.";
 
 /// What is published when a server is shared without accounts. Precise, not a
 /// promise about what network services can observe.
-pub(super) const IROH_DISCLOSURE: &str =
+pub(crate) const IROH_DISCLOSURE: &str =
     "To let friends find your server, Relay publishes its endpoint key and the address of the relay it uses to a public directory (iroh.link). Your messages are not published. Network services along the way can still see connection details such as the addresses involved.";
 
 /// What each person needs for a server shared through Tailscale. This is about
 /// reaching this server only; signing in to a Relay account needs no Tailscale.
-pub(super) const TAILSCALE_REQUIREMENTS: [&str; 5] = [
+pub(crate) const TAILSCALE_REQUIREMENTS: [&str; 5] = [
     "Everyone who connects to this server, including you, needs Tailscale: the connection built into Relay, or the Tailscale app.",
     "Everyone signs in to their own Tailscale account. The accounts do not have to belong to the same network.",
     "Everyone's Tailscale account needs access to this PC, for example through Tailscale device sharing. A Relay invitation alone does not give that access.",
@@ -43,7 +43,7 @@ pub(super) const TAILSCALE_REQUIREMENTS: [&str; 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Choices {
+pub(crate) struct Choices {
     pub protection: ProtectionLevel,
     pub route: Choice,
 }
@@ -59,7 +59,7 @@ impl Choices {
     }
 }
 
-pub(super) fn protection_title(level: ProtectionLevel) -> &'static str {
+pub(crate) fn protection_title(level: ProtectionLevel) -> &'static str {
     match level {
         ProtectionLevel::Protected => "End-to-end encryption on (recommended)",
         ProtectionLevel::Open => "End-to-end encryption off",
@@ -68,7 +68,7 @@ pub(super) fn protection_title(level: ProtectionLevel) -> &'static str {
 
 /// Who can read what, in plain words. The host may also be a participant on the
 /// same PC, so nothing here says "the host's computer cannot read".
-pub(super) fn protection_reads(level: ProtectionLevel) -> &'static str {
+pub(crate) fn protection_reads(level: ProtectionLevel) -> &'static str {
     match level {
         ProtectionLevel::Protected => {
             "The server stores messages and files encrypted. Only the people in a conversation can decrypt them or hear its calls. The server still knows who is in a conversation, when messages are sent and how large they are."
@@ -79,14 +79,14 @@ pub(super) fn protection_reads(level: ProtectionLevel) -> &'static str {
     }
 }
 
-pub(super) fn route_title(route: Choice) -> &'static str {
+pub(crate) fn route_title(route: Choice) -> &'static str {
     match route {
         Choice::Iroh => "Without extra accounts",
         Choice::Tailscale => "With Tailscale",
     }
 }
 
-pub(super) fn route_about(route: Choice) -> &'static str {
+pub(crate) fn route_about(route: Choice) -> &'static str {
     match route {
         Choice::Iroh => {
             "Friends join with your Relay invitation alone. No extra network account or app is needed; everyone still signs in to this Relay server as usual. The connection is encrypted whether or not server encryption is on."
@@ -98,7 +98,7 @@ pub(super) fn route_about(route: Choice) -> &'static str {
 }
 
 /// A note about what the way of connecting reveals, shown with the choice.
-pub(super) fn route_note(route: Choice) -> Option<&'static str> {
+pub(crate) fn route_note(route: Choice) -> Option<&'static str> {
     match route {
         Choice::Iroh => Some(IROH_DISCLOSURE),
         Choice::Tailscale => None,
@@ -113,7 +113,7 @@ fn route_summary(route: Choice) -> &'static str {
 }
 
 /// One line for the account step, so the choice is not forgotten.
-pub(super) fn summary(choices: Choices) -> String {
+pub(crate) fn summary(choices: Choices) -> String {
     format!(
         "Chosen for this server: {} · {}",
         match choices.protection {
@@ -129,7 +129,7 @@ pub(super) fn summary(choices: Choices) -> String {
 
 const PLAN_LIFETIME_SECS: u64 = 30 * 24 * 60 * 60;
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -140,7 +140,7 @@ fn now_secs() -> u64 {
 /// No password, key or address is stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Pending {
+pub(crate) struct Pending {
     pub server_id: String,
     pub route: Choice,
     pub created: u64,
@@ -151,7 +151,7 @@ fn valid_server_id(id: &str) -> bool {
 }
 
 impl Pending {
-    pub(super) fn new(server_id: &str, route: Choice, now: u64) -> Option<Self> {
+    pub(crate) fn new(server_id: &str, route: Choice, now: u64) -> Option<Self> {
         valid_server_id(server_id).then(|| Self {
             server_id: server_id.into(),
             route,

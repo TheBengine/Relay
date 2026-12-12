@@ -168,7 +168,7 @@ pub(super) fn local_invitation_notice(ui: &mut egui::Ui) {
 /// What the host picked under "Change connection", or when creating a server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Choice {
+pub(crate) enum Choice {
     #[default]
     Iroh,
     Tailscale,
