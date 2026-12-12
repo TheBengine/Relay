@@ -58,6 +58,13 @@ export const RELAY_USER_TABS: Array<RelayUserTab> = [
 ];
 
 /** Fluxer tabs whose content Relay replaces (same place in the list, same id). */
+/**
+ * Fluxer user-settings tabs hidden in Relay's window (relay-patch 011), in
+ * the sidebar and in settings search. "Connections" links accounts on
+ * Fluxer's cloud; Relay's own connections are the Network tab.
+ */
+export const RELAY_HIDDEN_USER_TABS: ReadonlyArray<string> = ['linked_accounts'];
+
 export const RELAY_REPLACED_USER_TABS: Record<string, TabComponent> = {
 	voice_video: RelayVoiceVideoTab as TabComponent, // R13-R35
 };
