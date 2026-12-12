@@ -743,15 +743,15 @@ fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
     if voice.call.server_id() != Some(bootstrap.server_id.as_str()) {
         return;
     }
-    let Some(channel) = voice.call.channel() else {
+    let Some(channel) = voice.call.channel().map(str::to_owned) else {
         return;
     };
-    apply_saved_volumes(core, voice, bootstrap, channel);
+    apply_saved_volumes(core, voice, bootstrap, &channel);
     let Some(previous) = previous else {
         return;
     };
     // room_change ignores other servers, our own join or leave and reconnects.
-    if let Some(cue) = crate::sound_cues::room_change(&previous, bootstrap, channel) {
+    if let Some(cue) = crate::sound_cues::room_change(&previous, bootstrap, &channel) {
         let _ = media::with_engine(|engine| engine.play_tone(cue));
     }
 }
