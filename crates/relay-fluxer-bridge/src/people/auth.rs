@@ -22,6 +22,21 @@ pub use relay_protocol::{AUTHENTICATOR_INVALID, AUTHENTICATOR_REQUIRED};
 
 /// `name@host` from the sign-in field: the Relay username and, when given,
 /// the server's address.
+/// The password the Relay-only start page sends after Relay's core has
+/// signed in itself (Relay account, saved session): "use the session the
+/// core already holds". It starts with a control character, so nobody can
+/// type it, and it never reaches a server.
+pub const RELAY_SESSION: &str = "\u{1}relay-session";
+
+/// Answer to `RELAY_SESSION` when the core holds no matching session.
+pub fn no_open_session() -> Response {
+    Response::error(
+        401,
+        "RELAY_SESSION_MISSING",
+        "Relay is not signed in to this account any more. Sign in again.",
+    )
+}
+
 pub fn parse_login(login: &str) -> Option<(String, Option<String>)> {
     let login = login.trim();
     let (name, host) = match login.rsplit_once('@') {

@@ -1375,3 +1375,9 @@ fn fluxers_privacy_review_counts_as_done() {
     assert_eq!(settings["privacy_setup_version"], 1);
     assert!(settings["privacy_setup_completed_at"].is_string());
 }
+
+#[test]
+fn the_relay_session_marker_cannot_be_typed() {
+    assert!(super::auth::RELAY_SESSION.starts_with('\u{1}'));
+    assert_eq!(super::auth::no_open_session().status, 401);
+}

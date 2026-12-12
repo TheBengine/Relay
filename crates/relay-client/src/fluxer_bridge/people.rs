@@ -743,18 +743,26 @@ fn sign_in(
             "Write your Relay name with its server, like name@relay.example.",
         ));
     };
-    // The core already holds this person's session on the open server (it
-    // was resumed at start): hand out the page token without a new login.
-    if !register {
-        if let Some(server) = active.as_deref().and_then(|id| core.server(id)) {
-            let same_url = core
-                .server_url(&server.server_id)
-                .is_some_and(|open| same_server(open, &url));
-            if same_url && server.user.username.eq_ignore_ascii_case(username.trim()) {
-                let server = server.clone();
-                return Outcome::Now(signed_in(core, &server));
-            }
-        }
+    // The Relay-only start page signed in through Relay's core (Relay
+    // account or saved session) and asks for that session: hand out the page
+    // token only when the open server is that account. The marker never
+    // reaches a server, so it cannot count as a wrong password there.
+    if password.as_str() == auth::RELAY_SESSION {
+        let open = active
+            .as_deref()
+            .and_then(|id| core.server(id))
+            .filter(|server| {
+                !register
+                    && core
+                        .server_url(&server.server_id)
+                        .is_some_and(|open| same_server(open, &url))
+                    && server.user.username.eq_ignore_ascii_case(username.trim())
+            })
+            .cloned();
+        return Outcome::Now(match open {
+            Some(server) => signed_in(core, &server),
+            None => auth::no_open_session(),
+        });
     }
     let attempt = Attempt {
         url,
