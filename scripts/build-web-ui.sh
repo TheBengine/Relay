@@ -2,7 +2,11 @@
 # Builds the folder relay-web serves: Fluxer's client at a fixed commit with
 # Relay's changes, plus emoji images and notices. See ui/fluxer/UPSTREAM.md.
 #
-#   scripts/build-web-ui.sh --out <folder> [--source <fluxer checkout>] [--work <folder>]
+#   scripts/build-web-ui.sh --out <folder> [--archive <web.zip>]
+#       [--source <fluxer checkout>] [--work <folder>]
+#
+# --archive also packs the folder into the one file a shipped Relay carries
+# beside relay-web (web.zip); relay-web reads either form.
 set -euo pipefail
 
 FLUXER_REPOSITORY="https://github.com/fluxerapp/fluxer"
@@ -12,11 +16,13 @@ PNPM_VERSION="11.27.0"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 out=""
 source=""
+archive=""
 work="${TMPDIR:-/tmp}/relay-web-ui"
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--out) out="$2"; shift 2 ;;
 		--source) source="$2"; shift 2 ;;
+		--archive) archive="$2"; shift 2 ;;
 		--work) work="$2"; shift 2 ;;
 		*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
@@ -83,3 +89,24 @@ cp "$source/LICENSE" "$out/LICENSE"
 printf '%s\n' "$FLUXER_COMMIT" > "$out/FLUXER_COMMIT"
 [ -f "$out/index.html" ] || { echo "the build left no index.html" >&2; exit 1; }
 echo "interface files written to $out"
+if [ -n "$archive" ]; then
+	# Fixed order and dates, so the same input gives the same file.
+	python3 - "$out" "$archive" <<'PY'
+import os, sys, zipfile
+folder, archive = sys.argv[1], sys.argv[2]
+names = sorted(
+    os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
+    for base, _, files in os.walk(folder)
+    for name in files
+)
+stored = (".woff2", ".png", ".webp", ".avif", ".mp3", ".ogg", ".gz", ".jpg")
+with zipfile.ZipFile(archive, "w") as out:
+    for name in names:
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        info.external_attr = 0o644 << 16
+        info.compress_type = zipfile.ZIP_STORED if name.endswith(stored) else zipfile.ZIP_DEFLATED
+        with open(os.path.join(folder, name), "rb") as file:
+            out.writestr(info, file.read(), compresslevel=9)
+print(f"{len(names)} files packed into {archive}")
+PY
+fi
