@@ -625,12 +625,13 @@ fn user_volume_is_kept_between_silent_and_double() {
 }
 
 #[test]
-fn the_microphone_button_is_a_mute_change() {
+fn microphone_media_calls_never_change_mute() {
+    // Only op 4 decides mute and deafen; a late media call must not undo it.
     let (mut c, _) = joined();
-    let out = c.set_microphone_enabled(false);
-    assert!(c.muted());
-    assert_eq!(nets(&out).len(), 1);
     assert!(c.set_microphone_enabled(false).is_empty());
+    assert!(!c.muted());
+    assert!(c.set_microphone_enabled(true).is_empty());
+    assert!(!c.muted());
 }
 
 #[test]

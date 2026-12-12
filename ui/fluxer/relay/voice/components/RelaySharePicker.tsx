@@ -23,7 +23,13 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {relayCallState} from '../RelayCallState';
 import type {RelayHostLike} from '../RelayHostLike';
 import {setRelayScreenChoice} from '../RelayMediaPort';
-import {allowsApplicationAudio, type RelayShareLists, type RelayShareSource, relayShareLists} from '../RelayShareSources';
+import {
+	allowsApplicationAudio,
+	type RelayShareLists,
+	type RelayShareSource,
+	relayShareLists,
+	withThumbnails,
+} from '../RelayShareSources';
 
 const TITLE_DESCRIPTOR = msg({message: 'Share your screen', comment: 'Relay share picker title.'});
 const APPS_DESCRIPTOR = msg({message: 'Applications', comment: 'Relay share picker tab listing windows.'});
@@ -81,6 +87,10 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 
 	useEffect(() => {
 		let live = true;
+		// The pictures arrive after the list, as Rust grabs them.
+		const stop = host.subscribe('call', (event) => {
+			if (live) setLists((current) => (current ? withThumbnails(current, event) : current));
+		});
 		host
 			.call('devices.screens', {thumbnails: true})
 			.then((answer) => {
@@ -92,6 +102,7 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 			.catch(() => live && setFailed(true));
 		return () => {
 			live = false;
+			stop();
 		};
 	}, [host]);
 

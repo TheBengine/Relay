@@ -61,6 +61,8 @@ mod voice_problem;
 mod voice_quality;
 mod call_alerts;
 mod capture;
+#[cfg(feature = "web-ui")]
+mod share_thumbnails;
 mod account_dns_fallback;
 mod central_account;
 mod cleartext;

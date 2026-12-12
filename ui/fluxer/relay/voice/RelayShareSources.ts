@@ -48,6 +48,29 @@ export function relayShareLists(answer: unknown): RelayShareLists {
 	return lists;
 }
 
+/**
+ * Pictures Rust grabbed after the list answered (`call` event
+ * `{"type":"thumbnails","items":[{id,thumbnailDataUrl}]}`), put on the cards.
+ * Returns the same lists when nothing changed.
+ */
+export function withThumbnails(lists: RelayShareLists, event: unknown): RelayShareLists {
+	const items = (event as {type?: unknown; items?: unknown})?.type === 'thumbnails' ? (event as {items: unknown}).items : null;
+	if (!Array.isArray(items)) return lists;
+	const pictures = new Map<string, string>();
+	for (const item of items) {
+		const {id, thumbnailDataUrl} = (item ?? {}) as Record<string, unknown>;
+		const url = dataUrl(thumbnailDataUrl);
+		if (typeof id === 'string' && url) pictures.set(id, url);
+	}
+	if (pictures.size === 0) return lists;
+	const apply = (sources: Array<RelayShareSource>) =>
+		sources.map((source) => {
+			const url = pictures.get(source.id);
+			return url ? {...source, thumbnailDataUrl: url} : source;
+		});
+	return {windows: apply(lists.windows), screens: apply(lists.screens)};
+}
+
 /** Room members to whisper to with "Shout to this room": everyone but me. */
 export function roomPeers(userIds: Iterable<string>, me: string | null): Array<string> {
 	return [...new Set(userIds)].filter((id) => id !== me);
