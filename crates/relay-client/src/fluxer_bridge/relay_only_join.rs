@@ -83,8 +83,9 @@ pub(super) fn start(params: &Value) -> Join {
     join
 }
 
-/// `flow.open {kind: "password_reset", params: {url}}` for a saved community.
-pub(super) fn start_reset(core: &mut Core, params: &Value) -> Result<Join, ApiError> {
+/// `flow.open {kind: "password_reset", params: {url}}` for a saved community,
+/// and `kind: "sign_in"` (`resetting` false) to sign in to it again.
+pub(super) fn start_saved(core: &mut Core, params: &Value, resetting: bool) -> Result<Join, ApiError> {
     let url = params.get("url").and_then(Value::as_str).ok_or_else(|| ApiError::field("url", "Which community?"))?;
     let url = normalize_url(url).map_err(|error| ApiError::field("url", error))?;
     let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
@@ -92,7 +93,7 @@ pub(super) fn start_reset(core: &mut Core, params: &Value) -> Result<Join, ApiEr
     let mut join = start(params);
     join.form.url = url;
     join.form.registering = false;
-    join.resetting = true;
+    join.resetting = resetting;
     if let Some(entry) = entry {
         if !entry.username.is_empty() {
             join.form.username = entry.username.clone();

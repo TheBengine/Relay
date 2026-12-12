@@ -60,7 +60,7 @@ Namespaces of other areas: `call.*`, `devices.*` (voice thread), `clips.*`,
    dialogs that are state machines in Rust: `join` (invitation or address,
    relay:// links, route checks, firewall, Tailscale, local code), `invite`,
    `host_setup` (create a server on this PC), `handover` (move to another
-   host), `relay_account` (browser sign-in), `password_reset`.
+   host), `relay_account` (browser sign-in), `password_reset`, `sign_in` (sign in again to a saved community, params {url}).
    `modals/FlowModal.tsx` draws each step.
 
 Panels and flows keep every state, warning and refusal in Rust, worded as in

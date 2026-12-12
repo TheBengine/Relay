@@ -8,17 +8,20 @@
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {SettingsTabContainer, SettingsTabContent} from '@app/features/app/components/dialogs/shared/SettingsTabLayout';
 import {Button} from '@app/features/ui/button/Button';
+import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {modal} from '@app/features/ui/commands/ModalCommands';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
 import {Trans} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useEffect, useState} from 'react';
+import {createElement, useCallback, useEffect, useState} from 'react';
 import {FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
 import type {RelayMethod} from '../host/methods';
+import {TypedConfirmModal} from '../modals/TypedConfirmModal';
 import {RelayScreens} from '../screens';
 
 interface ConnectionState {
@@ -29,7 +32,17 @@ interface ConnectionState {
 }
 
 interface Communities {
-	communities: Array<{url: string; server_id: string; name: string; username: string; connected: boolean; account_free: boolean}>;
+	communities: Array<Community>;
+}
+
+interface Community {
+	url: string;
+	server_id: string;
+	name: string;
+	username: string;
+	connected: boolean;
+	current: boolean;
+	account_free: boolean;
 }
 
 const RelayConnectionsTab: React.FC = observer(() => {
@@ -54,6 +67,26 @@ const RelayConnectionsTab: React.FC = observer(() => {
 	const run = (method: RelayMethod, params: Record<string, unknown>) => {
 		setError(null);
 		RelayHost.call(method, params).then(reload).catch(setError);
+	};
+
+	// Signing out and removing ask first, as the classic window does. The
+	// dialog shows Rust's refusal (for example the last signed-in community).
+	const confirmLeave = (community: Community, remove: boolean) => {
+		const name = community.name || community.url;
+		ModalCommands.push(
+			modal(() =>
+				createElement(TypedConfirmModal, {
+					title: remove ? `Remove ${name} from this PC?` : `Sign out of ${name}?`,
+					body: remove
+						? 'This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the community again later with an invitation.'
+						: 'Relay forgets the saved sign-in for this community on this PC. The community stays in your list, and you can sign in again with your password.',
+					expected: null,
+					confirmLabel: remove ? 'Remove from this PC' : 'Sign out',
+					run: () =>
+						RelayHost.call(remove ? 'communities.remove' : 'communities.sign_out', {url: community.url}).then(reload),
+				}),
+			),
+		);
 	};
 
 	if (!RelayHost.connected) {
@@ -88,15 +121,34 @@ const RelayConnectionsTab: React.FC = observer(() => {
 									<span className={styles.listRowTitle}>{community.name}</span>
 									<span className={styles.listRowMeta}>{community.account_free ? 'Account-free connection' : community.url}</span>
 								</div>
-								{community.connected ? (
-									<span className={styles.badgeGood}>
-										<Trans>Connected</Trans>
-									</span>
-								) : (
-									<Button small variant="secondary" onClick={() => run('communities.switch', {url: community.url})}>
-										<Trans>Switch</Trans>
+								<div className={styles.row}>
+									{community.connected ? (
+										<span className={styles.badgeGood}>
+											<Trans>Connected</Trans>
+										</span>
+									) : (
+										<Button
+											small
+											variant="secondary"
+											onClick={() => void RelayScreens.openFlow('sign_in', {url: community.url})}
+										>
+											<Trans>Sign in</Trans>
+										</Button>
+									)}
+									{community.connected && !community.current && (
+										<Button small variant="secondary" onClick={() => run('communities.switch', {url: community.url})}>
+											<Trans>Show its settings</Trans>
+										</Button>
+									)}
+									{community.connected && (
+										<Button small variant="secondary" onClick={() => confirmLeave(community, false)}>
+											<Trans>Sign out</Trans>
+										</Button>
+									)}
+									<Button small variant="danger" onClick={() => confirmLeave(community, true)}>
+										<Trans>Remove</Trans>
 									</Button>
-								)}
+								</div>
 							</div>
 						))}
 						<div className={styles.row}>

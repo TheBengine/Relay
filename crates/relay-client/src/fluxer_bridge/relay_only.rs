@@ -18,6 +18,8 @@ use relay_protocol::{Bootstrap, ProtectionLevel};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+#[path = "relay_only_access.rs"]
+mod access;
 #[path = "relay_only_account.rs"]
 mod account;
 #[path = "relay_only_backups.rs"]
@@ -30,6 +32,8 @@ mod discord;
 mod flows;
 #[path = "relay_only_friends.rs"]
 mod friends;
+#[path = "relay_only_history.rs"]
+mod history;
 #[path = "relay_only_hosting.rs"]
 mod hosting;
 #[path = "relay_only_hosts.rs"]
@@ -68,6 +72,8 @@ struct State {
     /// The community the Relay settings are about (`communities.switch`),
     /// by server URL. None: the first signed-in one.
     selected_url: Option<String>,
+    /// The open-mode consent last handed to the core, per server id.
+    consent_sent: std::collections::HashMap<String, Option<u64>>,
 }
 
 thread_local! {
@@ -88,16 +94,19 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("e2ee.notice.dismiss", |core, params| e2ee_action(core, "e2ee.notice.dismiss", params))
         .register("e2ee.devices.revoke", |core, params| e2ee_action(core, "e2ee.devices.revoke", params))
         .register("e2ee.device.reset", |core, params| e2ee_action(core, "e2ee.device.reset", params))
-        .register("e2ee.transfer.get", e2ee_transfer_get)
         .register("protection.get", protection_get)
         .register("protection.set", protection_set)
+        .register("e2ee.open_mode.accept", open_mode_accept)
         .register("communities.list", communities_list)
         .register("communities.switch", communities_switch)
+        .register("communities.sign_out", |core, params| communities_leave(core, params, false))
+        .register("communities.remove", |core, params| communities_leave(core, params, true))
         .register("panel.get", panel_get)
         .register("panel.input", panel_input)
         .register("panel.action", panel_action);
     settings::register(&mut d);
     squads::register(&mut d);
+    history::register(&mut d);
     sounds::register(&mut d);
     flows::register(&mut d);
     d
@@ -106,6 +115,8 @@ fn dispatcher() -> Dispatcher<Core> {
 fn tick(core: &mut Core) {
     updates::tick(core);
     flows::tick(core);
+    access::tick(core);
+    history::tick(core);
     backups::tick(core);
     account::tick(core);
     sounds::tick(core);
@@ -133,6 +144,10 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
                 Value::Null => json!({}),
                 other => other.clone(),
             };
+            if method == access::METHOD && params.is_object() {
+                access::invoke(core, id, &params);
+                return true;
+            }
             let call = Invoke { id, method: method.to_owned(), params };
             if !call.params.is_object() {
                 Outgoing::Result { id, result: Err(ApiError::bad_request("Parameters must be an object.")) }
@@ -150,6 +165,8 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
 
 fn on_update(core: &mut Core, update: &Update) {
     flows::on_update(core, update);
+    access::on_update(core, update);
+    history::on_update(core, update);
     updates::on_update(update);
     uploads::on_update(core, update);
     chat_features::on_update(core, update);
@@ -170,6 +187,10 @@ fn on_update(core: &mut Core, update: &Update) {
         // A new snapshot can change protection, ownership or the list of
         // communities: let the open pages read again.
         Update::Connected { .. } | Update::AccountLoginComplete { .. } | Update::Bootstrap(_) | Update::Disconnected => {
+            if let Some(server_id) = core.active_server().map(str::to_owned) {
+                let fresh = matches!(update, Update::Connected { .. } | Update::AccountLoginComplete { .. });
+                sync_consent(core, &server_id, fresh);
+            }
             push(core, "e2ee");
             push(core, "connection");
         }
@@ -289,13 +310,9 @@ fn e2ee_action(core: &mut Core, method: &str, params: &Value) -> Result<Value, A
 
 /// History transfer between this person's devices (R7) is wired with the
 /// backup work; until then the page shows why it is not offered.
-fn e2ee_transfer_get(_: &mut Core, _: &Value) -> Result<Value, ApiError> {
-    Ok(json!({
-        "available": false,
-        "unavailable_reason": "Moving history between your devices is not connected in this window yet. Use the classic Relay window for now.",
-        "pending": false,
-        "sending": false,
-    }))
+/// This PC's encryption device is known (it is needed to create a backup).
+pub(super) fn own_device_known() -> bool {
+    STATE.with(|state| state.borrow().crypto.as_ref().is_some_and(|status| !status.own_device_id.is_empty()))
 }
 
 // ---- message protection -------------------------------------------------------
@@ -311,7 +328,8 @@ fn protection_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     };
     // The person's own agreement to open mode is kept in the preferences,
     // which this window reads once the shared preference access lands.
-    Ok(e2ee::protection(&bootstrap.protection, None, is_owner(bootstrap), url))
+    let accepted = saved_consent(&bootstrap.server_id, url).flatten();
+    Ok(e2ee::protection(&bootstrap.protection, accepted, is_owner(bootstrap), url))
 }
 
 fn protection_set(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
@@ -334,6 +352,87 @@ fn protection_set(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         expected_revision: bootstrap.protection.revision,
     };
     send(core, command)
+}
+
+// ---- open-mode consent (R6) ----------------------------------------------------
+
+/// The saved community's agreement to the open mode: Some(None) when saved
+/// without one, None when the community is not saved on this PC.
+fn saved_consent(server_id: &str, url: &str) -> Option<Option<u64>> {
+    let saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
+    saved.iter().find(|c| same_community(c, server_id, url)).map(|c| c.open_protection_accepted)
+}
+
+/// As the classic `saved_community_index`: by server id, or by address for an
+/// entry saved before server ids were kept.
+fn same_community(saved: &crate::community::SavedCommunity, server_id: &str, url: &str) -> bool {
+    if saved.server_id.is_empty() {
+        saved.url == url
+    } else {
+        saved.server_id == server_id
+    }
+}
+
+fn store_consent(server_id: &str, url: &str, accepted: Option<u64>) -> Result<(), ApiError> {
+    let mut saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
+    let entry = saved
+        .iter_mut()
+        .find(|c| same_community(c, server_id, url))
+        .ok_or_else(|| ApiError::not_available("Relay can remember this only for a community saved on this PC."))?;
+    entry.open_protection_accepted = accepted;
+    super::media::prefs_set("communities", &saved).map_err(|error| ApiError::failed(format!("Relay could not save your choice: {error}")))
+}
+
+/// `e2ee.open_mode.accept {accepted, revision}`: this person's own choice to
+/// send without end-to-end encryption while the owner's open mode lasts. It
+/// applies to that one revision only (`crate::protection`).
+fn open_mode_accept(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let community = community_of(core, params);
+    let Some((bootstrap, url)) = selected(core, community.as_deref()) else {
+        return Err(ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."));
+    };
+    let accepted = params.get("accepted").and_then(Value::as_bool).ok_or_else(|| ApiError::field("accepted", "`accepted` is missing"))?;
+    e2ee::same_revision(params, bootstrap.protection.revision)?;
+    if accepted && bootstrap.protection.level != ProtectionLevel::Open {
+        return Err(ApiError::failed("This community is end-to-end encrypted again. Nothing to accept."));
+    }
+    let (server_id, url) = (bootstrap.server_id.clone(), url.to_owned());
+    store_consent(&server_id, &url, accepted.then_some(bootstrap.protection.revision))?;
+    sync_consent(core, &server_id, true);
+    push(core, "e2ee");
+    Ok(json!({}))
+}
+
+/// Hands the saved agreement to the core for the server it is connected to,
+/// as the classic `sync_open_consent`: a spent agreement is dropped, and the
+/// value goes out only when it changed (or `force`, after a new connection).
+fn sync_consent(core: &mut Core, server_id: &str, force: bool) {
+    if core.active_server() != Some(server_id) {
+        return;
+    }
+    let Some(bootstrap) = core.server(server_id) else {
+        return;
+    };
+    let Some(url) = core.server_url(server_id).map(str::to_owned) else {
+        return;
+    };
+    let protection = bootstrap.protection.clone();
+    let origin = origin_of(bootstrap, &url);
+    let Some(accepted) = saved_consent(server_id, &url) else {
+        return;
+    };
+    let retained = crate::protection::retained_consent(&protection, accepted);
+    if retained != accepted && store_consent(server_id, &url, retained).is_err() {
+        eprintln!("relay-web: could not forget a spent open-mode agreement");
+    }
+    let value = crate::protection::consent_for(&protection, retained);
+    let changed = STATE.with(|state| state.borrow_mut().consent_sent.insert(server_id.to_owned(), value) != Some(value));
+    if changed || force {
+        if let Err(refused) = core.send(Command::OpenConsent { origin, revision: value }) {
+            eprintln!("relay-web: open-mode consent not handed over: {:?}", refused.body);
+            STATE.with(|state| state.borrow_mut().consent_sent.remove(server_id));
+        }
+    }
 }
 
 // ---- communities ----------------------------------------------------------------
@@ -387,6 +486,81 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
     push(core, "e2ee");
     push(core, "connection");
     Ok(json!({}))
+}
+
+/// `communities.sign_out {url}` forgets the saved sign-in and ends the session
+/// on the server; the community stays in the list. `communities.remove {url}`
+/// also takes it off this PC, as the classic "Remove from this device…".
+/// Neither touches the server, the account, messages or encryption keys.
+fn communities_leave(core: &mut Core, params: &Value, remove: bool) -> Result<Value, ApiError> {
+    let url = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "url")?;
+    let url = crate::community::normalize_url(url).map_err(|error| ApiError::field("url", error))?;
+    let mut saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
+    let same = |other: &str| crate::community::normalize_url(other).ok().as_deref() == Some(url.as_str());
+    let signed_in: Vec<(String, String)> = core
+        .servers()
+        .iter()
+        .filter_map(|b| Some((b.server_id.clone(), core.server_url(&b.server_id)?.to_owned())))
+        .collect();
+    let server_id = signed_in.iter().find(|(_, u)| same(u)).map(|(id, _)| id.clone());
+    if server_id.is_none() && !saved.iter().any(|c| same(&c.url)) {
+        return Err(ApiError::field("url", "This community is not saved on this PC."));
+    }
+    // The page needs a server behind it, so the last one is signed out from
+    // Fluxer's own account menu, which goes back to the sign-in page.
+    let next = signed_in.iter().find(|(_, u)| !same(u)).cloned();
+    let active = server_id.is_some() && core.active_server() == server_id.as_deref();
+    if active && next.is_none() {
+        return Err(ApiError::new(
+            ErrorCode::NotAvailable,
+            "This is the only community you are signed in to here. Use Log out in your account menu instead.",
+        ));
+    }
+    send(core, Command::ForgetCommunity { url: url.clone() })?;
+    if let Some(id) = &server_id {
+        drop_guild(core, id);
+    }
+    if active {
+        if let Some((next_id, next_url)) = next {
+            // Counted as a switch, so the page keeps its other guilds.
+            core.switching = Some((next_id, Vec::new(), super::now_ms()));
+            send(core, Command::SwitchCommunity { url: next_url })?;
+        }
+    }
+    if remove {
+        saved.retain(|c| !same(&c.url));
+        let mut result = super::media::prefs_set("communities", &saved);
+        let start: Option<String> = super::media::prefs_get("server");
+        if start.as_deref().is_some_and(same) {
+            let other = saved.first().map(|c| c.url.clone()).unwrap_or_default();
+            result = result.and_then(|_| super::media::prefs_set("server", &other));
+        }
+        result.map_err(|error| ApiError::failed(format!("Relay could not save your settings: {error}")))?;
+    }
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.selected_url.as_deref().is_some_and(same) {
+            state.selected_url = None;
+        }
+    });
+    push(core, "connection");
+    push(core, "e2ee");
+    Ok(json!({}))
+}
+
+/// Takes a signed-out server off the page: Fluxer drops a guild on a
+/// GUILD_DELETE without `unavailable`.
+fn drop_guild(core: &mut Core, server_id: &str) {
+    if core.engine().remove_server(server_id).is_none() {
+        return;
+    }
+    core.urls.remove(server_id);
+    if let Some(guild) = core.ids().existing(Kind::Community, server_id) {
+        core.engine().dispatch(&relay_fluxer_bridge::Dispatch {
+            event: "GUILD_DELETE",
+            data: json!({ "id": guild.to_string() }),
+        });
+    }
 }
 
 // ---- panels -------------------------------------------------------------------
@@ -496,6 +670,8 @@ mod tests {
         assert!(d.has("squads.add") && d.has("panel.input") && d.has("panel.action"));
         assert!(d.has("flow.open") && d.has("flow.close"));
         assert!(d.has("sounds.import") && d.has("audio.ptt_key.set"));
-        assert!(d.missing().contains(&"access.check"), "the access check is not wired yet");
+        // access.check answers later, outside the dispatcher (relay_only_access.rs).
+        let missing: Vec<&str> = d.missing().into_iter().filter(|m| *m != access::METHOD && methods::owner(m) == Some(Owner::RelayOnly)).collect();
+        assert_eq!(missing, vec!["audio.diagnostics.watch"], "every catalogued method has a handler");
     }
 }

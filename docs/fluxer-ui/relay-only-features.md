@@ -73,7 +73,7 @@ inside the same tab, in Fluxer's style. Audio never runs in the WebView.
 | ID | Function | Relay source | Fluxer has | New UI | Owner |
 | --- | --- | --- | --- | --- | --- |
 | R37 | How to connect: Automatic, direct address, Tailscale, iroh account-free; allow http sign-in over the internet | `connection_route_settings`, `route_choice.rs` | No | New settings tab **Connections** (App settings group) replacing Fluxer's linked-accounts tab label clash: Fluxer's "Connections" is renamed "Linked accounts" | R · `connection.*` |
-| R38 | Your communities: saved servers, add a community, change a community's connection method, sign out of one community | `connections_page`, `admin_ui.rs` | Server list only | Same tab, list section | R |
+| R38 | Your communities: saved servers, add a community, sign out of one community, remove one from this PC. A joined community keeps the connection it was joined with (as in the classic window): to change it, remove it and join again with an invitation | `connections_page`, `admin_ui.rs` | Server list only | Same tab, list section | R |
 | R39 | Join with an invitation that offers several routes; route choice; firewall check; Tailscale connect; LAN first-use pairing code | `routing_ui.rs`, `invitation*.rs`, `firewall_check.rs`, `tailscale_connect.rs`, `lan_pairing_ui.rs` | Invite accept modal | Fluxer's InviteAcceptModal plus a Relay **route step** | R · `invite.*` |
 | R40 | relay:// links and invitations from another app instance | `invitation_launch*.rs`, `url_protocol*.rs` | Deep links | Same route step | R (UI), F (link delivery) |
 

@@ -67,7 +67,6 @@ export const RELAY_METHODS = [
 	'connection.get',
 	'connection.patch',
 	'communities.list',
-	'communities.set_route',
 	'communities.sign_out',
 	'communities.remove',
 	'panel.get',
@@ -87,10 +86,10 @@ export const RELAY_TOPICS = [
 	'panel',
 ] as const;
 
-type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}` | `people.${string}`;
+type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}` | `messaging.${string}` | `people.${string}`;
 
 export type RelayMethod = (typeof RELAY_METHODS)[number] | OtherStreamMethod;
-export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'people';
+export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'people' | 'messaging.sendWait' | 'messaging.protection';
 
 export const RELAY_PANELS = [
 	'hosting',

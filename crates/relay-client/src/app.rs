@@ -41,7 +41,7 @@ mod account_start_ui;
 #[path = "dm_navigation_native_fixture.rs"]
 mod dm_navigation_native_fixture;
 #[path = "admin_ui.rs"]
-mod admin_ui;
+pub(crate) mod admin_ui;
 #[path = "app_dialogs.rs"]
 mod app_dialogs;
 #[path = "image_viewer.rs"]

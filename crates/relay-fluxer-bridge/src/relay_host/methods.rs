@@ -13,7 +13,7 @@ pub enum Owner {
     RelayOnly,
     /// "Move voice and screen share to new UI": `call.*`, `devices.*`.
     Voice,
-    /// "Move messaging to the new UI": `clips.*`, `files.*`.
+    /// "Move messaging to the new UI": `clips.*`, `files.*`, `messaging.*`.
     Messaging,
     /// "Move friends and DMs to new UI": `people.*` (group invitations).
     People,
@@ -26,6 +26,7 @@ pub const OTHER_NAMESPACES: &[(&str, Owner)] = &[
     ("devices.", Owner::Voice),
     ("clips.", Owner::Messaging),
     ("files.", Owner::Messaging),
+    ("messaging.", Owner::Messaging),
     ("people.", Owner::People),
 ];
 
@@ -142,7 +143,6 @@ pub const METHODS: &[Method] = &[
     read("connection.get", "R37", "How to connect for new invitations, and allow http sign-in"),
     write("connection.patch", "R37", "Change the connection method"),
     read("communities.list", "R38", "Saved communities with their connection and sign-in state"),
-    write("communities.set_route", "R38", "Change one community's connection method"),
     action("communities.sign_out", "R38", "Sign out of one community"),
     action("communities.remove", "R38", "Forget a saved community on this PC"),
     // Tabs whose content depends on many states (hosting, hosts, account,

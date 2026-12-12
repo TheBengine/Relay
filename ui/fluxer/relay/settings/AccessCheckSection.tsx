@@ -6,75 +6,102 @@
 // the server's own rule check; Rust turns it into the egui page's sentences
 // (access_check.rs explain()).
 //
-// access.check {channel_id} -> {members: [{user_id, name}]}
-// access.check {channel_id, user_id} -> {headline, lines: [{label, allowed, why}], note}
+// access.check {channel_id} -> {channel, people: [{id, name}], result: null}
+// access.check {channel_id, user_id} -> the same with
+//   result: {headline, lines: [{label, allowed, why}], notes: [text]}
+// Ids are Fluxer's snowflakes; Rust maps them to Relay's.
 
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
+import {Button} from '@app/features/ui/button/Button';
 import {Trans} from '@lingui/react/macro';
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {ChoiceRow, FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
 
-interface Members {
-	members: Array<{user_id: string; name: string}>;
-}
-
-interface Answer {
-	headline: string;
-	lines: Array<{label: string; allowed: boolean; why: string}>;
-	note?: string | null;
+interface Check {
+	channel: string;
+	people: Array<{id: string; name: string}>;
+	result: {
+		headline: string;
+		lines: Array<{label: string; allowed: boolean; why: string}>;
+		notes: Array<string>;
+	} | null;
 }
 
 export function AccessCheckSection({channelId}: {channelId: string}) {
-	const [members, setMembers] = useState<Members['members']>([]);
+	const [people, setPeople] = useState<Check['people']>([]);
 	const [userId, setUserId] = useState<string>('');
-	const [answer, setAnswer] = useState<Answer | null>(null);
+	const [answer, setAnswer] = useState<Check['result']>(null);
+	const [asking, setAsking] = useState(false);
 	const [error, setError] = useState<RelayError | null>(null);
 
 	useEffect(() => {
-		RelayHost.call<Members>('access.check', {channel_id: channelId})
-			.then((value) => setMembers(value.members))
+		RelayHost.call<Check>('access.check', {channel_id: channelId})
+			.then((value) => setPeople(value.people))
 			.catch(setError);
 	}, [channelId]);
 
-	useEffect(() => {
-		if (!userId) return;
+	const ask = useCallback(() => {
 		setAnswer(null);
 		setError(null);
-		RelayHost.call<Answer>('access.check', {channel_id: channelId, user_id: userId})
-			.then(setAnswer)
-			.catch(setError);
+		if (!userId) return;
+		setAsking(true);
+		RelayHost.call<Check>('access.check', {channel_id: channelId, user_id: userId})
+			.then((value) => setAnswer(value.result))
+			.catch(setError)
+			.finally(() => setAsking(false));
 	}, [channelId, userId]);
+	useEffect(ask, [ask]);
 
 	return (
 		<SettingsSection
 			id="relay-access-check"
 			title={<Trans>Check access</Trans>}
-			description={<Trans>What one member can do in this channel, and why.</Trans>}
+			description={<Trans>What one person can do in this channel, and why. The server answers with its current rules, so save your changes first.</Trans>}
 		>
-			<div className={styles.stack}>
+			<div className={styles.stack} data-flx="relay.access-check">
 				<ChoiceRow
 					id="access-member"
-					label={<Trans>Member</Trans>}
+					label={<Trans>Person</Trans>}
 					value={userId}
-					options={[{value: '', label: 'Choose a member'}, ...members.map((m) => ({value: m.user_id, label: m.name}))]}
+					options={[{value: '', label: 'Choose a person'}, ...people.map((p) => ({value: p.id, label: p.name}))]}
 					onChange={setUserId}
 				/>
+				{!userId && (
+					<Note>
+						<Trans>Choose a person to see what they can do here and why.</Trans>
+					</Note>
+				)}
+				{asking && (
+					<Note>
+						<Trans>Asking the server…</Trans>
+					</Note>
+				)}
 				{answer && (
 					<div className={styles.card} data-flx="relay.access-check.answer">
-						<span>{answer.headline}</span>
+						<strong>{answer.headline}</strong>
 						<div className={styles.list}>
 							{answer.lines.map((line) => (
-								<div key={line.label} className={styles.listRowMain}>
+								<div key={line.label} className={styles.listRow}>
+									<div className={styles.listRowMain}>
+										<span className={styles.listRowTitle}>{line.label}</span>
+										<span className={styles.listRowMeta}>{line.why}</span>
+									</div>
 									<span className={line.allowed ? styles.badgeGood : styles.fieldError}>
-										{line.allowed ? '✓' : '✕'} {line.label}
+										{line.allowed ? <Trans>Allowed</Trans> : <Trans>Not allowed</Trans>}
 									</span>
-									<span className={styles.listRowMeta}>{line.why}</span>
 								</div>
 							))}
 						</div>
-						{answer.note && <Note>{answer.note}</Note>}
+						{answer.notes.map((note) => (
+							<Note key={note}>{note}</Note>
+						))}
+						<div className={styles.row}>
+							<Button small variant="secondary" onClick={ask}>
+								<Trans>Check again</Trans>
+							</Button>
+						</div>
 					</div>
 				)}
 				<FieldError error={error} />

@@ -60,7 +60,7 @@ export const RelayScreens = {
 
 	/**
 	 * A Rust-driven Relay flow: 'join' (invitation or address, also relay://
-	 * links), 'invite', 'host_setup', 'handover', 'relay_account', 'password_reset'.
+	 * links), 'invite', 'host_setup', 'handover', 'relay_account', 'password_reset', 'sign_in'.
 	 */
 	async openFlow(kind: FlowKind, params?: Record<string, unknown>): Promise<void> {
 		const {FlowModal} = await import('../modals/FlowModal');

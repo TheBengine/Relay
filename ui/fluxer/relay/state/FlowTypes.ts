@@ -11,7 +11,7 @@
 // field, value}; flow.action {flow_id, action}; flow.close {flow_id}.
 // Topic `flow` pushes {flow_id, view} on every change; view null = finished.
 
-export type FlowKind = 'join' | 'invite' | 'host_setup' | 'handover' | 'relay_account' | 'password_reset';
+export type FlowKind = 'join' | 'invite' | 'host_setup' | 'handover' | 'relay_account' | 'password_reset' | 'sign_in';
 
 export type FlowBlock =
 	| {kind: 'text' | 'note' | 'success' | 'error'; text: string}
