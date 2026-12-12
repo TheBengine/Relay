@@ -146,14 +146,16 @@ notification from `NotificationUtils.showNotification` to the Relay method
 (`ui/fluxer/relay/people/RelayNotifications.ts`). Rust shows it with Relay's
 `Notifications` and reports a click as the `people` event
 `{notification_click: {url}}`; the page then opens that address. The text the
-page sends is already on its screen, so nothing secret passes. Fluxer's
-"enable desktop notifications" bar asks once (opt-in, as Relay's default);
-no browser permission is involved. The WebView still denies every browser
+page sends is already on its screen, so nothing secret passes. They are off until the person turns them on
+in Settings › Notifications (opt-in, as Relay's default). The WebView still denies every browser
 permission.
 
-Not in this area's files: the tray icon, close-to-tray and bringing the
-window forward on a click live in the window host (`web_shell.rs`, the
-foundation's); asked of the foundation 12 Dec. Native ringing for private
+A click also brings the window forward (`Core::show_window`, also from the
+notification area). The same patch hides Fluxer's "Enable desktop
+notifications" bar in the Relay window and makes the switch in Settings ›
+Notifications turn Relay's notifications on and off without a browser
+permission. The tray icon and close-to-tray are the window host's
+(`web_shell.rs`, foundation). Native ringing for private
 calls (`call_alerts`) is the voice thread's; in relay-web an incoming call
 rings with Fluxer's own page sound for now, and native ringing will reuse
 this area's `Notifications`. Fluxer's push subscription routes

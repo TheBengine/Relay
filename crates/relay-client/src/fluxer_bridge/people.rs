@@ -1183,6 +1183,7 @@ fn tick(core: &mut Core) {
                 .map(|(_, url)| url.clone())
         });
         let Some(url) = url else { continue };
+        core.show_window();
         core.deliver(&json!({
             "kind": "event",
             "topic": "people",
