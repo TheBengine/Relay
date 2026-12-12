@@ -64,20 +64,30 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut serde_json::Value)
 fn op(core: &mut Core, op: u8, data: &serde_json::Value) -> bool
 fn invoke(core: &mut Core, id: u64, method: &str, params: &serde_json::Value) -> bool
 fn tick(core: &mut Core)
+fn features(features: &mut discovery::Features)
 ```
 
 - Register with two lines in `fluxer_bridge/mod.rs`: `mod <area>;` and your `AREA` in the `AREAS` list, before `foundation::AREA`. Give only the hooks you need.
 - `Outcome::Now(Response)` answers at once.
 - `Outcome::Later(ticket)`: get `ticket` from `core.defer()`, send your `Command` with `core.send(command)` (a refusal comes back as a ready 503 `Response`), remember the ticket by your request id, and call `core.complete(ticket, response)` when the matching `Update` arrives in `on_update`. A ticket that is not completed in 30 s is answered with 504.
-- Relay's core holds one active server connection. For a command that belongs to one server use `core.on_server(server_id, command)`: it switches to that server first when needed and sends the command once the server is connected. It answers 503 `RELAY_BUSY` when a switch to another server is already running, and drops a queued command after 30 s. `core.active_server()` names the connected server.
+- Relay's core holds one active server connection. For a command that belongs to one server use `core.on_server(server_id, command)`: it switches to that server first when needed and sends the command once the server is connected. It answers 503 `RELAY_BUSY` when a switch to another server is already running, and drops a queued command after 30 s. `core.active_server()` names the connected server. Every server in `preferences.json` `communities` is in the rail from the start: the ones without a connection in this run are placeholders (name, no channels), `core.server(id)` is `None` for them and the `guild` hook does not run on them. Selecting one connects to it (`Command::Resume` with the saved sign-in) and its `GUILD_CREATE` fills it in; if that server does not answer within 30 s the core goes back to the one that worked. Live events only arrive from the connected server.
 - `tick` runs about every 100 ms on the bridge thread, for timeouts of your own.
 - `core.data_dir()` is the folder for small files of your area (the config folder of this install).
+- `features` turns on the parts of the client your area serves in the discovery document (`|features| features.gifs = true`). Do not edit the discovery call in `mod.rs`. Limits that differ from the client's defaults go in `features.limits` by Fluxer's limit key (`features.limits.insert("max_guild_emojis", 250)`); they are sent as one rule for everyone.
+- A binary answer (media decrypted in Rust): `Outcome::Bytes(Bytes { status, content_type, bytes })` when it is known now, or `Outcome::Later(ticket)` and `core.complete_bytes(ticket, bytes)`. `bytes` is a `Zeroizing<Vec<u8>>`; it is sent from memory with `Cache-Control: no-store` and `nosniff`. There are no Range requests yet.
+- `core.quit()` ends Relay cleanly: the bridge finishes its loop turn, saves its state and stops, then the window closes.
+- `core.show_window()` brings the window back from the notification area icon and to the front (for a click on a notification). The window has the same icon by the clock as the classic one and hides to it on close when `close_to_tray` is on in `preferences.json`.
+- `core.take_invitations()` hands over the invitation links that came from outside: the one Relay was started with and those a second start passes on through the single-instance channel (the window comes forward by itself). They wait until somebody takes them, so the area that owns the join screen drains them in its `tick` hook. A link is a capability: never print it.
+- The window remembers its size and whether it was maximized in `web-window.json` in the settings folder, shows Relay's icon, and starts hidden with `--start-in-tray`.
 - `core.request_id()` gives a `request_id` for a `Command` that no other area uses.
 - The bridge runs on one thread. Keep your pending requests in a `thread_local!` map in your file, or ask for a field on `Core`.
 - `Core` also has: `servers()` and `server(id)` (last `Bootstrap` per signed-in server), `server_url(id)`, `ids()`, `engine()`, `origin()` (media URLs must be absolute on it), `now_ms()`, `dispatch(Dispatch)`, `deliver(&json)`, `repaint_context()`, `page_token()`.
 - Areas are asked in list order; the first `Some` wins. Every area returns `None` outside its own written list of routes. Path prefixes: `guild_admin` has `/guilds`, `/invites`, `/webhooks`, `/reports`; `people` has `/auth`, `/users`, `/relationships`; `messaging` has `/channels` (except the call routes), `/read-states`, `/search/messages`, `/gifs`; `voice` has `/channels/{id}/call*`, `/rtc-regions`, `/streams`, `/guilds/{id}/voice-states`.
 - The foundation's stand-ins (`POST /auth/login`, `GET /users/@me`, newest page of `GET /channels/{id}/messages`) are asked last, so claiming the path replaces them.
 - Build and try on Linux: `cargo build -p relay-client --no-default-features --features eframe/x11,web-ui-loopback --bin relay-web`, then run it with `--client <web folder from scripts/build-web-ui.sh> --loopback <port>` and `RELAY_TEST_SERVER`, `RELAY_TEST_USERNAME`, `RELAY_TEST_PASSWORD` set for a relay-server you started. Client unit tests still run only on Windows, so keep logic in the pure crate.
+- On Linux set `RELAY_CRYPTO_DIR` and `RELAY_CONFIG_DIR` to writable folders for such a run; without the first, the sign-in at start fails without a message.
+- `relay-web` starts after the classic startup steps in `main.rs` (installation check, single instance for the personal profile, profile paths, chosen data location, updater TLS), so `data_location::managed()` and friends are set as in the classic window.
+- Pictures of the real window on Windows without showing it: build with the feature `web-ui-proof` and set `RELAY_WEB_PROOF_PORT=<port>`. The window is then cloaked and never takes focus, the page is English, and `python scripts/web-ui-proof.py --port <port> --out <folder> --username .. --password .. --community ..` signs in and takes pictures over the DevTools protocol. The feature is never in a shipped build.
 - The loopback run is for development only and is not in the shipped build. It injects the same init script as the window, so gateway frames and `relay.invoke` travel over one host channel (`/__relay/host`) exactly as they travel over IPC in WebView2.
 - Seen in the browser: when HELLO arrives before the client's wasm library is ready, the client logs "Gateway outbound compression failed", reconnects and sends plain text frames. The bridge takes both.
 
@@ -123,9 +133,13 @@ Fluxer's source is not kept in Relay's repository (Benjamin, 11 December 2026). 
 - applies `ui/fluxer-patches/<area>/NNN-name.patch` in name order. A patch is in `git diff` format with paths from Fluxer's repository root. Keep patches small and mark each changed place with `// relay-patch: <reason>`.
 - copies `ui/fluxer/overrides/` over Fluxer's tree (whole-file replacements, used for Relay's own artwork),
 - copies `ui/fluxer/relay/` to `fluxer_app/src/relay/`, so our own TypeScript is imported as `@app/relay/...`,
-- builds, and writes the web folder without source maps, with `static/emoji`, `NOTICE.md`, `LICENSE` and `FLUXER_COMMIT`.
+- builds, and writes the web folder without source maps, with `static/emoji`, `NOTICE.md`, `LICENSE` and `FLUXER_COMMIT`. With `--archive <web.zip>` it also packs the folder into the one file a shipped Relay carries beside `relay-web`. `relay-web --client` takes the folder or the archive; without the option it looks for `web.zip`, then `web`, beside the program.
 
 ## Branches
 
 - Work on your own branch and draft PR. Base on `main` now; merge `claude/project-thread-wqjr3a` into your branch when you need the crate or the wiring. The crate with `ids` and the shared types is there from the first push.
 - Do not edit foundation files. If something is missing, message the foundation thread with the signature you need.
+
+## Packaging (opt-in, not live)
+
+`scripts/build.ps1 -WebUiArchive <web.zip>` also builds `relay-web.exe` (feature `web-ui`) and puts it in `dist` next to `web.zip`, where `relay-web.exe` looks for it by default. It is refused if it is not a GUI program. Without the switch the build is unchanged. Nothing starts `relay-web.exe` yet: the launcher, the binary manifest, the installer payload and the update publication do not know it. Those follow once it is decided how the new interface goes live. This switch has not been run on Windows yet.
