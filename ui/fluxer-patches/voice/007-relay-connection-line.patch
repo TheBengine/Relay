@@ -1,0 +1,26 @@
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+index 95b7518..7027552 100644
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+@@ -37,6 +37,9 @@ import {
+ } from '@app/features/voice/components/voice_connection_status/shared';
+ import {VoiceDetailsPopout} from '@app/features/voice/components/voice_connection_status/VoiceDetailsPopout';
+ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
++import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime'; // relay-patch: Relay calls
++import {RelayConnectionLine} from '@app/relay/voice/components/RelayConnectionLine'; // relay-patch: Relay calls
++import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom'; // relay-patch: Relay calls
+ import StageOptimisticRoles from '@app/features/voice/state/StageOptimisticRoles';
+ import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+ import {readEffectiveNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionRuntime';
+@@ -224,7 +227,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
+ 				className={styles.statusRow}
+ 				data-flx="voice.voice-connection-status.voice-connection-status-inner.status-row"
+ 			>
+-				{isConnected ? (
++				{isRelayVoiceRoom(VoiceRuntime.room) ? (
++					// relay-patch: Relay's Rust core reports the line; Fluxer's latency history stays empty.
++					<RelayConnectionLine />
++				) : isConnected ? (
+ 					<Tooltip
+ 						text={
+ 							currentLatency !== null

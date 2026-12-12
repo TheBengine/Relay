@@ -1,0 +1,39 @@
+diff --git a/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.tsx b/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.tsx
+index 5857e9c..295ede2 100644
+--- a/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.tsx
++++ b/fluxer_app/src/features/voice/components/modals/ScreenSharePickerModal.tsx
+@@ -68,6 +68,10 @@ import {
+ import {useVoiceEngineV2Model} from '@app/features/voice/engine/MediaEngineFacade';
+ import VoiceDevicePermissionState from '@app/features/voice/engine/VoiceDevicePermissionState';
+ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
++// relay-patch: Relay calls share through Relay's own picker and capture in Rust.
++import {openRelaySharePicker} from '@app/relay/voice/components/RelaySharePicker';
++import {relayHost} from '@app/relay/voice/RelayVoiceAppBinding';
++import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom';
+ import {selectVoiceEngineV2AppConnection} from '@app/features/voice/engine/v2/VoiceEngineV2AppSelectors';
+ import {useMediaDevices} from '@app/features/voice/hooks/useMediaDevices';
+ import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShareSource';
+@@ -374,6 +378,11 @@ export async function preloadScreenSharePickerSources(): Promise<ScreenSharePick
+ }
+ 
+ export async function openScreenSharePickerModal(): Promise<void> {
++	if (isRelayVoiceRoom(VoiceRuntime.room)) {
++		// relay-patch: never fall back to the page's getDisplayMedia in a Relay call.
++		openRelaySharePicker(relayHost(), 'start');
++		return;
++	}
+ 	if (!getElectronAPI()) {
+ 		ModalCommands.push(
+ 			ModalCommands.modal(() => (
+@@ -392,6 +401,11 @@ export async function openScreenSharePickerModal(): Promise<void> {
+ export async function openScreenShareSourceSwitcherModal(
+ 	options: {initialTab?: ScreenSharePickerTab} = {},
+ ): Promise<void> {
++	if (isRelayVoiceRoom(VoiceRuntime.room)) {
++		// relay-patch: switching what is shared also goes through Relay's picker.
++		openRelaySharePicker(relayHost(), 'switch');
++		return;
++	}
+ 	if (!getElectronAPI()) {
+ 		await switchConfiguredDisplayScreenShare(null);
+ 		return;

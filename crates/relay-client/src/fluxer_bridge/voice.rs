@@ -34,6 +34,7 @@ pub(super) const AREA: Area = Area {
     op,
     invoke,
     tick,
+    features: |features| features.voice = true,
     ..Area::NONE
 };
 
@@ -243,9 +244,19 @@ struct Voice {
     extras: ExtrasTracker,
     /// Private call requests on their way: request id to server id.
     private_requests: HashMap<u64, String>,
+    /// The server whose connection holds the call. The core runs commands
+    /// only on its active server, and the page may have switched away to
+    /// read another server, so call commands go out with `Core::on_server`.
+    call_server: Option<String>,
+    /// Who sat in which voice room at the last snapshot, for the join and
+    /// leave sounds (`sound_cues::room_change`, as the egui app plays them).
+    room_snapshot: Option<Bootstrap>,
     last_line: Option<Instant>,
     #[cfg(feature = "native-rtc")]
     last_sharing: [bool; 2],
+    /// Call video on its way into the page.
+    #[cfg(all(windows, feature = "native-rtc"))]
+    video: super::video_frames::VideoOut,
 }
 
 thread_local! {
@@ -264,9 +275,13 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             speaking: SpeakingTracker::default(),
             extras: ExtrasTracker::default(),
             private_requests: HashMap::new(),
+            call_server: None,
+            room_snapshot: None,
             last_line: None,
             #[cfg(feature = "native-rtc")]
             last_sharing: [false; 2],
+            #[cfg(all(windows, feature = "native-rtc"))]
+            video: Default::default(),
         });
     }
     let mut voice = voice?;
@@ -303,48 +318,70 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
             Out::Net(net) => send(core, voice, net),
         }
     }
+    if voice.call.server_id().is_none() && voice.call.joining().is_none() {
+        voice.call_server = None;
+        #[cfg(all(windows, feature = "native-rtc"))]
+        voice.video.reset(core);
+    }
 }
 
 fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
     let result = match net {
         NetOut::Join {
+            server_id,
             channel_id,
             request_id,
-            ..
-        } => core.send(Command::JoinVoiceRequest {
-            channel_id,
-            request_id,
-        }),
+        } => {
+            voice.call_server = Some(server_id.clone());
+            core.on_server(
+                &server_id,
+                Command::JoinVoiceRequest {
+                    channel_id,
+                    request_id,
+                },
+            )
+        }
         NetOut::Leave => {
             // egui `stop_media`: answers for the old call are stale now.
             core.network().invalidate_live_media();
             core.network().next_capture_generation(false);
             core.network().next_capture_generation(true);
-            core.send(Command::LeaveVoice)
+            match voice.call_server.take() {
+                Some(server_id) => core.on_server(&server_id, Command::LeaveVoice),
+                None => core.send(Command::LeaveVoice),
+            }
         }
         NetOut::State(state) => {
             let options =
                 |key| media::prefs_get::<crate::capture::CaptureOptions>(key).unwrap_or_default();
-            core.send(Command::VoiceState(relay_protocol::VoiceState {
-                muted: state.muted,
-                deafened: state.deafened,
-                sharing: state.sharing,
-                camera: state.camera,
-                chosen_camera: state
-                    .camera
-                    .then(|| crate::video_quality::chosen(&options("camera_options"))),
-                chosen_screen: state
-                    .sharing
-                    .then(|| crate::video_quality::chosen(&options("screen_options"))),
-            }))
+            call_command(
+                core,
+                voice,
+                Command::VoiceState(relay_protocol::VoiceState {
+                    muted: state.muted,
+                    deafened: state.deafened,
+                    sharing: state.sharing,
+                    camera: state.camera,
+                    chosen_camera: state
+                        .camera
+                        .then(|| crate::video_quality::chosen(&options("camera_options"))),
+                    chosen_screen: state
+                        .sharing
+                        .then(|| crate::video_quality::chosen(&options("screen_options"))),
+                }),
+            )
         }
         NetOut::VideoTicket {
             channel_id,
             request_id,
-        } => core.send(Command::RtcToken {
-            channel_id,
-            request_id,
-        }),
+        } => call_command(
+            core,
+            voice,
+            Command::RtcToken {
+                channel_id,
+                request_id,
+            },
+        ),
         NetOut::PrivateCall {
             server_id,
             call_id,
@@ -354,17 +391,20 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
                 return core.deliver(&error_event("Relay is not connected to that server."));
             };
             let request_id = core.request_id();
-            voice.private_requests.insert(request_id, server_id);
-            core.send(Command::Admin {
-                origin,
-                method: AdminMethod::Post,
-                path: match call_id {
-                    Some(id) => format!("/api/private-calls/{id}"),
-                    None => "/api/private-calls".into(),
+            voice.private_requests.insert(request_id, server_id.clone());
+            core.on_server(
+                &server_id,
+                Command::Admin {
+                    origin,
+                    method: AdminMethod::Post,
+                    path: match call_id {
+                        Some(id) => format!("/api/private-calls/{id}"),
+                        None => "/api/private-calls".into(),
+                    },
+                    body,
+                    request_id,
                 },
-                body,
-                request_id,
-            })
+            )
         }
     };
     if let Err(response) = result {
@@ -373,6 +413,14 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             .unwrap_or("Relay is busy. Try again.")
             .to_owned();
         core.deliver(&error_event(&message));
+    }
+}
+
+/// A command for the running call: on the call's server, wherever the page is.
+fn call_command(core: &mut Core, voice: &Voice, command: Command) -> Result<(), Response> {
+    match &voice.call_server {
+        Some(server_id) => core.on_server(server_id, command),
+        None => core.send(command),
     }
 }
 
@@ -675,7 +723,56 @@ fn server_changed(core: &mut Core, server_id: &str) {
         }
         let outs = voice.call.on_calls(&bootstrap.social.calls, now);
         apply(core, voice, outs);
+        room_sound(core, voice, &bootstrap);
     });
+}
+
+/// Someone joined or left the room we are in: Relay's join or leave sound,
+/// through Relay's output device and sound settings. Fluxer's own sounds for
+/// this are silenced in Relay's window (patch 010). Custom join sounds of
+/// the egui app are not played here yet.
+fn room_sound(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap) {
+    let next = Bootstrap {
+        server_id: bootstrap.server_id.clone(),
+        instance_id: bootstrap.instance_id.clone(),
+        user: bootstrap.user.clone(),
+        voice_members: bootstrap.voice_members.clone(),
+        ..Bootstrap::default()
+    };
+    let previous = voice.room_snapshot.replace(next);
+    if voice.call.server_id() != Some(bootstrap.server_id.as_str()) {
+        return;
+    }
+    let Some(channel) = voice.call.channel().map(str::to_owned) else {
+        return;
+    };
+    apply_saved_volumes(core, voice, bootstrap, &channel);
+    let Some(previous) = previous else {
+        return;
+    };
+    // room_change ignores other servers, our own join or leave and reconnects.
+    if let Some(cue) = crate::sound_cues::room_change(&previous, bootstrap, &channel) {
+        let _ = media::with_engine(|engine| engine.play_tone(cue));
+    }
+}
+
+/// The volumes saved per person (here or in the old app) for everyone in
+/// the call's room, as the egui app applies them on every snapshot.
+fn apply_saved_volumes(core: &Core, voice: &mut Voice, bootstrap: &Bootstrap, channel: &str) {
+    let mut members = bootstrap
+        .voice_members
+        .iter()
+        .filter(|member| member.channel_id == channel && member.user.id != bootstrap.user.id)
+        .peekable();
+    if members.peek().is_none() {
+        return;
+    }
+    let saved: HashMap<String, f32> = media::prefs_get("peer_volumes").unwrap_or_default();
+    for member in members {
+        if let Some(volume) = saved.get(&peer_key(core, &bootstrap.server_id, &member.user.id)) {
+            voice.call.set_user_volume(&member.user.id, *volume);
+        }
+    }
 }
 
 // ---- relay.invoke ----
@@ -736,6 +833,20 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
             volumes.insert(peer_key(core, &server_id, &user_id), volume);
             media::prefs_set("peer_volumes", &volumes)?;
         }
+        HostCall::UserVolumes(users) => {
+            let saved: HashMap<String, f32> = media::prefs_get("peer_volumes").unwrap_or_default();
+            let mut volumes = serde_json::Map::new();
+            for user in users {
+                // Someone Relay does not know has no saved volume.
+                let Ok((server_id, user_id)) = relay_user(core, &user) else {
+                    continue;
+                };
+                if let Some(volume) = saved.get(&peer_key(core, &server_id, &user_id)) {
+                    volumes.insert(user, json!(volume));
+                }
+            }
+            return Ok(json!({ "volumes": volumes }));
+        }
         HostCall::SetWhisperTargets(users) => {
             let mut peers = Vec::new();
             for user in &users {
@@ -759,10 +870,11 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
             }
             media::prefs_set("priority_speakers", &priority)?;
         }
-        HostCall::FrameAck { .. } => {
-            // Frames go through WebView2 shared buffers once the window offers
-            // them (web_shell); until then no frame is posted, so none is acked.
-        }
+        #[cfg(all(windows, feature = "native-rtc"))]
+        HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+        // Frames reach the page through WebView2 shared buffers (Windows only).
+        #[cfg(not(all(windows, feature = "native-rtc")))]
+        HostCall::FrameAck { .. } => {}
         HostCall::State => {
             voice.extras.reset();
             let state = voice.call.host_state();
@@ -888,7 +1000,19 @@ fn tick(core: &mut Core) {
         engine_errors(core, voice);
         #[cfg(feature = "native-rtc")]
         sources_ended(core, voice);
+        #[cfg(all(windows, feature = "native-rtc"))]
+        video(core, voice);
     });
+}
+
+/// Newest decoded camera and screen frames into the page.
+#[cfg(all(windows, feature = "native-rtc"))]
+fn video(core: &mut Core, voice: &mut Voice) {
+    let server_id = voice.call.server_id().map(str::to_owned);
+    match (server_id, voice.call.engine.rtc.as_ref()) {
+        (Some(server_id), Some(rtc)) if rtc.is_active() => voice.video.tick(core, &server_id, rtc),
+        _ => voice.video.reset(core),
+    }
 }
 
 fn speaking(core: &mut Core, voice: &mut Voice) {
