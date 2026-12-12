@@ -69,9 +69,15 @@ pub(super) struct Join {
     /// Signing in with the Relay account (browser confirmation) instead of
     /// a password; its progress is in `friends::account_login_status`.
     via_account: bool,
-    /// The request id of the `Auth` sent last: its failure comes back as
-    /// `RequestFailed` with this id.
+    /// The request id of the `Auth` or `GuestJoin` sent last: its failure
+    /// comes back as `RequestFailed` with this id.
     auth_request: Option<u64>,
+    /// "Join with only a name": the name people here will see.
+    guest_name: String,
+    /// "Use an account instead" on a server that welcomes guests.
+    use_account: bool,
+    /// The plain-http question came from the only-a-name form.
+    guest_pending: bool,
 }
 
 fn connection_prefs() -> ConnectionPrefs {
@@ -94,9 +100,13 @@ pub(super) fn start(params: &Value) -> Join {
         initial_protection: None,
         via_account: false,
         auth_request: None,
+        guest_name: String::new(),
+        use_account: false,
+        guest_pending: false,
     };
     join.text = text;
     if let Some(name) = media::prefs_get::<String>("profile_name").filter(|n| !n.is_empty()) {
+        join.guest_name = name.clone();
         join.form.username = name;
     }
     join
@@ -241,6 +251,7 @@ pub(super) fn input(join: &mut Join, field: &str, value: &Value) -> Result<(), A
     match (field, &join.step) {
         ("invitation", Step::Paste) => join.text = text()?,
         ("username", Step::Account) => join.form.username = text()?,
+        ("guest_name", Step::Account) => join.guest_name = text()?,
         ("password", Step::Account) => join.form.password = text()?,
         ("second_factor", Step::Account) => join.form.second_factor = text()?,
         ("reset_code", Step::Account) if join.resetting => join.form.reset_code = text()?,
@@ -299,6 +310,16 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
             join.error = None;
         }
         ("submit", Step::Account) => submit(core, join, false)?,
+        ("guest_join", Step::Account) if only_a_name(join) => submit_guest(core, join, false)?,
+        ("use_account", Step::Account) => {
+            join.use_account = true;
+            join.form.registering = true;
+            join.error = None;
+        }
+        ("only_a_name", Step::Account) if guests_welcome(join) && !join.own_server => {
+            join.use_account = false;
+            join.error = None;
+        }
         ("relay_account", Step::Account) if !join.own_server || join.account_ok => with_account(core, join)?,
         ("cancel_account", Step::Signing) if join.via_account => {
             super::super::friends::cancel_account_login();
@@ -307,9 +328,14 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
         }
         ("allow_plain", Step::Cleartext) => {
             join.step = Step::Account;
-            submit(core, join, true)?;
+            if std::mem::take(&mut join.guest_pending) {
+                submit_guest(core, join, true)?;
+            } else {
+                submit(core, join, true)?;
+            }
         }
         ("cancel_plain", Step::Cleartext) => {
+            join.guest_pending = false;
             join.step = Step::Account;
             join.error = Some(crate::cleartext::DECLINED.into());
         }
@@ -341,26 +367,8 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
             return Ok(());
         }
     };
-    let send = |core: &Core, command| core.send(command).map_err(|refused| {
-        let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.");
-        ApiError::new(relay_fluxer_bridge::relay_host::ErrorCode::Busy, message)
-    });
-    // The worker refuses a password over plain http:// without this; the
-    // list is the one the egui window keeps (`unencrypted_ok`).
-    if let Some(canonical) = crate::cleartext::needs_consent(&join.form.url) {
-        let mut allowed: Vec<String> = media::prefs_get("unencrypted_ok").unwrap_or_default();
-        if !allowed.contains(&canonical) {
-            if !allow_plain {
-                join.step = Step::Cleartext;
-                return Ok(());
-            }
-            allowed.push(canonical.clone());
-            // Bounded: the oldest acknowledgement is asked again first.
-            let extra = allowed.len().saturating_sub(64);
-            allowed.drain(..extra);
-            media::prefs_set("unencrypted_ok", &allowed).map_err(ApiError::failed)?;
-        }
-        send(core, Command::AllowUnencrypted { url: canonical })?;
+    if !plain_http_allowed(core, join, allow_plain)? {
+        return Ok(());
     }
     send(core, Command::RememberNextLogins { enabled: join.remember })?;
     if join.resetting {
@@ -392,6 +400,93 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
             invite: join.form.invite.trim().into(),
         },
         register: join.form.registering,
+        request_id,
+    })?;
+    join.auth_request = Some(request_id);
+    join.error = None;
+    join.step = Step::Signing;
+    Ok(())
+}
+
+fn send(core: &Core, command: Command) -> Result<(), ApiError> {
+    core.send(command).map_err(|refused| {
+        let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.");
+        ApiError::new(relay_fluxer_bridge::relay_host::ErrorCode::Busy, message)
+    })
+}
+
+/// The worker refuses a password or a guest join over plain http:// without
+/// consent; the list is the one the egui window keeps (`unencrypted_ok`).
+/// `false`: the question is now on screen.
+fn plain_http_allowed(core: &Core, join: &mut Join, allow_plain: bool) -> Result<bool, ApiError> {
+    if let Some(canonical) = crate::cleartext::needs_consent(&join.form.url) {
+        let mut allowed: Vec<String> = media::prefs_get("unencrypted_ok").unwrap_or_default();
+        if !allowed.contains(&canonical) {
+            if !allow_plain {
+                join.step = Step::Cleartext;
+                return Ok(false);
+            }
+            allowed.push(canonical.clone());
+            // Bounded: the oldest acknowledgement is asked again first.
+            let extra = allowed.len().saturating_sub(64);
+            allowed.drain(..extra);
+            media::prefs_set("unencrypted_ok", &allowed).map_err(ApiError::failed)?;
+        }
+        send(core, Command::AllowUnencrypted { url: canonical })?;
+    }
+    Ok(true)
+}
+
+/// The checked server lets people join with only a name.
+fn guests_welcome(join: &Join) -> bool {
+    matches!(&join.form.setup.result, Some(Ok(server)) if server.guest_join)
+}
+
+/// Whether the account step shows the only-a-name form (egui `guest_join::Form`).
+fn only_a_name(join: &Join) -> bool {
+    !join.resetting
+        && crate::guest_join::Form {
+            offered: guests_welcome(join),
+            relay_account: super::super::account::relay_account().is_some(),
+            creating_server: join.own_server,
+            use_account: join.use_account,
+        }
+        .only_a_name()
+}
+
+/// "Join" on the only-a-name form (egui `join_as_guest`).
+fn submit_guest(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), ApiError> {
+    if !join.form.setup.verified_for(&join.form.url) {
+        return Err(ApiError::field("action", "Relay has not checked this server yet."));
+    }
+    let name = match crate::guest_join::valid_name(&join.guest_name) {
+        Ok(name) => name,
+        Err(error) => {
+            join.error = Some(error.into());
+            return Ok(());
+        }
+    };
+    let saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let expected_server_id = match join.form.setup.expected_id_with_saved(&join.form.url, &saved) {
+        Ok(id) => id,
+        Err(error) => {
+            join.error = Some(error);
+            return Ok(());
+        }
+    };
+    if !plain_http_allowed(core, join, allow_plain)? {
+        join.guest_pending = true;
+        return Ok(());
+    }
+    // A guest has no password, so a login Relay forgot is a place lost.
+    send(core, Command::RememberNextLogins { enabled: true })?;
+    let request_id = core.request_id();
+    send(core, Command::GuestJoin {
+        authority: join.form.setup.invitation.as_ref().and_then(|i| i.authority.clone()),
+        url: join.form.url.trim().to_owned(),
+        expected_server_id,
+        name,
+        invite: join.form.invite.trim().into(),
         request_id,
     })?;
     join.auth_request = Some(request_id);
@@ -445,6 +540,12 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
             if matches!(join.step, Step::Signing) && join.auth_request == Some(*request_id) =>
         {
             join.auth_request = None;
+            if crate::guest_join::refusal_wants_account(error) {
+                // The owner switched guests off since the check: the account
+                // form, with the error above it.
+                join.use_account = true;
+                join.form.registering = true;
+            }
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
             join.error = Some(friendly(error));
             join.form.password.clear();
@@ -473,8 +574,11 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
 /// the one Relay opens next time, and send the invitation's device proof once.
 fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protocol::Bootstrap) {
     let mut saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
-    let username = join.form.username.trim().to_owned();
+    // A guest never typed a username; the server chose it.
+    let guest = bootstrap.user.role == relay_protocol::GUEST_ROLE;
+    let username = if guest { bootstrap.user.username.clone() } else { join.form.username.trim().to_owned() };
     if let Some(entry) = saved.iter_mut().find(|s| s.url == url) {
+        entry.guest = guest;
         entry.username = username;
         entry.name = bootstrap.server_name.clone();
         entry.server_id = bootstrap.server_id.clone();
@@ -486,6 +590,7 @@ fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protoco
             name: bootstrap.server_name.clone(),
             username,
             iroh: crate::iroh_route::saved_for(url),
+            guest,
             ..Default::default()
         });
         if saved.len() > 12 {
@@ -694,6 +799,10 @@ fn account_view(join: &Join, view: &mut FlowView) {
         reset_view(join, view);
         return;
     }
+    if only_a_name(join) {
+        guest_view(join, server_name, view);
+        return;
+    }
     view.fields.push(text_field("username", "Username", &join.form.username, None, 32));
     view.fields.push(Field::password(
         "password",
@@ -729,6 +838,11 @@ fn account_view(join: &Join, view: &mut FlowView) {
     );
     switch.enabled = !signing;
     view.actions.push(switch);
+    if guests_welcome(join) && join.use_account && !join.own_server && super::super::account::relay_account().is_none() {
+        let mut guest = Action::new("only_a_name", "Join with only a name", Variant::Secondary);
+        guest.enabled = !signing;
+        view.actions.push(guest);
+    }
     let mut submit = Action::new(
         "submit",
         if signing {
@@ -751,6 +865,26 @@ fn account_view(join: &Join, view: &mut FlowView) {
         view.actions.insert(0, forgot);
         view.blocks.push(Block::Note { text: "Passkeys are in the classic Relay window for now.".into() });
     }
+}
+
+/// "Join with only a name" (egui `guest_name_form`).
+fn guest_view(join: &Join, server_name: Option<String>, view: &mut FlowView) {
+    view.title = server_name.map_or("Join this server".to_owned(), |name| format!("Join {name}"));
+    // The account step's line is for passwords; a guest gets its own.
+    view.blocks.retain(|block| !matches!(block, Block::Text { .. }));
+    view.blocks.push(Block::Text { text: "Choose the name people here will see. No password needed.".into() });
+    view.fields.push(text_field("guest_name", "Your name", &join.guest_name, None, 32));
+    view.blocks.push(Block::Note { text: "You join as a guest. You can keep your place later with a password.".into() });
+    let signing = matches!(join.step, Step::Signing);
+    let mut account = Action::new("use_account", "Use an account instead", Variant::Secondary);
+    account.enabled = !signing;
+    view.actions.push(account);
+    let mut submit = Action::new("guest_join", if signing { "Joining…" } else { "Join" }, Variant::Primary);
+    // The page does not ask again while typing, so an empty name is
+    // answered on "Join" (`valid_name`), like a missing password.
+    submit.enabled = !signing;
+    submit.busy = signing;
+    view.actions.push(submit);
 }
 
 /// "Use a reset or recovery code", as the egui section under sign-in.
@@ -848,6 +982,49 @@ mod tests {
         assert!(v.fields.iter().any(|f| f.id() == "reset_code") && v.fields.iter().any(|f| f.id() == "new_password"));
         let text = serde_json::to_string(&v).unwrap();
         assert!(!text.contains("1a2b3c4d") && !text.contains("copper meadow"));
+    }
+
+    fn welcoming(guests: bool) -> crate::connection_setup::ServerSummary {
+        serde_json::from_value(serde_json::json!({
+            "ok": true, "server_name": "Game night", "server_id": ID, "protocol_version": relay_protocol::API_PROTOCOL_VERSION,
+            "rtc_enabled": true, "guest_join": guests,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_server_that_welcomes_guests_asks_only_for_a_name() {
+        let mut j = join(Step::Account);
+        j.form.registering = true;
+        j.form.setup.result = Some(Ok(welcoming(true)));
+        j.guest_name = String::new();
+        let v = view(&j);
+        assert_eq!(v.title, "Join Game night");
+        assert!(v.fields.iter().any(|f| f.id() == "guest_name"));
+        assert!(!v.fields.iter().any(|f| f.id() == "password"), "no password for a guest");
+        assert!(v.actions.iter().any(|a| a.id == "guest_join" && a.enabled));
+        input(&mut j, "guest_name", &Value::String("Bo".into())).unwrap();
+        assert_eq!(j.guest_name, "Bo");
+
+        // "Use an account instead", and back.
+        j.use_account = true;
+        let v = view(&j);
+        assert!(v.fields.iter().any(|f| f.id() == "password"));
+        assert!(v.actions.iter().any(|a| a.id == "only_a_name"));
+        j.use_account = false;
+
+        // The first account of a server made on this PC is never a guest.
+        j.own_server = true;
+        assert!(!view(&j).fields.iter().any(|f| f.id() == "guest_name"));
+    }
+
+    #[test]
+    fn a_server_without_guests_shows_the_account_form_only() {
+        let mut j = join(Step::Account);
+        j.form.setup.result = Some(Ok(welcoming(false)));
+        let v = view(&j);
+        assert!(!v.fields.iter().any(|f| f.id() == "guest_name"));
+        assert!(!v.actions.iter().any(|a| a.id == "only_a_name"));
     }
 
     #[test]

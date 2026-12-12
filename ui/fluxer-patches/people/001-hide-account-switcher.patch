@@ -1,0 +1,75 @@
+diff --git a/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx b/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
+index 75ea126..292e07b 100644
+--- a/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
++++ b/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
+@@ -74,6 +74,9 @@ import clsx from 'clsx';
+ import {observer} from 'mobx-react-lite';
+ import React, {useCallback, useMemo, useRef} from 'react';
+ 
++// relay-patch: Fluxer's account switcher stays hidden in Relay (one session per page).
++const RELAY_ACCOUNT_SWITCHER = false;
++
+ const STATUS_ORDER = [StatusTypes.ONLINE, StatusTypes.IDLE, StatusTypes.DND, StatusTypes.INVISIBLE];
+ const STATUS_EXPIRY_LABEL_MESSAGES: Record<TimeWindowKey, MessageDescriptor> = {
+ 	...TIME_WINDOW_FOR_LABEL_MESSAGES,
+@@ -552,6 +555,8 @@ export const UserAreaPopout = observer(() => {
+ 									/>
+ 								</Popout>
+ 								<div className={styles.actionDivider} data-flx="app.floating.user-area-popout.action-divider" />
++								{/* relay-patch: Relay accounts are switched in Relay's account panel. */}
++								{RELAY_ACCOUNT_SWITCHER && (
+ 								<Popout
+ 									hoverDelay={0}
+ 									hoverCloseDelay={120}
+@@ -587,7 +592,10 @@ export const UserAreaPopout = observer(() => {
+ 										data-flx="app.floating.user-area-popout.action-button.open-manage-accounts"
+ 									/>
+ 								</Popout>
++								)}
++								{RELAY_ACCOUNT_SWITCHER && (
+ 								<div className={styles.actionDivider} data-flx="app.floating.user-area-popout.action-divider--2" />
++								)}
+ 								<ActionButton
+ 									icon={
+ 										<IdentificationBadgeIcon
+diff --git a/fluxer_app/src/features/app/components/layout/app_layout/nagbars/ConnectionNagbar.tsx b/fluxer_app/src/features/app/components/layout/app_layout/nagbars/ConnectionNagbar.tsx
+index 8dba865..c0fc3b4 100644
+--- a/fluxer_app/src/features/app/components/layout/app_layout/nagbars/ConnectionNagbar.tsx
++++ b/fluxer_app/src/features/app/components/layout/app_layout/nagbars/ConnectionNagbar.tsx
+@@ -53,6 +53,9 @@ interface ConnectionNagbarProps {
+ 	readonly rememberedRows?: ReadonlyArray<RememberedSkeletonNagbarRow> | null;
+ }
+ 
++// relay-patch: Fluxer's account switcher stays hidden in Relay (one session per page).
++const RELAY_ACCOUNT_SWITCHER = false;
++
+ export const ConnectionNagbar = observer(({isMobile, rememberedRows}: ConnectionNagbarProps) => {
+ 	const skeletonRows = rememberedRows ?? EMPTY_SKELETON_NAGBAR_ROWS;
+ 	const {i18n} = useLingui();
+@@ -104,7 +107,8 @@ export const ConnectionNagbar = observer(({isMobile, rememberedRows}: Connection
+ 		);
+ 	}
+ 	function renderSwitchAccountAction() {
+-		if (!activeNotice.showSwitchAccount) {
++		// relay-patch: Relay accounts are switched in Relay's account panel, not here.
++		if (!RELAY_ACCOUNT_SWITCHER || !activeNotice.showSwitchAccount) {
+ 			return null;
+ 		}
+ 		return (
+diff --git a/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/accountHandlers.ts b/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/accountHandlers.ts
+index 5f2f823..11d1433 100644
+--- a/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/accountHandlers.ts
++++ b/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/accountHandlers.ts
+@@ -64,7 +64,12 @@ async function jumpToNewestOtherAccountMention(i18n: I18n): Promise<void> {
+ 	});
+ }
+ 
++// relay-patch: one Relay session per page; accounts are switched in Relay's account panel.
++const RELAY_ACCOUNT_SWITCHER = false;
++
+ export function registerAccountKeybindHandlers(host: HandlerHost, i18n: I18n): void {
++	// relay-patch: no account-switch shortcuts in Relay.
++	if (!RELAY_ACCOUNT_SWITCHER) return;
+ 	host.register('system_open_account_switcher', ({type}) => {
+ 		if (type !== 'press') return;
+ 		toggleAccountSwitcherModal();

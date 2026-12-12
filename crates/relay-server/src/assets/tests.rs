@@ -229,3 +229,50 @@ async fn join_sounds_are_short_personal_voice_clips() {
     );
     assert_eq!(request(&app, "GET", &path, Some(&a.token), Value::Null).await.0, StatusCode::NOT_FOUND);
 }
+#[tokio::test]
+async fn emoji_and_stickers_rename_in_place() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "rename", 0).unwrap();
+    let app = router(state.clone());
+    let a = signup(&app, "Admin", "").await;
+    let b = signup(&app, "Bob", &new_invite(&app, &a).await).await;
+    let body = json!({"image_base64":STANDARD.encode(png())});
+    for path in ["/api/assets/emoji/old_name", "/api/assets/emoji/taken"] {
+        let (status, _) = request(&app, "PUT", path, Some(&a.token), body.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let before = list(&lock(&state.0.db)).unwrap();
+    let old = before.iter().find(|i| i.name == "old_name").unwrap().clone();
+    let rename = |name: &str| json!({ "name": name });
+    // Members without the channel permission cannot rename.
+    let (status, _) = request(&app, "PATCH", "/api/assets/emoji/old_name", Some(&b.token), rename("new_name")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Names follow the same rules as uploads, and must be free.
+    let (status, _) = request(&app, "PATCH", "/api/assets/emoji/old_name", Some(&a.token), rename("bad-name")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = request(&app, "PATCH", "/api/assets/emoji/old_name", Some(&a.token), rename("taken")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = request(&app, "PATCH", "/api/assets/emoji/missing", Some(&a.token), rename("other")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = request(&app, "PATCH", "/api/assets/server_icon/community", Some(&a.token), rename("community")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // A rename keeps the id and image and moves to the next version.
+    let (status, renamed) = request(&app, "PATCH", "/api/assets/emoji/old_name", Some(&a.token), rename("new_name")).await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["id"], old.id);
+    assert_eq!(renamed["name"], "new_name");
+    assert_eq!(renamed["version"], old.version + 1);
+    let after = list(&lock(&state.0.db)).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert!(after.iter().all(|i| i.name != "old_name"));
+    let (status, _) = request(&app, "GET", "/api/assets/emoji/new_name", Some(&a.token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let audited: u32 = lock(&state.0.db)
+        .query_row(
+            "SELECT COUNT(*) FROM audit_log WHERE action='asset.renamed' AND target_id=?1",
+            [&old.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(audited, 1);
+}

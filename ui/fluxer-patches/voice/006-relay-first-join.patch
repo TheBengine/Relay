@@ -1,0 +1,27 @@
+diff --git a/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts b/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
+index 852a7c9..cb09c12 100644
+--- a/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
++++ b/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
+@@ -1,5 +1,9 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++// relay-patch: Relay's first-join sound setup.
++import {RelayScreens} from '@app/relay/screens';
++import {relayBeforeFirstJoin} from '@app/relay/voice/RelayFirstJoin';
++import {isRelayShell, relayHost} from '@app/relay/voice/RelayVoiceAppBinding';
+ import assert from 'node:assert/strict';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -1254,6 +1258,12 @@ class MediaEngineFacade extends Store {
+ 		if (channelLimitDecision.type === 'abort') {
+ 			return;
+ 		}
++		if (isRelayShell()) {
++			// relay-patch: "Set up your sound" is offered once, before the first call takes the devices.
++			await relayBeforeFirstJoin(relayHost(), () => RelayScreens.openSoundSetup(), {
++				alreadyInCall: VoiceRuntime.room !== null,
++			});
++		}
+ 		const hasP2pConsent = checkP2pConsent(
+ 			resolvedGuildId,
+ 			channelId,

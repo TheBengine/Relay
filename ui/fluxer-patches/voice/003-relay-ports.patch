@@ -1,0 +1,34 @@
+diff --git a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppProductionHostPorts.ts b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppProductionHostPorts.ts
+index d5c4592..6c42389 100644
+--- a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppProductionHostPorts.ts
++++ b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppProductionHostPorts.ts
+@@ -1,5 +1,9 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++// relay-patch: in a Relay call media, subscriptions and devices go to Relay's Rust core.
++import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom';
++import {relayDevicePort, relayMediaPort, relaySubscriptionPort} from '@app/relay/voice/RelayMediaPort';
++import {isRelayShell, relayHost} from '@app/relay/voice/RelayVoiceAppBinding';
+ import {createVoiceEngineV2AppDevicesAdapter} from '@app/features/voice/engine/v2/VoiceEngineV2AppDevicesAdapter';
+ import {createVoiceEngineV2AppDiagnosticsAdapter} from '@app/features/voice/engine/v2/VoiceEngineV2AppDiagnosticsAdapter';
+ import {
+@@ -71,14 +75,16 @@ export function createVoiceEngineV2AppProductionHostPorts(
+ 		logger: options.logger,
+ 		clock,
+ 	});
++	const isRelay = () => isRelayVoiceRoom(options.getRoom()); // relay-patch: Relay calls
+ 	return {
+ 		gateway: options.gateway,
+ 		voiceState: ingestion,
+ 		participantProjection: ingestion,
+-		media,
+-		subscriptions: options.subscriptions,
++		media: relayMediaPort(media, isRelay, relayHost()), // relay-patch: Relay calls
++		subscriptions: relaySubscriptionPort(options.subscriptions, isRelay, relayHost()), // relay-patch: Relay calls
+ 		stats: options.stats,
+-		devices: createVoiceEngineV2AppDevicesAdapter(),
++		// relay-patch: Relay's window lists Relay's own audio devices, in and out of calls.
++		devices: isRelayShell() ? relayDevicePort(relayHost()) : createVoiceEngineV2AppDevicesAdapter(),
+ 		diagnostics: createVoiceEngineV2AppDiagnosticsAdapter({logger: options.logger}),
+ 		timers: createVoiceEngineV2AppTimerAdapter({
+ 			clock,

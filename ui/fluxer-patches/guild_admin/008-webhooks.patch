@@ -1,0 +1,126 @@
+diff --git a/fluxer_app/src/features/webhook/components/WebhookListItem.tsx b/fluxer_app/src/features/webhook/components/WebhookListItem.tsx
+index ace2c3e..1f4539b 100644
+--- a/fluxer_app/src/features/webhook/components/WebhookListItem.tsx
++++ b/fluxer_app/src/features/webhook/components/WebhookListItem.tsx
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
++import {isRelayGuild, RELAY_WEBHOOK, relayCopyWebhook, relayRenewWebhook} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {GlobalLimits} from '@app/features/app/utils/GlobalLimits';
+ import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+ import {isSvgFile, readImageFileAsUploadDataUrl} from '@app/features/expressions/utils/ImageUploadFileUtils';
+@@ -127,14 +128,28 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 			return AvatarUtils.getWebhookAvatarURL({id: webhook.id, avatar: effectiveAvatar}, false);
+ 		}, [webhook.id, effectiveAvatar]);
+ 		const webhookUrl = useMemo(() => webhook.webhookUrl, [webhook.webhookUrl]);
++		// relay-patch: the secret address stays in Relay; no webhook pictures
++		const relay = isRelayGuild(webhook.guildId);
++		const [relayRenewAsk, setRelayRenewAsk] = useState(false);
++		const [relayRenewing, setRelayRenewing] = useState(false);
++		const handleRelayRenew = useCallback(async () => {
++			setRelayRenewing(true);
++			await relayRenewWebhook(webhook.id);
++			setRelayRenewing(false);
++			setRelayRenewAsk(false);
++		}, [webhook.id]);
+ 		const handleCopy = useCallback(async () => {
++			if (relay) {
++				await relayCopyWebhook(webhook.id);
++				return;
++			}
+ 			if (!webhookUrl) return;
+ 			try {
+ 				await TextCopyCommands.copy(i18n, webhookUrl);
+ 			} catch (error) {
+ 				logger.error('Failed to copy webhook URL', error);
+ 			}
+-		}, [i18n, webhookUrl]);
++		}, [i18n, webhookUrl, relay, webhook.id]);
+ 		const handleDelete = useCallback(async () => {
+ 			if (!onDelete) return;
+ 			setIsDeleting(true);
+@@ -204,12 +219,12 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 						data-flx="webhook.webhook-list-item.header-button.set-expanded"
+ 					>
+ 						<div className={styles.left} data-flx="webhook.webhook-list-item.left">
+-							<div
++							{relay ? null : <div
+ 								className={styles.avatarLarge}
+ 								style={{backgroundImage: `url(${avatarUrl})`}}
+ 								aria-hidden
+ 								data-flx="webhook.webhook-list-item.avatar-large"
+-							/>
++							/>}
+ 							<div className={styles.textBlock} data-flx="webhook.webhook-list-item.text-block">
+ 								<div className={styles.titleRow} data-flx="webhook.webhook-list-item.title-row">
+ 									<span className={styles.name} data-flx="webhook.webhook-list-item.name">
+@@ -245,7 +260,7 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 				{expanded && (
+ 					<div className={styles.details} data-flx="webhook.webhook-list-item.details">
+ 						<div className={styles.detailsRow} data-flx="webhook.webhook-list-item.details-row">
+-							<div className={styles.avatarColumn} data-flx="webhook.webhook-list-item.avatar-column">
++							{relay ? null : <div className={styles.avatarColumn} data-flx="webhook.webhook-list-item.avatar-column">
+ 								<label
+ 									htmlFor={`webhook-avatar-${webhook.id}`}
+ 									className={styles.label}
+@@ -280,7 +295,7 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 										</Button>
+ 									)}
+ 								</div>
+-							</div>
++							</div>}
+ 							<div className={styles.fields} data-flx="webhook.webhook-list-item.fields">
+ 								<div className={styles.fieldsRow} data-flx="webhook.webhook-list-item.fields-row">
+ 									<div className={styles.fieldGrow} data-flx="webhook.webhook-list-item.field-grow">
+@@ -318,7 +333,19 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 										</div>
+ 									)}
+ 								</div>
+-								<div className={styles.urlWrapper} data-flx="webhook.webhook-list-item.url-wrapper">
++								{relay ? (
++									<div className={styles.urlWrapper} data-flx="webhook.webhook-list-item.relay-address">
++										<span className={styles.label}>{RELAY_WEBHOOK.addressLabel}</span>
++										<p className={styles.truncate} style={{whiteSpace: 'normal', margin: 0}}>
++											{RELAY_WEBHOOK.addressNote}
++										</p>
++										{relayRenewAsk ? (
++											<p className={styles.truncate} style={{whiteSpace: 'normal', margin: 0}}>
++												{RELAY_WEBHOOK.renewWarning}
++											</p>
++										) : null}
++									</div>
++								) : <div className={styles.urlWrapper} data-flx="webhook.webhook-list-item.url-wrapper">
+ 									<Input
+ 										id={`webhook-url-${webhook.id}`}
+ 										label={i18n._(WEBHOOK_URL_DESCRIPTOR)}
+@@ -328,7 +355,7 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 										className={styles.monoInput}
+ 										data-flx="webhook.webhook-list-item.mono-input"
+ 									/>
+-								</div>
++								</div>}
+ 							</div>
+ 						</div>
+ 						<div className={styles.actions} data-flx="webhook.webhook-list-item.actions">
+@@ -345,8 +372,19 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
+ 								}
+ 								data-flx="webhook.webhook-list-item.button.copy"
+ 							>
+-								<Trans comment="Button label that copies the webhook URL to the clipboard.">Copy webhook URL</Trans>
++								{relay ? RELAY_WEBHOOK.copy : <Trans comment="Button label that copies the webhook URL to the clipboard.">Copy webhook URL</Trans>}
+ 							</Button>
++							{relay ? (
++								<Button
++									variant={relayRenewAsk ? 'danger' : 'secondary'}
++									small
++									onClick={relayRenewAsk ? handleRelayRenew : () => setRelayRenewAsk(true)}
++									submitting={relayRenewing}
++									data-flx="webhook.webhook-list-item.button.relay-renew"
++								>
++									{relayRenewAsk ? RELAY_WEBHOOK.renewConfirm : RELAY_WEBHOOK.renew}
++								</Button>
++							) : null}
+ 							<Button
+ 								variant="danger"
+ 								onClick={handleDelete}

@@ -1,0 +1,224 @@
+diff --git a/fluxer_app/src/features/expressions/components/modals/AddGuildStickerModal.tsx b/fluxer_app/src/features/expressions/components/modals/AddGuildStickerModal.tsx
+index 2c08668..09ba8b1 100644
+--- a/fluxer_app/src/features/expressions/components/modals/AddGuildStickerModal.tsx
++++ b/fluxer_app/src/features/expressions/components/modals/AddGuildStickerModal.tsx
+@@ -14,6 +14,7 @@ import {CREATE_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescripto
+ import {formatFileSize} from '@app/features/messaging/utils/FileUtils';
+ import {HttpError} from '@app/features/platform/types/EndpointError';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
++import {isRelayGuild} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {failureCode, failureValidationErrors} from '@app/features/platform/utils/ResponseInspection';
+ import {Button} from '@app/features/ui/button/Button';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+@@ -235,6 +236,7 @@ export const AddGuildStickerModal = observer(function AddGuildStickerModal({
+ 						<StickerFormFields
+ 							form={form}
+ 							disabled={isProcessing}
++							nameOnly={isRelayGuild(guildId)}
+ 							data-flx="expressions.add-guild-sticker-modal.sticker-form-fields"
+ 						/>
+ 					</div>
+diff --git a/fluxer_app/src/features/expressions/components/modals/EditGuildStickerModal.tsx b/fluxer_app/src/features/expressions/components/modals/EditGuildStickerModal.tsx
+index 5de068d..0cbb269 100644
+--- a/fluxer_app/src/features/expressions/components/modals/EditGuildStickerModal.tsx
++++ b/fluxer_app/src/features/expressions/components/modals/EditGuildStickerModal.tsx
+@@ -9,6 +9,7 @@ import {StickerFormFields} from '@app/features/expressions/components/modals/sti
+ import {StickerPreview} from '@app/features/expressions/components/modals/sticker_form/StickerPreview';
+ import {HttpError} from '@app/features/platform/types/EndpointError';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
++import {isRelayGuild} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {Button} from '@app/features/ui/button/Button';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+ import {Form} from '@app/features/ui/components/form/Form';
+@@ -103,7 +104,11 @@ export const EditGuildStickerModal = observer(function EditGuildStickerModal({
+ 							altText={sticker.name}
+ 							data-flx="expressions.edit-guild-sticker-modal.sticker-preview"
+ 						/>
+-						<StickerFormFields form={form} data-flx="expressions.edit-guild-sticker-modal.sticker-form-fields" />
++						<StickerFormFields
++							form={form}
++							nameOnly={isRelayGuild(guildId)}
++							data-flx="expressions.edit-guild-sticker-modal.sticker-form-fields"
++						/>
+ 					</div>
+ 				</Form>
+ 			</Modal.Content>
+diff --git a/fluxer_app/src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx b/fluxer_app/src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
+index 3a1da09..c184389 100644
+--- a/fluxer_app/src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
++++ b/fluxer_app/src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
+@@ -47,9 +47,15 @@ interface StickerFormFieldsProps {
+ 		tags: Array<string>;
+ 	}>;
+ 	disabled?: boolean;
++	/** Relay communities keep only a sticker's name. */
++	nameOnly?: boolean;
+ }
+ 
+-export const StickerFormFields = observer(function StickerFormFields({form, disabled = false}: StickerFormFieldsProps) {
++export const StickerFormFields = observer(function StickerFormFields({
++	form,
++	disabled = false,
++	nameOnly = false,
++}: StickerFormFieldsProps) {
+ 	const {i18n} = useLingui();
+ 
+ 	const [tags, setTags] = useState<Array<string>>(() => {
+@@ -84,28 +90,32 @@ export const StickerFormFields = observer(function StickerFormFields({form, disa
+ 				required={true}
+ 				disabled={disabled}
+ 			/>
+-			<Input
+-				data-flx="expressions.sticker-form.sticker-form-fields.input.text--2"
+-				{...form.register('description', {
+-					maxLength: {
+-						value: 500,
+-						message: i18n._(DESCRIPTION_MUST_BE_500_CHARACTERS_OR_LESS_DESCRIPTOR),
+-					},
+-				})}
+-				type="text"
+-				label={i18n._(DESCRIPTION_DESCRIPTOR)}
+-				placeholder={i18n._(DESCRIBE_THE_STICKER_DESCRIPTOR)}
+-				maxLength={500}
+-				error={form.formState.errors.description?.message}
+-				disabled={disabled}
+-			/>
+-			<TagListField
+-				tags={tags}
+-				onChange={setTags}
+-				limit={STICKER_TAG_LIMIT}
+-				disabled={disabled}
+-				data-flx="expressions.sticker-form.sticker-form-fields.tag-list-field.set-tags"
+-			/>
++			{nameOnly ? null : (
++				<>
++					<Input
++						data-flx="expressions.sticker-form.sticker-form-fields.input.text--2"
++						{...form.register('description', {
++							maxLength: {
++								value: 500,
++								message: i18n._(DESCRIPTION_MUST_BE_500_CHARACTERS_OR_LESS_DESCRIPTOR),
++							},
++						})}
++						type="text"
++						label={i18n._(DESCRIPTION_DESCRIPTOR)}
++						placeholder={i18n._(DESCRIBE_THE_STICKER_DESCRIPTOR)}
++						maxLength={500}
++						error={form.formState.errors.description?.message}
++						disabled={disabled}
++					/>
++					<TagListField
++						tags={tags}
++						onChange={setTags}
++						limit={STICKER_TAG_LIMIT}
++						disabled={disabled}
++						data-flx="expressions.sticker-form.sticker-form-fields.tag-list-field.set-tags"
++					/>
++				</>
++			)}
+ 		</>
+ 	);
+ });
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/CloneAllowedToggle.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/CloneAllowedToggle.tsx
+index 38e2a4e..be71319 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/CloneAllowedToggle.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/CloneAllowedToggle.tsx
+@@ -7,6 +7,7 @@ import Guilds from '@app/features/guild/state/Guilds';
+ import Permission from '@app/features/permissions/state/Permission';
+ import {formatPermissionLabel} from '@app/features/permissions/utils/PermissionUtils';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
++import {isRelayGuild} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+ import {modal} from '@app/features/ui/commands/ModalCommands';
+ import {Switch} from '@app/features/ui/components/form/FormSwitch';
+@@ -39,7 +40,7 @@ export const CloneAllowedToggle = observer(({guildId, kind}: CloneAllowedToggleP
+ 			)),
+ 		);
+ 	});
+-	if (!guild) return null;
++	if (!guild || isRelayGuild(guildId)) return null;
+ 	const allowed = kind === 'emoji' ? guild.cloneEmojiAllowed : guild.cloneStickerAllowed;
+ 	const label =
+ 		kind === 'emoji' ? <Trans>Let others clone your emojis</Trans> : <Trans>Let others clone your stickers</Trans>;
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
+index f703fb9..f00bcaa 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
+@@ -22,6 +22,7 @@ import {openFilePicker} from '@app/features/messaging/utils/FilePickerUtils';
+ import {formatFileSize} from '@app/features/messaging/utils/FileUtils';
+ import Permission from '@app/features/permissions/state/Permission';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
++import {isRelayGuild} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {failureValidationErrors} from '@app/features/platform/utils/ResponseInspection';
+ import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+@@ -99,6 +100,11 @@ const EMOJI_UPLOAD_REQUIREMENTS_DESCRIPTOR = msg({
+ 		'Emoji names need at least 2 characters and can use letters, numbers, and underscores. Emojis must be under {maxSize}. Static images are resized to 128x128 pixels and compressed automatically. Animated emojis and SVGs must already fit the limit.',
+ 	comment: 'Description in the community emoji upload section. {maxSize} is the formatted size limit.',
+ });
++const RELAY_EMOJI_UPLOAD_REQUIREMENTS_DESCRIPTOR = msg({
++	message:
++		'Emoji names need at least 2 characters and can use letters, numbers, and underscores. Images are resized to 128x128 pixels. Animations are not kept.',
++	comment: 'Description in the emoji upload section of a Relay community, where every emoji is stored as a still image.',
++});
+ const NON_ANIMATED_EMOJI_SECTION_TITLE_DESCRIPTOR = msg({
+ 	message: 'Non-animated emoji ({emojiCount})',
+ 	comment: 'Section heading for static emoji in community emoji settings.',
+@@ -452,9 +458,13 @@ const GuildEmojiTab: React.FC<{guildId: string}> = observer(function GuildEmojiT
+ 								void handleFileSelect(files);
+ 							}
+ 						}}
+-						description={i18n._(EMOJI_UPLOAD_REQUIREMENTS_DESCRIPTOR, {
+-							maxSize: emojiMaxSizeLabel,
+-						})}
++						description={
++							isRelayGuild(guildId)
++								? i18n._(RELAY_EMOJI_UPLOAD_REQUIREMENTS_DESCRIPTOR)
++								: i18n._(EMOJI_UPLOAD_REQUIREMENTS_DESCRIPTOR, {
++										maxSize: emojiMaxSizeLabel,
++									})
++						}
+ 						data-flx="guild.guild-tabs.guild-emoji-tab.upload-slot-info"
+ 					/>
+ 					<UploadDropZone
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
+index ce71bda..11e4c78 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
+@@ -25,6 +25,7 @@ import {openFilePicker} from '@app/features/messaging/utils/FilePickerUtils';
+ import {formatFileSize} from '@app/features/messaging/utils/FileUtils';
+ import Permission from '@app/features/permissions/state/Permission';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
++import {isRelayGuild} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+ import {modal} from '@app/features/ui/commands/ModalCommands';
+@@ -85,6 +86,11 @@ const STICKER_UPLOAD_REQUIREMENTS_DESCRIPTOR = msg({
+ 		'Stickers are saved at 320x320 pixels and must be under {maxSize}. Static images are resized and compressed automatically. Animated stickers and SVGs must already fit the limit.',
+ 	comment: 'Description in the community sticker upload section. {maxSize} is the formatted size limit.',
+ });
++const RELAY_STICKER_UPLOAD_REQUIREMENTS_DESCRIPTOR = msg({
++	message:
++		'Sticker names need at least 2 characters and can use letters, numbers, and underscores. Images are resized to 320x320 pixels. Animations are not kept.',
++	comment: 'Description in the sticker upload section of a Relay community, where every sticker is stored as a still image.',
++});
+ const UNSUPPORTED_STICKER_FILE_DESCRIPTOR = msg({
+ 	message: 'Unsupported sticker file',
+ 	comment: 'Title of the error modal shown when an unsupported sticker file type is selected.',
+@@ -283,9 +289,13 @@ const GuildStickersTab: React.FC<{guildId: string}> = observer(function GuildSti
+ 						maxCount={maxStickers}
+ 						uploadButtonText={<Trans>Upload sticker</Trans>}
+ 						onUploadClick={handleAddSticker}
+-						description={i18n._(STICKER_UPLOAD_REQUIREMENTS_DESCRIPTOR, {
+-							maxSize: stickerMaxSizeLabel,
+-						})}
++						description={
++							isRelayGuild(guildId)
++								? i18n._(RELAY_STICKER_UPLOAD_REQUIREMENTS_DESCRIPTOR)
++								: i18n._(STICKER_UPLOAD_REQUIREMENTS_DESCRIPTOR, {
++										maxSize: stickerMaxSizeLabel,
++									})
++						}
+ 						data-flx="guild.guild-tabs.guild-stickers-tab.upload-slot-info"
+ 					/>
+ 					<UploadDropZone
