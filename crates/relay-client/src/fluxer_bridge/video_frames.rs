@@ -12,6 +12,7 @@ use super::Core;
 use crate::rtc::RtcSession;
 use relay_fluxer_bridge::ids::Kind;
 use relay_fluxer_bridge::voice::frames::{self, Frames, Write};
+use relay_fluxer_bridge::world::OWN_USER_KEY;
 use relay_fluxer_bridge::Ids;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -43,13 +44,20 @@ impl VideoOut {
             }
         }
         let mut seen = HashSet::new();
+        let own = core
+            .server(server_id)
+            .map(|bootstrap| bootstrap.user.id.clone());
         for frame in rtc.frames() {
             let camera = frame.kind == "camera";
-            let Some(user) = Ids::existing(
-                &*core.ids(),
-                Kind::User,
-                &format!("{server_id}/{}", frame.user_id),
-            ) else {
+            // The page knows us by the "self" key (world::Scope::user_id), not
+            // by "<server>/<id>": without this our own camera and screen share
+            // preview never reached the page and our own tile stayed black.
+            let key = if own.as_deref() == Some(frame.user_id.as_str()) {
+                OWN_USER_KEY.to_owned()
+            } else {
+                format!("{server_id}/{}", frame.user_id)
+            };
+            let Some(user) = Ids::existing(&*core.ids(), Kind::User, &key) else {
                 continue;
             };
             let stream = frames::stream_key(&user, camera);
