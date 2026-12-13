@@ -277,6 +277,7 @@ pub(super) async fn guard(
             "/api/private-calls/",
             "/api/e2ee/",
             "/api/profiles/",
+            "/api/direct/",
             "/api/messages/",
             "/api/uploads/",
             "/api/history-transfer/",

@@ -862,9 +862,22 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 Err(response) => response,
             },
         ),
+        Plan::DirectThread { conversation, root, before } => {
+            let ConversationKind::Direct(peer) = conversation.kind else {
+                return Outcome::Now(unknown_message());
+            };
+            let server_id = conversation.server_id;
+            let Some(origin) = origin(core, &server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(core, request_id, Command::DirectThread {origin, peer, root, before, request_id},
+                Waiting::History {ticket, server_id, page: Page::Newest, limit: 51})
+        }
         Plan::Pins { conversation } => {
-            let ConversationKind::Channel(channel_id) = &conversation.kind else {
-                return Outcome::Now(Response::ok(json!({"items": [], "has_more": false})));
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
             };
             let request_id = core.request_id();
             let ticket = core.defer();
@@ -872,7 +885,8 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 core,
                 request_id,
                 Command::FetchPins {
-                    channel_id: channel_id.clone(),
+                    origin,
+                    target: target_of(&conversation),
                     request_id,
                 },
                 Waiting::Pins {
@@ -886,13 +900,14 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             message_id,
             pinned,
         } => {
-            let ConversationKind::Channel(channel_id) = &conversation.kind else {
-                return Outcome::Now(Response::unsupported("pins in direct messages"));
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
             };
             let request_id = core.request_id();
             let ticket = core.defer();
             let command = Command::SetPin {
-                channel_id: channel_id.clone(),
+                origin,
+                target: target_of(&conversation),
                 message_id: message_id.clone(),
                 pinned,
                 request_id,
@@ -3373,10 +3388,10 @@ fn on_update(core: &mut Core, update: &Update) {
         }
         Update::PinsLoaded {
             url,
-            channel_id,
+            target,
             pins,
             request_id,
-        } => pins_loaded(core, url, channel_id, pins, *request_id),
+        } => pins_loaded(core, url, target, pins, *request_id),
         Update::PinsChanged { url, channel_id } => {
             if let Some(server_id) = server_by_url(core, url) {
                 let target = Target::Channel(channel_id.clone());
@@ -3914,7 +3929,7 @@ fn typing(core: &mut Core, server_id: &str, target: &Target, users: &[relay_prot
 fn pins_loaded(
     core: &mut Core,
     url: &str,
-    channel_id: &str,
+    target: &Target,
     pins: &[PinnedMessage],
     request_id: u64,
 ) {
@@ -3925,8 +3940,7 @@ fn pins_loaded(
     let own = own_user_id(core, &server_id);
     let messages: Vec<Message> = pins.iter().map(|p| p.message.clone()).collect();
     remember(&server_id, &own, &messages);
-    let target = Target::Channel(channel_id.to_owned());
-    let guild = guild_of(core, &server_id, &target);
+    let guild = guild_of(core, &server_id, target);
     match waiting {
         Waiting::Pins { ticket, .. } => {
             let values = to_json(core, &server_id, &messages);
@@ -3949,7 +3963,7 @@ fn pins_loaded(
             pinned,
         } => {
             core.complete(ticket, Response::no_content());
-            if let Some(mut message) = cached(&server_id, &target, &message_id) {
+            if let Some(mut message) = cached(&server_id, target, &message_id) {
                 message.pinned_at = if pinned {
                     pins.iter()
                         .find(|p| p.message.id == message_id)

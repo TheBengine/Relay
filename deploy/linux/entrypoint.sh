@@ -10,7 +10,15 @@ owner_ready() {
         | grep -q '"owner_initialized":true'
 }
 
-if ! owner_ready; then
+# Friends uses the central identity service and must never create a local owner.
+people=false
+for option in "$@"; do
+    if [ "$option" = "--people" ]; then people=true; fi
+done
+if [ "$people" = true ]; then
+    : "${RELAY_ACCOUNT_ISSUER:?Friends requires RELAY_ACCOUNT_ISSUER}"
+    : "${RELAY_ACCOUNT_COMMUNITY_URL:?Friends requires RELAY_ACCOUNT_COMMUNITY_URL}"
+elif ! owner_ready; then
     if [ -z "${RELAY_ADMIN_USER:-}" ] || [ -z "${RELAY_ADMIN_PASSWORD:-}" ]; then
         echo "First start: set RELAY_ADMIN_USER and RELAY_ADMIN_PASSWORD to create the community owner." >&2
         exit 64

@@ -65,12 +65,12 @@ impl ApplicationAudioQueues {
             self.waited_samples = 0;
             return false;
         }
-        // Decoded frames are burstier than the2.5ms voice mixer. Retain enough
-        // startup headroom for that burst boundary, but wait at most5ms worth
-        // of callbacks before playing even a short final sound. No rate change.
+        // Skip a whole callback only if it fits within the 5 ms startup
+        // budget at 48 kHz. A slow device may request 100 ms in one go.
         if !self.primed
             && available < samples.saturating_add(self.decoded_samples.saturating_mul(2))
-            && self.waited_samples < 240
+            && samples > 0
+            && self.waited_samples.saturating_add(samples) <= 240
         {
             self.waited_samples = self.waited_samples.saturating_add(samples);
             return false;
@@ -379,6 +379,21 @@ mod tests {
         }
         worker.join().unwrap();
         assert!(sink.try_queues().unwrap().streams.is_empty());
+    }
+
+    #[test]
+    fn application_startup_never_waits_more_than_five_ms() {
+        for block in [120, 160, 240, 480, 4800] {
+            let sink = ApplicationAudioSink::default();
+            sink.push_guarded("screen", &[8192; 960], &AtomicBool::new(false));
+            let mut queues = sink.try_queues().unwrap();
+            let mut waited = 0;
+            while !queues.prepare_block(block) {
+                waited += block;
+                assert!(waited <= 240);
+            }
+            assert_eq!(queues.pop_frame(true), Some([0.25, 0.25]));
+        }
     }
 
     #[test]

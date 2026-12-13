@@ -18,7 +18,7 @@
 //! Promotion only prepares the new host's database from the verified copy, with
 //! login secrets removed, next to the signed mandate. Starting a server from it
 //! and moving members' clients to it are separate, later steps.
-// Setup (arming) between real machines is not wired yet; only tests attach.
+// The standalone watcher shares the election and promotion logic with AppState.
 #![allow(dead_code)]
 use crate::{
     takeover_runtime::Replica,
@@ -294,6 +294,15 @@ impl crate::AppState {
 
     /// Set by takeover setup on the protected host: where members find the
     /// approved co-hosts if this host disappears.
+    pub fn set_standby_origins(&self, urls: Vec<String>) -> Result<(), &'static str> {
+        if !urls.is_empty() && (urls.len() != 2 || urls[0].trim_end_matches('/').eq_ignore_ascii_case(urls[1].trim_end_matches('/'))
+            || urls.iter().any(|url| !url.starts_with("https://") || !crate::handover::target_url(url))) {
+            return Err("Supply two distinct HTTPS standby origins");
+        }
+        self.announce_standby(urls);
+        Ok(())
+    }
+
     pub(crate) fn announce_standby(&self, urls: Vec<String>) {
         *crate::lock(&self.0.standby_urls) = urls.into_iter().take(2).collect();
     }

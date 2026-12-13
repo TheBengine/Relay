@@ -585,7 +585,7 @@ fn page_message(
 
 /// The script every page of the new interface starts with.
 #[cfg(any(windows, feature = "web-ui-loopback"))]
-const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
+const INIT_SCRIPT: &str = concat!(include_str!("web_shell_init.js"), "\n", include_str!("direct_threads.js"));
 
 pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     let quiet = std::env::args().any(|arg| arg == "--background")

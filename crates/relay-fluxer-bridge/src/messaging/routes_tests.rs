@@ -587,15 +587,16 @@ fn polls_pins_and_typing() {
             pinned: true
         }
     );
-    assert_eq!(
-        status(plan(
-            &mut f.ids,
-            "PUT",
-            &format!("/channels/{}/pins/{}", f.dm, f.message),
-            Value::Null
-        )),
-        404
-    );
+    let thread = format!("/channels/{}/messages/{}/thread", f.dm, f.message);
+    assert!(matches!(plan(&mut f.ids,"GET",&thread,Value::Null), Plan::DirectThread { root, before: None, .. } if root == "m1"));
+    for method in ["PUT", "DELETE"] {
+        let path = format!("/channels/{}/pins/{}", f.dm, f.message);
+        let Plan::Pin { conversation, pinned, .. } = plan(&mut f.ids, method, &path, Value::Null) else {
+            panic!("expected direct pin");
+        };
+        assert!(matches!(conversation.kind, ConversationKind::Direct(_)));
+        assert_eq!(pinned, method == "PUT");
+    }
     assert_eq!(
         status(plan(
             &mut f.ids,

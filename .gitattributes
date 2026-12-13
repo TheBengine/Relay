@@ -7,3 +7,5 @@ deploy/windows/*.ps1 text eol=crlf
 # build.rs checks this script's SHA-256 against the prepared SDK marker, which
 # Windows checkouts (CI included) record with CRLF line endings.
 scripts/prepare-webrtc.ps1 text eol=crlf
+
+deploy/linux/*.sh text eol=lf

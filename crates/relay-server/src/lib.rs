@@ -6,6 +6,9 @@ pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
+mod direct_pins;
+#[cfg(test)]
+mod direct_pin_tests;
 mod chat_features;
 mod link_previews;
 mod webhooks;
@@ -1183,6 +1186,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/channels", post(create_channel))
         .route("/api/channels/{id}/move", put(ordering::channel))
         .route("/api/categories/{id}/move", put(ordering::category))
+        .route("/api/direct/{peer}/threads/{root}", get(direct_pins::thread))
+        .route("/api/direct/{peer}/pins", get(direct_pins::direct_pins))
+        .route("/api/direct/{peer}/pins/{message}", axum::routing::put(direct_pins::direct_pin).delete(direct_pins::direct_pin))
         .route("/api/channels/{id}/pins", get(chat_controls::pins))
         .route(
             "/api/channels/{id}/pins/{message_id}",
@@ -2029,6 +2035,7 @@ async fn bootstrap(
         upload_limits: upload_policy::for_user(&db, &auth.user.id)?,
         host_paused,
         host_authority: (!state.0.config.people).then(|| state.0.handover.route_pin()),
+        standby_urls: lock(&state.0.standby_urls).clone(),
         account_login_only: db.query_row(
             "SELECT password_hash=?2 FROM users WHERE id=?1",
             params![auth.user.id, account_identity::login::ACCOUNT_ONLY],
@@ -2085,6 +2092,8 @@ async fn bootstrap(
                 "permissions".into(),
                 "backups".into(),
                 "pins-v1".into(),
+                "direct-pins-v1".into(),
+                "direct-threads-v1".into(),
                 "typing-v1".into(),
                 "slowmode-v1".into(),
                 "message-cooldowns-v1".into(),
@@ -2122,6 +2131,9 @@ async fn bootstrap(
                 "protection-calls-v1".into(),
                 "voice-restart-resume-v1".into(),
             ];
+            if state.protection_enabled() && !state.0.config.people {
+                capabilities.push("takeover-setup-v1".into());
+            }
             if state.0.config.rtc.is_some() {
                 capabilities.push("rtc-livekit".into());
                 capabilities.push("native-rtc-v1".into());
@@ -2276,7 +2288,7 @@ fn message_access(
 }
 
 fn get_message(db: &Connection, message_id: &str) -> ApiResult<Message> {
-    let mut message=db.query_row("SELECT m.id,m.channel_id,m.recipient_id,m.content,m.created_at,u.id,u.username,u.role,m.edited_at,o.sequence,m.reply_to_id,m.client_id,(SELECT pinned_at FROM channel_pins p WHERE p.message_id=m.id),up.display_name,up.bio,up.version,up.avatar IS NOT NULL,up.appearance FROM messages m JOIN users u ON u.id=m.author_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN message_order o ON o.message_id=m.id WHERE m.id=?1",[message_id],|r|Ok(Message{id:r.get(0)?,channel_id:r.get(1)?,recipient_id:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?,author:User{id:r.get(5)?,username:r.get(6)?,role:r.get(7)?,profile:profiles::read_profile(r,5,13)?},edited_at:r.get(8)?,sequence:r.get(9)?,reply_to_id:r.get(10)?,client_id:r.get(11)?,pinned_at:r.get(12)?,mentions:vec![],attachments:vec![],reactions:vec![]})).optional()?.ok_or_else(missing)?;
+    let mut message=db.query_row("SELECT m.id,m.channel_id,m.recipient_id,m.content,m.created_at,u.id,u.username,u.role,m.edited_at,o.sequence,m.reply_to_id,m.client_id,CASE WHEN m.channel_id IS NULL THEN (SELECT pinned_at FROM direct_pins p WHERE p.message_id=m.id) ELSE (SELECT pinned_at FROM channel_pins p WHERE p.message_id=m.id) END,up.display_name,up.bio,up.version,up.avatar IS NOT NULL,up.appearance FROM messages m JOIN users u ON u.id=m.author_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN message_order o ON o.message_id=m.id WHERE m.id=?1",[message_id],|r|Ok(Message{id:r.get(0)?,channel_id:r.get(1)?,recipient_id:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?,author:User{id:r.get(5)?,username:r.get(6)?,role:r.get(7)?,profile:profiles::read_profile(r,5,13)?},edited_at:r.get(8)?,sequence:r.get(9)?,reply_to_id:r.get(10)?,client_id:r.get(11)?,pinned_at:r.get(12)?,mentions:vec![],attachments:vec![],reactions:vec![]})).optional()?.ok_or_else(missing)?;
     let mut mention_query =
         db.prepare("SELECT user_id FROM mentions WHERE message_id=?1 ORDER BY user_id")?;
     message.mentions = mention_query
@@ -2559,7 +2571,7 @@ async fn delete_message(
     };
     message_notice(&state, "messages", &message);
     if message.pinned_at.is_some() {
-        state.notify("pins", message.channel_id.clone(), Some(auth.user.id), None);
+        message_notice(&state, "pins", &message);
     }
     Ok(StatusCode::NO_CONTENT)
 }

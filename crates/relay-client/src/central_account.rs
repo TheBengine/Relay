@@ -208,6 +208,12 @@ impl SyncHttpClient for Transport {
         {
             return Err(fail());
         }
+        #[cfg(test)]
+        if self.provider.fixture_http {
+            if let Some(response) = tests::fixture_response(&self.provider, &request) {
+                return Ok(response);
+            }
+        }
         let (parts, body) = request.into_parts();
         let send = |client: &reqwest::blocking::Client| {
             client

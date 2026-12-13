@@ -197,6 +197,15 @@ async fn people_signed_accounts_enroll_without_invites_never_become_admin_and_bi
         let (status, session) = login_proof(&app, &challenge, proof.clone()).await;
         assert_eq!(status, StatusCode::OK, "{session}");
         assert_eq!(session["user"]["role"], "member");
+        let (status, bootstrap) = request(
+            &app, "GET", "/api/bootstrap", session["token"].as_str(), Value::Null,
+        ).await;
+        assert_eq!(status, StatusCode::OK);
+        let caps = bootstrap["capabilities"].as_array().unwrap();
+        for required in ["people-v1", "direct-pins-v1", "direct-threads-v1"] {
+            assert!(caps.iter().any(|cap| cap == required), "missing {required}");
+        }
+        assert!(!caps.iter().any(|cap| cap == "hosting-v1"));
         assert!(login_proof(&app, &challenge, proof)
             .await
             .0

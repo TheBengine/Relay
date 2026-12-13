@@ -334,3 +334,42 @@ fn a_joined_server_without_a_connection_is_a_placeholder_until_it_is_selected() 
     let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
     assert!(matches!(&asked[0], Asked::GuildSync { server_id, .. } if server_id == "other"));
 }
+
+#[test]
+fn paged_sidebar_uses_one_presence_snapshot_and_keeps_dispatch_order() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    let initial = frames(&engine.take_effects());
+    let guild = &initial[1]["d"]["guilds"][0];
+    let id = guild["id"].as_str().unwrap();
+    let channel = guild["channels"][0]["id"].as_str().unwrap();
+    let request = json!({"op":14,"d":{"subscriptions":{id:{
+        "member_list_channels":{channel:[[0,0],[1,2],[3,99],[u64::MAX,u64::MAX]]}
+    }}}});
+    let calls = std::cell::Cell::new(0);
+    let asked = engine.text(1, &request.to_string(), NOW, &|_, user| {
+        calls.set(calls.get() + 1);
+        user == "u2"
+    });
+    assert!(asked.is_empty());
+    assert_eq!(calls.get(), 2);
+    let pages = frames(&engine.take_effects());
+    assert_eq!(pages.len(), 4);
+    for (i, page) in pages.iter().enumerate() {
+        assert_eq!(page["s"], i + 2);
+        assert_eq!(page["t"], "GUILD_MEMBER_LIST_UPDATE");
+        assert_eq!(
+            page["d"]["groups"],
+            json!([{"id":"online","count":1},{"id":"offline","count":1}])
+        );
+    }
+    let items = |i: usize| pages[i]["d"]["ops"][0]["items"].as_array().unwrap();
+    assert_eq!(items(0)[0]["group"]["id"], "online");
+    assert_eq!(items(1)[0]["member"]["user"]["username"], "alice");
+    assert_eq!(items(1)[1]["group"]["id"], "offline");
+    assert_eq!(items(2)[0]["member"]["user"]["username"], "benjamin");
+    assert!(items(3).is_empty());
+    engine.text(1, r#"{"op":1}"#, NOW, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()), [json!({"op":11})]);
+}

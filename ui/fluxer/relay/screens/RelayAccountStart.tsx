@@ -240,7 +240,7 @@ export function RelayAccountStart({
 						onClick={() => void RelayScreens.openFlow('relay_account', {}, (done) => void finish(done))}
 						data-flx="relay.account-start.continue"
 					>
-						<Trans>Continue with my Relay account</Trans>
+						<Trans>Sign in or create a Relay account</Trans>
 					</Button>
 				)}
 

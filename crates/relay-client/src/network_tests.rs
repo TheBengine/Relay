@@ -4214,8 +4214,10 @@ fn pins_load_and_mutations_return_their_exact_request_scope_and_reject_foreign_p
     });
     let mut client = TestWorker::new();
     client.connection(server.url.clone());
+    let pin_origin = CommandOrigin::from(client.worker.connection.as_ref().unwrap());
     client.worker.command(Command::FetchPins {
-        channel_id: "sent-room".into(),
+        origin: pin_origin.clone(),
+        target: Target::Channel("sent-room".into()),
         request_id: 1,
     });
     assert!(client.drain().iter().any(|u| matches!(u, Update::RequestFailed {request_id:1,error} if error.contains("Update this server"))));
@@ -4225,13 +4227,15 @@ fn pins_load_and_mutations_return_their_exact_request_scope_and_reject_foreign_p
     );
     enable_chat_features(&mut client, 0);
     let updates = client.handle(Command::FetchPins {
-        channel_id: "sent-room".into(),
+        origin: pin_origin.clone(),
+        target: Target::Channel("sent-room".into()),
         request_id: 2,
     });
-    assert!(updates.iter().any(|u| matches!(u, Update::PinsLoaded {url,channel_id,pins,request_id:2} if url == &server.url && channel_id == "sent-room" && pins.len() == 1)));
+    assert!(updates.iter().any(|u| matches!(u, Update::PinsLoaded {url,target:Target::Channel(channel_id),pins,request_id:2} if url == &server.url && channel_id == "sent-room" && pins.len() == 1)));
     for (pinned, request_id) in [(true, 3), (false, 4)] {
         let updates = client.handle(Command::SetPin {
-            channel_id: "sent-room".into(),
+            origin: pin_origin.clone(),
+            target: Target::Channel("sent-room".into()),
             message_id: "message-1".into(),
             pinned,
             request_id,
@@ -4253,12 +4257,14 @@ fn pins_load_and_mutations_return_their_exact_request_scope_and_reject_foreign_p
         .all(|r| r.authorization.as_deref() == Some("Bearer fixture-token")));
     drop(requests);
     client.worker.command(Command::FetchPins {
-        channel_id: "foreign-room".into(),
+        origin: pin_origin.clone(),
+        target: Target::Channel("foreign-room".into()),
         request_id: 5,
     });
     assert!(client.drain().iter().any(|u| matches!(u, Update::RequestFailed {request_id:5,error} if error.contains("another conversation"))));
     client.worker.command(Command::SetPin {
-        channel_id: "sent-room/../secret".into(),
+        origin: pin_origin.clone(),
+        target: Target::Channel("sent-room/../secret".into()),
         message_id: "message-1".into(),
         pinned: true,
         request_id: 6,

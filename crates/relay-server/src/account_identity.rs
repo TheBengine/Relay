@@ -22,6 +22,8 @@ pub struct Provider {
     community_url: Url,
     #[cfg(test)]
     fixture_http: bool,
+    #[cfg(test)]
+    fixture_router: Option<Router>,
 }
 
 impl Provider {
@@ -49,6 +51,8 @@ impl Provider {
             community_url,
             #[cfg(test)]
             fixture_http: false,
+            #[cfg(test)]
+            fixture_router: None,
         })
     }
 
@@ -143,6 +147,14 @@ impl<'c> AsyncHttpClient<'c> for Transport {
             let url = Url::parse(&request.uri().to_string()).map_err(|_| fail())?;
             if !self.provider.allows(&url) || request.body().len() > 16 * 1024 {
                 return Err(fail());
+            }
+            #[cfg(test)]
+            if let Some(router) = self.provider.fixture_router.clone() {
+                use tower::ServiceExt;
+                let response = router.oneshot(request.map(axum::body::Body::from)).await.unwrap();
+                let (parts, body) = response.into_parts();
+                let bytes = axum::body::to_bytes(body, MAX_RESPONSE).await.map_err(|_| fail())?;
+                return Ok(HttpResponse::from_parts(parts, bytes.to_vec()));
             }
             let (parts, body) = request.into_parts();
             let mut response = self

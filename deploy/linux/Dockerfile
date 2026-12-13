@@ -20,7 +20,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin relay \
     && mkdir -p /data && chown relay:relay /data && chmod 700 /data
 COPY --from=build /out/relay-server /usr/local/bin/relay-server
-COPY deploy/linux/entrypoint.sh /usr/local/bin/relay-entrypoint
+COPY --chmod=755 deploy/linux/entrypoint.sh /usr/local/bin/relay-entrypoint
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/doc/relay/
 USER relay
 VOLUME /data

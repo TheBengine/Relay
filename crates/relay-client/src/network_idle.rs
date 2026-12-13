@@ -61,6 +61,16 @@ impl<T> Sender<T> {
 }
 
 impl super::Worker {
+    pub(super) fn refresh_interval(&self) -> Duration {
+        // The call has one short admission window. Keep normal idle polling
+        // cheap, but retry promptly while that specific call is recoverable.
+        if self.connection.as_ref().is_some_and(|c| c.voice_recovery.is_some()) {
+            Duration::from_secs(1)
+        } else {
+            Duration::from_secs(5)
+        }
+    }
+
     pub(super) fn idle_delay(&self, refreshed: std::time::Instant) -> Option<Duration> {
         let now = std::time::Instant::now();
         let mut next = None;
@@ -71,7 +81,7 @@ impl super::Worker {
             schedule(if self.host_locator_more.load(std::sync::atomic::Ordering::Acquire) {now}else{self.host_locator_retry_at});
         }
         if self.connection.is_some() {
-            schedule(refreshed + Duration::from_secs(5));
+            schedule(refreshed + self.refresh_interval());
             if self
                 .refresh_pending
                 .load(std::sync::atomic::Ordering::Relaxed)

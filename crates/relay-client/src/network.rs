@@ -417,8 +417,21 @@ pub enum Command {
         call_id: String,
         request_id: u64,
     },
+    PrepareStandby {
+        automatic: bool,
+        origin: CommandOrigin,
+        result: std::sync::mpsc::Sender<crate::takeover_copy::Outcome>,
+    },
+    DirectThread {
+        origin: CommandOrigin,
+        peer: String,
+        root: String,
+        before: Option<String>,
+        request_id: u64,
+    },
     FetchPins {
-        channel_id: String,
+        origin: CommandOrigin,
+        target: Target,
         request_id: u64,
     },
     /// Ask the host for a link preview. Runs beside the command worker.
@@ -448,7 +461,8 @@ pub enum Command {
         version: u64,
     },
     SetPin {
-        channel_id: String,
+        origin: CommandOrigin,
+        target: Target,
         message_id: String,
         pinned: bool,
         request_id: u64,
@@ -947,7 +961,7 @@ pub enum Update {
     },
     PinsLoaded {
         url: String,
-        channel_id: String,
+        target: Target,
         pins: Vec<PinnedMessage>,
         request_id: u64,
     },
@@ -1257,7 +1271,7 @@ impl Network {
                 worker.poll_legacy_reactions();
                 worker.poll_chat_events();
                 if worker.connection.is_some()
-                    && (refreshed.elapsed() >= Duration::from_secs(5)
+                    && (refreshed.elapsed() >= worker.refresh_interval()
                         || (worker.refresh_pending.load(Ordering::Relaxed)
                             && refreshed.elapsed() >= Duration::from_millis(400)))
                 {
@@ -2536,6 +2550,7 @@ impl Worker {
             | Command::HistoryAfter { request_id, .. }
             | Command::AroundMessage { request_id, .. }
             | Command::Search { request_id, .. }
+            | Command::DirectThread { request_id, .. }
             | Command::FetchPins { request_id, .. }
             | Command::SetPin { request_id, .. }
             | Command::FetchUserProfile { request_id, .. }
@@ -5331,6 +5346,22 @@ fn spawn_events(
 ) {
     spawn_events_with_alerts(base, token, refresh_pending, stop, events, wake, None);
 }
+// Units of 100 ms so cancellation and call alerts remain responsive.
+fn outage_retry_ticks(failures: u32, jitter: u32) -> u32 {
+    let base = (5u32 << failures.min(6)).min(240);
+    base + jitter % (1 + base / 4)
+}
+
+#[test]
+fn outage_retry_is_fast_then_bounded_even_after_a_long_outage() {
+    for f in [0,1,2,3,4,5,6,7,100,u32::MAX] {
+        let delay = outage_retry_ticks(f,u32::MAX);
+        assert!((5..=300).contains(&delay));
+        if f == 0 { assert!(delay <= 6); }
+    }
+    assert_ne!(outage_retry_ticks(5,0),outage_retry_ticks(5,1));
+}
+
 fn spawn_events_with_alerts(
     base: String,
     token: String,
@@ -5355,7 +5386,7 @@ fn spawn_events_with_alerts(
             original.path().trim_end_matches('/')
         ));
         use tungstenite::client::IntoClientRequest;
-        let mut retry = 1u32;
+        let mut failures = 0u32;
         while !stop.load(Ordering::Relaxed) {
             // Each retry checks the original private route's live helper and
             // generation instead of reusing a potentially reassigned local port.
@@ -5377,7 +5408,7 @@ fn spawn_events_with_alerts(
             if let Ok((mut socket, _)) =
                 tungstenite::client::connect_with_config(request, Some(config), 0)
             {
-                retry = 1;
+                let opened = Instant::now();
                 refresh_pending.store(true, Ordering::Relaxed);
                 wake.notify();
                 match socket.get_mut() {
@@ -5422,6 +5453,10 @@ fn spawn_events_with_alerts(
                     }
                 }
                 let _ = socket.close(None);
+                // Repeated immediately closed handshakes must not reset backoff.
+                if opened.elapsed() >= Duration::from_secs(5) {
+                    failures = 0;
+                }
             }
             // A parked community does not have the active poll timer. Wake its
             // bounded HTTP refresh on socket loss/failed reconnect so revoked
@@ -5431,7 +5466,8 @@ fn spawn_events_with_alerts(
                 wake.notify();
             }
             // Cancellation remains responsive without busy reconnecting.
-            for _ in 0..retry * 10 {
+            let ticks = outage_retry_ticks(failures, uuid::Uuid::new_v4().as_u128() as u32);
+            for _ in 0..ticks {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -5440,7 +5476,7 @@ fn spawn_events_with_alerts(
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            retry = (retry * 2).min(30);
+            failures = failures.saturating_add(1);
         }
     });
 }

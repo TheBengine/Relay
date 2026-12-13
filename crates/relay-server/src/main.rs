@@ -90,13 +90,22 @@ struct Options {
         "restore", "init_admin", "recover_admin", "people"
     ])]
     takeover_from: Option<PathBuf>,
+    /// Follow the live source and start only after a verified election.
+    /// Requires private watch.json in the enrolled standby directory.
+    #[arg(long, requires = "takeover_from", conflicts_with_all = ["status", "stop", "migrate_only", "public_hosting_status"])]
+    watch_takeover: bool,
     /// Allow administrators to turn on live 2-of-3 takeover protection. Off by
     /// default: while it is on, changes stop when no approved co-host confirms them.
     #[arg(long)]
     takeover_protection: bool,
+    /// Public HTTPS origin of a possible successor. Supply once per co-host.
+    #[arg(long, requires = "takeover_protection", conflicts_with = "people")]
+    standby_url: Vec<String>,
     /// Companion mode for the app: keep this computer's takeover copy (one run).
     #[arg(long, value_name = "DIR", hide = true, conflicts_with_all = ["data", "replica_pull", "handover_target"])]
     takeover_copy: Option<PathBuf>,
+    #[arg(long, hide = true, requires = "takeover_copy")]
+    auto_standby: bool,
     /// Companion mode for the app: follow the host's live changes until stopped.
     #[arg(long, value_name = "DIR", hide = true, conflicts_with_all = ["data", "replica_pull", "handover_target", "takeover_copy"])]
     takeover_follow: Option<PathBuf>,
@@ -468,7 +477,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return relay_server::handover_target::run(directory);
     }
     if let Some(directory) = &options.takeover_copy {
-        let outcome = relay_server::takeover_cohost_run::copy_stdin(directory);
+        let outcome = relay_server::takeover_cohost_run::copy_stdin(directory, options.auto_standby);
         println!("{}", serde_json::to_string(&outcome)?);
         return Ok(());
     }
@@ -650,6 +659,9 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     })?;
     if let Some(standby) = &options.takeover_from {
         if !data.join("host-authority.json").try_exists()? {
+            if options.watch_takeover {
+                relay_server::takeover_cohost_run::watch_until_elected(standby).await?;
+            }
             let pin = relay_server::install_takeover(standby, &data)?;
             eprintln!(
                 "Continuing the community as host term {} chosen by a majority of approved copies.",
@@ -750,6 +762,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let udp_address = udp.local_addr()?;
     let state = AppState::open_with_config(&data, &options.name, udp_address.port(), config)?;
     if options.takeover_protection {
+        state.set_standby_origins(options.standby_url)?;
         state.enable_takeover_protection();
     }
     let _update_check = std::env::var("RELAY_UPDATE_CHECK")

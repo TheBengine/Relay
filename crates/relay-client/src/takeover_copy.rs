@@ -41,6 +41,7 @@ pub(crate) fn following(dir: &Path) -> bool {
 }
 
 pub(crate) struct Host {
+    pub standbys: Vec<String>,
     pub url: String,
     pub token: String,
     pub server_id: String,
@@ -55,6 +56,7 @@ pub(crate) enum Outcome {
     WaitingForSecondCoHost,
     UpToDate,
     Following,
+    Monitoring,
     RoleEnded,
     Stopped(String),
 }
@@ -63,8 +65,9 @@ impl Outcome {
     pub(crate) fn text(&self) -> String {
         match self {
             Outcome::WaitingForSecondCoHost => "Joined. Waiting for a second approved co-host before the host signs the takeover agreement.".into(),
-            Outcome::UpToDate => "Data copy up to date: a verified full copy is kept on this computer. Ready to take over stays off until live replication exists.".into(),
-            Outcome::Following => "Following live changes: every change on the host is confirmed by this computer or the other co-host before it is accepted.".into(),
+            Outcome::UpToDate => "Data copy up to date: a verified full copy is kept on this computer. Run Prepare standby copy again when the host turns on protection.".into(),
+            Outcome::Monitoring => "Standby process started. It can vote after reaching the live host.".into(),
+            Outcome::Following => "Live copy installed. Start the standby service on this computer to follow changes and vote.".into(),
             Outcome::RoleEnded => "Your co-host role ended, so the copy on this computer was removed.".into(),
             Outcome::Stopped(why) => format!("Stopped: {why}"),
         }
@@ -76,10 +79,11 @@ pub(crate) fn parse(line: &[u8]) -> Outcome {
     serde_json::from_slice(line.trim_ascii()).unwrap_or_else(|_| Outcome::Stopped(MISSING.into()))
 }
 
-fn spawn(mode: &str, dir: &Path, input: &[u8]) -> Option<Child> {
+fn spawn(mode: &str, dir: &Path, input: &[u8], automatic: bool) -> Option<Child> {
     let exe = crate::local_host::server_binary()?;
     std::fs::create_dir_all(dir).ok()?;
     let mut command = Command::new(exe);
+    if automatic { command.arg("--auto-standby"); }
     command
         .arg(mode)
         .arg(dir)
@@ -105,7 +109,18 @@ fn resolved(url: &str) -> Option<String> {
 }
 
 /// One complete attempt in the companion: enroll, consent, copy, install, report.
-pub(crate) fn run(host: Host, dir: PathBuf) -> Outcome {
+pub(crate) fn run(host: Host, dir: PathBuf, automatic: bool) -> Outcome {
+    let community = if automatic {
+        let config = std::fs::read(dir.join("watch.json")).ok()
+            .filter(|data| data.len() <= 16384)
+            .and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
+        let Some(url) = config.as_ref().and_then(|cfg| cfg["community"].as_str())
+            .filter(|url| host.standbys.iter().any(|u| u.trim_end_matches('/') == url.trim_end_matches('/')))
+        else {
+            return Outcome::Stopped("Set community in watch.json to this PC's announced HTTPS standby address.".into());
+        };
+        Some(url.trim_end_matches('/').to_owned())
+    } else { None };
     let Some(url) = resolved(&host.url) else {
         return Outcome::Stopped("The host could not be reached; the copy continues next time".into());
     };
@@ -117,7 +132,7 @@ pub(crate) fn run(host: Host, dir: PathBuf) -> Outcome {
         "pin": host.pin,
     })
     .to_string();
-    let Some(mut child) = spawn("--takeover-copy", &dir, input.as_bytes()) else {
+    let Some(mut child) = spawn("--takeover-copy", &dir, input.as_bytes(), automatic) else {
         return Outcome::Stopped(MISSING.into());
     };
     let Some(stdout) = child.stdout.take() else {
@@ -134,7 +149,11 @@ pub(crate) fn run(host: Host, dir: PathBuf) -> Outcome {
     loop {
         if let Ok(bytes) = receive.try_recv() {
             let _ = child.wait();
-            return parse(&bytes);
+            let outcome = parse(&bytes);
+            if let (Some(url), Outcome::Following) = (&community, &outcome) {
+                return start_monitor(&dir, url);
+            }
+            return outcome;
         }
         if started.elapsed() > COPY_DEADLINE {
             let _ = child.kill();
@@ -142,6 +161,33 @@ pub(crate) fn run(host: Host, dir: PathBuf) -> Outcome {
             return Outcome::Stopped("The copy took too long; it resumes next time".into());
         }
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+// The elected host must outlive the UI. Never pass the login token to it.
+fn start_monitor(dir: &Path, community: &str) -> Outcome {
+    let Some(exe) = crate::local_host::server_binary() else {
+        return Outcome::Stopped(MISSING.into());
+    };
+    let mut command = Command::new(exe);
+    command.env("RELAY_ACCOUNT_COMMUNITY_URL", community).arg("--watch-takeover").arg("--takeover-from").arg(dir)
+        .arg("--data").arg(dir.join("promoted-host"))
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Ok(Some(provider)) = crate::central_account::Provider::configured() {
+        provider.configure_host(&mut command);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let Ok(mut child) = command.spawn() else { return Outcome::Stopped(MISSING.into()) };
+    std::thread::sleep(Duration::from_secs(1));
+    if matches!(child.try_wait(), Ok(None)) {
+        std::thread::spawn(move || { let _ = child.wait(); });
+        Outcome::Monitoring
+    } else {
+        Outcome::Stopped("The standby stopped. Check voting configuration, ports and other running copies.".into())
     }
 }
 
@@ -154,7 +200,7 @@ pub(crate) fn follow(url: String, dir: PathBuf, stop: Arc<AtomicBool>) {
             continue;
         };
         let input = json!({ "url": address }).to_string();
-        let Some(mut child) = spawn("--takeover-follow", &dir, input.as_bytes()) else {
+        let Some(mut child) = spawn("--takeover-follow", &dir, input.as_bytes(), false) else {
             std::thread::sleep(Duration::from_secs(10));
             continue;
         };
