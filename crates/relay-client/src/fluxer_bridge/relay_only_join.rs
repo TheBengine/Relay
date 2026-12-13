@@ -726,11 +726,13 @@ fn with_account(core: &mut Core, join: &mut Join) -> Result<(), ApiError> {
 pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (bool, bool) {
     match update {
         Update::ServerChecked { resolved, url, request_id, result } if matches!(join.step, Step::Checking) => {
+            let invited = !join.own_server && join.form.setup.invitation.is_some();
+            let result = result.clone().map_err(|error| check_error(&join.form.url, invited, error));
             join.form.accept_checked(url, *request_id, result.clone(), resolved.clone());
             // A server this PC just created has a new identity; an older
             // community saved at the same local address must not be expected.
             if join.own_server && !join.account_ok && join.form.setup.verified_for(&join.form.url) {
-                if let Ok(summary) = result {
+                if let Ok(summary) = &result {
                     join.form.setup.saved_server_id = Some(summary.server_id.clone());
                 }
             }
@@ -866,6 +868,21 @@ fn landing(core: &mut Core, server_id: &str, channel: Option<&str>, username: &s
         open["channel_id"] = Value::String(channel.to_string());
     }
     serde_json::json!({ "open": open, "login": format!("{username}@{url}") })
+}
+
+/// The route check's "not the same server" speaks of a saved login. On an
+/// invitation it means the address answered with another server's key. A link
+/// naming the inviter's own 127.0.0.1 reaches this PC's own Relay (or
+/// nothing), so say that instead.
+fn check_error(url: &str, invited: bool, error: String) -> String {
+    let refused = error == crate::host_route::NOT_THE_SAME_SERVER;
+    if invited && crate::local_host::is_local_url(url) && (refused || error == crate::host_route::UNAVAILABLE) {
+        return "This invitation points to the inviter's own PC (127.0.0.1), so it only works there. Ask your friend to update Relay and send a new invitation.".into();
+    }
+    if refused {
+        return "The server at this invitation's address is not the server that made the invitation, so Relay stopped. Ask your friend for a new invitation.".into();
+    }
+    error
 }
 
 fn friendly(error: &str, registering: bool) -> String {
@@ -1531,6 +1548,20 @@ mod tests {
         assert!(fallback.is_none());
 
         assert!(parse_server_address("has space").is_err());
+    }
+
+    #[test]
+    fn an_invitation_to_the_inviters_own_pc_says_so() {
+        let mine = crate::host_route::NOT_THE_SAME_SERVER.to_owned();
+        let local = check_error(LOCAL_URL, true, mine.clone());
+        assert!(local.contains("127.0.0.1") && !local.contains("saved login"));
+        let away = check_error(LOCAL_URL, true, crate::host_route::UNAVAILABLE.into());
+        assert!(away.contains("127.0.0.1"));
+        // Hosting or typing this PC's own address keeps the plain answer.
+        assert_eq!(check_error(LOCAL_URL, false, crate::host_route::UNAVAILABLE.into()), crate::host_route::UNAVAILABLE);
+        let other = check_error("https://relay.example.org", true, mine);
+        assert!(other.contains("new invitation") && !other.contains("saved login"));
+        assert_eq!(check_error(LOCAL_URL, true, "Busy".into()), "Busy");
     }
 
     #[test]
