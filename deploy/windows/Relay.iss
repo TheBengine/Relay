@@ -974,18 +974,19 @@ begin
 end;
 #endif
 
+const WebView2ClientKey = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
 function WebView2Installed: Boolean;
 var Version: String;
-const ClientKey = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 begin
   Result := False;
-  if RegQueryStringValue(HKLM32, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+  if RegQueryStringValue(HKLM32, WebView2ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
     Result := True; exit;
   end;
-  if RegQueryStringValue(HKLM64, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+  if RegQueryStringValue(HKLM64, WebView2ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
     Result := True; exit;
   end;
-  if RegQueryStringValue(HKCU, ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
+  if RegQueryStringValue(HKCU, WebView2ClientKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0') then begin
     Result := True; exit;
   end;
 end;
