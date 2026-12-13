@@ -119,11 +119,14 @@ impl Engine {
 #[cfg(feature = "native-rtc")]
 fn camera_source(id: Option<&str>) -> Result<crate::capture::CaptureSource, String> {
     let cameras = crate::capture::enumerate_cameras()?;
-    match id {
-        Some(id) => cameras.into_iter().find(|camera| camera.id == id),
-        None => cameras.into_iter().next(),
-    }
-    .ok_or_else(|| "No camera was found.".into())
+    // Fluxer asks for its own saved camera, "default" unless one was picked in
+    // its menu (which lists Relay's ids). An id Relay does not know means the
+    // first camera, as in Discord, instead of "No camera was found".
+    let chosen = id.and_then(|id| cameras.iter().position(|camera| camera.id == id));
+    cameras
+        .into_iter()
+        .nth(chosen.unwrap_or(0))
+        .ok_or_else(|| "No camera was found.".into())
 }
 
 impl CallEngine for Engine {

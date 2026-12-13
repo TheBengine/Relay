@@ -1,0 +1,31 @@
+diff --git a/fluxer_app/src/features/voice/components/modals/CameraPreviewModal.tsx b/fluxer_app/src/features/voice/components/modals/CameraPreviewModal.tsx
+index e02292e..c68d555 100644
+--- a/fluxer_app/src/features/voice/components/modals/CameraPreviewModal.tsx
++++ b/fluxer_app/src/features/voice/components/modals/CameraPreviewModal.tsx
+@@ -29,6 +29,8 @@ import * as VoiceSettingsCommands from '@app/features/voice/commands/VoiceSettin
+ import styles from '@app/features/voice/components/modals/CameraPreviewModal.module.css';
+ import {useMaybeVoiceRoom} from '@app/features/voice/components/VoiceRoomContext';
+ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
++import {RelayCameraPreview} from '@app/relay/voice/components/RelayCameraPreview'; // relay-patch: Relay's camera
++import {isRelayShell} from '@app/relay/voice/RelayShell'; // relay-patch: Relay's camera
+ import {VOICE_CAMERA_USER_LIMIT_REACHED_DESCRIPTOR} from '@app/features/voice/engine/media_engine_facade/shared';
+ import VoiceDevicePermissionState from '@app/features/voice/engine/VoiceDevicePermissionState';
+ import {getCameraCaptureDimensions} from '@app/features/voice/engine/v2/VoiceEngineV2AppCameraResolutionPresets';
+@@ -889,6 +891,8 @@ const CameraPreviewModalContent = observer((props: CameraPreviewModalProps) => {
+ });
+ export const CameraPreviewModalInRoom: React.FC<Omit<CameraPreviewModalProps, 'localParticipant' | 'isCameraEnabled'>> =
+ 	observer((props) => {
++		// relay-patch: the page gets no camera in WebView2; Rust opens it.
++		if (isRelayShell()) return <RelayCameraPreview onEnableCamera={props.onEnableCamera} />;
+ 		const {localParticipant, isCameraEnabled} = useCameraPreviewParticipantState();
+ 		return (
+ 			<CameraPreviewModalContent
+@@ -900,6 +904,8 @@ export const CameraPreviewModalInRoom: React.FC<Omit<CameraPreviewModalProps, 'l
+ 		);
+ 	});
+ export const CameraPreviewModalStandalone: React.FC<CameraPreviewModalProps> = observer((props) => {
++	// relay-patch: the page gets no camera in WebView2; Rust opens it.
++	if (isRelayShell()) return <RelayCameraPreview onEnableCamera={props.onEnableCamera} />;
+ 	return (
+ 		<CameraPreviewModalContent
+ 			localParticipant={undefined}
