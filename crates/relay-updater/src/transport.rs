@@ -54,7 +54,10 @@ impl HttpTransport {
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
+            // No total limit per request: a large installer may take longer than
+            // any fixed time on a slow connection. A stalled read still ends the
+            // request; the engine bounds metadata and installer downloads overall.
+            .read_timeout(Duration::from_secs(30))
             .user_agent(concat!("Relay-Updater/", env!("CARGO_PKG_VERSION")))
     }
     #[cfg(test)]

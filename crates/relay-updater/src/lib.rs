@@ -45,6 +45,21 @@ pub const APP_ID: &str = "3bed570c-afb7-4f36-8a88-8c6f1772d6af";
 const MAX_METADATA: u64 = 2 * 1024 * 1024;
 const MAX_RELEASE: u64 = 16 * 1024;
 const MAX_INSTALLER: u64 = 512 * 1024 * 1024;
+/// Longest wait for the next installer bytes before a download gives up.
+#[cfg(not(test))]
+const DOWNLOAD_STALL: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const DOWNLOAD_STALL: Duration = Duration::from_millis(300);
+/// Slowest average rate a whole installer download may take: 128 KiB/s.
+const DOWNLOAD_MIN_RATE: u64 = 128 * 1024;
+
+/// Time allowed for a whole installer download. A flat two minutes cut off
+/// 300 MB installers on connections under about 21 Mbit/s and on a CDN edge
+/// that had not cached a new release yet; progress is policed separately by
+/// `DOWNLOAD_STALL`.
+fn download_deadline(bytes: u64) -> Duration {
+    Duration::from_secs(bytes.div_ceil(DOWNLOAD_MIN_RATE).max(120))
+}
 
 /// Set the app's TLS provider before its first HTTP/WSS connection. TUF's TLS
 /// dependency also enables AWS-LC; preserve Relay's existing ring selection.
@@ -518,7 +533,11 @@ impl Engine {
                 .ok_or("The installer is unavailable.")?;
             futures_util::pin_mut!(stream);
             let mut count = 0u64;
-            while let Some(chunk) = stream.try_next().await.map_err(|e| e.to_string())? {
+            while let Some(chunk) = tokio::time::timeout(DOWNLOAD_STALL, stream.try_next())
+                .await
+                .map_err(|_| "The installer download stalled.")?
+                .map_err(|e| e.to_string())?
+            {
                 count = count
                     .checked_add(chunk.len() as u64)
                     .ok_or("Installer length overflow.")?;
@@ -543,7 +562,7 @@ impl Engine {
                 .map_err(|e| e.to_string())?;
             Ok::<(), String>(())
         };
-        tokio::time::timeout(Duration::from_secs(120), operation)
+        tokio::time::timeout(download_deadline(release.installer_bytes), operation)
             .await
             .map_err(|_| "The installer download timed out.")??;
         progress(DownloadProgress { phase: DownloadPhase::Verifying, received: release.installer_bytes, total: release.installer_bytes });
