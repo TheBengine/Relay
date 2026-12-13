@@ -6257,7 +6257,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "relay-audio-models"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "cc",
  "ndarray",
@@ -6268,7 +6268,7 @@ dependencies = [
 
 [[package]]
 name = "relay-client"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "arboard",
  "argon2",
@@ -6332,7 +6332,7 @@ dependencies = [
 
 [[package]]
 name = "relay-crypto"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "chacha20poly1305",
  "openmls",
@@ -6372,7 +6372,7 @@ dependencies = [
 
 [[package]]
 name = "relay-fluxer-bridge"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "relay-protocol",
  "serde",
@@ -6384,7 +6384,7 @@ dependencies = [
 
 [[package]]
 name = "relay-fluxer-dev"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "axum",
  "relay-fluxer-bridge",
@@ -6396,7 +6396,7 @@ dependencies = [
 
 [[package]]
 name = "relay-protocol"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -6406,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "relay-server"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "argon2",
  "axum",
@@ -6450,7 +6450,7 @@ dependencies = [
 
 [[package]]
 name = "relay-updater"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
