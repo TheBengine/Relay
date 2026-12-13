@@ -66,7 +66,7 @@ pub fn user(scope: &Scope, ids: &mut dyn Ids, user: &User) -> Value {
         "username": user.username,
         "discriminator": "0000",
         "global_name": if display.is_empty() { Value::Null } else { json!(display) },
-        "avatar": null,
+        "avatar": crate::people::users::avatar_hash(user),
         "avatar_color": null,
         "flags": 0
     })

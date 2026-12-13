@@ -53,16 +53,29 @@ impl Worker {
 }
 
 /// `/api/assets/<kind>/<name>` with an optional `?v=<version>`, for the
-/// community-wide kinds only (no member's banner or join sound).
+/// community-wide kinds only (no member's banner or join sound), and a
+/// person's profile picture, `/api/profiles/<user>/avatar?v=<version>`.
 pub(super) fn valid_asset_path(path: &str) -> bool {
+    let version_ok = |query: &str| {
+        query.is_empty()
+            || query.strip_prefix("v=").is_some_and(|v| {
+                !v.is_empty() && v.len() <= 20 && v.bytes().all(|c| c.is_ascii_digit())
+            })
+    };
+    if let Some(rest) = path.strip_prefix("/api/profiles/") {
+        let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let Some(user) = rest.strip_suffix("/avatar") else {
+            return false;
+        };
+        return version_ok(query)
+            && (1..=64).contains(&user.len())
+            && user.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+    }
     let Some(rest) = path.strip_prefix("/api/assets/") else {
         return false;
     };
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let version_ok = query.is_empty()
-        || query.strip_prefix("v=").is_some_and(|v| {
-            !v.is_empty() && v.len() <= 20 && v.bytes().all(|c| c.is_ascii_digit())
-        });
+    let version_ok = version_ok(query);
     let mut parts = rest.split('/');
     let (Some(kind), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
         return false;
@@ -104,6 +117,7 @@ mod tests {
             "/api/assets/sticker/big_cat?v=12",
             "/api/assets/server_icon/community?v=1",
             "/api/assets/server_banner/community",
+            "/api/profiles/75530a95-8d4c-4b70-8034-5cd7775c4ebb/avatar?v=1",
         ] {
             assert!(valid_asset_path(ok), "{ok}");
         }
@@ -116,6 +130,9 @@ mod tests {
             "/api/assets/emoji/",
             "/api/bootstrap",
             "https://elsewhere/api/assets/emoji/wave",
+            "/api/profiles/../bootstrap/avatar",
+            "/api/profiles/u1/avatar/extra",
+            "/api/profiles/u1/banner",
         ] {
             assert!(!valid_asset_path(bad), "{bad}");
         }
