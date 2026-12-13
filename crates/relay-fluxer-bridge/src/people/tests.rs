@@ -1046,8 +1046,8 @@ fn own_user_has_the_fields_that_keep_fluxers_account_prompts_quiet() {
     let (response, ..) = answered(f.route("GET", "/users/@me", Value::Null));
     let me = response.body;
     assert_eq!(me["id"], ME);
-    // Pictures stay null until the media route serves them.
-    assert_eq!(me["avatar"], Value::Null);
+    // The media route serves the picture under this hash.
+    assert_eq!(me["avatar"], json!("1a"));
     assert_eq!(users::avatar_hash(&f.servers[1].user), json!("1a"));
     assert_eq!(users::banner_hash(&f.servers[1], "me-fs"), json!("3"));
     assert_eq!(me["required_actions"], json!([]));

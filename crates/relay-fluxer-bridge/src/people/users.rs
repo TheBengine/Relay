@@ -19,10 +19,9 @@ pub fn partial(ids: &mut dyn Ids, view: &View, server_id: &str, user: &User) -> 
         "username": user.username,
         "discriminator": "0000",
         "global_name": if display.is_empty() { Value::Null } else { json!(display) },
-        // Null until the media route serves pictures, so nothing shows a
-        // broken image; then this becomes `avatar_hash(user)` here and in
-        // `world::user` together.
-        "avatar": Value::Null,
+        // Served on the media route (`avatars/<user>/<hash>`), see
+        // `media_request`; the hash changes with each new picture.
+        "avatar": avatar_hash(user),
         "avatar_color": Value::Null,
         "flags": 0,
     })

@@ -4,6 +4,8 @@
 //! Fluxer asks for `/media/emojis/<id>.webp`, `/media/stickers/<id>.webp`,
 //! `/media/icons/<guild>/<hash>.webp` and `/media/banners/<guild>/<hash>.webp`.
 //! Relay stores them as PNGs at `MediaAsset::url`; the browser reads either.
+//! Profile pictures (`/media/avatars/<user>/<hash>.webp`) come the same way
+//! from the person's `avatar_url`.
 //!
 //! Relay's core has one active connection, so an image is only fetched from
 //! the community that is active. Server icons and banners are fetched as soon
@@ -15,7 +17,9 @@ use crate::network::{Command, CommandOrigin, Update};
 use relay_fluxer_bridge::engine::Ticket;
 use relay_fluxer_bridge::guild_admin::model;
 use relay_fluxer_bridge::guild_admin::view::CommunityView;
-use relay_fluxer_bridge::world::Scope;
+use relay_fluxer_bridge::ids::Kind;
+use relay_fluxer_bridge::world::{Scope, OWN_USER_KEY};
+use relay_fluxer_bridge::Ids;
 use relay_fluxer_bridge::{Request, Response};
 use relay_protocol::MediaAsset;
 use std::cell::RefCell;
@@ -37,8 +41,8 @@ thread_local! {
     static IMAGES: RefCell<Images> = RefCell::new(Images::default());
 }
 
-fn key(server_id: &str, asset: &MediaAsset) -> String {
-    format!("{server_id}\n{}", asset.url)
+fn key(server_id: &str, url: &str) -> String {
+    format!("{server_id}\n{url}")
 }
 
 /// A `/media` request this area serves.
@@ -47,6 +51,12 @@ pub(super) fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
         return None;
     }
     let segments = request.segments();
+    if let ["avatars", user, _file] = segments.as_slice() {
+        return Some(match avatar(core, user) {
+            Some((server_id, url)) => serve(core, &server_id, &url),
+            None => Outcome::Now(not_found()),
+        });
+    }
     let (kind, guild, file) = match segments.as_slice() {
         ["emojis", file] => ("emoji", None, *file),
         ["stickers", file] => ("sticker", None, *file),
@@ -65,7 +75,28 @@ pub(super) fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
         None if guild.is_some() => return None,
         None => return Some(Outcome::Now(not_found())),
     };
-    Some(serve(core, &server_id, &asset))
+    Some(serve(core, &server_id, &asset.url))
+}
+
+/// The server and `avatar_url` behind a Fluxer user id. The person's own id
+/// stands for them on every server, so the open one answers for it.
+fn avatar(core: &mut Core, user: &str) -> Option<(String, String)> {
+    let key = Ids::relay_id(&*core.ids(), Kind::User, user)?;
+    let (server_id, user_id) = match key.split_once('/') {
+        Some((server, user)) => (server.to_owned(), user.to_owned()),
+        None if key == OWN_USER_KEY => {
+            let server_id = core.active_server()?.to_owned();
+            let own = core.server(&server_id)?.user.id.clone();
+            (server_id, own)
+        }
+        None => return None,
+    };
+    let bootstrap = core.server(&server_id)?;
+    let person = std::iter::once(&bootstrap.user)
+        .chain(bootstrap.members.iter())
+        .find(|person| person.id == user_id)?;
+    let url = person.profile.avatar_url.clone()?;
+    Some((server_id, url))
 }
 
 fn not_found() -> Response {
@@ -115,8 +146,8 @@ fn community_image(core: &mut Core, kind: &str, guild: &str) -> Option<(String, 
     })
 }
 
-fn serve(core: &mut Core, server_id: &str, asset: &MediaAsset) -> Outcome {
-    let key = key(server_id, asset);
+fn serve(core: &mut Core, server_id: &str, url: &str) -> Outcome {
+    let key = key(server_id, url);
     if let Some(bytes) = IMAGES.with(|images| images.borrow().cached.get(&key).map(|b| png(b))) {
         return Outcome::Bytes(bytes);
     }
@@ -134,7 +165,7 @@ fn serve(core: &mut Core, server_id: &str, asset: &MediaAsset) -> Outcome {
         }
     });
     if !joined {
-        if let Err(response) = fetch(core, server_id, asset, vec![ticket]) {
+        if let Err(response) = fetch(core, server_id, url, vec![ticket]) {
             core.complete(ticket, response);
         }
     }
@@ -146,7 +177,7 @@ fn serve(core: &mut Core, server_id: &str, asset: &MediaAsset) -> Outcome {
 fn fetch(
     core: &mut Core,
     server_id: &str,
-    asset: &MediaAsset,
+    url: &str,
     tickets: Vec<Ticket>,
 ) -> Result<(), Response> {
     if core.active_server() != Some(server_id) {
@@ -165,14 +196,14 @@ fn fetch(
     let request_id = core.request_id();
     core.send(Command::FetchAssetBytes {
         origin,
-        path: asset.url.clone(),
+        path: url.to_owned(),
         request_id,
     })?;
     IMAGES.with(|images| {
         images
             .borrow_mut()
             .loading
-            .insert(request_id, (key(server_id, asset), tickets))
+            .insert(request_id, (key(server_id, url), tickets))
     });
     Ok(())
 }
@@ -192,13 +223,13 @@ pub(super) fn prefetch(core: &mut Core, server_id: &str) {
         .cloned()
         .collect();
     for asset in wanted {
-        let key = key(server_id, &asset);
+        let key = key(server_id, &asset.url);
         let known = IMAGES.with(|images| {
             let images = images.borrow();
             images.cached.contains_key(&key) || images.loading.values().any(|(k, _)| *k == key)
         });
         if !known {
-            let _ = fetch(core, server_id, &asset, Vec::new());
+            let _ = fetch(core, server_id, &asset.url, Vec::new());
         }
     }
 }
