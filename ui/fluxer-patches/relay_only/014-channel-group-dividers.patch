@@ -1,8 +1,8 @@
 diff --git a/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css b/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
-index 5b79e69..ca75fea 100644
+index 5b79e69..6f93123 100644
 --- a/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
 +++ b/fluxer_app/src/features/app/components/layout/ChannelListContent.module.css
-@@ -75,6 +75,17 @@
+@@ -75,6 +75,26 @@
  	gap: 0;
  }
  
@@ -17,6 +17,36 @@ index 5b79e69..ca75fea 100644
 +	pointer-events: none;
 +}
 +
++/* relay-patch: the line between text and voice channels, also when a server has no categories */
++.textVoiceSeparator {
++	flex: 0 0 auto;
++	height: 0.0625rem;
++	margin: 0.5rem 0.75rem 0.25rem;
++	background: var(--background-modifier-hover);
++	pointer-events: none;
++}
++
  .bottomDropZone {
  	position: relative;
  	height: 0.625rem;
+diff --git a/fluxer_app/src/features/app/components/layout/ChannelListContent.tsx b/fluxer_app/src/features/app/components/layout/ChannelListContent.tsx
+index 5f6ae16..b75ffcf 100644
+--- a/fluxer_app/src/features/app/components/layout/ChannelListContent.tsx
++++ b/fluxer_app/src/features/app/components/layout/ChannelListContent.tsx
+@@ -736,6 +736,16 @@ export const ChannelListContent = observer(({guild, scrollY, banner}: ChannelLis
+ 													/>
+ 												</React.Fragment>
+ 											))}
++										{/* relay-patch: a thin line between the text channels and the voice channels of a group */}
++										{group.showTextChannels &&
++											group.visibleTextChannels.length > 0 &&
++											group.showVoiceChannels &&
++											group.visibleVoiceChannels.length > 0 && (
++												<div
++													className={styles.textVoiceSeparator}
++													data-flx="app.channel-list-content.text-voice-separator"
++												/>
++											)}
+ 										{group.showVoiceChannels &&
+ 											group.visibleVoiceChannels.map((ch) => {
+ 												const channelRow = (
