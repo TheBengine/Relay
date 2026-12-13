@@ -174,6 +174,12 @@ export function RelayAccountStart({
 				setError('Enter your username and password.');
 				return;
 			}
+			// Relay servers refuse a password under 10 bytes before checking it
+			// (relay-server validate_auth); say so here, without a round trip.
+			if (new TextEncoder().encode(password).length < 10) {
+				setError('Relay passwords are at least 10 characters. Check the password for this server.');
+				return;
+			}
 			const login = `${trimmed}@${selected.url}`;
 			const result = await loginWithPassword({login, password, runtimeSnapshot});
 			if (result.type === 'mfa') {
@@ -299,7 +305,10 @@ export function RelayAccountStart({
 						autoComplete="username"
 						spellCheck={false}
 						disabled={submitting}
-						onChange={(event) => setUsername(event.target.value)}
+						onChange={(event) => {
+							setUsername(event.target.value);
+							setError(null);
+						}}
 						data-flx="relay.start.saved-username"
 					/>
 
@@ -309,7 +318,10 @@ export function RelayAccountStart({
 						value={password}
 						autoComplete="current-password"
 						disabled={submitting}
-						onChange={(event) => setPassword(event.target.value)}
+						onChange={(event) => {
+							setPassword(event.target.value);
+							setError(null);
+						}}
 						data-flx="relay.start.saved-password"
 					/>
 

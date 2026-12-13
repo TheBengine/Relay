@@ -747,18 +747,28 @@ fn invitation(
     ) else {
         return not_connected();
     };
-    let address = if crate::local_host::is_local_url(&url) {
-        crate::local_host::shared_address(server_id).unwrap_or_else(|| url.clone())
-    } else {
-        url.clone()
+    // A server on this PC is invited to by the way it is shared, as the
+    // Relay-only invite flow: iroh first, then Tailscale. Its own
+    // 127.0.0.1 address works only on this PC, so it never goes in a link:
+    // on a friend's PC it reaches their own Relay and the join fails.
+    let iroh = crate::iroh_route::hosted_status(server_id);
+    let address = match invite_address(&url, iroh.as_ref().map(|r| r.address()), || {
+        crate::local_host::shared_address(server_id)
+    }) {
+        Ok(address) => address,
+        Err(error) => return failed(error),
     };
     let link = crate::invitation::Invitation::new(&address, server_id, code).and_then(|invite| {
-        invite.with_authority(crate::host_route::bootstrap_pin(
+        let invite = invite.with_authority(crate::host_route::bootstrap_pin(
             &url,
             server_id,
             bootstrap.host_authority.as_ref(),
             None,
-        )?)
+        )?)?;
+        Ok(match &iroh {
+            Some(route) => invite.with_iroh(route.to_invitation()?),
+            None => invite,
+        })
     });
     let mut invitation = match link {
         Ok(invitation) => invitation,
@@ -785,6 +795,22 @@ fn invitation(
     });
     let (guild, channel) = known.unzip();
     Response::ok(routes::handle_invite(&handle, guild, channel))
+}
+
+pub(crate) const NOT_SHARED_YET: &str =
+    "Friends cannot reach this server yet. Turn on internet sharing in Host a server on this PC first.";
+
+/// The address a link names. A server on this PC needs its iroh or Tailscale
+/// address; its local address is refused instead of shared.
+fn invite_address(
+    url: &str,
+    iroh: Option<String>,
+    shared: impl FnOnce() -> Option<String>,
+) -> Result<String, &'static str> {
+    if !crate::local_host::is_local_url(url) {
+        return Ok(url.to_owned());
+    }
+    iroh.or_else(shared).ok_or(NOT_SHARED_YET)
 }
 
 // Guild objects
@@ -869,4 +895,21 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
         }),
     });
     true
+}
+
+#[cfg(test)]
+mod invite_address_tests {
+    use super::*;
+
+    #[test]
+    fn a_server_on_this_pc_never_shares_its_local_address() {
+        let local = "http://127.0.0.1:4580";
+        let iroh = Some("http://abc.iroh:4580".to_owned());
+        assert_eq!(invite_address(local, iroh, || None).unwrap(), "http://abc.iroh:4580");
+        let shared = || Some("http://100.64.0.1:4580".to_owned());
+        assert_eq!(invite_address(local, None, shared).unwrap(), "http://100.64.0.1:4580");
+        assert_eq!(invite_address(local, None, || None), Err(NOT_SHARED_YET));
+        let remote = "https://relay.example.org";
+        assert_eq!(invite_address(remote, None, || None).unwrap(), remote);
+    }
 }
