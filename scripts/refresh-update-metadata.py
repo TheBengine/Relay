@@ -17,7 +17,7 @@ Run on the Windows account that owns the store (DPAPI is per user + PC):
       --pages D:/Projects/relay-build-targets/relay-gh-pages --push
 
 Without --push it stages and commits locally and prints what it would push.
-Use scripts/register-update-refresh.ps1 to run it weekly.
+Use scripts/register-update-refresh.ps1 to run it daily.
 """
 import argparse
 import datetime as dt
