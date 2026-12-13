@@ -781,8 +781,10 @@ impl CaptureSession {
                         Ok((frame, encode_started.elapsed()))
                     });
                     let mut congestion = false;
+                    let mut work = Duration::ZERO;
                     match result {
                         Ok((frame, elapsed)) => {
+                            work = elapsed;
                             if worker_stop.load(Ordering::Acquire) {
                                 break;
                             }
@@ -827,6 +829,9 @@ impl CaptureSession {
                     }
                     // Pace to the requested ceiling. Expensive capture/encoding and a full network
                     // queue lower the actual rate; never accumulate frames or spin at full CPU.
+                    // The CPU guard counts only the work on the frame: `capture()` also waits
+                    // for Windows to hand over a new frame, and counting that wait as work
+                    // added half a frame of sleep after every frame (60 fps fell to ~35).
                     let interval = if congestion {
                         target_interval * 2
                     } else {
@@ -834,7 +839,7 @@ impl CaptureSession {
                     };
                     let delay = interval
                         .saturating_sub(started.elapsed())
-                        .max(started.elapsed() / 2);
+                        .max(work / 2);
                     let until = Instant::now() + delay;
                     while !worker_stop.load(Ordering::Acquire) && Instant::now() < until {
                         thread::sleep(Duration::from_millis(2));

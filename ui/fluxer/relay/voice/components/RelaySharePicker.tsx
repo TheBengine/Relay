@@ -114,23 +114,40 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 		{id: 'apps', label: i18n._(APPS_DESCRIPTOR)},
 		{id: 'displays', label: i18n._(SCREENS_DESCRIPTOR)},
 	];
-	const audioAllowed = allowsApplicationAudio(selected);
+	// Sound comes only with a window; it can be set before a card starts the share.
+	const audioAllowed = selected ? allowsApplicationAudio(selected) : tab === 'apps';
 
-	const share = useCallback(async () => {
-		if (!selected || starting) return;
-		setStarting(true);
-		try {
-			const choice = {sourceId: selected, applicationAudio: audioAllowed && applicationAudio, layered};
-			setRelayScreenChoice(choice);
-			// Switching is a new start in Rust: it replaces the running share.
-			await host.call('call.startScreen', choice);
-			ModalCommands.pop();
-		} catch {
-			// Rust sends the reason as a `call` error event; the call view shows it.
-		} finally {
-			setStarting(false);
-		}
-	}, [selected, starting, audioAllowed, applicationAudio, layered, host]);
+	const share = useCallback(
+		async (sourceId: string | null) => {
+			if (!sourceId || starting) return;
+			setStarting(true);
+			try {
+				const choice = {
+					sourceId,
+					applicationAudio: allowsApplicationAudio(sourceId) && applicationAudio,
+					layered,
+				};
+				setRelayScreenChoice(choice);
+				// Switching is a new start in Rust: it replaces the running share.
+				await host.call('call.startScreen', choice);
+				ModalCommands.pop();
+			} catch {
+				// Rust sends the reason as a `call` error event; the call view shows it.
+			} finally {
+				setStarting(false);
+			}
+		},
+		[starting, applicationAudio, layered, host],
+	);
+	// The card's "Share" starts at once, as in Fluxer and Discord; Go Live
+	// stays for keyboard use.
+	const pick = useCallback(
+		(sourceId: string) => {
+			setSelected(sourceId);
+			void share(sourceId);
+		},
+		[share],
+	);
 
 	return (
 		<Modal.Root size="large" centered onClose={ModalCommands.pop} data-flx="relay.share-picker.root">
@@ -159,7 +176,7 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 						pendingSelectionId={starting ? selected : null}
 						selectedCardId={selected}
 						devicePreviewsEnabled={false}
-						onSelect={setSelected}
+						onSelect={pick}
 						onPreviewImageError={() => undefined}
 						data-flx="relay.share-picker.grid"
 					/>
@@ -184,7 +201,7 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 				<Button
 					disabled={!selected}
 					submitting={starting}
-					onClick={() => void share()}
+					onClick={() => void share(selected)}
 					data-flx="relay.share-picker.go-live"
 				>
 					{i18n._(mode === 'switch' ? SWITCH_DESCRIPTOR : GO_LIVE_DESCRIPTOR)}

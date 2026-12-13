@@ -261,7 +261,9 @@ impl GraphicsCapture {
                     if mapped.pData.is_null() || pitch < width * 4 {
                         return Err("Invalid capture GPU row layout".to_string());
                     }
-                    let mut rgba = vec![0u8; width * height * 4];
+                    // No zero fill: every byte is copied below (a zeroed 4K frame cost
+                    // milliseconds per frame).
+                    let mut rgba = Vec::with_capacity(width * height * 4);
                     // SAFETY: Map returned a valid read-only texture mapping, and bounded ContentSize
                     // fits within the pool texture. Each read stays in its mapped row pitch.
                     for row in 0..height {
@@ -271,13 +273,10 @@ impl GraphicsCapture {
                                 width * 4,
                             )
                         };
-                        for (to, from) in rgba[row * width * 4..(row + 1) * width * 4]
-                            .chunks_exact_mut(4)
-                            .zip(bgra.chunks_exact(4))
-                        {
-                            to.copy_from_slice(&[from[2], from[1], from[0], 255]);
-                        }
+                        rgba.extend_from_slice(bgra);
                     }
+                    // BGRA to RGBA in place, opaque.
+                    bgra_to_rgba(&mut rgba);
                     RgbaImage::from_raw(width as u32, height as u32, rgba)
                         .map(DynamicImage::ImageRgba8)
                         .ok_or("Invalid capture pixel dimensions".into())
@@ -321,6 +320,22 @@ impl Drop for GraphicsCapture {
         let _ = self.pool.Close();
     }
 }
+/// Swap blue and red of every pixel and make it opaque.
+fn bgra_to_rgba(pixels: &mut [u8]) {
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bgra_becomes_opaque_rgba() {
+    let mut pixels = vec![1, 2, 3, 0, 10, 20, 30, 128];
+    bgra_to_rgba(&mut pixels);
+    assert_eq!(pixels, vec![3, 2, 1, 255, 30, 20, 10, 255]);
+}
+
 fn validate_size(size: SizeInt32) -> Result<(), String> {
     if size.Width <= 0 || size.Height <= 0 || size.Width > 4096 || size.Height > 4096 {
         return Err("Capture source must fit within 4096×4096 pixels".into());
