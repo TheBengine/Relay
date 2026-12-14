@@ -5,7 +5,7 @@
 // priority speaker and the share picker's starting values. Fed by the `call`
 // host topic; every word shown comes from Rust.
 
-import {action, makeObservable, observable} from 'mobx';
+import {action, makeObservable, observable, observableRef} from 'mobx';
 import type {RelayHostLike} from './RelayHostLike';
 
 export type RelayCallPhase = 'idle' | 'ringing' | 'joining' | 'connecting' | 'connected' | 'paused';
@@ -72,11 +72,11 @@ export class RelayCallState {
 			camera: observable,
 			sharing: observable,
 			encryptionPaused: observable,
-			connection: observable.ref,
-			whisper: observable.ref,
-			priority: observable.ref,
+			connection: observableRef,
+			whisper: observableRef,
+			priority: observableRef,
 			hardwareScreen: observable,
-			share: observable.ref,
+			share: observableRef,
 			error: observable,
 			apply: action,
 			clearError: action,
