@@ -42,7 +42,7 @@ impl Controller {
             State::Available(_) => "A new version is available.",
             State::Downloading => "Downloading and checking the update…",
             State::Cancelling => "Stopping the update operation…",
-            State::Ready(ready) if self.updates_in_place(ready.release()) => "Update ready. Relay restarts by itself when you're not using it.",
+            State::Ready(ready) if self.updates_in_place(ready.release()) => "Update ready.",
             State::Ready(_) => "Download verified. Run the installer to finish this update.",
             State::Failed => "Couldn't check or verify the update. Try again in a moment.",
         };
@@ -70,7 +70,7 @@ impl Controller {
             }
             if restart {
                 section.actions.push(Action::new("update_restart", "Update and restart", Variant::Primary).enabled(install_allowed(in_call, hosting, busy_work, true)));
-                section.blocks.push(Block::Note { text: "Relay also does this by itself when you're not using it. Servers hosted on this PC pause briefly.".into() });
+
                 if busy_work {
                     section.blocks.push(Block::Note { text: "Finish pending work to update.".into() });
                 }
@@ -105,6 +105,21 @@ impl Controller {
                 section.actions.push(Action::new("show_download", "Show download", Variant::Secondary));
             }
         }
+        let can_restart = match &self.state {
+            State::Available(release) => self.updates_in_place(release),
+            State::Ready(ready) => self.updates_in_place(ready.release()),
+            _ => false,
+        };
+        if can_restart && !self.preparing_install() {
+            if hosting {
+                section.blocks.push(Block::Note { text: "Automatic updates wait while you host a server. Updating now disconnects its members.".into() });
+            }
+            if self.auto_postponed {
+                section.blocks.push(Block::Note { text: "Automatic installation paused until you reopen Relay.".into() });
+            } else {
+                section.actions.push(Action::new("later", "Later", Variant::Secondary));
+            }
+        }
         if let Some(error) = &self.install_error {
             section.blocks.push(Block::Error { text: error.clone() });
         }
@@ -119,7 +134,7 @@ impl Controller {
             section.fields.push(Field::check(
                 "automatic_update_checks",
                 "Automatically check for updates",
-                "Check after startup and every six hours. An installed copy then downloads and verifies a new version by itself and restarts after two minutes without use, never during a call or with an unsent message. Later or Cancel stops this until Relay starts again; Update and restart installs at once.",
+                "Check after startup and every six hours. An installed copy then downloads and verifies a new version by itself and restarts after two minutes without use, never during a call, local hosting or pending work. Later or Cancel pauses automatic installation until Relay starts again. Update and restart installs at once.",
                 automatic_checks,
             ));
         }
@@ -154,12 +169,22 @@ impl Controller {
         match action {
             "check" => self.check(ctx),
             "update_restart" => self.download(ctx, true),
-            "download" => self.download(ctx, false),
-            "cancel" => self.cancel_download(),
+            "download" => {
+                self.postpone();
+                self.download(ctx, false);
+            }
+            "later" => self.postpone(),
+            "cancel" => {
+                self.postpone();
+                self.cancel_download();
+            }
             #[cfg(windows)]
             "install" => self.approve_install(ctx),
             #[cfg(windows)]
-            "cancel_install" => self.cancel_install(),
+            "cancel_install" => {
+                self.postpone();
+                self.cancel_install();
+            }
             "show_download" => {
                 if let State::Ready(ready) = &self.state {
                     if ready.download_directory().and_then(show_folder).is_err() {

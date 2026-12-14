@@ -14,6 +14,7 @@ pub mod host;
 mod media;
 pub mod mesh_link;
 pub mod path;
+mod path_selector;
 pub mod policy;
 pub mod protocol;
 pub mod prepared_route;
@@ -64,6 +65,7 @@ pub(crate) async fn bind_alpns(
             .relay_mode(RelayMode::Disabled)
             .bind_addr("127.0.0.1:0")?,
     }
+    .path_selector(std::sync::Arc::new(path_selector::AdaptivePaths))
     .alpns(alpns)
     .transport_config(host::transport());
     if let Some(key) = key {

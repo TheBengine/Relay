@@ -89,6 +89,10 @@ files = ["publisher/policy.json", "publisher/policy-stable.json", "publisher/roo
 [packages."crates/relay-server"]
 directories = ["src"]
 
+[packages."vendor/cpal-0.15.3"]
+directories = ["src", "examples"]
+files = ["build.rs", "LICENSE", "README.md", "RELAY.md"]
+
 [packages."vendor/serenity-0.12.5"]
 directories = ["src"]
 files = ["build.rs"]

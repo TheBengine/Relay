@@ -120,6 +120,7 @@ pub(super) enum Step {
 }
 
 pub(super) struct HostSetup {
+    advanced: bool,
     protection: ProtectionLevel,
     route: Choice,
     /// The older server chosen in the list, and whether one was opened
@@ -151,6 +152,7 @@ pub(super) fn start() -> HostSetup {
     // egui's recommendation: encryption on, connecting without extra accounts.
     // When iroh is missing the choice is shown as unavailable, never swapped.
     HostSetup {
+        advanced: false,
         protection: ProtectionLevel::Protected,
         route: Choice::Iroh,
         older: String::new(),
@@ -364,6 +366,7 @@ pub(super) fn action(core: &mut Core, host: &mut HostSetup, action: &str) -> Res
         return Ok(Outcome::Stay);
     }
     match (action, &mut host.step) {
+        ("advanced", Step::Choose) => host.advanced = true,
         ("create", Step::Choose) => create(core, host),
         ("open_older", Step::Choose) => open_older(core, host),
         ("cancel", Step::Choose) | ("done", Step::Ready { .. }) => return Ok(Outcome::Close),
@@ -534,12 +537,13 @@ fn choice(value: &str, label: &str, description: &str, disabled: bool) -> panel:
 }
 
 fn choose_view(host: &HostSetup, view: &mut FlowView) {
-    let iroh_available = crate::iroh_route::available();
+    choose_options(host, view, crate::iroh_route::available());
+}
+
+fn choose_options(host: &HostSetup, view: &mut FlowView, iroh_available: bool) {
     let older = older_servers();
+    view.step = Some("Already have a server elsewhere? Go back and choose Sign in to a server.".into());
     if !older.is_empty() {
-        view.blocks.push(Block::Note {
-            text: "This is a server running on this computer. To sign in to a server somewhere else, use Sign in to a server.".into(),
-        });
         let options = older
             .iter()
             .map(|s| {
@@ -560,10 +564,21 @@ fn choose_view(host: &HostSetup, view: &mut FlowView) {
             error: None,
         });
         view.actions.push(Action::new("open_older", "Open local server", Variant::Secondary).enabled(!host.older.is_empty()));
-    } else {
-        view.blocks.push(Block::Note {
-            text: "This is for running a server on this computer. To sign in to a server somewhere else, close this and choose Sign in to a server.".into(),
+    }
+    let simple = !host.advanced && iroh_available
+        && host.protection == ProtectionLevel::Protected && host.route == Choice::Iroh;
+    if simple {
+        view.blocks.push(Block::Text {
+            text: "This PC hosts your encrypted server. Keep Relay running so friends can join by invitation.".into(),
         });
+        view.blocks.push(Block::Note { text: words::IROH_DISCLOSURE.into() });
+        view.blocks.push(Block::Note {
+            text: "Creating the server switches Relay to it, and a call you are in ends.".into(),
+        });
+        view.actions.push(Action::new("cancel", "Cancel", Variant::Secondary));
+        view.actions.push(Action::new("advanced", "Advanced settings", Variant::Secondary));
+        view.actions.push(Action::new("create", "Create server", Variant::Primary));
+        return;
     }
     view.blocks.push(Block::Text {
         text: "Your existing servers are kept. One local server runs at a time on this PC.".into(),
@@ -758,6 +773,12 @@ mod tests {
     #[test]
     fn the_choices_start_on_the_egui_recommendation_and_take_page_values() {
         let mut host = start();
+        let mut simple = FlowView::default();
+        choose_options(&host, &mut simple, true);
+        assert!(simple.actions.iter().any(|a| a.id == "advanced"));
+        assert!(!simple.fields.iter().any(|f| matches!(f, Field::Choice {id,..} if id == "route")));
+        assert!(simple.blocks.iter().any(|b| matches!(b, Block::Note {text} if text == words::IROH_DISCLOSURE)));
+        host.advanced = true;
         let view = view(&host);
         let values: Vec<_> = view
             .fields

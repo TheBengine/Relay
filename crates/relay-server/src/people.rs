@@ -243,6 +243,7 @@ pub(super) async fn guard(
             | "/api/account-login/challenge"
             | "/api/logout"
             | "/api/bootstrap"
+            | "/api/transport/iroh"
             | "/api/social"
             | "/api/people/requests"
             | "/api/presence"
@@ -277,6 +278,7 @@ pub(super) async fn guard(
             "/api/private-calls/",
             "/api/e2ee/",
             "/api/profiles/",
+            "/api/direct/",
             "/api/messages/",
             "/api/uploads/",
             "/api/history-transfer/",

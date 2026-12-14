@@ -96,6 +96,7 @@ struct Hosts {
     notice: Option<String>,
     switch_draft: Option<(u64, SwitchPolicy)>,
     accept: Option<(u64, [bool; 2])>,
+    preparing: Option<std::sync::mpsc::Receiver<crate::takeover_copy::Outcome>>,
     offer_member: String,
     offer_roles: [bool; 2],
 }
@@ -246,7 +247,7 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
         text: if view.abilities.planned_handover {
             "Choose who can help with data copies or local voice gateways. Each member must accept their role and enable the work separately. Use Move this community to hand hosting to a prepared member."
         } else {
-            "Choose who can help with data copies or local voice gateways. Each member must accept their role and enable the work separately. Community handover is not available yet."
+            "Choose who can help with data copies or local voice gateways. Each member must accept their role and enable the work separately. The current server has not enabled planned moves."
         }
         .into(),
     });
@@ -267,12 +268,37 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
         Verdict::Yellow => Block::Warning { title: verdict.word().into(), text: view.takeover.text() },
         Verdict::Unknown => Block::Text { text: view.takeover.text() },
     });
-    offline.blocks.push(Block::Note {
+    if !view.abilities.unexpected_takeover {
+        offline.blocks.push(Block::Warning {
+            title: "Automatic takeover is not confirmed".into(),
+            text: "A saved copy alone cannot start a server. Both co-hosts need a running standby and a private voting connection. Check both standby processes before relying on automatic recovery.".into(),
+        });
+    } else {
+        offline.blocks.push(Block::Note {
         text: format!(
             "An approved co-host with an up-to-date full copy continues the community after the host has been silent for {} seconds, but only when 2 of 3 approved copies agree. Nobody has to approve anything during the outage, and two hosts can never accept changes at the same time.",
             hosting::TAKEOVER_SILENCE_SECONDS
         ),
-    });
+        });
+    }
+    if bootstrap.capabilities.iter().any(|v| v == "takeover-setup-v1")
+        && view.candidates.iter().any(|c| c.candidate.user_id == view.you && c.candidate.holds(HostRole::Replica))
+    {
+        if state.preparing.is_some() {
+            offline.blocks.push(Block::Status {text:"Preparing the standby. Automatic setup waits for both co-hosts and administrator approval…".into(),busy:true});
+        } else {
+            if bootstrap.standby_urls.len() == 2 {
+                offline.actions.push(Action::new("auto_standby", "Start automatic takeover", Variant::Primary)
+                    .enabled(!busy && url.starts_with("https://")).confirm(
+                        "Run a standby on this PC?",
+                        "Requires private voting in watch.json. Relay will store a full copy, wait up to 30 minutes for the other co-host and administrator, then run in the background even after Relay closes. If elected, this PC will host the community on local ports 4580 and 4581.",
+                        "Start standby", None));
+            }
+            offline.actions.push(Action::new("prepare_standby","Prepare standby copy",Variant::Secondary)
+                .enabled(!busy && url.starts_with("https://")).confirm(
+                    "Keep a full standby copy?", "This computer will join the signed takeover agreement and store a private server copy. Start the standby service separately after both copies are verified.", "Prepare", None));
+        }
+    }
     let steps = &view.takeover_setup;
     if !steps.is_empty() && steps.iter().any(|step| !step.done) {
         for step in steps {
@@ -286,7 +312,7 @@ fn view(bootstrap: &Bootstrap, url: &str, state: &Hosts, gateways_on: bool) -> P
         }
     }
     let ready_to_arm = steps.len() >= 4 && steps[..steps.len() - 2].iter().all(|step| step.done) && !steps.last().is_some_and(|step| step.done);
-    if view.can_manage && ready_to_arm {
+    if view.can_manage && ready_to_arm && bootstrap.capabilities.iter().any(|v| v == "takeover-setup-v1") {
         offline.actions.push(
             Action::new("arm", "Turn on takeover protection", Variant::Primary).enabled(!busy).confirm(
                 "Turn on takeover protection?",
@@ -730,6 +756,26 @@ fn replica_stop(core: &mut Core, origin: CommandOrigin, choice: ReplicaChoice) {
 }
 
 pub(super) fn tick(core: &mut Core) {
+    let completed = HOSTS.with(|all| {
+        let mut completed = Vec::new();
+        for (key, state) in all.borrow_mut().iter_mut() {
+            let Some(rx) = &state.preparing else {continue};
+            let outcome = match rx.try_recv() {
+                Ok(outcome) => outcome,
+                Err(std::sync::mpsc::TryRecvError::Empty) => continue,
+                Err(_) => crate::takeover_copy::Outcome::Stopped("The standby worker stopped. Refresh and retry.".into()),
+            };
+            state.preparing = None;
+            if matches!(outcome, crate::takeover_copy::Outcome::Stopped(_)) {
+                state.failure = Some(Failure {loading:false,message:outcome.text()});
+            } else {
+                state.notice = Some(outcome.text());
+            }
+            completed.push(key.clone());
+        }
+        completed
+    });
+    for key in completed { redraw(core,&key); }
     let now = Instant::now();
     let active_origin = core.active_server().and_then(|id| {
         let bootstrap = core.server(id)?;
@@ -1079,6 +1125,20 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
         let Some((_, view)) = state.view.clone() else {
             return Err(ApiError::field("action", "The host settings are not loaded."));
         };
+        if matches!(action.as_str(), "prepare_standby" | "auto_standby") {
+            if state.preparing.is_some() || !view.candidates.iter().any(|c|
+                c.candidate.user_id == view.you && c.candidate.holds(HostRole::Replica)) {
+                return Err(ApiError::not_available("An approved co-host role is required."));
+            }
+            let (result,rx) = std::sync::mpsc::channel();
+            let origin = super::origin_of(bootstrap,url);
+            core.on_server(&bootstrap.server_id,Command::PrepareStandby {origin,result, automatic: action == "auto_standby"})
+                .map_err(|_|ApiError::not_available("Connect to the host before preparing a standby."))?;
+            state.preparing = Some(rx);
+            state.failure = None;
+            state.notice = None;
+            return Ok(());
+        }
         let (method, path, body) = match action.as_str() {
             "arm" => (AdminMethod::Post, "/api/hosting/takeover/arm".to_owned(), Value::Null),
             "discard" => {

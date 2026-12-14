@@ -122,6 +122,9 @@ fn choices(settings: &AudioSettings) -> Value {
         "loss_recovery": loss_recovery_name(settings.loss_recovery()),
         "latency_mode": latency_name(settings.latency_mode()),
         "packet_samples": settings.packet_samples(),
+        "automatic_packets": settings.automatic_packets,
+        "block_ms": settings.voice_delay_budget().capture_ms,
+        "filter_ms": settings.voice_delay_budget().suppression_ms,
         "automatic_sensitivity": settings.automatic_sensitivity(),
         "chain_preset": chain_preset_name(settings.voice_chain.preset),
         "noise": if settings.noise_suppression { noise_model_name(settings.noise_model) } else { "none" },
@@ -150,7 +153,11 @@ fn apply_choices(settings: &mut AudioSettings, choices: &Value) -> Result<(), Ap
                 _ => return Err(ApiError::field(field, "Unknown receive latency choice.")),
             }),
             "packet_samples" => {
-                let samples = value.as_u64().unwrap_or(0) as usize;
+                if value.as_u64() == Some(0) {
+                    settings.automatic_packets = true;
+                    continue;
+                }
+                let samples = value.as_u64().unwrap_or(u64::MAX) as usize;
                 if !matches!(samples, 120 | 240 | 480 | 960) {
                     return Err(ApiError::field(field, "Choose 2.5, 5, 10 or 20 ms."));
                 }
@@ -159,6 +166,17 @@ fn apply_choices(settings: &mut AudioSettings, choices: &Value) -> Result<(), Ap
             "automatic_sensitivity" => {
                 settings.automatic_sensitivity =
                     Some(value.as_bool().ok_or_else(|| ApiError::field(field.clone(), "Expected true or false."))?);
+            }
+            "headset_natural" if value.as_bool() == Some(true) => {
+                settings.voice_chain.apply_preset(VoiceChainPreset::Natural);
+                settings.voice_chain.expander = true;
+                settings.voice_chain = settings.voice_chain.normalized();
+                settings.noise_suppression = false;
+                settings.echo_cancellation = false;
+                settings.automatic_volume_model = AutomaticVolumeModel::Relay;
+                settings.automatic_packets = true;
+                settings.adaptive_jitter = true;
+                settings.bitrate_kbps = 128;
             }
             "chain_preset" => settings.voice_chain.apply_preset(chain_preset_from(text()?)?),
             "noise" => match text()? {
@@ -306,15 +324,16 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
         ],
         "latency_help": "Automatic is the default for new profiles. It starts at 10 ms and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay.",
         "packet_lengths": [
+            {"value": 0, "label": "Automatic"},
             {"value": 120, "label": "2.5 ms · 400 packets/s"},
             {"value": 240, "label": "5 ms · 200 packets/s"},
             {"value": 480, "label": "10 ms · 100 packets/s"},
             {"value": 960, "label": "20 ms · 50 packets/s"},
         ],
-        "packet_help": "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time.",
+        "packet_help": "Automatic uses the microphone block, bitrate and packet loss. Short packets can share one processing block and increase network traffic.",
         "loss_recovery": [
-            {"value": "automatic", "label": "Automatic (recommended)", "description": "Turns on by itself when more than 2 in 100 of the packets you receive go missing, and off again after a clean minute. Adds about 4 ms of delay only while it is on."},
-            {"value": "always", "label": "Always", "description": "Sends extra speech recovery data in every 10 or 20 ms packet. The displayed delay budget includes the extra codec delay."},
+            {"value": "automatic", "label": "Automatic (recommended)", "description": "Turns on by itself when more than 2 in 100 packets go missing, on the voice you receive or as reported by the people who hear you, and off again after a clean minute. With 10 or 20 ms packets it adds about 4 ms of delay while it is on. With 2.5 or 5 ms packets each packet carries copies of the two before it instead: about 1.5 times the bitrate while it is on, and with 5 ms packets listeners may wait up to 10 ms longer."},
+            {"value": "always", "label": "Always", "description": "Sends recovery data in every packet: Opus speech recovery in 10 or 20 ms packets (the displayed delay budget includes its extra codec delay), copies of the two packets before it in 2.5 or 5 ms packets."},
             {"value": "off", "label": "Off", "description": "The shortest codec delay. A lost packet is filled in by guessing."},
         ],
         "chain_presets": VoiceChainPreset::CHOICES.into_iter().map(|preset| json!({
@@ -399,6 +418,39 @@ mod tests {
 
     fn draft() -> AudioDraft {
         AudioDraft::new(AudioSettings::new_profile())
+    }
+
+    #[test]
+    fn natural_headset_is_a_reversible_draft_and_preserves_input_controls() {
+        let mut d = draft();
+        d.draft.transmission = TransmissionMode::PushToTalk;
+        d.draft.input_device = Some("USB".to_owned());
+        d.patch(&json!({"choices":{"headset_natural":true}})).unwrap();
+        assert!(!d.draft.noise_suppression && !d.draft.echo_cancellation);
+        assert!(d.draft.automatic_packets && d.draft.adaptive_jitter);
+        assert!(d.draft.voice_chain.expander && d.draft.voice_chain.limiter);
+        assert_eq!(d.draft.input_device.as_deref(), Some("USB"));
+        assert_eq!(d.draft.transmission, TransmissionMode::PushToTalk);
+        assert_eq!(d.draft.voice_delay_budget().suppression_ms, 0);
+        d.discard();
+        assert!(d.draft.noise_suppression && d.draft.echo_cancellation);
+    }
+
+    #[test]
+    fn packet_choice_round_trips_without_overriding_manual_profiles() {
+        let mut d = draft();
+        assert_eq!(d.snapshot(None)["choices"]["automatic_packets"], true);
+        d.patch(&json!({"choices":{"packet_samples":120}})).unwrap();
+        let snap = d.snapshot(None);
+        assert_eq!(snap["choices"]["automatic_packets"], false);
+        assert_eq!(snap["choices"]["packet_samples"], 120);
+        assert_eq!(snap["choices"]["block_ms"], 10.0);
+        assert!(d.patch(&json!({"choices":{"packet_samples":null}})).is_err());
+        d.patch(&json!({"choices":{"packet_samples":0}})).unwrap();
+        assert!(d.save().automatic_packets);
+        let old: AudioSettings = serde_json::from_str(r#"{"packet_ms":5}"#).unwrap();
+        assert!(!old.automatic_packets);
+        assert_eq!(old.packet_samples(), 240);
     }
 
     #[test]

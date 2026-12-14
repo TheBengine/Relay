@@ -12,16 +12,19 @@ import {FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
 import {isPlace, openPlace} from '../screens/openPlace';
+import {accountEntry, type AccountIntent} from '../state/AccountEntry';
 import type {FlowEvent, FlowKind, FlowView} from '../state/FlowTypes';
 
 export function FlowModal({
 	kind,
 	params,
 	onDone,
+	accountIntent,
 }: {
+	accountIntent?: AccountIntent;
 	kind: FlowKind;
 	params?: Record<string, unknown>;
-	onDone?: (done: Record<string, unknown>) => void;
+	onDone?: (done: Record<string, unknown>) => void | Promise<boolean>;
 }) {
 	const [flowId, setFlowId] = useState<string | null>(null);
 	const [view, setView] = useState<FlowView | null>(null);
@@ -31,22 +34,49 @@ export function FlowModal({
 	useEffect(() => {
 		let id: string | null = null;
 		let live = true;
+		const entry = accountEntry(kind === 'relay_account' ? accountIntent : undefined);
+		const present = (screen: FlowView) => {
+			setView(screen);
+			if (!id) return;
+			const action = entry.take(screen);
+			if (!action) return;
+			setPending(action);
+			void RelayHost.call('flow.action', {flow_id: id, action})
+				.catch((err: RelayError) => {
+					entry.cancel();
+					if (live) setError(err);
+				})
+				.finally(() => {
+					if (live) setPending((current) => current === action ? null : current);
+				});
+		};
 		const stop = RelayHost.subscribe('flow', (value) => {
 			const event = value as FlowEvent;
 			if (!live || event.flow_id !== id) return;
 			if (event.view === null) {
+				// A repeated completion must not sign in or navigate twice.
+				live = false;
 				ModalCommands.pop();
-				if (event.done) onDone?.(event.done);
-				const place = event.done?.open;
-				if (isPlace(place)) openPlace(place);
-			} else setView(event.view);
+				if (!event.done) return;
+				const place = event.done.open;
+				const completed = onDone?.(event.done);
+				if (isPlace(place)) {
+					// The login page first establishes the session and opens Home.
+					// In an existing session there is no login step to wait for.
+					if (completed) void completed.then((ok) => { if (ok) openPlace(place); });
+					else openPlace(place);
+				}
+			} else present(event.view);
 		});
 		RelayHost.call<{flow_id: string; view: FlowView}>('flow.open', {kind, params: params ?? {}})
 			.then((opened) => {
-				if (!live) return;
+				if (!live) {
+					void RelayHost.call('flow.close', {flow_id: opened.flow_id}).catch(() => undefined);
+					return;
+				}
 				id = opened.flow_id;
 				setFlowId(opened.flow_id);
-				setView(opened.view);
+				present(opened.view);
 			})
 			.catch((e: RelayError) => live && setError(e));
 		return () => {
@@ -54,7 +84,7 @@ export function FlowModal({
 			stop();
 			if (id) void RelayHost.call('flow.close', {flow_id: id}).catch(() => undefined);
 		};
-	}, [kind, params, onDone]);
+	}, [kind, params, onDone, accountIntent]);
 
 	const input = (field: string, value: string | boolean | number) => {
 		if (!flowId) return;

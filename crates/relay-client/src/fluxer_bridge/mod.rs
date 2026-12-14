@@ -533,18 +533,24 @@ impl Core {
         if let Some(url) = url {
             self.urls.insert(server_id.clone(), url.to_owned());
         }
-        self.engine.set_server(bootstrap);
-        let Some(mut guild) = self.engine.guild(&server_id, now_ms()) else {
-            return;
-        };
-        for area in AREAS {
-            (area.guild)(self, &server_id, &mut guild);
+        let previous = self.engine.server(&server_id);
+        let switched = previous.is_some_and(|old| old.user.id != bootstrap.user.id);
+        let initial = previous.is_none() || switched;
+        if switched {
+            messaging::forget_history(self, &server_id);
         }
-        // The client treats a GUILD_CREATE for a guild it knows as a refresh.
-        self.engine.dispatch(&Dispatch {
-            event: "GUILD_CREATE",
-            data: guild,
-        });
+        self.engine.set_server(bootstrap);
+        self.publish_snapshot(&server_id, initial);
+    }
+
+    fn publish_snapshot(&mut self, server_id: &str, initial: bool) {
+        let now = now_ms();
+        let Some(mut guild) = self.engine.guild(server_id, now) else { return };
+        for area in AREAS {
+            (area.guild)(self, server_id, &mut guild);
+        }
+        let online = self.online();
+        self.engine.publish_snapshot(guild, initial, now, &online);
     }
 
     fn update(&mut self, update: Update) {
@@ -661,12 +667,9 @@ pub(crate) enum Start {
 
 /// The servers the person has joined, from `preferences.json`: id, address
 /// and name. Entries without an id (never connected) are left out.
-fn saved_servers(config: &Path) -> Vec<(String, String, String)> {
-    let Some(preferences) =
-        crate::preferences_file::read_or_none(&config.join("preferences.json"))
-    else {
-        return Vec::new();
-    };
+fn saved_servers() -> Vec<(String, String, String)> {
+    // media::open already loaded and decrypted these preferences.
+    let entries: Vec<Value> = media::prefs_get("communities").unwrap_or_default();
     let text = |entry: &Value, key: &str| {
         entry
             .get(key)
@@ -674,11 +677,7 @@ fn saved_servers(config: &Path) -> Vec<(String, String, String)> {
             .unwrap_or_default()
             .to_owned()
     };
-    preferences
-        .get("communities")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    entries.iter()
         .filter_map(|entry| {
             let (server_id, url) = (text(entry, "server_id"), text(entry, "url"));
             if server_id.is_empty() || url.is_empty() {
@@ -717,6 +716,7 @@ fn local_restore_expected(
 /// addresses, remember-session choice) and restart this PC's own hosted
 /// server before any saved session resumes.
 fn prepare_startup(core: &Core, smoke_run: bool) {
+    crate::service_route::set_mode(media::prefs_get::<crate::route_choice::ConnectionPrefs>("connection").unwrap_or_default().mode);
     let communities: Vec<crate::community::SavedCommunity> =
         media::prefs_get("communities").unwrap_or_default();
     for community in &communities {
@@ -815,7 +815,7 @@ pub(crate) fn run(
         unknown: HashSet::new(),
     };
     let mut saved = Vec::new();
-    for (server_id, url, name) in saved_servers(data_dir) {
+    for (server_id, url, name) in saved_servers() {
         core.urls.insert(server_id.clone(), url);
         saved.push(Saved { server_id, name });
     }
@@ -857,6 +857,8 @@ pub(crate) fn run(
         eprintln!("relay-web: could not start the saved session: {error}");
     }
     let mut last_save = now_ms();
+    let mut unread_at = None::<std::time::Instant>;
+    let mut unread = None;
     loop {
         // Updates can arrive without a wake when the core's queue was full.
         let event = match events.recv_timeout(Duration::from_millis(100)) {
@@ -912,7 +914,14 @@ pub(crate) fn run(
         for area in AREAS {
             (area.tick)(&mut core);
         }
-        crate::web_shell::set_unread(total_unread(&core));
+        if unread_at.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
+            let count = total_unread(&core);
+            if unread != Some(count) {
+                crate::web_shell::set_unread(count);
+                unread = Some(count);
+            }
+            unread_at = Some(std::time::Instant::now());
+        }
         core.engine.expire(now_ms());
         // A switch that never connected: its commands' tickets have expired.
         if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
@@ -933,12 +942,14 @@ pub(crate) fn run(
         }
         if now_ms().saturating_sub(last_save) > 5_000 {
             last_save = now_ms();
+            messaging::save_last_opened();
             if let Err(error) = core.engine.ids().save() {
                 eprintln!("relay-web: cannot save the id map: {error}");
             }
         }
     }
     let _ = core.engine.ids().save();
+    messaging::save_last_opened();
     relay_only::shutdown();
     crate::embedded_network::shutdown();
     if core.quitting {

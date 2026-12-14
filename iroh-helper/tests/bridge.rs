@@ -337,6 +337,13 @@ async fn the_path_is_reported_as_direct_with_a_delay_and_never_with_an_address()
     sleep(Duration::from_millis(300)).await;
     let path = w.client.path(&w.host.endpoint_id()).await;
     assert_eq!(path.kind, "direct", "{path:?}");
+    let id = w.host.endpoint_id();
+    let before = w.client.connection_id(&id).await;
+    let reused_ms = w.client.probe(w.spec(&w.token)).await.unwrap();
+    let after = w.client.path(&id).await;
+    assert!(reused_ms > 0.0);
+    assert!(reused_ms == path.rtt_ms || reused_ms == after.rtt_ms);
+    assert_eq!(w.client.connection_id(&id).await, before);
     let json = serde_json::to_string(&path).unwrap();
     assert!(!json.contains("127.0.0.1"), "{json}");
     w.client.close_route(&w.host.endpoint_id()).await;

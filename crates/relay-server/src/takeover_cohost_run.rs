@@ -10,6 +10,8 @@
 //! * `--takeover-follow DIR`: while protection is on, follow live changes until
 //!   the app stops it.
 use crate::takeover_cohost::CohostKey;
+mod watch;
+pub use watch::watch_until_elected;
 use crate::takeover_setup::Manifest;
 use relay_protocol::{handover::RoutePin, takeover::AuthoritySet};
 use serde::{Deserialize, Serialize};
@@ -88,7 +90,8 @@ fn read_input<T: for<'de> Deserialize<'de>>() -> Result<T, String> {
 }
 
 /// `--takeover-copy DIR`: reads its input, runs once, prints the outcome.
-pub fn copy_stdin(dir: &Path) -> Outcome {
+pub fn copy_stdin(dir: &Path, automatic: bool) -> Outcome {
+    let Ok(_lock) = lock_copy(dir) else { return Outcome::Stopped("The standby is busy or unavailable".into()); };
     let input: CopyInput = match read_input() {
         Ok(i) => i,
         Err(e) => return Outcome::Stopped(e),
@@ -97,11 +100,19 @@ pub fn copy_stdin(dir: &Path) -> Outcome {
         Ok(r) => r,
         Err(_) => return Outcome::Stopped(UNREACHABLE.into()),
     };
-    runtime.block_on(copy(input, dir))
+    if automatic {
+        if let Err(error) = watch::preflight(dir, &input.url) {
+            return Outcome::Stopped(error);
+        }
+        runtime.block_on(prepare_automatic(input, dir))
+    } else {
+        runtime.block_on(copy(input, dir))
+    }
 }
 
 /// `--takeover-follow DIR`: reads its input and follows until killed.
 pub fn follow_stdin(dir: &Path) -> Result<(), String> {
+    let _lock = lock_copy(dir)?;
     let input: FollowInput = read_input()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -161,6 +172,14 @@ impl Http {
     }
 }
 
+fn lock_copy(dir: &Path) -> Result<std::fs::File, String> {
+    crate::handover_target::private_directory(dir).map_err(|e| e.to_string())?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true)
+        .open(dir.join("standby.lock")).map_err(|e| e.to_string())?;
+    file.try_lock().map_err(|_| "Another process owns this standby".to_string())?;
+    Ok(file)
+}
+
 fn client() -> Option<reqwest::Client> {
     reqwest::Client::builder()
         .no_proxy()
@@ -169,6 +188,50 @@ fn client() -> Option<reqwest::Client> {
         .timeout(Duration::from_secs(60))
         .build()
         .ok()
+}
+
+// Poll only the read-only roster. Repeating enrollment on every poll
+// would write audit entries and invalidate previously verified copies.
+fn next_copy(outcome: &Outcome, cohort: &Value) -> bool {
+    match outcome {
+        Outcome::WaitingForSecondCoHost => cohort["set"].is_object(),
+        Outcome::UpToDate => cohort["arming"] == true,
+        _ => false,
+    }
+}
+
+async fn prepare_automatic(input: CopyInput, dir: &Path) -> Outcome {
+    let Some(client) = client() else { return Outcome::Stopped(UNREACHABLE.into()) };
+    let http = Http {
+        client,
+        url: input.url.trim_end_matches('/').to_owned(),
+        token: input.token.clone(),
+    };
+    let mut outcome = copy(input.clone(), dir).await;
+    while matches!(outcome, Outcome::WaitingForSecondCoHost | Outcome::UpToDate) {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        match http.json(reqwest::Method::GET, "/api/hosting/takeover/cohort", None).await {
+            Ok(cohort) if next_copy(&outcome, &cohort) => {
+                outcome = copy(input.clone(), dir).await;
+            }
+            Ok(_) => {}
+            Err(error) => return error,
+        }
+    }
+    outcome
+}
+
+#[test]
+fn automatic_setup_only_copies_on_agreement_and_arming() {
+    let waiting = Outcome::WaitingForSecondCoHost;
+    let agreed = json!({"set": {}, "arming": false});
+    assert!(!next_copy(&waiting, &json!({"set": null})));
+    assert!(next_copy(&waiting, &agreed));
+    assert!(!next_copy(&Outcome::UpToDate, &agreed));
+    let armed = json!({"set": {}, "arming": true});
+    assert!(next_copy(&Outcome::UpToDate, &armed));
+    assert!(!next_copy(&Outcome::Following, &armed));
+    assert!(!next_copy(&Outcome::RoleEnded, &armed));
 }
 
 /// One complete attempt: enroll, consent, copy, install, report.

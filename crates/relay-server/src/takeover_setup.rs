@@ -162,6 +162,20 @@ pub(super) async fn enroll(
     if input.identity == state.0.handover.route_pin().host {
         return Err(bad("The host itself cannot be its own co-host"));
     }
+    // During arming the companion repeats enrollment to get its manifest.
+    // Keep the database frozen and supersede any older verified snapshot.
+    if let Some(arming) = lock(&state.0.arming).as_ref() {
+        let db = lock(&state.0.db);
+        approved(&db, &auth.user.id)?;
+        let mut cohort = load(&db)?;
+        let member = cohort.members.iter_mut().find(|m| {
+            m.user_id == auth.user.id && m.identity == input.identity
+                && m.recipient_key == input.recipient_key && m.accept.is_some()
+        }).ok_or_else(|| bad("Use the computer that signed the takeover agreement"))?;
+        member.snapshot = Some(arming.manifest.clone());
+        member.verified_ms = None;
+        return reply(&db, &cohort);
+    }
     let mut db = lock(&state.0.db);
     let tx = db.transaction()?;
     approved(&tx, &auth.user.id)?;
@@ -217,9 +231,12 @@ pub(super) async fn cohort(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let auth = state.auth(&headers)?;
+    let arming = state.arming();
     let db = lock(&state.0.db);
     approved(&db, &auth.user.id)?;
-    reply(&db, &load(&db)?)
+    let mut response = reply(&db, &load(&db)?)?;
+    response.0["arming"] = Value::Bool(arming);
+    Ok(response)
 }
 
 #[derive(Deserialize)]

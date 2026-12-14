@@ -166,6 +166,11 @@ pub enum Plan {
     /// `POST /api/conversations {kind: "thread", parent_id, name}`, then the
     /// first message, if any, in the new thread. `from_message` is the
     /// message the thread was started from (remembered on this PC).
+    DirectThread {
+        conversation: Conversation,
+        root: String,
+        before: Option<String>,
+    },
     CreateThread {
         parent: Conversation,
         name: String,
@@ -295,6 +300,18 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
         }
         ("GET", ["messages"]) => history(request, ids, conversation),
         ("POST", ["messages"]) => send(request, ids, directory, conversation),
+        ("GET", ["messages", id, "thread"]) if matches!(conversation.kind, ConversationKind::Direct(_)) => {
+            let before = match request.query_value("before") {
+                Some(cursor) => match message(ids, &conversation, cursor) {
+                    Some(value) => Some(value),
+                    None => return Some(Plan::Now(unknown_message())),
+                },
+                None => None,
+            };
+            with_message(ids, &conversation, id, |root| Plan::DirectThread {
+                conversation: conversation.clone(), root, before,
+            })
+        }
         ("GET", ["messages", "pins"]) => Plan::Pins { conversation },
         ("GET", ["messages", id]) => {
             with_message(ids, &conversation, id, |message_id| Plan::GetMessage {
@@ -340,15 +357,11 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
         ("POST", ["polls", _, "expire"]) => Plan::Now(Response::unsupported("ending polls")),
         ("PUT" | "DELETE", ["pins", id]) => {
             let pinned = method == "PUT";
-            if matches!(conversation.kind, ConversationKind::Direct(_)) {
-                Plan::Now(Response::unsupported("pins in direct messages"))
-            } else {
-                with_message(ids, &conversation, id, |message_id| Plan::Pin {
-                    conversation: conversation.clone(),
-                    message_id,
-                    pinned,
-                })
-            }
+            with_message(ids, &conversation, id, |message_id| Plan::Pin {
+                conversation: conversation.clone(),
+                message_id,
+                pinned,
+            })
         }
         ("POST", ["pins", "ack"]) => Plan::Now(Response::no_content()),
         ("POST", ["typing"]) => Plan::Typing { conversation },

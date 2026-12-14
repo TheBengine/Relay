@@ -186,12 +186,17 @@ const RelayConnectionsTab: React.FC = observer(() => {
 							<Button small onClick={() => void RelayScreens.openFlow('join')} data-flx="relay.connections.add">
 								<Trans>Add a community</Trans>
 							</Button>
+							<Button small variant="secondary" onClick={() => void RelayScreens.openFlow('host_setup')} data-flx="relay.connections.host">
+								<Trans>Host a server on this PC</Trans>
+							</Button>
 						</div>
 					</div>
 				</SettingsSection>
 				{connection && (
 					<SettingsSection
 						id="relay-connections-method"
+						isAdvanced
+						defaultExpanded={connection.saved_choice_unavailable}
 						title={<Trans>How to connect</Trans>}
 						description={
 							<Trans>
@@ -225,7 +230,7 @@ const RelayConnectionsTab: React.FC = observer(() => {
 					</SettingsSection>
 				)}
 				{connection && (
-					<SettingsSection id="relay-connections-advanced" title={<Trans>Advanced</Trans>} isAdvanced defaultExpanded={false}>
+					<SettingsSection id="relay-connections-advanced" title={<Trans>Advanced</Trans>} isAdvanced defaultExpanded={connection.allow_plain_public_login}>
 						<Switch
 							label={<Trans>Allow signing in without encryption over the internet</Trans>}
 							description={

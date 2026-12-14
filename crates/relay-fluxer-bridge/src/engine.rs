@@ -69,6 +69,58 @@ pub struct Saved {
 struct Connection {
     session: Session,
     inflate: Inflate,
+    members: Option<MemberView>,
+}
+
+// The page displays one channel at a time. Remember only validated windows
+// that were actually delivered to this connection, never an entire snapshot.
+struct MemberView {
+    guild: String,
+    channel: String,
+    pages: Vec<Dispatch>,
+}
+
+impl Connection {
+    fn remember_view(&mut self, data: &Value, replies: &[Dispatch]) {
+        if let Some(view) = &self.members {
+            let request = &data["subscriptions"][&view.guild];
+            let ranges = &request["member_list_channels"];
+            if request["active"] == false
+                || ranges
+                    .get(&view.channel)
+                    .is_some_and(|v| v.as_array().is_none_or(Vec::is_empty))
+                || ranges.as_object().is_some_and(|m| m.is_empty())
+            {
+                self.members = None;
+            }
+        }
+        let Some(last) = replies
+            .iter()
+            .rev()
+            .find(|r| r.event == "GUILD_MEMBER_LIST_UPDATE")
+        else {
+            return;
+        };
+        let guild = last.data["guild_id"].as_str().unwrap_or_default();
+        let channel = last.data["channel_id"].as_str().unwrap_or_default();
+        if data["subscriptions"][guild]["active"] == false {
+            return;
+        }
+        let pages = replies
+            .iter()
+            .filter(|r| {
+                r.event == "GUILD_MEMBER_LIST_UPDATE"
+                    && r.data["guild_id"] == guild
+                    && r.data["channel_id"] == channel
+            })
+            .cloned()
+            .collect();
+        self.members = Some(MemberView {
+            guild: guild.into(),
+            channel: channel.into(),
+            pages,
+        });
+    }
 }
 
 pub struct Engine {
@@ -95,6 +147,11 @@ impl Engine {
             next_ticket: 1,
             effects: Vec::new(),
         }
+    }
+
+    /// Build READY without duplicating every server's members and channels.
+    pub fn servers_and_ids(&mut self) -> (&[Bootstrap], &mut IdMap) {
+        (&self.servers, &mut self.ids)
     }
 
     pub fn ids(&mut self) -> &mut IdMap {
@@ -146,6 +203,17 @@ impl Engine {
             .servers
             .iter()
             .position(|known| known.server_id == server_id)?;
+        if let Some(guild) = Ids::existing(&self.ids, Kind::Community, server_id) {
+            for connection in self.connections.values_mut() {
+                if connection
+                    .members
+                    .as_ref()
+                    .is_some_and(|v| v.guild == guild)
+                {
+                    connection.members = None;
+                }
+            }
+        }
         Some(self.servers.remove(index))
     }
 
@@ -191,6 +259,75 @@ impl Engine {
         Some(world::guild(&scope, &mut self.ids, bootstrap))
     }
 
+    /// GUILD_CREATE discards the client's member list and triggers another
+    /// subscription. GUILD_SYNC applies a snapshot without that teardown.
+    pub fn publish_snapshot(
+        &mut self,
+        guild: Value,
+        initial: bool,
+        now_ms: u64,
+        online: &dyn Fn(&str, &str) -> bool,
+    ) {
+        let guild_id = guild["id"].as_str().unwrap_or_default().to_owned();
+        self.dispatch(&Dispatch {
+            event: if initial {
+                "GUILD_CREATE"
+            } else {
+                "GUILD_SYNC"
+            },
+            data: guild,
+        });
+        let mut updates = Vec::new();
+        for (&conn, connection) in &mut self.connections {
+            let Some(view) = &mut connection.members else {
+                continue;
+            };
+            if view.guild != guild_id {
+                continue;
+            }
+            if initial {
+                connection.members = None;
+                continue;
+            }
+            // Revalidate the channel against the latest snapshot. Never
+            // replay 'sync: true', which would recursively refresh the guild.
+            let ranges: Vec<_> = view
+                .pages
+                .iter()
+                .map(|p| &p.data["ops"][0]["range"])
+                .collect();
+            let request = serde_json::json!({"subscriptions":{view.guild.clone():{
+                "member_list_channels":{view.channel.clone():ranges}
+            }}});
+            let servers = &self.servers;
+            let pages = lazy::answer(
+                &request,
+                &mut self.ids,
+                now_ms,
+                &|id| {
+                    servers
+                        .iter()
+                        .find(|s| s.server_id == id)
+                        .map(|s| (s.server_id.as_str(), s))
+                },
+                online,
+            );
+            if pages.is_empty() {
+                connection.members = None;
+                continue;
+            }
+            for (page, old) in pages.iter().zip(&view.pages) {
+                if page != old {
+                    updates.push((conn, page.clone()));
+                }
+            }
+            view.pages = pages;
+        }
+        for (conn, page) in updates {
+            self.dispatch_to(conn, &page);
+        }
+    }
+
     // Gateway
 
     /// The page opened a gateway connection.
@@ -201,6 +338,7 @@ impl Engine {
             Connection {
                 session,
                 inflate: Inflate::new()?,
+                members: None,
             },
         );
         self.put(conn, vec![hello], 0, &|_, _| true)
@@ -399,6 +537,9 @@ impl Engine {
                     server_id: saved.server_id,
                 });
             }
+        }
+        if let Some(connection) = self.connections.get_mut(&conn) {
+            connection.remember_view(data, &dispatches);
         }
         for dispatch in dispatches {
             if dispatch.event == "GUILD_SYNC" {

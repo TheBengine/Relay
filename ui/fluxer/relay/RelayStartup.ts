@@ -15,7 +15,7 @@ interface ScreenRequest {
 	params: Record<string, unknown>;
 }
 
-type StartLoginCompleter = (done: Record<string, unknown>) => Promise<void>;
+type StartLoginCompleter = (done: Record<string, unknown>) => Promise<boolean>;
 
 let started = false;
 let startLoginCompleter: StartLoginCompleter | null = null;
@@ -34,9 +34,7 @@ export function startRelay(): void {
 			.then((request) => {
 				if (!request) return;
 				void import('./screens').then(({RelayScreens}) =>
-					RelayScreens.openFlow(request.kind, request.params, (done) => {
-						if (startLoginCompleter) void startLoginCompleter(done);
-					}),
+					RelayScreens.openFlow(request.kind, request.params, (done) => startLoginCompleter?.(done)),
 				);
 			})
 			.catch(() => undefined);

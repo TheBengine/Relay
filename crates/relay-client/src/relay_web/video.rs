@@ -81,6 +81,18 @@ mod tests {
     }
 
     #[test]
+    fn screen_adaptation_is_independent_of_camera_and_layering() {
+        let (mut camera, mut screen) = (CaptureOptions::default(), CaptureOptions::new_profile());
+        let original = camera;
+        patch(&mut camera, &mut screen, &json!({"screen":{"adaptive_video":true}})).unwrap();
+        assert!(screen.adaptive_video && !screen.layered_screen);
+        assert_eq!(camera, original);
+        patch(&mut camera, &mut screen, &json!({"screen":{"layered_screen":true}})).unwrap();
+        assert!(screen.adaptive_video && screen.layered_screen);
+        assert_eq!(get(&camera, &screen)["screen"]["fps"], 60);
+    }
+
+    #[test]
     fn presets_apply_and_are_recognised() {
         let (mut camera, mut screen) = (CaptureOptions::default(), CaptureOptions::default());
         patch(&mut camera, &mut screen, &json!({"screen_preset": "saver"})).unwrap();

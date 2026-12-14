@@ -8,6 +8,7 @@ commands into a terminal, you can do this.
 | --- | --- |
 | [Where to host](where-to-host.md) | Raspberry Pi or mini PC, a NAS (Synology, Unraid), or a cheap VPS |
 | [Install](install.md) | Docker (recommended), HTTPS, or a native systemd service |
+| [Automatic takeover](automatic-takeover.md) | Experimental setup with two co-hosts and private voting |
 | [Backups and restore](backups.md) | Automatic snapshots, copies off the machine, restoring |
 | [Updates](updates.md) | One command that backs up, updates and rolls back if needed |
 | [Health and what to watch](monitoring.md) | The health report, warnings, and how to get alerted |

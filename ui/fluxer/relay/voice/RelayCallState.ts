@@ -5,7 +5,7 @@
 // priority speaker and the share picker's starting values. Fed by the `call`
 // host topic; every word shown comes from Rust.
 
-import {action, makeObservable, observable, observableRef} from 'mobx';
+import {action, makeObservable, observable} from 'mobx';
 import type {RelayHostLike} from './RelayHostLike';
 
 export type RelayCallPhase = 'idle' | 'ringing' | 'joining' | 'connecting' | 'connected' | 'paused';
@@ -56,6 +56,7 @@ export class RelayCallState {
 	connection: RelayConnectionLine | null = null;
 	whisper: RelayWhisper = NO_WHISPER;
 	priority: Array<string> = [];
+	hardwareScreen = false;
 	share: RelayShareDefaults = {applicationAudio: false, layered: false};
 	/** Last error text from Rust, shown once by the call view. */
 	error: string | null = null;
@@ -71,10 +72,11 @@ export class RelayCallState {
 			camera: observable,
 			sharing: observable,
 			encryptionPaused: observable,
-			connection: observableRef,
-			whisper: observableRef,
-			priority: observableRef,
-			share: observableRef,
+			connection: observable.ref,
+			whisper: observable.ref,
+			priority: observable.ref,
+			hardwareScreen: observable,
+			share: observable.ref,
 			error: observable,
 			apply: action,
 			clearError: action,
@@ -168,6 +170,7 @@ export class RelayCallState {
 					ready: flag(whisper.ready),
 				};
 				this.priority = ids(event.priority);
+				this.hardwareScreen = flag(event.hardwareScreen);
 				const share = (event.share ?? {}) as Record<string, unknown>;
 				this.share = {applicationAudio: flag(share.applicationAudio), layered: flag(share.layered)};
 				return;

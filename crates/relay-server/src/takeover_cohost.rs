@@ -266,22 +266,26 @@ impl Follower {
     /// Entries are retained and acknowledged; commit notices apply whole
     /// transactions to the standby image, in order.
     pub fn apply(&mut self, reply: &[u8], feed_key: &str) -> Result<Vec<u8>, Error> {
+        Self::apply_to(&mut self.replica, reply, feed_key)
+    }
+
+    pub(crate) fn apply_to(replica: &mut crate::takeover_runtime::Replica, reply: &[u8], feed_key: &str) -> Result<Vec<u8>, Error> {
         let reply: crate::takeover_live::FeedReply = serde_json::from_slice(reply)?;
         let mut answers = Vec::new();
         for entry in &reply.entries {
-            if entry.body.index <= self.replica.tip().index {
+            if entry.body.index <= replica.tip().index {
                 continue;
             }
-            match self.replica.append(entry) {
+            match replica.append(entry) {
                 Ok(answer) => answers.push((entry.body.index, answer.into())),
                 Err(_) => break,
             }
         }
         for notice in &reply.notices {
-            if notice.end.index <= self.replica.applied().index {
+            if notice.end.index <= replica.applied().index {
                 continue;
             }
-            if self.replica.committed(notice).is_err() {
+            if replica.committed(notice).is_err() {
                 break;
             }
         }
@@ -300,7 +304,6 @@ impl Follower {
     }
 
     /// Hands the copy to the takeover logic (used by the outage path and tests).
-    #[cfg(test)]
     pub(crate) fn into_replica(self) -> crate::takeover_runtime::Replica {
         self.replica
     }

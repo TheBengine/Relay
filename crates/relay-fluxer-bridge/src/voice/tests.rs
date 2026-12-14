@@ -933,11 +933,11 @@ fn device_inventory_has_fluxers_shape() {
     // Relay's settings tab shape in the same answer.
     assert_eq!(
         value["inputs"],
-        json!([{"name": "in1", "bluetooth": false}])
+        json!([{"name": "in1", "label": "Device in1", "bluetooth": false}])
     );
     assert_eq!(
         value["outputs"][1],
-        json!({"name": "out2", "bluetooth": true})
+        json!({"name": "out2", "label": "Device out2", "bluetooth": true})
     );
 }
 

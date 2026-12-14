@@ -367,6 +367,9 @@ impl Replica {
     }
     /// How long nothing has been heard from the host (or from a candidate this
     /// copy voted for).
+    pub(crate) fn heard_live_feed(&mut self) {
+        self.heard = Instant::now();
+    }
     pub(crate) fn silent_for(&self, now: Instant) -> Duration {
         now.saturating_duration_since(self.heard)
     }

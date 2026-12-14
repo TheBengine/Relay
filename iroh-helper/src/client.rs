@@ -16,7 +16,7 @@ use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     io::AsyncWriteExt,
@@ -92,13 +92,23 @@ impl Client {
         })
     }
 
-    /// Connects (or reuses the connection), proves the invitation and returns
-    /// the time it took, which is about one round trip when already online.
+    /// Report QUIC's selected path RTT, including on an already-open route.
+    /// A local lookup of a cached connection isn't a network measurement.
     pub async fn probe(&self, spec: RouteSpec) -> Result<f64> {
         let route = self.route_for(spec).await?;
-        let started = Instant::now();
-        ensure_connection(&route.link).await?;
-        Ok(started.elapsed().as_secs_f64() * 1000.0)
+        let connection = ensure_connection(&route.link).await?;
+        let path = path::of(&connection);
+        if path.rtt_ms > 0.0 {
+            return Ok(path.rtt_ms);
+        }
+        // Selection can lag the handshake. Use the best measured live path
+        // without reconnecting or treating an unknown RTT as zero.
+        Ok(connection.paths().iter()
+            .map(|p| p.rtt())
+            .filter(|rtt| !rtt.is_zero())
+            .min()
+            .unwrap_or(CONNECT_TIMEOUT)
+            .as_secs_f64() * 1000.0)
     }
 
     /// Opens the loopback gateway for a host, or returns the one already open.

@@ -417,8 +417,21 @@ pub enum Command {
         call_id: String,
         request_id: u64,
     },
+    PrepareStandby {
+        automatic: bool,
+        origin: CommandOrigin,
+        result: std::sync::mpsc::Sender<crate::takeover_copy::Outcome>,
+    },
+    DirectThread {
+        origin: CommandOrigin,
+        peer: String,
+        root: String,
+        before: Option<String>,
+        request_id: u64,
+    },
     FetchPins {
-        channel_id: String,
+        origin: CommandOrigin,
+        target: Target,
         request_id: u64,
     },
     /// Ask the host for a link preview. Runs beside the command worker.
@@ -448,7 +461,8 @@ pub enum Command {
         version: u64,
     },
     SetPin {
-        channel_id: String,
+        origin: CommandOrigin,
+        target: Target,
         message_id: String,
         pinned: bool,
         request_id: u64,
@@ -947,7 +961,7 @@ pub enum Update {
     },
     PinsLoaded {
         url: String,
-        channel_id: String,
+        target: Target,
         pins: Vec<PinnedMessage>,
         request_id: u64,
     },
@@ -1257,7 +1271,7 @@ impl Network {
                 worker.poll_legacy_reactions();
                 worker.poll_chat_events();
                 if worker.connection.is_some()
-                    && (refreshed.elapsed() >= Duration::from_secs(5)
+                    && (refreshed.elapsed() >= worker.refresh_interval()
                         || (worker.refresh_pending.load(Ordering::Relaxed)
                             && refreshed.elapsed() >= Duration::from_millis(400)))
                 {
@@ -2222,7 +2236,8 @@ impl Worker {
         } else {
             c.chat.supports("gateway-broker-v1")
         };
-        let private_route = crate::iroh_route::saved_for(&c.url);
+        let mapped = crate::service_route::mapped(&c.url);
+        let private_route = crate::iroh_route::saved_for(mapped.as_deref().unwrap_or(&c.url));
         if !supported
             || crate::community::account_destination(&c.url).is_err()
             || (crate::embedded_network::routed(&c.url) && private_route.is_none())
@@ -2536,6 +2551,7 @@ impl Worker {
             | Command::HistoryAfter { request_id, .. }
             | Command::AroundMessage { request_id, .. }
             | Command::Search { request_id, .. }
+            | Command::DirectThread { request_id, .. }
             | Command::FetchPins { request_id, .. }
             | Command::SetPin { request_id, .. }
             | Command::FetchUserProfile { request_id, .. }
@@ -2734,6 +2750,9 @@ impl Worker {
             .as_ref()
             .map_or(self.remember_session, |m| m.remembered);
         crate::embedded_network::bind_identity(&url, &bootstrap.server_id)?;
+        if moved.is_none() && crate::service_route::prefer(&self.http, &url, &session.token, &bootstrap).is_err() {
+            eprintln!("Iroh unavailable. Keeping the verified HTTPS connection.");
+        }
         if moved.as_ref().is_some_and(|m| m.origin.url == url)
             && self.connection.as_ref().is_some_and(|c| c.url == url)
         {
@@ -5303,7 +5322,7 @@ impl Worker {
     }
 }
 
-fn read_json<T: DeserializeOwned>(
+pub(crate) fn read_json<T: DeserializeOwned>(
     response: reqwest::blocking::Response,
     limit: usize,
 ) -> Result<T, String> {
@@ -5331,6 +5350,44 @@ fn spawn_events(
 ) {
     spawn_events_with_alerts(base, token, refresh_pending, stop, events, wake, None);
 }
+// Units of 100 ms so cancellation and call alerts remain responsive.
+fn outage_retry_ticks(failures: u32, jitter: u32) -> u32 {
+    let base = (5u32 << failures.min(6)).min(240);
+    base + jitter % (1 + base / 4)
+}
+
+#[test]
+fn outage_retry_is_fast_then_bounded_even_after_a_long_outage() {
+    for f in [0,1,2,3,4,5,6,7,100,u32::MAX] {
+        let delay = outage_retry_ticks(f,u32::MAX);
+        assert!((5..=300).contains(&delay));
+        if f == 0 { assert!(delay <= 6); }
+    }
+    assert_ne!(outage_retry_ticks(5,0),outage_retry_ticks(5,1));
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Heartbeat { Wait, Probe, Reconnect }
+
+fn heartbeat(idle: Duration, sent: bool) -> Heartbeat {
+    if idle >= Duration::from_secs(12) {
+        Heartbeat::Reconnect
+    } else if idle >= Duration::from_secs(6) && !sent {
+        Heartbeat::Probe
+    } else {
+        Heartbeat::Wait
+    }
+}
+
+#[test]
+fn heartbeat_probes_once_then_reconnects_unless_traffic_returns() {
+    assert_eq!(heartbeat(Duration::from_secs(5), false), Heartbeat::Wait);
+    assert_eq!(heartbeat(Duration::from_secs(6), false), Heartbeat::Probe);
+    assert_eq!(heartbeat(Duration::from_secs(11), true), Heartbeat::Wait);
+    assert_eq!(heartbeat(Duration::ZERO, false), Heartbeat::Wait);
+    assert_eq!(heartbeat(Duration::from_secs(12), true), Heartbeat::Reconnect);
+}
+
 fn spawn_events_with_alerts(
     base: String,
     token: String,
@@ -5355,7 +5412,7 @@ fn spawn_events_with_alerts(
             original.path().trim_end_matches('/')
         ));
         use tungstenite::client::IntoClientRequest;
-        let mut retry = 1u32;
+        let mut failures = 0u32;
         while !stop.load(Ordering::Relaxed) {
             // Each retry checks the original private route's live helper and
             // generation instead of reusing a potentially reassigned local port.
@@ -5377,15 +5434,19 @@ fn spawn_events_with_alerts(
             if let Ok((mut socket, _)) =
                 tungstenite::client::connect_with_config(request, Some(config), 0)
             {
-                retry = 1;
+                let opened = Instant::now();
+                let mut last_reply = opened;
+                let mut ping_sent = false;
                 refresh_pending.store(true, Ordering::Relaxed);
                 wake.notify();
                 match socket.get_mut() {
                     tungstenite::stream::MaybeTlsStream::Plain(s) => {
                         let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
+                        let _ = s.set_write_timeout(Some(Duration::from_secs(3)));
                     }
                     tungstenite::stream::MaybeTlsStream::Rustls(s) => {
                         let _ = s.sock.set_read_timeout(Some(Duration::from_secs(1)));
+                        let _ = s.sock.set_write_timeout(Some(Duration::from_secs(3)));
                     }
                     _ => {}
                 }
@@ -5393,7 +5454,25 @@ fn spawn_events_with_alerts(
                     if let Some(alerts) = &mut alerts {
                         alerts.tick(false);
                     }
-                    match socket.read() {
+                    // A Wi-Fi handoff can leave TCP open without any packets.
+                    // Probe idle connections and let the existing reconnect loop
+                    // resolve the current endpoint again on a missed reply.
+                    let action = heartbeat(last_reply.elapsed(), ping_sent);
+                    if action == Heartbeat::Reconnect {
+                        break;
+                    }
+                    if action == Heartbeat::Probe {
+                        if socket.send(tungstenite::Message::Ping(Vec::new().into())).is_err() {
+                            break;
+                        }
+                        ping_sent = true;
+                    }
+                    let message = socket.read();
+                    if message.is_ok() {
+                        last_reply = Instant::now();
+                        ping_sent = false;
+                    }
+                    match message {
                         Ok(tungstenite::Message::Text(text)) => {
                             if stop.load(Ordering::SeqCst) {
                                 break;
@@ -5422,6 +5501,10 @@ fn spawn_events_with_alerts(
                     }
                 }
                 let _ = socket.close(None);
+                // Repeated immediately closed handshakes must not reset backoff.
+                if opened.elapsed() >= Duration::from_secs(5) {
+                    failures = 0;
+                }
             }
             // A parked community does not have the active poll timer. Wake its
             // bounded HTTP refresh on socket loss/failed reconnect so revoked
@@ -5431,7 +5514,8 @@ fn spawn_events_with_alerts(
                 wake.notify();
             }
             // Cancellation remains responsive without busy reconnecting.
-            for _ in 0..retry * 10 {
+            let ticks = outage_retry_ticks(failures, uuid::Uuid::new_v4().as_u128() as u32);
+            for _ in 0..ticks {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -5440,7 +5524,7 @@ fn spawn_events_with_alerts(
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            retry = (retry * 2).min(30);
+            failures = failures.saturating_add(1);
         }
     });
 }

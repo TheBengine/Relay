@@ -45,6 +45,7 @@ web-ui-proof = ["web-ui"]
 model-lab = ["relay-audio-models/model-lab"]
 
 [build-dependencies]
+cc = "1"
 toml_edit = "=0.19.15"
 sha2 = "0.10"
 serde_json = "1"

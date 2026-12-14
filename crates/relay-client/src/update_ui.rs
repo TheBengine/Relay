@@ -212,6 +212,7 @@ impl Controller {
             return;
         };
         let approved = (**release).clone();
+        self.install_when_idle = false;
         self.install_consent = (restart && in_place_update(&approved))
             .then(|| Box::new(approved.clone()));
         self.install_error = None;
@@ -318,7 +319,16 @@ impl Controller {
         {
             self.last_input = now;
         }
-        if automatic_checks {
+        // An automatic restart must never interrupt a locally hosted server.
+        // An explicit Update and restart still uses the normal shutdown path.
+        if self.install_when_idle && (!automatic_checks || hosting) {
+            self.install_consent = None;
+            #[cfg(windows)]
+            if self.preparing_install() {
+                self.cancel_install();
+            }
+        }
+        if automatic_checks && !hosting {
             self.automatic_step(ctx, in_call, busy);
         }
         if let Some(job) = self.notice_job.as_mut() {
@@ -514,6 +524,7 @@ impl Controller {
     fn approve_install(&mut self, ctx: &egui::Context) {
         let State::Ready(ready) = &self.state else { return; };
         if !self.can_hand_off(ready.release()) { return; }
+        self.install_when_idle = false;
         self.install_consent = Some(Box::new(ready.release().clone()));
         self.begin_install(ctx);
     }
@@ -727,6 +738,24 @@ mod tests {
     }
 
     #[cfg(feature = "web-ui")]
+    #[test]
+    fn hosting_blocks_idle_restart_even_after_download_started() {
+        let ctx = egui::Context::default();
+        let mut c = Controller::inactive(State::Downloading);
+        c.install_when_idle = true;
+        c.install_consent = Some(Box::new(v2_release()));
+        c.tick(&ctx, false, true, false, true, || panic!("hosting"));
+        assert!(c.install_consent.is_none());
+        c.state = State::Available(Box::new(v2_release()));
+        c.in_place = true;
+        c.tick(&ctx, false, true, false, true, || panic!("hosting"));
+        assert!(c.install_consent.is_none());
+        c.web_action(&ctx, "later", false, true, false).unwrap();
+        c.tick(&ctx, false, false, false, true, || panic!("postponed"));
+        assert!(c.auto_postponed && c.install_consent.is_none());
+    }
+
+    #[cfg(all(windows, feature = "web-ui"))]
     #[test]
     fn web_panel_respects_portable_in_place_disabled_and_call_guards() {
         let mut portable = Controller::inactive(State::Available(Box::new(v2_release())));

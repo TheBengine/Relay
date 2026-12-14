@@ -118,6 +118,7 @@ pub(super) fn recovery_fixture_publication(
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
+        last_preview: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -683,6 +684,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
+        last_preview: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -1775,6 +1777,9 @@ fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
             assert!(new.data().0.iter().any(|value| *value > 20));
             let preview = i420_preview(&new);
             assert_eq!(preview.size, [old.width as usize, old.height as usize]);
+            let pixel = preview.pixels[0].to_array();
+            assert_eq!(pixel[3], 255);
+            assert!(pixel[0] > pixel[2] && pixel[2] > pixel[1], "{pixel:?}");
         }
     }
     let mut short = raw(64, 64);
@@ -2793,6 +2798,39 @@ async fn actual_controller_hardware_h264_generated_video_and_cancel() {
     assert!(diagnostics.video_codec.starts_with("Hardware H.264"));
     let received = viewer.decoded_frames();
     let seconds = start.elapsed().as_secs_f64();
+    // Observe the receiver cache after warm-up, without including polling delay.
+    let warm = Instant::now();
+    let mut last = warm;
+    let mut delays = Vec::new();
+    let mut observed = 0usize;
+    while warm.elapsed() < Duration::from_secs(8) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let cache = viewer.frames.lock().unwrap();
+        let Some(frame) = cache.frames.values().find(|f| f.frame.kind == "screen") else { continue };
+        if frame.received <= last { continue; }
+        last = frame.received;
+        observed += 1;
+        let image = &frame.frame.image;
+        let [w, h] = image.size;
+        let mut stamp = 0u32;
+        for cell in 0..32 {
+            let pixel = image.pixels[(h / 2) * w + (2 * cell + 1) * w / 64];
+            if pixel.g() > 128 { stamp |= 1 << cell; }
+        }
+        let sent = stamp as u16;
+        if (stamp >> 16) as u16 != !sent { continue; }
+        let arrival = last.duration_since(*crate::capture::fixture_epoch()).as_millis() as u16;
+        delays.push(arrival.wrapping_sub(sent));
+    }
+    let steady_fps = (viewer.decoded_frames() - received) as f64 / warm.elapsed().as_secs_f64();
+    delays.sort_unstable();
+    assert!(delays.len() >= 30 && delays.len() * 10 >= observed * 9, "unreadable frame clock: {}/{observed}", delays.len());
+    let latency = json!({
+        "decoded_fps_after_warmup": steady_fps, "sampled_frames": observed,
+        "valid_stamps": delays.len(), "median_ms": delays[delays.len()/2],
+        "p95_ms": delays[(delays.len()*95).div_ceil(100)-1],
+        "scope": "Generated image ready to decoded receiver cache, same PC via local SFU. No display or WAN."
+    });
     publisher.stop_screen();
     assert!(!publisher.is_sharing(false));
     let until = Instant::now() + Duration::from_secs(3);
@@ -2819,7 +2857,7 @@ async fn actual_controller_hardware_h264_generated_video_and_cancel() {
         viewer.frames().is_empty(),
         "Cancelled queued source published later"
     );
-    let evidence = json!({"fixture":"productionRtcController-syntheticRGBA-hardwareH264","size":[1280,720],"target_fps":30,"decoded_frames":received,"elapsed_seconds":seconds,"observed_fps_including_startup":received as f64/seconds,"encoder":diagnostics.video_codec,"capture_delivered_fps":diagnostics.delivered_fps,"stop_cleared_remote":true,"cancelled_queued_source_did_not_publish":true,"local_source_preview":true,"personal_hardware_opened":false,"e2ee":"LiveKitGCM-per-verified-participant","limitations":"Synthetic capture, actualhardwareencoderandSFU. CPUstaging, notzerocopy; startupincluded; no physicalcamera, networklatencyorAVsyncacceptance."});
+    let evidence = json!({"receiver_timing":latency,"fixture":"productionRtcController-syntheticRGBA-hardwareH264","size":[1280,720],"target_fps":30,"decoded_frames":received,"elapsed_seconds":seconds,"observed_fps_including_startup":received as f64/seconds,"encoder":diagnostics.video_codec,"capture_delivered_fps":diagnostics.delivered_fps,"stop_cleared_remote":true,"cancelled_queued_source_did_not_publish":true,"local_source_preview":true,"personal_hardware_opened":false,"e2ee":"LiveKitGCM-per-verified-participant","limitations":"Synthetic capture, actualhardwareencoderandSFU. CPUstaging, notzerocopy; startupincluded; no physicalcamera, networklatencyorAVsyncacceptance."});
     std::fs::write(
         std::path::Path::new(&file)
             .parent()

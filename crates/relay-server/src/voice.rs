@@ -528,7 +528,15 @@ async fn run_udp_with_source_filter(
     let mut notices = state.0.events.subscribe();
     loop {
         let (length, source) = tokio::select! {
-            received = socket.recv_from(&mut buffer) => received?,
+            received = socket.recv_from(&mut buffer) => match received {
+                Ok(packet) => packet,
+                // A gateway can retire its UDP port while the last frames are
+                // in flight. Windows reports that peer's ICMP reply on the
+                // shared socket's next receive. Keep serving the other peers.
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionRefused) => continue,
+                Err(e) => return Err(e),
+            },
             notice = notices.recv() => {
                 if notice.as_ref().map_or(true, |n| matches!(n.event.kind.as_str(), "voice" | "members" | "channels" | "refresh" | "e2ee-device")) {
                     use std::sync::atomic::Ordering;

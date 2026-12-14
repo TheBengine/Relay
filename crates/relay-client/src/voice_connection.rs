@@ -136,6 +136,20 @@ impl Status {
         }
     }
 
+    pub(crate) fn advice(&self) -> Option<&'static str> {
+        match self.voice {
+            Some(v) if v.loss_percent > 5.0 =>
+                Some("Audio packets are missing. Pause large uploads or try a wired connection."),
+            Some(v) if v.late_percent > 1.0 || v.jitter_ms > 20.0 =>
+                Some("Voice packets are arriving unevenly. Check Wi-Fi signal and use adaptive buffering."),
+            _ if self.rtt_ms.is_some_and(|rtt| rtt > 120.0) =>
+                Some("The voice route has high latency. Check the host connection and any active VPN."),
+            _ if self.route == Route::WebSocket =>
+                Some("Voice is using a backup connection. Relay keeps checking whether UDP is available again."),
+            _ => None,
+        }
+    }
+
     pub fn explanation(&self, stats: &NetworkStats) -> String {
         let mut text = match self.route {
             Route::DirectPeer => "Measured to the other person's voice endpoint.",
@@ -163,6 +177,10 @@ impl Status {
             ),
             None => "Incoming voice loss and jitter: not measured yet. Someone else needs to speak for about a second.".into(),
         });
+        if let Some(advice) = self.advice() {
+            text.push('\n');
+            text.push_str(advice);
+        }
         if let Some(target) = stats.receive_target_ms {
             text.push_str(&format!(" Receive buffer target: {target} ms."));
         }
@@ -252,10 +270,12 @@ mod tests {
         let status = Status::from_stats(&stats);
         assert_eq!(status.quality(), Quality::Poor);
         assert!(status.headline().ends_with("jitter 55 ms"), "the headline names the cause");
+        assert!(status.explanation(&stats).contains("adaptive buffering"));
         // Heavy loss shows even when the RTT sample is stale.
         stats.udp_round_trip_age = Some(Duration::from_secs(30));
         stats.voice_quality = Some(Voice { loss_percent: 30.0, late_percent: 0.0, jitter_ms: 2.0, expected: 0 });
         assert_eq!(Status::from_stats(&stats).quality(), Quality::Poor);
+        assert!(Status::from_stats(&stats).explanation(&stats).contains("Pause large uploads"));
         // While the route is reconnecting, old loss figures are not shown as current.
         stats.udp_reachable = false;
         stats.udp_probe_timed_out = true;

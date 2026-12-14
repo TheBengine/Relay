@@ -49,7 +49,7 @@ mod invites;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
-mod settings;
+pub(super) mod settings;
 #[path = "relay_only_sounds.rs"]
 mod sounds;
 #[path = "relay_only_squads.rs"]
@@ -628,6 +628,7 @@ fn drop_guild(core: &mut Core, server_id: &str) {
     if core.engine().remove_server(server_id).is_none() {
         return;
     }
+    super::messaging::forget_history(core, server_id);
     core.urls.remove(server_id);
     if let Some(guild) = core.ids().existing(Kind::Community, server_id) {
         core.engine().dispatch(&relay_fluxer_bridge::Dispatch {

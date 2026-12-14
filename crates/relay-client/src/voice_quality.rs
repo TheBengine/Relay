@@ -223,6 +223,15 @@ pub(crate) struct Bursts {
 }
 
 impl Bursts {
+    /// The loss part of `Quality`, for a figure a listener reported.
+    pub(crate) fn quality(self) -> Quality {
+        Quality {
+            loss_percent: self.loss_percent,
+            late_percent: 0.0,
+            jitter_ms: 0.0,
+            expected: self.expected,
+        }
+    }
     /// Loss above the recovery threshold that comes in runs: at least two
     /// runs of two or more, holding at least a third of the lost packets.
     /// Opus recovery covers only the frame just before a packet, so these

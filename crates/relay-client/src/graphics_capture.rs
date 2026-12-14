@@ -273,10 +273,8 @@ impl GraphicsCapture {
                                 width * 4,
                             )
                         };
-                        rgba.extend_from_slice(bgra);
+                        append_rgba(&mut rgba, bgra);
                     }
-                    // BGRA to RGBA in place, opaque.
-                    bgra_to_rgba(&mut rgba);
                     RgbaImage::from_raw(width as u32, height as u32, rgba)
                         .map(DynamicImage::ImageRgba8)
                         .ok_or("Invalid capture pixel dimensions".into())
@@ -320,19 +318,21 @@ impl Drop for GraphicsCapture {
         let _ = self.pool.Close();
     }
 }
-/// Swap blue and red of every pixel and make it opaque.
-fn bgra_to_rgba(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        pixel.swap(0, 2);
-        pixel[3] = 255;
+/// Convert only visible pixels as they leave the mapped row. This avoids
+/// reading and rewriting an entire 4K CPU buffer after the copy.
+fn append_rgba(output: &mut Vec<u8>, bgra: &[u8]) {
+    debug_assert_eq!(bgra.len() % 4, 0);
+    for pixel in bgra.chunks_exact(4) {
+        output.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
     }
 }
 
 #[cfg(test)]
 #[test]
 fn bgra_becomes_opaque_rgba() {
-    let mut pixels = vec![1, 2, 3, 0, 10, 20, 30, 128];
-    bgra_to_rgba(&mut pixels);
+    let mut pixels = Vec::new();
+    append_rgba(&mut pixels, &[1, 2, 3, 0]);
+    append_rgba(&mut pixels, &[10, 20, 30, 128]);
     assert_eq!(pixels, vec![3, 2, 1, 255, 30, 20, 10, 255]);
 }
 

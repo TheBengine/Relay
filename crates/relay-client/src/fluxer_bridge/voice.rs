@@ -104,7 +104,9 @@ impl Engine {
         if !camera {
             // The picker's choices are remembered like the egui share options.
             options.application_audio = request.application_audio;
-            options.layered_screen = request.layered;
+            if options.codec != crate::capture::VideoCodecPreference::Hardware {
+                options.layered_screen = request.layered;
+            }
             let _ = media::prefs_set(key, &options);
         }
         options.application_audio &= !camera && source.kind == crate::capture::SourceKind::Window;
@@ -145,6 +147,7 @@ impl CallEngine for Engine {
         let key = media::ptt_key();
         media::with_engine(|engine| {
             engine.stop_microphone_test();
+            engine.set_device_following(true);
             engine.set_push_to_talk_key(key);
             engine.start_voice_with_gateway(&joined.url, joined.ticket, joined.keys, joined.gateway)
         })?
@@ -158,6 +161,7 @@ impl CallEngine for Engine {
         media::if_engine(|engine| {
             engine.update_ducking(false, false, 1.0);
             engine.stop_voice();
+            engine.set_device_following(false);
             engine.stop_microphone_test();
         });
     }
@@ -264,6 +268,9 @@ struct Voice {
     join_pending: HashSet<(String, u64)>,
     join_play_requested: Option<(String, u64, Instant)>,
     join_playback: Option<crate::voice_clips::Playback>,
+    devices: Option<Result<crate::device_watch::DeviceWatch, String>>,
+    device_check: Option<Instant>,
+    last_extras: Option<Instant>,
     last_line: Option<Instant>,
     /// The room whose "you joined" sound has played (the egui app played
     /// the join sound once the call's sound was connected).
@@ -288,6 +295,16 @@ thread_local! {
     static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
 }
 
+#[cfg(feature = "native-rtc")]
+pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics> {
+    VOICE.with(|slot| {
+        let voice = slot.try_borrow().ok()?;
+        let rtc = voice.as_ref()?.call.engine.rtc.as_ref()?;
+        if !rtc.is_active() || !rtc.is_sharing(false) { return None; }
+        rtc.source_diagnostics(false)
+    })
+}
+
 fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
     let mut voice = VOICE.with(|slot| slot.borrow_mut().take());
     if voice.is_none() {
@@ -307,6 +324,9 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             join_pending: HashSet::new(),
             join_play_requested: None,
             join_playback: None,
+            devices: None,
+            device_check: None,
+            last_extras: None,
             last_line: None,
             joined_cue_for: None,
             thumbnails: Arc::default(),
@@ -1067,6 +1087,7 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
         HostCall::DevicesList => return devices_list(),
         HostCall::DevicesSelect { kind, id } => {
             let mut settings = media::audio_settings();
+            let input = matches!(&kind, DeviceKind::Input);
             match kind {
                 DeviceKind::Input => settings.input_device = id,
                 DeviceKind::Output => settings.output_device = id,
@@ -1074,6 +1095,7 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
                 DeviceKind::Camera => return Ok(Value::Null),
             }
             media::apply_audio(settings)?;
+            super::relay_only::settings::device_selected(core, input);
             let list = devices_list()?;
             core.deliver(&json!({"kind": "event", "topic": "devices", "value": list}));
         }
@@ -1116,7 +1138,7 @@ fn devices_list() -> Result<Value, String> {
             .iter()
             .map(|name| Device {
                 id: name.clone(),
-                label: name.clone(),
+                label: audio.labels.get(name).cloned().unwrap_or_else(|| name.clone()),
                 is_default: default.as_deref() == Some(name.as_str()),
                 bluetooth: audio.bluetooth.contains(name),
             })
@@ -1209,6 +1231,29 @@ fn thumbnails(core: &mut Core, voice: &mut Voice) {
 
 // ---- Things that change without an update ----
 
+fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
+    // Bridge ticks already arrive at least every 100 ms. Never enumerate
+    // audio devices on the UI thread or switch to an unselected default.
+    let watch = voice.devices.get_or_insert_with(|| crate::device_watch::DeviceWatch::start(Arc::new(|| {})));
+    let change = watch.as_ref().map(|w| w.take()).unwrap_or_default();
+    let now = Instant::now();
+    if let Some(Err(error)) = media::if_engine(|engine| {
+        if !engine.is_active() {
+            return Ok(());
+        }
+        let missing = engine.device_unavailable();
+        let retry = missing && watch.is_err()
+            && now.duration_since(*voice.device_check.get_or_insert(now)) >= Duration::from_secs(8);
+        if engine.take_device_lost() || retry || crate::device_follow::reopen(change, engine.active_settings(), missing) {
+            voice.device_check = Some(now);
+            engine.follow_device_change(engine.active_settings().clone())?;
+        }
+        Ok::<(), String>(())
+    }) {
+        core.deliver(&error_event(&error));
+    }
+}
+
 fn tick(core: &mut Core) {
     // Nothing to watch outside a call; never create the engine here.
     let active = VOICE.with(|slot| {
@@ -1220,15 +1265,24 @@ fn tick(core: &mut Core) {
         VOICE.with(|slot| {
             if let Some(voice) = slot.borrow_mut().as_mut() {
                 voice.joined_cue_for = None;
+                voice.last_extras = None;
+                voice.devices = None;
+                voice.device_check = None;
             }
         });
         return;
     }
     with_voice(core, |core, voice| {
+        watch_call_devices(core, voice);
         own_join_sound(voice);
         thumbnails(core, voice);
         speaking(core, voice);
-        extras(core, voice);
+        // A busy bridge can process hundreds of UI events a second. Avoid
+        // rebuilding the priority and whisper lists for each event.
+        if voice.last_extras.is_none_or(|at| at.elapsed() >= Duration::from_millis(150)) {
+            voice.last_extras = Some(Instant::now());
+            extras(core, voice);
+        }
         connection_line(core, voice);
         engine_errors(core, voice);
         #[cfg(feature = "native-rtc")]
@@ -1243,7 +1297,12 @@ fn tick(core: &mut Core) {
 fn video(core: &mut Core, voice: &mut Voice) {
     let server_id = voice.call.server_id().map(str::to_owned);
     match (server_id, voice.call.engine.rtc.as_ref()) {
-        (Some(server_id), Some(rtc)) if rtc.is_active() => voice.video.tick(core, &server_id, rtc),
+        (Some(server_id), Some(rtc)) if rtc.is_active() => {
+            // The native receiver drops subscriptions and cached pixels while
+            // hidden. Outgoing capture, audio and their keys stay live.
+            rtc.set_video_visible(crate::web_shell::video_visible());
+            voice.video.tick(core, &server_id, rtc);
+        }
         _ => voice.video.reset(core),
     }
 }
@@ -1308,7 +1367,7 @@ fn extras(core: &mut Core, voice: &mut Voice) {
     let Some(server_id) = voice.call.server_id().map(str::to_owned) else {
         return;
     };
-    let Some(bootstrap) = core.server(&server_id).cloned() else {
+    let Some(bootstrap) = core.server(&server_id) else {
         return;
     };
     let channel = voice.call.channel().map(str::to_owned);
@@ -1383,6 +1442,7 @@ fn extras(core: &mut Core, voice: &mut Voice) {
             .iter()
             .filter_map(|user| snowflake(core, user))
             .collect(),
+        hardware_screen: screen.codec == crate::capture::VideoCodecPreference::Hardware,
         share_application_audio: screen.application_audio,
         share_layered: screen.layered_screen,
     };

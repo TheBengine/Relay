@@ -112,13 +112,13 @@ async fn migration_35_refreshes_metadata_triggers() {
     for name in &names {
         db.execute_batch(&format!("DROP TRIGGER {name}")).unwrap();
     }
-    db.execute("DELETE FROM schema_migrations WHERE version=35", []).unwrap();
+    db.execute("DELETE FROM schema_migrations WHERE version>=35", []).unwrap();
     db.pragma_update(None, "user_version", 34).unwrap();
     crate::community::migrate_database(&mut db).unwrap();
     let restored = triggers(&db);
     assert_eq!(restored.len(), names.len());
     assert!(restored.iter().all(|sql| sql.contains("'guest_access'")), "{restored:?}");
-    assert_eq!(SCHEMA_VERSION, 35);
+    assert_eq!(db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), SCHEMA_VERSION);
 }
 
 async fn guest(app: &Router, name: &str, invite: &str) -> (StatusCode, Value) {

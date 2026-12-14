@@ -247,6 +247,7 @@ pub struct CaptureDiagnostics {
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     pub device_format: String,
     pub video_codec: String,
+    pub hardware_latency_ms: Option<f32>,
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     pub adaptive_output: Option<String>,
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
@@ -420,6 +421,12 @@ pub struct CaptureSession {
     diagnostics: Arc<Mutex<CaptureDiagnostics>>,
 }
 
+#[cfg(all(test, feature = "native-rtc"))]
+pub(crate) fn fixture_epoch() -> &'static std::time::Instant {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now)
+}
+
 impl CaptureSession {
     #[cfg(all(test, feature = "native-rtc"))]
     pub(crate) fn synthetic_raw(
@@ -439,11 +446,24 @@ impl CaptureSession {
                 Ok((
                     move || {
                         index = index.wrapping_add(1);
-                        Ok(DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-                            width,
-                            height,
-                            image::Rgba([190, index, 35, 255]),
-                        )))
+                        let mut image = image::RgbaImage::from_pixel(
+                            width, height, image::Rgba([190, index, 35, 255]),
+                        );
+                        if matches!(options.codec, VideoCodecPreference::Hardware) {
+                            // Only the generated fixture. Carry the monotonic capture
+                            // time through H.264 in 16 cells plus their complements.
+                            let stamp = fixture_epoch().elapsed().as_millis() as u16;
+                            for cell in 0..32 {
+                                let on = (stamp & (1 << (cell % 16)) != 0) ^ (cell >= 16);
+                                let v = if on { 235 } else { 20 };
+                                for y in height / 2 - 12..height / 2 + 12 {
+                                    for x in cell * width / 32..(cell + 1) * width / 32 {
+                                        image.put_pixel(x, y, image::Rgba([v, v, v, 255]));
+                                    }
+                                }
+                            }
+                        }
+                        Ok(DynamicImage::ImageRgba8(image))
                     },
                     "Generated RGBA, no device".into(),
                 ))

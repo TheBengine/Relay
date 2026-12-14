@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/relay-protocol", "crates/relay-server", "crates/relay-client", "crates/relay-crypto", "crates/relay-updater", "crates/relay-audio-models", "crates/relay-fluxer-bridge", "crates/relay-fluxer-dev"]
-exclude = ["vendor/eframe-0.27.2", "vendor/deep-filter", "vendor/audiopus_sys", "vendor/webrtc-sys-build", "vendor/libwebrtc-0.3.50", "vendor/webrtc-sys-0.3.47", "vendor/livekit-0.9.3", "vendor/serenity-0.12.5"]
+exclude = ["vendor/cpal-0.15.3", "vendor/eframe-0.27.2", "vendor/deep-filter", "vendor/audiopus_sys", "vendor/webrtc-sys-build", "vendor/libwebrtc-0.3.50", "vendor/webrtc-sys-0.3.47", "vendor/livekit-0.9.3", "vendor/serenity-0.12.5"]
 
 [patch.crates-io]
+cpal = { path = "vendor/cpal-0.15.3" }
 eframe = { path = "vendor/eframe-0.27.2" }
 serenity = { path = "vendor/serenity-0.12.5" }
 livekit = { path = "vendor/livekit-0.9.3" }
@@ -13,7 +14,7 @@ libwebrtc = { path = "vendor/libwebrtc-0.3.50" }
 webrtc-sys = { path = "vendor/webrtc-sys-0.3.47" }
 
 [workspace.package]
-version = "2.0.6"
+version = "2.0.9"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 

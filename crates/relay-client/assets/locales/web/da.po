@@ -2643,16 +2643,16 @@ msgid "Automatic (recommended)"
 msgstr "Automatisk (anbefalet)"
 
 #: relay_web/audio.rs:315
-msgid "Turns on by itself when more than 2 in 100 of the packets you receive go missing, and off again after a clean minute. Adds about 4 ms of delay only while it is on."
-msgstr "Slår sig selv til, når mere end 2 ud af 100 modtagne pakker forsvinder, og fra igen efter et rent minut. Lægger kun omkring 4 ms forsinkelse til, mens den er slået til."
+msgid "Turns on by itself when more than 2 in 100 packets go missing, on the voice you receive or as reported by the people who hear you, and off again after a clean minute. With 10 or 20 ms packets it adds about 4 ms of delay while it is on. With 2.5 or 5 ms packets each packet carries copies of the two before it instead: about 1.5 times the bitrate while it is on, and with 5 ms packets listeners may wait up to 10 ms longer."
+msgstr "Slår sig selv til, når mere end 2 ud af 100 pakker forsvinder, i den lyd du modtager, eller som de, der hører dig, melder tilbage, og fra igen efter et rent minut. Med pakker på 10 eller 20 ms lægger den omkring 4 ms forsinkelse til, mens den er slået til. Med pakker på 2,5 eller 5 ms bærer hver pakke i stedet kopier af de to foregående: omkring 1,5 gange bithastigheden, mens den er slået til, og med pakker på 5 ms kan modtagerne vente op til 10 ms længere."
 
 #: relay_web/audio.rs:316
 msgid "Always"
 msgstr "Altid"
 
 #: relay_web/audio.rs:316
-msgid "Sends extra speech recovery data in every 10 or 20 ms packet. The displayed delay budget includes the extra codec delay."
-msgstr "Sender ekstra data til genopretning af tale i hver pakke på 10 eller 20 ms. Den viste forsinkelse inkluderer codec'ets ekstra forsinkelse."
+msgid "Sends recovery data in every packet: Opus speech recovery in 10 or 20 ms packets (the displayed delay budget includes its extra codec delay), copies of the two packets before it in 2.5 or 5 ms packets."
+msgstr "Sender genopretningsdata i hver pakke: Opus-genopretning af tale i pakker på 10 eller 20 ms (den viste forsinkelse inkluderer codec'ets ekstra forsinkelse) og kopier af de to foregående pakker i pakker på 2,5 eller 5 ms."
 
 #: relay_web/audio.rs:317
 msgid "The shortest codec delay. A lost packet is filled in by guessing."
@@ -5058,3 +5058,33 @@ msgstr "{enrolled} af {MEMBERS}. Hver medvært vælger Behold en overtagelseskop
 
 msgid "{consented} of {MEMBERS} signed the agreement for exactly these three machines."
 msgstr "{consented} af {MEMBERS} har underskrevet aftalen for præcis disse tre maskiner."
+
+msgid "Use a server account"
+msgstr "Brug en serverkonto"
+
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgid "Automatic uses the microphone block, bitrate and packet loss. Short packets can share one processing block and increase network traffic."
+msgstr "Automatisk tilpasser pakkelængden efter mikrofonens lydblok, bithastighed og pakketab. Flere korte pakker kan dele én behandlingsblok og øge netværkstrafikken."
+
+msgid "Update ready."
+msgstr "Opdateringen er klar."
+
+msgid "Advanced settings"
+msgstr "Avancerede indstillinger"
+
+msgid "Automatic updates wait while you host a server. Updating now disconnects its members."
+msgstr "Automatiske opdateringer venter, mens du er vært for en server. Opdaterer du nu, mister medlemmerne forbindelsen."
+
+msgid "Automatic installation paused until you reopen Relay."
+msgstr "Automatisk installation er sat på pause, indtil du åbner Relay igen."
+
+msgid "This PC hosts your encrypted server. Keep Relay running so friends can join by invitation."
+msgstr "Denne pc er vært for din krypterede server. Hold Relay åbent, så dine venner kan deltage via en invitation."
+
+msgid "Check after startup and every six hours. An installed copy then downloads and verifies a new version by itself and restarts after two minutes without use, never during a call, local hosting or pending work. Later or Cancel pauses automatic installation until Relay starts again. Update and restart installs at once."
+msgstr "Søg efter opdateringer ved opstart og hver sjette time. En installeret kopi henter og kontrollerer selv nye versioner og genstarter efter to minutters inaktivitet. Relay venter under opkald, lokal hosting og igangværende arbejde. Senere eller Annuller sætter automatisk installation på pause indtil næste start. Opdater og genstart installerer straks."
+
+msgid "Already have a server elsewhere? Go back and choose Sign in to a server."
+msgstr "Har du allerede en server et andet sted? Gå tilbage og vælg Log ind på en server."

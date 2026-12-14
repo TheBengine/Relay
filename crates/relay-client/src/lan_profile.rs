@@ -28,6 +28,8 @@ pub(crate) const OFF_NOTE: &str = "Turning it off restores your previous voice s
 pub(crate) struct Saved {
     pub packet_ms: u32,
     pub ultra_short_packets: bool,
+    #[serde(default)]
+    pub automatic_packets: bool,
     pub jitter_ms: u32,
     pub adaptive_jitter: bool,
     pub bitrate_kbps: u32,
@@ -42,6 +44,7 @@ impl Saved {
         Self {
             packet_ms: settings.packet_ms,
             ultra_short_packets: settings.ultra_short_packets,
+            automatic_packets: settings.automatic_packets,
             jitter_ms: settings.jitter_ms,
             adaptive_jitter: settings.adaptive_jitter,
             bitrate_kbps: settings.bitrate_kbps,
@@ -55,6 +58,7 @@ impl Saved {
     fn restore(&self, settings: &mut AudioSettings) {
         settings.packet_ms = self.packet_ms;
         settings.ultra_short_packets = self.ultra_short_packets;
+        settings.automatic_packets = self.automatic_packets;
         settings.jitter_ms = self.jitter_ms;
         settings.adaptive_jitter = self.adaptive_jitter;
         settings.bitrate_kbps = self.bitrate_kbps;
@@ -68,6 +72,7 @@ impl Saved {
 fn set_lan_values(settings: &mut AudioSettings) {
     settings.packet_ms = PACKET_MS;
     settings.ultra_short_packets = false;
+    settings.automatic_packets = false;
     settings.adaptive_jitter = false;
     settings.jitter_ms = JITTER_MS;
     settings.bitrate_kbps = BITRATE_KBPS;

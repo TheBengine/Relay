@@ -3,6 +3,7 @@
 //! Usage: `relay-iroh --state-dir <absolute folder>` with the control secret in
 //! `RELAY_IROH_CONTROL_TOKEN`. It prints one line of JSON naming its loopback
 //! control address, then waits for Relay.
+mod server_host;
 use relay_iroh::{control, Network};
 use std::{path::PathBuf, time::Duration};
 use tokio::net::TcpListener;
@@ -25,6 +26,25 @@ fn state_dir(args: &[String]) -> Result<PathBuf, &'static str> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 2 && args[1] == "--server-host" {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("start host runtime");
+        let network = if cfg!(debug_assertions)
+            && std::env::var("RELAY_IROH_NETWORK").as_deref() == Ok("loopback")
+        {
+            Network::Loopback
+        } else {
+            Network::Internet
+        };
+        if runtime.block_on(server_host::run(network)).is_err() {
+            eprintln!("Could not start the Relay Iroh host");
+            std::process::exit(2);
+        }
+        return;
+    }
     let Some(secret) = std::env::var("RELAY_IROH_CONTROL_TOKEN")
         .ok()
         .filter(|s| (32..=256).contains(&s.len()))

@@ -7,6 +7,7 @@ use std::{
 };
 #[cfg(windows)]
 mod data_privacy;
+mod iroh_host;
 
 #[derive(Parser)]
 #[command(
@@ -37,6 +38,12 @@ struct Options {
         ]
     )]
     network_peer_port: Option<u16>,
+    /// Run the dedicated Iroh endpoint alongside normal service access.
+    #[arg(long, conflicts_with_all = [
+        "network_peer_port", "tailscale_bind", "handover_ready", "handover_target",
+        "replica_pull", "lan_pairing_only", "takeover_copy", "takeover_follow"
+    ])]
+    iroh_host: bool,
     #[arg(long, default_value_t = 4580)]
     port: u16,
     #[arg(long, default_value_t = 4581)]
@@ -90,13 +97,22 @@ struct Options {
         "restore", "init_admin", "recover_admin", "people"
     ])]
     takeover_from: Option<PathBuf>,
+    /// Follow the live source and start only after a verified election.
+    /// Requires private watch.json in the enrolled standby directory.
+    #[arg(long, requires = "takeover_from", conflicts_with_all = ["status", "stop", "migrate_only", "public_hosting_status"])]
+    watch_takeover: bool,
     /// Allow administrators to turn on live 2-of-3 takeover protection. Off by
     /// default: while it is on, changes stop when no approved co-host confirms them.
     #[arg(long)]
     takeover_protection: bool,
+    /// Public HTTPS origin of a possible successor. Supply once per co-host.
+    #[arg(long, requires = "takeover_protection", conflicts_with = "people")]
+    standby_url: Vec<String>,
     /// Companion mode for the app: keep this computer's takeover copy (one run).
     #[arg(long, value_name = "DIR", hide = true, conflicts_with_all = ["data", "replica_pull", "handover_target"])]
     takeover_copy: Option<PathBuf>,
+    #[arg(long, hide = true, requires = "takeover_copy")]
+    auto_standby: bool,
     /// Companion mode for the app: follow the host's live changes until stopped.
     #[arg(long, value_name = "DIR", hide = true, conflicts_with_all = ["data", "replica_pull", "handover_target", "takeover_copy"])]
     takeover_follow: Option<PathBuf>,
@@ -468,7 +484,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return relay_server::handover_target::run(directory);
     }
     if let Some(directory) = &options.takeover_copy {
-        let outcome = relay_server::takeover_cohost_run::copy_stdin(directory);
+        let outcome = relay_server::takeover_cohost_run::copy_stdin(directory, options.auto_standby);
         println!("{}", serde_json::to_string(&outcome)?);
         return Ok(());
     }
@@ -650,6 +666,9 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     })?;
     if let Some(standby) = &options.takeover_from {
         if !data.join("host-authority.json").try_exists()? {
+            if options.watch_takeover {
+                relay_server::takeover_cohost_run::watch_until_elected(standby).await?;
+            }
             let pin = relay_server::install_takeover(standby, &data)?;
             eprintln!(
                 "Continuing the community as host term {} chosen by a majority of approved copies.",
@@ -750,6 +769,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let udp_address = udp.local_addr()?;
     let state = AppState::open_with_config(&data, &options.name, udp_address.port(), config)?;
     if options.takeover_protection {
+        state.set_standby_origins(options.standby_url)?;
         state.enable_takeover_protection();
     }
     let _update_check = std::env::var("RELAY_UPDATE_CHECK")
@@ -823,7 +843,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     };
     let (network_http, prepared_ingress) = if let Some(peer)=prepared_peer.take() {
         (Some(peer.http),Some(peer.token.to_string()))
-    } else if let Some(port) = options.network_peer_port {
+    } else if let Some(port) = options.network_peer_port.or(options.iroh_host.then_some(0)) {
         (Some(
             tokio::net::TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))
                 .await?,
@@ -837,6 +857,13 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let network_ingress_token = prepared_ingress.or_else(||network_peer_port
         .map(|_| uuid::Uuid::new_v4().to_string() + &uuid::Uuid::new_v4().to_string()));
+    let mut host = if options.iroh_host {
+        if !options.people && !state.has_users()? {
+            return Err("Initialize the administrator before starting Iroh".into());
+        }
+        Some(iroh_host::start(&state, &data, network_peer_port.ok_or("Missing Iroh listener")?,
+            udp_address.port(), network_ingress_token.as_deref().ok_or("Missing Iroh ingress")?).await?)
+    } else { None };
     // Optional LAN discovery. In the explicit pairing-only mode the beacon advertises the
     // additional pairing listener (never the loopback API) and only if that listener is
     // bound; otherwise it advertises the HTTP port exactly as before. A failure leaves the
@@ -926,7 +953,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
         tokio::select! {_=tokio::signal::ctrl_c()=>{},_=terminate_signal()=>{},_=shutdown_state.shutdown_requested()=>{}}
         shutdown_state.request_shutdown();
     });
-    let serving = match (tailscale_http, network_http, network_ingress_token) {
+    let serving = async { match (tailscale_http, network_http, network_ingress_token) {
         (Some(peer_listener), None, None) => tokio::try_join!(
             serve_http(http, state.clone()),
             serve_http(peer_listener, state.clone())
@@ -939,7 +966,24 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .map(|_| ()),
         (None, None, None) => serve_http(http, state.clone()).await,
         _ => unreachable!("binding validation permits only one peer transport"),
-    };
+    }};
+    let serving = if let Some(child) = host.as_mut() {
+        // Child::wait closes stdin, which is our parent-liveness pipe.
+        let result = tokio::select! {
+            result = serving => result,
+            result = async {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    if !matches!(child.try_wait(), Ok(None)) {
+                        break Err(std::io::Error::other("Iroh helper stopped"));
+                    }
+                }
+            } => result,
+        };
+        drop(child.stdin.take());
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(4), child.wait()).await;
+        result
+    } else { serving.await };
     state.request_shutdown();
     shutdown.abort();
     udp_task.abort();

@@ -97,6 +97,8 @@ mod handover_runtime;
 mod helper_liveness;
 #[cfg(all(windows, feature = "native-rtc"))]
 mod hardware_encoder;
+#[cfg(all(windows, feature = "native-rtc"))]
+mod gpu_benchmark;
 mod host_measurements;
 mod host_route;
 mod takeover_copy;
@@ -114,6 +116,7 @@ mod invitation_probe;
 mod invitation_routes;
 mod invite_proof;
 mod iroh_route;
+mod service_route;
 mod lan_discovery;
 mod lan_pairing;
 mod local_host;
@@ -199,6 +202,17 @@ fn main() -> eframe::Result<()> {
     }
     if args.iter().any(|arg| arg == "--build-info") {
         println!("{}", build_metadata::current().json());
+        return Ok(());
+    }
+    #[cfg(all(windows, feature = "native-rtc"))]
+    if args.len() == 2 && args[1] == "--benchmark-gpu" {
+        match gpu_benchmark::run() {
+            Ok(report) => println!("{report}"),
+            Err(error) => {
+                println!("{}", serde_json::json!({"error": error}));
+                std::process::exit(1);
+            }
+        }
         return Ok(());
     }
     if !installation.is_ready() {
