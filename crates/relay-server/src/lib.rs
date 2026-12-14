@@ -6,6 +6,9 @@ pub mod ops_health;
 mod assets;
 mod authenticator;
 mod chat_controls;
+mod direct_pins;
+#[cfg(test)]
+mod direct_pin_tests;
 mod chat_features;
 mod link_previews;
 mod webhooks;
@@ -198,6 +201,7 @@ struct Inner {
     /// Further own addresses for account sign-in proofs, told by the host app
     /// on this PC (its account-free iroh address). Kept in memory only.
     account_destinations: Mutex<std::collections::HashSet<String>>,
+    iroh_host: std::sync::OnceLock<HostedRoute>,
     event_connections: ws_limits::ConnectionBudget,
     rtc_connections: ws_limits::ConnectionBudget,
     rtc_media_connections: ws_limits::ConnectionBudget,
@@ -608,6 +612,7 @@ impl AppState {
             private_calls: Mutex::new(HashMap::new()),
             identity_jobs: Arc::new(tokio::sync::Semaphore::new(2)),
             account_destinations: Mutex::new(std::collections::HashSet::new()),
+            iroh_host: std::sync::OnceLock::new(),
             event_connections: ws_limits::ConnectionBudget::new(256, 4),
             rtc_connections: ws_limits::ConnectionBudget::new(128, 2),
             rtc_media_connections: ws_limits::ConnectionBudget::new(256, 8),
@@ -820,6 +825,7 @@ pub fn router(state: AppState) -> Router {
         .merge(handover::routes())
         .route("/health", get(health))
         .route("/api/health", get(health))
+        .route("/api/transport/iroh", get(hosted_route))
         .route("/api/register", post(register))
         .route("/api/login", post(login))
         .route("/api/guest", post(guests::join))
@@ -1183,6 +1189,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/channels", post(create_channel))
         .route("/api/channels/{id}/move", put(ordering::channel))
         .route("/api/categories/{id}/move", put(ordering::category))
+        .route("/api/direct/{peer}/threads/{root}", get(direct_pins::thread))
+        .route("/api/direct/{peer}/pins", get(direct_pins::direct_pins))
+        .route("/api/direct/{peer}/pins/{message}", axum::routing::put(direct_pins::direct_pin).delete(direct_pins::direct_pin))
         .route("/api/channels/{id}/pins", get(chat_controls::pins))
         .route(
             "/api/channels/{id}/pins/{message_id}",
@@ -1394,6 +1403,37 @@ pub(crate) fn network_ingress_gate(routes: Router, token: String) -> Router {
     ))
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostedRoute {
+    endpoint_id: String,
+    relay: Option<String>,
+    token: String,
+}
+
+impl AppState {
+    pub fn install_iroh_host(&self, route: HostedRoute) -> Result<(), &'static str> {
+        if route.endpoint_id.len() != 64 || !route.endpoint_id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || route.token.len() != 43 || !route.token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err("Invalid Iroh host response");
+        }
+        let address = format!("http://{}.iroh:4580", route.endpoint_id);
+        self.0.iroh_host.set(route).map_err(|_| "Iroh already running")?;
+        lock(&self.0.account_destinations).insert(address);
+        Ok(())
+    }
+}
+
+async fn hosted_route(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<(HeaderMap, Json<serde_json::Value>)> {
+    state.auth(&headers)?;
+    let route = state.0.iroh_host.get().ok_or_else(forbidden)?;
+    let mut response = HeaderMap::new();
+    response.insert(axum::http::header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    Ok((response, Json(serde_json::json!({"server_id":state.server_id().map_err(|_| forbidden())?,
+        "people":state.0.config.people,"route":route}))))
+}
+
 async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
     let db = lock(&state.0.db);
     // A database is created before the owner finishes setup. This optional
@@ -1409,7 +1449,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         setup_required
     };
     Json(
-        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"gif_proxy":state.0.config.gifs.is_some(),"guest_join":guests::offered(&state,&db)}),
+        serde_json::json!({"ok":true,"setup_required":setup_required,"server_name":server_settings::presentation(&db, &state.0.name).map(|p| p.name).unwrap_or_else(|_| state.0.name.clone()),"version":env!("CARGO_PKG_VERSION"),"server_id":server_id(&db).unwrap_or_default(),"protocol_version":API_PROTOCOL_VERSION,"schema_version":SCHEMA_VERSION,"managed_instance":true,"instance_id":state.0.instance_id,"pid":std::process::id(),"rtc_enabled":state.0.config.rtc.is_some(),"people_service":state.0.config.people,"iroh_host":state.0.iroh_host.get().is_some(),"gif_proxy":state.0.config.gifs.is_some(),"guest_join":guests::offered(&state,&db)}),
     )
 }
 
@@ -2029,6 +2069,7 @@ async fn bootstrap(
         upload_limits: upload_policy::for_user(&db, &auth.user.id)?,
         host_paused,
         host_authority: (!state.0.config.people).then(|| state.0.handover.route_pin()),
+        standby_urls: lock(&state.0.standby_urls).clone(),
         account_login_only: db.query_row(
             "SELECT password_hash=?2 FROM users WHERE id=?1",
             params![auth.user.id, account_identity::login::ACCOUNT_ONLY],
@@ -2085,6 +2126,8 @@ async fn bootstrap(
                 "permissions".into(),
                 "backups".into(),
                 "pins-v1".into(),
+                "direct-pins-v1".into(),
+                "direct-threads-v1".into(),
                 "typing-v1".into(),
                 "slowmode-v1".into(),
                 "message-cooldowns-v1".into(),
@@ -2122,6 +2165,9 @@ async fn bootstrap(
                 "protection-calls-v1".into(),
                 "voice-restart-resume-v1".into(),
             ];
+            if state.protection_enabled() && !state.0.config.people {
+                capabilities.push("takeover-setup-v1".into());
+            }
             if state.0.config.rtc.is_some() {
                 capabilities.push("rtc-livekit".into());
                 capabilities.push("native-rtc-v1".into());
@@ -2156,6 +2202,9 @@ async fn bootstrap(
             &result.social.friends,
             &mut result.presence,
         );
+    }
+    if state.0.iroh_host.get().is_some() {
+        result.capabilities.push("iroh-host-v1".into());
     }
     Ok(Json(result))
 }
@@ -2276,7 +2325,7 @@ fn message_access(
 }
 
 fn get_message(db: &Connection, message_id: &str) -> ApiResult<Message> {
-    let mut message=db.query_row("SELECT m.id,m.channel_id,m.recipient_id,m.content,m.created_at,u.id,u.username,u.role,m.edited_at,o.sequence,m.reply_to_id,m.client_id,(SELECT pinned_at FROM channel_pins p WHERE p.message_id=m.id),up.display_name,up.bio,up.version,up.avatar IS NOT NULL,up.appearance FROM messages m JOIN users u ON u.id=m.author_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN message_order o ON o.message_id=m.id WHERE m.id=?1",[message_id],|r|Ok(Message{id:r.get(0)?,channel_id:r.get(1)?,recipient_id:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?,author:User{id:r.get(5)?,username:r.get(6)?,role:r.get(7)?,profile:profiles::read_profile(r,5,13)?},edited_at:r.get(8)?,sequence:r.get(9)?,reply_to_id:r.get(10)?,client_id:r.get(11)?,pinned_at:r.get(12)?,mentions:vec![],attachments:vec![],reactions:vec![]})).optional()?.ok_or_else(missing)?;
+    let mut message=db.query_row("SELECT m.id,m.channel_id,m.recipient_id,m.content,m.created_at,u.id,u.username,u.role,m.edited_at,o.sequence,m.reply_to_id,m.client_id,CASE WHEN m.channel_id IS NULL THEN (SELECT pinned_at FROM direct_pins p WHERE p.message_id=m.id) ELSE (SELECT pinned_at FROM channel_pins p WHERE p.message_id=m.id) END,up.display_name,up.bio,up.version,up.avatar IS NOT NULL,up.appearance FROM messages m JOIN users u ON u.id=m.author_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN message_order o ON o.message_id=m.id WHERE m.id=?1",[message_id],|r|Ok(Message{id:r.get(0)?,channel_id:r.get(1)?,recipient_id:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?,author:User{id:r.get(5)?,username:r.get(6)?,role:r.get(7)?,profile:profiles::read_profile(r,5,13)?},edited_at:r.get(8)?,sequence:r.get(9)?,reply_to_id:r.get(10)?,client_id:r.get(11)?,pinned_at:r.get(12)?,mentions:vec![],attachments:vec![],reactions:vec![]})).optional()?.ok_or_else(missing)?;
     let mut mention_query =
         db.prepare("SELECT user_id FROM mentions WHERE message_id=?1 ORDER BY user_id")?;
     message.mentions = mention_query
@@ -2559,7 +2608,7 @@ async fn delete_message(
     };
     message_notice(&state, "messages", &message);
     if message.pinned_at.is_some() {
-        state.notify("pins", message.channel_id.clone(), Some(auth.user.id), None);
+        message_notice(&state, "pins", &message);
     }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -208,6 +208,10 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     if let Some(mut flow) = account {
         let result = relay_account::action(core, &mut flow, action);
         let next = match &result {
+            Ok(relay_account::Outcome::Done(done)) => {
+                deliver_done(core, &id, done.clone());
+                return Ok(json!({}));
+            }
             Ok(relay_account::Outcome::Close) => None,
             Ok(relay_account::Outcome::Join) => Some(Flow::Join(Box::new(join::start(&json!({}))))),
             Ok(relay_account::Outcome::Host) => Some(Flow::Host(Box::new(host::start()))),
@@ -485,7 +489,7 @@ pub(super) fn tick(core: &mut Core) {
     each_flow(core, |core, flow| match flow {
         Flow::Join(join) => (join::tick(core, join), false),
         Flow::Host(host) => (host::tick(core, host), false),
-        Flow::Account(flow) => (relay_account::tick(flow), false),
+        Flow::Account(flow) => (relay_account::tick(core, flow), false),
         Flow::Invite(_) | Flow::Move(_) | Flow::Keep(_) => (false, false),
     });
 }

@@ -194,6 +194,9 @@ impl Fixture {
                     async move { Json(k) }
                 }),
             );
+        // Run the same discovery and signed proof checks on hosts where
+        // connections to the test listener are blocked.
+        let in_process = std::env::var_os("RELAY_TEST_IN_PROCESS_ISSUER").is_some().then(|| app.clone());
         let task = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
@@ -205,6 +208,7 @@ impl Fixture {
         .unwrap();
         provider.issuer = Url::parse(&issuer).unwrap();
         provider.fixture_http = true;
+        provider.fixture_router = in_process;
         Self { provider, task }
     }
     fn claims(&self, nonce: &str) -> CoreIdTokenClaims {

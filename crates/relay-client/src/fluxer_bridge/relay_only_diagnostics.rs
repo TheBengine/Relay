@@ -1,8 +1,7 @@
 //! Live call diagnostics for the Troubleshooting section (R33): the voice
 //! lines of the classic `debug_page`, sent as event `audio.diagnostics`
 //! {lines} once a second while the section is open
-//! (`audio.diagnostics.watch {on}`). Video sending statistics belong to the
-//! voice area's own screens.
+//! (`audio.diagnostics.watch {on}`). Includes local screen sharing measurements.
 
 use super::super::media;
 use super::super::Core;
@@ -48,10 +47,34 @@ fn send(core: &Core) {
     LAST.with(|l| l.set(Some(Instant::now())));
     // Never opens the sound devices just to show statistics.
     let stats = media::if_engine(|engine| engine.is_active().then(|| engine.network_stats())).flatten();
-    let lines = stats.as_ref().map(lines).unwrap_or_default();
+    let mut lines = stats.as_ref().map(lines).unwrap_or_default();
+    #[cfg(feature = "native-rtc")]
+    if let Some(video) = super::super::voice::screen_diagnostics() {
+        lines.extend(screen_lines(&video));
+    }
     crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("audio.diagnostics", json!({ "lines": lines })).to_json());
     // Keep the page's once-a-second refresh going while it watches.
     core.repaint_context().request_repaint_after(EVERY);
+}
+
+#[cfg(feature = "native-rtc")]
+fn screen_lines(video: &crate::capture::CaptureDiagnostics) -> Vec<String> {
+    // No source title, process name, or window handle leaves the capture worker here.
+    let mut result = vec![
+        format!("Screen share · {}", video.video_codec),
+        format!("Capture: {}×{} · {:.1} fps · {} queue drops",
+            video.actual_width, video.actual_height, video.delivered_fps, video.dropped_frames),
+    ];
+    if let Some(ms) = video.hardware_latency_ms {
+        result.push(format!("Encoder input to output: {ms:.1} ms (2 s mean)"));
+    }
+    if let Some(sent) = video.sent {
+        result.push(format!("Sent: {}×{} · {:.1} fps", sent.width, sent.height, sent.fps));
+    }
+    if let Some(rate) = video.outbound_mbps {
+        result.push(format!("Video upload: {rate:.2} Mbit/s"));
+    }
+    result
 }
 
 fn lines(stats: &NetworkStats) -> Vec<String> {
@@ -104,6 +127,23 @@ fn lines(stats: &NetworkStats) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "native-rtc")]
+    fn screen_stats_do_not_leak_window_titles_or_report_targets_as_measurements() {
+        let mut stats = crate::capture::CaptureDiagnostics {
+            source: "Private document".into(),
+            video_codec: "NVENC".into(),
+            target_fps: 60,
+            ..Default::default()
+        };
+        let text = screen_lines(&stats).join(" ");
+        assert!(!text.contains("Private") && !text.contains("60") && !text.contains("Sent:"));
+        stats.hardware_latency_ms = Some(5.2);
+        stats.outbound_mbps = Some(7.81);
+        let text = screen_lines(&stats).join(" ");
+        assert!(text.contains("NVENC") && text.contains("5.2 ms") && text.contains("7.81 Mbit/s"));
+    }
 
     #[test]
     fn lines_follow_the_classic_page() {

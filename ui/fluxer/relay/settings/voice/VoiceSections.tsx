@@ -583,7 +583,7 @@ export const QualitySection = observer(({snapshot, catalog}: SectionProps) => {
 				/>
 				{snapshot.choices.loss_recovery !== 'off' && snapshot.choices.packet_samples < 480 && (
 					<Note>
-						<Trans>Recovery is inactive with 2.5 or 5 ms packets. Choose 10 or 20 ms packets to use it.</Trans>
+						<Trans>With 2.5 or 5 ms packets, recovery sends copies of the two packets before each packet while it is on, at about 1.5 times the bitrate. Listeners on an older Relay hear the packets as usual, without the copies.</Trans>
 					</Note>
 				)}
 				<SliderRow

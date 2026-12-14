@@ -10,6 +10,7 @@
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {createElement} from 'react';
+import type {AccountIntent} from '../state/AccountEntry';
 import type {FlowKind} from '../state/FlowTypes';
 
 export type EncryptionSection = 'people' | 'devices' | 'backup';
@@ -69,6 +70,12 @@ export const RelayScreens = {
 	): Promise<void> {
 		const {FlowModal} = await import('../modals/FlowModal');
 		ModalCommands.push(modal(() => createElement(FlowModal, {kind, params, onDone})));
+	},
+
+	/** Only explicit start-screen choices may launch the browser automatically. */
+	async openAccount(accountIntent: AccountIntent, onDone: (done: Record<string, unknown>) => void) {
+		const {FlowModal} = await import('../modals/FlowModal');
+		ModalCommands.push(modal(() => createElement(FlowModal, {kind: 'relay_account', accountIntent, onDone})));
 	},
 
 	/** Any user-settings tab by its id (Fluxer's or Relay's). */

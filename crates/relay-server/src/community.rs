@@ -3,7 +3,7 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 35;
+pub const SCHEMA_VERSION: u32 = 36;
 /// Member timeouts, message reports with a kept copy, and recent confirmation.
 const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
 /// Passkeys (WebAuthn credentials) per account.
@@ -63,13 +63,17 @@ fn add_column(tx: &Connection, table: &str, name: &str, declaration: &str) -> ru
 }
 
 pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
+    migrate_through(db, SCHEMA_VERSION)
+}
+
+fn migrate_through(db: &mut Connection, target: u32) -> rusqlite::Result<()> {
     let version: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if version > SCHEMA_VERSION {
         return Err(rusqlite::Error::InvalidParameterName(
             "Database belongs to a newer Relay release".into(),
         ));
     }
-    for next in version + 1..=SCHEMA_VERSION {
+    for next in version + 1..=target {
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         match next {
             1 => {
@@ -236,6 +240,19 @@ pub fn migrate_database(db: &mut Connection) -> rusqlite::Result<()> {
             PASSKEY_SCHEMA => crate::passkeys::migrate(&tx)?,
             // Incoming webhooks for open communities; secrets are stored as digests.
             WEBHOOK_SCHEMA => crate::webhooks::migrate(&tx)?,
+            36 => tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS direct_pins(
+                    message_id TEXT PRIMARY KEY NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                    a TEXT NOT NULL, b TEXT NOT NULL, pinned_by TEXT NOT NULL,
+                    pinned_at TEXT NOT NULL, pinned_ms INTEGER NOT NULL,
+                    CHECK(a < b AND pinned_by IN (a,b)));
+                 CREATE INDEX IF NOT EXISTS direct_reply_lookup ON messages(reply_to_id) WHERE channel_id IS NULL;
+                 CREATE INDEX IF NOT EXISTS direct_pins_pair ON direct_pins(a,b,pinned_ms DESC,message_id);
+                 CREATE TRIGGER IF NOT EXISTS direct_pin_scope BEFORE INSERT ON direct_pins WHEN NOT EXISTS(
+                    SELECT 1 FROM messages WHERE id=new.message_id AND channel_id IS NULL
+                    AND ((author_id=new.a AND recipient_id=new.b) OR (author_id=new.b AND recipient_id=new.a))
+                 ) BEGIN SELECT RAISE(ABORT,'invalid direct pin'); END;"
+            )?,
             GUEST_SCHEMA => crate::replica::refresh_upload_metadata_triggers(&tx)?,
             _ => unreachable!(),
         }
@@ -2044,4 +2061,47 @@ pub async fn local_shutdown(
     }
     state.request_shutdown();
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[test]
+fn friends_schema_31_upgrade_keeps_identity_and_direct_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("relay.sqlite3");
+    let mut db = Connection::open(&file).unwrap();
+    migrate_through(&mut db, 31).unwrap();
+    let original = server_id(&db).unwrap();
+    db.execute_batch("
+        INSERT INTO metadata VALUES('service_kind','people-v1');
+        INSERT INTO users(id,username,password_hash,role) VALUES
+            ('a','alice','disabled','member'), ('b','bob','disabled','member');
+        INSERT INTO membership(user_id) VALUES('a'),('b');
+        INSERT INTO messages(id,recipient_id,author_id,content,created_at,created)
+            VALUES('first','b','a','before upgrade','2026-01-01',1);
+        INSERT INTO messages(id,recipient_id,author_id,content,created_at,created,reply_to_id)
+            VALUES('second','a','b','reply','2026-01-02',2,'first');
+    ").unwrap();
+    drop(db);
+    let config = ServerConfig {
+        people: true,
+        account_provider: Some(crate::AccountProviderConfig::new(
+            "https://accounts.example.test/realms/relay-accounts",
+            "relay-desktop",
+            "https://accounts.example.test/people",
+        ).unwrap()),
+        ..Default::default()
+    };
+    let state = AppState::open_with_config(dir.path(), "Relay Friends", 0, config).unwrap();
+    let mut db = lock(&state.0.db);
+    migrate_database(&mut db).unwrap();
+    assert_eq!(server_id(&db).unwrap(), original);
+    assert!(crate::people::enabled(&db));
+    assert_eq!(db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0)).unwrap(), SCHEMA_VERSION);
+    assert_eq!(db.query_row("SELECT COUNT(*) FROM users WHERE role='member'", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    db.execute("INSERT INTO direct_pins VALUES('first','a','b','b','2026-01-03',3)", []).unwrap();
+    let content: String = db.query_row(
+        "SELECT parent.content FROM messages child JOIN messages parent ON child.reply_to_id=parent.id
+         JOIN direct_pins pins ON pins.message_id=parent.id WHERE child.id='second'", [], |r| r.get(0)
+    ).unwrap();
+    assert_eq!(content, "before upgrade");
+    assert_eq!(db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
 }

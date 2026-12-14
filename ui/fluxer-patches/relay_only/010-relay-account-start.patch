@@ -6,7 +6,7 @@ index 066ce65ae..f1a4b92c0 100644
  import {getPremiumProductName} from '@app/features/premium/utils/PremiumUtils';
  import {SteppedCarousel} from '@app/features/ui/stepped_carousel/SteppedCarousel';
  import {useFluxerDocumentTitle} from '@app/features/window/hooks/useFluxerDocumentTitle';
-+// relay-patch: Relay's four-choice start and sign-in screen replaces Fluxer's email login form.
++// relay-patch: Relay's guest and account start and sign-in screen replaces Fluxer's email login form.
 +import {RelayHost} from '@app/relay/host/RelayHost';
 +import {RelayAccountStart} from '@app/relay/screens/RelayAccountStart';
  import {msg} from '@lingui/core/macro';
@@ -16,7 +16,7 @@ index 066ce65ae..f1a4b92c0 100644
  	const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
  	const safeRedirect = safeRedirectTarget(params.get('redirect_to'));
  	const isHandoff = isHandoffRequest(params);
-+	// relay-patch: render Relay's four-choice start screen when attached to Relay's core.
++	// relay-patch: render Relay's guest and account start screen when attached to Relay's core.
 +	if (RelayHost.connected && !isHandoff) {
 +		return <RelayAccountStart runtimeSnapshot={runtimeTarget.snapshot} onLoginComplete={runtimeTarget.reset} />;
 +	}

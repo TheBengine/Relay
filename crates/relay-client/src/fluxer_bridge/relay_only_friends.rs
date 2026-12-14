@@ -80,13 +80,19 @@ pub(super) enum Status {
     NotConnected,
 }
 
-fn people_url() -> Option<String> {
+pub(super) fn people_url() -> Option<String> {
     super::account::with_controller(|controller| controller.provider.as_ref().and_then(|provider| provider.people_url().ok()))
 }
 
+pub(super) fn connected_user<'a>(core: &'a Core, url: &str) -> Option<&'a str> {
+    core.servers().iter().find(|server| {
+        core.server_url(&server.server_id) == Some(url)
+            && server.capabilities.iter().any(|c| c == "people-v1")
+    }).map(|server| server.user.username.as_str())
+}
+
 fn connected(core: &Core, url: &str) -> bool {
-    core.urls.values().any(|known| known == url)
-        && core.servers().iter().any(|server| server.capabilities.iter().any(|c| c == "people-v1"))
+    connected_user(core, url).is_some()
 }
 
 pub(super) fn status(core: &Core) -> Status {

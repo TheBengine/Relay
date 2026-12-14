@@ -167,6 +167,7 @@ fn connection_patch(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
     let capabilities = Capabilities::current();
     if connections::patch(&mut prefs, capabilities, params)? {
         media::prefs_set("connection", &prefs).map_err(ApiError::failed)?;
+        crate::service_route::set_mode(prefs.mode);
         super::push(core, "connection");
     }
     Ok(connections::get(&prefs, capabilities))

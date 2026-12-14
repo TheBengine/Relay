@@ -13,14 +13,19 @@ COPY assets/security assets/security
 RUN cargo build --release --locked -p relay-server \
     && install -Dm755 target/release/relay-server /out/relay-server
 
+COPY iroh-helper iroh-helper
+RUN cargo build --manifest-path iroh-helper/Cargo.toml --release --locked --bin relay-iroh \
+    && install -Dm755 iroh-helper/target/release/relay-iroh /out/relay-iroh
+
 FROM ${RUNTIME_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin relay \
     && mkdir -p /data && chown relay:relay /data && chmod 700 /data
+COPY --from=build /out/relay-iroh /usr/local/bin/relay-iroh
 COPY --from=build /out/relay-server /usr/local/bin/relay-server
-COPY deploy/linux/entrypoint.sh /usr/local/bin/relay-entrypoint
+COPY --chmod=755 deploy/linux/entrypoint.sh /usr/local/bin/relay-entrypoint
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/doc/relay/
 USER relay
 VOLUME /data

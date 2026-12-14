@@ -247,6 +247,7 @@ pub struct CaptureDiagnostics {
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     pub device_format: String,
     pub video_codec: String,
+    pub hardware_latency_ms: Option<f32>,
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     pub adaptive_output: Option<String>,
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]

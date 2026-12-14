@@ -212,8 +212,10 @@ impl VoiceDelayBudget {
 }
 
 /// "Help others hear me through brief network losses": Opus speech redundancy
-/// in 10 and 20 ms packets. Automatic turns it on while the loss measured on
-/// incoming voice is above 2 % and off again after a clean minute.
+/// in 10 and 20 ms packets, exact copies of the previous two frames in 2.5
+/// and 5 ms packets (which have no Opus FEC). Automatic turns it on while the
+/// loss measured on incoming voice, or reported by a listener on ours, is
+/// above 2 % and off again after a clean minute.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LossRecovery {
     Off,
@@ -223,7 +225,7 @@ pub enum LossRecovery {
 }
 
 impl LossRecovery {
-    /// Whether the encoder should carry redundancy now. `high_loss` is the
+    /// Whether the encoder should carry Opus FEC now. `high_loss` is the
     /// automatic decision; shorter packets never carry it.
     pub(crate) fn active(self, high_loss: bool, packet_samples: usize) -> bool {
         packet_samples >= 480
@@ -232,6 +234,20 @@ impl LossRecovery {
                 Self::Automatic => high_loss,
                 Self::Always => true,
             }
+    }
+
+    /// Whether packets should carry copies of earlier frames now (before the
+    /// check that the listeners can use them). From 10 ms they back up FEC on
+    /// loss that comes in runs; below 10 ms they are the recovery itself, so
+    /// they follow the choice like FEC does: on measured loss of any kind
+    /// with Automatic, always with Always, never with Off.
+    pub(crate) fn copies(self, high_loss: bool, loss_runs: bool, packet_samples: usize) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Always if packet_samples < 480 => true,
+            _ if packet_samples < 480 => high_loss || loss_runs,
+            _ => loss_runs,
+        }
     }
 }
 
@@ -291,8 +307,9 @@ pub struct AudioSettings {
     pub voice_qos: bool,
     /// Initial receive jitter buffer. Larger values tolerate arrival jitter at extra latency.
     pub jitter_ms: u32,
-    /// `Default` uses automatic timing; new profiles use a fixed 10 ms buffer;
-    /// old files that omit this field stay manual.
+    /// `Default` and new profiles use automatic timing per speaker (10 ms,
+    /// up to 80 ms for uneven arrival); old files that omit this field stay
+    /// manual, and a saved manual choice is kept.
     #[serde(default)]
     pub adaptive_jitter: bool,
     pub noise_suppression: bool,
@@ -445,7 +462,8 @@ impl AudioSettings {
     /// What a brand-new profile starts with (first start, "Reset voice and
     /// video settings", and the reset buttons in the new interface). These are
     /// the maintainer's own tuned settings (12 Dec 2026): input volume 130 %,
-    /// 128 kbps, 2.5 ms packets with a fixed 10 ms receive buffer, echo
+    /// 128 kbps, 2.5 ms packets, an automatic receive buffer per speaker that
+    /// starts at 10 ms and grows only for uneven arrival (up to 80 ms), echo
     /// cancellation on, and the Natural voice chain plus "Quiet between words"
     /// and "Soften S sounds". Devices and push-to-talk stay personal.
     ///
@@ -456,7 +474,7 @@ impl AudioSettings {
         let mut settings = Self {
             microphone_gain: 1.3,
             bitrate_kbps: 128,
-            adaptive_jitter: false,
+            adaptive_jitter: true,
             jitter_ms: 10,
             echo_cancellation: true,
             ..Self::default()
@@ -878,8 +896,11 @@ mod tests {
         assert_eq!(new.bitrate_kbps, 128);
         assert_eq!(new.packet_samples(), 120);
         assert!(new.ultra_short_packets);
-        assert!(!new.adaptive_jitter);
+        assert!(new.adaptive_jitter);
+        assert_eq!(new.latency_mode(), super::LatencyMode::Adaptive);
         assert_eq!(new.jitter_ms, 10);
+        let budget = new.voice_delay_budget();
+        assert_eq!((budget.receive_min_ms, budget.receive_max_ms), (10, 80));
         assert!(new.echo_cancellation);
         assert!(new.automatic_sensitivity());
         assert_eq!(new.input_device, None);
@@ -1089,6 +1110,22 @@ mod tests {
         assert!(!LossRecovery::Off.active(true, 960));
         assert!(LossRecovery::Always.active(false, 960));
         assert!(!LossRecovery::Always.active(false, 120));
+        // Short packets: copies instead of FEC, on any measured loss.
+        for samples in [120, 240] {
+            assert!(!LossRecovery::Automatic.copies(false, false, samples));
+            assert!(LossRecovery::Automatic.copies(true, false, samples));
+            assert!(LossRecovery::Automatic.copies(false, true, samples));
+            assert!(LossRecovery::Always.copies(false, false, samples));
+            assert!(!LossRecovery::Off.copies(true, true, samples));
+        }
+        // 10 and 20 ms: copies only for loss runs, FEC for the rest.
+        for samples in [480, 960] {
+            assert!(!LossRecovery::Automatic.copies(true, false, samples));
+            assert!(LossRecovery::Automatic.copies(false, true, samples));
+            assert!(LossRecovery::Always.copies(true, true, samples));
+            assert!(!LossRecovery::Always.copies(true, false, samples));
+            assert!(!LossRecovery::Off.copies(true, true, samples));
+        }
     }
 
     #[test]

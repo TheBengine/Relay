@@ -125,6 +125,8 @@ pub(crate) struct JitterStats {
     pub recovered: u64,
     /// Missing frames played from an exact copy in a later packet.
     pub copied: u64,
+    /// Copies that arrived just after their (short) frame was concealed.
+    pub late_copies: u64,
     pub held: u64,
     pub quiet_skips: u64,
 }
@@ -137,6 +139,9 @@ pub(crate) struct Speaker {
     /// Copies of frames not received yet, from later packets: sequence to
     /// source timestamp and plain Opus packet.
     copies: BTreeMap<u64, (u64, Vec<u8>)>,
+    /// Frames shorter than 10 ms concealed lately: a copy of one arriving
+    /// after it played proves a longer wait would have played it.
+    concealed_recently: VecDeque<u64>,
     first_packet: Instant,
     pub(crate) last_received: Instant,
     next_deadline: Option<Instant>,
@@ -163,6 +168,7 @@ impl Speaker {
             pending_pcm: VecDeque::with_capacity(AUDIO_FRAME_SAMPLES),
             packets: BTreeMap::new(),
             copies: BTreeMap::new(),
+            concealed_recently: VecDeque::new(),
             first_packet: now,
             last_received: now,
             next_deadline: None,
@@ -290,6 +296,7 @@ impl Speaker {
         );
         // Keep copies only for frames still to come that have not arrived.
         // A restart has nothing before it to copy.
+        let mut late_copy = false;
         for (distance, copy) in copies.into_iter().filter(|_| !restart) {
             let back = u64::from(distance);
             let (Some(copy_sequence), Some(copy_timestamp)) = (
@@ -298,6 +305,18 @@ impl Speaker {
             ) else {
                 continue;
             };
+            if let Some(at) = self
+                .concealed_recently
+                .iter()
+                .position(|&concealed| concealed == copy_sequence)
+                .filter(|_| self.last_played.is_some_and(|played| copy_sequence <= played))
+            {
+                // The sender's frame was here, just after its deadline: with
+                // packets under 10 ms the copy rides one packet behind, which
+                // the shortest buffer cannot always wait for.
+                self.concealed_recently.remove(at);
+                late_copy = true;
+            }
             if self
                 .last_played
                 .is_some_and(|played| copy_sequence <= played)
@@ -313,6 +332,12 @@ impl Speaker {
         }
         while self.copies.len() > MAX_PACKETS {
             self.copies.pop_first();
+        }
+        if late_copy {
+            self.stats.late_copies += 1;
+            if let Some(policy) = &mut self.adaptation {
+                policy.late_packet(now);
+            }
         }
         while self.packets.len() > MAX_PACKETS
             || self
@@ -570,6 +595,12 @@ impl Speaker {
                 self.stats.recovered += 1;
             } else {
                 self.stats.concealed += 1;
+                if frame_samples < 480 {
+                    if self.concealed_recently.len() >= 8 {
+                        self.concealed_recently.pop_front();
+                    }
+                    self.concealed_recently.push_back(sequence);
+                }
             }
             if let Some(next) = successor {
                 self.decoder.decode_float(&next.bytes, output, true)
@@ -658,7 +689,7 @@ pub(crate) mod network_profiles {
     use crate::audio_settings::LossRecovery;
     use crate::voice_quality::{ArrivalStats, LossRecoveryPolicy, RedundancyPolicy};
 
-    #[derive(Clone, Copy, Debug)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) struct NetworkProfile {
         pub name: &'static str,
         /// Fixed one-way network delay.
@@ -756,6 +787,20 @@ pub(crate) mod network_profiles {
         pub segsnr_centi_db: i32,
         /// Receive buffering in use at the end of the run.
         pub final_delay_ms: u32,
+        /// Concealed audio in µs, and how many separate stretches it made.
+        pub concealed_us: u64,
+        pub dropouts: u64,
+        /// Receive buffering summed over every played 5 ms quantum.
+        pub delay_us_sum: u64,
+        pub delay_samples: u64,
+        /// Packets sent, their audio and the encoder lookahead, summed.
+        pub packets_sent: u64,
+        pub packet_samples_sum: u64,
+        pub lookahead_samples_sum: u64,
+        /// Time with copies on, in µs (`on_ms` rounds it).
+        pub on_us: u64,
+        /// 10 ms packets lost while the alternative had switched to them.
+        pub lost_switched: u64,
     }
 
     /// splitmix64: a fixed seed gives the same network on every run.
@@ -812,6 +857,20 @@ pub(crate) mod network_profiles {
         arrivals
     }
 
+    impl ReceiveReport {
+        /// Mean receive buffering while playing, in ms.
+        pub(crate) fn mean_buffer_ms(&self) -> f32 {
+            self.delay_us_sum as f32 / self.delay_samples.max(1) as f32 / 1000.0
+        }
+        /// Mean packet length plus encoder lookahead, in ms: the send side
+        /// of the delay, before the network and the receive buffer.
+        pub(crate) fn mean_send_ms(&self) -> f32 {
+            (self.packet_samples_sum + self.lookahead_samples_sum) as f32
+                / self.packets_sent.max(1) as f32
+                / 48.0
+        }
+    }
+
     /// The factory sender setting.
     pub(crate) fn simulate(profile: &NetworkProfile, packets: u64) -> ReceiveReport {
         simulate_with(profile, packets, LossRecovery::default())
@@ -827,11 +886,8 @@ pub(crate) mod network_profiles {
             profile,
             packets as f32 / 100.0,
             Sender {
-                packet_ms: 10,
-                bitrate_kbps: 96,
                 recovery: choice,
-                redundancy: Redundancy::Off,
-                fixed_buffer_ms: None,
+                ..Sender::new(480, 96)
             },
         )
     }
@@ -840,33 +896,63 @@ pub(crate) mod network_profiles {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) enum Redundancy {
         Off,
-        /// Switched by `RedundancyPolicy` from the measured loss runs.
+        /// Switched as the call worker does (`LossRecovery::copies`): from
+        /// 10 ms on measured loss runs, below 10 ms on any measured loss.
         Automatic(redundancy::Plan),
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) struct Sender {
-        pub packet_ms: u32,
+        /// Samples per packet at 48 kHz: 120, 240, 480 or 960.
+        pub packet_samples: usize,
         pub bitrate_kbps: u32,
         pub recovery: LossRecovery,
         pub redundancy: Redundancy,
         /// A manual receive buffer instead of the factory Automatic one.
         pub fixed_buffer_ms: Option<u32>,
+        /// The alternative to copies for short packets: while recovery is
+        /// wanted, send 10 ms packets with Opus FEC instead. Best case: the
+        /// switch needs no restart and the listener keeps decoding.
+        pub switch_to_10ms: bool,
+        /// One-sided paths: the network the sender's own incoming voice
+        /// crosses. `None` is the symmetric path (the same network).
+        pub reverse: Option<NetworkProfile>,
+        /// The listener reports its loss on the sender's voice (on its
+        /// capability notes, here every 500 ms).
+        pub feedback: bool,
+    }
+
+    impl Sender {
+        pub(crate) fn new(packet_samples: usize, bitrate_kbps: u32) -> Self {
+            Self {
+                packet_samples,
+                bitrate_kbps,
+                recovery: LossRecovery::Automatic,
+                redundancy: Redundancy::Off,
+                fixed_buffer_ms: None,
+                switch_to_10ms: false,
+                reverse: None,
+                feedback: false,
+            }
+        }
     }
 
     /// Mean speech quality of what was played against the clean talker, by
-    /// the audio bench's metrics.
+    /// the audio bench's metrics. `positions[sequence - 1]` is each packet's
+    /// source timestamp and encoder lookahead.
     pub(crate) fn speech_quality(
         clean: &[f32],
         trace: &[(u64, Vec<f32>)],
-        lookahead: &[usize],
+        positions: &[(usize, usize)],
     ) -> crate::audio_bench::Metrics {
         let mut played = vec![0.0f32; clean.len() + 960];
         for (sequence, samples) in trace {
-            let index = *sequence as usize - 1;
+            let Some(&(timestamp, lookahead)) = positions.get(*sequence as usize - 1) else {
+                continue;
+            };
             // Opus output lags its input by the encoder's lookahead, which
             // changes when recovery switches the encoder mode.
-            let Some(start) = (index * samples.len()).checked_sub(lookahead[index]) else {
+            let Some(start) = timestamp.checked_sub(lookahead) else {
                 continue;
             };
             for (offset, sample) in samples.iter().enumerate() {
@@ -880,39 +966,43 @@ pub(crate) mod network_profiles {
 
     /// The sender decides recovery and redundancy from the loss the receiver
     /// measures: the simulated path is symmetric, which is what a real
-    /// sender assumes when it uses its own incoming loss.
+    /// sender assumes when it uses its own incoming loss. With `reverse` the
+    /// sender measures its own incoming path instead, and with `feedback`
+    /// it also hears the listener's report.
     pub(crate) fn run(profile: &NetworkProfile, seconds: f32, sender: Sender) -> ReceiveReport {
         let origin = Instant::now();
-        let interval_ms = u64::from(sender.packet_ms);
-        let samples = sender.packet_ms as usize * 48;
-        let packets = (seconds * 1000.0) as u64 / interval_ms;
-        let fate = network(profile, packets, interval_ms * 1000);
+        let base = sender.packet_samples;
+        let interval_us = base as u64 * 1_000_000 / 48_000;
+        // 1 ms for 10 and 20 ms packets (the earlier figures), finer below.
+        let step_us = if interval_us.is_multiple_of(1000) { 1000 } else { 500 };
+        let slots = (seconds * 1_000_000.0) as u64 / interval_us;
+        // The network decides each base-length slot; a longer packet takes
+        // the fate of the slot in which it is sent.
+        let fate = network(profile, slots, interval_us);
+        // The sender's own incoming voice: 10 ms packets from the listener.
+        let mut reverse_arrivals: Vec<(u64, u64)> = sender
+            .reverse
+            .map(|reverse| network(&reverse, (seconds * 100.0) as u64, 10_000))
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, arrival)| arrival.map(|at| (at, index as u64 + 1)))
+            .collect();
+        reverse_arrivals.sort_unstable();
         // The audio bench's talker and seed: syllables, formants and short
         // pauses, sent continuously as with an open voice gate.
         let speech = crate::voice_test_signals::talker(seconds, (105.0, 135.0), 13, 0.3);
         let mut policy = LossRecoveryPolicy::default();
         let mut redundancy_policy = RedundancyPolicy::default();
-        let mut recovery = sender.recovery.active(false, samples);
-        let mut redundant = false;
         let plan = match sender.redundancy {
-            Redundancy::Off => redundancy::PLAN,
+            Redundancy::Off => redundancy::plan_for(base),
             Redundancy::Automatic(plan) => plan,
         };
-        let fec_now = |recovery: bool, redundant: bool| recovery && (!redundant || plan.keep_fec);
-        let bitrate_now = |redundant: bool| {
-            if redundant {
-                plan.primary_kbps(sender.bitrate_kbps, samples)
-            } else {
-                sender.bitrate_kbps
-            }
-        };
-        let mut fec = fec_now(recovery, redundant);
+        let mut fec = sender.recovery.active(false, base);
+        let mut redundant = false;
         let mut encoder =
             crate::audio_settings::make_voice_encoder_with_recovery(sender.bitrate_kbps, fec)
                 .unwrap();
-        encoder
-            .set_bitrate(opus::Bitrate::Bits(bitrate_now(redundant) as i32 * 1000))
-            .unwrap();
         let mut history = redundancy::History::default();
         let mut speaker = Speaker::new(origin).unwrap();
         speaker.trace = Some(Vec::new());
@@ -921,58 +1011,119 @@ pub(crate) mod network_profiles {
         speaker.configure_adaptation(sender.fixed_buffer_ms.is_none());
         let buffer_ms = sender.fixed_buffer_ms.unwrap_or(10);
         let mut stats = ArrivalStats::new(origin);
-        let mut in_flight: Vec<(u64, u64, bool, Vec<u8>)> = Vec::new();
-        let mut lookahead = Vec::with_capacity(packets as usize);
+        let mut reverse_stats = ArrivalStats::new(origin);
+        let mut reported: Option<crate::voice_quality::Bursts> = None;
+        let mut in_flight: Vec<(u64, u64, u64, bool, Vec<u8>)> = Vec::new();
+        let mut positions: Vec<(usize, usize)> = Vec::new();
         let mut report = ReceiveReport {
             lost: fate.iter().filter(|arrival| arrival.is_none()).count() as u64,
             ..ReceiveReport::default()
         };
         let mut encoded = [0u8; 1500];
-        let last_send_ms = packets * interval_ms;
+        let total_samples = slots as usize * base;
+        let mut cursor = 0usize; // next source sample to encode
+        let mut sequence = 0u64;
+        let mut current = base;
         let mut done = false;
-        let mut tick = 0u64;
-        while !done && tick <= last_send_ms + 2_000 {
-            let now = origin + Duration::from_millis(tick);
-            if tick.is_multiple_of(interval_ms) && (1..=packets).contains(&(tick / interval_ms)) {
-                let sequence = tick / interval_ms;
-                let wanted = sender
-                    .recovery
-                    .active(policy.observe(stats.quality(now), now), samples);
+        let mut tick_us = 0u64;
+        let mut concealed_before = 0;
+        let mut concealing = false;
+        let mut reverse_next = 0usize;
+        while !done && tick_us <= slots * interval_us + 2_000_000 {
+            let now = origin + Duration::from_micros(tick_us);
+            // The listener's own voice reaching the sender.
+            while reverse_arrivals
+                .get(reverse_next)
+                .is_some_and(|&(arrival, _)| arrival <= tick_us)
+            {
+                let (arrival, sequence) = reverse_arrivals[reverse_next];
+                reverse_stats.observe(
+                    sequence,
+                    (sequence - 1) * 480,
+                    sequence == 1,
+                    origin + Duration::from_micros(arrival),
+                );
+                reverse_next += 1;
+            }
+            if sender.feedback && tick_us.is_multiple_of(500_000) {
+                reported = stats
+                    .bursts(now)
+                    .filter(|bursts| bursts.expected >= LOSS_EVIDENCE && bursts.loss_percent > 0.0);
+            }
+            // Send whenever the next packet's last sample has been captured.
+            let due = (cursor + current) as u64 * 1_000_000 / 48_000;
+            if cursor < total_samples && tick_us >= due && tick_us.is_multiple_of(step_us) {
+                let (quality, bursts) = if sender.reverse.is_some() {
+                    (reverse_stats.quality(now), reverse_stats.bursts(now))
+                } else {
+                    (stats.quality(now), stats.bursts(now))
+                };
+                let (quality, bursts) = match reported {
+                    Some(heard) => (
+                        crate::voice_quality::worst(quality.into_iter().chain([heard.quality()])),
+                        Some(bursts.map_or(heard, |own| {
+                            if own.loss_percent >= heard.loss_percent { own } else { heard }
+                        })),
+                    ),
+                    None => (quality, bursts),
+                };
+                let high_loss = policy.observe(quality, now);
+                let loss_runs = redundancy_policy.observe(bursts, now);
+                sequence += 1;
+                let restart = sequence == 1;
+                // The packet length for this packet: 10 ms with FEC while
+                // the alternative wants recovery, from a 10 ms boundary.
+                let wants_switch = sender.switch_to_10ms
+                    && base < 480
+                    && sender.recovery != LossRecovery::Off
+                    && (high_loss || sender.recovery == LossRecovery::Always);
+                current = if cursor.is_multiple_of(480) && wants_switch && cursor + 480 <= total_samples {
+                    480
+                } else {
+                    base
+                };
+                let samples = current;
                 let wanted_redundant = match sender.redundancy {
                     Redundancy::Off => false,
-                    Redundancy::Automatic(_) => redundancy_policy.observe(stats.bursts(now), now),
+                    Redundancy::Automatic(_) => {
+                        sender.recovery.copies(high_loss, loss_runs, samples)
+                    }
                 };
-                // Switching rebuilds the encoder without a restart flag, as
-                // the call worker does: the listener keeps decoding.
-                let restart = sequence == 1;
-                if wanted && !recovery {
-                    report.recovery_on_ms.get_or_insert(tick);
+                let plan = if samples == base { plan } else { redundancy::plan_for(samples) };
+                let wanted_fec = sender.recovery.active(high_loss, samples)
+                    && (!wanted_redundant || plan.keep_fec);
+                if sender.recovery.active(high_loss, samples) || wants_switch {
+                    report.recovery_on_ms.get_or_insert(tick_us / 1000);
                 }
                 if wanted_redundant && !redundant {
-                    report.redundancy_on_ms.get_or_insert(tick);
+                    report.redundancy_on_ms.get_or_insert(tick_us / 1000);
                 }
-                if fec_now(wanted, wanted_redundant) != fec {
-                    fec = fec_now(wanted, wanted_redundant);
+                // Switching rebuilds the encoder without a restart flag, as
+                // the call worker does: the listener keeps decoding.
+                if wanted_fec != fec {
+                    fec = wanted_fec;
                     encoder = crate::audio_settings::make_voice_encoder_with_recovery(
                         sender.bitrate_kbps,
                         fec,
                     )
                     .unwrap();
                 }
+                let bitrate = if wanted_redundant {
+                    plan.primary_kbps(sender.bitrate_kbps, samples)
+                } else {
+                    sender.bitrate_kbps
+                };
                 encoder
-                    .set_bitrate(opus::Bitrate::Bits(
-                        bitrate_now(wanted_redundant) as i32 * 1000,
-                    ))
+                    .set_bitrate(opus::Bitrate::Bits(bitrate as i32 * 1000))
                     .unwrap();
-                recovery = wanted;
                 redundant = wanted_redundant;
-                lookahead.push(encoder.get_lookahead().unwrap() as usize);
-                let start = (sequence as usize - 1) * samples;
+                let lookahead = encoder.get_lookahead().unwrap() as usize;
+                positions.push((cursor, lookahead));
                 let size = encoder
-                    .encode_float(&speech[start..start + samples], &mut encoded)
+                    .encode_float(&speech[cursor..cursor + samples], &mut encoded)
                     .unwrap();
                 report.redundant_packets += u64::from(carries_redundancy(&encoded[..size]));
-                let timestamp = (sequence - 1) * samples as u64;
+                let timestamp = cursor as u64;
                 let sent = history
                     .frame(
                         &encoded[..size],
@@ -984,25 +1135,32 @@ pub(crate) mod network_profiles {
                     )
                     .to_vec();
                 report.payload_bytes += sent.len() as u64;
+                report.packets_sent += 1;
+                report.packet_samples_sum += samples as u64;
+                report.lookahead_samples_sum += lookahead as u64;
                 if redundant {
                     report.payload_on_bytes += sent.len() as u64;
-                    report.on_ms += interval_ms;
+                    report.on_us += samples as u64 * 1_000_000 / 48_000;
                 }
                 report.copy_packets += u64::from(
                     redundancy::unpack(&sent).is_some_and(|unpacked| !unpacked.copies.is_empty()),
                 );
-                if let Some(arrival) = fate[sequence as usize - 1] {
-                    in_flight.push((arrival, sequence, restart, sent));
+                cursor += samples;
+                // The fate of the slot holding this packet's last sample.
+                let slot = cursor / base - 1;
+                if let Some(arrival) = fate[slot] {
+                    in_flight.push((arrival, sequence, timestamp, restart, sent));
+                } else if samples != base {
+                    report.lost_switched += 1;
                 }
             }
-            in_flight.sort_by_key(|&(arrival, sequence, _, _)| (arrival, sequence));
+            in_flight.sort_by_key(|&(arrival, sequence, ..)| (arrival, sequence));
             while in_flight
                 .first()
-                .is_some_and(|&(arrival, ..)| arrival <= tick * 1000)
+                .is_some_and(|&(arrival, ..)| arrival <= tick_us)
             {
-                let (arrival, sequence, restart, bytes) = in_flight.remove(0);
+                let (arrival, sequence, timestamp, restart, bytes) = in_flight.remove(0);
                 let at = origin + Duration::from_micros(arrival);
-                let timestamp = (sequence - 1) * samples as u64;
                 stats.observe(sequence, timestamp, restart, at);
                 let late = speaker.stats.late;
                 speaker.push_timed(sequence, timestamp, restart, bytes, at);
@@ -1010,20 +1168,48 @@ pub(crate) mod network_profiles {
                     stats.late(at);
                 }
             }
-            if tick.is_multiple_of(5) {
-                let mut output = [0.0; 240];
-                let played = speaker.render_quantum(now, &mut output, buffer_ms);
-                assert!(output.iter().all(|sample| sample.is_finite()));
+            // The mixer's quantum: 5 ms as in the earlier figures, 2.5 ms
+            // (the call worker's own) for 2.5 ms packets.
+            let quantum_us = if base < 240 { 2500 } else { 5000 };
+            if tick_us.is_multiple_of(quantum_us) {
+                let (played, length) = if quantum_us == 2500 {
+                    let mut output = [0.0; 120];
+                    let played = speaker.render_quantum(now, &mut output, buffer_ms);
+                    assert!(output.iter().all(|sample| sample.is_finite()));
+                    (played, output.len())
+                } else {
+                    let mut output = [0.0; 240];
+                    let played = speaker.render_quantum(now, &mut output, buffer_ms);
+                    assert!(output.iter().all(|sample| sample.is_finite()));
+                    (played, output.len())
+                };
                 if played {
-                    report.first_playout_ms.get_or_insert(tick);
-                    report.rendered_samples += output.len();
+                    report.first_playout_ms.get_or_insert(tick_us / 1000);
+                    report.rendered_samples += length;
+                    report.delay_us_sum += u64::from(speaker.actual_delay_us);
+                    report.delay_samples += 1;
                 } else if report.first_playout_ms.is_some() {
                     report.silent_gaps += 1;
                 }
-                done = speaker.last_played.is_some_and(|played| played >= packets)
+                let concealed = speaker.stats.concealed;
+                if concealed > concealed_before {
+                    report.concealed_us += (concealed - concealed_before)
+                        * speaker.frame_samples as u64
+                        * 1_000_000
+                        / 48_000;
+                    if !concealing {
+                        report.dropouts += 1;
+                    }
+                    concealing = true;
+                } else {
+                    concealing = false;
+                }
+                concealed_before = concealed;
+                done = speaker.last_played.is_some_and(|played| played >= sequence)
+                    && cursor >= total_samples
                     && speaker.pending_pcm.is_empty();
             }
-            tick += 1;
+            tick_us += step_us;
         }
         assert!(done, "{}: the last source frame never played", profile.name);
         report.concealed = speaker.stats.concealed;
@@ -1033,11 +1219,15 @@ pub(crate) mod network_profiles {
         report.held = speaker.stats.held;
         report.quiet_skips = speaker.stats.quiet_skips;
         report.final_delay_ms = speaker.actual_delay_us / 1000;
-        let quality = speech_quality(&speech, speaker.trace.as_ref().unwrap(), &lookahead);
+        report.on_ms = report.on_us / 1000;
+        let quality = speech_quality(&speech, speaker.trace.as_ref().unwrap(), &positions);
         report.lsd_centi_db = (quality.lsd_db * 100.0).round() as i32;
         report.segsnr_centi_db = (quality.speech_segsnr_db * 100.0).round() as i32;
         report
     }
+
+    /// Packets in a window before a listener's loss figure counts.
+    const LOSS_EVIDENCE: u64 = crate::voice_quality::LOSS_EVIDENCE_PACKETS;
 }
 
 #[cfg(test)]
@@ -2318,14 +2508,10 @@ mod tests {
     #[test]
     fn copies_cut_busy_wifi_concealment_without_more_delay_or_double_bandwidth() {
         use super::network_profiles::{run, Redundancy, Sender, PROFILES};
-        use crate::audio_settings::LossRecovery;
-        for packet_ms in [10, 20] {
+        for packet_ms in [10u32, 20] {
             let sender = |redundancy| Sender {
-                packet_ms,
-                bitrate_kbps: 64,
-                recovery: LossRecovery::Automatic,
                 redundancy,
-                fixed_buffer_ms: None,
+                ..Sender::new(packet_ms as usize * 48, 64)
             };
             for profile in &PROFILES {
                 let shipped = run(profile, 10.0, sender(Redundancy::Off));
@@ -2482,7 +2668,7 @@ mod tests {
             _ => None,
         };
         let narrow = only.is_some();
-        for packet_ms in if narrow { vec![10] } else { vec![10, 20] } {
+        for packet_ms in if narrow { vec![10u32] } else { vec![10, 20] } {
             for bitrate_kbps in if narrow { vec![64] } else { vec![32, 48, 64] } {
                 for profile in PROFILES
                     .iter()
@@ -2493,11 +2679,10 @@ mod tests {
                             profile,
                             10.0,
                             Sender {
-                                packet_ms,
-                                bitrate_kbps,
                                 recovery,
                                 redundancy,
                                 fixed_buffer_ms,
+                                ..Sender::new(packet_ms as usize * 48, bitrate_kbps)
                             },
                         );
                         let label = fixed_buffer_ms
@@ -2530,6 +2715,277 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// The networks of docs/audio-short-packet-recovery-20261214.md.
+    fn short_packet_scenarios() -> Vec<super::network_profiles::NetworkProfile> {
+        use super::network_profiles::NetworkProfile;
+        let net = |name, jitter_ms, loss_pct, reorder_pct, burst_len| NetworkProfile {
+            name,
+            one_way_ms: 10,
+            jitter_ms,
+            loss_pct,
+            reorder_pct,
+            burst_len,
+        };
+        vec![
+            net("stable", 0, 0.0, 0.0, 1),
+            net("jitter_20", 20, 0.0, 0.0, 1),
+            net("reorder_5", 2, 0.0, 5.0, 1),
+            net("loss_1", 2, 1.0, 0.0, 1),
+            net("loss_3", 2, 3.0, 0.0, 1),
+            net("loss_5", 2, 5.0, 0.0, 1),
+            net("burst_3x3", 2, 3.0, 0.0, 3),
+        ]
+    }
+
+    fn clean_return() -> super::network_profiles::NetworkProfile {
+        super::network_profiles::NetworkProfile {
+            name: "clean_return",
+            one_way_ms: 10,
+            jitter_ms: 2,
+            loss_pct: 0.0,
+            reorder_pct: 0.0,
+            burst_len: 1,
+        }
+    }
+
+    #[test]
+    fn short_packets_recover_measured_loss_with_copies_without_more_delay() {
+        use super::network_profiles::{run, Redundancy, Sender};
+        use crate::audio_settings::LossRecovery;
+        let plan = super::redundancy::SHORT_PLAN;
+        for samples in [120usize, 240] {
+            for profile in short_packet_scenarios() {
+                let today = run(&profile, 10.0, Sender::new(samples, 128));
+                let copies = run(
+                    &profile,
+                    10.0,
+                    Sender {
+                        redundancy: Redundancy::Automatic(plan),
+                        ..Sender::new(samples, 128)
+                    },
+                );
+                let off = run(
+                    &profile,
+                    10.0,
+                    Sender {
+                        recovery: LossRecovery::Off,
+                        redundancy: Redundancy::Automatic(plan),
+                        ..Sender::new(samples, 128)
+                    },
+                );
+                println!("{} {samples}: today {today:?}\ncopies {copies:?}", profile.name);
+                // Off is Off: exactly today's packets.
+                assert_eq!(off, today, "{} {samples}", profile.name);
+                assert_eq!(off.copy_packets, 0);
+                assert!(copies.rendered_samples >= today.rendered_samples, "{}", profile.name);
+                assert!(copies.silent_gaps <= today.silent_gaps, "{}", profile.name);
+                assert_eq!(copies.first_playout_ms, today.first_playout_ms, "{}", profile.name);
+                // 2.5 ms: the copies arrive within the 10 ms buffer. 5 ms: a
+                // copy one packet behind arrives at its frame's deadline, so
+                // late copies raise the automatic buffer one step (10 ms).
+                let allowed = if samples == 120 { 0.5 } else { 10.5 };
+                assert!(
+                    copies.mean_buffer_ms() <= today.mean_buffer_ms() + allowed,
+                    "{} {samples}: copies added buffering",
+                    profile.name
+                );
+                if profile.loss_pct <= 1.0 {
+                    // Clean links and 1 % loss keep today's short packets.
+                    assert_eq!(copies.redundancy_on_ms, None, "{} {samples}", profile.name);
+                    assert_eq!(copies, today, "{} {samples}", profile.name);
+                } else {
+                    assert!(copies.redundancy_on_ms.is_some(), "{} {samples}", profile.name);
+                    assert!(copies.copied > 0, "{} {samples}", profile.name);
+                    assert!(
+                        copies.concealed_us * 2 <= today.concealed_us,
+                        "{} {samples}: concealed {} -> {} µs",
+                        profile.name,
+                        today.concealed_us,
+                        copies.concealed_us
+                    );
+                    // Within twice the user's setting while copies are on.
+                    assert!(
+                        copies.payload_on_bytes * 8 * 1000 <= 2 * 128 * copies.on_us,
+                        "{} {samples}",
+                        profile.name
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_speakers_uneven_link_never_delays_another_speaker() {
+        let origin = Instant::now();
+        let mut encoder = Encoder::new(48_000, Channels::Mono, Application::LowDelay).unwrap();
+        let frames: Vec<Vec<u8>> = (0..800)
+            .map(|_| encoder.encode_vec_float(&[0.1; 120], 1500).unwrap())
+            .collect();
+        let (mut steady, mut uneven) = (Speaker::new(origin).unwrap(), Speaker::new(origin).unwrap());
+        steady.configure_adaptation(true);
+        uneven.configure_adaptation(true);
+        // Arrival in µs: 10 ms on the way; every 20th packet of the uneven
+        // speaker is held up 30 ms.
+        let arrival = |sequence: u64, uneven: bool| {
+            sequence * 2_500 + 10_000 + if uneven && sequence % 20 == 0 { 30_000 } else { 0 }
+        };
+        let mut queue: Vec<(u64, u64, bool)> = (1..=frames.len() as u64)
+            .flat_map(|sequence| [(arrival(sequence, false), sequence, false), (arrival(sequence, true), sequence, true)])
+            .collect();
+        queue.sort_unstable();
+        let mut next = 0;
+        let mut output = [0.0; 120];
+        let mut highest_uneven = 10;
+        for tick in (0..2_200_000u64).step_by(500) {
+            while queue.get(next).is_some_and(|&(at, ..)| at <= tick) {
+                let (at, sequence, is_uneven) = queue[next];
+                let speaker = if is_uneven { &mut uneven } else { &mut steady };
+                speaker.push_timed(
+                    sequence,
+                    (sequence - 1) * 120,
+                    sequence == 1,
+                    frames[sequence as usize - 1].clone(),
+                    origin + Duration::from_micros(at),
+                );
+                next += 1;
+            }
+            if tick % 2_500 == 0 {
+                let now = origin + Duration::from_micros(tick);
+                steady.render_quantum(now, &mut output, 10);
+                uneven.render_quantum(now, &mut output, 10);
+                highest_uneven = highest_uneven.max(uneven.adaptation.as_ref().unwrap().target_ms());
+                assert_eq!(
+                    steady.adaptation.as_ref().unwrap().target_ms(),
+                    10,
+                    "the steady speaker stays at 10 ms"
+                );
+            }
+        }
+        assert!(highest_uneven > 10, "the uneven speaker gets more room");
+        assert_eq!(steady.stats.late, 0);
+    }
+
+    #[test]
+    fn a_listener_report_turns_recovery_on_for_loss_on_our_upload_only() {
+        use super::network_profiles::{run, Redundancy, Sender};
+        let profile = short_packet_scenarios()
+            .into_iter()
+            .find(|p| p.name == "loss_3")
+            .unwrap();
+        let sender = Sender {
+            redundancy: Redundancy::Automatic(super::redundancy::SHORT_PLAN),
+            reverse: Some(clean_return()),
+            ..Sender::new(120, 128)
+        };
+        let blind = run(&profile, 10.0, sender);
+        let told = run(&profile, 10.0, Sender { feedback: true, ..sender });
+        println!("one-sided: blind {blind:?}\ntold {told:?}");
+        assert_eq!(blind.redundancy_on_ms, None, "a clean return path shows nothing");
+        assert!(told.redundancy_on_ms.is_some_and(|at| at <= 2_000), "{told:?}");
+        assert!(told.concealed_us * 2 <= blind.concealed_us, "{told:?}");
+        // 10 ms packets: the report switches FEC on the same way.
+        let ten = Sender {
+            redundancy: Redundancy::Automatic(super::redundancy::PLAN),
+            reverse: Some(clean_return()),
+            ..Sender::new(480, 128)
+        };
+        assert_eq!(run(&profile, 10.0, ten).recovery_on_ms, None);
+        assert!(run(&profile, 10.0, Sender { feedback: true, ..ten })
+            .recovery_on_ms
+            .is_some());
+    }
+
+    #[test]
+    #[ignore = "prints the tables of docs/audio-short-packet-recovery-20261214.md"]
+    fn report_short_packet_recovery_tables() {
+        use super::network_profiles::{run, Redundancy, ReceiveReport, Sender};
+        use super::redundancy::Plan;
+        
+        let plan = |distances: &'static [u8], budget: f32| Plan {
+            distances,
+            keep_fec: false,
+            budget,
+        };
+        let bitrate = 128;
+        let row = |scenario: &str, samples: usize, label: &str, r: &ReceiveReport| {
+            let seconds = 10.0;
+            let payload = r.payload_bytes as f32 * 8.0 / seconds / 1000.0;
+            // IPv4 and UDP (28 bytes), Relay's UDP header (16), the audio
+            // header (26) and one authentication tag (16): a lower bound.
+            let wire = payload + r.packets_sent as f32 * 86.0 * 8.0 / seconds / 1000.0;
+            println!(
+                "| `{scenario}` | {} ms | {label} | {} | {} | {:.1} | {} | {} | {} | {} | {:.1} | {:.1} | {} | {:.2} | {:.0} | {:.0} | {} |",
+                samples as f32 / 48.0,
+                r.lost,
+                r.concealed,
+                r.concealed_us as f32 / 1000.0,
+                r.dropouts,
+                r.recovered,
+                r.copied,
+                r.late,
+                r.mean_buffer_ms(),
+                r.mean_send_ms(),
+                r.first_playout_ms.unwrap_or(0),
+                r.lsd_centi_db as f32 / 100.0,
+                payload,
+                wire,
+                r.redundancy_on_ms
+                    .or(r.recovery_on_ms)
+                    .map_or("never".to_string(), |at| format!("{:.2} s", at as f32 / 1000.0)),
+            );
+        };
+        println!("| network | packet | sender | lost packets | concealed frames | concealed ms | dropouts | rebuilt by FEC | played from copies | late | mean buffer ms | packet + codec ms | first sound ms | LSD dB | payload kbit/s | wire kbit/s (min) | recovery on at |");
+        println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+        let modes: Vec<(&str, Sender)> = vec![
+            ("today (nothing below 10 ms)", Sender::new(0, bitrate)),
+            ("copies d1, 1.5x", Sender { redundancy: Redundancy::Automatic(plan(&[1], 1.5)), ..Sender::new(0, bitrate) }),
+            ("copies d1+d2, 1.5x (ships)", Sender { redundancy: Redundancy::Automatic(super::redundancy::SHORT_PLAN), ..Sender::new(0, bitrate) }),
+            ("copies d1+d2, 2x", Sender { redundancy: Redundancy::Automatic(plan(&[1, 2], 2.0)), ..Sender::new(0, bitrate) }),
+            ("switch to 10 ms + FEC", Sender { switch_to_10ms: true, ..Sender::new(0, bitrate) }),
+        ];
+        for profile in short_packet_scenarios() {
+            for samples in [120usize, 240] {
+                for (label, mode) in &modes {
+                    let report = run(&profile, 10.0, Sender { packet_samples: samples, ..*mode });
+                    row(profile.name, samples, label, &report);
+                }
+            }
+            for samples in [480usize, 960] {
+                let report = run(
+                    &profile,
+                    10.0,
+                    Sender {
+                        redundancy: Redundancy::Automatic(super::redundancy::PLAN),
+                        ..Sender::new(samples, bitrate)
+                    },
+                );
+                row(profile.name, samples, "today (FEC + copies on runs)", &report);
+            }
+        }
+        println!();
+        println!("One-sided loss: 3 % on the way to the listener, a clean way back.");
+        println!();
+        println!("| network | packet | sender | lost packets | concealed frames | concealed ms | dropouts | rebuilt by FEC | played from copies | late | mean buffer ms | packet + codec ms | first sound ms | LSD dB | payload kbit/s | wire kbit/s (min) | recovery on at |");
+        println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+        let lossy = short_packet_scenarios().into_iter().find(|p| p.name == "loss_3").unwrap();
+        for samples in [120usize, 240, 480] {
+            let red = Redundancy::Automatic(super::redundancy::plan_for(samples));
+            for (label, feedback) in [("own incoming loss only", false), ("plus the listener's report", true)] {
+                let report = run(
+                    &lossy,
+                    10.0,
+                    Sender {
+                        redundancy: red,
+                        reverse: Some(clean_return()),
+                        feedback,
+                        ..Sender::new(samples, bitrate)
+                    },
+                );
+                row("loss_3 one-sided", samples, label, &report);
             }
         }
     }

@@ -4414,6 +4414,9 @@ fn voice_worker(mut w: VoiceWorker) {
     let mut redundancy_policy = crate::voice_quality::RedundancyPolicy::default();
     let mut copy_history = crate::voice_jitter::redundancy::History::default();
     let mut copy_peers = crate::voice_jitter::redundancy::Peers::default();
+    let local_hash = crate::voice_jitter::redundancy::user_hash(&w.call.keys.local_user_id);
+    // Our loss report for the capability notes, refreshed a few times a second.
+    let mut next_report = Instant::now();
     let mut last_packet_samples = 0;
     let mut last_whisper: Option<Vec<String>> = None;
     let mut last_privacy_generation = w.controls.privacy_generation.load(Ordering::Acquire);
@@ -4632,7 +4635,7 @@ fn voice_worker(mut w: VoiceWorker) {
                         w.counters.rejected.fetch_add(1, Ordering::Relaxed);
                         continue;
                     };
-                    copy_peers.heard(&frame.user_id, &frame.opus);
+                    copy_peers.heard(&frame.user_id, &frame.opus, local_hash, Instant::now());
                     let speaker_key = if whisper {
                         format!("whisper:{}", frame.user_id)
                     } else {
@@ -4898,27 +4901,62 @@ fn voice_worker(mut w: VoiceWorker) {
             } else {
                 crate::audio_settings::LossRecovery::Off
             };
-            // The worst incoming loss over the 5 s window among people with
-            // enough packets to measure it.
+            // Tell the people we hear how their voice reaches us: only
+            // figures, no audio, so it may go wherever the packet goes.
+            if now >= next_report {
+                next_report = now + Duration::from_millis(250);
+                let mut entries: Vec<(u32, crate::voice_quality::Bursts)> = Vec::new();
+                for (key, arrival) in arrivals.iter_mut() {
+                    let user = key.strip_prefix("whisper:").unwrap_or(key);
+                    let Some(bursts) = arrival.bursts(now).filter(|bursts| {
+                        bursts.expected >= crate::voice_quality::LOSS_EVIDENCE_PACKETS
+                            && bursts.loss_percent > 0.0
+                    }) else {
+                        continue;
+                    };
+                    let hash = crate::voice_jitter::redundancy::user_hash(user);
+                    match entries.iter_mut().find(|(known, _)| *known == hash) {
+                        Some((_, known)) if known.loss_percent >= bursts.loss_percent => {}
+                        Some((_, known)) => *known = bursts,
+                        None => entries.push((hash, bursts)),
+                    }
+                }
+                entries.sort_by(|a, b| b.1.loss_percent.total_cmp(&a.1.loss_percent));
+                copy_history.set_report(crate::voice_jitter::redundancy::encode_report(&entries));
+            }
+            // What listeners told us about our own voice: loss on our upload
+            // that our incoming voice cannot show.
+            let reported: Vec<crate::voice_quality::Bursts> = copy_peers.reports(now).collect();
+            // The worst loss over the 5 s window among people with enough
+            // packets to measure it, incoming or reported on ours.
             let high_loss = loss_policy.observe(
                 crate::voice_quality::loss_evidence(
-                    arrivals.values_mut().filter_map(|arrival| arrival.quality(now)),
+                    arrivals
+                        .values_mut()
+                        .filter_map(|arrival| arrival.quality(now))
+                        .chain(reported.iter().map(|bursts| bursts.quality())),
                 ),
                 now,
             );
-            // Copies follow the same choice as recovery (never with Off, never
-            // in packets shorter than 10 ms) but switch on loss runs only.
             let loss_runs = redundancy_policy.observe(
-                arrivals.values_mut().filter_map(|arrival| arrival.bursts(now)),
+                arrivals
+                    .values_mut()
+                    .filter_map(|arrival| arrival.bursts(now))
+                    .chain(reported.iter().copied()),
                 now,
             );
-            let plan = crate::voice_jitter::redundancy::PLAN;
-            let redundant = loss_runs
-                && choice.active(true, packet_samples)
-                && copy_peers.all_decode(
-                    w.call.keys.sender_keys.keys(),
-                    &w.call.keys.local_user_id,
-                );
+            // Copies follow the same choice as recovery (never with Off). From
+            // 10 ms they switch on loss runs only and wait until everyone else
+            // has said they decode them; below 10 ms they are the recovery
+            // and go out unless someone shows an older Relay.
+            let plan = crate::voice_jitter::redundancy::plan_for(packet_samples);
+            let members = w.call.keys.sender_keys.keys();
+            let redundant = choice.copies(high_loss, loss_runs, packet_samples)
+                && if packet_samples < 480 {
+                    copy_peers.none_known_old(members, &w.call.keys.local_user_id)
+                } else {
+                    copy_peers.all_decode(members, &w.call.keys.local_user_id)
+                };
             let recovery =
                 choice.active(high_loss, packet_samples) && (!redundant || plan.keep_fec);
             let user_bitrate = w.controls.bitrate_kbps.load(Ordering::Relaxed);

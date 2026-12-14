@@ -313,8 +313,8 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
         ],
         "packet_help": "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time.",
         "loss_recovery": [
-            {"value": "automatic", "label": "Automatic (recommended)", "description": "Turns on by itself when more than 2 in 100 of the packets you receive go missing, and off again after a clean minute. Adds about 4 ms of delay only while it is on."},
-            {"value": "always", "label": "Always", "description": "Sends extra speech recovery data in every 10 or 20 ms packet. The displayed delay budget includes the extra codec delay."},
+            {"value": "automatic", "label": "Automatic (recommended)", "description": "Turns on by itself when more than 2 in 100 packets go missing, on the voice you receive or as reported by the people who hear you, and off again after a clean minute. With 10 or 20 ms packets it adds about 4 ms of delay while it is on. With 2.5 or 5 ms packets each packet carries copies of the two before it instead: about 1.5 times the bitrate while it is on, and with 5 ms packets listeners may wait up to 10 ms longer."},
+            {"value": "always", "label": "Always", "description": "Sends recovery data in every packet: Opus speech recovery in 10 or 20 ms packets (the displayed delay budget includes its extra codec delay), copies of the two packets before it in 2.5 or 5 ms packets."},
             {"value": "off", "label": "Off", "description": "The shortest codec delay. A lost packet is filled in by guessing."},
         ],
         "chain_presets": VoiceChainPreset::CHOICES.into_iter().map(|preset| json!({

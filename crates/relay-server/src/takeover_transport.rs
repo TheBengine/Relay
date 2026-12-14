@@ -114,6 +114,14 @@ struct Service {
     slots: Arc<tokio::sync::Semaphore>,
 }
 pub(crate) fn router(replica: Arc<Mutex<Replica>>, access: String) -> Result<Router, Refusal> {
+    service_router(replica, access, false)
+}
+
+pub(crate) fn vote_router(replica: Arc<Mutex<Replica>>, access: String) -> Result<Router, Refusal> {
+    service_router(replica, access, true)
+}
+
+fn service_router(replica: Arc<Mutex<Replica>>, access: String, votes_only: bool) -> Result<Router, Refusal> {
     if !valid_access(&access) {
         return Err(Refusal("replica access key is invalid"));
     }
@@ -122,6 +130,9 @@ pub(crate) fn router(replica: Arc<Mutex<Replica>>, access: String) -> Result<Rou
         access: Arc::new(Zeroizing::new(access)),
         slots: Arc::new(tokio::sync::Semaphore::new(2)),
     };
+    if votes_only {
+        return Ok(Router::new().route(VOTE, post(vote)).with_state(service));
+    }
     Ok(Router::new()
         .route(APPEND, post(append))
         .route(COMMIT, post(committed))

@@ -46,27 +46,32 @@ pub fn answer<'a>(
         else {
             continue;
         };
+        let mut sidebar = None;
         for (channel_snowflake, ranges) in channels {
-            if ids
-                .relay_id(crate::ids::Kind::Channel, channel_snowflake)
-                .is_none()
-            {
+            let Some(key) = ids.relay_id(crate::ids::Kind::Channel, channel_snowflake) else {
+                continue;
+            };
+            // A snowflake can still exist after a channel was removed, or
+            // belong to another connected server with the same local ID.
+            let Some(local) = key
+                .strip_prefix(server_id)
+                .and_then(|s| s.strip_prefix('/'))
+            else {
+                continue;
+            };
+            if !bootstrap.channels.iter().any(|channel| channel.id == local) {
                 continue;
             }
             for range in ranges.as_array().into_iter().flatten() {
                 let Some((start, end)) = window(range) else {
                     continue;
                 };
+                let rows = sidebar.get_or_insert_with(|| {
+                    world::Sidebar::new(bootstrap, |user| online(server_id, user))
+                });
                 out.push(Dispatch {
                     event: "GUILD_MEMBER_LIST_UPDATE",
-                    data: world::member_list(
-                        &scope,
-                        ids,
-                        bootstrap,
-                        channel_snowflake,
-                        (start, end),
-                        &|user| online(server_id, user),
-                    ),
+                    data: rows.window(&scope, ids, channel_snowflake, (start, end)),
                 });
             }
         }
@@ -155,6 +160,73 @@ mod tests {
                 answer(&request, &mut ids, 1, &find, &|_, _| true).is_empty(),
                 "{request}"
             );
+        }
+    }
+
+    #[test]
+    fn deleted_and_foreign_channels_do_not_trigger_presence_lookups() {
+        let (_dir, mut ids, data, guild, _) = setup();
+        for key in ["srv/deleted", "another/c1", "srv2/c1"] {
+            let channel = ids.snowflake(crate::ids::Kind::Channel, key, 1).to_string();
+            let request = json!({"subscriptions": {guild.clone(): {
+                "member_list_channels": {channel: [[0, 99]]}
+            }}});
+            assert!(answer(
+                &request,
+                &mut ids,
+                1,
+                &|_| Some(("srv", &data)),
+                &|_, _| panic!("unexpected presence lookup")
+            )
+            .is_empty());
+        }
+    }
+
+    #[test]
+    fn a_partial_window_does_not_allocate_ids_for_hidden_rows() {
+        let (_dir, mut ids, data, guild, channel) = setup();
+        let request = json!({"subscriptions": {guild: {
+            "member_list_channels": {channel: [[0,1]]}
+        }}});
+        let out = answer(&request, &mut ids, 1, &|_| Some(("srv", &data)), &|_, _| {
+            true
+        });
+        assert_eq!(out[0].data["member_count"], 2);
+        assert_eq!(
+            out[0].data["ops"][0]["items"][1]["member"]["user"]["username"],
+            "benjamin"
+        );
+        assert!(ids.existing(crate::ids::Kind::User, "srv/u2").is_none());
+    }
+
+    #[test]
+    #[ignore = "manual timing, no machine-dependent threshold"]
+    fn time_sidebar() {
+        let (_dir, mut ids, mut data, guild, channel) = setup();
+        data.members = (0..5000)
+            .map(|i| {
+                let mut user = data.user.clone();
+                user.id = format!("person-{i}");
+                user
+            })
+            .collect();
+        let request = json!({"subscriptions": {guild: {
+            "member_list_channels": {channel: [[0,99],[100,199],[4900,4999]]}
+        }}});
+        let mut session = crate::gateway::Session::open().0;
+        session.on_frame(r#"{"op":2,"d":{"token":"t"}}"#);
+        session.ready(json!({}));
+        for _ in 0..6 {
+            let now = std::time::Instant::now();
+            let events = answer(&request, &mut ids, 1, &|_| Some(("srv", &data)), &|_, _| {
+                true
+            });
+            assert_eq!(events.len(), 3);
+            for event in events {
+                assert_eq!(event.data["ops"][0]["items"].as_array().unwrap().len(), 100);
+                std::hint::black_box(session.dispatch(&event));
+            }
+            eprintln!("sidebar {:?}", now.elapsed());
         }
     }
 }

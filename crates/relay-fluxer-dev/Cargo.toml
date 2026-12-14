@@ -13,3 +13,9 @@ axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 tempfile = "3"
+
+[dev-dependencies]
+futures-util = { version = "0.3", features = ["sink"], default-features = false }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
+tokio-tungstenite = "0.29"

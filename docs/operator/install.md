@@ -12,6 +12,7 @@ Edit `.env`:
 
 | Setting | Meaning |
 | --- | --- |
+| `RELAY_IROH` | Docker starts the Iroh companion by default. Set `0` to disable it. |
 | `RELAY_NAME` | Community name shown in the app |
 | `RELAY_ADMIN_USER`, `RELAY_ADMIN_PASSWORD` | The owner account, created on the very first start only |
 | `RELAY_DOMAIN`, `RELAY_ALLOWED_HOSTS` | Your DNS name, if friends connect by name |
@@ -32,15 +33,18 @@ needed again, and Docker shows container settings to anyone who can run
 `docker inspect`.
 
 Friends join with `http://<address>:4580`, or `https://<your domain>` with
-the https profile. Voice always uses **4581/udp**, so open that port too.
+the https profile. Use HTTPS for initial login and automatic Iroh discovery.
+Direct voice uses **4581/udp**. The Iroh companion forwards voice to that
+port locally. See [Iroh deployment and verification](iroh.md).
 
 ## Native install with systemd
 
 For a machine without Docker:
 
 ```sh
-cargo build --release -p relay-server
-sudo install -m755 target/release/relay-server /usr/local/bin/
+cargo build --locked --release -p relay-server
+cargo build --locked --release --manifest-path iroh-helper/Cargo.toml --bin relay-iroh
+sudo install -m755 target/release/relay-server iroh-helper/target/release/relay-iroh /usr/local/bin/
 sudo useradd --system --home /var/lib/relay --shell /usr/sbin/nologin relay
 sudo install -d -o relay -g relay -m700 /var/lib/relay
 sudo -u relay RELAY_ADMIN_PASSWORD='choose-a-long-password' \

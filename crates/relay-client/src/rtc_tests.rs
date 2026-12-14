@@ -1775,6 +1775,9 @@ fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
             assert!(new.data().0.iter().any(|value| *value > 20));
             let preview = i420_preview(&new);
             assert_eq!(preview.size, [old.width as usize, old.height as usize]);
+            let pixel = preview.pixels[0].to_array();
+            assert_eq!(pixel[3], 255);
+            assert!(pixel[0] > pixel[2] && pixel[2] > pixel[1], "{pixel:?}");
         }
     }
     let mut short = raw(64, 64);

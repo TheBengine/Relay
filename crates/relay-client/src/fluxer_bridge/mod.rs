@@ -533,18 +533,20 @@ impl Core {
         if let Some(url) = url {
             self.urls.insert(server_id.clone(), url.to_owned());
         }
+        let initial = self.engine.server(&server_id)
+            .is_none_or(|old| old.user.id != bootstrap.user.id);
         self.engine.set_server(bootstrap);
-        let Some(mut guild) = self.engine.guild(&server_id, now_ms()) else {
-            return;
-        };
+        self.publish_snapshot(&server_id, initial);
+    }
+
+    fn publish_snapshot(&mut self, server_id: &str, initial: bool) {
+        let now = now_ms();
+        let Some(mut guild) = self.engine.guild(server_id, now) else { return };
         for area in AREAS {
-            (area.guild)(self, &server_id, &mut guild);
+            (area.guild)(self, server_id, &mut guild);
         }
-        // The client treats a GUILD_CREATE for a guild it knows as a refresh.
-        self.engine.dispatch(&Dispatch {
-            event: "GUILD_CREATE",
-            data: guild,
-        });
+        let online = self.online();
+        self.engine.publish_snapshot(guild, initial, now, &online);
     }
 
     fn update(&mut self, update: Update) {
@@ -717,6 +719,7 @@ fn local_restore_expected(
 /// addresses, remember-session choice) and restart this PC's own hosted
 /// server before any saved session resumes.
 fn prepare_startup(core: &Core, smoke_run: bool) {
+    crate::service_route::set_mode(media::prefs_get::<crate::route_choice::ConnectionPrefs>("connection").unwrap_or_default().mode);
     let communities: Vec<crate::community::SavedCommunity> =
         media::prefs_get("communities").unwrap_or_default();
     for community in &communities {

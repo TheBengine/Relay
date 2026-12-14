@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.actions, .empty, .account {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.875rem;
+}
+
+.link, .more > summary {
+	background: none;
+	border: 0;
+	padding: 0.25rem;
+	color: var(--text-link, var(--text-primary));
+	font: inherit;
+	font-size: 0.9rem;
+	text-align: center;
+	cursor: pointer;
+}
+
+.link:hover, .more > summary:hover {
+	text-decoration: underline;
+}
+
+.more > summary {
+	color: var(--text-secondary);
+	margin-bottom: 0.625rem;
+}
+
+.error {
+	color: var(--status-danger);
+	font-size: 0.875rem;
+}
+
+.home {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	grid-template-columns: 4.5rem minmax(0, 1fr);
+	background: var(--background-primary, #202127);
+	color: var(--text-primary);
+	text-align: left;
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.75rem;
+	padding-top: 0.875rem;
+	background: var(--background-tertiary, #15161a);
+}
+
+.mark, .plus {
+	display: grid;
+	place-items: center;
+	width: 2.875rem;
+	height: 2.875rem;
+	border-radius: 1rem;
+}
+
+.mark {
+	background: var(--brand-primary, #5053dc);
+	color: white;
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+
+.plus {
+	border: 1px dashed currentColor;
+	background: transparent;
+	color: var(--text-primary);
+	font-size: 1.75rem;
+	cursor: pointer;
+}
+
+.plus:hover, .plus:focus-visible {
+	background: var(--brand-primary, #5053dc);
+	color: white;
+	border-style: solid;
+}
+
+.workspace {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.875rem 1.25rem;
+	border-bottom: 1px solid var(--background-modifier-accent);
+}
+
+.empty {
+	box-sizing: border-box;
+	margin: auto;
+	width: min(100%, 25rem);
+	padding: 1.5rem;
+	text-align: center;
+}
+
+.empty h1 {
+	font-size: 1.625rem;
+	font-weight: 700;
+	margin: 0;
+}
+
+.empty p {
+	margin: 0 0 0.5rem;
+	line-height: 1.5;
+}
+
+.empty p:not(.error) {
+	color: var(--text-secondary);
+}
+
+.account {
+	border-top: 1px solid var(--background-modifier-accent);
+	padding-top: 1.25rem;
+	margin-top: 0.375rem;
+}

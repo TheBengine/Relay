@@ -293,6 +293,8 @@ pub fn valid_auth_url(value: &str) -> bool {
     })
 }
 pub fn ensure_route(address: &str) -> Result<bool, String> {
+    let mapped = crate::service_route::mapped(address);
+    let address = mapped.as_deref().unwrap_or(address);
     if crate::iroh_route::is_iroh(address) {
         return crate::iroh_route::ensure_route(address);
     }
@@ -413,6 +415,8 @@ pub(crate) fn verify_route_identity(http_url: &str, expected: &str) -> Result<()
     Ok(())
 }
 pub fn bind_identity(address: &str, server_id: &str) -> Result<(), String> {
+    let mapped = crate::service_route::mapped(address);
+    let address = mapped.as_deref().unwrap_or(address);
     if crate::iroh_route::is_iroh(address) {
         return crate::iroh_route::bind_identity(address, server_id);
     }
@@ -445,6 +449,8 @@ pub fn bind_identity(address: &str, server_id: &str) -> Result<(), String> {
     })
 }
 pub fn routed(address: &str) -> bool {
+    let mapped = crate::service_route::mapped(address);
+    let address = mapped.as_deref().unwrap_or(address);
     if crate::iroh_route::is_iroh(address) {
         return crate::iroh_route::routed(address);
     }
@@ -459,6 +465,8 @@ pub fn routed(address: &str) -> bool {
     }
 }
 pub fn endpoint(address: &str) -> String {
+    let mapped = crate::service_route::mapped(address);
+    let address = mapped.as_deref().unwrap_or(address);
     if let Some(mapped) = crate::iroh_route::endpoint(address) {
         return mapped;
     }
@@ -770,6 +778,8 @@ mod secure_media_tests {
 }
 
 pub fn new_voice_route(address: &str) -> Result<(String, u16), String> {
+    let mapped = crate::service_route::mapped(address);
+    let address = mapped.as_deref().unwrap_or(address);
     if crate::iroh_route::is_iroh(address) {
         return crate::iroh_route::new_voice_route(address);
     }

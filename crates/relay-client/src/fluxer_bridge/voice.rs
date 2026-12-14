@@ -288,6 +288,16 @@ thread_local! {
     static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
 }
 
+#[cfg(feature = "native-rtc")]
+pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics> {
+    VOICE.with(|slot| {
+        let voice = slot.try_borrow().ok()?;
+        let rtc = voice.as_ref()?.call.engine.rtc.as_ref()?;
+        if !rtc.is_active() || !rtc.is_sharing(false) { return None; }
+        rtc.source_diagnostics(false)
+    })
+}
+
 fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
     let mut voice = VOICE.with(|slot| slot.borrow_mut().take());
     if voice.is_none() {

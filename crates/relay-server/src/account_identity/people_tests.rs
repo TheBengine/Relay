@@ -175,6 +175,10 @@ async fn people_signed_accounts_enroll_without_invites_never_become_admin_and_bi
     )
     .unwrap();
     let app = router(state.clone());
+    let fixture_route = json!({"endpoint_id":"a".repeat(64), "token":"x".repeat(43), "relay":null});
+    state.install_iroh_host(serde_json::from_value(fixture_route.clone()).unwrap()).unwrap();
+    let (status, _) = request(&app, "GET", "/api/transport/iroh", None, Value::Null).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     for (handle, subject) in [
         ("alice_shared", "subject-alice"),
         ("bob_shared", "subject-bob"),
@@ -197,6 +201,23 @@ async fn people_signed_accounts_enroll_without_invites_never_become_admin_and_bi
         let (status, session) = login_proof(&app, &challenge, proof.clone()).await;
         assert_eq!(status, StatusCode::OK, "{session}");
         assert_eq!(session["user"]["role"], "member");
+        let (status, bootstrap) = request(
+            &app, "GET", "/api/bootstrap", session["token"].as_str(), Value::Null,
+        ).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!bootstrap.to_string().contains(&"x".repeat(43)));
+        let (status, route) = request(&app, "GET", "/api/transport/iroh",
+            session["token"].as_str(), Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(route["route"], fixture_route);
+        assert_eq!(route["server_id"], bootstrap["server_id"]);
+        assert_eq!(route["people"], true);
+        let caps = bootstrap["capabilities"].as_array().unwrap();
+        assert!(caps.iter().any(|c| c == "iroh-host-v1"));
+        for required in ["people-v1", "direct-pins-v1", "direct-threads-v1"] {
+            assert!(caps.iter().any(|cap| cap == required), "missing {required}");
+        }
+        assert!(!caps.iter().any(|cap| cap == "hosting-v1"));
         assert!(login_proof(&app, &challenge, proof)
             .await
             .0
