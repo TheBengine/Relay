@@ -8,10 +8,10 @@
       "bytes": 289540891
     },
     {
-      "tag": "v2.0.9",
-      "path": "updates/beta/targets/windows-x64/beta/Relay-2.0.9-20261214202636-Setup.exe",
-      "sha256": "2b286b1be8692d2bc023d22674b3a2b17a92b162cef4ba3bb204605254569835",
-      "bytes": 289506065
+      "tag": "v2.0.10",
+      "path": "updates/beta/targets/windows-x64/beta/Relay-2.0.10-20261214210647-Setup.exe",
+      "sha256": "15a4a83f4aad945e38aa1af01801ccc674f41b866e3efa4244c3851cca47bc32",
+      "bytes": 289518521
     }
   ]
 }
