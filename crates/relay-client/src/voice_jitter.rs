@@ -9,7 +9,8 @@ use std::{
 
 #[cfg(test)]
 const FRAME: Duration = Duration::from_millis(20);
-const MAX_PACKETS: usize = 32;
+// Matches the 160 ms AUDIO_FRAME_SAMPLES * 8 cap across 2.5, 5, 10 and 20 ms packets.
+const MAX_PACKETS: usize = 64;
 pub(crate) mod redundancy;
 // A sub-packet worker slip can use the already queued audio. This is a
 // catch-up ceiling, not extra jitter or device buffering.
@@ -150,6 +151,8 @@ pub(crate) struct Speaker {
     last_packet_played: Option<(u64, u64)>,
     highest_received: u64,
     missing: usize,
+    last_held: bool,
+    faded_out: bool,
     jitter_ms: u32,
     adaptation: Option<AdaptiveDelay>,
     actual_delay_us: u32,
@@ -177,6 +180,8 @@ impl Speaker {
             last_packet_played: None,
             highest_received: 0,
             missing: 0,
+            last_held: false,
+            faded_out: false,
             jitter_ms: 0,
             adaptation: None,
             actual_delay_us: 20_000,
@@ -193,6 +198,8 @@ impl Speaker {
             self.next_deadline = None;
             self.pending_pcm.clear();
             self.missing = 0;
+            self.last_held = false;
+            self.faded_out = false;
             if let Some((_, packet)) = self.packets.first_key_value() {
                 self.first_packet = packet.received;
             }
@@ -339,6 +346,7 @@ impl Speaker {
                 policy.late_packet(now);
             }
         }
+        let mut trimmed = false;
         while self.packets.len() > MAX_PACKETS
             || self
                 .packets
@@ -351,6 +359,23 @@ impl Speaker {
         {
             self.packets.pop_first();
             self.stats.late += 1;
+            trimmed = true;
+        }
+        if trimmed {
+            if let (Some((expected_seq, _)), Some((&first_seq, first))) =
+                (self.expected, self.packets.first_key_value())
+            {
+                if first_seq > expected_seq {
+                    // Catch-up overflow discarded the expected packet: jump cleanly
+                    // to the oldest retained real packet instead of fabricating PLC
+                    // and a silence cutout for frames we just trimmed.
+                    self.expected = Some((first_seq, first.timestamp));
+                    self.missing = 0;
+                    self.last_held = false;
+                    self.queue_floor = QueueFloor::default();
+                    let _ = self.decoder.reset_state();
+                }
+            }
         }
     }
     /// Receive playout is independent of the microphone's frame-collection phase.
@@ -365,7 +390,13 @@ impl Speaker {
             return None;
         }
         let jitter_ms = self.buffer_target_ms(jitter_ms);
-        if self.packets.len() >= (jitter_ms as usize * 48).div_ceil(self.frame_samples) {
+        let needed = (jitter_ms as usize * 48).div_ceil(self.frame_samples);
+        if self.adaptation.is_some() && needed == 1 && self.packets.len() == 1 {
+            // Even when a single 20 ms frame meets the target size, hold it
+            // for 10 ms so mild arrival jitter on the next packet still lands
+            // before its playout deadline instead of triggering PLC.
+            Some(self.first_packet + Duration::from_millis(10))
+        } else if self.packets.len() >= needed {
             Some(now)
         } else {
             Some(self.first_packet + Duration::from_millis(u64::from(jitter_ms)))
@@ -530,7 +561,10 @@ impl Speaker {
         self.queue_floor.observe(self.packets.len(), now);
         // When packets are arriving behind their deadline, buy one codec frame
         // of room with concealment. Keep the source position so the real packet
-        // can still play once it arrives. The learned ceiling bounds all holds.
+        // can still play once it arrives. If a catch-up burst already filled the
+        // queue to the new target depth, adopt the target immediately without
+        // injecting synthetic PLC mid-speech; otherwise never inject back-to-back
+        // hold PLC frames on short packets.
         if self
             .packets
             .first_key_value()
@@ -540,16 +574,32 @@ impl Speaker {
                 if policy.target_ms() * 1000 > self.actual_delay_us
                     && self.actual_delay_us + frame_us <= crate::adaptive_audio::MAX_DELAY_MS * 1000
                 {
-                    self.actual_delay_us += frame_us;
-                    self.stats.held += 1;
-                    return self
-                        .decoder
-                        .decode_float(&[], output, false)
-                        .is_ok_and(|n| n == frame_samples);
+                    let wanted_delay_us = ((policy.target_ms() * 1000).div_ceil(frame_us)
+                        * frame_us)
+                        .min(crate::adaptive_audio::MAX_DELAY_MS * 1000);
+                    let wanted_packets = (wanted_delay_us / frame_us).max(1) as usize;
+                    let queued_ahead = self
+                        .packets
+                        .range((std::ops::Bound::Excluded(sequence), std::ops::Bound::Unbounded))
+                        .count();
+                    if queued_ahead >= wanted_packets {
+                        self.actual_delay_us = wanted_delay_us;
+                        self.last_held = false;
+                    } else if !self.last_held {
+                        self.actual_delay_us += frame_us;
+                        self.stats.held += 1;
+                        self.last_held = true;
+                        return self
+                            .decoder
+                            .decode_float(&[], output, false)
+                            .is_ok_and(|n| n == frame_samples);
+                    }
                 }
             }
         }
+        self.last_held = false;
         let mut decoded_restart = false;
+        let mut fade_in = false;
         let copy = self
             .copies
             .remove(&sequence)
@@ -557,6 +607,13 @@ impl Speaker {
         let decoded = if let Some(packet) = self.packets.remove(&sequence) {
             decoded_restart = packet.restart;
             self.missing = 0;
+            if self.faded_out {
+                self.faded_out = false;
+                if !decoded_restart {
+                    let _ = self.decoder.reset_state();
+                }
+                fade_in = true;
+            }
             timestamp = packet.timestamp;
             self.last_packet_played = Some((sequence, timestamp));
             self.decoder.decode_float(&packet.bytes, output, false)
@@ -564,15 +621,22 @@ impl Speaker {
             // The sender's own encoded frame from a later packet: it decodes
             // exactly as the lost packet would have, so it is not a guess.
             self.missing = 0;
+            if self.faded_out {
+                self.faded_out = false;
+                let _ = self.decoder.reset_state();
+                fade_in = true;
+            }
             self.stats.copied += 1;
             self.last_packet_played = Some((sequence, timestamp));
             self.decoder.decode_float(&copy, output, false)
         } else {
             self.missing += 1;
-            if self.missing > 3 {
+            let max_missing = (30_000 / frame_us as usize).clamp(3, 8);
+            if self.missing > max_missing {
                 self.expected = None;
                 self.next_deadline = None;
                 self.first_packet = now;
+                self.faded_out = true;
                 return false;
             }
             // Recover from an already queued successor when the sender supplied
@@ -591,7 +655,8 @@ impl Speaker {
                         && opus::packet::get_nb_samples(&packet.bytes, AUDIO_SAMPLE_RATE)
                             .is_ok_and(|samples| samples == frame_samples)
                 });
-            if successor.is_some_and(|packet| carries_redundancy(&packet.bytes)) {
+            let recovered = successor.is_some_and(|packet| carries_redundancy(&packet.bytes));
+            if recovered {
                 self.stats.recovered += 1;
             } else {
                 self.stats.concealed += 1;
@@ -602,12 +667,25 @@ impl Speaker {
                     self.concealed_recently.push_back(sequence);
                 }
             }
-            if let Some(next) = successor {
+            let result = if let Some(next) = successor {
                 self.decoder.decode_float(&next.bytes, output, true)
             } else {
                 self.decoder.decode_float(&[], output, false)
+            };
+            if !recovered && self.missing == max_missing && result.as_ref().is_ok_and(|&n| n == frame_samples) {
+                let len = output.len() as f32;
+                for (i, sample) in output.iter_mut().enumerate() {
+                    *sample *= 1.0 - (i as f32 + 1.0) / len;
+                }
             }
+            result
         };
+        if fade_in && decoded.as_ref().is_ok_and(|&n| n == frame_samples) {
+            let ramp = frame_samples.min(120);
+            for (i, sample) in output[..ramp].iter_mut().enumerate() {
+                *sample *= (i as f32 + 1.0) / ramp as f32;
+            }
+        }
         // Recover one frame only at an already decoded quiet interval, with a
         // contiguous queued successor. Decode both packets for Opus continuity;
         // omit the interval below the amplitude threshold without speeding up.
@@ -627,7 +705,9 @@ impl Speaker {
             .standing()
             .is_some_and(|floor| floor > target_packets);
         let shrink = decoded.as_ref().is_ok_and(|&n| n == frame_samples)
-            && (decoded_restart || above_target || standing_queue)
+            && ((decoded_restart && self.packets.len() >= target_packets)
+                || above_target
+                || standing_queue)
             && self.missing == 0
             && near_silence(output)
             && sequence
@@ -1364,6 +1444,7 @@ mod tests {
         let frame = Duration::from_millis(10);
         let mut output = [0.0; AUDIO_FRAME_SAMPLES];
         let mut gaps = 0;
+        let mut started = false;
         for index in 0..20u64 {
             let bytes = if index < 10 {
                 plain[index as usize].clone()
@@ -1373,15 +1454,18 @@ mod tests {
             let at = origin + frame * index as u32;
             speaker.push_timed(index + 1, index * 480, index == 0 || index == 10, bytes, at);
             if index == 10 {
-                // The link just got worse: the learned target rises to 20 ms.
+                // The link just got worse: the learned target rises from 20 to 30 ms.
                 speaker.adaptation.as_mut().unwrap().late_packet(at);
             }
-            if !speaker.render(at, &mut output, 10) {
+            if speaker.render(at, &mut output, 10) {
+                started = true;
+            } else if started {
                 gaps += 1;
             }
         }
+        assert!(started);
         assert_eq!(gaps, 0, "silence inserted mid-sentence");
-        assert_eq!(speaker.last_packet_played.unwrap().0, 19);
+        assert_eq!(speaker.last_packet_played.unwrap().0, 18);
         // The higher target is reached with one concealed hold instead.
         assert_eq!((speaker.stats.concealed, speaker.stats.held), (0, 1));
     }
@@ -1530,7 +1614,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(first_output, [Some(25), Some(15)]);
+        assert_eq!(first_output, [Some(25), Some(25)]);
         assert_eq!(output_samples, [480_000, 480_000]);
         assert_eq!(rendered_audio[0], rendered_audio[1]);
         for speaker in [&baseline, &optimized] {
@@ -1580,12 +1664,12 @@ mod tests {
                 }
             }
         }
-        assert_eq!(first, Some(3)); // Four packets provide the 10 ms priming target.
+        assert_eq!(first, Some(7)); // Eight 2.5 ms packets provide the 20 ms priming target.
         assert_eq!(rendered, 480_000);
         assert_eq!(speaker.expected, Some((4001, 480_000)));
         assert_eq!(
             speaker.next_deadline,
-            Some(origin + Duration::from_micros(4003 * 2500))
+            Some(origin + Duration::from_micros(4007 * 2500))
         );
         assert_eq!(speaker.stats.concealed, 0);
         assert_eq!(speaker.stats.late, 0);
@@ -1984,38 +2068,40 @@ mod tests {
         speaker.configure_adaptation(true);
         let mut out = [0.0; AUDIO_FRAME_SAMPLES];
         speaker.push_timed(1, 0, true, encoded.clone(), now);
+        speaker.push_timed(2, 480, false, encoded.clone(), now);
         assert!(speaker.render(now, &mut out, 20));
-        speaker.push_timed(3, 960, false, encoded.clone(), now + frame);
         assert!(speaker.render(now + frame, &mut out, 20));
-        assert_eq!(speaker.last_played, Some(2)); // One real loss concealment.
-        speaker.push_timed(
-            2,
-            480,
-            false,
-            encoded.clone(),
-            now + frame + Duration::from_millis(1),
-        );
+        speaker.push_timed(4, 1440, false, encoded.clone(), now + frame * 2);
         assert!(speaker.render(now + frame * 2, &mut out, 20));
-        assert_eq!(speaker.last_packet_played.unwrap().0, 1);
-        assert_eq!(speaker.expected.unwrap().0, 3); // Real packet 3 waits through one hold.
-        speaker.push_timed(5, 1920, false, encoded.clone(), now + frame * 3);
-        assert!(speaker.render(now + frame * 3, &mut out, 20));
-        assert_eq!(speaker.stats.held, 1);
-        assert_eq!(speaker.expected.unwrap().0, 4);
-        assert_eq!(speaker.last_played, Some(3));
-        assert_eq!(speaker.buffer_target_ms(20), 20);
+        assert_eq!(speaker.last_played, Some(3)); // One real loss concealment.
         speaker.push_timed(
-            4,
-            1440,
+            3,
+            960,
             false,
             encoded.clone(),
-            now + frame * 3 + Duration::from_millis(5),
+            now + frame * 2 + Duration::from_millis(1),
         );
+        assert!(speaker.render(now + frame * 3, &mut out, 20));
+        assert_eq!(speaker.last_packet_played.unwrap().0, 2);
+        assert_eq!(speaker.expected.unwrap().0, 4); // Real packet 4 waits through one hold.
+        speaker.push_timed(6, 2400, false, encoded.clone(), now + frame * 4);
         assert!(speaker.render(now + frame * 4, &mut out, 20));
-        assert_eq!(speaker.last_packet_played.unwrap().0, 4);
-        assert!(!speaker.render(now + frame * 4, &mut out, 20));
+        assert_eq!(speaker.stats.held, 1);
+        assert_eq!(speaker.expected.unwrap().0, 5);
+        assert_eq!(speaker.last_played, Some(4));
+        assert_eq!(speaker.buffer_target_ms(20), 30);
+        speaker.push_timed(
+            5,
+            1920,
+            false,
+            encoded.clone(),
+            now + frame * 4 + Duration::from_millis(5),
+        );
         assert!(speaker.render(now + frame * 5, &mut out, 20));
         assert_eq!(speaker.last_packet_played.unwrap().0, 5);
+        assert!(!speaker.render(now + frame * 5, &mut out, 20));
+        assert!(speaker.render(now + frame * 6, &mut out, 20));
+        assert_eq!(speaker.last_packet_played.unwrap().0, 6);
         assert_eq!(speaker.stats.concealed, 1);
     }
 
@@ -2074,7 +2160,7 @@ mod tests {
                 assert!(out.iter().all(|sample| sample.is_finite()));
             }
             let target = speaker.buffer_target_ms(20);
-            assert!((10..=80).contains(&target));
+            assert!((20..=80).contains(&target));
             max_target = max_target.max(target);
             assert!(speaker.packets.len() <= MAX_PACKETS);
         }
@@ -2082,7 +2168,7 @@ mod tests {
             max_target >= 40,
             "arrival variation must change actual playout, not only a displayed setting"
         );
-        assert_eq!(speaker.buffer_target_ms(20), 10);
+        assert_eq!(speaker.buffer_target_ms(20), 20);
         assert!(speaker.stats.reordered > 0 && speaker.stats.held > 0);
         assert!(speaker.stats.quiet_skips > 0);
         assert_eq!(last_real, 2000);
@@ -2095,7 +2181,7 @@ mod tests {
         speaker.configure_adaptation(true);
         let mut out = [0.0; AUDIO_FRAME_SAMPLES];
         speaker.push_timed(1, 0, true, packet(), now);
-        assert!(speaker.render(now, &mut out, 20));
+        assert!(speaker.render(now + Duration::from_millis(10), &mut out, 20));
         for seq in 2..=16u64 {
             speaker.push_timed(
                 seq,
@@ -2105,7 +2191,7 @@ mod tests {
                 now + FRAME * (seq as u32 - 1),
             );
         }
-        let resumed = now + Duration::from_millis(300);
+        let resumed = now + Duration::from_millis(310);
         assert!(speaker.render(resumed, &mut out, 20));
         assert_eq!(speaker.last_packet_played.unwrap().0, 16);
         assert!(!speaker.render(resumed, &mut out, 20));
@@ -2123,7 +2209,7 @@ mod tests {
         speaker.configure_adaptation(true);
         let mut out = [0.0; AUDIO_FRAME_SAMPLES];
         speaker.push_timed(1, 0, true, packet(), now);
-        assert!(speaker.render(now, &mut out, 20));
+        assert!(speaker.render(now + Duration::from_millis(10), &mut out, 20));
         speaker
             .adaptation
             .as_mut()
@@ -2136,9 +2222,10 @@ mod tests {
             .late_packet(now + FRAME);
         let resumed = now + Duration::from_secs(1);
         speaker.push_timed(2, 48_000, true, packet(), resumed);
-        // One +10 ms raise reaches 20 ms, exactly one 20 ms source packet.
-        // The new talkspurt need not wait for a second packet.
-        assert!(speaker.render(resumed, &mut out, 20));
+        // One +10 ms raise from the 20 ms floor reaches 30 ms, so the new
+        // talkspurt waits up to its 30 ms target before playing a lone packet.
+        assert!(!speaker.render(resumed, &mut out, 20));
+        assert!(speaker.render(resumed + Duration::from_millis(30), &mut out, 20));
         assert_eq!(speaker.last_packet_played, Some((2, 48_000)));
         speaker.configure_adaptation(false);
         assert_eq!(speaker.buffer_target_ms(120), 120);
@@ -2458,7 +2545,7 @@ mod tests {
         }
         let lan = simulate(&PROFILES[0], 1000);
         assert_eq!(PROFILES[0].name, "lan_wired");
-        assert_eq!(lan.first_playout_ms, Some(15));
+        assert_eq!(lan.first_playout_ms, Some(25));
         assert_eq!((lan.late, lan.held), (0, 0));
         assert_eq!(lan.rendered_samples, 480_000);
         // A fixed seed: the same profile always produces the same report.
@@ -2485,7 +2572,7 @@ mod tests {
             assert!(automatic.concealed <= off.concealed, "{}", profile.name);
             if profile.name == "lan_wired" {
                 assert_eq!(automatic, off, "a clean network never switches recovery on");
-                assert_eq!(automatic.first_playout_ms, Some(15));
+                assert_eq!(automatic.first_playout_ms, Some(25));
                 assert_eq!(automatic.recovery_on_ms, None);
             }
             if profile.name == "wifi_busy" {
@@ -2839,7 +2926,7 @@ mod tests {
         queue.sort_unstable();
         let mut next = 0;
         let mut output = [0.0; 120];
-        let mut highest_uneven = 10;
+        let mut highest_uneven = 20;
         for tick in (0..2_200_000u64).step_by(500) {
             while queue.get(next).is_some_and(|&(at, ..)| at <= tick) {
                 let (at, sequence, is_uneven) = queue[next];
@@ -2860,12 +2947,12 @@ mod tests {
                 highest_uneven = highest_uneven.max(uneven.adaptation.as_ref().unwrap().target_ms());
                 assert_eq!(
                     steady.adaptation.as_ref().unwrap().target_ms(),
-                    10,
-                    "the steady speaker stays at 10 ms"
+                    20,
+                    "the steady speaker stays at the 20 ms floor"
                 );
             }
         }
-        assert!(highest_uneven > 10, "the uneven speaker gets more room");
+        assert!(highest_uneven > 20, "the uneven speaker gets more room");
         assert_eq!(steady.stats.late, 0);
     }
 
@@ -3002,5 +3089,87 @@ mod tests {
             assert_eq!(played.heard.len(), 600);
             assert_eq!((played.stats.late, played.stats.concealed), (0, 0));
         }
+    }
+
+    #[test]
+    fn delayed_catchup_burst_avoids_fabricated_plc_and_resyncs_cleanly_on_overflow() {
+        let origin = Instant::now();
+        let mut encoder = Encoder::new(48_000, Channels::Mono, Application::LowDelay).unwrap();
+        let frame: Vec<f32> = (0..120)
+            .map(|i| (i as f32 * 0.2).sin() * 0.25)
+            .collect();
+        let packets: Vec<Vec<u8>> = (0..120)
+            .map(|_| encoder.encode_vec_float(&frame, 1500).unwrap())
+            .collect();
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(true);
+        let mut out = [0.0; AUDIO_FRAME_SAMPLES];
+        // Prime and play the first 8 packets (20 ms floor) cleanly.
+        for seq in 1..=8u64 {
+            speaker.push_timed(seq, (seq - 1) * 120, seq == 1, packets[seq as usize - 1].clone(), origin);
+        }
+        assert!(speaker.render(origin, &mut out, 10));
+        assert_eq!(speaker.last_played, Some(1));
+        // Now a delayed catch-up burst of 80 packets (200 ms) arrives all at once,
+        // overflowing the 160 ms (64-packet) bound while raising the adaptive target.
+        let burst_at = origin + Duration::from_micros(2_500);
+        for seq in 9..=88u64 {
+            speaker.push_timed(seq, (seq - 1) * 120, false, packets[seq as usize - 1].clone(), burst_at);
+        }
+        assert_eq!(speaker.packets.len(), MAX_PACKETS);
+        // The very next render must play the oldest retained real packet directly
+        // with zero fabricated PLC frames and zero mid-speech hold PLC frames.
+        assert!(speaker.render(burst_at, &mut out, 10));
+        assert_eq!(speaker.stats.concealed, 0, "overflow must not fabricate PLC");
+        assert_eq!(speaker.stats.held, 0, "full catch-up burst must not inject hold PLC");
+        assert!(speaker.last_packet_played.is_some_and(|(seq, _)| seq >= 25));
+    }
+
+    #[test]
+    fn adaptive_twenty_ms_floor_absorbs_mild_jitter_on_ten_ms_packets_without_plc() {
+        let origin = Instant::now();
+        let mut encoder = Encoder::new(48_000, Channels::Mono, Application::LowDelay).unwrap();
+        let packets: Vec<Vec<u8>> = (0..200)
+            .map(|n| {
+                let pcm: Vec<f32> = (0..480)
+                    .map(|i| ((n * 480 + i) as f32 * 0.05).sin() * 0.2)
+                    .collect();
+                encoder.encode_vec_float(&pcm, 1500).unwrap()
+            })
+            .collect();
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(true);
+        // Alternating 0..8 ms arrival jitter on 10 ms packets (typical internet/Iroh wobble).
+        let arrivals: Vec<(u64, u64)> = (1..=200u64)
+            .map(|seq| {
+                let jitter = match seq % 5 {
+                    0 => 8,
+                    2 => 5,
+                    4 => 3,
+                    _ => 0,
+                };
+                ((seq - 1) * 10 + jitter, seq)
+            })
+            .collect();
+        let mut next = 0;
+        let mut out = [0.0; AUDIO_FRAME_SAMPLES];
+        for ms in 0..=2_050u64 {
+            let now = origin + Duration::from_millis(ms);
+            while arrivals.get(next).is_some_and(|&(at, _)| at <= ms) {
+                let seq = arrivals[next].1;
+                speaker.push_timed(seq, (seq - 1) * 480, seq == 1, packets[seq as usize - 1].clone(), now);
+                next += 1;
+            }
+            if ms % 2 == 0 {
+                if speaker.last_packet_played.is_some_and(|(seq, _)| seq == 200) {
+                    break;
+                }
+                speaker.render(now, &mut out, 10);
+            }
+        }
+        assert_eq!(speaker.stats.late, 0, "8 ms jitter must arrive on time with 20 ms floor");
+        assert_eq!(speaker.stats.concealed, 0, "no PLC needed for mild arrival jitter");
+        assert_eq!(speaker.last_packet_played.unwrap().0, 200);
+        assert_eq!(speaker.buffer_target_ms(10), 20);
     }
 }

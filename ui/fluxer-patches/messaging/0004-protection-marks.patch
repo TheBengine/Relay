@@ -1,11 +1,11 @@
 diff --git a/fluxer_app/src/features/channel/components/UserMessage.tsx b/fluxer_app/src/features/channel/components/UserMessage.tsx
-index d6cc2be..cacc2e1 100644
+index d6cc2bed..b5fc1204 100644
 --- a/fluxer_app/src/features/channel/components/UserMessage.tsx
 +++ b/fluxer_app/src/features/channel/components/UserMessage.tsx
 @@ -1,5 +1,6 @@
  // SPDX-License-Identifier: AGPL-3.0-or-later
  
-+import {RelayProtectionMark} from '@app/relay/messaging/RelayProtectionMark'; // relay-patch
++import {RelayProtectionMark, RelayUnavailableBody} from '@app/relay/messaging/RelayProtectionMark'; // relay-patch
  import Accessibility from '@app/features/accessibility/state/Accessibility';
  import {SILENT_MENTION} from '@app/features/app/config/I18nDisplayConstants';
  import {UserTag} from '@app/features/channel/components/ChannelUserTag';
@@ -25,8 +25,24 @@ index d6cc2be..cacc2e1 100644
  			</span>
  			{(message.flags & MessageFlags.SUPPRESS_NOTIFICATIONS) !== 0 && (
  				<Tooltip
+@@ -620,6 +623,7 @@ export const UserMessage = observer(() => {
+ 											options={markdownOptions}
+ 											data-flx="channel.user-message.safe-markdown--2"
+ 										/>
++										<RelayUnavailableBody message={message} inline /> {/* relay-patch */}
+ 									</span>
+ 								)}
+ 								{(message.editedTimestamp || message.isEditing) &&
+@@ -708,6 +712,7 @@ export const UserMessage = observer(() => {
+ 			<div className={styles.container} data-flx="channel.user-message.container--3">
+ 				{((!message.content && !isEditing) || (shouldHideContent && !isEditing)) && !shouldGroup && jumpHeading}
+ 				{((!message.content && !isEditing) || (shouldHideContent && !isEditing)) && !shouldGroup && authorHeading}
++				{!isEditing && <RelayUnavailableBody message={message} />} {/* relay-patch */}
+ 				{shouldHideContent &&
+ 					!isEditing &&
+ 					message.content.length > 0 &&
 diff --git a/fluxer_app/src/features/messaging/models/MessagingMessage.ts b/fluxer_app/src/features/messaging/models/MessagingMessage.ts
-index 6dc5ecc..b42adba 100644
+index 6dc5eccd..f2000d6d 100644
 --- a/fluxer_app/src/features/messaging/models/MessagingMessage.ts
 +++ b/fluxer_app/src/features/messaging/models/MessagingMessage.ts
 @@ -1,5 +1,6 @@
@@ -53,7 +69,27 @@ index 6dc5ecc..b42adba 100644
  	}
  
  	hasFlag(flag: number): boolean {
-@@ -553,6 +557,7 @@ export class Message {
+@@ -368,6 +372,11 @@ export class Message {
+ 				_allowedMentions: updates._allowedMentions ?? this._allowedMentions,
+ 				_favoriteMemeId: updates._favoriteMemeId ?? this._favoriteMemeId,
+ 				_pollRequest: updates._pollRequest ?? this._pollRequest,
++				...('relay' in updates
++					? {relay: (updates as {relay?: RelayMessageMark}).relay}
++					: this.relay
++						? {relay: this.relay}
++						: {}), // relay-patch: keep Relay's protection mark across partial updates
+ 			},
+ 			{skipUserCache: true, instanceId: this.instanceId},
+ 		);
+@@ -406,6 +415,7 @@ export class Message {
+ 		if (this.mentionEveryone !== other.mentionEveryone) return false;
+ 		if (this.tts !== other.tts) return false;
+ 		if (this.content !== other.content) return false;
++		if (this.relay?.protection !== other.relay?.protection || this.relay?.reason !== other.relay?.reason) return false; // relay-patch
+ 		if (this.state !== other.state) return false;
+ 		if (this.nonce !== other.nonce) return false;
+ 		if (this.webhookId !== other.webhookId) return false;
+@@ -553,6 +563,7 @@ export class Message {
  			_allowedMentions: this._allowedMentions,
  			_favoriteMemeId: this._favoriteMemeId,
  			_pollRequest: this._pollRequest,

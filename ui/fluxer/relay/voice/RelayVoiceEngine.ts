@@ -74,6 +74,7 @@ export interface RelayRosterEntry {
 export interface RelayFrameSource {
 	track(stream: string): MediaStreamTrack;
 	end(stream: string): void;
+	liveStreams?(): ReadonlySet<string>;
 }
 
 export interface RelayVoiceDeps {
@@ -288,6 +289,7 @@ export class RelayVoiceEngine extends RTCEngine {
 	start(room: Room): void {
 		if (this.lifecycle !== 'joined' || this.room) return;
 		this.room = room;
+		for (const stream of this.deps.frames.liveStreams?.() ?? []) this.liveStreams.add(stream);
 		const local = this.deps.local?.();
 		this.ownWanted = {camera: local?.camera === true, screen_share: local?.sharing === true};
 		this.disposers = [
@@ -296,6 +298,9 @@ export class RelayVoiceEngine extends RTCEngine {
 		];
 		this.syncRoster();
 		this.syncOwn();
+		// Ask Rust to re-announce active streams and re-post shared buffers if
+		// decoding started before this room attached.
+		void this.deps.host.call('call.state').catch(() => undefined);
 	}
 
 	override async createSender(track: LocalTrack, _opts: TrackPublishOptions): Promise<RTCRtpSender> {

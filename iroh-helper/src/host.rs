@@ -91,6 +91,7 @@ impl HostService {
         let endpoint = crate::bind(&config.network, Some(config.secret_key), true).await?;
         let mut connector = HttpConnector::new();
         connector.set_connect_timeout(Some(Duration::from_secs(5)));
+        connector.set_nodelay(true);
         let client = Client::builder(TokioExecutor::new())
             .pool_idle_timeout(Duration::from_secs(30))
             .build(connector);

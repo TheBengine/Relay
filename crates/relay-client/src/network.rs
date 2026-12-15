@@ -2868,6 +2868,13 @@ impl Worker {
             self.emit(Update::Error(error));
         }
         self.publish_communities();
+        if self
+            .connection
+            .as_ref()
+            .is_some_and(|c| c.chat.supports("e2ee_mls_v1") && !c.chat.plain_allowed() && !c.crypto_registered)
+        {
+            let _ = self.ensure_crypto();
+        }
         Ok(())
     }
 
@@ -4754,6 +4761,12 @@ impl Worker {
                     {
                         let _ = self.ensure_crypto_conversation(&target);
                     }
+                } else if self
+                    .connection
+                    .as_ref()
+                    .is_some_and(|c| c.chat.supports("e2ee_mls_v1") && !c.chat.plain_allowed() && !c.crypto_registered)
+                {
+                    let _ = self.ensure_crypto();
                 }
                 if let Some(c) = &self.connection {
                     encrypted::reconcile_read_states(c, &mut b.read_states);

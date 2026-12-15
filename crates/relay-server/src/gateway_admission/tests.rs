@@ -36,6 +36,7 @@ fn seat(state: &AppState, who: &Session, id: u64, channel: &str) {
             tunnel_sender: None,
             tunnel_id: None,
             in_sequence: None,
+            udp_in_sequence: None,
             replay: Default::default(),
             out_sequence: 0,
             last_seen: now(),

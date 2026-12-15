@@ -571,6 +571,9 @@ impl Core {
                 }
             }
             Update::Bootstrap(bootstrap) => self.server_changed(None, bootstrap.clone()),
+            Update::CommunityBootstrap { url, bootstrap } => {
+                self.server_changed(Some(url), bootstrap.clone())
+            }
             Update::Error(error) => eprintln!("relay-web: {error}"),
             Update::RequestFailed { request_id, error } => {
                 eprintln!("relay-web: request {request_id} failed: {error}")

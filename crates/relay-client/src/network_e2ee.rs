@@ -1973,41 +1973,111 @@ impl Worker {
         self.schedule_legacy_reactions(target, &delivered, &raw);
     }
     pub(super) fn decrypt_changes(&mut self, changes: &mut Vec<MessageChange>) {
-        let Some(c) = self.connection.as_mut() else {
-            return;
-        };
-        let origin = CommandOrigin::from(&*c);
         changes.retain(change_matches_message);
-        let mut targets: HashMap<Target, Vec<String>> = HashMap::new();
-        let mut raw: HashMap<Target, Vec<Message>> = HashMap::new();
-        for change in changes.iter() {
-            let target = match &change.channel_id {
-                Some(id) => Target::Channel(id.clone()),
-                None if change.user_id == c.session.user.id => {
-                    Target::Direct(change.recipient_id.clone().unwrap_or_default())
-                }
-                None => Target::Direct(change.user_id.clone()),
+        let (e2ee_enabled, inactive_targets, encrypted_targets) = {
+            let Some(c) = self.connection.as_ref() else {
+                return;
             };
-            if let Some(message) = change
-                .message
-                .as_ref()
-                .filter(|message| !message.content.starts_with(crate::e2ee::MESSAGE_PREFIX))
-            {
-                let originals = raw.entry(target.clone()).or_default();
-                if originals.len() < 64 {
-                    originals.push(message.clone());
+            let enabled = c.chat.supports("e2ee_mls_v1") && !c.chat.plain_allowed();
+            let mut inactive = Vec::new();
+            let mut inactive_seen = std::collections::HashSet::new();
+            let mut encrypted = HashMap::new();
+            if enabled {
+                for change in changes.iter() {
+                    let Some(message) = &change.message else {
+                        continue;
+                    };
+                    if !message.content.starts_with(crate::e2ee::MESSAGE_PREFIX) {
+                        continue;
+                    }
+                    let target = match &message.channel_id {
+                        Some(id) => Target::Channel(id.clone()),
+                        None if message.author.id == c.session.user.id => {
+                            Target::Direct(message.recipient_id.clone().unwrap_or_default())
+                        }
+                        None => Target::Direct(message.author.id.clone()),
+                    };
+                    encrypted.insert(message.id.clone(), target.clone());
+                    let scope = scope_for(&c.server_id, &c.session.user.id, &target);
+                    let active = c
+                        .crypto
+                        .as_ref()
+                        .and_then(|crypto| crypto.device.is_active(&scope).ok())
+                        .unwrap_or(false);
+                    if !active && inactive_seen.insert(target.clone()) {
+                        inactive.push(target);
+                    }
                 }
             }
-            targets
-                .entry(target)
-                .or_default()
-                .push(change.message_id.clone());
+            (enabled, inactive, encrypted)
+        };
+        let mut already_synced = std::collections::HashSet::new();
+        for target in inactive_targets {
+            already_synced.insert(target.clone());
+            let _ = self.ensure_crypto_conversation(&target);
         }
-        let protections = decrypt_changes_in_connection(c, changes);
-        let reactions: Vec<_> = targets
-            .iter()
-            .flat_map(|(target, ids)| reaction_updates(c, target, ids))
-            .collect();
+        let retry_snapshot = (e2ee_enabled && !encrypted_targets.is_empty()).then(|| changes.clone());
+        let (origin, targets, raw, mut protections) = {
+            let Some(c) = self.connection.as_mut() else {
+                return;
+            };
+            let origin = CommandOrigin::from(&*c);
+            let mut targets: HashMap<Target, Vec<String>> = HashMap::new();
+            let mut raw: HashMap<Target, Vec<Message>> = HashMap::new();
+            for change in changes.iter() {
+                let target = match &change.channel_id {
+                    Some(id) => Target::Channel(id.clone()),
+                    None if change.user_id == c.session.user.id => {
+                        Target::Direct(change.recipient_id.clone().unwrap_or_default())
+                    }
+                    None => Target::Direct(change.user_id.clone()),
+                };
+                if let Some(message) = change
+                    .message
+                    .as_ref()
+                    .filter(|message| !message.content.starts_with(crate::e2ee::MESSAGE_PREFIX))
+                {
+                    let originals = raw.entry(target.clone()).or_default();
+                    if originals.len() < 64 {
+                        originals.push(message.clone());
+                    }
+                }
+                targets
+                    .entry(target)
+                    .or_default()
+                    .push(change.message_id.clone());
+            }
+            let protections = decrypt_changes_in_connection(c, changes);
+            (origin, targets, raw, protections)
+        };
+        if let Some(snapshot) = retry_snapshot {
+            let mut failed_targets = Vec::new();
+            for (id, protection) in &protections {
+                if matches!(protection, MessageProtection::Unavailable(_)) {
+                    if let Some(target) = encrypted_targets.get(id) {
+                        if already_synced.insert(target.clone()) {
+                            failed_targets.push(target.clone());
+                        }
+                    }
+                }
+            }
+            if !failed_targets.is_empty() {
+                for target in failed_targets {
+                    let _ = self.ensure_crypto_conversation(&target);
+                }
+                *changes = snapshot;
+                if let Some(c) = self.connection.as_mut() {
+                    protections = decrypt_changes_in_connection(c, changes);
+                }
+            }
+        }
+        let reactions: Vec<_> = match self.connection.as_ref() {
+            Some(c) => targets
+                .iter()
+                .flat_map(|(target, ids)| reaction_updates(c, target, ids))
+                .collect(),
+            None => Vec::new(),
+        };
         self.emit(Update::MessageProtections {
             origin,
             protections,

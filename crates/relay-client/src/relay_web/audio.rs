@@ -317,12 +317,12 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
             {"value": volume_model_name(AutomaticVolumeModel::Sonora), "label": "Sonora · Experimental", "description": "Try an alternative way to keep speech volume even. Use the microphone test to compare. Processes at least 10 ms at a time, including with shorter voice packets."},
         ],
         "latency_modes": [
-            {"value": "automatic", "label": "Automatic · 10–80 ms · Recommended"},
+            {"value": "automatic", "label": "Automatic · 20–80 ms · Recommended"},
             {"value": "low_latency", "label": "Low latency · 10 ms · Stable networks"},
             {"value": "balanced", "label": "Balanced · 40 ms"},
             {"value": "custom", "label": "Custom receive buffer", "min_ms": 5, "max_ms": 120, "step_ms": 5},
         ],
-        "latency_help": "Automatic is the default for new profiles. It starts at 10 ms and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay.",
+        "latency_help": "Automatic is the default for new profiles. It starts at 20 ms so slightly delayed packets still arrive on time, and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay.",
         "packet_lengths": [
             {"value": 0, "label": "Automatic"},
             {"value": 120, "label": "2.5 ms · 400 packets/s"},

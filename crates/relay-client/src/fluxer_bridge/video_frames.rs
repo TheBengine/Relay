@@ -143,6 +143,19 @@ impl VideoOut {
         }
     }
 
+    /// Re-announce active streams and re-post their shared buffers when the call
+    /// view attaches after frames started (or reloads mid-call).
+    pub(super) fn announce(&mut self, core: &mut Core) {
+        if self.shown.is_empty() {
+            return;
+        }
+        self.frames.reset();
+        for (stream, shown) in &mut self.shown {
+            shown.last = None;
+            core.deliver(&frames::stream_event(stream, &shown.user, shown.camera, true).to_json());
+        }
+    }
+
     /// The page is done with a slot.
     pub(super) fn ack(&mut self, stream: &str, slot: u32) {
         self.frames.ack(stream, slot);

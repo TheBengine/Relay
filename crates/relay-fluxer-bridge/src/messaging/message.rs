@@ -204,7 +204,7 @@ fn base(
             |name| {
                 users
                     .iter()
-                    .find(|(n, _)| n == name)
+                    .find(|(n, _)| n.eq_ignore_ascii_case(name))
                     .map(|(_, s)| s.clone())
             },
             |name| {

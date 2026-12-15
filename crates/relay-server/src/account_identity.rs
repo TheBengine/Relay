@@ -129,9 +129,9 @@ fn plain(url: &Url) -> bool {
 }
 fn valid_handle(s: &str) -> bool {
     (3..=24).contains(&s.len())
-        && s.as_bytes()[0].is_ascii_lowercase()
+        && s.as_bytes()[0].is_ascii_alphabetic()
         && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 struct Transport {
@@ -425,7 +425,7 @@ pub(super) async fn change(
                     "This account is already linked. Unlink it before changing its Relay identity.",
                 ));
             }
-            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM linked_identities WHERE issuer=?1 AND (subject=?2 OR handle=?3))",params![provider.issuer.as_str(),subject,handle],|r|r.get(0))?;
+            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM linked_identities WHERE issuer=?1 AND (subject=?2 OR handle=?3 COLLATE NOCASE))",params![provider.issuer.as_str(),subject,handle],|r|r.get(0))?;
             if taken {
                 return Err(ApiError::new(
                     StatusCode::CONFLICT,

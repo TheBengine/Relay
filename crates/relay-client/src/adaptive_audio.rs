@@ -2,15 +2,22 @@
 use crate::arrival_delay::{Observation, RelativeDelay};
 use std::time::{Duration, Instant};
 
-pub(crate) const MIN_DELAY_MS: u32 = 10;
+pub(crate) const MIN_DELAY_MS: u32 = 20;
 pub(crate) const MAX_DELAY_MS: u32 = 80;
 const RAISE_INTERVAL: Duration = Duration::from_secs(1);
+/// Large measured transit spikes (95th percentile >= 30 ms above current target)
+/// step up faster so sudden burst delays settle without seconds of underruns,
+/// while mild jitter keeps the existing gradual 10 ms/s ramp.
+const OBSERVE_RAISE_INTERVAL: Duration = Duration::from_millis(300);
+const LARGE_SPIKE_DELTA_MS: u32 = 30;
+const MAX_OBSERVE_STEP_MS: u32 = 30;
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(crate) struct AdaptiveDelay {
     target_ms: u32,
     arrivals: RelativeDelay,
     last_raise: Option<Instant>,
+    last_observe_raise: Option<Instant>,
     good_since: Option<Instant>,
 }
 
@@ -20,6 +27,7 @@ impl Default for AdaptiveDelay {
             target_ms: MIN_DELAY_MS,
             arrivals: RelativeDelay::default(),
             last_raise: None,
+            last_observe_raise: None,
             good_since: None,
         }
     }
@@ -37,8 +45,10 @@ impl AdaptiveDelay {
                 return;
             }
             Observation::Ignore => return,
-            // The existing 10 ms minimum already covers small variations.
-            Observation::DelayMs(delay) => delay.saturating_sub(5),
+            // The 20 ms minimum already provides 10 ms of arrival-jitter headroom
+            // on 10 ms packets (and 15-17.5 ms on shorter packets) so slightly
+            // delayed packets still arrive on time without PLC.
+            Observation::DelayMs(delay) => delay.saturating_sub(10),
         };
         let suggested = (MIN_DELAY_MS + extra)
             .div_ceil(10)
@@ -46,7 +56,20 @@ impl AdaptiveDelay {
             .clamp(MIN_DELAY_MS, MAX_DELAY_MS);
         if suggested > self.target_ms {
             self.good_since = None;
-            self.raise(now);
+            if suggested >= self.target_ms + LARGE_SPIKE_DELTA_MS {
+                if self
+                    .last_observe_raise
+                    .is_none_or(|at| now.saturating_duration_since(at) >= OBSERVE_RAISE_INTERVAL)
+                {
+                    self.target_ms = suggested
+                        .min(self.target_ms + MAX_OBSERVE_STEP_MS)
+                        .min(MAX_DELAY_MS);
+                    self.last_observe_raise = Some(now);
+                    self.last_raise = Some(now);
+                }
+            } else {
+                self.raise(now);
+            }
         } else if suggested < self.target_ms {
             let since = *self.good_since.get_or_insert(now);
             if now.saturating_duration_since(since) >= RECOVERY_INTERVAL {
@@ -86,10 +109,10 @@ mod tests {
         for n in 0..6000u64 {
             policy.observe(n * 480, n == 0, now + Duration::from_millis(n * 10));
         }
-        assert_eq!(policy.target_ms(), 10);
+        assert_eq!(policy.target_ms(), 20);
         policy.late_packet(now + Duration::from_secs(60));
         policy.late_packet(now + Duration::from_secs(61));
-        assert_eq!(policy.target_ms(), 30);
+        assert_eq!(policy.target_ms(), 40);
         for n in 6000..8000u64 {
             policy.observe(
                 n * 480,
@@ -97,7 +120,7 @@ mod tests {
                 now + Duration::from_millis(n * 10 + 2000),
             );
         }
-        assert_eq!(policy.target_ms(), 10);
+        assert_eq!(policy.target_ms(), 20);
     }
 
     #[test]
@@ -107,10 +130,10 @@ mod tests {
         for n in 0..1000u64 {
             policy.observe(n * 960, n == 0, now + Duration::from_millis(n * 20));
         }
-        assert_eq!(policy.target_ms(), 10);
+        assert_eq!(policy.target_ms(), 20);
         policy.observe(960_000 + 48_000, true, now + Duration::from_secs(21));
         policy.observe(u64::MAX, false, now + Duration::from_secs(22));
-        assert_eq!(policy.target_ms(), 10);
+        assert_eq!(policy.target_ms(), 20);
     }
 
     #[test]
@@ -122,7 +145,7 @@ mod tests {
             let arrival = n * 20 + if n % 2 == 0 { 0 } else { 19 };
             policy.observe(n * 960, n == 0, now + Duration::from_millis(arrival));
         }
-        // 19 ms relative transit variation plus headroom fits a 30 ms target.
+        // 19 ms relative transit variation fits a 30 ms target above the 20 ms floor.
         assert_eq!(policy.target_ms(), 30);
         let raised = policy.target_ms();
         // No traffic is not recovery evidence.
@@ -135,7 +158,7 @@ mod tests {
                 now + Duration::from_secs(60) + Duration::from_millis(n * 20),
             );
         }
-        assert_eq!(policy.target_ms(), 10);
+        assert_eq!(policy.target_ms(), 20);
         // Arrival order with a backwards source timestamp must remain bounded.
         policy.observe(3000 * 960, false, now + Duration::from_secs(101));
         policy.observe(
@@ -143,7 +166,7 @@ mod tests {
             false,
             now + Duration::from_secs(101) + Duration::from_millis(1),
         );
-        assert!((10..=80).contains(&policy.target_ms()));
+        assert!((20..=80).contains(&policy.target_ms()));
     }
 
     #[test]
@@ -153,10 +176,35 @@ mod tests {
         for n in 0..1000 {
             policy.late_packet(now + Duration::from_millis(n));
         }
-        assert_eq!(policy.target_ms(), 20);
+        assert_eq!(policy.target_ms(), 30);
         for n in 1000..10_000 {
             policy.late_packet(now + Duration::from_millis(n));
         }
         assert_eq!(policy.target_ms(), 80);
+    }
+
+    #[test]
+    fn large_burst_delay_spike_adapts_quickly_then_recovers_to_ten_ms() {
+        let now = Instant::now();
+        let mut policy = AdaptiveDelay::default();
+        // Steady 10 ms stream for 500 ms.
+        for n in 0..50u64 {
+            policy.observe(n * 480, n == 0, now + Duration::from_millis(n * 10));
+        }
+        assert_eq!(policy.target_ms(), 20);
+        // Sudden 55 ms burst delay spike arrives across several packets.
+        for n in 50..60u64 {
+            policy.observe(n * 480, false, now + Duration::from_millis(n * 10 + 55));
+        }
+        assert!(
+            policy.target_ms() >= 50,
+            "large burst spike must lift quickly instead of 10 ms/s: got {} ms",
+            policy.target_ms()
+        );
+        // Steady arrival afterwards returns cleanly to the 20 ms floor.
+        for n in 60..3500u64 {
+            policy.observe(n * 480, false, now + Duration::from_millis(n * 10 + 55));
+        }
+        assert_eq!(policy.target_ms(), 20);
     }
 }

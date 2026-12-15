@@ -13,6 +13,14 @@ use tungstenite::{client::IntoClientRequest, Message};
 /// Largest WebSocket message or frame read from the tunnel. Packets above
 /// `UDP_MAX_PACKET` are still dropped; this only bounds what is buffered.
 const TUNNEL_MESSAGE_LIMIT: usize = 64 * 1024;
+/// Bounded send/receive queues sized for 2.5-10 ms voice frames across brief
+/// QUIC/TCP stalls without artificially dropping packets.
+const TUNNEL_QUEUE_PACKETS: usize = 256;
+/// Keep reads snappy so outgoing short packets are not batched behind a 10 ms
+/// blocking read timeout while the remote side is quiet.
+const TUNNEL_READ_TIMEOUT: Duration = Duration::from_millis(2);
+/// Bound hung sockets without tearing down a live tunnel on brief congestion.
+const TUNNEL_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct Config {
     pub url: String,
@@ -37,7 +45,7 @@ impl Tunnel {
         let ready = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         let incoming = Arc::new(Mutex::new(VecDeque::new()));
-        let (send, receiver) = mpsc::sync_channel::<(Vec<u8>, Option<u64>)>(32);
+        let (send, receiver) = mpsc::sync_channel::<(Vec<u8>, Option<u64>)>(TUNNEL_QUEUE_PACKETS);
         // A socket shutdown interrupts even a slow-drip TLS/HTTP handshake.
         let connection = Arc::new(Mutex::new(None::<(TcpStream, Instant)>));
         let monitor_connection = connection.clone();
@@ -89,6 +97,7 @@ impl Tunnel {
                     stream
                         .set_write_timeout(Some(Duration::from_secs(2)))
                         .ok()?;
+                    let _ = stream.set_nodelay(true);
                     let mut request = url.as_str().into_client_request().ok()?;
                     request.headers_mut().insert(
                         "x-relay-voice-session",
@@ -109,22 +118,20 @@ impl Tunnel {
                             .ok()?;
                     match socket.get_mut() {
                         tungstenite::stream::MaybeTlsStream::Plain(stream) => {
-                            let _ = stream.set_read_timeout(Some(Duration::from_millis(10)));
-                            let _ = stream.set_write_timeout(Some(Duration::from_millis(100)));
+                            let _ = stream.set_nodelay(true);
+                            let _ = stream.set_read_timeout(Some(TUNNEL_READ_TIMEOUT));
+                            let _ = stream.set_write_timeout(Some(TUNNEL_WRITE_TIMEOUT));
                         }
                         tungstenite::stream::MaybeTlsStream::Rustls(stream) => {
-                            let _ = stream
-                                .sock
-                                .set_read_timeout(Some(Duration::from_millis(10)));
-                            let _ = stream
-                                .sock
-                                .set_write_timeout(Some(Duration::from_millis(100)));
+                            let _ = stream.sock.set_nodelay(true);
+                            let _ = stream.sock.set_read_timeout(Some(TUNNEL_READ_TIMEOUT));
+                            let _ = stream.sock.set_write_timeout(Some(TUNNEL_WRITE_TIMEOUT));
                         }
                         _ => return None,
                     }
                     ready.store(true, Ordering::Release);
                     while !stop.load(Ordering::Acquire) && !call_stop.load(Ordering::Acquire) {
-                        for _ in 0..32 {
+                        for _ in 0..64 {
                             match receiver.try_recv() {
                                 Ok((packet, audio)) => {
                                     if audio.is_some_and(|generation| !audio_allowed(generation)) {
@@ -137,25 +144,41 @@ impl Tunnel {
                                 Err(_) => break,
                             }
                         }
-                        match socket.read() {
-                            Ok(Message::Binary(packet))
-                                if packet.len() <= relay_protocol::UDP_MAX_PACKET =>
-                            {
-                                if let Ok(mut queue) = incoming.lock() {
-                                    if queue.len() >= 32 {
-                                        queue.pop_front();
+                        let mut closed = false;
+                        for _ in 0..64 {
+                            match socket.read() {
+                                Ok(Message::Binary(packet))
+                                    if packet.len() <= relay_protocol::UDP_MAX_PACKET =>
+                                {
+                                    if let Ok(mut queue) = incoming.lock() {
+                                        if queue.len() >= TUNNEL_QUEUE_PACKETS {
+                                            queue.pop_front();
+                                        }
+                                        queue.push_back(packet);
                                     }
-                                    queue.push_back(packet);
+                                }
+                                Ok(Message::Close(_)) => {
+                                    closed = true;
+                                    break;
+                                }
+                                Ok(_) => {}
+                                Err(tungstenite::Error::Io(error))
+                                    if matches!(
+                                        error.kind(),
+                                        std::io::ErrorKind::WouldBlock
+                                            | std::io::ErrorKind::TimedOut
+                                    ) =>
+                                {
+                                    break;
+                                }
+                                Err(_) => {
+                                    closed = true;
+                                    break;
                                 }
                             }
-                            Ok(Message::Close(_)) => break,
-                            Ok(_) => {}
-                            Err(tungstenite::Error::Io(error))
-                                if matches!(
-                                    error.kind(),
-                                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                                ) => {}
-                            Err(_) => break,
+                        }
+                        if closed {
+                            break;
                         }
                     }
                     let _ = socket.close(None);

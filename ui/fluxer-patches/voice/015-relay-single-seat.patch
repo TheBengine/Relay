@@ -1,0 +1,19 @@
+diff --git a/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx b/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
+index eea6e3ef..fdfa72f2 100644
+--- a/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
++++ b/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {isRelayShell} from '@app/relay/voice/RelayShell'; // relay-patch: Relay holds one voice seat per server
+ import Channels from '@app/features/channel/state/Channels';
+ import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
+@@ -123,6 +124,7 @@ export function checkMultipleConnections(
+ 	onJustJoin: () => void,
+ 	onCancel: () => void,
+ ): boolean {
++	if (isRelayShell()) return true; // relay-patch: Relay replaces any prior seat automatically
+ 	const user = Users.getCurrentUser();
+ 	if (!user) return true;
+ 	if (!GatewaySessions.foregroundConnection.socket) return true;

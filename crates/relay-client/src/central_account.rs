@@ -185,10 +185,10 @@ pub struct Account {
 
 fn handle_valid(handle: &str) -> bool {
     (3..=24).contains(&handle.len())
-        && handle.as_bytes()[0].is_ascii_lowercase()
+        && handle.as_bytes()[0].is_ascii_alphabetic()
         && handle
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 struct Transport {

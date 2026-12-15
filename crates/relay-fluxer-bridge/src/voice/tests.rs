@@ -497,6 +497,54 @@ fn repeating_the_same_room_does_not_rejoin() {
     let (mut c, _) = joined();
     let out = c.on_op4(op(Some("501")), room("v1"));
     assert!(nets(&out).is_empty());
+    // When Fluxer retries joining without a connection_id (for example after a
+    // client timeout while Rust already joined), Rust re-sends VOICE_STATE_UPDATE
+    // and VOICE_SERVER_UPDATE so Fluxer attaches to the live call.
+    let events = dispatches(&out);
+    assert_eq!(events[0].0, "VOICE_STATE_UPDATE");
+    assert_eq!(events[0].1["connection_id"], "relay-7");
+    assert_eq!(events[1].0, "VOICE_SERVER_UPDATE");
+    assert_eq!(events[1].1["connection_id"], "relay-7");
+}
+
+#[test]
+fn stale_connection_disconnect_while_idle_sends_leave_without_muting() {
+    let mut c = controller();
+    let mut disconnect = op(None);
+    disconnect.connection_id = Some("relay-99".into());
+    disconnect.self_mute = true;
+    disconnect.self_deaf = true;
+    let out = c.on_op4(disconnect, Target::Leave);
+    assert_eq!(nets(&out), [NetOut::Leave]);
+    assert!(!c.muted());
+    assert!(!c.deafened());
+}
+
+#[test]
+fn failed_video_ticket_clears_inflight_and_allows_reconnect() {
+    let (mut c, out) = joined();
+    let first_ticket = nets(&out)
+        .into_iter()
+        .find_map(|net| match net {
+            NetOut::VideoTicket { request_id, .. } => Some(request_id),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(c.video_request_id(), Some(first_ticket));
+    assert!(!c.on_video_failed(first_ticket + 1));
+    assert!(c.on_video_failed(first_ticket));
+    assert_eq!(c.video_request_id(), None);
+
+    let retry = c.reconnect_video(true);
+    let second_ticket = nets(&retry)
+        .into_iter()
+        .find_map(|net| match net {
+            NetOut::VideoTicket { request_id, .. } => Some(request_id),
+            _ => None,
+        })
+        .unwrap();
+    assert_ne!(first_ticket, second_ticket);
+    assert_eq!(c.video_request_id(), Some(second_ticket));
 }
 
 #[test]

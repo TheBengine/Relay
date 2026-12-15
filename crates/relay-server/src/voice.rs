@@ -37,6 +37,7 @@ pub(crate) struct VoiceSession {
     pub tunnel_sender: Option<tokio::sync::mpsc::Sender<(u64, bool, Vec<u8>)>>,
     pub tunnel_id: Option<String>,
     pub in_sequence: Option<u64>,
+    pub udp_in_sequence: Option<u64>,
     pub replay: ReplayWindow,
     pub out_sequence: u64,
     pub last_seen: u64,
@@ -233,6 +234,15 @@ pub(crate) fn relay_packet(
     source: SocketAddr,
     packet: &[u8],
 ) -> Vec<(SocketAddr, Vec<u8>)> {
+    relay_packet_from(state, source, packet, false)
+}
+
+fn relay_packet_from(
+    state: &AppState,
+    source: SocketAddr,
+    packet: &[u8],
+    tunneled: bool,
+) -> Vec<(SocketAddr, Vec<u8>)> {
     if !state.0.handover.writes_allowed()
         || packet.len() < UDP_HEADER_LEN + 17
         || packet.len() > UDP_MAX_PACKET
@@ -260,14 +270,25 @@ pub(crate) fn relay_packet(
     };
     match payload.first() {
         Some(0) if payload.len() == 1 => {
-            // A delayed keepalive from an old address must not undo a newer NAT binding.
-            if sender.remote != Some(source) && sender.in_sequence.is_some_and(|s| sequence <= s) {
+            // A delayed keepalive from an old UDP address must not undo a newer
+            // UDP NAT binding. Compare only against prior UDP sequences so
+            // higher-sequence WebSocket fallback traffic cannot trap UDP out.
+            if !tunneled
+                && sender.remote != Some(source)
+                && sender.udp_in_sequence.is_some_and(|s| sequence <= s)
+            {
                 return vec![];
             }
             if !sender.replay.accept(sequence) {
                 return vec![];
             }
-            sender.remote = Some(source);
+            if !tunneled {
+                sender.remote = Some(source);
+                sender.udp_in_sequence =
+                    Some(sender.udp_in_sequence.map_or(sequence, |s| s.max(sequence)));
+            } else if sender.remote.is_none() {
+                sender.remote = Some(source);
+            }
             sender.in_sequence = Some(sender.in_sequence.map_or(sequence, |s| s.max(sequence)));
             sender.last_seen = now();
             sender.recovery_deadline = None;
@@ -311,6 +332,10 @@ pub(crate) fn relay_packet(
         return vec![];
     }
     sender.in_sequence = Some(sender.in_sequence.map_or(sequence, |s| s.max(sequence)));
+    if !tunneled {
+        sender.udp_in_sequence =
+            Some(sender.udp_in_sequence.map_or(sequence, |s| s.max(sequence)));
+    }
     sender.last_seen = now();
     sender.recovery_deadline = None;
     if let Some((request, enabled, rtt)) = direct_voice::parse_request(&payload) {
@@ -630,7 +655,9 @@ async fn tunnel_session(
         return;
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let (sender, mut receiver) = tokio::sync::mpsc::channel::<(u64, bool, Vec<u8>)>(32);
+    // Bounded queue sized for short-packet voice (2.5-10 ms frames) across
+    // brief QUIC/TCP congestion without dropping frames into artificial loss.
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<(u64, bool, Vec<u8>)>(256);
     {
         let mut sessions = lock(&state.0.voice);
         let Some(session) = sessions.get_mut(&session_id).filter(|s| s.alive_at(now())) else {
@@ -651,7 +678,7 @@ async fn tunnel_session(
                     sessions.get(&session_id).filter(|s| s.alive_at(now()) && s.tunnel_id.as_deref() == Some(&id)).is_some_and(|recipient| sessions.get(&sender_id).filter(|s| s.alive_at(now())).is_some_and(|sender| sender_id == session_id || (!sender.state.muted && !recipient.state.deafened && (sender.channel_id == recipient.channel_id || (whisper && sender.whisper_channels.contains(&recipient.channel_id))) && sender.can_speak)))
                 };
                 if !allowed { continue; }
-                if tokio::time::timeout(std::time::Duration::from_millis(100), output.send(Message::Binary(packet.into()))).await.map_or(true, |result| result.is_err()) { break; }
+                if tokio::time::timeout(std::time::Duration::from_millis(2_000), output.send(Message::Binary(packet.into()))).await.map_or(true, |result| result.is_err()) { break; }
             },
             incoming = input.next() => {
                 match incoming {
@@ -662,7 +689,7 @@ async fn tunnel_session(
                             let Some(session) = sessions.get(&session_id).filter(|s| s.alive_at(now()) && s.tunnel_id.as_deref() == Some(&id)) else { break; };
                             session.remote.unwrap_or_else(|| "127.0.0.1:1".parse().unwrap())
                         };
-                        let outgoing = relay_packet(&state, source, &packet);
+                        let outgoing = relay_packet_from(&state, source, &packet, true);
                         let socket = lock(&state.0.voice_socket).clone();
                         if let Some(socket) = socket { deliver(&state, source, session_id, outgoing, &socket, true); }
                     },
@@ -1410,6 +1437,7 @@ mod tests {
             tunnel_sender: None,
             tunnel_id: None,
             in_sequence: None,
+            udp_in_sequence: None,
             replay: ReplayWindow::default(),
             out_sequence: 0,
             last_seen: now(),
@@ -1528,5 +1556,33 @@ mod tests {
         assert_eq!(lock(&state.0.voice)[&2].out_sequence, u64::MAX);
         assert!(relay_packet(&state, source, &encrypted(1, 1, [1; 32], &payload)).is_empty());
         assert_eq!(lock(&state.0.voice)[&2].out_sequence, u64::MAX);
+    }
+    #[test]
+    fn udp_keepalive_rebinds_past_higher_tunneled_sequence_without_allowing_old_udp() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = AppState::open(temp.path(), "test", 0).unwrap();
+        let placeholder: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        let udp_new: SocketAddr = "127.0.0.1:12001".parse().unwrap();
+        let udp_old: SocketAddr = "127.0.0.1:12002".parse().unwrap();
+        let mut s = session(1, "voice", placeholder);
+        s.remote = None;
+        lock(&state.0.voice).insert(1, s);
+        // WebSocket fallback binds placeholder and advances in_sequence to 20.
+        relay_packet_from(&state, placeholder, &encrypted(1, 10, [1; 32], &[0]), true);
+        let mut ping = vec![UDP_PING];
+        ping.extend(99u64.to_le_bytes());
+        assert_eq!(
+            relay_packet_from(&state, placeholder, &encrypted(1, 20, [1; 32], &ping), true).len(),
+            1
+        );
+        assert_eq!(lock(&state.0.voice)[&1].remote, Some(placeholder));
+        assert_eq!(lock(&state.0.voice)[&1].udp_in_sequence, None);
+        // A UDP keepalive with a sequence below the WebSocket stream still rebinds UDP.
+        relay_packet_from(&state, udp_new, &encrypted(1, 15, [1; 32], &[0]), false);
+        assert_eq!(lock(&state.0.voice)[&1].remote, Some(udp_new));
+        assert_eq!(lock(&state.0.voice)[&1].udp_in_sequence, Some(15));
+        // A delayed keepalive from an older UDP address with sequence <= 15 is still rejected.
+        relay_packet_from(&state, udp_old, &encrypted(1, 14, [1; 32], &[0]), false);
+        assert_eq!(lock(&state.0.voice)[&1].remote, Some(udp_new));
     }
 }

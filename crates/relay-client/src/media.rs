@@ -4568,8 +4568,9 @@ fn voice_worker(mut w: VoiceWorker) {
             private_receive_generation = generation;
         }
         wait.begin_receive();
-        // Drain in bounded batches so a busy peer cannot starve capture/playback.
-        for _ in 0..64 {
+        // Drain in bounded batches so a busy peer cannot starve capture/playback,
+        // while still absorbing short-packet catch-up bursts in one worker pass.
+        for _ in 0..128 {
             let tunnel_packet = w
                 .controls
                 .tunnel
@@ -4876,6 +4877,11 @@ fn voice_worker(mut w: VoiceWorker) {
                         && send_tunnel_control(&w, &mut sequence, &probe)
                     {
                         pending_tcp_probes.record(probe_id, now);
+                    }
+                    if !w.counters.udp_reachable() {
+                        // Re-bind the server's UDP remote before probing so an Iroh
+                        // reconnect or WebSocket fallback never leaves UDP pings dropped.
+                        send_packet(&w, &mut sequence, &[0]);
                     }
                     if send_packet(&w, &mut sequence, &probe) {
                         pending_probes.record(probe_id, now);

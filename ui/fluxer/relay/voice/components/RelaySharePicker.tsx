@@ -86,6 +86,7 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 	const hardware = relayCallState.hardwareScreen;
 	const [layered, setLayered] = useState(relayCallState.share.layered);
 	const [starting, setStarting] = useState(false);
+	const [shareError, setShareError] = useState<string | null>(null);
 
 	useEffect(() => {
 		let live = true;
@@ -123,6 +124,7 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 		async (sourceId: string | null) => {
 			if (!sourceId || starting) return;
 			setStarting(true);
+			setShareError(null);
 			try {
 				const choice = {
 					sourceId,
@@ -133,8 +135,12 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 				// Switching is a new start in Rust: it replaces the running share.
 				await host.call('call.startScreen', choice);
 				ModalCommands.pop();
-			} catch {
-				// Rust sends the reason as a `call` error event; the call view shows it.
+			} catch (error) {
+				const message =
+					error instanceof Error && error.message
+						? error.message
+						: 'Relay could not start screen sharing.';
+				setShareError(message);
 			} finally {
 				setStarting(false);
 			}
@@ -199,6 +205,11 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 					onChange={setLayered}
 					data-flx="relay.share-picker.layered"
 				/>
+				{shareError && (
+					<p role="alert" data-flx="relay.share-picker.share-error">
+						{shareError}
+					</p>
+				)}
 			</Modal.Content>
 			<Modal.Footer data-flx="relay.share-picker.footer">
 				<Button

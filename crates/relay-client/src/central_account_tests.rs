@@ -157,12 +157,11 @@ fn provider_configuration_is_explicit_https_and_same_origin_only() {
     ] {
         assert!(!good.allows(&Url::parse(url).unwrap()));
     }
-    for handle in ["alice_shared", "a12", "very_long_name_123456789"] {
+    for handle in ["alice_shared", "Alice", "Ninja", "ninja", "a12", "very_long_name_123456789"] {
         assert!(handle_valid(handle));
     }
     for handle in [
         "ab",
-        "Alice",
         "1alice",
         "alice.bob",
         "æble",

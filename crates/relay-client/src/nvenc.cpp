@@ -5,6 +5,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <array>
+#include <cstring>
 #include <memory>
 #include <vector>
 #include "nvEncodeAPI.h"
@@ -27,6 +28,7 @@ struct Session {
     NV_ENC_CONFIG config{};
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
+    ComPtr<ID3D11Texture2D> staging;
     void* enc = nullptr;
     std::array<Slot, 4> slots{};
     unsigned head = 0, pending = 0;
@@ -132,6 +134,8 @@ struct Session {
         auto& rc = config.rcParams;
         rc.rateControlMode = NV_ENC_PARAMS_RC_CBR;
         rc.averageBitRate = rc.maxBitRate = bps;
+        rc.vbvBufferSize = bps / 2;
+        rc.vbvInitialDelay = rc.vbvBufferSize;
         rc.enableLookahead = rc.lookaheadDepth = 0;
         rc.zeroReorderDelay = 1;
         auto& avc = config.encodeCodecConfig.h264Config;
@@ -140,6 +144,14 @@ struct Session {
         avc.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
         init.encodeConfig = &config;
         if (api.nvEncInitializeEncoder(enc, &init)) return false;
+        D3D11_TEXTURE2D_DESC stage{};
+        stage.Width = init.encodeWidth;
+        stage.Height = init.encodeHeight;
+        stage.MipLevels = stage.ArraySize = stage.SampleDesc.Count = 1;
+        stage.Format = DXGI_FORMAT_NV12;
+        stage.Usage = D3D11_USAGE_STAGING;
+        stage.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(device->CreateTexture2D(&stage, nullptr, &staging))) return false;
         for (auto& s : slots) if (!create_slot(s)) return false;
         bytes.reserve(4194304);
         return true;
@@ -161,6 +173,8 @@ extern "C" int relay_nv_rate(Session* s, int bps) noexcept {
     change.reInitEncodeParams = s->init;
     auto next = s->config;
     next.rcParams.averageBitRate = next.rcParams.maxBitRate = bps;
+    next.rcParams.vbvBufferSize = bps / 2;
+    next.rcParams.vbvInitialDelay = next.rcParams.vbvBufferSize;
     change.reInitEncodeParams.encodeConfig = &next;
     if (s->api.nvEncReconfigureEncoder(s->enc, &change)) return -1;
     s->config = next;
@@ -172,7 +186,22 @@ extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, l
     if (!src || len != size_t(w)*h*3/2 || pts < 0) return -1;
     if (s->pending == s->slots.size()) return 1; // bounded backpressure
     auto& slot = s->slots[(s->head + s->pending) % s->slots.size()];
-    s->context->UpdateSubresource(slot.texture.Get(), 0, nullptr, src, w, 0);
+    D3D11_MAPPED_SUBRESOURCE uploaded{};
+    if (FAILED(s->context->Map(s->staging.Get(), 0, D3D11_MAP_WRITE, 0, &uploaded)) ||
+        !uploaded.pData || uploaded.RowPitch < w) {
+        return -1;
+    }
+    auto* dst = static_cast<unsigned char*>(uploaded.pData);
+    for (unsigned y = 0; y < h; ++y) {
+        std::memcpy(dst + size_t(y) * uploaded.RowPitch, src + size_t(y) * w, w);
+    }
+    const unsigned char* src_uv = src + size_t(w) * h;
+    unsigned char* dst_uv = dst + size_t(h) * uploaded.RowPitch;
+    for (unsigned y = 0; y < h / 2; ++y) {
+        std::memcpy(dst_uv + size_t(y) * uploaded.RowPitch, src_uv + size_t(y) * w, w);
+    }
+    s->context->Unmap(s->staging.Get(), 0);
+    s->context->CopyResource(slot.texture.Get(), s->staging.Get());
     NV_ENC_MAP_INPUT_RESOURCE map{};
     map.version = NV_ENC_MAP_INPUT_RESOURCE_VER;
     map.registeredResource = slot.registered;
@@ -182,7 +211,7 @@ extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, l
     pic.version = NV_ENC_PIC_PARAMS_VER;
     pic.inputWidth = w;
     pic.inputHeight = h;
-    pic.inputPitch = w; // The mapped D3D texture does not expose a row pitch.
+    pic.inputPitch = 0; // DirectX input resources supply their own surface pitch.
     pic.inputTimeStamp = pts;
     pic.inputDuration = 1000000 / s->init.frameRateNum;
     pic.inputBuffer = slot.mapped;
@@ -192,7 +221,11 @@ extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, l
     pic.pictureStruct = NV_ENC_PIC_STRUCT_FRAME;
     if (s->refresh) pic.encodePicFlags = NV_ENC_PIC_FLAG_FORCEIDR | NV_ENC_PIC_FLAG_OUTPUT_SPSPPS;
     auto result = s->api.nvEncEncodePicture(s->enc, &pic);
-    if (result != NV_ENC_SUCCESS && result != NV_ENC_ERR_NEED_MORE_INPUT) return -1;
+    if (result != NV_ENC_SUCCESS && result != NV_ENC_ERR_NEED_MORE_INPUT) {
+        s->api.nvEncUnmapInputResource(s->enc, slot.mapped);
+        slot.mapped = nullptr;
+        return -1;
+    }
     ++s->pending;
     s->refresh = false;
     return 0;

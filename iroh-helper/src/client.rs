@@ -15,7 +15,10 @@ use iroh::{endpoint::Connection, Endpoint, EndpointAddr, EndpointId, RelayUrl};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tokio::{
@@ -76,6 +79,7 @@ struct Link {
     voice_socket: Arc<UdpSocket>,
     /// Where the application's voice packets come from, learned from the first one.
     voice_app: Arc<Mutex<Option<SocketAddr>>>,
+    reconnecting: Arc<AtomicBool>,
 }
 
 struct Route {
@@ -246,6 +250,7 @@ impl Route {
             connection: Arc::new(tokio::sync::Mutex::new(None)),
             voice_socket,
             voice_app: Arc::new(Mutex::new(None)),
+            reconnecting: Arc::new(AtomicBool::new(false)),
         };
         let gateway = tokio::spawn(gateway_loop(listener, link.clone()));
         let voice = tokio::spawn(voice_out_loop(link.clone()));
@@ -315,6 +320,7 @@ async fn gateway_loop(listener: TcpListener, link: Link) {
         if !from.ip().is_loopback() {
             continue;
         }
+        let _ = socket.set_nodelay(true);
         let link = link.clone();
         tokio::spawn(async move {
             let _ = tunnel(socket, link).await;
@@ -351,14 +357,29 @@ async fn voice_out_loop(link: Link) {
             continue;
         }
         *link.voice_app.lock().unwrap() = Some(from);
-        let slot = link.connection.lock().await;
-        if let Some(connection) = slot.as_ref().filter(|c| c.close_reason().is_none()) {
+        let live = {
+            let slot = link.connection.lock().await;
+            slot.as_ref()
+                .filter(|c| c.close_reason().is_none())
+                .cloned()
+        };
+        if let Some(connection) = live {
             // Too large for this path: dropped, never split.
             drops.record(
                 connection
                     .send_datagram(Bytes::copy_from_slice(&buffer[..length]))
                     .is_err(),
             );
+        } else if link
+            .reconnecting
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let link = link.clone();
+            tokio::spawn(async move {
+                let _ = ensure_connection(&link).await;
+                link.reconnecting.store(false, Ordering::Release);
+            });
         }
     }
 }

@@ -903,7 +903,7 @@ mod tests {
         assert_eq!(new.latency_mode(), super::LatencyMode::Adaptive);
         assert_eq!(new.jitter_ms, 10);
         let budget = new.voice_delay_budget();
-        assert_eq!((budget.receive_min_ms, budget.receive_max_ms), (10, 80));
+        assert_eq!((budget.receive_min_ms, budget.receive_max_ms), (20, 80));
         assert!(new.echo_cancellation);
         assert!(new.automatic_sensitivity());
         assert_eq!(new.input_device, None);
@@ -1012,12 +1012,12 @@ mod tests {
         settings.set_latency_mode(LatencyMode::Adaptive);
         let automatic = settings.voice_delay_budget();
         let (low, high) = automatic.total_ms().unwrap();
-        assert_ms(high - low, 70.0);
+        assert_ms(high - low, 60.0);
         assert!(automatic.label().contains('–'));
         settings.set_latency_mode(LatencyMode::Balanced);
         assert_ms(
             settings.voice_delay_budget().total_ms().unwrap().0 - low,
-            30.0,
+            20.0,
         );
     }
 

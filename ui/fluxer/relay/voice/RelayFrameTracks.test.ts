@@ -137,6 +137,18 @@ describe('RelayFrameTracks', () => {
 		expect(s.acks).toHaveLength(0);
 	});
 
+	it('tracks active stream events before any room subscribes', () => {
+		const s = setup();
+		for (const handler of s.handlers) {
+			handler({type: 'stream', stream: '20:screen', userId: '20', source: 'screen_share', active: true});
+		}
+		expect(s.tracks.liveStreams().has('20:screen')).toBe(true);
+		for (const handler of s.handlers) {
+			handler({type: 'stream', stream: '20:screen', userId: '20', source: 'screen_share', active: false});
+		}
+		expect(s.tracks.liveStreams().has('20:screen')).toBe(false);
+	});
+
 	it('stops tracks and listeners when disposed', () => {
 		const s = setup();
 		s.tracks.track('a:camera');

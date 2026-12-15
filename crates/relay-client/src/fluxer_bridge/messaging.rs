@@ -3694,9 +3694,12 @@ fn on_update(core: &mut Core, update: &Update) {
             }
         }
         Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
-        Update::Bootstrap(bootstrap) => {
+        Update::Bootstrap(bootstrap) | Update::CommunityBootstrap { bootstrap, .. } => {
             protection::sync(core, &bootstrap.server_id);
             send_pending_firsts(core, &bootstrap.server_id)
+        }
+        Update::Messages { target, messages } => {
+            messages_refreshed(core, target, messages);
         }
         Update::Connected { bootstrap, .. } => {
             prefetch(core, bootstrap);
@@ -4063,6 +4066,62 @@ fn edited(core: &mut Core, message_id: &str) {
         None => Response::no_content(),
     };
     core.complete(ticket, response);
+}
+
+fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
+    let Some(server_id) = core.active_server().map(str::to_owned) else {
+        return;
+    };
+    let own = own_user_id(core, &server_id);
+    let had_cache = state(|s| {
+        s.cache
+            .get(&target_key(&server_id, target))
+            .is_some_and(|list| !list.is_empty())
+    });
+    let previous = remember(&server_id, &own, messages);
+    let guild = guild_of(core, &server_id, target);
+    for (message, before) in messages.iter().zip(previous) {
+        match before {
+            Some(before) => {
+                let body_changed = before.content != message.content
+                    || before.edited_at != message.edited_at
+                    || before.pinned_at != message.pinned_at
+                    || before.attachments.len() != message.attachments.len();
+                if body_changed {
+                    if let Some(value) =
+                        to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                    {
+                        core.dispatch(events::message_event(
+                            "MESSAGE_UPDATE",
+                            value,
+                            guild.as_deref(),
+                        ));
+                    }
+                } else if !same_reactions(&before.reactions, &message.reactions) {
+                    reaction_events(
+                        core,
+                        &server_id,
+                        target,
+                        &message.id,
+                        &before.reactions,
+                        &message.reactions,
+                    );
+                }
+            }
+            None if had_cache => {
+                if let Some(value) =
+                    to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                {
+                    core.dispatch(events::message_event(
+                        "MESSAGE_CREATE",
+                        value,
+                        guild.as_deref(),
+                    ));
+                }
+            }
+            None => {}
+        }
+    }
 }
 
 fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageChange) {

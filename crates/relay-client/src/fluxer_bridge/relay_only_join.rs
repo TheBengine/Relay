@@ -818,9 +818,9 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
 /// the one Relay opens next time, and send the invitation's device proof once.
 fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protocol::Bootstrap) {
     let mut saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
-    // A guest never typed a username; the server chose it.
+    // Remember the server's canonical username regardless of input casing.
     let guest = bootstrap.user.role == relay_protocol::GUEST_ROLE;
-    let username = if guest { bootstrap.user.username.clone() } else { join.form.username.trim().to_owned() };
+    let username = bootstrap.user.username.clone();
     if let Some(entry) = saved.iter_mut().find(|s| s.url == url) {
         entry.guest = guest;
         entry.username = username;
