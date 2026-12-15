@@ -175,7 +175,7 @@ export function RelayPanel({panel, guildId, tabId}: Props) {
 									))}
 								</div>
 							)}
-							{section.actions.length > 0 && <div className={styles.row}>{section.actions.map((a) => button(a))}</div>}
+							{section.actions.length > 0 && <div className={styles.row}>{section.actions.map((a) => panel === 'updates' && a.id.startsWith('restart_') ? null : button(a))}</div>}
 						</div>
 					</SettingsSection>
 				))}

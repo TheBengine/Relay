@@ -148,10 +148,7 @@ pub(super) fn shutdown() {
     hosts::shutdown();
 }
 
-/// Answers no route; a request from the page counts as the person being
-/// there, which the automatic update restart waits for.
 fn rest(_: &mut Core, _: &super::Request) -> Option<super::Outcome> {
-    updates::note_input();
     None
 }
 
@@ -159,7 +156,6 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     if methods::owner(method) != Some(Owner::RelayOnly) {
         return false;
     }
-    updates::note_input();
     let reply = match u32::try_from(id) {
         Ok(id) => {
             let params = match params {

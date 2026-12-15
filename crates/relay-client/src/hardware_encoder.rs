@@ -1,5 +1,5 @@
 //! Windows hardware H.264 transforms, opened only by an explicit video publication.
-//! Input is bounded NV12; this path still uses CPU staging, not zero-copy capture.
+//! Native encoders accept shared D3D11 textures with bounded CPU input as fallback.
 use crate::capture::valid_video_dimensions;
 use std::{collections::VecDeque, mem::ManuallyDrop, ptr};
 use windows::{
@@ -109,6 +109,8 @@ extern "C" {
     fn relay_nv_key(e: Handle);
     fn relay_nv_rate(e: Handle, bps: i32) -> i32;
     fn relay_nv_send(e: Handle, src: *const u8, len: usize, pts: i64) -> i32;
+    fn relay_nv_texture(e: Handle, texture: Handle, pts: i64, pixels: *mut u8,
+        bytes: usize, width: u32, height: u32) -> i32;
     fn relay_nv_poll(e: Handle, ptr: *mut *const u8, pts: *mut i64) -> i32;
     fn relay_amf_create(adapter: Handle, w: i32, h: i32, fps: i32, bps: i32) -> Handle;
     fn relay_amf_destroy(e: Handle);
@@ -123,6 +125,8 @@ extern "C" {
         rgba: bool,
         pts: i64,
     ) -> i32;
+    fn relay_amf_texture(e: Handle, texture: Handle, pts: i64, pixels: *mut u8,
+        bytes: usize, width: u32, height: u32) -> i32;
     fn relay_amf_poll(e: Handle, ptr: *mut *const u8, pts: *mut i64) -> i32;
 }
 
@@ -297,6 +301,53 @@ impl HardwareEncoder {
         self.watch.submitted(now);
         self.timing.submit(pts, now);
     }
+    pub fn accepts_texture(&self) -> bool {
+        matches!(self.backend, Backend::Native(_))
+    }
+
+    pub fn submit_texture(
+        &mut self,
+        frame: &crate::graphics_capture::GpuFrame,
+        pts: i64,
+        preview: Option<&mut eframe::egui::ColorImage>,
+    ) -> Result<bool, String> {
+        use std::sync::atomic::Ordering;
+        if frame.disabled.load(Ordering::Acquire) {
+            return Ok(false);
+        }
+        let Backend::Native(native) = &self.backend else {
+            frame.disabled.store(true, Ordering::Release);
+            return Ok(false);
+        };
+        let submit = match native.vendor {
+            Vendor::Amd => relay_amf_texture,
+            Vendor::Nvidia => relay_nv_texture,
+        };
+        let (pixels, bytes, w, h) = match preview {
+            Some(image) => {
+                let [w, h] = image.size;
+                let data = image.as_raw_mut();
+                (data.as_mut_ptr(), data.len(), w as u32, h as u32)
+            }
+            None => (ptr::null_mut(), 0, 0, 0),
+        };
+        // No pointers escape the call. The encoder owns its own NV12 surface.
+        match unsafe { submit(native.handle.as_ptr(), frame.texture.as_raw(), pts, pixels, bytes, w, h) } {
+            0 => {
+                self.observe_input(pts);
+                Ok(true)
+            }
+            1 => Ok(false), // bounded NVENC queue
+            2 => {
+                // Incompatible devices, unsupported scaling or unavailable shared resources.
+                // Resume the same WGC session with CPU staging on its next frame.
+                frame.disabled.store(true, Ordering::Release);
+                Ok(false)
+            }
+            _ => Err("Hardware texture encoding failed".into()),
+        }
+    }
+
     pub fn gpu_conversion(&self) -> bool {
         matches!(&self.backend, Backend::Native(n) if n.vendor==Vendor::Amd)
     }

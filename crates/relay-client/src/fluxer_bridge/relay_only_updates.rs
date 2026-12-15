@@ -93,16 +93,6 @@ pub(super) fn action(core: &Core, params: &Value) -> Result<PanelView, ApiError>
     })
 }
 
-/// The person did something in the page (a REST request or a Relay call).
-/// The automatic restart waits for two minutes without this.
-pub(super) fn note_input() {
-    UPDATES.with(|cell| {
-        if let Some(updates) = cell.borrow_mut().as_mut() {
-            updates.controller.note_input();
-        }
-    });
-}
-
 pub(super) fn on_update(update: &Update) {
     UPDATES.with(|cell| {
         let mut cell = cell.borrow_mut();

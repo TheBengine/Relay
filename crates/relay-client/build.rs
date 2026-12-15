@@ -200,6 +200,7 @@ fn main() {
     );
     verify_native_cryptor();
     if env::var_os("CARGO_FEATURE_NATIVE_RTC").is_some() {
+        println!("cargo:rerun-if-changed=src/gpu_frames.h");
         println!("cargo:rerun-if-changed=src/amf.cpp");
         println!("cargo:rerun-if-changed=src/nvenc.cpp");
         println!("cargo:rerun-if-changed=../../vendor/nv-codec-headers");

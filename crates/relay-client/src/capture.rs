@@ -325,10 +325,24 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
 
 #[cfg(feature = "native-rtc")]
 pub struct RawCaptureFrame {
+    #[cfg(windows)]
+    pub(crate) gpu: Option<crate::graphics_capture::GpuFrame>,
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
     pub timestamp_us: i64,
+}
+
+pub(crate) enum FrameInput {
+    Cpu(DynamicImage),
+    #[cfg(all(windows, feature = "native-rtc"))]
+    Shared(RawCaptureFrame),
+}
+
+impl From<DynamicImage> for FrameInput {
+    fn from(image: DynamicImage) -> Self {
+        Self::Cpu(image)
+    }
 }
 
 #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
@@ -376,6 +390,8 @@ impl FrameSink {
                 }
                 let rgba = image.into_rgba8();
                 Ok(CapturedFrame::Raw(RawCaptureFrame {
+                    #[cfg(windows)]
+                    gpu: None,
                     width: rgba.width(),
                     height: rgba.height(),
                     rgba: rgba.into_raw(),
@@ -479,7 +495,7 @@ impl CaptureSession {
         source: CaptureSource,
         options: CaptureOptions,
     ) -> Result<Self, String> {
-        Self::start_screen_output(FrameSink::Jpeg(tx), generation, source, options)
+        Self::start_screen_output(FrameSink::Jpeg(tx), generation, source, options, false)
     }
     #[cfg(feature = "native-rtc")]
     pub fn start_screen_raw(
@@ -487,8 +503,9 @@ impl CaptureSession {
         generation: u64,
         source: CaptureSource,
         options: CaptureOptions,
+        direct: bool,
     ) -> Result<Self, String> {
-        Self::start_screen_output(FrameSink::Raw(tx), generation, source, options)
+        Self::start_screen_output(FrameSink::Raw(tx), generation, source, options, direct)
     }
     #[cfg(any(test, feature = "native-rtc"))]
     fn start_screen_output(
@@ -496,6 +513,7 @@ impl CaptureSession {
         generation: u64,
         source: CaptureSource,
         options: CaptureOptions,
+        direct: bool,
     ) -> Result<Self, String> {
         let name = source.name.clone();
         #[cfg(all(windows, feature = "native-rtc"))]
@@ -503,7 +521,7 @@ impl CaptureSession {
             return Self::start(tx, "screen", generation, options, name, move |stop| {
                 let mut capture = crate::graphics_capture::GraphicsCapture::open(&source, stop)?;
                 Ok((
-                    move || capture.capture(),
+                    move || capture.next_input(direct),
                     "Windows.Graphics.Capture · D3D11".into(),
                 ))
             });
@@ -732,7 +750,7 @@ impl CaptureSession {
     }
 
     #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
-    fn start<F, G>(
+    fn start<F, G, I>(
         tx: FrameSink,
         kind: &'static str,
         generation: u64,
@@ -742,7 +760,8 @@ impl CaptureSession {
     ) -> Result<Self, String>
     where
         F: FnOnce(Arc<AtomicBool>) -> Result<(G, String), String> + Send + 'static,
-        G: FnMut() -> Result<DynamicImage, String> + 'static,
+        G: FnMut() -> Result<I, String> + 'static,
+        I: Into<FrameInput>,
     {
         let mut options = options.normalized();
         if matches!(&tx, FrameSink::Jpeg(_)) {
@@ -791,13 +810,15 @@ impl CaptureSession {
                     let started = Instant::now();
                     let result = capture().and_then(|image| {
                         let encode_started = Instant::now();
-                        let frame = tx.encode(
-                            kind,
-                            generation,
-                            image,
-                            options,
-                            capture_clock.elapsed().as_micros().min(i64::MAX as u128) as i64,
-                        )?;
+                        let timestamp = capture_clock.elapsed().as_micros().min(i64::MAX as u128) as i64;
+                        let frame = match image.into() {
+                            FrameInput::Cpu(image) => tx.encode(kind, generation, image, options, timestamp)?,
+                            #[cfg(all(windows, feature = "native-rtc"))]
+                            FrameInput::Shared(mut frame) => {
+                                frame.timestamp_us = timestamp;
+                                CapturedFrame::Raw(frame)
+                            }
+                        };
                         Ok((frame, encode_started.elapsed()))
                     });
                     let mut congestion = false;
@@ -810,11 +831,19 @@ impl CaptureSession {
                             }
                             worker_ready.store(true, Ordering::Release);
                             let (width, height) = frame.dimensions();
+                            #[cfg(all(windows, feature = "native-rtc"))]
+                            let gpu = matches!(&frame, CapturedFrame::Raw(raw) if raw.gpu.is_some());
                             match tx.send(frame) {
                                 Ok(()) => {
                                     measured_frames += 1;
                                     if let Ok(mut stats) = worker_stats.lock() {
                                         stats.frames += 1;
+                                        #[cfg(all(windows, feature = "native-rtc"))]
+                                        if kind == "screen" && matches!(tx, FrameSink::Raw(_)) {
+                                            let path = if gpu { "Windows.Graphics.Capture · D3D11 shared" }
+                                                else { "Windows.Graphics.Capture · CPU staging" };
+                                            if stats.device_format != path { stats.device_format = path.into(); }
+                                        }
                                         stats.actual_width = width;
                                         stats.actual_height = height;
                                         stats.encode_ms = elapsed.as_secs_f32() * 1000.0;

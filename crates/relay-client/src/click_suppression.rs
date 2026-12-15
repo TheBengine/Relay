@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 pub enum NoiseStrength {
     /// Clicks between words only; the voice is never touched.
     Low = 0,
-    #[default]
     Normal = 1,
     /// Strongest: also quiets clicks while talking, and most sound that is not voice.
+    #[default]
     High = 2,
 }
 

@@ -8,6 +8,7 @@
 // before the page was ready is not lost.
 
 import {RelayHost} from './host/RelayHost';
+import {watchRestart} from './settings/RelayRestart';
 import type {FlowKind} from './state/FlowTypes';
 
 interface ScreenRequest {
@@ -29,6 +30,7 @@ export function setStartLoginCompleter(completer: StartLoginCompleter | null): v
 export function startRelay(): void {
 	if (started || !RelayHost.connected) return;
 	started = true;
+	watchRestart();
 	const take = () => {
 		RelayHost.call<ScreenRequest | null>('screens.take')
 			.then((request) => {

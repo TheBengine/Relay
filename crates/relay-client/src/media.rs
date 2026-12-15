@@ -4505,7 +4505,8 @@ fn voice_worker(mut w: VoiceWorker) {
     let wait = crate::audio_wake::WorkerWait::new(&w.controls.wake, &w.socket);
     let mut sequence = 1u64;
     let mut media_sequence = 1u64;
-    // Voice first: sustained incoming trouble throttles video, uploads and copies.
+    // Ignore bandwidth samples collected before this voice worker joined.
+    let voice_joined = Instant::now();
     let mut voice_first = crate::voice_priority::Detector::default();
     let _clear_voice_first = crate::voice_priority::ClearOnExit;
     let mut sample_clock = 0u64;
@@ -5334,7 +5335,9 @@ fn voice_worker(mut w: VoiceWorker) {
                 );
             }
         }
-        crate::voice_priority::publish(voice_first.observe(incoming, now));
+        crate::voice_priority::set_transmitting(w.controls.transmitting.load(Ordering::Relaxed));
+        let quality = crate::voice_priority::bidirectional_quality(incoming, copy_peers.reports(now));
+        crate::voice_priority::publish(voice_first.observe_live(quality, now, voice_joined));
         let priority_users = w
             .controls
             .priority_users

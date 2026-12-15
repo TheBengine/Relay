@@ -2615,8 +2615,8 @@ msgid "Try an alternative way to keep speech volume even. Use the microphone tes
 msgstr "Prøv en anden måde at holde talens lydstyrke jævn på. Brug mikrofontesten til at sammenligne. Behandler mindst 10 ms ad gangen, også med kortere stemmepakker."
 
 #: relay_web/audio.rs:301
-msgid "Automatic · 20–80 ms · Recommended"
-msgstr "Automatisk · 20–80 ms · Anbefalet"
+msgid "Automatic · 5–80 ms · Recommended"
+msgstr "Automatisk · 5–80 ms · Anbefalet"
 
 #: relay_web/audio.rs:302
 msgid "Low latency · 10 ms · Stable networks"
@@ -2631,8 +2631,8 @@ msgid "Custom receive buffer"
 msgstr "Tilpasset modtagebuffer"
 
 #: relay_web/audio.rs:306
-msgid "Automatic is the default for new profiles. It starts at 20 ms so slightly delayed packets still arrive on time, and adds buffering separately for each speaker only when their audio arrives unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay."
-msgstr "Automatisk er standard for nye profiler. Den starter på 20 ms, så let forsinkede pakker stadig når frem til tiden, og lægger kun ekstra buffer til for hver taler for sig, når deres lyd ankommer ujævnt. Lav forsinkelse bruger et fast mål på 10 ms med mindre plads til ujævn ankomst, så brug den på en stabil kablet eller lokal forbindelse. Hvis lyden hakker, så vælg Automatisk eller Balanceret. Det er modtagemål, ikke den samlede forsinkelse i opkaldet."
+msgid "Automatic is the default for new profiles. It starts at 20 ms and adapts separately for each speaker, down to 5 ms on stable connections and up to 80 ms when packets arrive unevenly. Low latency uses a fixed 10 ms target with less room for uneven arrival, so use it on a stable wired or local connection. If audio breaks up, choose Automatic or Balanced. These are receive targets, not total call delay."
+msgstr "Automatisk er standard for nye profiler. Den starter på 20 ms og tilpasser sig hver taler, ned til 5 ms på stabile forbindelser og op til 80 ms ved ujævn pakkeankomst. Lav forsinkelse bruger et fast mål på 10 ms med mindre plads til ujævn ankomst, så brug den på en stabil kablet eller lokal forbindelse. Hvis lyden hakker, så vælg Automatisk eller Balanceret. Det er modtagemål, ikke den samlede forsinkelse i opkaldet."
 
 #: relay_web/audio.rs:313
 msgid "Shorter packets send audio sooner and use more network overhead. Everyone needs an updated Relay client to receive 2.5 ms packets. Noise suppression and echo cancellation process at least 10 ms at a time."
@@ -5088,3 +5088,18 @@ msgstr "Søg efter opdateringer ved opstart og hver sjette time. En installeret 
 
 msgid "Already have a server elsewhere? Go back and choose Sign in to a server."
 msgstr "Har du allerede en server et andet sted? Gå tilbage og vælg Log ind på en server."
+
+msgid "Restart"
+msgstr "Genstart"
+
+msgid "Restarting Relay disconnects members of your local server."
+msgstr "Hvis du genstarter Relay, mister medlemmerne af din lokale server forbindelsen."
+
+msgid "Automatic downloads paused until you reopen Relay."
+msgstr "Automatiske downloads er sat på pause, indtil du åbner Relay igen."
+
+msgid "Check after startup and every six hours. Relay downloads and verifies updates automatically when installed. Choose Restart at the top of Relay to apply an update."
+msgstr "Søg efter opdateringer ved opstart og hver sjette time. En installeret kopi af Relay henter og kontrollerer opdateringer automatisk. Vælg Genstart øverst i Relay for at installere opdateringen."
+
+msgid "Update paused because a call or another operation started. Relay stays open; choose Restart when you're ready."
+msgstr "Opdateringen blev sat på pause på grund af et opkald eller en anden handling. Relay forbliver åben. Vælg Genstart, når du er klar."

@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <wrl/client.h>
+#include "gpu_frames.h"
 #include <memory>
 #include <cstring>
 #include "core/Factory.h"
@@ -26,6 +27,7 @@ struct Encoder {
     AMFComponentPtr codec, converter;
     AMFBufferPtr output;
     int width, height, fps, input_width = 0, input_height = 0;
+    relay_gpu::Frames frames;
     bool refresh = true;
 
     ~Encoder() {
@@ -189,5 +191,60 @@ extern "C" int relay_amf_poll(Encoder* e, const unsigned char** ptr, long long* 
         *ptr = static_cast<const unsigned char*>(e->output->GetNative());
         *pts = data->GetPts()/10;
         return int(e->output->GetSize());
+    } catch (...) { return -1; }
+}
+
+// The capture pool owns the source. Copy just the active rectangle before
+// returning its frame to WGC, including during a window resize.
+extern "C" ID3D11Texture2D* relay_share_frame(ID3D11Texture2D* src, ID3D11Texture2D* slot,
+                                             UINT w, UINT h) noexcept {
+    if (!src || w < 2 || h < 2 || w > 3840 || h > 2160) return nullptr;
+    D3D11_TEXTURE2D_DESC desc{};
+    src->GetDesc(&desc);
+    if (desc.Width < w || desc.Height < h || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+        desc.SampleDesc.Count != 1) return nullptr;
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    src->GetDevice(&device);
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> dst = slot;
+    if (dst) {
+        dst->GetDesc(&desc);
+        if (desc.Width != w || desc.Height != h) dst.Reset();
+    }
+    if (!dst) {
+        desc = {};
+        desc.Width = w; desc.Height = h;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &dst))) return nullptr;
+    }
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    device->GetImmediateContext(&ctx);
+    relay_gpu::SharedLock lock;
+    if (!lock.acquire(dst.Get())) return nullptr;
+    D3D11_BOX area{0,0,0,w,h,1};
+    ctx->CopySubresourceRegion(dst.Get(), 0, 0, 0, 0, src, 0, &area);
+    return lock.release() ? dst.Detach() : nullptr;
+}
+
+// 2 requests the existing CPU capture path; no input has reached the codec.
+extern "C" int relay_amf_texture(Encoder* e, ID3D11Texture2D* src, long long pts,
+                                unsigned char* pixels, size_t bytes, UINT pw, UINT ph) noexcept {
+    try {
+        if (pts < 0 || pts > INT64_MAX/10) return -1;
+        AMFSurfacePtr surface;
+        if (e->context->AllocSurface(AMF_MEMORY_DX11, AMF_SURFACE_NV12,
+                                    e->width, e->height, &surface) != AMF_OK || !surface) return 2;
+        auto plane = surface->GetPlaneAt(0);
+        if (!plane) return 2;
+        {
+            AMFContext::AMFDX11Locker lock(e->context);
+            if (!e->frames.transfer(e->device.Get(), src, static_cast<ID3D11Texture2D*>(plane->GetNative()),
+                                    e->width, e->height, pixels, bytes, pw, ph)) return 2;
+        }
+        surface->SetPts(pts*10);
+        surface->SetDuration(10000000/e->fps);
+        return e->encode(surface);
     } catch (...) { return -1; }
 }

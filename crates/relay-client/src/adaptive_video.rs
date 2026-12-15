@@ -25,7 +25,7 @@ pub(crate) struct AdaptiveVideo {
     last_sample: Option<Instant>,
     last_change: Option<Instant>,
     pressure: VideoPressure,
-    /// One step lower while incoming voice struggles, even with adaptation off.
+    /// Temporary voice protection also applies with manual quality.
     voice_first: bool,
 }
 
@@ -46,7 +46,7 @@ impl AdaptiveVideo {
         }
     }
 
-    /// Voice first: temporary and released as soon as voice is healthy again.
+    /// Restore the selected limits when the voice detector releases pressure.
     pub(crate) fn set_voice_first(&mut self, on: bool) {
         self.voice_first = on;
     }
@@ -62,7 +62,24 @@ impl AdaptiveVideo {
 
     pub(crate) fn profile(&self) -> VideoProfile {
         let index = self.index + usize::from(self.voice_first);
-        self.profiles[index.min(self.profiles.len() - 1)]
+        let mut profile = self.profiles[index.min(self.profiles.len() - 1)];
+        if self.voice_first {
+            if profile.quality.dimensions().1 > 720 {
+                profile.quality = CaptureQuality::P720;
+            }
+            profile.fps = profile.fps.min(30);
+        }
+        profile
+    }
+
+    /// Reserve room for Opus and transport overhead on constrained uplinks.
+    /// The native encoder has a 100 kbps minimum. Never raise an RTC request.
+    pub(crate) fn video_budget(&self, requested: Option<u64>) -> Option<u64> {
+        if !self.voice_first {
+            return requested;
+        }
+        let available = requested.unwrap_or(1_128_000);
+        Some(available.saturating_sub(128_000).clamp(100_000, 1_000_000).min(available))
     }
 
     pub(crate) fn observe(&mut self, pressure: VideoPressure, now: Instant) {
@@ -125,7 +142,7 @@ impl AdaptiveVideo {
             VideoPressure::Unknown => "waiting for RTC measurements",
         };
         let voice = if self.voice_first {
-            " · lowered while voice is struggling"
+            " · limited to protect voice"
         } else {
             ""
         };
@@ -308,7 +325,7 @@ mod tests {
         let chosen = manual.profile();
         manual.set_voice_first(true);
         assert_eq!(manual.profile(), VideoProfile { quality: CaptureQuality::P720, fps: 30 });
-        assert!(manual.description().contains("voice is struggling"));
+        assert!(manual.description().contains("protect voice"));
         manual.set_voice_first(false);
         assert_eq!(manual.profile(), chosen, "released when voice is healthy");
         let mut smallest = AdaptiveVideo::new(CaptureOptions {
@@ -318,6 +335,26 @@ mod tests {
         });
         smallest.set_voice_first(true);
         assert_eq!(smallest.profile(), VideoProfile { quality: CaptureQuality::P480, fps: 15 });
+    }
+
+    #[test]
+    fn voice_protection_reserves_upload_and_restores_manual_limits() {
+        for priority in [VideoPriority::Auto, VideoPriority::Detail, VideoPriority::Motion] {
+            let mut policy = AdaptiveVideo::new(CaptureOptions {
+                priority, quality: CaptureQuality::P2160, fps: 60,
+                adaptive_video: false, ..Default::default()
+            });
+            let chosen = policy.profile();
+            policy.set_voice_first(true);
+            assert!(policy.profile().quality.dimensions().1 <= 720 && policy.profile().fps <= 30);
+            assert_eq!(policy.video_budget(None), Some(1_000_000));
+            assert_eq!(policy.video_budget(Some(512_000)), Some(384_000));
+            assert_eq!(policy.video_budget(Some(90_000)), Some(90_000));
+            policy.set_voice_first(false);
+            assert_eq!(policy.profile(), chosen);
+            assert_eq!(policy.video_budget(Some(512_000)), Some(512_000));
+            assert_eq!(policy.video_budget(None), None);
+        }
     }
 
     #[test]

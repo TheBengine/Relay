@@ -385,7 +385,7 @@ impl Default for AudioSettings {
             adaptive_jitter: true,
             noise_suppression: true,
             noise_model: NoiseModel::Enhanced,
-            noise_strength: crate::click_suppression::NoiseStrength::Normal,
+            noise_strength: crate::click_suppression::NoiseStrength::default(),
             removed_noise_model: None,
             echo_cancellation: false,
             echo_delay_ms: 40,
@@ -741,7 +741,14 @@ mod tests {
     fn older_profiles_get_enhanced_noise_suppression_and_can_choose_rnnoise() {
         let old: super::AudioSettings = serde_json::from_str(r#"{"noise_suppression":true}"#).unwrap();
         assert_eq!(old.noise_model, super::NoiseModel::Enhanced);
-        assert_eq!(old.noise_strength, crate::click_suppression::NoiseStrength::Normal);
+        use crate::click_suppression::NoiseStrength;
+        assert_eq!(old.noise_strength, NoiseStrength::High);
+        assert_eq!(super::AudioSettings::new_profile().noise_strength, NoiseStrength::High);
+        for strength in [NoiseStrength::Low, NoiseStrength::Normal, NoiseStrength::High] {
+            let saved = serde_json::json!({"noise_model":"enhanced","noise_strength":strength});
+            let loaded: super::AudioSettings = serde_json::from_value(saved).unwrap();
+            assert_eq!(loaded.normalized().noise_strength, strength);
+        }
         let chosen: super::AudioSettings = serde_json::from_str(r#"{"noise_model":"standard","noise_strength":"high"}"#).unwrap();
         assert_eq!((chosen.noise_model, chosen.noise_strength), (super::NoiseModel::Standard, crate::click_suppression::NoiseStrength::High));
         let text = serde_json::to_string(&chosen).unwrap();
@@ -903,7 +910,7 @@ mod tests {
         assert_eq!(new.latency_mode(), super::LatencyMode::Adaptive);
         assert_eq!(new.jitter_ms, 10);
         let budget = new.voice_delay_budget();
-        assert_eq!((budget.receive_min_ms, budget.receive_max_ms), (20, 80));
+        assert_eq!((budget.receive_min_ms, budget.receive_max_ms), (5, 80));
         assert!(new.echo_cancellation);
         assert!(new.automatic_sensitivity());
         assert_eq!(new.input_device, None);
@@ -1012,12 +1019,12 @@ mod tests {
         settings.set_latency_mode(LatencyMode::Adaptive);
         let automatic = settings.voice_delay_budget();
         let (low, high) = automatic.total_ms().unwrap();
-        assert_ms(high - low, 60.0);
+        assert_ms(high - low, 75.0);
         assert!(automatic.label().contains('–'));
         settings.set_latency_mode(LatencyMode::Balanced);
         assert_ms(
             settings.voice_delay_budget().total_ms().unwrap().0 - low,
-            20.0,
+            35.0,
         );
     }
 

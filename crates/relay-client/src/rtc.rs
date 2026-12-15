@@ -588,7 +588,7 @@ struct Publication {
     outbound_mbps: Option<(f64, Instant)>,
     sent_video: Option<crate::adaptive_video::SentVideo>,
     next_frame: Option<Instant>,
-    last_preview: Option<Instant>,
+    next_preview_us: Option<i64>,
     rate_bitrate: Option<u64>,
     adaptive_samples: u64,
     #[cfg(test)]
@@ -1020,7 +1020,7 @@ async fn worker(
                                 // insert that left an older cached image in place.
                                 #[cfg(test)] if let Some(cached)=cache.frames.get_mut(&task_key){if Arc::ptr_eq(&cached.frame.image,&accepted_image){cached.source_sid=Some(source_sid.clone());}}
                             }}
-                            ctx.request_repaint();
+                            notify_video_ready(&ctx);
                         }
                     })});
                 },
@@ -3001,7 +3001,11 @@ async fn start_publication(
     } else if camera {
         CaptureSession::start_camera_raw(sender, generation, capture_source, options)
     } else {
-        CaptureSession::start_screen_raw(sender, generation, capture_source, options)
+        #[cfg(windows)]
+        let direct = matches!(&pipeline, VideoPipeline::Hardware(e) if e.accepts_texture());
+        #[cfg(not(windows))]
+        let direct = false;
+        CaptureSession::start_screen_raw(sender, generation, capture_source, options, direct)
     };
     let capture = match capture {
         Ok(capture) => capture,
@@ -3029,7 +3033,7 @@ async fn start_publication(
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
-        last_preview: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         #[cfg(test)]
@@ -3524,6 +3528,11 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
             }
             _ => VideoPressure::Unknown,
         };
+        if pressure == VideoPressure::Bandwidth {
+            if let Some(at) = sampled_at {
+                crate::voice_priority::report_bandwidth_limit(at);
+            }
+        }
         publication.previous_sample_at = sampled_at;
         publication.previous_sample = sample;
         if publication.options.adaptive_video && pressure != VideoPressure::Unknown {
@@ -3696,6 +3705,8 @@ fn resize_for_profile(
         image
     };
     Ok(RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: image.width(),
         height: image.height(),
         rgba: image.into_raw(),
@@ -3718,18 +3729,42 @@ async fn remote_close_requires_dispatcher_shutdown_after_disconnect() {
     cleanup.await;
 }
 
-fn preview_due(last: Option<Instant>, now: Instant, camera: bool) -> bool {
-    last.is_none_or(|t| now.saturating_duration_since(t)
-        >= Duration::from_millis(if camera { 60 } else { 100 }))
+fn notify_video_ready(ctx: &Context) {
+    #[cfg(feature = "web-ui")]
+    crate::fluxer_bridge::video_ready(ctx);
+    #[cfg(not(feature = "web-ui"))]
+    ctx.request_repaint();
+}
+
+// Use the capture clock. The 5 ms pump can otherwise turn two consecutive
+// 30 fps frames into a short interval and drop the second preview.
+fn preview_deadline(next: Option<i64>, pts: i64, camera: bool) -> Option<i64> {
+    let interval = if camera { 60_000 } else { 1_000_000 / 30 };
+    let due = next.unwrap_or(pts);
+    if pts.saturating_add(4_000) < due {
+        return None;
+    }
+    // Preserve cadence through jitter without replaying missed frames on resume.
+    let base = if pts.saturating_sub(due) >= interval { pts } else { due };
+    Some(base.saturating_add(interval))
 }
 
 #[test]
 fn preview_budget_leaves_screen_encoding_at_full_rate() {
-    let now = Instant::now();
-    assert!(preview_due(None, now, false));
-    assert!(!preview_due(Some(now), now + Duration::from_millis(70), false));
-    assert!(preview_due(Some(now), now + Duration::from_millis(70), true));
-    assert!(preview_due(Some(now), now + Duration::from_millis(100), false));
+    for fps in [15, 24, 30, 60] {
+        let mut next = None;
+        let mut shown = 0;
+        for i in 0..fps {
+            let pts = i * 1_000_000 / fps + (i % 3) * 1_500;
+            if let Some(deadline) = preview_deadline(next, pts, false) {
+                next = Some(deadline);
+                shown += 1;
+            }
+        }
+        assert_eq!(shown, fps.min(30));
+    }
+    assert_eq!(preview_deadline(Some(33_333), 5_000_000, false), Some(5_033_333));
+    assert_eq!(preview_deadline(Some(60_000), 33_333, true), None);
 }
 
 fn pump_video(
@@ -3760,16 +3795,28 @@ fn pump_video(
     });
     // Idle polls and encoder work must not block other streams' conversions.
     if let Some((frame, conversion)) = frame.and_then(|frame| {
-        state.video_conversion.try_lock().ok().map(|guard| (frame, guard))
+        // Shared textures never use the CPU conversion workspace. Receiving
+        // another participant's video must not discard an outgoing GPU frame.
+        #[cfg(windows)]
+        if frame.gpu.is_some() {
+            return Some((frame, None));
+        }
+        state.video_conversion.try_lock().ok().map(|guard| (frame, Some(guard)))
     }) {
         let timestamp_us = frame.timestamp_us;
         // Preview conversion competes with the encoder. Keep the published
         // stream at its negotiated rate and limit only the local thumbnail.
+        let next_preview = preview_deadline(publication.next_preview_us, timestamp_us, camera);
         let visible = state.video_visible.load(Ordering::Acquire)
             && current_source(state, camera, publication.generation)
-            && preview_due(publication.last_preview, now, camera);
+            && next_preview.is_some();
         let preview = match &mut publication.pipeline {
             VideoPipeline::Software => {
+                #[cfg(windows)]
+                if let Some(gpu) = &frame.gpu {
+                    gpu.disabled.store(true, Ordering::Release);
+                    return Ok(());
+                }
                 let buffer = profile_i420(&frame, profile)?;
                 drop(frame);
                 drop(conversion);
@@ -3786,7 +3833,12 @@ fn pump_video(
             }
             #[cfg(target_os = "windows")]
             VideoPipeline::Hardware(encoder) => {
-                validate_raw_frame(&frame)?;
+                if frame.gpu.is_none() {
+                    validate_raw_frame(&frame)?;
+                } else if camera || !valid_video_dimensions(frame.width, frame.height)
+                    || frame.width < 2 || frame.height < 2 || timestamp_us < 0 {
+                    return Err("Invalid shared screen frame".into());
+                }
                 let (width, height) = profile_dimensions(frame.width & !1, frame.height & !1, profile);
                 if rtc_rgba_bytes(width, height).is_none() {
                     return Err("Invalid hardware capture frame".into());
@@ -3796,7 +3848,7 @@ fn pump_video(
                     width,
                     height,
                     profile.fps,
-                    publication.rate_bitrate,
+                    publication.adaptation.video_budget(publication.rate_bitrate),
                 );
                 if encoder.width != width || encoder.height != height || encoder.fps != profile.fps {
                     *encoder = hardware_reconfiguration(
@@ -3807,7 +3859,22 @@ fn pump_video(
                     encoder.request_keyframe();
                 }
                 encoder.set_bitrate(u64::from(bitrate));
-                if !camera && encoder.gpu_conversion() && (frame.width | frame.height) & 1 == 0 {
+                if let Some(gpu) = &frame.gpu {
+                    drop(conversion);
+                    let mut thumbnail = visible.then(|| {
+                        let stride = width.div_ceil(960).max(height.div_ceil(540));
+                        video_image((width / stride).max(1), (height / stride).max(1))
+                    });
+                    if current_source(state, camera, publication.generation) && hardware_reconfiguration(
+                        publication.options.codec,
+                        encoder.submit_texture(gpu, timestamp_us, thumbnail.as_mut()),
+                        (width, height),
+                    )? {
+                        thumbnail
+                    } else {
+                        None
+                    }
+                } else if !camera && encoder.gpu_conversion() && (frame.width | frame.height) & 1 == 0 {
                     drop(conversion);
                     if current_source(state, camera, publication.generation) {
                         hardware_reconfiguration(
@@ -3844,7 +3911,7 @@ fn pump_video(
             state.video_visible.load(Ordering::Acquire)
                 && current_source(state, camera, publication.generation)
         }) {
-            publication.last_preview = Some(now);
+            publication.next_preview_us = next_preview;
             let image = Arc::new(image);
             if let Ok(mut cache) = state.frames.lock() {
                 if current_source(state, camera, publication.generation) {
@@ -3860,7 +3927,7 @@ fn pump_video(
                     );
                 }
             }
-            state.ctx.request_repaint();
+            notify_video_ready(&state.ctx);
         }
     }
     #[cfg(target_os = "windows")]
@@ -3875,7 +3942,7 @@ fn pump_video(
                 encoder.width,
                 encoder.height,
                 profile.fps,
-                publication.rate_bitrate,
+                publication.adaptation.video_budget(publication.rate_bitrate),
             )));
         }
         let dimensions = (encoder.width, encoder.height);
@@ -3970,6 +4037,8 @@ mod tests {
                 <= MAX_VIDEO_BYTES
         );
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 1921,
             height: 1,
             rgba: vec![],
@@ -3977,6 +4046,8 @@ mod tests {
         })
         .is_err());
         let frame = RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 16,
             height: 16,
             rgba: [200, 30, 60, 255].repeat(256),

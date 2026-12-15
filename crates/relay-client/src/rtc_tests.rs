@@ -118,7 +118,7 @@ pub(super) fn recovery_fixture_publication(
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
-        last_preview: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -684,7 +684,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
-        last_preview: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -692,6 +692,8 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         audio: None,
     };
     let generated = |timestamp_us| RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 16,
         height: 16,
         rgba: [200, 30, 60, 255].repeat(16 * 16),
@@ -1763,6 +1765,8 @@ fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
     use crate::capture::CaptureQuality::*;
     use livekit::webrtc::prelude::VideoBuffer;
     let raw = |width: u32, height: u32| RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width,
         height,
         rgba: [200, 30, 60, 255].repeat(width as usize * height as usize),
@@ -1810,6 +1814,8 @@ fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
         assert!(rtc_rgba_bytes(width, height).is_none());
         assert!(video_sample(&[serde_json::from_value(invalid).unwrap()]).is_none());
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width,
             height,
             rgba: vec![],
@@ -1828,6 +1834,8 @@ fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
         assert!(video_sample(&[serde_json::from_value(odd).unwrap()]).is_some());
         assert!(rtc_rgba_bytes(width, height).is_none());
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width,
             height,
             rgba: vec![],
@@ -1957,6 +1965,8 @@ fn rtc_4k_pixels_reach_i420_without_an_implicit_1080p_cap() {
     use livekit::webrtc::prelude::VideoBuffer;
     let frame = resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 3840,
             height: 2160,
             rgba: [200, 30, 60, 255].repeat(3840 * 2160),
@@ -2037,6 +2047,8 @@ fn source_publication_uses_real_dimensions_and_profile_bitrate_limits() {
 #[test]
 fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     let frame = RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 1280,
         height: 720,
         rgba: vec![55; 1280 * 720 * 4],
@@ -2059,6 +2071,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
         output.width as usize * output.height as usize * 4
     );
     let small = RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 320,
         height: 180,
         rgba: vec![55; 320 * 180 * 4],
@@ -2075,6 +2089,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     assert_eq!((output.width, output.height), (320, 180));
     let odd = resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 17,
             height: 9,
             rgba: vec![55; 17 * 9 * 4],
@@ -2090,6 +2106,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     assert_eq!(odd.rgba.len(), 16 * 8 * 4);
     assert!(resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 1920,
             height: 1080,
             rgba: vec![0; 4],

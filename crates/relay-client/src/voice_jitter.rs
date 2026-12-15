@@ -130,6 +130,8 @@ pub(crate) struct JitterStats {
     pub late_copies: u64,
     pub held: u64,
     pub quiet_skips: u64,
+    #[cfg(test)]
+    pub trimmed_silence_samples: usize,
 }
 
 pub(crate) struct Speaker {
@@ -184,7 +186,7 @@ impl Speaker {
             faded_out: false,
             jitter_ms: 0,
             adaptation: None,
-            actual_delay_us: 20_000,
+            actual_delay_us: crate::adaptive_audio::INITIAL_DELAY_MS * 1000,
             queue_floor: QueueFloor::default(),
             stats: JitterStats::default(),
             #[cfg(test)]
@@ -247,6 +249,20 @@ impl Speaker {
         };
         if !matches!(samples, 120 | 240 | 480 | 960) {
             return;
+        }
+        // A new talkspurt after a mixer stall supersedes stale audio still
+        // queued before the pause. Never let a reordered restart flush live speech.
+        if restart && self.adaptation.is_some() && sequence > self.highest_received
+            && now.saturating_duration_since(self.last_received) > Duration::from_millis(200)
+            && self.last_packet_played.is_some_and(|(played, at)| sequence > played && timestamp > at)
+        {
+            self.packets.clear();
+            self.copies.clear();
+            self.concealed_recently.clear();
+            self.pending_pcm.clear();
+            self.expected = None;
+            self.next_deadline = None;
+            self.last_held = false;
         }
         if self.expected.is_none() && self.packets.is_empty() {
             self.frame_samples = samples;
@@ -390,6 +406,11 @@ impl Speaker {
             return None;
         }
         let jitter_ms = self.buffer_target_ms(jitter_ms);
+        if self.adaptation.is_some() && jitter_ms == crate::adaptive_audio::MIN_DELAY_MS {
+            // The receive cushion is independent of the duration of a complete
+            // Opus packet. A 20 ms packet can start playing 5 ms after arrival.
+            return Some(self.first_packet + Duration::from_millis(u64::from(jitter_ms)));
+        }
         let needed = (jitter_ms as usize * 48).div_ceil(self.frame_samples);
         if self.adaptation.is_some() && needed == 1 && self.packets.len() == 1 {
             // Even when a single 20 ms frame meets the target size, hold it
@@ -430,12 +451,42 @@ impl Speaker {
             self.pending_pcm.clear();
         }
         if self.pending_pcm.is_empty() {
+            let stable_packet = self.adaptation.as_ref()
+                .filter(|policy| policy.target_ms() == crate::adaptive_audio::MIN_DELAY_MS)
+                .and_then(|_| self.packets.first_key_value())
+                .map(|(&seq, packet)| (seq, packet.received));
             let mut decoded = [0.0; AUDIO_FRAME_SAMPLES];
             if !self.render(now, &mut decoded, jitter_ms) {
                 output.fill(0.0);
                 return false;
             }
-            self.pending_pcm.extend(&decoded[..self.frame_samples]);
+            let mut keep = self.frame_samples;
+            if let Some((seq, received)) = stable_packet {
+                // Step down in whole mixer quanta, only inside decoded silence.
+                // Never trim a word, a concealed frame or a replacement packet.
+                if self.last_played == Some(seq) && !self.last_held && self.missing == 0
+                    && self.actual_delay_us > crate::adaptive_audio::MIN_DELAY_MS * 1000
+                    && near_silence(&decoded[..keep])
+                {
+                    let floor = Duration::from_millis(u64::from(crate::adaptive_audio::MIN_DELAY_MS));
+                    let age = now.saturating_duration_since(received);
+                    let quantum = Duration::from_micros(N as u64 * 1_000_000 / AUDIO_SAMPLE_RATE as u64);
+                    if let Some(deadline) = self.next_deadline {
+                        let mut trimmed = Duration::ZERO;
+                        while keep >= 2 * N && N > 0 && age >= floor + trimmed + quantum {
+                            keep -= N;
+                            trimmed += quantum;
+                        }
+                        #[cfg(test)]
+                        { self.stats.trimmed_silence_samples += self.frame_samples - keep; }
+                        self.next_deadline = deadline.checked_sub(trimmed);
+                        self.actual_delay_us = age.saturating_sub(trimmed).max(floor)
+                            .min(Duration::from_micros(u64::from(self.actual_delay_us)))
+                            .as_micros() as u32;
+                    }
+                }
+            }
+            self.pending_pcm.extend(&decoded[..keep]);
         }
         for sample in output {
             *sample = self.pending_pcm.pop_front().unwrap_or(0.0);
@@ -520,6 +571,9 @@ impl Speaker {
             };
             self.expected = Some((sequence, first.timestamp));
             self.actual_delay_us = self.adaptation.as_ref().map_or(jitter_ms * 1000, |policy| {
+                if policy.target_ms() == crate::adaptive_audio::MIN_DELAY_MS {
+                    return policy.target_ms() * 1000;
+                }
                 // Holds and quiet skips operate on whole source packets.
                 // Align accounting so 20 ms peers cannot oscillate below
                 // the learned floor or overshoot the 80 ms ceiling.
@@ -714,7 +768,9 @@ impl Speaker {
                 .checked_add(1)
                 .and_then(|next| self.packets.get(&next))
                 .is_some_and(|packet| {
-                    !packet.restart
+                    (self.adaptation.is_none() || target_ms != crate::adaptive_audio::MIN_DELAY_MS
+                        || now.saturating_duration_since(packet.received) >= Duration::from_millis(u64::from(target_ms)))
+                        && !packet.restart
                         && !packet.legacy
                         && packet.timestamp == timestamp.saturating_add(frame_samples as u64)
                 });
@@ -840,6 +896,7 @@ pub(crate) mod network_profiles {
         pub first_playout_ms: Option<u64>,
         /// Output samples from the first playout until the last source frame.
         pub rendered_samples: usize,
+        pub trimmed_silence_samples: usize,
         /// Output quanta with no audio between first playout and the last frame.
         pub silent_gaps: u64,
         /// Packets the network dropped.
@@ -1298,6 +1355,7 @@ pub(crate) mod network_profiles {
         report.late = speaker.stats.late;
         report.held = speaker.stats.held;
         report.quiet_skips = speaker.stats.quiet_skips;
+        report.trimmed_silence_samples = speaker.stats.trimmed_silence_samples;
         report.final_delay_ms = speaker.actual_delay_us / 1000;
         report.on_ms = report.on_us / 1000;
         let quality = speech_quality(&speech, speaker.trace.as_ref().unwrap(), &positions);
@@ -2160,7 +2218,7 @@ mod tests {
                 assert!(out.iter().all(|sample| sample.is_finite()));
             }
             let target = speaker.buffer_target_ms(20);
-            assert!((20..=80).contains(&target));
+            assert!((5..=80).contains(&target));
             max_target = max_target.max(target);
             assert!(speaker.packets.len() <= MAX_PACKETS);
         }
@@ -2168,7 +2226,7 @@ mod tests {
             max_target >= 40,
             "arrival variation must change actual playout, not only a displayed setting"
         );
-        assert_eq!(speaker.buffer_target_ms(20), 20);
+        assert_eq!(speaker.buffer_target_ms(20), 5);
         assert!(speaker.stats.reordered > 0 && speaker.stats.held > 0);
         assert!(speaker.stats.quiet_skips > 0);
         assert_eq!(last_real, 2000);
@@ -2222,7 +2280,7 @@ mod tests {
             .late_packet(now + FRAME);
         let resumed = now + Duration::from_secs(1);
         speaker.push_timed(2, 48_000, true, packet(), resumed);
-        // One +10 ms raise from the 20 ms floor reaches 30 ms, so the new
+        // One +10 ms raise from the 20 ms startup target reaches 30 ms, so the new
         // talkspurt waits up to its 30 ms target before playing a lone packet.
         assert!(!speaker.render(resumed, &mut out, 20));
         assert!(speaker.render(resumed + Duration::from_millis(30), &mut out, 20));
@@ -2531,7 +2589,7 @@ mod tests {
             let report = simulate(profile, 1000);
             println!("{}: {report:?}", profile.name);
             assert!(
-                report.rendered_samples >= 1000 * 480,
+                report.rendered_samples + report.trimmed_silence_samples >= 1000 * 480,
                 "{}: lost rendered audio {report:?}",
                 profile.name
             );
@@ -2547,7 +2605,8 @@ mod tests {
         assert_eq!(PROFILES[0].name, "lan_wired");
         assert_eq!(lan.first_playout_ms, Some(25));
         assert_eq!((lan.late, lan.held), (0, 0));
-        assert_eq!(lan.rendered_samples, 480_000);
+        assert_eq!(lan.trimmed_silence_samples, 240, "only 5 ms of silence removed");
+        assert_eq!(lan.rendered_samples + lan.trimmed_silence_samples, 480_000);
         // A fixed seed: the same profile always produces the same report.
         assert_eq!(simulate(&PROFILES[2], 1000), simulate(&PROFILES[2], 1000));
     }
@@ -2564,7 +2623,7 @@ mod tests {
                 profile.name, profile.name
             );
             assert!(
-                automatic.rendered_samples >= 480_000,
+                automatic.rendered_samples + automatic.trimmed_silence_samples >= 480_000,
                 "{}: {automatic:?}",
                 profile.name
             );
@@ -2612,7 +2671,7 @@ mod tests {
                     profile.name
                 );
                 assert!(
-                    copies.rendered_samples >= 480_000,
+                    copies.rendered_samples + copies.trimmed_silence_samples >= 480_000,
                     "{}: {copies:?}",
                     profile.name
                 );
@@ -2868,7 +2927,7 @@ mod tests {
                 // Off is Off: exactly today's packets.
                 assert_eq!(off, today, "{} {samples}", profile.name);
                 assert_eq!(off.copy_packets, 0);
-                assert!(copies.rendered_samples >= today.rendered_samples, "{}", profile.name);
+                assert!(copies.rendered_samples + copies.trimmed_silence_samples >= today.rendered_samples + today.trimmed_silence_samples, "{}", profile.name);
                 assert!(copies.silent_gaps <= today.silent_gaps, "{}", profile.name);
                 assert_eq!(copies.first_playout_ms, today.first_playout_ms, "{}", profile.name);
                 // 2.5 ms: the copies arrive within the 10 ms buffer. 5 ms: a
@@ -2902,6 +2961,36 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn stable_speech_buffer_reaches_five_ms_for_every_opus_packet_size() {
+        for samples in [120usize, 240, 480, 960] {
+            let origin = Instant::now();
+            let mut encoder = Encoder::new(48_000, Channels::Mono, Application::LowDelay).unwrap();
+            let bytes = encoder.encode_vec_float(&vec![0.0; samples], 1500).unwrap();
+            let mut speaker = Speaker::new(origin).unwrap();
+            speaker.configure_adaptation(true);
+            assert_eq!(speaker.buffer_target_ms(10), 20);
+            let mut out = [0.0; 120];
+            let mut seq = 0u64;
+            for tick in 0..2800u64 {
+                let now = origin + Duration::from_micros(tick * 2500);
+                if tick * 120 % samples as u64 == 0 {
+                    seq += 1;
+                    speaker.push_timed(seq, tick * 120, seq == 1, bytes.clone(), now);
+                }
+                speaker.render_quantum(now, &mut out, 10);
+            }
+            assert_eq!(speaker.buffer_target_ms(10), 5, "{samples} samples");
+            assert_eq!(speaker.stats.late, 0);
+            assert_eq!(speaker.stats.concealed, 0);
+            let next = origin + Duration::from_secs(8);
+            speaker.push_timed(seq + 5, 8 * 48_000, true, bytes, next);
+            assert!(!speaker.render_quantum(next, &mut out, 10));
+            assert!(speaker.render_quantum(next + Duration::from_millis(5), &mut out, 10));
+            assert_eq!(speaker.buffer_target_ms(10), 5);
         }
     }
 
@@ -2948,7 +3037,7 @@ mod tests {
                 assert_eq!(
                     steady.adaptation.as_ref().unwrap().target_ms(),
                     20,
-                    "the steady speaker stays at the 20 ms floor"
+                    "the steady speaker keeps the 20 ms startup target"
                 );
             }
         }
@@ -2991,7 +3080,7 @@ mod tests {
     fn report_short_packet_recovery_tables() {
         use super::network_profiles::{run, Redundancy, ReceiveReport, Sender};
         use super::redundancy::Plan;
-        
+
         let plan = |distances: &'static [u8], budget: f32| Plan {
             distances,
             keep_fec: false,
@@ -3104,7 +3193,7 @@ mod tests {
         let mut speaker = Speaker::new(origin).unwrap();
         speaker.configure_adaptation(true);
         let mut out = [0.0; AUDIO_FRAME_SAMPLES];
-        // Prime and play the first 8 packets (20 ms floor) cleanly.
+        // Prime and play the first 8 packets (20 ms startup target) cleanly.
         for seq in 1..=8u64 {
             speaker.push_timed(seq, (seq - 1) * 120, seq == 1, packets[seq as usize - 1].clone(), origin);
         }
@@ -3167,7 +3256,7 @@ mod tests {
                 speaker.render(now, &mut out, 10);
             }
         }
-        assert_eq!(speaker.stats.late, 0, "8 ms jitter must arrive on time with 20 ms floor");
+        assert_eq!(speaker.stats.late, 0, "8 ms jitter must retain the 20 ms cushion");
         assert_eq!(speaker.stats.concealed, 0, "no PLC needed for mild arrival jitter");
         assert_eq!(speaker.last_packet_played.unwrap().0, 200);
         assert_eq!(speaker.buffer_target_ms(10), 20);

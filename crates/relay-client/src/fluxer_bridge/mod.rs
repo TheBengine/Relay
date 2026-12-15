@@ -32,6 +32,51 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+// The headless context never runs egui frames, so repeated request_repaint()
+// calls can coalesce indefinitely. Wake the bridge directly for fresh pixels.
+// Keep at most one video wake queued, even with multiple incoming streams.
+#[derive(Clone)]
+struct VideoWake {
+    send: std::sync::Arc<dyn Fn() + Send + Sync>,
+    pending: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl VideoWake {
+    fn attach(ctx: &egui::Context, send: std::sync::Arc<dyn Fn() + Send + Sync>) -> Self {
+        let signal = Self { send, pending: Default::default() };
+        ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, signal.clone()));
+        signal
+    }
+
+    fn consumed(&self) {
+        self.pending.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+pub(crate) fn video_ready(ctx: &egui::Context) {
+    let signal = ctx.data(|data| data.get_temp::<VideoWake>(egui::Id::NULL));
+    if let Some(signal) = signal {
+        if !signal.pending.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            (signal.send)();
+        }
+    } else {
+        ctx.request_repaint();
+    }
+}
+
+#[test]
+fn video_wake_coalesces_only_until_consumed() {
+    let ctx = egui::Context::default();
+    let (tx, rx) = mpsc::channel();
+    let signal = VideoWake::attach(&ctx, std::sync::Arc::new(move || tx.send(()).unwrap()));
+    for _ in 0..60 {
+        video_ready(&ctx);
+        video_ready(&ctx);
+        assert_eq!(rx.try_iter().count(), 1);
+        signal.consumed();
+    }
+}
+
 /// What a route handler returns.
 pub(crate) enum Outcome {
     /// The answer is known.
@@ -793,6 +838,8 @@ pub(crate) fn run(
     let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
     media::open(data_dir);
     let repaint = egui::Context::default();
+    let wake = std::sync::Arc::new(wake);
+    let video_wake = VideoWake::attach(&repaint, wake.clone());
     repaint.set_request_repaint_callback(move |_| wake());
     let mut host = host;
     let host_token = host
@@ -909,7 +956,8 @@ pub(crate) fn run(
                 }
             }
             Some(HostEvent::Quit) => break,
-            Some(HostEvent::Wake) | None => {}
+            Some(HostEvent::Wake) => video_wake.consumed(),
+            None => {}
         }
         while let Ok(update) = core.network.try_update() {
             core.update(update);

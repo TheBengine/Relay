@@ -25,9 +25,10 @@ after 30 days; targets after 90 days. Refresh before expiry by preparing the sam
 package, installer, notes and handoff again; the tool increments metadata versions
 without changing the release identity. No refresh schedule has been installed.
 
-The new `in-place-v2` flow downloads, verifies, normally closes Relay and its own
-hosts, installs into the verified existing installation and reopens Relay after
-one **Update and restart** choice. Portable copies retain manual installation.
+The in-place-v2 flow waits after verification until the user clicks
+**Restart** at the top of Relay. It then closes Relay and its own hosts,
+updates the existing installation and reopens Relay. Portable copies
+retain manual installation.
 The `.6` client and older builds need one manual installation of the current
 installer before they can use this channel. Installed `.7` and `.8` builds have
 the trusted beta configuration. The current metadata expires on 25 November

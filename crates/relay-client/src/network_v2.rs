@@ -2852,6 +2852,7 @@ impl Worker {
                                 ("mime", upload_mime.as_str()),
                             ])
                             .header("Content-Type", "application/octet-stream")
+                            .timeout(crate::voice_priority::UPLOAD_TIMEOUT)
                             .body(reqwest::blocking::Body::sized(reader, wire_size))
                             .send()
                             .map_err(network_error)
@@ -3887,30 +3888,29 @@ impl Read for ProgressReader {
                 "Upload cancelled",
             ));
         }
-        // Voice first: a byte-rate cap while incoming voice struggles.
+        let mut limit = buffer.len();
         if let Some((window, sent)) = self.paced.as_mut() {
-            loop {
-                if window.elapsed() >= Duration::from_secs(1) {
+            use crate::voice_priority::{pace_upload, upload_wait, UPLOAD_CHUNK, UPLOAD_WINDOW};
+            while pace_upload() {
+                if self.cancel.load(Ordering::SeqCst)
+                    || self.current_epoch.load(Ordering::SeqCst) != self.template.epoch
+                {
+                    return Err(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "Upload cancelled"));
+                }
+                let elapsed = window.elapsed();
+                if elapsed >= UPLOAD_WINDOW {
                     *window = Instant::now();
                     *sent = 0;
                 }
-                let Some(wait) = crate::voice_priority::upload_wait(
-                    crate::voice_priority::pressured(),
-                    *sent,
-                    window.elapsed(),
-                ) else {
-                    break;
-                };
-                if self.cancel.load(Ordering::SeqCst) {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::ConnectionAborted,
-                        "Upload cancelled",
-                    ));
+                if let Some(wait) = upload_wait(true, *sent, elapsed) {
+                    std::thread::sleep(wait);
+                    continue;
                 }
-                std::thread::sleep(wait.min(Duration::from_millis(250)));
+                limit = limit.min(UPLOAD_CHUNK.saturating_sub(*sent) as usize);
+                break;
             }
         }
-        let n = self.reader.read(buffer)?;
+        let n = self.reader.read(&mut buffer[..limit])?;
         if let Some((_, sent)) = self.paced.as_mut() {
             *sent += n as u64;
         }

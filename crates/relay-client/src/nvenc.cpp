@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <wrl/client.h>
+#include "gpu_frames.h"
 #include <array>
 #include <cstring>
 #include <memory>
@@ -32,6 +33,7 @@ struct Session {
     void* enc = nullptr;
     std::array<Slot, 4> slots{};
     unsigned head = 0, pending = 0;
+    relay_gpu::Frames frames;
     bool refresh = true;
     std::vector<unsigned char> bytes;
 
@@ -181,27 +183,8 @@ extern "C" int relay_nv_rate(Session* s, int bps) noexcept {
     return 0;
 }
 
-extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, long long pts) noexcept {
+static int encode_slot(Session* s, Slot& slot, long long pts) noexcept {
     const unsigned w = s->init.encodeWidth, h = s->init.encodeHeight;
-    if (!src || len != size_t(w)*h*3/2 || pts < 0) return -1;
-    if (s->pending == s->slots.size()) return 1; // bounded backpressure
-    auto& slot = s->slots[(s->head + s->pending) % s->slots.size()];
-    D3D11_MAPPED_SUBRESOURCE uploaded{};
-    if (FAILED(s->context->Map(s->staging.Get(), 0, D3D11_MAP_WRITE, 0, &uploaded)) ||
-        !uploaded.pData || uploaded.RowPitch < w) {
-        return -1;
-    }
-    auto* dst = static_cast<unsigned char*>(uploaded.pData);
-    for (unsigned y = 0; y < h; ++y) {
-        std::memcpy(dst + size_t(y) * uploaded.RowPitch, src + size_t(y) * w, w);
-    }
-    const unsigned char* src_uv = src + size_t(w) * h;
-    unsigned char* dst_uv = dst + size_t(h) * uploaded.RowPitch;
-    for (unsigned y = 0; y < h / 2; ++y) {
-        std::memcpy(dst_uv + size_t(y) * uploaded.RowPitch, src_uv + size_t(y) * w, w);
-    }
-    s->context->Unmap(s->staging.Get(), 0);
-    s->context->CopyResource(slot.texture.Get(), s->staging.Get());
     NV_ENC_MAP_INPUT_RESOURCE map{};
     map.version = NV_ENC_MAP_INPUT_RESOURCE_VER;
     map.registeredResource = slot.registered;
@@ -229,6 +212,40 @@ extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, l
     ++s->pending;
     s->refresh = false;
     return 0;
+}
+
+extern "C" int relay_nv_send(Session* s, const unsigned char* src, size_t len, long long pts) noexcept {
+    const unsigned w = s->init.encodeWidth, h = s->init.encodeHeight;
+    if (!src || len != size_t(w)*h*3/2 || pts < 0) return -1;
+    if (s->pending == s->slots.size()) return 1; // bounded backpressure
+    auto& slot = s->slots[(s->head + s->pending) % s->slots.size()];
+    D3D11_MAPPED_SUBRESOURCE uploaded{};
+    if (FAILED(s->context->Map(s->staging.Get(), 0, D3D11_MAP_WRITE, 0, &uploaded)) ||
+        !uploaded.pData || uploaded.RowPitch < w) {
+        return -1;
+    }
+    auto* dst = static_cast<unsigned char*>(uploaded.pData);
+    for (unsigned y = 0; y < h; ++y) {
+        std::memcpy(dst + size_t(y) * uploaded.RowPitch, src + size_t(y) * w, w);
+    }
+    const unsigned char* src_uv = src + size_t(w) * h;
+    unsigned char* dst_uv = dst + size_t(h) * uploaded.RowPitch;
+    for (unsigned y = 0; y < h / 2; ++y) {
+        std::memcpy(dst_uv + size_t(y) * uploaded.RowPitch, src_uv + size_t(y) * w, w);
+    }
+    s->context->Unmap(s->staging.Get(), 0);
+    s->context->CopyResource(slot.texture.Get(), s->staging.Get());
+    return encode_slot(s, slot, pts);
+}
+
+extern "C" int relay_nv_texture(Session* s, ID3D11Texture2D* src, long long pts,
+                               unsigned char* pixels, size_t bytes, UINT pw, UINT ph) noexcept {
+    if (pts < 0) return -1;
+    if (s->pending == s->slots.size()) return 1;
+    auto& slot = s->slots[(s->head + s->pending) % s->slots.size()];
+    if (!s->frames.transfer(s->device.Get(), src, slot.texture.Get(), s->init.encodeWidth,
+                            s->init.encodeHeight, pixels, bytes, pw, ph)) return 2;
+    return encode_slot(s, slot, pts);
 }
 
 extern "C" int relay_nv_poll(Session* s, const unsigned char** ptr, long long* pts) noexcept {

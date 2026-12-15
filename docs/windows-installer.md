@@ -20,14 +20,13 @@ after upgrading from a build that kept the refresh credential only in memory;
 later restarts restore the saved session while the provider's grant remains valid.
 See [staying signed in](sign-in-persistence.md) for opt-out and logout behavior.
 
-The new flow checks for updates after startup and every six hours. Choose
-**Update and restart** in the top notice to download and verify the update,
-close Relay and its own hosted servers normally, update the existing installation,
-and reopen Relay. No installation guide is needed for this verified in-place
-flow. Leave calls and finish pending work first. Hosting is briefly interrupted.
-**Later** postpones the choice; **Download only** in **Advanced → Updates** saves
-the verified download without installation consent. Automatic checks can be
-turned off there. No update is installed just because Relay started.
+An installed copy checks after startup and every six hours when automatic
+checks are enabled. Relay downloads and verifies the update, then waits for
+you to click **Restart** at the top of the window. Leaving Relay idle or ending
+a call never starts installation. Finish calls and pending work first. If you
+host a server, confirm the interruption before restarting. Relay then closes
+normally, updates the existing installation and reopens. In **Updates**, you
+can disable automatic checks or choose **Download update** manually.
 
 Portable copies require a manual update. The app will not silently convert a
 portable copy into an installed copy or choose a different installation folder.
