@@ -4376,6 +4376,13 @@ impl LivingVoiceProbe {
             .send(&seal_packet(&self.outer, self.session, sequence, 0, recording).unwrap())
             .unwrap();
     }
+    /// New keys for the running call, handed over as the interface does it.
+    pub(crate) fn change_keys(&self, keys: Arc<CallKeys>, immediate: bool) {
+        assert!(self
+            .controls
+            .call_key_changes
+            .push(&self.stop, CallKeyChange::Rotate { keys, immediate }));
+    }
     pub(crate) fn finish(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(handle) = self.handle.take() {

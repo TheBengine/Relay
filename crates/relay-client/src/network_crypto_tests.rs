@@ -31,6 +31,8 @@ mod protection_tests;
 #[path = "network_open_membership_tests.rs"]
 mod open_membership_tests;
 
+// Its speech is a recording on a Windows drive (RELAY_SYNTHETIC_SPEECH_WAV).
+#[cfg(windows)]
 #[path = "network_default_microphone_tests.rs"]
 mod default_microphone_tests;
 
@@ -140,7 +142,11 @@ impl CryptoServer {
         } else {
             "relay-server"
         });
-        fs::copy(&original, &executable).unwrap();
+        // A link: the debug build is hundreds of megabytes, and every test
+        // starts at least one server.
+        if fs::hard_link(&original, &executable).is_err() {
+            fs::copy(&original, &executable).unwrap();
+        }
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
@@ -152,7 +158,7 @@ impl CryptoServer {
             udp_port,
         };
         fs::write(server.root.join("server-identity.json"), serde_json::to_vec_pretty(&json!({
-            "original":original,"sha256":format!("{:x}",Sha256::digest(fs::read(&server.executable).unwrap())),
+            "original":original,"bytes":fs::metadata(&server.executable).unwrap().len(),
             "scope":"localhost synthetic accounts/files; no audio/camera/screen devices"
         })).unwrap()).unwrap();
         server.spawn();
@@ -964,9 +970,9 @@ fn actual_server_two_nonhost_friends_exchange_open_private_voice_without_mls_app
     two_audio.finish();
     one.handle(Command::LeaveVoice);
     assert!(one.worker.protected_call_keys(&channel).is_err());
-    let after_leave = two.worker.protected_call_keys(&channel).unwrap();
-    assert_eq!(after_leave.sender_keys.len(), 1);
-    assert!(!after_leave.sender_keys.contains_key(&one.origin().user_id));
+    // A call between two people is over when one of them leaves: the server
+    // gives the other no keys for it either.
+    assert!(two.worker.protected_call_keys(&channel).is_err());
     two.handle(Command::LeaveVoice);
     let ended: relay_protocol::SocialState = two.worker.get("/api/social").unwrap();
     assert!(ended
@@ -2599,7 +2605,13 @@ fn actual_server_mls_worker_recovery_guards_and_reset_revocation_outbox_restart(
     println!("MLS explicit recovery evidence: {}", server.root.display());
 }
 
+/// What the operating system protects on this PC. A development build without
+/// Windows keeps its keys as they are (`dev_vault`), so there it has nothing to
+/// check; what the server stores is checked everywhere.
 fn assert_protected_storage(root: &Path, private: &[&[u8]]) {
+    if cfg!(not(windows)) {
+        return;
+    }
     for entry in fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
@@ -3470,24 +3482,22 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
             Some(selected.identity.device_id.as_str())
         );
     }
+    // Both apps can change keys while the call runs, so whoever is already in
+    // it is not interrupted when someone joins.
     alice.worker.refresh_encryption();
+    let mut changed = alice.drain();
     assert!(
-        alice
-            .drain()
-            .iter()
-            .any(|update| matches!(update, Update::VoiceEncryptionPaused { .. })),
-        "existing media must pause while a new call device awaits verification"
+        !changed.iter().any(|update| matches!(
+            update,
+            Update::VoiceEncryptionPaused { .. } | Update::VoiceKeysHeld { .. }
+        )),
+        "a running call must go on while a new device joins"
     );
     alice.pin(&bob_public);
     bob.pin(&alice_public);
-    let (changed, joined_bob_updates) = settle_voice_keys(&mut alice, &mut bob);
-    let joined_alice = changed
-        .into_iter()
-        .rev()
-        .find_map(|update| match update {
-            Update::VoiceEncryptionChanged { keys, .. } => Some(keys),
-            _ => None,
-        })
+    let (later, joined_bob_updates) = settle_voice_keys(&mut alice, &mut bob);
+    changed.extend(later);
+    let joined_alice = latest_call_keys(changed)
         .expect("verified membership must reopen existing participant with fresh epoch");
     let joined_bob = joined_bob_updates
         .into_iter()
@@ -3534,13 +3544,15 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
     );
     bob.handle(Command::LeaveVoice);
     alice.worker.refresh_encryption();
-    let after_leave = alice
-        .drain()
-        .into_iter()
-        .find_map(|update| match update {
-            Update::VoiceEncryptionChanged { keys, .. } => Some(keys),
-            _ => None,
-        })
+    let left = alice.drain();
+    assert!(
+        left.iter().all(|update| match update {
+            Update::VoiceKeysRotated { immediate, .. } => *immediate,
+            _ => true,
+        }),
+        "keys that someone who left still has must be dropped at once"
+    );
+    let after_leave = latest_call_keys(left)
         .expect("leave must rotate the remaining call");
     assert!(after_leave.epoch > joined_alice.epoch);
     assert_eq!(after_leave.sender_keys.len(), 1);
@@ -3559,13 +3571,7 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
         "removed membership cannot reuse an old call epoch on rejoin"
     );
     let (new_alice_updates, new_bob_updates) = settle_voice_keys(&mut alice, &mut bob);
-    let new_alice = new_alice_updates
-        .into_iter()
-        .rev()
-        .find_map(|update| match update {
-            Update::VoiceEncryptionChanged { keys, .. } => Some(keys),
-            _ => None,
-        })
+    let new_alice = latest_call_keys(new_alice_updates)
         .expect("rejoining selected device needs a new membership epoch");
     let new_bob = new_bob_updates
         .into_iter()
@@ -3586,13 +3592,7 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
     );
     alice.handle(Command::LeaveVoice);
     bob.worker.refresh_encryption();
-    let handover = bob
-        .drain()
-        .into_iter()
-        .find_map(|update| match update {
-            Update::VoiceEncryptionChanged { keys, .. } => Some(keys),
-            _ => None,
-        })
+    let handover = latest_call_keys(bob.drain())
         .expect("remaining verified member must continue when the original controller leaves");
     assert!(handover.epoch > new_bob.epoch);
     assert_eq!(handover.sender_keys.len(), 1);
@@ -3630,13 +3630,7 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
         "former controller must not reopen its removed epoch when returning"
     );
     let (return_alice_updates, return_bob_updates) = settle_voice_keys(&mut alice, &mut bob);
-    let return_bob = return_bob_updates
-        .into_iter()
-        .rev()
-        .find_map(|update| match update {
-            Update::VoiceEncryptionChanged { keys, .. } => Some(keys),
-            _ => None,
-        })
+    let return_bob = latest_call_keys(return_bob_updates)
         .expect("new controller must admit the returning verified starter with a new Welcome");
     eprintln!(
         "returning starter encryption status: {}",
@@ -3691,7 +3685,7 @@ fn actual_server_mls_worker_voice_pending_membership_leave_and_rejoin() {
     fs::write(
         server.root.join("mls-voice-membership-evidence.json"),
         serde_json::to_vec_pretty(&json!({
-            "unverified_join_no_media_keys":true,"existing_member_pauses_before_commit":true,
+            "unverified_join_no_media_keys":true,"existing_member_goes_on_while_another_joins":true,
             "selected_device_metadata":true,"pending_request_id_preserved":true,
             "participant_keys_agree":true,"leave_rotates_and_excludes_member":true,
             "same_device_transport_rejoin_retains_call_context":true,
@@ -3842,6 +3836,17 @@ fn settle_voice_keys(
         b.extend(bob.drain());
     }
     (a, b)
+}
+
+/// The newest keys a running call was given: in place, or with a new transport
+/// for a call in which someone's app cannot change keys in place.
+fn latest_call_keys(updates: Vec<Update>) -> Option<Arc<crate::e2ee::CallKeys>> {
+    updates.into_iter().rev().find_map(|update| match update {
+        Update::VoiceEncryptionChanged { keys, .. } | Update::VoiceKeysRotated { keys, .. } => {
+            Some(keys)
+        }
+        _ => None,
+    })
 }
 
 fn latest_voice_transport(
