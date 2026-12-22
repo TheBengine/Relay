@@ -17,6 +17,7 @@ mod membership_capacity_tests;
 #[path = "network_key_package_concurrency_tests.rs"]
 mod key_package_concurrency_tests;
 
+#[cfg(windows)]
 #[path = "network_archive_query_tests.rs"]
 mod archive_query_tests;
 
@@ -84,6 +85,7 @@ fn actual_server_invited_host_pin_recovers_on_normal_refresh_after_directory_out
     invite_attestation_tests::retry_after_directory_outage();
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "requires owned server; run alone in a fresh optimized process with isolated profile"]
 fn threaded_worker_archived_queries_and_latency() {

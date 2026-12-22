@@ -1,5 +1,101 @@
 //! Remembered reconnect uses public key proofs before a token changes hosts.
 use super::*;
+
+/// The proven host of a reopened login: its pinned authority or, without one,
+/// its host key. A login that learned something new is written back first.
+pub(super) fn remember_host(
+    url: &str,
+    remembered: &crate::credential_vault::RememberedSession,
+    session: &Session,
+    bootstrap: &Bootstrap,
+) -> Result<
+    (
+        Option<relay_protocol::handover::RoutePin>,
+        Option<relay_protocol::handover::RoutePin>,
+    ),
+    String,
+> {
+    let authority = crate::host_route::bootstrap_pin(
+        url,
+        &bootstrap.server_id,
+        bootstrap.host_authority.as_ref(),
+        None,
+    )?;
+    let host_key = crate::host_route::host_key(authority.as_ref(), bootstrap);
+    if remembered.server_id.is_none()
+        || (remembered.authority.is_none() && authority.is_some())
+        || (authority.is_none() && remembered.host != host_key)
+    {
+        // Upgrade only after known community and account match. A login
+        // without a host key learns it here once (trust on first use); a
+        // remembered key changes only along a proof `resume_remembered` checked.
+        // A failed vault write must preserve the current UI.
+        crate::credential_vault::save_full(
+            url,
+            &bootstrap.server_id,
+            session,
+            authority
+                .as_ref()
+                .map(|pin| crate::host_route::RememberedAuthority {
+                    pin: pin.clone(),
+                    account_provider: bootstrap.account_provider.clone(),
+                    previous_urls: Vec::new(),
+                })
+                .as_ref(),
+            host_key.as_ref(),
+        )?;
+    }
+    Ok((authority, host_key))
+}
+
+pub(super) fn aliases(remembered: &crate::credential_vault::RememberedSession) -> Vec<String> {
+    remembered
+        .authority
+        .as_ref()
+        .map(|a| a.previous_urls.clone())
+        .unwrap_or_default()
+}
+
+impl Connection {
+    /// A remembered login's connection, before anything was opened in it.
+    pub(super) fn signed_in(
+        url: &str,
+        session: &Session,
+        bootstrap: &Bootstrap,
+        authority: Option<relay_protocol::handover::RoutePin>,
+        host_key: Option<relay_protocol::handover::RoutePin>,
+        aliases: Vec<String>,
+    ) -> Self {
+        let mut chat = extended::ChatSession::new(bootstrap);
+        chat.authority = authority;
+        chat.host_key = host_key;
+        chat.authority_aliases = aliases;
+        Self {
+            url: url.into(),
+            session: session.clone(),
+            current: None,
+            voice_channel: None,
+            voice_attempt: None,
+            voice_admission: None,
+            voice_recovery: None,
+            frame_ids: HashMap::new(),
+            sharing: false,
+            camera: false,
+            server_id: bootstrap.server_id.clone(),
+            name: bootstrap.server_name.clone(),
+            change_cursor: bootstrap.latest_change_sequence,
+            protocol_version: bootstrap.protocol_version,
+            remembered: true,
+            chat,
+            crypto: None,
+            crypto_registered: false,
+            crypto_call_epoch: None,
+            open_call_context: None,
+            crypto_pending_join: None,
+        }
+    }
+}
+
 impl Worker {
     pub(super) fn resume_same_host(
         &mut self,
@@ -18,36 +114,7 @@ impl Worker {
                     return Err(error);
                 }
             };
-        let authority = crate::host_route::bootstrap_pin(
-            &url,
-            &bootstrap.server_id,
-            bootstrap.host_authority.as_ref(),
-            None,
-        )?;
-        let host_key = crate::host_route::host_key(authority.as_ref(), &bootstrap);
-        if remembered.server_id.is_none()
-            || (remembered.authority.is_none() && authority.is_some())
-            || (authority.is_none() && remembered.host != host_key)
-        {
-            // Upgrade only after known community and account match. A login
-            // without a host key learns it here once (trust on first use); a
-            // remembered key changes only along a proof `resume_remembered` checked.
-            // A failed vault write must preserve the current UI.
-            crate::credential_vault::save_full(
-                &url,
-                &bootstrap.server_id,
-                &session,
-                authority
-                    .as_ref()
-                    .map(|pin| crate::host_route::RememberedAuthority {
-                        pin: pin.clone(),
-                        account_provider: bootstrap.account_provider.clone(),
-                        previous_urls: Vec::new(),
-                    })
-                    .as_ref(),
-                host_key.as_ref(),
-            )?;
-        }
+        let (authority, host_key) = remember_host(&url, &remembered, &session, &bootstrap)?;
         if crate::service_route::prefer(&self.http, &url, &session.token, &bootstrap).is_err() {
             eprintln!("Iroh unavailable. Keeping the verified HTTPS connection.");
         }
@@ -61,36 +128,14 @@ impl Worker {
         self.legacy_reactions.clear();
         self.socket_stop = Arc::new(AtomicBool::new(false));
         self.refresh_pending = Arc::new(AtomicBool::new(false));
-        self.connection = Some(Connection {
-            url: url.clone(),
-            session: session.clone(),
-            current: None,
-            voice_channel: None,
-            voice_attempt: None,
-            voice_admission: None,
-            voice_recovery: None,
-            frame_ids: HashMap::new(),
-            sharing: false,
-            camera: false,
-            server_id: bootstrap.server_id.clone(),
-            name: bootstrap.server_name.clone(),
-            change_cursor: bootstrap.latest_change_sequence,
-            protocol_version: bootstrap.protocol_version,
-            remembered: true,
-            chat: extended::ChatSession::new(&bootstrap),
-            crypto: None,
-            crypto_registered: false,
-            crypto_call_epoch: None,
-            open_call_context: None,
-            crypto_pending_join: None,
-        });
-        self.connection.as_mut().unwrap().chat.authority = authority;
-        self.connection.as_mut().unwrap().chat.host_key = host_key;
-        self.connection.as_mut().unwrap().chat.authority_aliases = remembered
-            .authority
-            .as_ref()
-            .map(|a| a.previous_urls.clone())
-            .unwrap_or_default();
+        self.connection = Some(Connection::signed_in(
+            &url,
+            &session,
+            &bootstrap,
+            authority,
+            host_key,
+            aliases(&remembered),
+        ));
         self.sync_live_transport()?;
         spawn_events_with_alerts(
             url.clone(),
@@ -99,7 +144,12 @@ impl Worker {
             self.socket_stop.clone(),
             self.connection.as_ref().unwrap().chat.events.clone(),
             self.wake.clone(),
-            self.alert_watch(&bootstrap, call_received, alert_cursor),
+            self.alert_watch(
+                self.connection.as_ref().unwrap(),
+                &bootstrap,
+                call_received,
+                alert_cursor,
+            ),
         );
         self.emit(Update::Connected {
             url: url.clone(),
@@ -160,7 +210,12 @@ impl Worker {
         if self.live.shutdown.load(Ordering::Acquire) {
             return;
         }
+        let url = pending.origin.url.clone();
         if let Err(error) = self.finish_host_resume(pending, answer) {
+            self.emit(Update::OpenFailed {
+                url,
+                error: error.clone(),
+            });
             self.emit(Update::Error(error));
         }
     }

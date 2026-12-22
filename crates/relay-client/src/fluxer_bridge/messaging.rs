@@ -31,6 +31,8 @@ use std::collections::{HashMap, VecDeque};
 
 #[path = "messaging_protection.rs"]
 mod protection;
+#[path = "messaging_outbox.rs"]
+mod outbox;
 #[path = "messaging_saved.rs"]
 mod saved;
 
@@ -167,13 +169,6 @@ enum Waiting {
     },
 }
 
-struct Send {
-    client_id: String,
-    ticket: Ticket,
-    server_id: String,
-    target: Target,
-}
-
 /// Several `React` commands answered as one request (a poll vote).
 struct Group {
     ticket: Ticket,
@@ -196,7 +191,7 @@ struct State {
     warm: Option<WarmHistory>,
     last_opened: Option<(CommandOrigin, Target)>,
     waiting: HashMap<u64, Waiting>,
-    sends: Vec<Send>,
+    outbox: outbox::Outbox,
     edits: HashMap<String, (Ticket, String)>,
     groups: HashMap<u64, Group>,
     next_group: u64,
@@ -244,7 +239,7 @@ struct State {
     gif_queue: VecDeque<(String, u8)>,
     gif_reads: usize,
     /// Conversations whose composer shows why a send waits (`target_key`).
-    waited: std::collections::HashSet<String>,
+    waited: HashMap<String, relay_fluxer_bridge::messaging::waits::Wait>,
 }
 
 /// Conversations a paged read (mention inbox) still has to go through,
@@ -348,7 +343,7 @@ fn clear_history(s: &mut State, server: &str) -> Vec<(Ticket, bool)> {
     s.cache.retain(|key, _| !key.starts_with(&prefix));
     s.searches.retain(|key, _| !key.starts_with(&search_prefix));
     s.typing.retain(|key, _| !key.starts_with(&prefix));
-    s.waited.retain(|key| !key.starts_with(&prefix));
+    s.waited.retain(|key, _| !key.starts_with(&prefix));
     s.protections.retain(|key, _| !key.starts_with(&prefix));
     s.sizes.retain(|key, _| !key.starts_with(&prefix));
     s.pictures.retain(|(key, _)| !key.starts_with(&prefix));
@@ -844,32 +839,20 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                     attachment_ids,
                 );
             }
-            let target = target_of(&conversation);
             let ticket = core.defer();
-            if let Err(response) = core.on_server(
-                &conversation.server_id,
-                Command::SendRich {
+            queue_send(
+                core,
+                outbox::Draft {
                     origin,
-                    binding: None,
-                    target: target.clone(),
+                    target: target_of(&conversation),
                     content,
                     attachment_ids,
-                    client_id: client_id.clone(),
+                    client_id,
                     reply_to_id: reply_to,
                     mentions,
                 },
-            ) {
-                core.complete(ticket, response);
-                return Outcome::Later(ticket);
-            }
-            state(|state| {
-                state.sends.push(Send {
-                    client_id,
-                    ticket,
-                    server_id: conversation.server_id.clone(),
-                    target,
-                })
-            });
+                ticket,
+            );
             Outcome::Later(ticket)
         }
         Plan::Edit {
@@ -2892,6 +2875,7 @@ fn tick(core: &mut Core) {
             s.warm = None;
         }
     });
+    send_outbox(core);
     load_next_unread(core);
     // The level meter of the voice message window, about 20 times a second.
     let level = state(|state| match &mut state.clip {
@@ -3575,16 +3559,37 @@ fn on_update(core: &mut Core, update: &Update) {
             origin,
             wait,
         } => send_waiting_for(core, &origin.server_id, target, *wait),
-        Update::SendFailed { target, error, .. } => {
+        Update::SendFailed {
+            target,
+            origin,
+            error,
+        } => {
             clip_sent(core, None, Some(target), Some(error));
+            // The network's fault, not the message's: it is sent again.
+            let again = crate::network::is_connection_error(error).then_some(3_000);
+            if again.is_none() {
+                eprintln!("relay-web: a message was not sent: {error}");
+            }
             send_failed(
                 core,
+                origin.as_ref(),
                 target,
                 Response::error(400, "RELAY_SEND_FAILED", error),
+                again,
             )
+        }
+        Update::ConnectionState {
+            url,
+            status: crate::network::ConnectionStatus::Connected,
+        } => {
+            if let Some(server_id) = server_by_url(core, url) {
+                let now = core.now_ms();
+                state(|state| state.outbox.hurry(&server_id, now));
+            }
         }
         Update::SendRateLimited {
             target,
+            origin,
             error,
             retry_after_ms,
             ..
@@ -3592,7 +3597,7 @@ fn on_update(core: &mut Core, update: &Update) {
             clip_sent(core, None, Some(target), Some(error));
             let mut response = Response::error(429, "RATE_LIMITED", error);
             response.body["retry_after"] = json!(*retry_after_ms as f64 / 1000.0);
-            send_failed(core, target, response)
+            send_failed(core, origin.as_ref(), target, response, None)
         }
         Update::Edited(message_id) => edited(core, message_id),
         Update::AttachmentBytes {
@@ -3928,23 +3933,17 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
 }
 
 fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Message) {
-    let Some(send) = state(|state| {
-        let index = state
-            .sends
-            .iter()
-            .position(|s| s.client_id == client_id && s.server_id == server_id)?;
-        Some(state.sends.remove(index))
-    }) else {
+    let Some((ticket, target)) = state(|state| state.outbox.take(server_id, client_id)) else {
         return;
     };
-    let guild = guild_of(core, server_id, &send.target);
+    let guild = guild_of(core, server_id, &target);
     match to_json(core, server_id, std::slice::from_ref(message)).pop() {
         Some(value) => core.complete(
-            send.ticket,
+            ticket,
             Response::ok(with_guild(value, guild.as_deref())),
         ),
         None => core.complete(
-            send.ticket,
+            ticket,
             failed("The message was sent but cannot be shown."),
         ),
     }
@@ -3952,7 +3951,7 @@ fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Me
 
 fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
     // A message went out: the conversation no longer waits.
-    if state(|state| state.waited.remove(&target_key(server_id, target))) {
+    if state(|state| state.waited.remove(&target_key(server_id, target))).is_some() {
         if let Some(channel) = conversation_channel(core, server_id, target) {
             core.deliver(&json!({
                 "kind": "event",
@@ -3961,13 +3960,8 @@ fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
             }));
         }
     }
-    let waiting = state(|state| {
-        state
-            .sends
-            .iter()
-            .any(|s| s.client_id == client_id && s.server_id == server_id)
-    });
-    if !waiting {
+    let now = core.now_ms();
+    if !state(|state| state.outbox.delivered(server_id, client_id, now)) {
         return;
     }
     // Usually the change stream already brought the message. When it did
@@ -3990,9 +3984,10 @@ fn sent(core: &mut Core, server_id: &str, target: &Target, client_id: &str) {
     }
 }
 
-/// Relay held a send back until encryption is ready: the page's send is
-/// answered as failed with the reason (it can be sent again), and the
-/// conversation gets a `messaging.sendWait` event for its notice.
+/// Relay held a send back until encryption is ready: the conversation gets a
+/// `messaging.sendWait` event for its notice. What others finish by
+/// themselves is waited for; otherwise the page's send is answered as failed
+/// with the reason (it can be sent again).
 fn send_waiting_for(
     core: &mut Core,
     server_id: &str,
@@ -4017,24 +4012,84 @@ fn send_waiting_for(
     };
     let (headline, _) = wait.text(peer.as_deref());
     clip_sent(core, None, Some(target), Some(&headline));
-    send_failed(core, target, wait.response(peer.as_deref()));
+    let origin = origin(core, server_id);
+    send_failed(
+        core,
+        origin.as_ref(),
+        target,
+        wait.response(peer.as_deref()),
+        wait.passes().then_some(3_000),
+    );
     if let Some(channel) = conversation_channel(core, server_id, target) {
-        state(|state| state.waited.insert(target_key(server_id, target)));
-        core.deliver(&wait.event(&channel, peer.as_deref()));
+        // Every new try finds the same wait: one notice is enough.
+        let told = state(|state| {
+            state
+                .waited
+                .insert(target_key(server_id, target), wait)
+                == Some(wait)
+        });
+        if !told {
+            core.deliver(&wait.event(&channel, peer.as_deref()));
+        }
     }
 }
 
-fn send_failed(core: &mut Core, target: &Target, response: Response) {
-    let active = core.active_server().unwrap_or_default().to_owned();
-    let send = state(|state| {
-        let index = state
-            .sends
-            .iter()
-            .position(|s| s.server_id == active && s.target == *target)?;
-        Some(state.sends.remove(index))
+fn send_failed(
+    core: &mut Core,
+    origin: Option<&CommandOrigin>,
+    target: &Target,
+    response: Response,
+    again_ms: Option<u64>,
+) {
+    let server_id = origin
+        .map(|origin| origin.server_id.clone())
+        .or_else(|| core.active_server().map(str::to_owned))
+        .unwrap_or_default();
+    let now = core.now_ms();
+    if let Some((ticket, response)) = state(|state| {
+        state
+            .outbox
+            .failed(&server_id, target, response, again_ms, now)
+    }) {
+        core.complete(ticket, response);
+    }
+}
+
+/// Sends a message as soon as its server can take it. The page's request is
+/// answered when the server has it.
+fn queue_send(core: &mut Core, draft: outbox::Draft, ticket: Ticket) {
+    let now = core.now_ms();
+    // It may wait for the server; the page's request waits with it.
+    core.engine()
+        .extend(ticket, now + outbox::LIMIT_MS + 60_000);
+    state(|state| state.outbox.push(draft, ticket, now));
+    send_outbox(core);
+}
+
+/// Sends what is due and answers what waited too long.
+fn send_outbox(core: &mut Core) {
+    let now = core.now_ms();
+    for (ticket, response) in state(|state| state.outbox.expired(now)) {
+        core.complete(ticket, response);
+    }
+    let in_call = super::voice::call_server();
+    let due = state(|state| {
+        state.outbox.due(now, |server_id| {
+            let away = core
+                .server_url(server_id)
+                .is_none_or(|url| core.keeper().problem(url).is_some());
+            // Sending in another community than the one in use switches to
+            // it, which would end a call.
+            !away
+                && (core.active_server() == Some(server_id)
+                    || in_call.as_deref().is_none_or(|call| call == server_id))
+        })
     });
-    if let Some(send) = send {
-        core.complete(send.ticket, response);
+    for (origin, target, command) in due {
+        if let Err(response) = core.on_server(&origin.server_id, command) {
+            // Busy, or switching to another community.
+            send_failed(core, Some(&origin), &target, response, Some(500));
+        }
     }
 }
 

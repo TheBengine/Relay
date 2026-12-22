@@ -10,6 +10,7 @@
 import {RelayHost} from './host/RelayHost';
 import {watchRestart} from './settings/RelayRestart';
 import type {FlowKind} from './state/FlowTypes';
+import RelayConnection from './state/RelayConnection';
 
 interface ScreenRequest {
 	kind: FlowKind;
@@ -31,6 +32,7 @@ export function startRelay(): void {
 	if (started || !RelayHost.connected) return;
 	started = true;
 	watchRestart();
+	RelayConnection.start();
 	const take = () => {
 		RelayHost.call<ScreenRequest | null>('screens.take')
 			.then((request) => {

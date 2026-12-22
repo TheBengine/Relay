@@ -470,3 +470,48 @@ fn initial_connection_or_removed_channel_cannot_reuse_old_member_windows() {
         assert!(engine.connections[&1].members.is_none());
     }
 }
+
+#[test]
+fn a_page_can_start_while_every_server_is_away() {
+    let (_dir, mut engine) = engine();
+    engine.set_saved(vec![Saved {
+        server_id: "srv".into(),
+        name: "Alpha".into(),
+    }]);
+    assert!(engine.build_ready("s", NOW).is_none(), "nobody is known yet");
+    let user = bootstrap("srv", "Alpha").user;
+    engine.set_own(Some(("srv".into(), user)), None);
+    let ready = engine.build_ready("s", NOW).unwrap();
+    assert_eq!(ready["user"]["username"], "benjamin");
+    assert_eq!(ready["guilds"][0]["properties"]["name"], "Alpha");
+    assert_eq!(ready["guilds"][0]["channels"], json!([]));
+    // The same person once the server is there.
+    engine.set_server(bootstrap("srv", "Alpha"));
+    let back = engine.build_ready("s", NOW).unwrap();
+    assert_eq!(back["user"]["id"], ready["user"]["id"]);
+    assert_eq!(back["guilds"][0]["id"], ready["guilds"][0]["id"]);
+}
+
+#[test]
+fn a_failed_switch_ends_its_own_requests_but_not_a_message_that_waits() {
+    let (_dir, mut engine) = engine();
+    let before = engine.defer(NOW);
+    let waiting = engine.defer(NOW + 5_000);
+    engine.extend(waiting, NOW + 360_000);
+    let asked = engine.defer(NOW + 6_000);
+    let away = Response::error(503, "RELAY_AWAY", "Away.");
+    engine.fail_since(NOW + 5_000, NOW + 9_000, &away);
+    let answered: Vec<_> = engine
+        .take_effects()
+        .into_iter()
+        .map(|effect| match effect {
+            Effect::Answer { ticket, response } => (ticket, response.status),
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    assert_eq!(answered, [(asked, 503)]);
+    assert_eq!(engine.expire(NOW + 30_000), Some(NOW + 360_000));
+    engine.take_effects();
+    engine.complete(before, Response::no_content());
+    assert!(engine.take_effects().is_empty(), "it had run out");
+}

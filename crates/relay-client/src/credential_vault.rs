@@ -28,7 +28,7 @@ pub struct RememberedSession {
     pub session: Session,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "web-ui-loopback"))]
 fn session_target(url: &str, profile: Option<&std::ffi::OsStr>) -> Result<String, String> {
     let url = crate::community::normalize_url(url)?;
     match profile {
@@ -177,7 +177,7 @@ pub fn save_full(
 ) -> Result<(), String> {
     let mut authority = authority.cloned();
     let host = if authority.is_some() { None } else { host };
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     if let Some(current) = &mut authority {
         if let Some(previous) = load(url)? {
             if previous.server_id.as_deref() == Some(server_id)
@@ -203,7 +203,7 @@ pub fn save_full(
         }
     }
     let bytes = encode_full(url, server_id, session, authority.as_ref(), host)?;
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::save(
             &session_target(url, profile().as_deref())?,
@@ -215,7 +215,7 @@ pub fn save_full(
         }
         Ok(())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = (bytes, retired);
         Err(
@@ -226,19 +226,19 @@ pub fn save_full(
 }
 
 pub fn load(url: &str) -> Result<Option<RememberedSession>, String> {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::load(&session_target(url, profile().as_deref())?)?
             .map(|bytes| decode(url, &bytes))
             .transpose()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = url;
         Ok(None)
     }
 }
-#[cfg(target_os = "windows")]
+#[cfg(any(windows, feature = "web-ui-loopback"))]
 fn forget_matching(url: &str, server_id: &str, user_id: &str) -> Result<(), String> {
     if let Ok(Some(old)) = load(url) {
         if old.server_id.as_deref() == Some(server_id) && old.session.user.id == user_id {
@@ -248,7 +248,7 @@ fn forget_matching(url: &str, server_id: &str, user_id: &str) -> Result<(), Stri
     Ok(())
 }
 pub fn forget(url: &str) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         if let Ok(Some(current)) = load(url) {
             if let (Some(server), Some(authority)) =
@@ -261,7 +261,7 @@ pub fn forget(url: &str) -> Result<(), String> {
         }
         native::forget(&session_target(url, profile().as_deref())?)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = url;
         Ok(())
@@ -309,7 +309,7 @@ fn replica_identity(key: &ReplicaKey<'_>) -> Result<String, String> {
     Ok(url)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "web-ui-loopback"))]
 fn replica_target(
     key: &ReplicaKey<'_>,
     profile: Option<&std::ffi::OsStr>,
@@ -377,7 +377,7 @@ fn decode_replica(key: &ReplicaKey<'_>, bytes: &[u8]) -> Result<ReplicaToken, St
 
 pub fn save_replica_token(key: &ReplicaKey<'_>, token: &str, expires: u64) -> Result<(), String> {
     let bytes = encode_replica(key, token, expires)?;
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::save(
             &replica_target(key, profile().as_deref())?,
@@ -386,33 +386,33 @@ pub fn save_replica_token(key: &ReplicaKey<'_>, token: &str, expires: u64) -> Re
         )
         .map_err(|_| "Windows could not save the access for this copy.".to_string())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = bytes;
         Err("Keeping a copy requires an OS credential vault on this platform.".into())
     }
 }
 pub fn load_replica_token(key: &ReplicaKey<'_>) -> Result<Option<ReplicaToken>, String> {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::load(&replica_target(key, profile().as_deref())?)
             .map_err(|_| "Windows could not read the access for this copy.".to_string())?
             .map(|bytes| decode_replica(key, &bytes))
             .transpose()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = key;
         Ok(None)
     }
 }
 pub fn forget_replica_token(key: &ReplicaKey<'_>) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::forget(&replica_target(key, profile().as_deref())?)
             .map_err(|_| "Windows could not remove the access for this copy.".to_string())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = key;
         Ok(())
@@ -479,7 +479,7 @@ pub(crate) fn load_central_session(
     issuer: &str,
     client_id: &str,
 ) -> Result<Option<CentralSession>, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         let raw = native::load(&central_target(issuer, client_id, profile().as_deref()))?;
         raw.map(|raw| {
@@ -488,7 +488,7 @@ pub(crate) fn load_central_session(
         })
         .transpose()
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = (issuer, client_id);
         Ok(None)
@@ -504,7 +504,7 @@ pub(crate) fn save_central_session(saved: &CentralSession) -> Result<(), String>
         let _wipe = zeroize::Zeroizing::new(raw);
         return Err("The account session is too large to remember safely.".into());
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::save(
             &central_target(&saved.issuer, &saved.client_id, profile().as_deref()),
@@ -512,18 +512,18 @@ pub(crate) fn save_central_session(saved: &CentralSession) -> Result<(), String>
             std::mem::take(&mut *raw),
         )
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _wipe = zeroize::Zeroizing::new(raw);
         Err("Remembering Relay accounts requires the Windows credential vault.".into())
     }
 }
 pub(crate) fn forget_central_session(issuer: &str, client_id: &str) -> Result<(), String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
         native::forget(&central_target(issuer, client_id, profile().as_deref()))
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     {
         let _ = (issuer, client_id);
         Ok(())
@@ -557,7 +557,7 @@ pub(crate) fn real_central_session_for_test(
     )
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(windows, feature = "web-ui-loopback"))]
 fn profile() -> Option<std::ffi::OsString> {
     // A normal profile moved to a chosen folder keeps its saved-login names.
     crate::data_location::credential_scope(
@@ -565,6 +565,9 @@ fn profile() -> Option<std::ffi::OsString> {
         std::env::var_os(crate::data_location::LOCATION_ENV),
     )
 }
+
+#[cfg(all(not(windows), feature = "web-ui-loopback"))]
+use crate::dev_vault as native;
 
 #[cfg(target_os = "windows")]
 mod native {

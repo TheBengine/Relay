@@ -11,6 +11,7 @@
 
 mod foundation;
 mod guild_admin;
+mod keeper;
 mod media;
 mod messaging;
 mod people;
@@ -249,6 +250,19 @@ pub(crate) struct Core {
     /// Invitation links nobody has taken yet. The link is a capability, so
     /// it is never printed.
     invitations: Vec<String>,
+    /// Reconnects every saved login, and knows which are away.
+    keeper: keeper::Keeper,
+    /// The server to put in use first at start.
+    preferred: Option<String>,
+    /// A page that identified before any server answered, since when.
+    greeting: Option<(Conn, u64)>,
+    /// READY went out without a connected server; the first one to connect
+    /// makes the page identify again and get the full state.
+    offline_ready: bool,
+    /// Not before this time: putting another server in use after a failure.
+    activate_at: u64,
+    /// How often the network worker had to be replaced in this run.
+    replaced: u32,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -302,7 +316,132 @@ impl Core {
         };
         self.switch_to(server_id, url)?;
         self.switching = Some((server_id.to_owned(), vec![command], now_ms()));
+        self.keeper.hurry(server_id, now_ms());
         Ok(())
+    }
+
+    /// The switch to `url` failed: say so to whoever waits for that server
+    /// now, instead of when their time runs out, and free the others.
+    fn switch_failed(&mut self, url: &str, error: &str) {
+        let Some((target, _, since)) = self.switching.take_if(|(target, _, _)| {
+            self.urls.get(target).is_some_and(|known| known == url)
+        }) else {
+            return;
+        };
+        eprintln!("relay-web: could not open a joined server: {error}");
+        self.engine.fail_since(
+            since.saturating_sub(50),
+            now_ms(),
+            &Response::error(503, "RELAY_SERVER_AWAY", error),
+        );
+        self.activate_at = now_ms() + 3_000;
+        self.keeper.hurry(&target, now_ms() + 1_000);
+    }
+
+    /// Keep a saved login connected from now on.
+    pub(crate) fn keep(&mut self, url: &str, server_id: &str) {
+        let url = crate::community::normalize_url(url).unwrap_or_else(|_| url.to_owned());
+        self.keeper.keep(&url, server_id, now_ms());
+        self.urls.insert(server_id.to_owned(), url);
+    }
+
+    /// The person signed out of this server or removed it.
+    pub(crate) fn unkeep(&mut self, url: &str) {
+        self.keeper.drop(url);
+    }
+
+    fn keeper(&self) -> &keeper::Keeper {
+        &self.keeper
+    }
+
+    /// Reopens saved logins that are due and puts one in use when none is.
+    fn keep_connected(&mut self) {
+        let now = now_ms();
+        for (url, server_id) in self.keeper.due(now) {
+            let sent = self.network.send(Command::Reopen {
+                url: url.clone(),
+                expected_server_id: Some(server_id).filter(|id| !id.is_empty()),
+            });
+            if sent.is_err() {
+                break;
+            }
+            self.keeper.trying(&url);
+        }
+        if self.active.is_none()
+            && self.switching.is_none()
+            && now >= self.activate_at
+            && (self.greeting.is_some() || self.engine.connections().next().is_some())
+        {
+            // The server that was open last gets its first answer first.
+            let preferred_pending = self
+                .preferred
+                .as_ref()
+                .and_then(|id| self.urls.get(id))
+                .is_some_and(|url| self.keeper.is_new(url));
+            let next = self
+                .keeper
+                .next_active(&[self.home.as_deref(), self.preferred.as_deref()]);
+            if let Some(server_id) = next.filter(|_| !preferred_pending) {
+                self.activate_at = now + 3_000;
+                self.load(&server_id);
+            } else if !preferred_pending {
+                if let Some((_, server_id)) = self.keeper.next_moved() {
+                    self.activate_at = now + 60_000;
+                    self.load(&server_id);
+                }
+            }
+        }
+        self.greet();
+        if self.keeper.news(now) {
+            relay_only::connections_changed(self);
+        }
+    }
+
+    /// Answers a page that is waiting for its READY.
+    fn greet(&mut self) {
+        let Some((conn, since)) = self.greeting else {
+            return;
+        };
+        let servers = self.engine.servers().len();
+        match self.keeper.greeting(
+            servers,
+            self.active.is_some(),
+            now_ms().saturating_sub(since),
+        ) {
+            keeper::Greeting::Wait => {}
+            keeper::Greeting::SignIn => {
+                self.greeting = None;
+                // Nobody is signed in to a Relay server: the page must sign
+                // in again.
+                self.engine.reject(conn);
+            }
+            keeper::Greeting::Ready => {
+                self.greeting = None;
+                self.send_ready(conn);
+            }
+        }
+    }
+
+    /// The network worker ended by itself (a fault in it). Without a new one
+    /// nothing would be sent or received until Relay is restarted.
+    fn replace_stopped_network(&mut self) {
+        if !self.network.stopped() || self.replaced >= 5 {
+            return;
+        }
+        self.replaced += 1;
+        eprintln!("relay-web: Relay's connection stopped working; starting it again");
+        self.network = Network::with_call_alerts(self.repaint.clone(), None);
+        if let Some((_, _, since)) = self.switching.take() {
+            self.engine.fail_since(
+                since.saturating_sub(50),
+            now_ms(),
+                &Response::error(503, "RELAY_SERVER_AWAY", "Relay's connection was started again. Try again."),
+            );
+        }
+        self.active = None;
+        self.keeper.restart(now_ms());
+        prepare_startup(self, false);
+        self.update(Update::VoiceLeft);
     }
 
     /// Connect the core to a joined server. `Resume` reuses the session held
@@ -547,12 +686,17 @@ impl Core {
         if token != self.token {
             return self.engine.reject(conn);
         }
+        self.greeting = Some((conn, now_ms()));
+        self.greet();
+    }
+
+    fn send_ready(&mut self, conn: Conn) {
         let now = now_ms();
         let session = format!("relay-{}", uuid::Uuid::new_v4().simple());
         let Some(mut ready) = self.engine.build_ready(&session, now) else {
-            // Nobody is signed in to a Relay server: the page must sign in again.
             return self.engine.reject(conn);
         };
+        self.offline_ready = self.engine.servers().is_empty();
         let server_ids: Vec<String> = self
             .engine
             .servers()
@@ -585,6 +729,9 @@ impl Core {
             messaging::forget_history(self, &server_id);
         }
         self.engine.set_server(bootstrap);
+        if std::mem::take(&mut self.offline_ready) {
+            return self.engine.server_lost();
+        }
         self.publish_snapshot(&server_id, initial);
     }
 
@@ -598,26 +745,66 @@ impl Core {
         self.engine.publish_snapshot(guild, initial, now, &online);
     }
 
+    /// `server_id` is in use now: send what waited for it.
+    fn finish_switch(&mut self, server_id: &str) {
+        let Some((target, queued, since)) = self.switching.take() else {
+            return;
+        };
+        if target != server_id {
+            // Another sign-in finished first; the switch may still come.
+            self.switching = Some((target, queued, since));
+            return;
+        }
+        for command in queued {
+            if let Err(error) = self.network.send(command) {
+                eprintln!("relay-web: a queued command was refused: {error}");
+            }
+        }
+    }
+
     fn update(&mut self, update: Update) {
         match &update {
             Update::Connected { url, bootstrap, .. }
             | Update::AccountLoginComplete { url, bootstrap, .. } => {
                 self.active = Some(bootstrap.server_id.clone());
                 self.home = Some(bootstrap.server_id.clone());
+                self.keeper.connected(url, &bootstrap.server_id);
                 self.server_changed(Some(url), (**bootstrap).clone());
-                if let Some((target, queued, _)) = self.switching.take() {
-                    if target == bootstrap.server_id {
-                        for command in queued {
-                            if let Err(error) = self.network.send(command) {
-                                eprintln!("relay-web: a queued command was refused: {error}");
-                            }
-                        }
-                    }
-                }
+                self.finish_switch(&bootstrap.server_id);
             }
             Update::Bootstrap(bootstrap) => self.server_changed(None, bootstrap.clone()),
             Update::CommunityBootstrap { url, bootstrap } => {
                 self.server_changed(Some(url), bootstrap.clone())
+            }
+            Update::Reopened { url, outcome } => {
+                self.keeper.reopened(url, outcome, now_ms());
+            }
+            Update::Communities(open) => {
+                let open: Vec<&str> = open.iter().map(|c| c.url.as_str()).collect();
+                self.keeper.reconcile(
+                    &open,
+                    |url| crate::credential_vault::load(url).ok().flatten().is_some(),
+                    now_ms(),
+                );
+            }
+            Update::ConnectionState { url, status } => {
+                self.keeper.status(url, status, now_ms());
+            }
+            Update::OpenFailed { url, error } => self.switch_failed(url, error),
+            // The community's host moved: the same account and history at a
+            // new address.
+            Update::CommunityMoved {
+                origin,
+                url,
+                bootstrap,
+                ..
+            } => {
+                self.active = Some(bootstrap.server_id.clone());
+                self.home = Some(bootstrap.server_id.clone());
+                self.keeper.moved(&origin.url, url, &bootstrap.server_id);
+                remember_move(&origin.url, url);
+                self.server_changed(Some(url), (**bootstrap).clone());
+                self.finish_switch(&bootstrap.server_id);
             }
             Update::Error(error) => eprintln!("relay-web: {error}"),
             Update::RequestFailed { request_id, error } => {
@@ -737,6 +924,22 @@ fn saved_servers() -> Vec<(String, String, String)> {
             Some((server_id, url, name))
         })
         .collect()
+}
+
+/// The saved list and the start server follow a community that moved.
+fn remember_move(old: &str, url: &str) {
+    let mut saved: Vec<crate::community::SavedCommunity> =
+        media::prefs_get("communities").unwrap_or_default();
+    for entry in saved.iter_mut().filter(|entry| entry.url == old) {
+        entry.url = url.to_owned();
+    }
+    let mut result = media::prefs_set("communities", &saved);
+    if media::prefs_get::<String>("server").as_deref() == Some(old) {
+        result = result.and_then(|_| media::prefs_set("server", &url));
+    }
+    if let Err(error) = result {
+        eprintln!("relay-web: could not save a community's new address: {error}");
+    }
 }
 
 /// Which hosted local server (if any) belongs to this PC and should start
@@ -859,27 +1062,57 @@ pub(crate) fn run(
         home: None,
         quitting: false,
         invitations: Vec::new(),
+        keeper: keeper::Keeper::default(),
+        preferred: None,
+        greeting: None,
+        offline_ready: false,
+        activate_at: 0,
+        replaced: 0,
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
         unknown: HashSet::new(),
     };
     let mut saved = Vec::new();
+    let smoke_run = matches!(start, Start::Password { .. });
+    let preferred_url = match &start {
+        Start::Resume { url, .. } => Some(url.clone()),
+        _ => None,
+    };
+    let mut own = None;
     for (server_id, url, name) in saved_servers() {
-        core.urls.insert(server_id.clone(), url);
+        // Every saved login is reopened, not only the last one: messages and
+        // calls arrive from all of them.
+        let login = (!smoke_run)
+            .then(|| crate::credential_vault::load(&url).ok().flatten())
+            .flatten();
+        if let Some(login) = login {
+            let preferred = preferred_url.as_deref() == Some(url.as_str());
+            if preferred {
+                core.preferred = Some(server_id.clone());
+            }
+            if preferred || own.is_none() {
+                own = Some((server_id.clone(), login.session.user.clone()));
+            }
+            core.keep(&url, &server_id);
+        }
+        core.urls.entry(server_id.clone()).or_insert(url);
         saved.push(Saved { server_id, name });
     }
     core.engine.set_saved(saved);
-    let smoke_run = matches!(start, Start::Password { .. });
+    core.engine.set_own(own, core.preferred.clone());
     prepare_startup(&core, smoke_run);
     let started = match start {
+        // An address saved before server ids were kept is not in the list
+        // above.
         Start::Resume {
             url,
-            expected_server_id,
+            expected_server_id: None,
         } => core.network.send(Command::Resume {
             url,
-            expected_server_id,
+            expected_server_id: None,
         }),
+        Start::Resume { .. } => Ok(()),
         Start::Password {
             url,
             username,
@@ -973,19 +1206,15 @@ pub(crate) fn run(
             }
             unread_at = Some(std::time::Instant::now());
         }
+        core.replace_stopped_network();
+        core.keep_connected();
         core.engine.expire(now_ms());
         // A switch that never connected: its commands' tickets have expired.
         if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
         {
-            let failed = core.switching.take().map(|(target, _, _)| target);
-            // Go back to the server that worked, so the page is not left
-            // without a connection.
-            if let (None, Some(home)) = (core.active.clone(), core.home.clone()) {
-                if failed.as_deref() != Some(home.as_str()) {
-                    eprintln!("relay-web: the other server did not answer, going back");
-                    core.load(&home);
-                }
-            }
+            core.switching = None;
+            // `keep_connected` goes back to the server that worked.
+            eprintln!("relay-web: the other server did not answer");
         }
         core.carry_out();
         if core.quitting {

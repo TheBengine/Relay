@@ -11,6 +11,9 @@ mod game_activity;
 mod handover_work;
 #[path = "network_host_resume.rs"]
 mod host_resume;
+#[path = "network_reopen.rs"]
+mod reopen;
+pub use reopen::Reopen;
 #[path = "network_host_locator.rs"]
 mod host_locator_publish;
 #[path = "network_lan_pairing.rs"]
@@ -551,6 +554,12 @@ pub enum Command {
         url: String,
         expected_server_id: Option<String>,
     },
+    /// Reopen a saved login in the background, next to the community in use.
+    /// Answered with `Update::Reopened`.
+    Reopen {
+        url: String,
+        expected_server_id: Option<String>,
+    },
     DiscordHost {
         origin: CommandOrigin,
         action: DiscordHostAction,
@@ -1056,6 +1065,17 @@ pub enum Update {
         url: String,
         status: ConnectionStatus,
     },
+    /// How `Command::Reopen` ended.
+    Reopened {
+        url: String,
+        outcome: Reopen,
+    },
+    /// `Resume` or `SwitchCommunity` could not open this server. The one in
+    /// use stays in use.
+    OpenFailed {
+        url: String,
+        error: String,
+    },
     AdminResult {
         request_id: u64,
         data: serde_json::Value,
@@ -1264,6 +1284,7 @@ impl Network {
                 };
                 worker.poll_history_transfer();
                 worker.poll_host_resume();
+                worker.poll_reopened();
                 worker.poll_handover();
                 worker.poll_host_locator();
                 worker.poll_chat_media_results();
@@ -1319,11 +1340,23 @@ impl Network {
         // Reserve before enqueueing: the update gate sees a command even before
         // the worker starts it or publishes UI Busy.
         self.work.commands.fetch_add(1, Ordering::AcqRel);
-        if self.tx.try_send(command).is_err() {
-            self.work.commands.fetch_sub(1, Ordering::AcqRel);
-            return Err("Connection is busy. Please try again.".into());
+        match self.tx.try_send(command) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.work.commands.fetch_sub(1, Ordering::AcqRel);
+                Err(match error {
+                    mpsc::TrySendError::Full(_) => "Connection is busy. Please try again.".into(),
+                    mpsc::TrySendError::Disconnected(_) => WORKER_STOPPED.into(),
+                })
+            }
         }
-        Ok(())
+    }
+
+    /// The network worker ended although nobody closed it: nothing sent here
+    /// will be answered any more.
+    pub(crate) fn stopped(&self) -> bool {
+        !self.shutdown.load(Ordering::Acquire)
+            && self.worker.as_ref().is_some_and(|worker| worker.is_finished())
     }
 
     pub fn next_capture_generation(&self, camera: bool) -> u64 {
@@ -1399,6 +1432,8 @@ struct Worker {
     background_results: mpsc::Receiver<BackgroundResult>,
     background_completed: idle::Sender<BackgroundResult>,
     background_pending: std::collections::VecDeque<background_crypto::Pending>,
+    reopened: idle::Sender<reopen::Reopened>,
+    reopened_results: mpsc::Receiver<reopen::Reopened>,
     status: Option<ConnectionStatus>,
     remember_session: bool,
     /// Plain-HTTP addresses the person accepted; nothing else may receive a
@@ -2103,6 +2138,8 @@ impl Worker {
         let (background_completed, background_results) = mpsc::sync_channel(4);
         let transfer_completed = idle::Sender::new(transfer_completed, wake.clone());
         let background_completed = idle::Sender::new(background_completed, wake.clone());
+        let (reopened, reopened_results) = mpsc::sync_channel(16);
+        let reopened = idle::Sender::new(reopened, wake.clone());
         let chat_media_epoch = Arc::new(AtomicU64::new(0));
         let capture_epochs = [Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0))];
         let live = LiveTransport {
@@ -2176,6 +2213,8 @@ impl Worker {
             background_results,
             background_completed,
             background_pending: std::collections::VecDeque::new(),
+            reopened,
+            reopened_results,
             status: None,
             remember_session: false,
             unencrypted_ok: HashSet::new(),
@@ -2522,7 +2561,19 @@ impl Worker {
             let _ = self.handle(command);
             return;
         }
+        if let Command::Reopen {
+            url,
+            expected_server_id,
+        } = command
+        {
+            self.begin_reopen(url, expected_server_id);
+            return;
+        }
         self.emit(Update::Busy(true));
+        let opening = match &command {
+            Command::Resume { url, .. } | Command::SwitchCommunity { url } => Some(url.clone()),
+            _ => None,
+        };
         let send_target = match &command {
             #[cfg(test)]
             Command::Send { target, .. } => Some(target.clone()),
@@ -2595,6 +2646,12 @@ impl Worker {
             } else if local_hosting {
                 self.emit(Update::LocalHostFailed(error));
             } else {
+                if let Some(url) = opening {
+                    self.emit(Update::OpenFailed {
+                        url,
+                        error: error.clone(),
+                    });
+                }
                 self.emit(Update::Error(error));
             }
         }
@@ -2812,7 +2869,12 @@ impl Worker {
             self.socket_stop.clone(),
             self.connection.as_ref().unwrap().chat.events.clone(),
             self.wake.clone(),
-            self.alert_watch(&bootstrap, call_received, alert_cursor),
+            self.alert_watch(
+                self.connection.as_ref().unwrap(),
+                &bootstrap,
+                call_received,
+                alert_cursor,
+            ),
         );
         // Persist a successful remembered destination before publishing the
         // URL change. A crash after the UI/preferences switch must not point
@@ -4814,18 +4876,25 @@ impl Worker {
                     }
                     self.live.activity.notify_all();
                 }
-                self.set_status(if e == "Sign in again" {
+                let ended = e == "Sign in again";
+                let known = ended && self.status == Some(ConnectionStatus::SignInRequired);
+                self.set_status(if ended {
                     ConnectionStatus::SignInRequired
                 } else {
                     ConnectionStatus::Reconnecting
                 });
-                self.report_refresh_error(e);
+                // An ended login is said once, not at every refresh.
+                if !known {
+                    self.report_refresh_error(e);
+                }
             }
         }
         self.refresh_encryption();
         // Deltas update the conversation immediately; separately repair missed
         // or legacy events instead of reloading 100 rows on every refresh.
-        if self.message_repair_at.elapsed() >= Duration::from_secs(30) {
+        if self.status != Some(ConnectionStatus::SignInRequired)
+            && self.message_repair_at.elapsed() >= Duration::from_secs(30)
+        {
             if let Err(e) = self.load_messages() {
                 self.report_refresh_error(e);
             }
@@ -5005,11 +5074,14 @@ impl Worker {
     }
 }
 
-const SERVER_UNREACHABLE: &str =
+pub(crate) const SERVER_UNREACHABLE: &str =
     "Cannot reach this server. Ask the host to check it is running and confirm the address.";
 pub(crate) const SERVER_TIMEOUT: &str = "The server took too long to respond.";
 const SERVER_REQUEST_FAILED: &str =
     "The request failed. Check your connection and server certificate.";
+
+/// The network worker ended (it cannot be started again in this run).
+pub const WORKER_STOPPED: &str = "Relay's connection stopped working. Close Relay and open it again.";
 
 pub fn is_connection_error(error: &str) -> bool {
     matches!(
@@ -5079,7 +5151,12 @@ fn checked(response: reqwest::blocking::Response) -> Result<reqwest::blocking::R
     Err(value["error"]
         .as_str()
         .map(str::to_string)
-        .unwrap_or_else(|| format!("Server rejected the request ({status}).")))
+        .unwrap_or_else(|| match status.as_u16() {
+            // Not Relay's own answer: what stands in front of the server says
+            // that the server is away.
+            502..=504 => SERVER_UNREACHABLE.into(),
+            _ => format!("Server rejected the request ({status})."),
+        }))
 }
 
 const IDENTITY_CHANGED: &str = "The community or account identity changed. Connection stopped; confirm the address with the host before signing in again.";
@@ -5401,6 +5478,32 @@ fn heartbeat_probes_once_then_reconnects_unless_traffic_returns() {
     assert_eq!(heartbeat(Duration::from_secs(12), true), Heartbeat::Reconnect);
 }
 
+/// The event socket, with a limit on every step: a server that vanished
+/// without a word must not keep this thread waiting for as long as the system
+/// allows (minutes, or forever inside a handshake).
+fn open_events(
+    request: tungstenite::handshake::client::Request,
+    config: tungstenite::protocol::WebSocketConfig,
+) -> Option<tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>> {
+    use std::net::ToSocketAddrs;
+    const LIMIT: Duration = Duration::from_secs(8);
+    let uri = request.uri();
+    let host = uri.host()?.trim_matches(['[', ']']).to_owned();
+    let port = uri
+        .port_u16()
+        .unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+    let stream = (host.as_str(), port)
+        .to_socket_addrs()
+        .ok()?
+        .find_map(|address| std::net::TcpStream::connect_timeout(&address, LIMIT).ok())?;
+    stream.set_nodelay(true).ok()?;
+    stream.set_read_timeout(Some(LIMIT)).ok()?;
+    stream.set_write_timeout(Some(LIMIT)).ok()?;
+    tungstenite::client_tls_with_config(request, stream, Some(config), None)
+        .ok()
+        .map(|(socket, _)| socket)
+}
+
 fn spawn_events_with_alerts(
     base: String,
     token: String,
@@ -5444,9 +5547,7 @@ fn spawn_events_with_alerts(
                 max_frame_size: Some(16 * 1024),
                 ..Default::default()
             };
-            if let Ok((mut socket, _)) =
-                tungstenite::client::connect_with_config(request, Some(config), 0)
-            {
+            if let Some(mut socket) = open_events(request, config) {
                 let opened = Instant::now();
                 let mut last_reply = opened;
                 let mut ping_sent = false;

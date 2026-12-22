@@ -658,7 +658,8 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
                     let shared = shared.clone();
                     move |json| shared.to_page(PageOut::Deliver(json))
                 }),
-                token: None,
+                // With a stand-in vault, a restart is like the real window's.
+                token: std::env::var_os("RELAY_DEV_VAULT").map(|_| saved_page_token(&config)),
                 // Nothing to close: the process ends when the bridge does.
                 close: Box::new(|| {}),
                 show: Box::new(|| {}),
@@ -701,7 +702,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
 /// The page's token is kept between runs so the page stays signed in. It
 /// opens nothing by itself: only this window's own origin accepts it, and no
 /// port listens.
-#[cfg(windows)]
+#[cfg(any(windows, feature = "web-ui-loopback"))]
 fn saved_page_token(config: &std::path::Path) -> String {
     let path = config.join("web-page-token");
     if let Ok(saved) = std::fs::read_to_string(&path) {

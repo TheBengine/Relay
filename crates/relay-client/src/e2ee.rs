@@ -702,7 +702,7 @@ impl CryptoSession {
     ) -> Result<Self, String> {
         Self::open_at(root, server_id, user_id)
     }
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, feature = "web-ui-loopback")))]
     pub(crate) fn remove_test_checkpoint(&self) {
         protected::remove_head(&self.binding());
     }
@@ -1110,6 +1110,7 @@ impl CryptoSession {
                     proofs.retain(|proof| !confirmed_proofs.contains(proof));
                 }
             }
+            device.membership_delivered(scope);
             state.control_outbox.remove(scope);
             state.cursors.insert(scope.into(), sequence);
             Ok(())
@@ -1119,6 +1120,28 @@ impl CryptoSession {
             self.fresh_call_scopes.insert(scope.into());
         }
         Ok(())
+    }
+    /// Takes back a membership change the server refused, so that a new one can
+    /// be made from what the conversation looks like now. The caller has
+    /// checked that the server does not have it. False when it cannot be
+    /// taken back: one saved by an older Relay, or a rotation of call keys.
+    pub fn take_back_membership(&mut self, scope: &str) -> Result<bool, String> {
+        if self
+            .state
+            .control_outbox
+            .get(scope)
+            .is_none_or(|batch| batch.events.iter().any(|event| event.kind == "create"))
+            || self.device.pending_key_rotation(scope)?.is_some()
+        {
+            return Ok(false);
+        }
+        self.mutate(|device, state| {
+            let taken_back = device.cancel_membership(scope)?;
+            if taken_back {
+                state.control_outbox.remove(scope);
+            }
+            Ok(taken_back)
+        })
     }
     pub fn discard_initial_claim(&mut self, scope: &str) -> Result<(), String> {
         if self
@@ -2084,7 +2107,47 @@ fn save(state: &PrivateState, path: &std::path::Path, binding: &str) -> Result<(
     result
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), feature = "web-ui-loopback"))]
+mod protected {
+    use super::*;
+    use crate::dev_vault;
+    fn marker(binding: &str) -> String {
+        format!("Relay/crypto-revision/{binding}")
+    }
+    pub fn protect(bytes: &[u8], _: &str) -> Result<Vec<u8>, String> {
+        dev_vault::available()?;
+        Ok(bytes.to_vec())
+    }
+    pub fn unprotect(bytes: &[u8], _: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+        dev_vault::available()?;
+        Ok(Zeroizing::new(bytes.to_vec()))
+    }
+    fn read(binding: &str) -> Result<Option<(u64, String)>, String> {
+        Ok(dev_vault::load(&marker(binding))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+    }
+    pub fn head(binding: &str) -> Result<Option<u64>, String> {
+        Ok(read(binding)?.map(|(revision, _)| revision))
+    }
+    pub fn check_identity(binding: &str, device_id: &str) -> Result<(), String> {
+        match read(binding)? {
+            Some((_, device)) if device == device_id => Ok(()),
+            _ => Err("The protected checkpoint belongs to another device.".into()),
+        }
+    }
+    pub fn set_head(binding: &str, revision: u64, device_id: &str) -> Result<(), String> {
+        let value = serde_json::to_vec(&(revision, device_id)).map_err(|error| error.to_string())?;
+        dev_vault::save(&marker(binding), device_id, value)
+    }
+    #[cfg(test)]
+    pub fn remove_head(binding: &str) {
+        let _ = dev_vault::forget(&marker(binding));
+    }
+    pub fn replace(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+        std::fs::rename(from, to).map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(all(not(windows), not(feature = "web-ui-loopback")))]
 mod protected {
     use super::*;
     pub fn protect(_: &[u8], _: &str) -> Result<Vec<u8>, String> {

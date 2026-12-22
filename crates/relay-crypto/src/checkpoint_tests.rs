@@ -35,6 +35,7 @@ impl Device {
             approved: self.approved.clone(),
             groups: self.groups.clone(),
             pending_rotations: self.pending_rotations.clone(),
+            membership_undo: self.membership_undo.clone(),
         };
         let bytes = Zeroizing::new(
             serde_json::to_vec(&snapshot).map_err(|e| error("serialize device state", e))?,

@@ -129,6 +129,11 @@ pub struct Engine {
     servers: Vec<Bootstrap>,
     /// Every joined server, connected in this run or not.
     saved: Vec<Saved>,
+    /// The person at a server Relay has a login for, for a READY before any
+    /// server answered.
+    own: Option<(String, relay_protocol::User)>,
+    /// The server whose name and picture stand for the person.
+    preferred: Option<String>,
     connections: BTreeMap<Conn, Connection>,
     /// Open tickets and when they expire.
     tickets: HashMap<u64, u64>,
@@ -142,6 +147,8 @@ impl Engine {
             ids,
             servers: Vec::new(),
             saved: Vec::new(),
+            own: None,
+            preferred: None,
             connections: BTreeMap::new(),
             tickets: HashMap::new(),
             next_ticket: 1,
@@ -189,6 +196,26 @@ impl Engine {
         self.saved = saved;
     }
 
+    /// Who the person is while no server has answered, and the server they are
+    /// shown as when several have.
+    pub fn set_own(
+        &mut self,
+        own: Option<(String, relay_protocol::User)>,
+        preferred: Option<String>,
+    ) {
+        self.own = own;
+        self.preferred = preferred;
+    }
+
+    fn identity(&self) -> Option<(&str, &relay_protocol::User)> {
+        self.preferred
+            .as_deref()
+            .and_then(|id| self.server(id))
+            .or(self.servers.first())
+            .map(|server| (server.server_id.as_str(), &server.user))
+            .or(self.own.as_ref().map(|(id, user)| (id.as_str(), user)))
+    }
+
     /// Saved servers Relay has not connected to in this run.
     fn waiting(&self) -> Vec<Saved> {
         self.saved
@@ -233,16 +260,16 @@ impl Engine {
         self.server(&server_id)
     }
 
-    /// The signed-in person as the client's own user, or `None` while no
-    /// server is signed in.
+    /// The signed-in person as the client's own user, or `None` while Relay
+    /// has no login at all.
     pub fn own_user(&mut self, now_ms: u64) -> Option<Value> {
-        let first = self.servers.first()?;
+        let (server_id, user) = self.identity().map(|(id, user)| (id.to_owned(), user.clone()))?;
         let scope = Scope {
-            server_id: &first.server_id,
-            own_user_id: &first.user.id,
+            server_id: &server_id,
+            own_user_id: &user.id,
             now_ms,
         };
-        Some(world::own_user(&scope, &mut self.ids, &first.user))
+        Some(world::own_user(&scope, &mut self.ids, &user))
     }
 
     /// One server as a guild, before the area hooks have run on it.
@@ -413,7 +440,8 @@ impl Engine {
     }
 
     /// READY's `d` for everything that is signed in, before the area hooks.
-    /// `None` while no server is signed in.
+    /// `None` while Relay has no login at all. With a login but no connected
+    /// server every joined server is a placeholder.
     pub fn build_ready(&mut self, session_id: &str, now_ms: u64) -> Option<Value> {
         let own = self.own_user(now_ms)?;
         let server_ids: Vec<String> = self
@@ -426,13 +454,13 @@ impl Engine {
             .filter_map(|server_id| self.guild(server_id, now_ms))
             .collect();
         // Placeholders come last, so the guilds line up with `servers()`.
-        let first = self.servers.first()?;
+        let (server_id, user) = self.identity().map(|(id, user)| (id.to_owned(), user.clone()))?;
         let scope = Scope {
-            server_id: &first.server_id,
-            own_user_id: &first.user.id,
+            server_id: &server_id,
+            own_user_id: &user.id,
             now_ms,
         };
-        let member = world::user(&scope, &mut self.ids, &first.user);
+        let member = world::user(&scope, &mut self.ids, &user);
         for saved in self.waiting() {
             guilds.push(world::placeholder_guild(
                 &mut self.ids,
@@ -605,6 +633,31 @@ impl Engine {
     pub fn complete(&mut self, ticket: Ticket, response: Response) {
         if self.tickets.remove(&ticket.0).is_some() {
             self.effects.push(Effect::Answer { ticket, response });
+        }
+    }
+
+    /// Answer every request that came at `since_ms` or later and is still open:
+    /// the server they wait for cannot be reached.
+    pub fn fail_since(&mut self, since_ms: u64, now_ms: u64, response: &Response) {
+        let mut open: Vec<u64> = self
+            .tickets
+            .iter()
+            // One with more time than usual is kept for later on purpose.
+            .filter(|(_, deadline)| {
+                (since_ms + TICKET_TIMEOUT_MS..=now_ms + TICKET_TIMEOUT_MS).contains(*deadline)
+            })
+            .map(|(ticket, _)| *ticket)
+            .collect();
+        open.sort_unstable();
+        for ticket in open {
+            self.complete(Ticket(ticket), response.clone());
+        }
+    }
+
+    /// Give a request more time than the usual limit, counted from now.
+    pub fn extend(&mut self, ticket: Ticket, until_ms: u64) {
+        if let Some(deadline) = self.tickets.get_mut(&ticket.0) {
+            *deadline = (*deadline).max(until_ms);
         }
     }
 
