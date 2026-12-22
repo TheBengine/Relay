@@ -277,6 +277,21 @@ pub fn ready(ids: &mut dyn Ids, view: &View, ready: &mut serde_json::Value) {
             }
         }
     }
+    // The own user's account fields, which only this area knows. Without them
+    // the client takes the account for one without a password or a profile.
+    let own_server = view
+        .friends_service()
+        .or_else(|| view.servers.first().copied());
+    if let (Some(user), Some(server)) = (
+        ready.get_mut("user").and_then(Value::as_object_mut),
+        own_server,
+    ) {
+        if let Value::Object(account) = users::private(ids, view, server, false) {
+            for (key, value) in account {
+                user.entry(key).or_insert(value);
+            }
+        }
+    }
     let Some(target) = ready.as_object_mut() else {
         return;
     };

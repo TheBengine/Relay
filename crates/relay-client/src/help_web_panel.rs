@@ -109,7 +109,7 @@ fn topics(viewer: HelpViewer) -> [Topic; 4] {
             "Ctrl + F searches message history.",
             "Esc closes settings or a dialog.",
         ],
-        more: "Keybinds also lets you set push to talk.",
+        more: "The push-to-talk key is under Voice & video.",
         action: Some(HelpAction::KeyboardShortcuts),
     };
     [host, join, encryption, shortcuts]

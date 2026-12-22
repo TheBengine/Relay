@@ -62,6 +62,32 @@ fn ready_lists_the_community_as_a_guild_with_its_channels() {
 }
 
 #[test]
+fn the_room_of_a_private_call_is_no_channel_of_the_community() {
+    let (_dir, mut ids) = map();
+    let mut data = bootstrap();
+    for (id, kind, voice_parent_id) in [
+        ("pair", "text", None),
+        ("pair-call", "voice", None),
+        ("pair-chat", "text", Some("pair-call".to_owned())),
+    ] {
+        data.channels.push(Channel {
+            id: id.into(),
+            name: "benjamin + alice".into(),
+            kind: kind.into(),
+            voice_parent_id,
+            ..Channel::default()
+        });
+    }
+    data.conversations = serde_json::from_value(json!([
+        {"channel_id": "pair", "kind": "group", "owner_id": "u1", "parent_id": null, "archived": false, "member_ids": ["u1", "u2"]},
+        {"channel_id": "pair-call", "kind": "group_voice", "owner_id": "u1", "parent_id": "pair", "archived": false, "member_ids": []}
+    ]))
+    .unwrap();
+    let guild = guild(&scope(), &mut ids, &data);
+    assert_eq!(guild["channels"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn the_everyone_role_has_the_guilds_id_and_lets_people_read() {
     let (_dir, mut ids) = map();
     let guild = guild(&scope(), &mut ids, &bootstrap());

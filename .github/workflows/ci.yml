@@ -60,6 +60,54 @@ jobs:
       - name: Apply the changes, run the tests, check every type
         run: scripts/build-web-ui.sh --check --work "$RUNNER_TEMP/relay-web-ui"
 
+  web-ui-starts:
+    name: New UI starts and signs in
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - run: corepack enable pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/relay-web-ui/fluxer/**/target
+          key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: web-ui-starts
+      - name: Build the interface
+        run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --work "$RUNNER_TEMP/relay-web-ui"
+      - name: Build the server and the window without a window
+        env:
+          # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev xvfb
+          cargo build --locked -p relay-server -p relay-client --no-default-features --features relay-client/web-ui-loopback --bin relay-server --bin relay-web
+      # A real browser against a real server: start, sign in, read and send a
+      # message, join a call, open the settings. Any error in the page fails it.
+      - name: Start, sign in, send a message
+        run: xvfb-run -a python3 scripts/test-web-ui.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-ui-pictures
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+
   helpers:
     name: Network helpers and updater
     runs-on: ubuntu-latest

@@ -480,6 +480,26 @@ fn on_the_friends_service_only_an_unblocked_friend_can_be_messaged() {
 }
 
 #[test]
+fn a_private_call_opens_its_conversation() {
+    let mut f = Fixture::new();
+    let mut local = Local::default();
+    assert!(!channels::open_called(&f.view(), &mut local));
+    f.servers[0].social.calls = vec![relay_protocol::PrivateCall {
+        id: "call".into(),
+        channel_id: "room".into(),
+        caller_id: "fay".into(),
+        recipient_id: "me-c1".into(),
+        state: "ringing".into(),
+        expires_at: NOW_MS / 1000 + 30,
+    }];
+    local.closed_dms.insert(user_key("c1", "fay"));
+    assert!(channels::open_called(&f.view(), &mut local));
+    let keys = channels::direct_keys(&f.view().with_local(&local));
+    assert!(keys.contains(&("c1".into(), "fay".into())));
+    assert!(!channels::open_called(&f.view(), &mut local), "only once");
+}
+
+#[test]
 fn the_dm_list_comes_from_read_states_and_closed_dms_stay_closed_until_unread() {
     let mut f = Fixture::new();
     let alex_dm = f.dm("fs", "alex");
@@ -1049,7 +1069,7 @@ fn own_user_has_the_fields_that_keep_fluxers_account_prompts_quiet() {
     // The media route serves the picture under this hash.
     assert_eq!(me["avatar"], json!("1a"));
     assert_eq!(users::avatar_hash(&f.servers[1].user), json!("1a"));
-    assert_eq!(users::banner_hash(&f.servers[1], "me-fs"), json!("3"));
+    assert_eq!(me["banner"], json!("3"));
     assert_eq!(me["required_actions"], json!([]));
     assert_eq!(me["verified"], true);
     assert_eq!(me["account_tier"], "verified");
@@ -1067,8 +1087,18 @@ fn profiles_answer_from_the_persons_server_with_no_mutual_friends() {
     assert_eq!(response.body["user_profile"]["bio"], "Hi");
     assert_eq!(response.body["user_profile"]["pronouns"], "they/them");
     assert_eq!(response.body["mutual_friends"], json!([]));
+    // Alex is a contact of the Friends service, which is no community.
+    assert_eq!(response.body["mutual_guilds"], json!([]));
+    let member = f.user("c1", "alex");
+    let community = crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Community, "c1", NOW_MS);
+    let (response, ..) = answered(f.route("GET", &format!("/users/{member}/profile"), Value::Null));
+    assert_eq!(
+        response.body["mutual_guilds"],
+        json!([{ "id": community, "nick": null }])
+    );
     let (me, ..) = answered(f.route("GET", "/users/@me/profile", Value::Null));
     assert_eq!(me.body["user"]["id"], ME);
+    assert_eq!(me.body["mutual_guilds"], json!([]));
     let (missing, ..) = answered(f.route("GET", "/users/77/profile", Value::Null));
     assert_eq!(missing.status, 404);
 }
@@ -1256,6 +1286,7 @@ fn sign_up_sign_out_and_sessions() {
     )]);
     assert_eq!(list[0]["id_hash"], "fs:h1");
     assert_eq!(list[0]["current"], true);
+    assert_eq!(list[0]["client_info"]["os"], "This PC");
     assert_eq!(list[0]["approx_last_used_at"], iso(NOW_MS));
 
     let (calls, ..) = relay(f.route(
@@ -1307,6 +1338,9 @@ fn ready_gets_every_field_of_this_area() {
     ] {
         assert!(value.get(key).is_some(), "{key}");
     }
+    assert_eq!(value["user"]["id"], ME);
+    assert_eq!(value["user"]["has_password"], true);
+    assert!(value["user"].get("bio").is_some());
     assert_eq!(value["user_settings"]["status"], "dnd");
     assert_eq!(value["notes"]["5"], "note");
     assert_eq!(value["user_guild_settings"][0]["guild_id"], Value::Null);
@@ -1374,6 +1408,47 @@ fn fluxers_privacy_review_counts_as_done() {
     let settings = local::default_user_settings();
     assert_eq!(settings["privacy_setup_version"], 1);
     assert!(settings["privacy_setup_completed_at"].is_string());
+}
+
+#[test]
+fn a_password_change_checks_the_current_one_and_then_signs_in_again() {
+    let mut f = Fixture::new();
+    let body = json!({ "current_password": "old password", "new_password": "a new password" });
+    let (calls, then, _) = relay(f.route("POST", "/users/@me/password", body.clone()));
+    assert!(calls
+        .iter()
+        .all(|c| c.path == "/api/password" && c.method == Method::Patch && c.body == body));
+    assert_eq!(
+        then,
+        Then::PasswordChanged {
+            password: "a new password".into()
+        }
+    );
+    for refused in [
+        json!({ "new_password": "a new password" }),
+        json!({ "current_password": "old password", "new_password": "too short" }),
+        json!({ "current_password": "old password", "new_password": "x".repeat(257) }),
+    ] {
+        let (response, ..) = answered(f.route("POST", "/users/@me/password", refused));
+        assert_eq!(response.status, 400);
+    }
+}
+
+#[test]
+fn a_wrong_current_password_is_told_at_its_own_field() {
+    let wrong = auth::password_error("Sign in again");
+    assert_eq!(wrong.status, 400);
+    assert_eq!(wrong.body["errors"][0]["path"], "current_password");
+    assert_eq!(
+        wrong.body["errors"][0]["message"],
+        "This is not your current password."
+    );
+    let weak = auth::password_error("Password must not contain your name");
+    assert_eq!(weak.body["errors"][0]["path"], "new_password");
+    assert_eq!(
+        weak.body["errors"][0]["message"],
+        "Password must not contain your name"
+    );
 }
 
 #[test]

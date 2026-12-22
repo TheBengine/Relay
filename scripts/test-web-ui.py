@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Start the built interface against a real server and use it in a browser.
+
+    scripts/build-web-ui.sh --out web
+    cargo build --locked -p relay-server -p relay-client --no-default-features \
+        --features relay-client/web-ui-loopback --bin relay-server --bin relay-web
+    xvfb-run -a python3 scripts/test-web-ui.py --client web --bin target/debug --out shots
+
+It fails when the window does not start, cannot sign in, does not carry a
+message each way, cannot join a call, or stops with an error on the way through a
+community and the settings. Relay 2.0.9 was shipped with a window that stopped at start: types and
+unit tests alone do not show that.
+
+Standard library only, plus a Chrome or Chromium (`--browser`). Everything runs
+on 127.0.0.1 in a temporary folder and is stopped at the end.
+"""
+
+import argparse
+import importlib.util
+import json
+import os
+import pathlib
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("web_ui_proof", HERE / "web-ui-proof.py")
+proof = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(proof)
+
+PASSWORD = "Only-For-This-Test-2026!"
+COMMUNITY = "The Commons"
+HELLO = "Hello from the server side."
+REPLY = "Hello from the window."
+
+# What the browser answers when the page is just being replaced.
+LOADING = ("navigated or closed", "context was destroyed", "Cannot find context", "default execution context")
+
+# Runs before the page's own code: everything that went wrong, for the end.
+WATCH = """
+window.__problems = [];
+const add = (kind, value) => window.__problems.push(kind + ': ' + String((value && value.stack) || value).slice(0, 600));
+addEventListener('error', event => event.message && add('error', event.error || event.message));
+addEventListener('unhandledrejection', event => add('unhandled rejection', event.reason));
+const consoleError = console.error;
+console.error = (...parts) => {
+  const text = parts.map(part => String((part && part.stack) || part)).join(' ');
+  if (/Minified React error|Maximum update depth|is not a function|Cannot read propert/.test(text)) add('console', text);
+  consoleError.apply(console, parts);
+};
+"""
+
+# A click where a person would click: in the middle of what carries the text,
+# once it can be used, stands still and nothing covers it.
+CLICK = """(async (text, last) => {
+  const shown = node => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
+  const label = node => (node.innerText || node.getAttribute('aria-label') || '').trim();
+  const all = [...document.querySelectorAll('body *')].filter(node =>
+    shown(node) && (label(node) === text || node.getAttribute('aria-label') === text));
+  // The row around a button often has the same text; take the innermost.
+  const hits = all.filter(node => !all.some(other => other !== node && node.contains(other)));
+  const hit = last ? hits[hits.length - 1] : hits[0];
+  if (!hit || hit.closest(':disabled, [aria-disabled=true]')) return null;
+  hit.scrollIntoView({block: 'center'});
+  const middle = () => { const box = hit.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const before = middle();
+  await new Promise(done => setTimeout(done, 150));
+  const [x, y] = middle();
+  if (Math.abs(x - before[0]) + Math.abs(y - before[1]) > 1) return null;
+  const top = document.elementFromPoint(x, y);
+  return top && (hit.contains(top) || top.contains(hit)) ? [x, y] : null;
+})"""
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def browser_path(chosen):
+    for name in [chosen, "google-chrome", "chromium", "chromium-browser", "/opt/pw-browsers/chromium"]:
+        if name and shutil.which(name):
+            return shutil.which(name)
+    sys.exit("no Chrome or Chromium found; name one with --browser")
+
+
+class Server:
+    def __init__(self, port):
+        self.base = f"http://127.0.0.1:{port}"
+
+    def call(self, method, path, token=None, payload=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        data = None if payload is None else json.dumps(payload).encode()
+        for _ in range(20):
+            request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(request, timeout=10) as reply:
+                    body = reply.read()
+                    return json.loads(body) if body else None
+            except urllib.error.HTTPError as error:
+                if error.code != 429:
+                    raise RuntimeError(f"{method} {path}: {error.code} {error.read()[:300]}") from error
+                time.sleep(1.5)
+        raise RuntimeError(f"{method} {path}: too many requests")
+
+    def seed(self):
+        for _ in range(150):
+            try:
+                self.call("GET", "/health")
+                break
+            except (OSError, RuntimeError):
+                time.sleep(0.2)
+        alex = self.call("POST", "/api/register", payload={"username": "Alex", "password": PASSWORD})["token"]
+        invite = self.call("POST", "/api/invites", alex)["code"]
+        mira = self.call(
+            "POST", "/api/register", payload={"username": "Mira", "password": PASSWORD, "invite": invite}
+        )["token"]
+        boot = self.call("GET", "/api/bootstrap", alex)
+        # Open, so this script can read what the window sends.
+        revision = (boot.get("protection") or {}).get("revision", 0)
+        self.call("PUT", "/api/protection", alex, {"level": "open", "expected_revision": revision})
+        voice = next((c["name"] for c in boot["channels"] if c["kind"] == "voice"), None)
+        if not voice:
+            voice = "Lounge"
+            self.call("POST", "/api/channels", alex, {"name": voice, "kind": "voice"})
+        self.voice = voice
+        self.mira = mira
+        self.general = next(c["id"] for c in boot["channels"] if c["name"] == "general")
+
+    def say(self, text):
+        message = {"content": text, "client_id": uuid.uuid4().hex, "channel_id": self.general}
+        self.call("POST", "/api/messages", self.mira, message)
+
+    def heard(self, text):
+        found = self.call("GET", f"/api/messages?channel_id={self.general}", self.mira)
+        return text in json.dumps(found)
+
+
+class Walk:
+    """The steps, each with a picture, stopping at the first that fails."""
+
+    def __init__(self, page, out):
+        self.page, self.out, self.count = page, out, 0
+
+    def has(self, text):
+        return self.page.evaluate(f"Boolean(document.body && document.body.innerText.includes({json.dumps(text)}))")
+
+    @staticmethod
+    def quietly(test):
+        try:
+            return test()
+        except RuntimeError as error:
+            # Asked while the page was loading: not yet.
+            if any(text in str(error) for text in LOADING):
+                return False
+            raise
+
+    def until(self, what, test, seconds=40):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if self.quietly(test):
+                return
+            time.sleep(0.25)
+        self.stop(f"{what} did not happen within {seconds} seconds")
+
+    def see(self, text, seconds=40):
+        self.until(f'"{text}" on the page', lambda: self.has(text), seconds)
+
+    def try_click(self, text, last=False):
+        spot = self.page.evaluate(f"{CLICK}({json.dumps(text)}, {json.dumps(last)})")
+        if not spot:
+            return False
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            self.page.call("Input.dispatchMouseEvent", type=kind, x=spot[0], y=spot[1], button="left", clickCount=1)
+        return True
+
+    def click(self, text, last=False, seconds=30):
+        self.until(f'a click on "{text}"', lambda: self.try_click(text, last), seconds)
+
+    def write(self, field, text):
+        """Types into the last such field of the open dialog, over what is there."""
+        find = f"[...document.querySelectorAll({json.dumps('[role=dialog] ' + field)})].pop()"
+        self.until(
+            f"the field {field}",
+            lambda: self.page.evaluate(f"(field => {{ field?.focus(); field?.select(); return Boolean(field); }})({find})"),
+        )
+        self.page.call("Input.insertText", text=text)
+        self.until("the text in the field", lambda: self.page.evaluate(f"({find})?.value") == text)
+
+    def key(self, name, code):
+        for kind in ("keyDown", "keyUp"):
+            extra = {"text": "\r"} if name == "Enter" and kind == "keyDown" else {}
+            self.page.call(
+                "Input.dispatchKeyEvent", type=kind, key=name, code=name, windowsVirtualKeyCode=code, **extra
+            )
+
+    def done(self, name):
+        self.count += 1
+        self.page.picture(os.path.join(self.out, f"{self.count}-{name}.png"))
+        problems = self.page.evaluate("window.__problems") or []
+        if problems:
+            self.stop("the page reported errors:\n  " + "\n  ".join(problems))
+        print("ok", name, flush=True)
+
+    def stop(self, why):
+        self.page.picture(os.path.join(self.out, "failed.png"))
+        text = self.page.evaluate("document.body && document.body.innerText") or ""
+        problems = self.page.evaluate("window.__problems") or []
+        sys.exit(f"FAILED: {why}\nerrors: {problems}\npage text:\n{text[:2000]}")
+
+
+def walk(page, server, address, out):
+    steps = Walk(page, out)
+    page.call("Page.enable")
+    page.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+    page.call("Page.navigate", url=address)
+
+    steps.see("Continue as guest", 60)
+    steps.done("start")
+
+    steps.click("Continue as guest")
+    steps.click("Saved servers and other options")
+    steps.click("Sign in to a server")
+    steps.write("input:not([type=password])", server.base)
+    steps.click("Continue")
+    steps.until("the password field", lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))"))
+    steps.write("input:not([type=password])", "Alex")
+    steps.write("input[type=password]", PASSWORD)
+    steps.done("sign-in")
+    in_app = lambda: page.evaluate("location.pathname.startsWith('/channels')")
+    # An unoptimised server on a busy machine can be slower than the window waits.
+    for _ in range(4):
+        steps.click("Sign in", last=True)
+        deadline = time.time() + 20
+        while time.time() < deadline and not steps.quietly(in_app):
+            time.sleep(0.5)
+        if steps.quietly(in_app):
+            break
+    steps.until("the sign-in", in_app)
+    steps.until(
+        "the community in the list",
+        lambda: page.evaluate(f"Boolean(document.querySelector('[aria-label*={json.dumps(COMMUNITY)}]'))"),
+    )
+    steps.done("signed-in")
+
+    # An open community asks for a yes the first time.
+    time.sleep(2)
+    steps.try_click("Accept and continue")
+    server.say(HELLO)
+    page.evaluate(f"document.querySelector('[aria-label*={json.dumps(COMMUNITY)}]').click()")
+    steps.see(HELLO)
+    steps.done("community")
+
+    page.evaluate("document.querySelector('[contenteditable=true][role=textbox]').focus()")
+    page.call("Input.insertText", text=REPLY)
+    steps.key("Enter", 13)
+    steps.until("the window's message on the server", lambda: server.heard(REPLY))
+    steps.done("message-sent")
+
+    # There is no sound card here; the call itself still starts and ends.
+    steps.click(server.voice)
+    steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
+    time.sleep(2)
+    steps.done("call")
+    steps.click("Disconnect")
+    steps.until("the end of the call", lambda: not steps.has("In voice chat"))
+
+    steps.click("User settings")
+    steps.see("Profile customisation")
+    for tab in ("Appearance", "Notifications", "Voice & video", "Keybinds", "Encryption", "Network"):
+        steps.click(tab)
+        time.sleep(1)
+    steps.done("settings")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--client", required=True, help="folder or web.zip from build-web-ui.sh")
+    parser.add_argument("--bin", required=True, help="folder with relay-server and relay-web")
+    parser.add_argument("--out", required=True, help="folder for pictures and logs")
+    parser.add_argument("--browser")
+    options = parser.parse_args()
+    out = os.path.abspath(options.out)
+    os.makedirs(out, exist_ok=True)
+    binaries = pathlib.Path(options.bin).resolve()
+    browser = browser_path(options.browser)
+    started = []
+
+    def start(name, command, env=None):
+        with open(os.path.join(out, name + ".log"), "w", encoding="utf-8") as log:
+            started.append(subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env))
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        try:
+            port, web, devtools = free_port(), free_port(), free_port()
+            server = Server(port)
+            start(
+                "server",
+                [str(binaries / "relay-server"), "--bind", "127.0.0.1", "--port", str(port)]
+                + ["--udp-port", "0", "--data", f"{folder}/server", "--name", COMMUNITY],
+            )
+            server.seed()
+            own = {
+                "HOME": folder,
+                "RELAY_CONFIG_DIR": f"{folder}/config",
+                "RELAY_CRYPTO_DIR": f"{folder}/crypto",
+            }
+            start(
+                "window",
+                [str(binaries / "relay-web"), "--client", os.path.abspath(options.client), "--loopback", str(web)],
+                {**os.environ, **own},
+            )
+            start(
+                "browser",
+                [browser, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=en-GB"]
+                + ["--window-size=1440,900", f"--user-data-dir={folder}/browser"]
+                + [f"--remote-debugging-port={devtools}", "about:blank"],
+            )
+            page = None
+            for _ in range(120):
+                try:
+                    listed = json.load(urllib.request.urlopen(f"http://127.0.0.1:{devtools}/json", timeout=5))
+                    urllib.request.urlopen(f"http://127.0.0.1:{web}/", timeout=5).close()
+                    page = next(entry for entry in listed if entry.get("type") == "page")
+                    break
+                except (OSError, StopIteration):
+                    time.sleep(0.5)
+            if not page:
+                sys.exit(f"the window or the browser did not start; see the logs in {out}")
+            walk(proof.Page(page["webSocketDebuggerUrl"]), server, f"http://127.0.0.1:{web}/", out)
+            print("the window starts, signs in and works")
+        finally:
+            for process in reversed(started):
+                process.terminate()
+            for process in reversed(started):
+                try:
+                    process.wait(10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+if __name__ == "__main__":
+    main()

@@ -78,11 +78,13 @@ fn ready(core: &mut Core, ready: &mut Value) {
     notifications::fill_ready(ready, entries);
 }
 
-/// Relay's server keeps at most 250 emoji and 250 stickers per community
+/// What Fluxer would otherwise hold back. Relay's server keeps at most 250 emoji and 250 stickers per community
 /// (`relay-server` assets.rs).
 fn features(features: &mut relay_fluxer_bridge::discovery::Features) {
     features.limits.insert("max_guild_emojis", 250);
     features.limits.insert("max_guild_stickers", 250);
+    // Every member can have a profile banner (a still picture).
+    features.limits.insert("feature_animated_banner", 1);
 }
 
 /// What this area keeps per community beyond the core's last `Bootstrap`.

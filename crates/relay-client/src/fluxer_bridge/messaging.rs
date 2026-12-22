@@ -14,6 +14,7 @@ use crate::network::{Command, CommandOrigin, Target, Update};
 use crate::search_filters::{ContentKind, SearchFilters};
 use relay_fluxer_bridge::engine::Ticket;
 use relay_fluxer_bridge::messaging::events::{self, Place};
+use relay_fluxer_bridge::messaging::expressions;
 use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
 use relay_fluxer_bridge::messaging::local::{self, Local};
 use relay_fluxer_bridge::messaging::media::{self, MediaRequest};
@@ -29,6 +30,8 @@ use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
+#[path = "messaging_files.rs"]
+mod files;
 #[path = "messaging_protection.rs"]
 mod protection;
 #[path = "messaging_outbox.rs"]
@@ -499,6 +502,9 @@ impl Lookup for ServerLookup<'_> {
     fn media_origin(&self) -> &str {
         self.origin
     }
+    fn assets(&self) -> &[relay_protocol::MediaAsset] {
+        &self.server.assets
+    }
     fn voice_parent(&self, channel_id: &str) -> Option<String> {
         self.server
             .channels
@@ -863,6 +869,18 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             let Some(origin) = origin(core, &conversation.server_id) else {
                 return Outcome::Now(not_connected());
             };
+            // Fluxer edits only the words, so the message's stickers go back.
+            let stickers = cached(
+                &conversation.server_id,
+                &target_of(&conversation),
+                &message_id,
+            )
+            .map(|old| expressions::sticker_tokens(&old.content))
+            .unwrap_or_default();
+            let content = std::iter::once(content)
+                .chain(stickers)
+                .collect::<Vec<_>>()
+                .join(" ");
             let ticket = core.defer();
             // Relay edits only in the selected conversation.
             let _ = core.on_server(
@@ -1089,20 +1107,20 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             archived,
         } => update_thread(core, thread, name, archived),
         Plan::FollowThread { thread, follow } => {
-            let key = match &thread.kind {
-                ConversationKind::Channel(id) | ConversationKind::Direct(id) => {
-                    local::message_key(&thread.server_id, id)
-                }
-            };
+            follow_thread(core, &thread, follow);
+            Outcome::Now(Response::no_content())
+        }
+        Plan::ThreadSettings { thread, body } => {
+            let key = thread_key(&thread);
             with_local(core, |local| {
-                if follow {
-                    local.followed_threads.insert(key);
-                } else {
-                    local.followed_threads.remove(&key);
-                }
+                local.followed_threads.insert(key.clone());
+                local.set_thread_settings(&key, &body);
             });
             store_local(core);
-            Outcome::Now(Response::no_content())
+            Outcome::Now(match thread_member(core, &thread) {
+                Some(member) => Response::ok(member),
+                None => unknown_message(),
+            })
         }
         Plan::PostData { threads, .. } => post_data(core, threads),
         Plan::Mentions {
@@ -2877,6 +2895,7 @@ fn tick(core: &mut Core) {
     });
     send_outbox(core);
     load_next_unread(core);
+    files::tick(core);
     // The level meter of the voice message window, about 20 times a second.
     let level = state(|state| match &mut state.clip {
         Some(Clip::Recording {
@@ -2970,6 +2989,59 @@ fn update_thread(
     )
 }
 
+fn thread_key(thread: &Conversation) -> String {
+    match &thread.kind {
+        ConversationKind::Channel(id) | ConversationKind::Direct(id) => {
+            local::message_key(&thread.server_id, id)
+        }
+    }
+}
+
+/// The person's membership of a thread, for the page.
+fn thread_member(core: &mut Core, thread: &Conversation) -> Option<Value> {
+    let own = core.server(&thread.server_id)?.user.id.clone();
+    let now_ms = core.now_ms();
+    let scope = Scope {
+        server_id: &thread.server_id,
+        own_user_id: &own,
+        now_ms,
+    };
+    let user = scope.user_id(core.ids(), &own);
+    let joined = json!(relay_fluxer_bridge::world::iso_from_ms(now_ms));
+    with_local(core, |local| {
+        local.thread_member(&thread_key(thread), &thread.fluxer_id, &user, &joined)
+    })
+}
+
+/// Follow or stop following a thread, kept on this PC. The page shows the
+/// thread as joined first when it is told so.
+fn follow_thread(core: &mut Core, thread: &Conversation, follow: bool) {
+    let key = thread_key(thread);
+    with_local(core, |local| local.follow(&key, follow));
+    store_local(core);
+    if !follow {
+        return;
+    }
+    let guild = {
+        let Some(own) = core.server(&thread.server_id).map(|s| s.user.id.clone()) else {
+            return;
+        };
+        Scope {
+            server_id: &thread.server_id,
+            own_user_id: &own,
+            now_ms: core.now_ms(),
+        }
+        .guild_id(core.ids())
+    };
+    if let Some(mut member) = thread_member(core, thread) {
+        member["guild_id"] = json!(guild);
+        core.dispatch(relay_fluxer_bridge::Dispatch {
+            event: "THREAD_MEMBER_UPDATE",
+            data: member,
+        });
+    }
+}
+
 /// The thread as Fluxer shows it, from `info` and the thread's name.
 fn thread_value(
     core: &mut Core,
@@ -3020,14 +3092,19 @@ fn admin_result(core: &mut Core, request_id: u64, data: &Value) {
             else {
                 return core.complete(ticket, failed("Relay's server gave an unreadable answer."));
             };
-            let value = thread_value(core, &parent.server_id, &info, Some(&name));
+            let mut value = thread_value(core, &parent.server_id, &info, Some(&name));
+            let fluxer_id = channel_snowflake(core, &parent.server_id, &info.channel_id);
+            let thread = Conversation {
+                server_id: parent.server_id.clone(),
+                kind: ConversationKind::Channel(info.channel_id.clone()),
+                fluxer_id,
+            };
+            // Whoever starts a thread is in it.
+            follow_thread(core, &thread, true);
+            if let (Some(value), Some(member)) = (value.as_mut(), thread_member(core, &thread)) {
+                value["member"] = member;
+            }
             if let Some(first) = first {
-                let fluxer_id = channel_snowflake(core, &parent.server_id, &info.channel_id);
-                let thread = Conversation {
-                    server_id: parent.server_id.clone(),
-                    kind: ConversationKind::Channel(info.channel_id.clone()),
-                    fluxer_id,
-                };
                 state(|state| state.pending_firsts.push((thread, first)));
                 send_pending_firsts(core, &parent.server_id);
             }
@@ -3203,8 +3280,26 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
         clips_call(core, id, method, params);
         return true;
     }
+    if method.starts_with("files.") {
+        files::call(core, id, method, params);
+        return true;
+    }
     let answer = match method {
         // How a community protects its messages, for the composer's notice.
+        // A direct conversation follows the server it is on, and is answered
+        // with that server's guild (null when the page shows none for it).
+        "messaging.protection" if params["channel_id"].is_string() => {
+            let view = View::of(core);
+            let channel = params["channel_id"].as_str().unwrap_or_default();
+            routes::conversation(&*core.ids(), &view, channel).and_then(|conversation| {
+                let mut value = protection::describe(core, &conversation.server_id)?;
+                let guild = core
+                    .ids()
+                    .existing(relay_fluxer_bridge::ids::Kind::Community, &conversation.server_id);
+                value["guild_id"] = json!(guild.map(|id| id.to_string()));
+                Some(value)
+            })
+        }
         "messaging.protection" => server_of_guild(core, params)
             .and_then(|server_id| protection::describe(core, &server_id)),
         // The user agreed to send without end-to-end encryption in a
@@ -3248,6 +3343,24 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
         now_ms: core.now_ms(),
     };
     threads::adjust_guild(&scope, core.ids(), &server, guild);
+    // Which threads the person follows is kept on this PC.
+    let user = scope.user_id(core.ids(), &server.user.id);
+    for info in server.conversations.iter().filter(|c| c.kind == "thread") {
+        let flake = scope.channel_id(core.ids(), &info.channel_id);
+        let Some(thread) = guild["threads"]
+            .as_array_mut()
+            .and_then(|threads| threads.iter_mut().find(|t| t["id"] == json!(flake)))
+        else {
+            continue;
+        };
+        let joined = thread["thread_metadata"]["create_timestamp"].clone();
+        let key = local::message_key(server_id, &info.channel_id);
+        if let Some(member) =
+            with_local(core, |local| local.thread_member(&key, &flake, &user, &joined))
+        {
+            thread["member"] = member;
+        }
+    }
     // The newest message the bridge holds per channel, so unread channels
     // show as unread when the page compares it with its read state.
     let Some(channels) = guild.get_mut("channels").and_then(Value::as_array_mut) else {
@@ -4369,9 +4482,24 @@ fn reaction_events(
             }
         }
     }
-    for dispatch in events::reaction_changes(&place, before, after, |id| {
-        fluxer.get(id).cloned().unwrap_or_default()
-    }) {
+    let assets = core
+        .server(server_id)
+        .map(|server| server.assets.clone())
+        .unwrap_or_default();
+    let mut emoji: HashMap<String, Value> = HashMap::new();
+    for row in after.iter().chain(before) {
+        if !emoji.contains_key(&row.emoji) {
+            let value = message::emoji_json(&scope, core.ids(), &assets, &row.emoji);
+            emoji.insert(row.emoji.clone(), value);
+        }
+    }
+    for dispatch in events::reaction_changes(
+        &place,
+        before,
+        after,
+        |id| fluxer.get(id).cloned().unwrap_or_default(),
+        |name| emoji.get(name).cloned().unwrap_or_default(),
+    ) {
         core.dispatch(dispatch);
     }
 }

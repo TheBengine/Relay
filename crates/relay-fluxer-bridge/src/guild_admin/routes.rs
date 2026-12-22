@@ -9,7 +9,7 @@ use super::view::{CommunityView, RoleRef};
 use crate::ids::Kind;
 use crate::{Ids, Request, Response};
 use relay_protocol::{
-    CommunityRole, PERMISSION_CHANNELS, PERMISSION_JOIN, PERMISSION_READ, PERMISSION_SEND,
+    CommunityRole, User, PERMISSION_CHANNELS, PERMISSION_JOIN, PERMISSION_READ, PERMISSION_SEND,
     PERMISSION_STREAM,
 };
 use serde_json::{json, Value};
@@ -922,23 +922,77 @@ fn delete_expression(
 }
 
 /// Fluxer's member search (Members tab), answered locally.
+/// The rows of the Members page: everybody by name, one page at a time. Relay
+/// does not know when or how somebody joined, so the page does not ask.
 fn search_members(ids: &mut dyn Ids, view: &CommunityView, body: &Value) -> Option<Plan> {
-    let query = body["query"].as_str().unwrap_or_default().to_lowercase();
-    let limit = body["limit"].as_u64().unwrap_or(100).clamp(1, 1000) as usize;
-    let mut members = Vec::new();
-    for user in &view.bootstrap.members {
-        let shown = format!("{} {}", user.username, user.profile.display_name).to_lowercase();
-        if query.is_empty() || shown.contains(&query) {
-            members.push(model::member(ids, view, user));
-        }
-        if members.len() >= limit {
-            break;
-        }
-    }
-    let total = members.len();
-    answer(Response::ok(
-        json!({"members": members, "total_result_count": total}),
-    ))
+    let query = body["query"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    let limit = body["limit"].as_u64().unwrap_or(25).clamp(1, 1000) as usize;
+    let offset = body["offset"].as_u64().unwrap_or(0) as usize;
+    let wanted: Vec<&str> = body["role_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let shown = |user: &User| match user.profile.display_name.trim() {
+        "" => user.username.clone(),
+        name => name.to_owned(),
+    };
+    let mut users: Vec<&User> = view
+        .bootstrap
+        .members
+        .iter()
+        .filter(|user| {
+            user.username.to_lowercase().contains(&query)
+                || shown(user).to_lowercase().contains(&query)
+        })
+        .collect();
+    users.sort_by_cached_key(|user| (shown(user).to_lowercase(), user.id.clone()));
+    let guild = view.guild_id(ids);
+    let rows: Vec<Value> = users
+        .into_iter()
+        .filter_map(|user| {
+            let member = model::member(ids, view, user);
+            let roles = member["roles"].as_array().cloned().unwrap_or_default();
+            if !wanted
+                .iter()
+                .all(|id| roles.iter().any(|role| role.as_str() == Some(id)))
+            {
+                return None;
+            }
+            let id = member["user"]["id"].as_str().unwrap_or_default().to_owned();
+            Some(json!({
+                "id": format!("{guild}:{id}"),
+                "guild_id": guild,
+                "user_id": id,
+                "username": member["user"]["username"],
+                "discriminator": member["user"]["discriminator"],
+                "global_name": member["user"]["global_name"],
+                "nickname": member["nick"],
+                "role_ids": roles,
+                "joined_at": 0,
+                "supplemental": {
+                    "join_source_type": null,
+                    "source_invite_code": null,
+                    "inviter_id": null,
+                },
+                "is_bot": false,
+            }))
+        })
+        .collect();
+    let total = rows.len();
+    let page: Vec<Value> = rows.into_iter().skip(offset).take(limit).collect();
+    answer(Response::ok(json!({
+        "guild_id": guild,
+        "page_result_count": page.len(),
+        "total_result_count": total,
+        "members": page,
+        "indexing": false,
+    })))
 }
 
 fn channel_route(

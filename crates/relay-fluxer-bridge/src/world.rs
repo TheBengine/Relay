@@ -140,6 +140,27 @@ pub fn channel(scope: &Scope, ids: &mut dyn Ids, channel: &Channel) -> Option<Va
     }))
 }
 
+/// Whether a channel belongs to the hidden room of two friends' private call:
+/// its group, its call or that call's text. The page shows the call in their
+/// direct conversation, never as a channel of the community.
+pub fn in_call_room(bootstrap: &Bootstrap, channel: &Channel) -> bool {
+    let conversations = &bootstrap.conversations;
+    conversations
+        .iter()
+        .filter(|call| call.kind == "group_voice")
+        .filter(|call| {
+            let group = conversations
+                .iter()
+                .find(|c| c.kind == "group" && call.parent_id.as_ref() == Some(&c.channel_id));
+            group.is_none_or(|group| group.member_ids.len() <= 2)
+        })
+        .any(|call| {
+            channel.id == call.channel_id
+                || call.parent_id.as_ref() == Some(&channel.id)
+                || channel.voice_parent_id.as_ref() == Some(&call.channel_id)
+        })
+}
+
 /// One guild in READY, `GUILD_CREATE` or `GUILD_SYNC`.
 pub fn guild(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Value {
     let guild_id = scope.guild_id(ids);
@@ -163,6 +184,7 @@ pub fn guild(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Value {
     let mut channels: Vec<Value> = bootstrap
         .channels
         .iter()
+        .filter(|entry| !in_call_room(bootstrap, entry))
         .filter_map(|entry| channel(scope, ids, entry))
         .collect();
     channels.sort_by_key(|entry| entry["position"].as_i64().unwrap_or(0));

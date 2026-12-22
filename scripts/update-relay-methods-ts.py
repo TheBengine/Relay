@@ -37,7 +37,7 @@ lines = [
     "type OtherStreamMethod = `call.${string}` | `devices.${string}` | `clips.${string}` | `files.${string}` | `messaging.${string}` | `people.${string}`;",
     "",
     "export type RelayMethod = (typeof RELAY_METHODS)[number] | OtherStreamMethod;",
-    "export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'people' | 'messaging.sendWait' | 'messaging.protection';",
+    "export type RelayTopic = (typeof RELAY_TOPICS)[number] | 'call' | 'devices' | 'people' | 'files' | 'messaging.sendWait' | 'messaging.protection';",
     "",
     "export const RELAY_PANELS = [",
     *[f"\t'{p}'," for p in panels],

@@ -32,11 +32,12 @@ pub(super) const AREA: Area = Area {
     op,
     invoke,
     tick,
-    // This area answers friends, DMs and personal notes.
+    // This area answers friends and DMs. Relay has no conversation with
+    // yourself, so Fluxer's "Personal notes" stays hidden.
     features: |features| {
         features.friends = true;
         features.direct_messages = true;
-        features.personal_notes = true;
+        features.personal_notes = false;
     },
     ..Area::NONE
 };
@@ -421,12 +422,20 @@ fn finish(core: &mut Core, calls: Calls) {
             with_state(|state| state.local = Some(before));
         }
         if let Some(ticket) = calls.ticket {
-            core.complete(ticket, relay_error(&error));
+            let response = match calls.then {
+                Then::PasswordChanged { .. } => auth::password_error(&error),
+                _ => relay_error(&error),
+            };
+            core.complete(ticket, response);
         }
         return;
     }
     if calls.before.is_some() {
         with_state(|state| state.save_local(core));
+    }
+    if let Then::PasswordChanged { password } = calls.then {
+        let server_id = calls.replies.first().map(|(id, _)| id.clone());
+        return sign_in_again(core, calls.ticket, server_id, password);
     }
     let local = with_state(|state| state.local(core).clone());
     let (response, mut dispatches) = with_view(core, &local, |core, view| match &calls.then {
@@ -463,6 +472,8 @@ fn finish(core: &mut Core, calls: Calls) {
             }
         }
         Then::Sessions => (Response::ok(auth::sessions(&calls.replies)), Vec::new()),
+        // Handled above: it goes on with a sign-in.
+        Then::PasswordChanged { .. } => (Response::no_content(), Vec::new()),
     });
     if let Some(ticket) = calls.ticket {
         core.complete(ticket, response);
@@ -471,6 +482,37 @@ fn finish(core: &mut Core, calls: Calls) {
     for dispatch in dispatches {
         core.dispatch(dispatch);
     }
+}
+
+/// The password changed and with it Relay ended this session: sign in again
+/// with the new one, which also answers the page.
+fn sign_in_again(
+    core: &mut Core,
+    ticket: Option<Ticket>,
+    server_id: Option<String>,
+    password: String,
+) {
+    let password = Zeroizing::new(password);
+    let Some(ticket) = ticket else { return };
+    let account = server_id.and_then(|id| {
+        let username = core.server(&id)?.user.username.clone();
+        Some((core.server_url(&id)?.to_owned(), username))
+    });
+    let Some((url, username)) = account else {
+        return core.complete(
+            ticket,
+            relay_error("Your password was changed. Sign in again with the new one."),
+        );
+    };
+    let attempt = Attempt {
+        url,
+        username,
+        password,
+        invite: String::new(),
+        register: false,
+        at_ms: core.now_ms(),
+    };
+    send_attempt(core, ticket, attempt, None);
 }
 
 // Profile
@@ -916,7 +958,20 @@ fn friendly_auth_error(error: &str, register: bool) -> String {
 
 // Gateway
 
+/// Keeps the conversation of a private call open (`channels::open_called`).
+fn open_called(core: &mut Core) {
+    let local = with_state(|state| state.local(core).clone());
+    let mut after = local.clone();
+    if with_view(core, &local, |_, view| channels::open_called(view, &mut after)) {
+        with_state(|state| {
+            state.local = Some(after);
+            state.save_local(core);
+        });
+    }
+}
+
 fn ready(core: &mut Core, ready: &mut Value) {
+    open_called(core);
     let local = with_state(|state| state.local(core).clone());
     let (seen, mut local) = with_view(core, &local, |core, view| {
         people::ready(core.ids(), view, ready);
@@ -968,6 +1023,7 @@ fn refresh(core: &mut Core) {
         // Before READY the page learns everything from READY itself.
         return;
     };
+    open_called(core);
     let local = with_state(|state| state.local(core).clone());
     let new = with_view(core, &local, |core, view| Seen {
         relationships: relationships::list(core.ids(), view),

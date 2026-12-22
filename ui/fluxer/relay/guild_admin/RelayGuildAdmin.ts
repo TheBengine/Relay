@@ -9,6 +9,7 @@ import Guilds from '@app/features/guild/state/Guilds';
 import {http} from '@app/features/platform/transport/RestTransport';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {ThreadPermissionFlags} from '@fluxer/constants/src/ThreadPermissionUtils';
 
 /** Guild features the bridge sets (`guild_admin::caps`). */
 export const RELAY_FEATURE_ENCRYPTED = 'RELAY_ENCRYPTED';
@@ -29,9 +30,10 @@ const RELAY_ALL = [
 	Permissions.SEND_MESSAGES,
 	Permissions.ADD_REACTIONS,
 	Permissions.ATTACH_FILES,
-	Permissions.USE_EXTERNAL_EMOJIS,
-	Permissions.USE_EXTERNAL_STICKERS,
 	Permissions.SEND_POLLS,
+	ThreadPermissionFlags.CREATE_PUBLIC_THREADS,
+	ThreadPermissionFlags.SEND_MESSAGES_IN_THREADS,
+	ThreadPermissionFlags.MANAGE_THREADS,
 	Permissions.CONNECT,
 	Permissions.SPEAK,
 	Permissions.USE_VAD,
@@ -142,7 +144,8 @@ export function relayHidesGuildTab(tabType: string): boolean {
 
 /**
  * Parts of Fluxer's screens with no Relay counterpart. Every place that
- * checks one of these is a `relay-patch` line in ui/fluxer-patches/guild_admin.
+ * checks one of these is a `relay-patch` line in ui/fluxer-patches/guild_admin
+ * or ui/fluxer-patches/window.
  */
 export type RelayMissing =
 	| 'afk_channel'
@@ -163,7 +166,28 @@ export type RelayMissing =
 	| 'link_and_media_channels'
 	| 'voice_channel_settings'
 	| 'channel_safety'
-	| 'channel_kind_change';
+	| 'channel_kind_change'
+	| 'thread_defaults'
+	| 'thread_options'
+	| 'private_threads'
+	| 'member_dates'
+	| 'community_privacy'
+	| 'community_profile'
+	| 'mobile_push'
+	| 'forward'
+	| 'publish'
+	| 'hide_previews'
+	| 'delete_attachment'
+	| 'remove_others_reactions'
+	| 'page_links'
+	| 'theme_links'
+	| 'translation_help'
+	| 'fluxer_two_factor'
+	| 'connected_apps'
+	| 'copy_ids'
+	| 'call_windows'
+	| 'username_change'
+	| 'profile_local_time';
 
 export function relayOffers(_feature: RelayMissing): boolean {
 	// The new window only shows Relay communities.

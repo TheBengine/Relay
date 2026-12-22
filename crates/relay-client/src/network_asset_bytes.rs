@@ -5,7 +5,8 @@ use super::*;
 use std::io::Read;
 
 const LIMIT: u64 = 3 * 1024 * 1024;
-const AT_ONCE: usize = 4;
+/// The bridge asks for no more than this and lines the rest up.
+pub(crate) const AT_ONCE: usize = 4;
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
 impl Worker {
@@ -40,9 +41,10 @@ impl Worker {
             .name("relay-asset-bytes".into())
             .spawn(move || {
                 let result = fetch(&http, &url, &token, &path);
+                // Free the place first: the answer brings the next request.
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
                 let _ = updates.send(Update::AssetBytes { request_id, result });
                 ctx.request_repaint();
-                ACTIVE.fetch_sub(1, Ordering::SeqCst);
             });
         if let Err(error) = spawned {
             ACTIVE.fetch_sub(1, Ordering::SeqCst);
@@ -53,7 +55,7 @@ impl Worker {
 }
 
 /// `/api/assets/<kind>/<name>` with an optional `?v=<version>`, for the
-/// community-wide kinds only (no member's banner or join sound), and a
+/// community's pictures and a member's profile banner (no join sound), and a
 /// person's profile picture, `/api/profiles/<user>/avatar?v=<version>`.
 pub(super) fn valid_asset_path(path: &str) -> bool {
     let version_ok = |query: &str| {
@@ -69,7 +71,9 @@ pub(super) fn valid_asset_path(path: &str) -> bool {
         };
         return version_ok(query)
             && (1..=64).contains(&user.len())
-            && user.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+            && user
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
     }
     let Some(rest) = path.strip_prefix("/api/assets/") else {
         return false;
@@ -81,9 +85,14 @@ pub(super) fn valid_asset_path(path: &str) -> bool {
         return false;
     };
     version_ok
-        && matches!(kind, "emoji" | "sticker" | "server_icon" | "server_banner")
+        && matches!(
+            kind,
+            "emoji" | "sticker" | "server_icon" | "server_banner" | "profile_banner"
+        )
         && (1..=64).contains(&name.len())
-        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && name.bytes().all(|c| {
+            c.is_ascii_alphanumeric() || c == b'_' || (c == b'-' && kind == "profile_banner")
+        })
 }
 
 fn fetch(http: &Client, url: &str, token: &str, path: &str) -> Result<Vec<u8>, String> {
@@ -110,19 +119,21 @@ mod tests {
     use super::valid_asset_path;
 
     #[test]
-    fn only_community_images_can_be_fetched() {
+    fn only_pictures_can_be_fetched() {
         for ok in [
             "/api/assets/emoji/wave",
             "/api/assets/emoji/wave?v=3",
             "/api/assets/sticker/big_cat?v=12",
             "/api/assets/server_icon/community?v=1",
             "/api/assets/server_banner/community",
+            "/api/assets/profile_banner/75530a95-8d4c-4b70-8034-5cd7775c4ebb?v=1",
             "/api/profiles/75530a95-8d4c-4b70-8034-5cd7775c4ebb/avatar?v=1",
         ] {
             assert!(valid_asset_path(ok), "{ok}");
         }
         for bad in [
-            "/api/assets/profile_banner/u1",
+            "/api/assets/profile_banner/../bootstrap",
+            "/api/assets/emoji/wa-ve",
             "/api/assets/join_sound/u1",
             "/api/assets/emoji/../bootstrap",
             "/api/assets/emoji/wave/extra",

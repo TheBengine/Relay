@@ -1,6 +1,5 @@
 //! Gateway events for messaging, from differences between what the bridge
 //! last told the client and what Relay's core reports now.
-use super::message::emoji_json;
 use super::polls::{is_vote, vote_index};
 use crate::Dispatch;
 use relay_protocol::Reaction;
@@ -28,12 +27,14 @@ impl Place {
 
 /// `MESSAGE_REACTION_ADD/REMOVE` and `MESSAGE_POLL_VOTE_ADD/REMOVE` for the
 /// change from `before` to `after` (two `ReactionSnapshot`s of one message).
-/// `user` maps a Relay user id to its Fluxer user id.
+/// `user` maps a Relay user id to its Fluxer user id, `emoji` a stored
+/// reaction to Fluxer's emoji object (`message::emoji_json`).
 pub fn reaction_changes(
     place: &Place,
     before: &[Reaction],
     after: &[Reaction],
     mut user: impl FnMut(&str) -> String,
+    mut emoji_json: impl FnMut(&str) -> Value,
 ) -> Vec<Dispatch> {
     let pairs = |rows: &[Reaction]| -> Vec<(String, String)> {
         let mut out = Vec::new();

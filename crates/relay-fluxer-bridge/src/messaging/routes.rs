@@ -3,6 +3,7 @@
 //! `route` reads a request and says what Relay should do; it never names a
 //! `network::Command`. Ids are turned back into Relay ids here, so the
 //! wiring receives Relay's own ids and the server they belong to.
+use super::expressions;
 use super::inbox;
 use super::mentions;
 use super::multipart::{self, FilePart};
@@ -11,7 +12,7 @@ use super::threads;
 use crate::ids::Kind;
 use crate::world::{Scope, OWN_USER_KEY};
 use crate::{Ids, Request, Response};
-use relay_protocol::{Bootstrap, User};
+use relay_protocol::{Bootstrap, MediaAsset, User};
 use serde_json::{json, Value};
 
 /// A Relay conversation: a channel (also a thread or forum post) or the
@@ -188,6 +189,12 @@ pub enum Plan {
         thread: Conversation,
         follow: bool,
     },
+    /// Mute a followed thread or change what it notifies about; kept on this
+    /// PC. Answer with the membership.
+    ThreadSettings {
+        thread: Conversation,
+        body: Value,
+    },
     /// The first message of each forum post.
     PostData {
         forum: Conversation,
@@ -327,10 +334,13 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
             })
         }
         (method @ ("PUT" | "DELETE"), ["messages", id, "reactions", emoji, "@me"]) => {
-            react(ids, conversation, id, emoji, method == "PUT")
+            react(ids, directory, conversation, id, emoji, method == "PUT")
         }
         ("GET", ["messages", id, "reactions", emoji]) => {
-            match (message(ids, &conversation, id), decode_emoji(emoji)) {
+            match (
+                message(ids, &conversation, id),
+                decode_emoji(ids, directory, &conversation, emoji),
+            ) {
                 (Some(message_id), Some(emoji)) => Plan::ReactionUsers {
                     conversation,
                     message_id,
@@ -517,11 +527,10 @@ fn thread_route(
             thread: conversation.clone(),
             follow: false,
         },
-        ("PATCH", ["thread-members", "@me", "settings"]) => Plan::Now(Response::ok(json!({
-            "join_timestamp": crate::world::iso_from_ms(now_ms),
-            "flags": 0,
-            "muted": false,
-        }))),
+        ("PATCH", ["thread-members", "@me", "settings"]) => Plan::ThreadSettings {
+            thread: conversation.clone(),
+            body: request.body.clone(),
+        },
         (_, ["thread-members", ..]) => {
             Plan::Now(Response::unsupported("managing other people in a thread"))
         }
@@ -746,8 +755,9 @@ fn relay_text(
     conversation: &Conversation,
 ) -> (String, Vec<String>) {
     let server = conversation.server_id.as_str();
+    let text = expressions::to_relay(text, ids, server, assets(directory, server));
     mentions::to_relay(
-        text,
+        &text,
         |flake| {
             let key = ids.relay_id(Kind::User, flake)?;
             let user_id = if key == OWN_USER_KEY {
@@ -773,6 +783,13 @@ fn relay_text(
     )
 }
 
+/// The community's own emoji, stickers and other images.
+fn assets<'a>(directory: &'a dyn Directory, server_id: &str) -> &'a [MediaAsset] {
+    directory
+        .bootstrap(server_id)
+        .map_or(&[], |b| b.assets.as_slice())
+}
+
 fn send(
     request: &Request,
     ids: &dyn Ids,
@@ -789,13 +806,13 @@ fn send(
     if body.get("tts").and_then(Value::as_bool) == Some(true) {
         return Plan::Now(invalid("tts", "Relay does not read messages aloud."));
     }
-    if body
+    let stickers: Vec<&str> = body
         .get("sticker_ids")
         .and_then(Value::as_array)
-        .is_some_and(|s| !s.is_empty())
-    {
-        return Plan::Now(Response::unsupported("stickers"));
-    }
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let saved = match body.get("favorite_meme_id").filter(|m| !m.is_null()) {
         Some(id) => match id.as_str().and_then(|id| inbox::saved_file(ids, id)) {
             Some(file) => Some(file),
@@ -836,6 +853,15 @@ fn send(
             .and_then(Value::as_str)
             .unwrap_or_default();
         let (content, mentions) = relay_text(text, ids, directory, &conversation);
+        let server = conversation.server_id.as_str();
+        let own = assets(directory, server);
+        let Some(content) = expressions::with_stickers(&content, &stickers, ids, server, own)
+        else {
+            return Plan::Now(invalid(
+                "sticker_ids",
+                "That sticker is not in this community.",
+            ));
+        };
         if content.trim().is_empty() && uploads.is_empty() && saved.is_none() {
             return Plan::Now(invalid("content", "The message is empty."));
         }
@@ -899,6 +925,7 @@ fn edit(
 
 fn react(
     ids: &mut dyn Ids,
+    directory: &dyn Directory,
     conversation: Conversation,
     id: &str,
     emoji: &str,
@@ -907,7 +934,7 @@ fn react(
     let Some(message_id) = message(ids, &conversation, id) else {
         return Plan::Now(unknown_message());
     };
-    match decode_emoji(emoji) {
+    match decode_emoji(ids, directory, &conversation, emoji) {
         Some(emoji) => Plan::React {
             conversation,
             message_id,
@@ -1038,11 +1065,19 @@ fn upload_names(body: &Value) -> Vec<String> {
 /// A reaction emoji from the path. Unicode emoji only for now: custom emoji
 /// (`name:id`) wait for the expressions mapping, and poll votes go through
 /// the poll route.
-fn decode_emoji(segment: &str) -> Option<String> {
+fn decode_emoji(
+    ids: &dyn Ids,
+    directory: &dyn Directory,
+    conversation: &Conversation,
+    segment: &str,
+) -> Option<String> {
     let emoji = percent_decode(segment)?;
+    if emoji.contains(':') {
+        let server = conversation.server_id.as_str();
+        return expressions::reaction_to_relay(&emoji, ids, server, assets(directory, server));
+    }
     if emoji.is_empty()
         || emoji.len() > 64
-        || emoji.contains(':')
         || polls::is_vote(&emoji)
         || emoji.chars().any(char::is_whitespace)
     {

@@ -55,12 +55,14 @@ class RelayMessagingStore {
 	readonly waits = observable.map<string, RelaySendWait>();
 	/** Guild id to its protection, as Relay last said. */
 	readonly protections = observable.map<string, RelayProtection>();
+	/** Direct conversation to the community it is in, and what Relay said about it. */
+	readonly direct = observable.map<string, {guildId: string | null; level: RelayProtection['level']}>();
 	/** `guild:revision` the user chose to keep encrypted this run (bar hidden). */
 	readonly kept = observable.set<string>();
 	busy = false;
 
 	constructor() {
-		makeAutoObservable(this, {waits: false, protections: false, kept: false});
+		makeAutoObservable(this, {waits: false, protections: false, direct: false, kept: false});
 		if (!RelayHost.connected) return;
 		subscribe('messaging.sendWait', (value) => this.onWait(value as WaitEvent));
 		subscribe('messaging.protection', (value) => {
@@ -96,6 +98,25 @@ class RelayMessagingStore {
 		call<RelayProtection>('messaging.protection', {guild_id: guildId})
 			.then((protection) => runInAction(() => this.protections.set(guildId, protection)))
 			.catch(() => {});
+	}
+
+	/** The same for a direct conversation, which follows the server it is on. */
+	loadDirect(channelId: string): void {
+		if (!RelayHost.connected || this.direct.has(channelId)) return;
+		call<RelayProtection & {guild_id: string | null}>('messaging.protection', {channel_id: channelId})
+			.then(({guild_id, ...protection}) =>
+				runInAction(() => {
+					this.direct.set(channelId, {guildId: guild_id, level: protection.level});
+					if (guild_id) this.protections.set(guild_id, protection);
+				}),
+			)
+			.catch(() => {});
+	}
+
+	/** 'open' or 'protected' for a direct conversation; undefined until Relay has said it. */
+	directLevel(channelId: string): RelayProtection['level'] | undefined {
+		const direct = this.direct.get(channelId);
+		return (direct?.guildId ? this.protections.get(direct.guildId)?.level : undefined) ?? direct?.level;
 	}
 
 	private choose(method: MessagingMethod, guildId: string): Promise<void> {

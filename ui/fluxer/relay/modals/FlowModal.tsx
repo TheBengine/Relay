@@ -6,13 +6,14 @@
 import * as Modal from '@app/features/app/components/dialogs/Modal';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Block, Field} from '../components/RelayBlocks';
 import {FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
 import {isPlace, openPlace} from '../screens/openPlace';
 import {accountEntry, type AccountIntent} from '../state/AccountEntry';
+import {firstTextField, submitWhenReady} from '../state/FlowSubmit';
 import type {FlowEvent, FlowKind, FlowView} from '../state/FlowTypes';
 
 export function FlowModal({
@@ -30,12 +31,15 @@ export function FlowModal({
 	const [view, setView] = useState<FlowView | null>(null);
 	const [error, setError] = useState<RelayError | null>(null);
 	const [pending, setPending] = useState<string | null>(null);
+	const latest = useRef<FlowView | null>(null);
+	const sending = useRef<Promise<unknown>>(Promise.resolve());
 
 	useEffect(() => {
 		let id: string | null = null;
 		let live = true;
 		const entry = accountEntry(kind === 'relay_account' ? accountIntent : undefined);
 		const present = (screen: FlowView) => {
+			latest.current = screen;
 			setView(screen);
 			if (!id) return;
 			const action = entry.take(screen);
@@ -88,7 +92,7 @@ export function FlowModal({
 
 	const input = (field: string, value: string | boolean | number) => {
 		if (!flowId) return;
-		void RelayHost.call('flow.input', {flow_id: flowId, field, value}).catch(setError);
+		sending.current = RelayHost.call('flow.input', {flow_id: flowId, field, value}).catch(setError);
 	};
 	const act = async (action: string) => {
 		if (!flowId) return;
@@ -102,6 +106,12 @@ export function FlowModal({
 			setPending(null);
 		}
 	};
+	// Enter does what the dialog's main button does.
+	const submit = () => {
+		if (pending !== null) return;
+		void sending.current.then(() => submitWhenReady(() => latest.current, (action) => void act(action)));
+	};
+	const focused = firstTextField(view);
 
 	return (
 		<Modal.Root size="medium" centered data-flx={`relay.flow.${kind}`}>
@@ -111,7 +121,15 @@ export function FlowModal({
 					<div className={styles.stack}>
 						{view?.step && <Note>{view.step}</Note>}
 						{view?.blocks.map((block, index) => <Block key={`${index}-${block.kind}`} block={block} />)}
-						{view?.fields.map((field) => <Field key={field.id} field={field} onInput={input} />)}
+						{view?.fields.map((field) => (
+							<Field
+								key={field.id}
+								field={field}
+								onInput={input}
+								onEnter={submit}
+								autoFocus={field.id === focused}
+							/>
+						))}
 						<FieldError error={error} />
 					</div>
 				</Modal.ContentLayout>

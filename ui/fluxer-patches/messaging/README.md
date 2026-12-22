@@ -18,10 +18,6 @@ Fluxer root) and this folder goes away.
 
 Not patched, on purpose:
 
-- Saving a file: Fluxer's page saves through an `<a download>` link to the
-  file's `/media/attachments/...` URL. The window's download handler (wry)
-  decides where it goes; the bytes there are already decrypted by Relay's
-  core, so no Fluxer change is needed.
 - "Translate" and "Search with ..." in the message menu open the selected
   text in the user's own browser. That is the user's explicit choice, like
   copying text, so they stay.

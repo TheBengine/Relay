@@ -88,6 +88,19 @@ pub fn sign_in_error(relay_message: &str) -> Response {
     Response::error(400, "INVALID_FORM_BODY", relay_message)
 }
 
+/// Why Relay refused a new password, at the field it is about. Relay answers
+/// a wrong current password like an ended session.
+pub fn password_error(relay_message: &str) -> Response {
+    let (path, message) = if relay_message == "Sign in again" {
+        ("current_password", "This is not your current password.")
+    } else {
+        ("new_password", relay_message)
+    };
+    let mut response = Response::error(400, "INVALID_FORM_BODY", message);
+    response.body["errors"] = json!([{ "path": path, "message": message }]);
+    response
+}
+
 /// The sessions list from each server's `GET /api/sessions` answer.
 /// The id is `<server id>:<Relay's session hash>`, so a sign-out goes back
 /// to the right server; the hash identifies a session, it is not a secret.
@@ -98,12 +111,17 @@ pub fn sessions(replies: &[(String, Value)]) -> Value {
             let Some(id) = session["id"].as_str() else {
                 continue;
             };
+            let current = session["current"].as_bool().unwrap_or(false);
             out.push(json!({
                 "id_hash": format!("{server_id}:{id}"),
-                "client_info": Value::Null,
+                // Relay keeps no device names, only when each one signed in.
+                "client_info": {
+                    "os": if current { "This PC" } else { "Another sign-in" },
+                    "platform": "Relay",
+                },
                 "masked_ip": Value::Null,
                 "approx_last_used_at": session["created_at"].as_u64().map(|s| super::iso(s.saturating_mul(1_000))),
-                "current": session["current"].as_bool().unwrap_or(false),
+                "current": current,
             }));
         }
     }

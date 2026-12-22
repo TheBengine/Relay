@@ -1,0 +1,33 @@
+# Changes from going through every screen
+
+These patches are applied last (`window` sorts after the other areas), so they
+may touch lines the other areas changed. Each place is marked
+`// relay-patch: <reason>`.
+
+| Patch | What it does |
+|---|---|
+| `001-hide-what-relay-has-not.patch` | Leaves out what Relay cannot do, and mends what only worked on Fluxer's servers |
+| `002-password-and-devices.patch` | Password change, the list of signed-in devices and Enter in dialogs |
+
+**Hidden features** go through `relayOffers('<name>')` in
+`ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`. It always answers no; the names
+(`RelayMissing`) say what is missing. When Relay gets one of them, remove its
+name and the type check shows every place that hid it. Shortcuts without a
+function are listed in `ui/fluxer/relay/host/RelayKeybinds.ts`.
+
+**Files.** The window refuses downloads, so saving a picture or file goes through
+`ui/fluxer/relay/host/RelayFiles.ts` to `files.save`, which opens Windows' own
+"Save as" (`fluxer_bridge/messaging_files.rs`).
+
+**Why something was refused.** Fluxer's dialogs only say "Something went wrong".
+`ui/fluxer/relay/host/RelayReasons.ts` keeps Relay's own sentence from the last
+refused request, and the dialog or toast that follows within two seconds shows it.
+
+**Encryption marks in calls** come from
+`ui/fluxer/relay/voice/RelayCallEncryption.ts`: a call in a community without
+end-to-end encryption, or in a direct conversation there, shows no lock.
+
+**Try it.** `scripts/test-web-ui.py` starts the built interface against a real
+server in a real browser: sign in, read and send a message, join and leave a
+call, open the settings.
+CI runs it as "New UI starts and signs in".

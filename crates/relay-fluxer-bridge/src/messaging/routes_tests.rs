@@ -1,7 +1,7 @@
 use super::*;
 use crate::ids::IdMap;
 use crate::messaging::message::tests::person;
-use relay_protocol::{Bootstrap, UserProfile};
+use relay_protocol::{Bootstrap, MediaAsset, UserProfile};
 
 pub(crate) struct Fixture {
     _dir: tempfile::TempDir,
@@ -62,6 +62,14 @@ impl Directory for Dir {
                     "voice_members": []
                 }))
                 .unwrap();
+                b.assets = [("emoji", "party", "e-party"), ("sticker", "big_cat", "s-cat")]
+                    .map(|(kind, name, id)| MediaAsset {
+                        id: id.into(),
+                        kind: kind.into(),
+                        name: name.into(),
+                        ..MediaAsset::default()
+                    })
+                    .to_vec();
                 b.conversations = vec![
                     relay_protocol::ConversationInfo { channel_id: "t1".into(), kind: "thread".into(), owner_id: "u-bob".into(), parent_id: Some("c-general".into()), archived: false, member_ids: vec![] },
                     relay_protocol::ConversationInfo { channel_id: "t2".into(), kind: "thread".into(), owner_id: "u-me".into(), parent_id: Some("c-general".into()), archived: true, member_ids: vec![] },
@@ -386,7 +394,44 @@ fn sends_relay_cannot_carry_are_refused_clearly() {
             &path,
             json!({"sticker_ids": ["1"]})
         )),
-        404
+        400
+    );
+}
+
+#[test]
+fn a_community_sticker_and_emoji_are_sent_as_relays_tokens() {
+    let mut f = fixture();
+    let path = format!("/channels/{}/messages", f.channel);
+    let cat = f.ids.snowflake(Kind::Sticker, "srv/s-cat", 1).to_string();
+    let party = f.ids.snowflake(Kind::Emoji, "srv/e-party", 1);
+    let mut content = |body| match plan(&mut f.ids, "POST", &path, body) {
+        Plan::Send { content, .. } => content,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        content(json!({"content": "", "sticker_ids": [cat]})),
+        "<sticker:big_cat:s-cat>"
+    );
+    assert_eq!(
+        content(json!({"content": format!("yes <:party:{party}>")})),
+        "yes <emoji:party:e-party>"
+    );
+}
+
+#[test]
+fn a_community_emoji_reaction_is_stored_by_name() {
+    let mut f = fixture();
+    let party = f.ids.snowflake(Kind::Emoji, "srv/e-party", 1);
+    let base = format!("/channels/{}/messages/{}/reactions", f.channel, f.message);
+    let path = format!("{base}/party%3A{party}/@me");
+    assert_eq!(
+        plan(&mut f.ids, "PUT", &path, Value::Null),
+        Plan::React {
+            conversation: general(&f),
+            message_id: "m1".into(),
+            emoji: ":party:".into(),
+            active: true
+        }
     );
 }
 
@@ -908,6 +953,18 @@ fn thread_settings_lists_and_follows() {
         Plan::FollowThread {
             thread: thread_conv(&t1, "t1"),
             follow: true
+        }
+    );
+    assert_eq!(
+        plan(
+            &mut f.ids,
+            "PATCH",
+            &format!("/channels/{t1}/thread-members/@me/settings"),
+            json!({"muted": true})
+        ),
+        Plan::ThreadSettings {
+            thread: thread_conv(&t1, "t1"),
+            body: json!({"muted": true})
         }
     );
     assert_eq!(

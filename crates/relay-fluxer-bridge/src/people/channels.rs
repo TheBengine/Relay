@@ -87,6 +87,29 @@ pub fn direct_keys(view: &View) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Opens the direct conversation of every live private call. The page shows a
+/// call only in its conversation, so without one a call from somebody we never
+/// wrote with would ring unseen. True when `local` changed.
+pub fn open_called(view: &View, local: &mut super::Local) -> bool {
+    let mut changed = false;
+    for server in view.ordered() {
+        let now = crate::voice::calls::server_now(server, view.now_ms / 1000);
+        for call in &server.social.calls {
+            if !crate::voice::calls::live(call, now) {
+                continue;
+            }
+            let peer = crate::voice::peer(call, &server.user.id);
+            let key = user_key(&server.server_id, peer);
+            changed |= local.closed_dms.remove(&key);
+            local.opened_dms.entry(key).or_insert_with(|| {
+                changed = true;
+                view.now_ms
+            });
+        }
+    }
+    changed
+}
+
 /// A Friends-service group as a `GROUP_DM` channel. Only accepted members
 /// are recipients.
 pub fn group(ids: &mut dyn Ids, view: &View, channel_id: &str) -> Option<Value> {

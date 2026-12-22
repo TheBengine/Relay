@@ -12,7 +12,7 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {Trans} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {FieldError, LevelMeter, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayHost} from '../host/RelayHost';
@@ -27,10 +27,28 @@ export const SoundSetupModal = observer(({onFinished}: {onFinished?: () => void}
 		void RelayAudio.open();
 		return () => void RelayAudio.close();
 	}, []);
+	// A voice join waits for this dialog, so every way out of it must answer:
+	// Done and Skip here, the close button and Escape when the dialog goes away.
+	const answered = useRef(false);
+	useEffect(
+		() => () => {
+			if (answered.current) return;
+			answered.current = true;
+			void RelayHost.call('audio.setup.done', {finished: false}).catch(() => undefined);
+			onFinished?.();
+		},
+		[],
+	);
 	const finish = async (save: boolean) => {
-		if (save) await RelayAudio.save();
-		if (RelayAudio.listening) await RelayAudio.stopListen();
-		await RelayHost.call('audio.setup.done', {finished: save}).catch(() => undefined);
+		if (answered.current) return;
+		answered.current = true;
+		try {
+			if (save) await RelayAudio.save();
+			if (RelayAudio.listening) await RelayAudio.stopListen();
+			await RelayHost.call('audio.setup.done', {finished: save});
+		} catch (error) {
+			console.error('[relay] could not finish the sound setup', error);
+		}
 		ModalCommands.pop();
 		onFinished?.();
 	};

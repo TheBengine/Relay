@@ -42,10 +42,12 @@ const DISMISS = msg({message: 'Dismiss', comment: 'Accessible name of the close 
 
 export const RelayComposerNotices = observer(function RelayComposerNotices({channel}: {channel: Channel}) {
 	const {i18n} = useLingui();
-	const guildId = channel.guildId;
+	// A direct conversation is as open as the community it is in.
+	const guildId = channel.guildId ?? RelayMessaging.direct.get(channel.id)?.guildId;
 	useEffect(() => {
-		if (guildId) RelayMessaging.load(guildId);
-	}, [guildId]);
+		if (channel.guildId) RelayMessaging.load(channel.guildId);
+		else RelayMessaging.loadDirect(channel.id);
+	}, [channel.guildId, channel.id]);
 	const wait = RelayMessaging.waits.get(channel.id);
 	const protection = guildId ? RelayMessaging.protections.get(guildId) : undefined;
 	const openEncryption = () => void RelayScreens.openEncryption();

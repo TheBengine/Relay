@@ -6,7 +6,7 @@
 
 use super::fluxer_channel;
 use crate::{world::Scope, Dispatch, Ids};
-use relay_protocol::{Bootstrap, VoiceMember};
+use relay_protocol::{Bootstrap, ProtectionLevel, VoiceMember};
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -120,9 +120,9 @@ pub fn voice_state(
         "self_stream": member.sharing,
         "suppress": false,
         "is_mobile": false,
-        // Every Relay call is end-to-end protected (MLS call epochs). A paused
-        // call is shown by the call view, not by this flag.
-        "e2ee_capable": true,
+        // Calls are end-to-end protected (MLS call epochs), except in an Open
+        // community. A paused call is shown by the call view, not by this flag.
+        "e2ee_capable": bootstrap.protection.level != ProtectionLevel::Open,
         "p2p": false,
         // Int32 in Fluxer; it only orders updates for one connection.
         "version": (bootstrap.latest_change_sequence % i32::MAX as u64) as i32,

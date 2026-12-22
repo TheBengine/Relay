@@ -1564,6 +1564,49 @@ fn invitations_always_name_a_landing_channel() {
 }
 
 #[test]
+fn members_page_lists_searches_and_pages() {
+    let f = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let mut search = |body: Value| {
+        let path = format!("/guilds/{g}/members-search");
+        answered(run(&f, &mut ids, "POST", &path, body)).body
+    };
+    let names = |list: &Value| -> Vec<String> {
+        let rows = list["members"].as_array().unwrap();
+        rows.iter()
+            .map(|row| row["username"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let all = search(json!({"limit": 25, "offset": 0}));
+    assert_eq!(names(&all), ["ana", "bo", "cy"]);
+    // Fluxer's table reads these without a check.
+    let row = &all["members"][0];
+    assert!(row["supplemental"].is_object());
+    assert!(row["user_id"].is_string() && row["role_ids"].is_array());
+    assert_eq!(all["indexing"], false);
+    let second = search(json!({"limit": 2, "offset": 2}));
+    assert_eq!(names(&second), ["cy"]);
+    assert_eq!(second["total_result_count"], 3);
+    assert_eq!(names(&search(json!({"query": "BO"}))), ["bo"]);
+    let role = all["members"][0]["role_ids"][0].clone();
+    assert_eq!(names(&search(json!({"role_ids": [role]}))), ["ana"]);
+}
+
+#[test]
+fn members_who_may_write_may_write_in_threads() {
+    let caps = Capabilities::of(&bootstrap());
+    let threads = fluxer::CREATE_PUBLIC_THREADS | fluxer::SEND_MESSAGES_IN_THREADS;
+    let member = perms::expand(PERMISSION_READ | PERMISSION_SEND, &caps);
+    assert_eq!(member & threads, threads);
+    assert_eq!(member & fluxer::MANAGE_THREADS, 0);
+    assert_eq!(perms::expand(PERMISSION_READ, &caps) & threads, 0);
+    // Whoever manages the channels manages the threads in them.
+    let manager = perms::expand(PERMISSION_CHANNELS, &caps);
+    assert_ne!(manager & fluxer::MANAGE_THREADS, 0);
+}
+
+#[test]
 fn page_admin_permissions_match_expand() {
     // ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts lists what ADMINISTRATOR
     // stands for in Fluxer's checks; it must be Relay's full set.
@@ -1583,6 +1626,9 @@ fn page_admin_permissions_match_expand() {
         ("USE_EXTERNAL_EMOJIS", fluxer::USE_EXTERNAL_EMOJIS),
         ("USE_EXTERNAL_STICKERS", fluxer::USE_EXTERNAL_STICKERS),
         ("SEND_POLLS", fluxer::SEND_POLLS),
+        ("CREATE_PUBLIC_THREADS", fluxer::CREATE_PUBLIC_THREADS),
+        ("SEND_MESSAGES_IN_THREADS", fluxer::SEND_MESSAGES_IN_THREADS),
+        ("MANAGE_THREADS", fluxer::MANAGE_THREADS),
         ("CONNECT", fluxer::CONNECT),
         ("SPEAK", fluxer::SPEAK),
         ("USE_VAD", fluxer::USE_VAD),
@@ -1607,6 +1653,7 @@ fn page_admin_permissions_match_expand() {
     for line in list.lines().map(str::trim) {
         let Some(name) = line
             .strip_prefix("Permissions.")
+            .or_else(|| line.strip_prefix("ThreadPermissionFlags."))
             .map(|rest| rest.trim_end_matches(','))
         else {
             continue;

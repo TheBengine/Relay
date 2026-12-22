@@ -70,7 +70,7 @@ pub fn private(ids: &mut dyn Ids, view: &View, server: &Bootstrap, mfa_enabled: 
         "bio": non_empty(&user.profile.bio),
         "pronouns": non_empty(&user.profile.appearance.pronouns),
         "accent_color": user.profile.appearance.accent,
-        "banner": Value::Null,
+        "banner": banner_hash(server, &user.id),
         "banner_color": user.profile.appearance.banner,
         "is_staff": false,
         "acls": [],
@@ -121,7 +121,7 @@ pub fn profile(
         "user_profile": {
             "bio": non_empty(&user.profile.bio),
             "pronouns": non_empty(&appearance.pronouns),
-            "banner": Value::Null,
+            "banner": banner_hash(server, &user.id),
             "banner_color": appearance.banner,
             "accent_color": appearance.accent,
         },

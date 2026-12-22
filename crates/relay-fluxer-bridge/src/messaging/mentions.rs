@@ -17,7 +17,7 @@ fn channel_character(ch: char) -> bool {
 
 /// Splits text into pieces that may hold mentions (`true`) and code or
 /// links (`false`). Backslash escapes stay with the piece they are in.
-fn pieces(text: &str) -> Vec<(&str, bool)> {
+pub(super) fn pieces(text: &str) -> Vec<(&str, bool)> {
     let mut out = Vec::new();
     let mut start = 0;
     let mut cursor = 0;

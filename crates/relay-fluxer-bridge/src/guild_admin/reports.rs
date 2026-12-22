@@ -26,7 +26,7 @@ pub fn flow(target_type: &str, encrypted: bool) -> Value {
     let mut screens = vec![json!({
         "id": "reason",
         "title": "Why are you reporting this?",
-        "subtitle": "The community's moderators get the report.",
+        "subtitle": "The community's moderators get the report and see your name.",
         "urgent": false,
         "options": REASONS.iter().map(|(id, label)| json!({
             "id": id,

@@ -25,7 +25,7 @@ fn user(id: &str) -> String {
 fn reaction_snapshots_become_add_and_remove_events() {
     let before = rows(&[("👍", &["a", "b"]), ("🎉", &["a"])]);
     let after = rows(&[("👍", &["a"]), ("❤️", &["c"])]);
-    let events = reaction_changes(&place(), &before, &after, user);
+    let events = reaction_changes(&place(), &before, &after, user, emoji);
     let summary: Vec<(&str, String, String)> = events
         .iter()
         .map(|e| {
@@ -52,7 +52,7 @@ fn reaction_snapshots_become_add_and_remove_events() {
 fn poll_votes_become_vote_events_with_answer_ids_from_one() {
     let before = rows(&[("relay-poll-vote:0", &["a"])]);
     let after = rows(&[("relay-poll-vote:1", &["a"]), ("relay-poll-vote:x", &["z"])]);
-    let events = reaction_changes(&place(), &before, &after, user);
+    let events = reaction_changes(&place(), &before, &after, user, emoji);
     assert_eq!(events.len(), 2);
     assert_eq!(events[0].event, "MESSAGE_POLL_VOTE_REMOVE");
     assert_eq!(events[0].data["answer_id"], 1);
@@ -63,7 +63,7 @@ fn poll_votes_become_vote_events_with_answer_ids_from_one() {
 #[test]
 fn unchanged_snapshots_give_no_events() {
     let same = rows(&[("👍", &["a", "a", ""])]);
-    assert!(reaction_changes(&place(), &same, &same, user).is_empty());
+    assert!(reaction_changes(&place(), &same, &same, user, emoji).is_empty());
 }
 
 #[test]
@@ -100,4 +100,8 @@ fn small_events_have_fluxers_fields() {
         json!({"channel_id": "10", "last_pin_timestamp": null})
     );
     assert_eq!(acked("10", "100", 2).data["mention_count"], 2);
+}
+
+fn emoji(name: &str) -> Value {
+    json!({"id": null, "name": name})
 }

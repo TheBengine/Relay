@@ -35,7 +35,10 @@ pub mod fluxer {
     pub const MANAGE_WEBHOOKS: u64 = 1 << 29;
     pub const MANAGE_EXPRESSIONS: u64 = 1 << 30;
     pub const REQUEST_TO_SPEAK: u64 = 1 << 32;
+    pub const MANAGE_THREADS: u64 = 1 << 34;
+    pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
     pub const USE_EXTERNAL_STICKERS: u64 = 1 << 37;
+    pub const SEND_MESSAGES_IN_THREADS: u64 = 1 << 38;
     pub const MODERATE_MEMBERS: u64 = 1 << 40;
     pub const CREATE_EXPRESSIONS: u64 = 1 << 43;
     pub const SEND_POLLS: u64 = 1 << 49;
@@ -58,9 +61,10 @@ fn group(bit: u32, caps: &Capabilities) -> u64 {
             let mut bits = SEND_MESSAGES
                 | ADD_REACTIONS
                 | ATTACH_FILES
-                | USE_EXTERNAL_EMOJIS
-                | USE_EXTERNAL_STICKERS
-                | SEND_POLLS;
+                | SEND_POLLS
+                // Relay's threads follow the channel they hang off.
+                | CREATE_PUBLIC_THREADS
+                | SEND_MESSAGES_IN_THREADS;
             if caps.link_previews {
                 bits |= EMBED_LINKS;
             }
@@ -69,7 +73,8 @@ fn group(bit: u32, caps: &Capabilities) -> u64 {
         PERMISSION_JOIN => CONNECT | SPEAK | USE_VAD | REQUEST_TO_SPEAK,
         PERMISSION_STREAM => STREAM,
         PERMISSION_CHANNELS => {
-            let mut bits = MANAGE_CHANNELS | MANAGE_EXPRESSIONS | CREATE_EXPRESSIONS;
+            let mut bits =
+                MANAGE_CHANNELS | MANAGE_THREADS | MANAGE_EXPRESSIONS | CREATE_EXPRESSIONS;
             if caps.webhooks {
                 bits |= MANAGE_WEBHOOKS;
             }

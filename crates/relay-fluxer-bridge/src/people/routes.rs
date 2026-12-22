@@ -50,6 +50,10 @@ pub enum Then {
     /// The replies are each server's `GET /api/sessions`: answer with
     /// `auth::sessions` over `(server id, reply)` pairs.
     Sessions,
+    /// Relay ends every session when a password changes, this one included:
+    /// sign in again on that server with the new password, so the person
+    /// stays signed in here, and answer as a sign-in does.
+    PasswordChanged { password: String },
 }
 
 /// A picture change from `PATCH /users/@me`.
@@ -192,6 +196,10 @@ pub fn route(
                 Err(message) => bad(&message),
             },
             "GET" => now(Response::ok(local.guild_settings(guild))),
+            _ => method_not_allowed(),
+        }),
+        ["users", "@me", "password"] => Some(match method {
+            "POST" => change_password(&request.body, view),
             _ => method_not_allowed(),
         }),
         ["users", "@me", "relationships"] => Some(match method {
@@ -507,7 +515,46 @@ fn profile(user: &str, ids: &mut dyn Ids, view: &View) -> Plan {
     else {
         return not_found("Unknown user");
     };
-    now(Response::ok(users::profile(ids, view, server, person, &[])))
+    // Relay's people belong to one server each, so the community this person
+    // is from is the one both are in. The person's own profile lists none.
+    let own = user_id == server.user.id;
+    let mutual = if own || super::is_friends_service(server) {
+        Vec::new()
+    } else {
+        vec![ids.snowflake(Kind::Community, &server_id, view.now_ms)]
+    };
+    now(Response::ok(users::profile(
+        ids, view, server, person, &mutual,
+    )))
+}
+
+/// The page's Change password dialog, which asks for the current password too
+/// (patch `window/`): Relay checks it on the server.
+fn change_password(body: &Value, view: &View) -> Plan {
+    let text = |key: &str| body[key].as_str().unwrap_or_default();
+    let (current, new) = (text("current_password"), text("new_password"));
+    if current.is_empty() {
+        return bad("Enter your current password");
+    }
+    if !(10..=256).contains(&new.len()) {
+        return bad("Choose a password of 10 to 256 characters");
+    }
+    Plan::Relay {
+        calls: view
+            .ordered()
+            .into_iter()
+            .map(|server| RelayCall {
+                server_id: server.server_id.clone(),
+                method: Method::Patch,
+                path: "/api/password".into(),
+                body: json!({ "current_password": current, "new_password": new }),
+            })
+            .collect(),
+        then: Then::PasswordChanged {
+            password: new.to_owned(),
+        },
+        after: Vec::new(),
+    }
 }
 
 fn profile_edit(body: &Value, view: &View) -> Plan {

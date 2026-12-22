@@ -5686,6 +5686,8 @@ fn spawn_events_with_alerts(
 
 #[path = "network_asset_bytes.rs"]
 mod asset_bytes;
+#[cfg(feature = "web-ui")]
+pub(crate) use asset_bytes::AT_ONCE as ASSETS_AT_ONCE;
 #[path = "network_invites.rs"]
 mod invites;
 #[path = "network_background_crypto.rs"]
