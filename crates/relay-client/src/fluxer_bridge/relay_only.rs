@@ -46,6 +46,8 @@ mod hosting;
 mod hosts;
 #[path = "relay_only_invites.rs"]
 mod invites;
+#[path = "relay_only_local_watch.rs"]
+mod local_watch;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
@@ -57,7 +59,7 @@ mod squads;
 #[path = "relay_only_storage.rs"]
 mod storage;
 #[path = "relay_only_updates.rs"]
-mod updates;
+pub(super) mod updates;
 #[path = "relay_only_uploads.rs"]
 mod uploads;
 
@@ -129,6 +131,7 @@ fn tick(core: &mut Core) {
         open_invitation(core, &link);
     }
     updates::tick(core);
+    local_watch::tick(core);
     flows::tick(core);
     access::tick(core);
     history::tick(core);
@@ -186,6 +189,7 @@ fn on_update(core: &mut Core, update: &Update) {
     access::on_update(core, update);
     history::on_update(core, update);
     updates::on_update(update);
+    local_watch::on_update(update);
     uploads::on_update(core, update);
     chat_features::on_update(core, update);
     backups::on_update(core, update);
@@ -469,13 +473,13 @@ fn sync_consent(core: &mut Core, server_id: &str, force: bool) {
     };
     let retained = crate::protection::retained_consent(&protection, accepted);
     if retained != accepted && store_consent(server_id, &url, retained).is_err() {
-        eprintln!("relay-web: could not forget a spent open-mode agreement");
+        log_line!("bridge", "could not forget a spent open-mode agreement");
     }
     let value = crate::protection::consent_for(&protection, retained);
     let changed = STATE.with(|state| state.borrow_mut().consent_sent.insert(server_id.to_owned(), value) != Some(value));
     if changed || force {
         if let Err(refused) = core.send(Command::OpenConsent { origin, revision: value }) {
-            eprintln!("relay-web: open-mode consent not handed over: {:?}", refused.body);
+            log_line!("bridge", "open-mode consent not handed over: {:?}", refused.body);
             STATE.with(|state| state.borrow_mut().consent_sent.remove(server_id));
         }
     }

@@ -8,6 +8,11 @@ use std::{
 
 pub(super) const MAX_CACHE: u64 = 2 * MAX_INSTALLER + 128 * 1024;
 const MAX_ENTRIES: usize = 512;
+/// A stopped download is kept for the next try once it is worth keeping.
+#[cfg(not(test))]
+const MIN_RESUME: u64 = 1024 * 1024;
+#[cfg(test)]
+const MIN_RESUME: u64 = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -232,10 +237,78 @@ impl Cache {
             if !metadata.is_file() || metadata.len() > intent.maximum {
                 return Err("Changed partial download was preserved.".into());
             }
-            fs::remove_file(path).map_err(|e| e.to_string())?;
+            // Relay was closed in the middle of a download: the next one goes on
+            // from here. The finished file is still checked against its signed
+            // hash, so a damaged partial can only cost a new download.
+            if !keep_partial(&path, &self.directory, &intent.installer_sha256, intent.maximum) {
+                fs::remove_file(path).map_err(|e| e.to_string())?;
+            }
         }
         fs::remove_file(journal).map_err(|e| e.to_string())?;
         Ok(())
+    }
+    /// Removes stopped downloads, except the one for `keep`.
+    pub fn prune_partials(&self, keep: Option<&str>) -> Result<()> {
+        for entry in fs::read_dir(&self.directory).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            let Some(sha) = path.file_name().and_then(|n| n.to_str()).and_then(partial_hash) else {
+                continue;
+            };
+            if keep == Some(sha) {
+                continue;
+            }
+            storage::guard(&path)?;
+            if fs::symlink_metadata(&path).is_ok_and(|info| info.is_file()) {
+                let _ = fs::remove_file(&path);
+            }
+        }
+        Ok(())
+    }
+    /// The stopped download of exactly this installer, under a new temporary
+    /// name, or an empty file.
+    fn temporary(&self, release: &Release) -> Result<(tempfile::NamedTempFile, u64)> {
+        let partial = partial_path(&self.directory, &release.installer_sha256);
+        storage::guard(&partial)?;
+        let length = fs::symlink_metadata(&partial)
+            .ok()
+            .filter(|info| info.is_file())
+            .map(|info| info.len());
+        if let Some(length) = length {
+            if (MIN_RESUME..release.installer_bytes).contains(&length) {
+                let mut token = [0u8; 6];
+                getrandom::getrandom(&mut token).map_err(|_| "Randomness is unavailable.")?;
+                let token: String = token
+                    .iter()
+                    .map(|b| (b'a' + b % 26) as char)
+                    .collect();
+                let path = self.directory.join(format!("download-{token}.part"));
+                storage::guard(&path)?;
+                if !path.exists() && fs::rename(&partial, &path).is_ok() {
+                    let mut file = fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(&path)
+                        .map_err(|e| e.to_string())?;
+                    std::io::Seek::seek(&mut file, std::io::SeekFrom::End(0))
+                        .map_err(|e| e.to_string())?;
+                    return Ok((
+                        tempfile::NamedTempFile::from_parts(
+                            file,
+                            tempfile::TempPath::try_from_path(path).map_err(|e| e.to_string())?,
+                        ),
+                        length,
+                    ));
+                }
+            } else {
+                let _ = fs::remove_file(&partial);
+            }
+        }
+        tempfile::Builder::new()
+            .prefix("download-")
+            .suffix(".part")
+            .tempfile_in(&self.directory)
+            .map(|file| (file, 0))
+            .map_err(|e| e.to_string())
     }
     // Validate every planned deletion first. A receipt never authorizes removing
     // another name, a redirect/hardlink, or an installer whose bytes changed.
@@ -325,11 +398,8 @@ impl Cache {
         }
         self.inventory_with_reserved_entries(3)?;
         self.make_room(release.installer_bytes, None)?;
-        let temporary = tempfile::Builder::new()
-            .prefix("download-")
-            .suffix(".part")
-            .tempfile_in(&self.directory)
-            .map_err(|e| e.to_string())?;
+        self.prune_partials(Some(&release.installer_sha256))?;
+        let (temporary, received) = self.temporary(release)?;
         storage::checkpoint("download-created");
         let intent = Intent {
             schema: 1,
@@ -351,6 +421,10 @@ impl Cache {
             temporary: Some(temporary),
             journal,
             marker,
+            received,
+            directory: self.directory.clone(),
+            sha256: release.installer_sha256.clone(),
+            maximum: release.installer_bytes,
         })
     }
     pub fn record(&mut self, release: &Release, path: &Path) -> Result<()> {
@@ -395,12 +469,49 @@ pub(super) fn temporary_name(name: &str, prefix: &str, suffix: &str) -> bool {
         .is_some_and(|token| token.len() == 6 && token.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+pub(super) fn partial_path(directory: &Path, sha256: &str) -> PathBuf {
+    directory.join(format!("resume-{sha256}.part"))
+}
+fn partial_hash(name: &str) -> Option<&str> {
+    name.strip_prefix("resume-")?
+        .strip_suffix(".part")
+        .filter(|sha| {
+            sha.len() == 64
+                && sha
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+}
+/// Keeps a stopped download under a name bound to its installer's hash.
+fn keep_partial(path: &Path, directory: &Path, sha256: &str, maximum: u64) -> bool {
+    let kept = partial_path(directory, sha256);
+    fs::symlink_metadata(path)
+        .is_ok_and(|info| info.is_file() && (MIN_RESUME..maximum).contains(&info.len()))
+        && storage::guard(&kept).is_ok()
+        && fs::rename(path, kept).is_ok()
+}
+
 pub(super) struct Staging {
     temporary: Option<tempfile::NamedTempFile>,
     journal: PathBuf,
     marker: Vec<u8>,
+    received: u64,
+    directory: PathBuf,
+    sha256: String,
+    maximum: u64,
 }
 impl Staging {
+    /// Bytes an earlier, stopped download already wrote.
+    pub fn received(&self) -> u64 {
+        self.received
+    }
+    /// Starts over with an empty file.
+    pub fn restart(&mut self) -> Result<()> {
+        use std::io::Seek;
+        let file = self.file().as_file_mut();
+        file.set_len(0).map_err(|e| e.to_string())?;
+        file.rewind().map_err(|e| e.to_string())
+    }
     pub fn file(&mut self) -> &mut tempfile::NamedTempFile {
         self.temporary.as_mut().expect("Active staged download")
     }
@@ -421,9 +532,15 @@ impl Staging {
 }
 impl Drop for Staging {
     fn drop(&mut self) {
-        // First close/remove the partial file, then its intent. An interruption
-        // between these steps leaves a recoverable intent with no partial file.
-        drop(self.temporary.take());
+        // First close and keep or remove the partial file, then its intent. An
+        // interruption between these steps leaves a recoverable intent with no
+        // partial file.
+        if let Some(temporary) = self.temporary.take() {
+            let path = temporary.into_temp_path();
+            // A kept file has left its temporary name, so dropping `path` finds
+            // nothing to delete.
+            keep_partial(&path, &self.directory, &self.sha256, self.maximum);
+        }
         if storage::read(&self.journal, 4096).is_ok_and(|bytes| bytes == self.marker) {
             let _ = fs::remove_file(&self.journal);
         }

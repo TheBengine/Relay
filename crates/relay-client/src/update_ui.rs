@@ -15,6 +15,35 @@ mod release_notice;
 mod web_panel;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Wait before Relay tries a failed check or download again by itself. A
+/// laptop that woke up without Wi-Fi should not wait six hours for an update.
+fn retry_after(failures: u32) -> Duration {
+    Duration::from_secs(match failures {
+        0 | 1 => 60,
+        2 => 5 * 60,
+        3 => 20 * 60,
+        _ => 60 * 60,
+    })
+}
+
+/// What the person can do about a failed check or download.
+fn problem_text(error: &str) -> String {
+    let error = error.to_ascii_lowercase();
+    if error.contains("free space") {
+        "There isn't enough free space on this PC for the update. Free up some space, then try again."
+    } else if error.contains("could not be saved") || error.contains("close programs using") {
+        "Relay couldn't save the update on this PC. Restart the PC, then try again."
+    } else if ["stalled", "timed out", "incomplete", "failed to fetch", "transport", "error sending", "request"]
+        .iter()
+        .any(|part| error.contains(part))
+    {
+        "Relay couldn't reach the update server. It tries again by itself, and a download goes on from where it stopped."
+    } else {
+        "Couldn't check or verify the update. Relay tries again by itself."
+    }
+    .into()
+}
 const RELEASES_URL: &str = "https://github.com/TheBengine/Relay/releases";
 
 enum State {
@@ -27,7 +56,7 @@ enum State {
     Downloading,
     Cancelling,
     Ready(Box<PreparedInstaller>),
-    Failed,
+    Failed(String),
 }
 
 pub(crate) struct Controller {
@@ -50,6 +79,8 @@ pub(crate) struct Controller {
     notice_checked: bool,
     notice_failed: bool,
     next_check: Instant,
+    // Failures in a row since the last finished check or download.
+    failures: u32,
     banner_hidden: bool,
     last_available: Option<String>,
     // This installed copy can take the current release in place (checked once
@@ -119,6 +150,7 @@ impl Controller {
             notice_checked: false,
             notice_failed: false,
             next_check: Instant::now() + Duration::from_secs(30),
+            failures: 0,
             banner_hidden: false,
             last_available: None,
             in_place: false,
@@ -144,6 +176,7 @@ impl Controller {
             notice_checked: false,
             notice_failed: false,
             next_check: Instant::now() + Duration::from_secs(30),
+            failures: 0,
             banner_hidden: false,
             last_available: None,
             in_place: false,
@@ -190,7 +223,7 @@ impl Controller {
             self.state = State::Checking;
             self.next_check = Instant::now() + CHECK_INTERVAL;
         } else {
-            self.failed();
+            self.failed("");
         }
     }
 
@@ -213,15 +246,19 @@ impl Controller {
         {
             self.state = State::Downloading;
         } else {
-            self.failed();
+            self.failed("");
         }
     }
 
-    fn failed(&mut self) {
+    fn failed(&mut self, error: &str) {
         self.install_consent = None;
         self.download_release = None;
-        self.state = State::Failed;
-        self.retry_at = Some(Instant::now() + Duration::from_secs(10));
+        self.state = State::Failed(problem_text(error));
+        self.failures = self.failures.saturating_add(1);
+        let now = Instant::now();
+        self.retry_at = Some(now + Duration::from_secs(10));
+        // The next check also starts the download again.
+        self.next_check = now + retry_after(self.failures);
     }
 
     fn apply(&mut self, result: Result<Outcome, String>) {
@@ -232,7 +269,10 @@ impl Controller {
             return;
         }
         match result {
-            Ok(Outcome::Checked(Check::Current)) => self.state = State::Current,
+            Ok(Outcome::Checked(Check::Current)) => {
+                self.failures = 0;
+                self.state = State::Current;
+            }
             Ok(Outcome::Checked(Check::Available(release))) => {
                 if self.last_available.as_ref() != Some(&release.sequence) {
                     self.banner_hidden = false;
@@ -242,6 +282,7 @@ impl Controller {
                 self.state = State::Available(release)
             }
             Ok(Outcome::Downloaded(ready)) => {
+                self.failures = 0;
                 self.download_release = None;
                 self.install_consent = None;
                 self.state = State::Ready(ready);
@@ -250,12 +291,37 @@ impl Controller {
                 self.install_consent = None;
                 self.state = State::Idle;
             }
-            Err(_) => {
-                self.failed();
+            Err(error) => {
+                log_line!("update", "{error}");
+                self.failed(&error);
                 return;
             }
         }
         self.retry_at = None;
+    }
+
+    /// What the window's recovery screen says and offers about updates.
+    pub(crate) fn recovery_step(&self) -> crate::page_watch::UpdateStep {
+        use crate::page_watch::UpdateStep;
+        if self.preparing_install() {
+            return UpdateStep::Working("Preparing the update…".into());
+        }
+        if let Some(error) = &self.install_error {
+            return UpdateStep::Failed(error.clone());
+        }
+        match &self.state {
+            State::Disabled | State::Unavailable => UpdateStep::None,
+            State::Idle => UpdateStep::Check,
+            State::Current => UpdateStep::Newest,
+            State::Checking => UpdateStep::Working("Looking for a newer Relay…".into()),
+            State::Available(release) => UpdateStep::Download(release.version.clone()),
+            State::Downloading | State::Cancelling => {
+                let (_, text) = download_progress_label(self.worker.as_ref().and_then(Worker::download_progress));
+                UpdateStep::Working(format!("Fetching the new Relay. {text}"))
+            }
+            State::Ready(ready) => UpdateStep::Install(ready.release().version.clone()),
+            State::Failed(problem) => UpdateStep::Failed(problem.clone()),
+        }
     }
 
     pub(crate) fn preparing_install(&self) -> bool {
@@ -294,7 +360,9 @@ impl Controller {
         automatic_checks: bool,
         #[allow(unused_mut)] mut shutdown: impl FnMut() -> crate::network::ShutdownPoll,
     ) -> bool {
-        if automatic_checks && !hosting {
+        // Downloading does not touch a server on this PC; only the restart does,
+        // and that always waits for the person.
+        if automatic_checks {
             self.automatic_step(ctx, in_call, busy);
         }
         if let Some(job) = self.notice_job.as_mut() {
@@ -394,6 +462,16 @@ impl Controller {
                     }
                     crate::network::ShutdownPoll::Finished(result) => {
                         let waiting = self.waiting.take().unwrap();
+                        // Only a server on this PC must really have stopped before
+                        // its program is replaced. A far server that does not answer
+                        // must never keep this PC from being updated.
+                        let result = match result {
+                            Err(error) if !hosting => {
+                                log_line!("update", "closing the connection: {error}");
+                                Ok(())
+                            }
+                            result => result,
+                        };
                         match result.and_then(|_| waiting.commit()) {
                             Ok(()) => {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -639,7 +717,9 @@ mod tests {
         c.state = State::Available(Box::new(v2_release()));
         c.in_place = true;
         c.tick(&ctx, false, true, false, true, || panic!("hosting"));
-        assert!(c.install_consent.is_none());
+        // While hosting Relay may fetch the update, and nothing more than that.
+        assert!(c.install_consent.is_none() && !c.preparing_install());
+        c.state = State::Available(Box::new(v2_release()));
         c.web_action(&ctx, "later", false, true, false).unwrap();
         c.tick(&ctx, false, false, false, true, || panic!("postponed"));
         assert!(c.auto_postponed && c.install_consent.is_none());
@@ -727,6 +807,22 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_update_is_tried_again_soon_and_says_what_is_wrong() {
+        let mut controller = Controller::inactive(State::Downloading);
+        let mut waits = Vec::new();
+        for _ in 0..5 {
+            controller.apply(Err("The installer download stalled.".into()));
+            waits.push(controller.next_check.saturating_duration_since(Instant::now()).as_secs() / 59);
+        }
+        assert_eq!(waits, [1, 5, 20, 61, 61]);
+        assert!(matches!(&controller.state, State::Failed(text) if text.contains("goes on from where it stopped")));
+        controller.apply(Err("There is not enough free space on this PC for the update.".into()));
+        assert!(matches!(&controller.state, State::Failed(text) if text.contains("Free up some space")));
+        controller.apply(Ok(Outcome::Checked(Check::Current)));
+        assert_eq!(controller.failures, 0);
+    }
+
+    #[test]
     fn automatic_check_opt_out_and_call_deferral_start_no_request() {
         let ctx = egui::Context::default();
         let mut controller = Controller::inactive(State::Disabled);
@@ -803,7 +899,7 @@ mod tests {
         controller.apply(Ok(Outcome::Checked(Check::Current)));
         assert!(matches!(controller.state, State::Idle));
         controller.apply(Err("invalid publisher signature".into()));
-        assert!(matches!(controller.state, State::Failed));
+        assert!(matches!(controller.state, State::Failed(_)));
         assert!(controller.retry_at.is_some_and(|at| at > Instant::now()));
     }
 

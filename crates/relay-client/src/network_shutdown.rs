@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) const HTTP_BUDGET: Duration = Duration::from_secs(2);
-const WORKER_BUDGET: Duration = Duration::from_secs(12);
+const WORKER_BUDGET: Duration = Duration::from_secs(16);
 
 #[derive(Default)]
 pub(super) struct Work {
@@ -46,7 +46,11 @@ impl Drop for Lease {
 pub(super) struct Report {
     pub(super) voice_confirmed: usize,
     pub(super) revoked_confirmed: usize,
+    /// Goodbyes a server did not answer. It notices by itself that this PC is
+    /// gone, so they never hold up a close or an update.
     pub(super) failed_requests: usize,
+    /// The server running on this PC did not stop.
+    pub(super) local_host_running: bool,
 }
 
 pub(crate) enum Poll {
@@ -102,8 +106,8 @@ impl Network {
             .map_err(|_| "Relay's connection worker stopped unexpectedly. Installation was cancelled.".to_string())
             .and_then(|_| self.completed.try_recv().map_err(|_| "Relay did not acknowledge closing its connection. Installation was cancelled.".into()))
             .and_then(|report| {
-                if report.failed_requests != 0 {
-                    Err("The server did not confirm closing this connection. Installation was cancelled; Relay stays open. Reconnect and try again.".into())
+                if report.local_host_running {
+                    Err("The server on this PC did not stop. Installation was cancelled; Relay stays open. Stop the server, then try again.".into())
                 } else {
                     Ok(report)
                 }
@@ -114,6 +118,27 @@ impl Network {
         if self.shutdown_result.is_none() {
             self.shutdown_result = Some(report);
         }
+    }
+
+    /// True after a shutdown was asked for, also when it has finished.
+    pub(crate) fn closing(&self) -> bool {
+        self.shutdown_started.is_some()
+    }
+
+    /// The worker thread ended without being asked to. Every later command
+    /// would only be answered with "Connection is busy".
+    pub(crate) fn worker_lost(&self) -> bool {
+        self.shutdown_started.is_none()
+            && self.worker.as_ref().is_some_and(|worker| worker.is_finished())
+    }
+
+    /// Replaces a lost worker. The caller signs in again.
+    pub(crate) fn replace_lost_worker(&mut self, ctx: &eframe::egui::Context) {
+        if !self.worker_lost() {
+            return;
+        }
+        self.shutdown_started = Some(Instant::now());
+        self.reopen_if_stopped(ctx);
     }
 
     pub(crate) fn reopen_if_stopped(&mut self, ctx: &eframe::egui::Context) {
@@ -149,7 +174,7 @@ impl Network {
             match self.poll_shutdown() {
                 Poll::Finished(result) => {
                     if let Err(error) = result {
-                        eprintln!("{error}");
+                        log_line!("close", "{error}");
                     }
                     break;
                 }
@@ -230,8 +255,8 @@ impl Worker {
             host.shutdown();
         }
         if let Err(error) = self.close_app_host() {
-            eprintln!("{error}");
-            report.failed_requests += 1;
+            log_line!("close", "{error}");
+            report.local_host_running = true;
         }
         // No credential-vault forget, key reset or persistent-history mutation.
         // Explicit Command::Logout retains its separate user-requested meaning.

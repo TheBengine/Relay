@@ -5074,8 +5074,8 @@ msgstr "Opdateringen er klar."
 msgid "Advanced settings"
 msgstr "Avancerede indstillinger"
 
-msgid "Automatic updates wait while you host a server. Updating now disconnects its members."
-msgstr "Automatiske opdateringer venter, mens du er vært for en server. Opdaterer du nu, mister medlemmerne forbindelsen."
+msgid "Restarting for the update disconnects the members of the server on this PC."
+msgstr "Når Relay genstarter for at opdatere, mister medlemmerne af serveren på denne pc forbindelsen."
 
 msgid "Automatic installation paused until you reopen Relay."
 msgstr "Automatisk installation er sat på pause, indtil du åbner Relay igen."
