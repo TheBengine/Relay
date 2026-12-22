@@ -208,6 +208,8 @@ struct Fake {
     fail_screen: Option<String>,
     video_down: bool,
     refuse_keys: bool,
+    /// Starting voice returns before the connection is up, as the real engine does.
+    slow_start: bool,
 }
 
 impl CallEngine for Fake {
@@ -236,7 +238,7 @@ impl CallEngine for Fake {
         match self.fail_voice.take() {
             Some(error) => Err(error),
             None => {
-                self.connected = true;
+                self.connected = !self.slow_start;
                 Ok(())
             }
         }
@@ -623,6 +625,29 @@ fn paused_encryption_stops_media_and_new_keys_restart_it() {
     assert!(nets(&out)
         .iter()
         .any(|net| matches!(net, NetOut::VideoTicket { .. })));
+    assert_eq!(host(&out, "state")[0]["phase"], "connected");
+}
+
+#[test]
+fn the_page_hears_once_that_the_call_is_connected_again_after_new_keys() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    c.engine.slow_start = true;
+    c.on_encryption_paused("v1", "Waiting for call keys".into());
+    let out = c.on_encryption_changed("v1", "ticket2", true);
+    assert_eq!(host(&out, "state")[0]["phase"], "connecting");
+    assert!(c.watch_connection(now).is_empty(), "not connected yet");
+
+    c.engine.connected = true;
+    let out = c.watch_connection(now + Duration::from_secs(1));
+    assert_eq!(host(&out, "state")[0]["phase"], "connected");
+    assert!(host(&out, "state")[0]["paused"].is_null());
+    assert!(c.watch_connection(now + Duration::from_secs(2)).is_empty(), "said once");
+
+    // The same when the connection is up before anyone looked.
+    c.on_encryption_changed("v1", "ticket3", true);
+    c.engine.connected = true;
+    let out = c.watch_connection(now + Duration::from_secs(3));
     assert_eq!(host(&out, "state")[0]["phase"], "connected");
 }
 
