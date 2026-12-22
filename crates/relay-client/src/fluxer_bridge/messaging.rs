@@ -3302,6 +3302,20 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     }
     let answer = match method {
         // How a community protects its messages, for the composer's notice.
+        // A direct conversation follows the server it is on, and is answered
+        // with that server's guild (null when the page shows none for it).
+        "messaging.protection" if params["channel_id"].is_string() => {
+            let view = View::of(core);
+            let channel = params["channel_id"].as_str().unwrap_or_default();
+            routes::conversation(&*core.ids(), &view, channel).and_then(|conversation| {
+                let mut value = protection::describe(core, &conversation.server_id)?;
+                let guild = core
+                    .ids()
+                    .existing(relay_fluxer_bridge::ids::Kind::Community, &conversation.server_id);
+                value["guild_id"] = json!(guild.map(|id| id.to_string()));
+                Some(value)
+            })
+        }
         "messaging.protection" => server_of_guild(core, params)
             .and_then(|server_id| protection::describe(core, &server_id)),
         // The user agreed to send without end-to-end encryption in a

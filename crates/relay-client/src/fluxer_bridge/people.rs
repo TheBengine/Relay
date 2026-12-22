@@ -958,7 +958,20 @@ fn friendly_auth_error(error: &str, register: bool) -> String {
 
 // Gateway
 
+/// Keeps the conversation of a private call open (`channels::open_called`).
+fn open_called(core: &mut Core) {
+    let local = with_state(|state| state.local(core).clone());
+    let mut after = local.clone();
+    if with_view(core, &local, |_, view| channels::open_called(view, &mut after)) {
+        with_state(|state| {
+            state.local = Some(after);
+            state.save_local(core);
+        });
+    }
+}
+
 fn ready(core: &mut Core, ready: &mut Value) {
+    open_called(core);
     let local = with_state(|state| state.local(core).clone());
     let (seen, mut local) = with_view(core, &local, |core, view| {
         people::ready(core.ids(), view, ready);
@@ -1010,6 +1023,7 @@ fn refresh(core: &mut Core) {
         // Before READY the page learns everything from READY itself.
         return;
     };
+    open_called(core);
     let local = with_state(|state| state.local(core).clone());
     let new = with_view(core, &local, |core, view| Seen {
         relationships: relationships::list(core.ids(), view),

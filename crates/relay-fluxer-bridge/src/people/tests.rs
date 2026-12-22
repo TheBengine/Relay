@@ -480,6 +480,26 @@ fn on_the_friends_service_only_an_unblocked_friend_can_be_messaged() {
 }
 
 #[test]
+fn a_private_call_opens_its_conversation() {
+    let mut f = Fixture::new();
+    let mut local = Local::default();
+    assert!(!channels::open_called(&f.view(), &mut local));
+    f.servers[0].social.calls = vec![relay_protocol::PrivateCall {
+        id: "call".into(),
+        channel_id: "room".into(),
+        caller_id: "fay".into(),
+        recipient_id: "me-c1".into(),
+        state: "ringing".into(),
+        expires_at: NOW_MS / 1000 + 30,
+    }];
+    local.closed_dms.insert(user_key("c1", "fay"));
+    assert!(channels::open_called(&f.view(), &mut local));
+    let keys = channels::direct_keys(&f.view().with_local(&local));
+    assert!(keys.contains(&("c1".into(), "fay".into())));
+    assert!(!channels::open_called(&f.view(), &mut local), "only once");
+}
+
+#[test]
 fn the_dm_list_comes_from_read_states_and_closed_dms_stay_closed_until_unread() {
     let mut f = Fixture::new();
     let alex_dm = f.dm("fs", "alex");

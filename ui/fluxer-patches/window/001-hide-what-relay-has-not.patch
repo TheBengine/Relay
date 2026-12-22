@@ -2275,6 +2275,20 @@ index d1fe0af..f35befa 100644
  		const paused = VoiceRuntime.channelId === channelId ? relayCallState.encryptionPaused : null;
  		const descriptor =
  			paused === null
+diff --git a/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx b/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
+index abb8b22..21466f6 100644
+--- a/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
++++ b/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
+@@ -10,7 +10,8 @@ const UNABLE_TO_START_CALL_DESCRIPTOR = msg({
+ 	comment: 'Title of the modal shown when a 1:1 call cannot be placed because the target user cannot be rung.',
+ });
+ const THIS_USER_IS_NOT_AVAILABLE_TO_RECEIVE_CALLS_DESCRIPTOR = msg({
+-	message: 'This user is not available to receive calls right now. They may have calls disabled.',
++	// relay-patch: Relay's private calls are between friends
++	message: 'Private calls are between friends. Add this person as a friend first, or meet in a voice channel.',
+ 	comment: 'Body of the unable-to-start-call modal. Tone stays plain.',
+ });
+ export const CallNotRingableModal = observer(() => {
 diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 index d1d2acd..28fb744 100644
 --- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
@@ -2369,3 +2383,19 @@ index 82bdf7a..e4c2857 100644
  	}
  
  	set showVoiceConnectionId(value: boolean) {
+diff --git a/fluxer_app/src/features/voice/utils/CallUtils.tsx b/fluxer_app/src/features/voice/utils/CallUtils.tsx
+index b4d741e..a893578 100644
+--- a/fluxer_app/src/features/voice/utils/CallUtils.tsx
++++ b/fluxer_app/src/features/voice/utils/CallUtils.tsx
+@@ -57,8 +57,9 @@ export function getCallStartRequestOptions(
+ ): CallStartConfirmationOptions {
+ 	return {
+ 		...options,
+-		silent: Boolean(event?.shiftKey),
+-		showSilentCallTip: true,
++		// relay-patch: a private call in Relay always rings
++		silent: false,
++		showSilentCallTip: false,
+ 	};
+ }
+ 
