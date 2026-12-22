@@ -20,6 +20,9 @@ param(
     [ValidateRange(1,65535)][int]$NetworkPeerPort=4582
 )
 $ErrorActionPreference='Stop'
+# One plain line with the reason. Relay shows it to the person instead of the
+# path of a log file.
+trap{Write-Host "RELAY-REASON: $($_.Exception.Message)";break}
 . ([IO.Path]::Combine($PSScriptRoot, 'shell-runtime.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot, 'public-host-config.ps1'))
 # Every public preflight check is read-only and happens before directories,
@@ -237,15 +240,43 @@ function Stop-OwnedChild([Diagnostics.Process]$Process,[string]$Executable,[Date
 # Reuse/cleanup only the exact executable, creation time, and private config instance.
 $sfuRecord=Join-Path $dataRoot 'sfu-instance.json'
 $caddyRecord=Join-Path $dataRoot 'caddy-instance.json'
-if(Test-Path -LiteralPath $sfuRecord){
-    $old=Get-Content -LiteralPath $sfuRecord -Raw | ConvertFrom-Json
-    $oldProcess=Get-Process -Id $old.pid -ErrorAction SilentlyContinue
-    if($oldProcess){Stop-OwnedChild $oldProcess $old.exe ([DateTime]::Parse($old.started_at).ToUniversalTime())}
+function Stop-LeftoverChild([string]$RecordPath){
+    if(-not(Test-Path -LiteralPath $RecordPath)){return}
+    # A record from before a crash or a power cut may be half written, and
+    # after a restart of the PC its number belongs to some other program. That
+    # program is left alone, and so is Relay's start: only a process that is
+    # exactly the recorded one is stopped.
+    $leftover=$null;$executable=$null;$started=$null
+    try{
+        $old=Get-Content -LiteralPath $RecordPath -Raw | ConvertFrom-Json
+        if($old.pid -and $old.exe -and $old.started_at){
+            $found=Get-Process -Id $old.pid -ErrorAction SilentlyContinue
+            $time=([DateTime]::Parse($old.started_at)).ToUniversalTime()
+            if($found -and $found.Path -eq $old.exe -and $found.StartTime.ToUniversalTime() -eq $time){$leftover=$found;$executable=$old.exe;$started=$time}
+        }
+    }catch{Write-Warning 'An old process record could not be read and was not used.'}
+    if($leftover){Stop-OwnedChild $leftover $executable $started}
+    Remove-Item -LiteralPath $RecordPath -Force
 }
-if(Test-Path -LiteralPath $caddyRecord){
-    $old=Get-Content -LiteralPath $caddyRecord -Raw | ConvertFrom-Json
-    $oldProcess=Get-Process -Id $old.pid -ErrorAction SilentlyContinue
-    if($oldProcess){Stop-OwnedChild $oldProcess $old.exe ([DateTime]::Parse($old.started_at).ToUniversalTime())}
+function Test-RelayPortBusy([int]$Number){
+    return @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object {$_.Port -eq $Number}).Count -gt 0
+}
+Stop-LeftoverChild $sfuRecord
+Stop-LeftoverChild $caddyRecord
+if((Test-RelayPortBusy $SfuPort) -or (Test-RelayPortBusy $SfuTcpPort)){
+    # A video server of this same folder can outlive a crash without a record.
+    # It names this folder's private configuration file on its command line.
+    $marker=(Join-Path $dataRoot 'livekit.yaml')
+    foreach($candidate in @(Get-CimInstance Win32_Process -Filter "Name='livekit-server.exe'" -ErrorAction SilentlyContinue)){
+        if($candidate.ExecutablePath -eq $SfuBinary -and $candidate.CommandLine -and $candidate.CommandLine.Contains($marker)){
+            Stop-Process -Id $candidate.ProcessId -ErrorAction SilentlyContinue
+        }
+    }
+    $freeBy=[DateTime]::UtcNow.AddSeconds(5)
+    while(((Test-RelayPortBusy $SfuPort) -or (Test-RelayPortBusy $SfuTcpPort)) -and [DateTime]::UtcNow -lt $freeBy){Start-Sleep -Milliseconds 100}
+}
+foreach($needed in @($Port,$SfuPort,$SfuTcpPort)){
+    if(Test-RelayPortBusy $needed){throw "Another program on this PC uses port $needed, which Relay needs to run your server. Close that program, or restart the PC, then try again."}
 }
 $stackId=[Guid]::NewGuid().ToString('N')
 $key='relay'+[Guid]::NewGuid().ToString('N')
@@ -289,7 +320,10 @@ try {
     $sfu=Start-Process -FilePath $SfuBinary -ArgumentList ('--config "'+$configPath+'"') -WorkingDirectory $packageRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dataRoot 'logs\livekit.stdout.log') -RedirectStandardError (Join-Path $dataRoot 'logs\livekit.stderr.log')
     $sfuStarted=$sfu.StartTime.ToUniversalTime()
     $sfuReady=$false
-    for($attempt=0;$attempt -lt 50;$attempt++){$sfu.Refresh();if($sfu.HasExited){throw 'Private video server exited; inspect livekit.stderr.log'};try{Invoke-WebRequest -Uri "http://127.0.0.1:$SfuPort/" -UseBasicParsing -TimeoutSec 1 | Out-Null;$sfuReady=$true;break}catch{};Start-Sleep -Milliseconds 200}
+    # Limits are times, not tries: right after Windows starts, a virus scan of
+    # the programs or a slow disk takes longer than a fixed number of tries.
+    $sfuDeadline=[DateTime]::UtcNow.AddSeconds(45)
+    while([DateTime]::UtcNow -lt $sfuDeadline){$sfu.Refresh();if($sfu.HasExited){throw 'Private video server exited; inspect livekit.stderr.log'};try{Invoke-WebRequest -Uri "http://127.0.0.1:$SfuPort/" -UseBasicParsing -TimeoutSec 1 | Out-Null;$sfuReady=$true;break}catch{};Start-Sleep -Milliseconds 200}
     if(-not $sfuReady){throw 'Private video server readiness failed.'}
     [ordered]@{pid=$sfu.Id;exe=$SfuBinary;started_at=$sfuStarted.ToString('o');config=$configPath;port=$SfuPort;stack_id=$stackId} | ConvertTo-Json | Set-Content -LiteralPath $sfuRecord -Encoding UTF8
     $env:RELAY_RTC_URL=if($publicMode){$publicPlan.RtcUrl}elseif($tailscaleMode){$tailscalePlan.RtcUrl}elseif($embeddedMode){"ws://${EmbeddedIPv4}:$Port"}else{"ws://127.0.0.1:$Port"}
@@ -305,7 +339,9 @@ try {
     if($embeddedMode){$args+=' --network-peer-port '+$NetworkPeerPort}
     $relay=Start-Process -FilePath $ServerBinary -ArgumentList $args -WorkingDirectory $packageRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dataRoot 'logs\server.stdout.log') -RedirectStandardError (Join-Path $dataRoot 'logs\server.stderr.log')
     $relayStarted=$relay.StartTime.ToUniversalTime();$ready=$false
-    for($attempt=0;$attempt -lt 50;$attempt++){$relay.Refresh();if($relay.HasExited){throw 'Relay exited; inspect server.stderr.log'};try{$health=Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 1;if($health.pid -eq $relay.Id -and $health.managed_instance -and $health.instance_id){$ready=$true;break}}catch{};Start-Sleep -Milliseconds 200}
+    # The first start of a new version upgrades the database before it answers.
+    $relayDeadline=[DateTime]::UtcNow.AddSeconds(120)
+    while([DateTime]::UtcNow -lt $relayDeadline){$relay.Refresh();if($relay.HasExited){throw 'Relay exited; inspect server.stderr.log'};try{$health=Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 1;if($health.pid -eq $relay.Id -and $health.managed_instance -and $health.instance_id){$ready=$true;break}}catch{};Start-Sleep -Milliseconds 200}
     if(-not $ready){throw 'Relay readiness failed.'}
     if($publicMode){
         $caddy=Start-Process -FilePath $CaddyBinary -ArgumentList ('run --config "'+$caddyConfigPath+'" --adapter caddyfile') -WorkingDirectory $packageRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dataRoot 'logs\caddy.stdout.log') -RedirectStandardError (Join-Path $dataRoot 'logs\caddy.stderr.log')

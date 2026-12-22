@@ -49,7 +49,7 @@ impl Worker {
             )?;
         }
         if crate::service_route::prefer(&self.http, &url, &session.token, &bootstrap).is_err() {
-            eprintln!("Iroh unavailable. Keeping the verified HTTPS connection.");
+            log_line!("network", "Iroh unavailable. Keeping the verified HTTPS connection.");
         }
         self.live.epoch.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut context) = self.live.context.lock() {

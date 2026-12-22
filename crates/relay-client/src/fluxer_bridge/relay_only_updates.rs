@@ -93,6 +93,27 @@ pub(super) fn action(core: &Core, params: &Value) -> Result<PanelView, ApiError>
     })
 }
 
+/// The window could not show the interface, so its Restart button cannot be
+/// reached: do the next step towards the newest Relay (look for it, fetch it,
+/// or install it) with the same checks as the panel's buttons.
+pub(in crate::fluxer_bridge) fn from_recovery(core: &mut Core, install: bool) {
+    let next = get(core)
+        .sections
+        .iter()
+        .flat_map(|section| &section.actions)
+        .find(|action| {
+            action.enabled
+                && (matches!(action.id.as_str(), "check" | "download")
+                    || install && (action.id == "install" || action.id.starts_with("restart_")))
+        })
+        .map(|action| action.id.clone());
+    if let Some(next) = next {
+        if let Err(error) = action(core, &serde_json::json!({ "action": next })) {
+            log_line!("update", "the recovery screen could not go on: {}", error.message);
+        }
+    }
+}
+
 pub(super) fn on_update(update: &Update) {
     UPDATES.with(|cell| {
         let mut cell = cell.borrow_mut();
@@ -135,6 +156,7 @@ pub(super) fn tick(core: &mut Core) {
             core.network.poll_shutdown()
         });
         let current = updates.controller.web_panel_with_auto(calling, updates.hosting, busy, automatic);
+        crate::page_watch::set_update(updates.controller.recovery_step());
         let changed = (updates.last.as_ref() != Some(&current)).then(|| {
             updates.last = Some(current.clone());
             current
@@ -150,6 +172,10 @@ pub(super) fn tick(core: &mut Core) {
     }
     // A verified download can begin handoff: hold new network commands.
     core.network().set_update_hold(hold);
+    if !hold {
+        // The connection was closed for an installation that did not happen.
+        core.revive();
+    }
     if let Some(view) = changed {
         crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, None, &view)).to_json());
     }

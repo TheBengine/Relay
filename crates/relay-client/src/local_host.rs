@@ -141,6 +141,81 @@ pub fn stopped_server_report(server: &Path, data: &Path) -> Option<serde_json::V
     report
 }
 
+/// True when the process of a saved server identity is certainly gone: no
+/// process has that number, or it now belongs to another program.
+pub fn process_gone(pid: u32, exe: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use windows::{
+            core::PWSTR,
+            Win32::{
+                Foundation::{ERROR_INVALID_PARAMETER, HANDLE, WAIT_OBJECT_0},
+                System::Threading::{
+                    OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject, PROCESS_NAME_WIN32,
+                    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+                },
+            },
+        };
+        let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) } {
+            Ok(process) => unsafe { OwnedHandle::from_raw_handle(process.0) },
+            // Any other refusal says that there is a process.
+            Err(error) => return error.code() == ERROR_INVALID_PARAMETER.to_hresult(),
+        };
+        let handle = HANDLE(process.as_raw_handle());
+        if unsafe { WaitForSingleObject(handle, 0) } == WAIT_OBJECT_0 {
+            return true;
+        }
+        let mut name = vec![0u16; 32_768];
+        let mut length = name.len() as u32;
+        if unsafe { QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(name.as_mut_ptr()), &mut length) }.is_err() {
+            return false;
+        }
+        let running = PathBuf::from(String::from_utf16_lossy(&name[..length as usize]));
+        running.canonicalize().ok().zip(exe.canonicalize().ok()).is_some_and(|(a, b)| a != b)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        !Path::new("/proc").join(pid.to_string()).exists()
+    }
+}
+
+/// The reason the hosting script gave for its failure, for the person to read.
+pub fn launch_reason(log: &Path) -> Option<String> {
+    let text = std::fs::read(log).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let reason = text.lines().rev().find_map(|line| line.trim().strip_prefix("RELAY-REASON: "))?;
+    let reason: String = reason.chars().filter(|c| !c.is_control()).take(300).collect();
+    (!reason.trim().is_empty()).then(|| reason.trim().to_owned())
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+
+    #[test]
+    fn the_scripts_reason_is_found_between_other_output() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("host-launch.log");
+        assert_eq!(launch_reason(&log), None);
+        std::fs::write(&log, "WARNING: x\r\nRELAY-REASON: Another program uses port 7880.\r\nAt C:\\a.ps1:3\r\n").unwrap();
+        assert_eq!(launch_reason(&log).as_deref(), Some("Another program uses port 7880."));
+        std::fs::write(&log, "RELAY-REASON: \r\n").unwrap();
+        assert_eq!(launch_reason(&log), None);
+    }
+
+    #[test]
+    fn a_running_program_is_not_gone_and_an_ended_one_is() {
+        let own = std::env::current_exe().unwrap();
+        assert!(!process_gone(std::process::id(), &own));
+        #[cfg(windows)]
+        assert!(process_gone(std::process::id(), &std::env::temp_dir()), "the number belongs to another program");
+        // No process number is this large.
+        assert!(process_gone(0x7fff_fffc, &own));
+    }
+}
+
 /// What a running server was started with, as far as there is evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LanActual {

@@ -44,7 +44,7 @@ impl Controller {
             State::Cancelling => "Stopping the update operation…",
             State::Ready(ready) if self.updates_in_place(ready.release()) => "Update ready.",
             State::Ready(_) => "Download verified. Run the installer to finish this update.",
-            State::Failed => "Couldn't check or verify the update. Try again in a moment.",
+            State::Failed(problem) => problem,
         };
         section.blocks.push(Block::Text { text: message.into() });
         if matches!(self.state, State::Downloading) {
@@ -110,7 +110,7 @@ impl Controller {
         };
         if can_postpone && !self.preparing_install() {
             if hosting {
-                section.blocks.push(Block::Note { text: "Automatic updates wait while you host a server. Updating now disconnects its members.".into() });
+                section.blocks.push(Block::Note { text: "Restarting for the update disconnects the members of the server on this PC.".into() });
             }
             if self.auto_postponed {
                 section.blocks.push(Block::Note { text: "Automatic downloads paused until you reopen Relay.".into() });
@@ -185,7 +185,7 @@ impl Controller {
             "show_download" => {
                 if let State::Ready(ready) = &self.state {
                     if ready.download_directory().and_then(show_folder).is_err() {
-                        self.failed();
+                        self.failed("");
                     }
                 }
             }

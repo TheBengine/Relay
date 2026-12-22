@@ -201,7 +201,7 @@ pub(super) fn on_update(flow: &mut RelayAccount, update: &Update) -> Option<Valu
         entry.server_id = bootstrap.server_id.clone();
     }
     if let Err(error) = media::prefs_set("communities", &communities).and_then(|_| media::prefs_set("server", url)) {
-        eprintln!("relay-web: could not remember the community: {error}");
+        log_line!("bridge", "could not remember the community: {error}");
     }
     Some(json!({ "login": format!("{}@{}", bootstrap.user.username, url) }))
 }

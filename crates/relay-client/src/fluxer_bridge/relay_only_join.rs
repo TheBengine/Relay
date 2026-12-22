@@ -842,13 +842,13 @@ fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protoco
         }
     }
     if let Err(error) = media::prefs_set("communities", &saved).and_then(|_| media::prefs_set("server", &url)) {
-        eprintln!("relay-web: could not remember the joined community: {error}");
+        log_line!("bridge", "could not remember the joined community: {error}");
     }
     let proof = join.form.setup.invitation.as_ref().and_then(|i| i.proof.clone());
     if let Some(proof) = proof {
         let origin = CommandOrigin { url: url.to_owned(), server_id: bootstrap.server_id.clone(), user_id: bootstrap.user.id.clone() };
         if let Err(refused) = core.send(Command::AttestInvitation { origin, proof }) {
-            eprintln!("relay-web: the invitation proof was not sent: {:?}", refused.body);
+            log_line!("bridge", "the invitation proof was not sent: {:?}", refused.body);
         }
     }
     join.landing = Some(landing(

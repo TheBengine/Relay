@@ -54,8 +54,8 @@ impl HttpTransport {
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .connect_timeout(Duration::from_secs(10))
-            // No total limit per request: a large installer may take longer than
-            // any fixed time on a slow connection. A stalled read still ends the
+            // No total limit per request: a 300 MB installer takes longer than any
+            // fixed time on a slow connection. A silent connection still ends the
             // request; the engine bounds metadata and installer downloads overall.
             .read_timeout(Duration::from_secs(30))
             .user_agent(concat!("Relay-Updater/", env!("CARGO_PKG_VERSION")))
@@ -70,9 +70,46 @@ impl HttpTransport {
         Ok(transport)
     }
 }
+/// A transport that can continue a file from the bytes already on disk.
+#[async_trait]
+pub(super) trait Source: Transport {
+    /// The file from `offset` on. The answer says where its bytes really
+    /// start: zero when the server sent the whole file again.
+    async fn fetch_from(
+        &self,
+        url: Url,
+        offset: u64,
+    ) -> std::result::Result<(u64, TransportStream), TransportError> {
+        let _ = offset;
+        Ok((0, self.fetch(url).await?))
+    }
+}
 #[async_trait]
 impl Transport for HttpTransport {
     async fn fetch(&self, url: Url) -> std::result::Result<TransportStream, TransportError> {
+        Ok(self.request(url, 0).await?.1)
+    }
+}
+#[async_trait]
+impl Source for HttpTransport {
+    async fn fetch_from(
+        &self,
+        url: Url,
+        offset: u64,
+    ) -> std::result::Result<(u64, TransportStream), TransportError> {
+        self.request(url, offset).await
+    }
+}
+/// The first byte of a `Content-Range: bytes 100-199/200` answer.
+fn range_start(value: &str) -> Option<u64> {
+    value.strip_prefix("bytes ")?.split_once('-')?.0.parse().ok()
+}
+impl HttpTransport {
+    async fn request(
+        &self,
+        url: Url,
+        offset: u64,
+    ) -> std::result::Result<(u64, TransportStream), TransportError> {
         let max = if allowed(&url, &self.metadata) {
             MAX_METADATA
         } else if allowed(&url, &self.targets) {
@@ -83,21 +120,39 @@ impl Transport for HttpTransport {
                 &url,
             ));
         };
-        let response = self
-            .client
-            .get(url.clone())
+        let mut request = self.client.get(url.clone());
+        if offset > 0 {
+            request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+        }
+        let response = request
             .send()
             .await
             .map_err(|e| TransportError::new_with_cause(TransportErrorKind::Other, &url, e))?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Err(TransportError::new(TransportErrorKind::FileNotFound, &url));
         }
-        if response.status() != reqwest::StatusCode::OK
-            || response.content_length().is_some_and(|length| length > max)
+        let start = if response.status() == reqwest::StatusCode::OK {
+            0
+        } else if offset > 0
+            && response.status() == reqwest::StatusCode::PARTIAL_CONTENT
+            && response
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(range_start)
+                == Some(offset)
+        {
+            offset
+        } else {
+            return Err(TransportError::new(TransportErrorKind::Other, &url));
+        };
+        if response
+            .content_length()
+            .is_some_and(|length| length.saturating_add(start) > max)
         {
             return Err(TransportError::new(TransportErrorKind::Other, &url));
         }
-        let mut count = 0u64;
+        let mut count = start;
         let stream = response.bytes_stream().map(move |result| {
             let bytes = result
                 .map_err(|e| TransportError::new_with_cause(TransportErrorKind::Other, &url, e))?;
@@ -107,7 +162,7 @@ impl Transport for HttpTransport {
             }
             Ok(bytes)
         });
-        Ok(Box::pin(stream))
+        Ok((start, Box::pin(stream)))
     }
 }
 
