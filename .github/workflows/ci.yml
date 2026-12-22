@@ -186,6 +186,12 @@ jobs:
             iroh-helper/target
       - name: Iroh helper tests
         run: cargo test --locked --manifest-path iroh-helper/Cargo.toml
+      # Two homes with a router each: do friends still get a direct connection,
+      # and does the voice get through where none is possible?
+      - name: Two homes reach each other
+        run: |
+          cargo build --locked --manifest-path iroh-helper/Cargo.toml --example two_homes
+          sudo python3 scripts/test-two-homes.py --program iroh-helper/target/debug/examples/two_homes
       - name: Updater, protocol and encryption tests
         run: |
           export RELAY_TEST_WORK_ROOT="$RUNNER_TEMP/relay-work"

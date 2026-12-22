@@ -64,6 +64,7 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('scripts/test-stay-signed-in.py', ('starts',)),
     ('scripts/test-iroh-join.py', ('starts',)),
     ('scripts/test-accounts-and-servers.py', ('starts',)),
+    ('scripts/test-two-homes.py', ('helpers',)),
     # All jobs that build Rust use these.
     ('scripts/ci-build-cache.py', ALL),
     ('scripts/changed-parts.py', ALL),
