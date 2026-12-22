@@ -95,7 +95,7 @@ jobs:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev xvfb
+          sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev xvfb
           cargo build --locked -p relay-server -p relay-client --no-default-features --features relay-client/web-ui-loopback --bin relay-server --bin relay-web
       # A real browser against a real server: start, sign in, read and send a
       # message, join a call, open the settings. Any error in the page fails it.
