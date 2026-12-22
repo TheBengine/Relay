@@ -283,7 +283,7 @@ pub(super) fn fetch(
                     continue 'plans;
                 }
                 let page: HistoryPage = read_json(checked(response)?, 8 * 1024 * 1024)?;
-                if page.messages.len() > 200 || page.latest_sequence < after {
+                if !super::encrypted::protected_page_valid(&page) {
                     return Err("Invalid background protected history cursor.".into());
                 }
                 total_bytes = total_bytes
