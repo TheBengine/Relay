@@ -7,9 +7,9 @@ use hyper::{body::Incoming, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use iroh::endpoint::Connection;
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -22,55 +22,89 @@ pub const PATH: &str = "/_relay/media";
 const MAX_PACKET: usize = 1600;
 const IDLE: Duration = Duration::from_secs(90);
 const WRITE_DEADLINE: Duration = Duration::from_secs(15);
-/// Pictures older than this are of no use to a call. Shorter would never let a
-/// whole key frame through on a slow connection.
-const TOO_OLD: Duration = Duration::from_millis(700);
-/// What is kept when the rest is thrown away, so the picture goes on from now.
-const STILL_FRESH: Duration = Duration::from_millis(100);
-/// Packets waiting at most, whatever their age.
-const MAX_WAITING: usize = 1024;
+/// Pictures which wait for longer than this are thrown away.
+const LONGEST_WAIT: Duration = Duration::from_millis(700);
+/// This much may always wait, however slow the connection seems.
+const MAY_WAIT: usize = 16 * 1024;
+/// Packets waiting at most, whatever their size.
+const MAX_WAITING: usize = 2048;
 
-/// Packets on their way out. When the connection cannot keep up, the backlog is
-/// thrown away in one piece: what follows is whole again, and nobody watches
-/// pictures from seconds ago.
+/// The picture a packet is a part of: stream and timestamp from its RTP header,
+/// which is not encrypted. Other packets keep the call alive and have none.
+fn picture(packet: &[u8]) -> Option<[u8; 8]> {
+    let rtp = packet.len() >= 12 && packet[0] >> 6 == 2 && !(64..96).contains(&(packet[1] & 0x7f));
+    rtp.then(|| packet[4..12].try_into().unwrap())
+}
+
+/// Packets on their way out. When the connection cannot keep up, whole pictures
+/// are left out, the oldest first: half a picture is as good as none.
+///
+/// The largest one waiting is spared. It is the one all the others build on, a
+/// key frame, and without it the other end would only ask for the next one,
+/// which would not get through either.
 #[derive(Default)]
 struct Waiting {
-    packets: Mutex<VecDeque<(Instant, Vec<u8>)>>,
+    packets: Mutex<VecDeque<Vec<u8>>>,
     more: Notify,
 }
 
 impl Waiting {
     fn put(&self, packet: Vec<u8>) {
-        let now = Instant::now();
         let mut packets = self.packets.lock().unwrap();
         if packets.len() >= MAX_WAITING {
-            Self::forget_old(&mut packets, now);
-            packets.truncate(MAX_WAITING - 1);
+            leave_out(&mut packets, None, MAY_WAIT);
         }
-        packets.push_back((now, packet));
+        if packets.len() < MAX_WAITING {
+            packets.push_back(packet);
+        }
         drop(packets);
         self.more.notify_one();
     }
 
-    async fn next(&self) -> Vec<u8> {
+    /// The next packet to send. `sending` is the picture the last one was from,
+    /// and `may_wait` the bytes this connection sends in `LONGEST_WAIT`.
+    async fn next(&self, sending: Option<[u8; 8]>, may_wait: usize) -> Vec<u8> {
         loop {
             {
-                let now = Instant::now();
                 let mut packets = self.packets.lock().unwrap();
-                if packets.front().is_some_and(|(since, _)| now.duration_since(*since) > TOO_OLD) {
-                    Self::forget_old(&mut packets, now);
+                // Looked at once per picture, so a begun one is always finished.
+                if packets.front().is_some_and(|packet| picture(packet) != sending) {
+                    leave_out(&mut packets, sending, may_wait);
                 }
-                if let Some((_, packet)) = packets.pop_front() {
+                if let Some(packet) = packets.pop_front() {
                     return packet;
                 }
             }
             self.more.notified().await;
         }
     }
+}
 
-    fn forget_old(packets: &mut VecDeque<(Instant, Vec<u8>)>, now: Instant) {
-        packets.retain(|(since, _)| now.duration_since(*since) <= STILL_FRESH);
+fn leave_out(packets: &mut VecDeque<Vec<u8>>, sending: Option<[u8; 8]>, may_wait: usize) {
+    if packets.iter().map(Vec::len).sum::<usize>() <= may_wait {
+        return;
     }
+    // The pictures waiting, in order, with their sizes.
+    let mut pictures: Vec<([u8; 8], usize)> = Vec::new();
+    for packet in packets.iter() {
+        let Some(this) = picture(packet).filter(|this| Some(*this) != sending) else { continue };
+        match pictures.iter_mut().rev().find(|(other, _)| *other == this) {
+            Some((_, size)) => *size += packet.len(),
+            None => pictures.push((this, packet.len())),
+        }
+    }
+    let mut from = 0;
+    while let Some((at, largest)) =
+        pictures[from..].iter().map(|(_, size)| *size).enumerate().max_by_key(|(_, size)| *size)
+    {
+        let all: usize = pictures[from..].iter().map(|(_, size)| size).sum();
+        if all - largest <= may_wait {
+            break;
+        }
+        from += at.max(1);
+    }
+    let left_out: HashSet<[u8; 8]> = pictures[..from].iter().map(|(this, _)| *this).collect();
+    packets.retain(|packet| picture(packet).is_none_or(|this| !left_out.contains(&this)));
 }
 
 /// While pictures are sent, QUIC takes little more than it can send at once.
@@ -81,12 +115,15 @@ impl ShortBacklog {
     pub(crate) fn new(connection: Connection) -> Self {
         Self(connection)
     }
-    fn adjust(&self) {
+    /// Returns how many bytes the connection sends in `LONGEST_WAIT`.
+    fn adjust(&self) -> usize {
         let paths = self.0.paths();
-        let window = paths.iter().find(|path| path.is_selected()).map(|path| path.stats().cwnd);
-        if let Some(window) = window {
-            self.0.set_send_window(window + (window / 4).max(3_000));
-        }
+        let Some(path) = paths.iter().find(|path| path.is_selected()).map(|path| path.stats()) else {
+            return MAY_WAIT;
+        };
+        self.0.set_send_window(path.cwnd + (path.cwnd / 4).max(3_000));
+        let round_trips = LONGEST_WAIT.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
+        ((path.cwnd as f64 * round_trips) as usize).max(MAY_WAIT)
     }
 }
 
@@ -104,11 +141,11 @@ async fn send_waiting<W: AsyncWrite + Unpin>(
     write_deadline: Duration,
     backlog: Option<&ShortBacklog>,
 ) -> Option<()> {
+    let (mut sending, mut may_wait) = (None, MAY_WAIT);
     loop {
-        let packet = waiting.next().await;
-        if let Some(backlog) = backlog {
-            backlog.adjust();
-        }
+        let packet = waiting.next(sending, may_wait).await;
+        sending = picture(&packet);
+        may_wait = backlog.map_or(usize::MAX, ShortBacklog::adjust);
         timeout(write_deadline, async {
             writer.write_u16(packet.len() as u16).await?;
             writer.write_all(&packet).await
@@ -210,6 +247,8 @@ pub async fn handle(
     {
         return reply(StatusCode::SERVICE_UNAVAILABLE, "Video is not ready".into());
     }
+    // A key frame comes at once, and Windows by default holds only 64 KB of it.
+    let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(1024 * 1024);
     let upgraded = hyper::upgrade::on(&mut request);
     let socket = Arc::new(socket);
     tokio::spawn(async move {
@@ -388,30 +427,72 @@ mod tests {
         handle.abort();
     }
 
-    #[tokio::test]
-    async fn a_backlog_is_thrown_away_and_the_newest_packets_are_kept() {
-        let waiting = Waiting::default();
-        waiting.put(b"old".to_vec());
-        waiting.put(b"old too".to_vec());
-        tokio::time::sleep(TOO_OLD + Duration::from_millis(50)).await;
-        waiting.put(b"new".to_vec());
-        waiting.put(b"newer".to_vec());
-        assert_eq!(waiting.next().await, b"new");
-        assert_eq!(waiting.next().await, b"newer");
-        assert!(timeout(Duration::from_millis(20), waiting.next()).await.is_err());
+    /// One picture's packets, `at` being its time.
+    fn packets(at: u32, count: usize) -> impl Iterator<Item = Vec<u8>> {
+        (0..count).map(move |_| {
+            let mut packet = vec![0u8; 1000];
+            (packet[0], packet[1]) = (0x80, 96);
+            packet[4..8].copy_from_slice(&at.to_be_bytes());
+            packet
+        })
+    }
+    /// The times of the pictures left, with the packets of each.
+    async fn left(waiting: &Waiting, may_wait: usize) -> Vec<(u32, usize)> {
+        let (mut sending, mut left) = (None, Vec::<(u32, usize)>::new());
+        while let Ok(packet) = timeout(Duration::from_millis(20), waiting.next(sending, may_wait)).await {
+            sending = picture(&packet);
+            let Some(id) = sending else { continue };
+            let at = u32::from_be_bytes(id[..4].try_into().unwrap());
+            match left.last_mut() {
+                Some((last, count)) if *last == at => *count += 1,
+                _ => left.push((at, 1)),
+            }
+        }
+        left
     }
 
     #[tokio::test]
-    async fn a_short_wait_loses_nothing_and_the_number_waiting_is_bounded() {
+    async fn too_much_waiting_leaves_out_whole_old_pictures() {
         let waiting = Waiting::default();
-        for n in 0..MAX_WAITING as u32 {
-            waiting.put(n.to_be_bytes().to_vec());
+        (1..=10).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(10, 10)]);
+        // What fits is all sent.
+        (1..=3).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(1, 5), (2, 5), (3, 5)]);
+    }
+
+    #[tokio::test]
+    async fn a_key_frame_is_kept_whole_with_the_pictures_after_it() {
+        let waiting = Waiting::default();
+        (1..=5).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
+        packets(6, 200).for_each(|packet| waiting.put(packet));
+        (7..=10).flat_map(|at| packets(at, 2)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(6, 200), (7, 2), (8, 2), (9, 2), (10, 2)]);
+    }
+
+    #[tokio::test]
+    async fn a_begun_picture_is_finished_and_what_keeps_the_call_alive_is_sent() {
+        let waiting = Waiting::default();
+        packets(1, 30).for_each(|packet| waiting.put(packet));
+        let first = waiting.next(None, usize::MAX).await;
+        waiting.put(b"\0\x01 a connectivity check".to_vec());
+        (2..=9).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
+        let (mut sending, mut begun, mut other) = (picture(&first), 1, 0);
+        while let Ok(packet) = timeout(Duration::from_millis(20), waiting.next(sending, 20_000)).await {
+            begun += usize::from(picture(&packet) == picture(&first));
+            other += usize::from(picture(&packet).is_none());
+            sending = picture(&packet);
         }
-        tokio::time::sleep(STILL_FRESH + Duration::from_millis(50)).await;
-        assert_eq!(waiting.next().await, 0u32.to_be_bytes());
-        for _ in 0..3 * MAX_WAITING {
+        assert_eq!((begun, other), (30, 1));
+    }
+
+    #[tokio::test]
+    async fn the_number_waiting_is_bounded() {
+        let waiting = Waiting::default();
+        for at in 0..3 * MAX_WAITING as u32 {
+            packets(at, 1).for_each(|packet| waiting.put(packet));
             waiting.put(b"flood".to_vec());
+            assert!(waiting.packets.lock().unwrap().len() <= MAX_WAITING);
         }
-        assert!(waiting.packets.lock().unwrap().len() <= MAX_WAITING);
     }
 }

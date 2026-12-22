@@ -78,6 +78,14 @@ fn stamp(start: Instant, size: usize) -> Vec<u8> {
     packet[..8].copy_from_slice(&(start.elapsed().as_micros() as u64).to_le_bytes());
     packet
 }
+/// The same as a part of picture number `at`, with an RTP header in front.
+fn part(start: Instant, at: u32) -> Vec<u8> {
+    let mut packet = vec![0u8; 12];
+    (packet[0], packet[1]) = (0x80, 96);
+    packet[4..8].copy_from_slice(&at.to_be_bytes());
+    packet.extend(stamp(start, 1088));
+    packet
+}
 fn age_ms(start: Instant, packet: &[u8]) -> f64 {
     let sent = u64::from_le_bytes(packet[..8].try_into().unwrap());
     (start.elapsed().as_micros() as u64 - sent) as f64 / 1000.0
@@ -86,6 +94,8 @@ fn age_ms(start: Instant, packet: &[u8]) -> f64 {
 #[derive(Default)]
 struct Ages {
     sent: usize,
+    /// Packets of the one large picture which arrived.
+    key_frame: usize,
     ms: Vec<f64>,
 }
 impl Ages {
@@ -108,6 +118,9 @@ struct Measured {
     requests: Ages,
 }
 
+/// The number of the large picture.
+const KEY_FRAME: u32 = 13;
+
 #[derive(Clone, Copy, Debug)]
 enum Sharing {
     Host,
@@ -116,7 +129,8 @@ enum Sharing {
 
 /// One end talks and shares `video` bytes of picture per second, and the other
 /// listens, over a relay which takes `limit` bytes per second from each.
-async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
+/// The second second has a picture of at least `key_frame` packets.
+async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured {
     let (_relay, url) = relay(limit).await;
     let network = Network::OnlyRelay(url.clone());
     let community = community().await;
@@ -192,7 +206,10 @@ async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
                     }
                     Sharing::Friend => sfu.recv(&mut packet).await.unwrap(),
                 };
-                seen.lock().unwrap().ms.push(age_ms(start, &packet[..n]));
+                let at = u32::from_be_bytes(packet[4..8].try_into().unwrap());
+                let mut seen = seen.lock().unwrap();
+                seen.ms.push(age_ms(start, &packet[12..n]));
+                seen.key_frame += usize::from(at == KEY_FRAME);
             }
         })
     };
@@ -216,10 +233,14 @@ async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
         tokio::spawn(async move {
             // A picture is a burst of packets, 12 times a second.
             let mut every = tokio::time::interval(Duration::from_millis(83));
-            while Instant::now() < end {
+            for at in 1.. {
                 every.tick().await;
-                for _ in 0..(video / 12).div_ceil(1100) {
-                    let packet = stamp(start, 1100);
+                if Instant::now() >= end {
+                    break;
+                }
+                let small = (video / 12).div_ceil(1100);
+                for n in 1..=if at == KEY_FRAME { small.max(key_frame) } else { small } {
+                    let packet = part(start, at);
                     match who {
                         Sharing::Host => {
                             sfu.send_to(&packet, sfu_peer).await.unwrap();
@@ -230,6 +251,10 @@ async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
                         }
                     }
                     seen.lock().unwrap().sent += 1;
+                    // A large picture comes quickly, but not all in one moment.
+                    if n % 20 == 0 {
+                        sleep(Duration::from_millis(2)).await;
+                    }
                 }
             }
             // The connection stays open until everything was counted.
@@ -280,10 +305,22 @@ fn assert_usable(measured: &Measured) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shared_screen_does_not_delay_voice_on_a_slow_relay() {
-    assert_usable(&call(Sharing::Host, 62_500, 125_000).await);
+    assert_usable(&call(Sharing::Host, 62_500, 125_000, 0).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_friends_shared_screen_does_not_delay_voice_on_a_slow_relay() {
-    assert_usable(&call(Sharing::Friend, 62_500, 125_000).await);
+    assert_usable(&call(Sharing::Friend, 62_500, 125_000, 0).await);
+}
+
+/// A whole new picture takes 2.5 s here. It has to come through complete, or
+/// the other end sees nothing and asks for the next one, for ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_picture_gets_through_a_slow_relay_whole() {
+    let measured = call(Sharing::Host, 62_500, 13_200, 140).await;
+    assert_eq!(measured.video.key_frame, 140, "the large picture is not whole");
+    assert_eq!(measured.video.ms.len(), measured.video.sent, "pictures after it are missing");
+    let voice = &measured.voice;
+    assert!(voice.ms.len() * 100 >= voice.sent * 98, "voice was lost");
+    assert!(voice.at(50) < 500.0 && voice.at(95) < 1500.0, "voice comes late");
 }

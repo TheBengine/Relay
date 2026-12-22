@@ -29,8 +29,9 @@ its own encrypted Iroh port is opened; a router with this turned off is left
 alone, and the relay stays available.
 
 Public relays limit how much one connection may send. The sender holds back
-as soon as the round trip grows, and picture packets older than 0.7 seconds are
-dropped, so a shared screen gets worse there but voice stays on time.
+as soon as the round trip grows, and when more than 0.7 seconds of
+picture waits, whole old pictures are left out. A shared screen gets worse there,
+but voice stays on time.
 
 Each peer chooses its own outbound path. Update the helper on the client
 and host to apply the policy in both directions. The extra API listener is on loopback only.
