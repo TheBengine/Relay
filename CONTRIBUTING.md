@@ -31,11 +31,17 @@ database. Report security vulnerabilities privately using [SECURITY.md](SECURITY
 | Windows app (`relay-client`) | Windows only | [docs/building.md](docs/building.md) (needs Visual Studio Build Tools and Relay's prepared WebRTC SDK) |
 | Always-on server package | Linux with Docker | [docs/operator](docs/operator/README.md) |
 
-CI runs the server tests and Clippy on Linux, builds the Docker image, and builds
-and tests the Windows app for every pull request. Make sure it passes.
+CI checks the parts a pull request touches: the server on Linux, the Docker image,
+the Windows app, the interface and the network helpers. Everything is checked
+again on `main` after the merge. Make sure it passes.
 
 Tips that save time:
 
+- `python3 scripts/changed-parts.py` lists the parts your change touches, and
+  `--run` runs their checks on your own machine (Linux).
+- While you fix something, build and test only its crate. To try it in the real
+  app, build with `--profile fast`: optimised enough for calls and screen
+  sharing, and a rebuild takes a fraction of `--release`, which is for releases.
 - Don't run `cargo fmt` over a whole crate. Parts of the repository aren't
   rustfmt-clean and some files use CRLF line endings, so a full format produces a
   huge unrelated diff. Format only the code you changed.
