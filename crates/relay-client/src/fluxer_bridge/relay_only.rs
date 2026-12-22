@@ -111,6 +111,7 @@ fn dispatcher() -> Dispatcher<Core> {
         .register("e2ee.open_mode.accept", open_mode_accept)
         .register("screens.take", |_, _| Ok(STATE.with(|state| state.borrow_mut().screens.pop_front()).unwrap_or(Value::Null)))
         .register("communities.list", communities_list)
+        .register("communities.problems", communities_problems)
         .register("communities.switch", communities_switch)
         .register("communities.sign_out", |core, params| communities_leave(core, params, false))
         .register("communities.remove", |core, params| communities_leave(core, params, true))
@@ -233,6 +234,12 @@ pub(super) fn push(core: &Core, topic: &str) {
 /// `tick` takes them).
 pub(crate) fn open_invitation(core: &Core, link: &str) {
     open_screen(core, json!({ "kind": "join", "params": { "invitation": link } }));
+}
+
+/// Which servers are away or need a sign-in changed: the page's notice and an
+/// open Connections page read it again.
+pub(super) fn connections_changed(core: &mut Core) {
+    push(core, "connection");
 }
 
 fn open_screen(core: &Core, request: Value) {
@@ -508,7 +515,7 @@ fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
     for entry in &mut list {
         let url = entry["url"].as_str().unwrap_or_default().to_owned();
         let session = signed_in.iter().find(|(_, u)| *u == url);
-        entry["connected"] = json!(session.is_some());
+        entry["connected"] = json!(session.is_some() && core.keeper().problem(&url).is_none());
         entry["current"] = json!(url == current);
         // A guest place: "Keep your place" and the warning before leaving.
         let saved_guest = saved.iter().any(|c| c.url == url && c.guest);
@@ -532,6 +539,60 @@ fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
         }
     }
     Ok(json!({ "communities": list }))
+}
+
+/// The servers that should be connected and are not: `state` is `away` (Relay
+/// keeps trying), `refused` (with the reason), `sign_in` (the login ended),
+/// `connecting` (on its way, nothing wrong yet) or `signed_out` (no login).
+/// `guild_id` is the server's community in the page.
+fn communities_problems(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
+    use super::keeper::Problem;
+    let saved: Vec<crate::community::SavedCommunity> = super::media::prefs_get("communities").unwrap_or_default();
+    let friends = friends::people_url();
+    let mut list = Vec::new();
+    let now = core.now_ms();
+    let problems = core.keeper().problems(now).into_iter().map(|(url, p)| (url, Some(p)));
+    let connecting = core.keeper().connecting(now).into_iter().map(|url| (url, None));
+    // Signed out on purpose, or before Relay was started: no notice, but its
+    // community in the page has nothing to show.
+    let signed_out = saved
+        .iter()
+        .filter(|c| !core.keeper().knows(&c.url) && core.server(&c.server_id).is_none())
+        .map(|c| (c.url.clone(), None));
+    let all: Vec<_> = problems.chain(connecting).chain(signed_out).collect();
+    for (url, problem) in all {
+        let known = core.keeper().server_id(&url).map(str::to_owned);
+        let signed_out = known.is_none();
+        let server_id = known
+            .or_else(|| saved.iter().find(|c| c.url == url).map(|c| c.server_id.clone()))
+            .unwrap_or_default();
+        let is_friends = friends.as_deref() == Some(url.as_str());
+        let entry = saved.iter().find(|c| c.url == url);
+        let name = core
+            .server(&server_id)
+            .map(|b| b.server_name.clone())
+            .or_else(|| entry.map(|c| c.name.clone()))
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| url.clone());
+        let (state, reason) = match problem {
+            Some(Problem::Away) => ("away", None),
+            Some(Problem::Refused(reason)) => ("refused", Some(reason)),
+            Some(Problem::SignIn) => ("sign_in", None),
+            None if signed_out => ("signed_out", None),
+            None => ("connecting", None),
+        };
+        let guild = core.ids().existing(Kind::Community, &server_id).map(|id| id.to_string());
+        list.push(json!({
+            "url": url,
+            "guild_id": guild,
+            "name": if is_friends { "Friends".to_owned() } else { name },
+            "friends": is_friends,
+            "guest": entry.is_some_and(|c| c.guest),
+            "state": state,
+            "reason": reason,
+        }));
+    }
+    Ok(json!({ "problems": list }))
 }
 
 fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
@@ -591,6 +652,7 @@ fn leave(core: &mut Core, url: &str, remove: bool) -> Result<(), ApiError> {
         hosts::before_logout(core, id);
     }
     send(core, Command::ForgetCommunity { url: url.clone() })?;
+    core.unkeep(&url);
     if let Some(id) = &server_id {
         drop_guild(core, id);
     }

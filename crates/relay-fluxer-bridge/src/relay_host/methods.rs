@@ -147,6 +147,7 @@ pub const METHODS: &[Method] = &[
     read("connection.get", "R37", "How to connect for new invitations, and allow http sign-in"),
     write("connection.patch", "R37", "Change the connection method"),
     read("communities.list", "R38", "Saved communities with their connection and sign-in state"),
+    read("communities.problems", "R38", "Saved servers that are away or need a sign-in, for the notice above the page"),
     action("communities.sign_out", "R38", "Sign out of one community"),
     action("communities.remove", "R38", "Forget a saved community on this PC"),
     // Tabs whose content depends on many states (hosting, hosts, account,

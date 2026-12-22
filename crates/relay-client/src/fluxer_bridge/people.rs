@@ -997,8 +997,14 @@ fn refresh(core: &mut Core) {
 
 fn on_update(core: &mut Core, update: &Update) {
     match update {
-        Update::Connected { bootstrap, .. } | Update::AccountLoginComplete { bootstrap, .. } => {
-            if let Some(waiting) = with_state(|state| state.sign_in.take()) {
+        Update::Connected { url, bootstrap, .. }
+        | Update::AccountLoginComplete { url, bootstrap, .. } => {
+            // Another server can open while a sign-in waits for its answer.
+            let mine = |waiting: &mut SignIn| {
+                let wanted = crate::community::normalize_url(&waiting.attempt.url);
+                same_server(&wanted.unwrap_or_else(|_| waiting.attempt.url.clone()), url)
+            };
+            if let Some(waiting) = with_state(|state| state.sign_in.take_if(mine)) {
                 let response = signed_in(core, bootstrap);
                 core.complete(waiting.ticket, response);
             }

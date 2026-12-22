@@ -4,6 +4,7 @@ declare const styles: {
 	readonly mark: string;
 	readonly markIcon: string;
 	readonly markDanger: string;
+	readonly unavailableBody: string;
 	readonly notices: string;
 	readonly bar: string;
 	readonly barIcon: string;

@@ -68,10 +68,19 @@ impl Wait {
             ),
             (Wait::KeyUpdates, _) => (
                 "This conversation has key updates waiting.",
-                "Open the conversation again to load them, then send. Your message is kept.",
+                "Relay loads them now. Your message is kept; send it again in a moment.",
             ),
         };
         (headline.into(), next.into())
+    }
+
+    /// Others finish this by themselves while they are online: Relay waits and
+    /// sends the message then.
+    pub fn passes(self) -> bool {
+        matches!(
+            self,
+            Wait::DeviceApproval | Wait::KeyRotation | Wait::KeyUpdates
+        )
     }
 
     /// The answer to the held-back send: Fluxer marks the message failed
@@ -85,7 +94,13 @@ impl Wait {
 
     /// The `messaging.sendWait` event for the conversation's channel.
     pub fn event(self, channel_id: &str, peer: Option<&str>) -> Value {
-        let (headline, next) = self.text(peer);
+        let (headline, mut next) = self.text(peer);
+        if let Some((why, _)) = next
+            .split_once(" Your message is kept")
+            .filter(|_| self.passes())
+        {
+            next = format!("{why} Your message is sent as soon as that is done.");
+        }
         json!({
             "kind": "event",
             "topic": TOPIC,
@@ -113,6 +128,10 @@ mod tests {
         let event = Wait::KeyRotation.event("123", None);
         assert_eq!(event["topic"], TOPIC);
         assert_eq!(event["value"]["channel_id"], "123");
+        assert!(event["value"]["next"]
+            .as_str()
+            .unwrap()
+            .ends_with("Your message is sent as soon as that is done."));
         assert_eq!(
             event["value"]["headline"],
             "This conversation's keys are being replaced."

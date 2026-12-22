@@ -6,8 +6,9 @@
 //! `AccountLoginFinish`. The people area finds the connected service by its
 //! `people-v1` capability in `core.servers()`.
 //!
-//! Started by itself only to reopen a saved login; the browser page opens
-//! only when the person presses "Connect to Friends".
+//! A saved login is handed to the bridge's keeper, which reopens it and tries
+//! again while the service is away; the browser page opens only when the
+//! person presses "Connect to Friends".
 //!
 //! The same steps sign in to a community with the Relay account (egui
 //! `begin_account_login` for a server): `account_login` uses a second slot,
@@ -27,8 +28,6 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 enum Step {
-    /// `Resume` of a saved login; failure falls back to the button.
-    Resuming,
     /// `AccountLoginBegin` sent; the challenge comes next.
     Begun,
     /// This PC's own hosted server accepted a fresh identity proof without the browser.
@@ -60,8 +59,8 @@ struct Attempt {
 #[derive(Default)]
 struct Friends {
     attempt: Option<Attempt>,
-    /// The saved login was tried once this run.
-    resumed: bool,
+    /// This Relay account's saved login was handed to the keeper.
+    looked: bool,
     error: Option<String>,
 }
 
@@ -96,15 +95,25 @@ fn connected(core: &Core, url: &str) -> bool {
 }
 
 pub(super) fn status(core: &Core) -> Status {
-    if people_url().is_some_and(|url| connected(core, &url)) {
+    use super::super::keeper::Problem;
+    let url = people_url();
+    let problem = url.as_deref().and_then(|url| core.keeper().problem(url));
+    if problem.is_none() && url.as_deref().is_some_and(|url| connected(core, url)) {
         return Status::Connected;
     }
+    let trying = url.as_deref().is_some_and(|url| core.keeper().is_new(url));
+    let away = match problem {
+        Some(Problem::Away) => Some("Friends can't be reached right now. Relay keeps trying.".to_owned()),
+        Some(Problem::Refused(reason)) => Some(reason.clone()),
+        Some(Problem::SignIn) | None => None,
+    };
     FRIENDS.with(|friends| {
         let friends = friends.borrow();
         match (&friends.attempt, &friends.error) {
             (Some(_), _) => Status::Connecting,
             (None, Some(error)) => Status::Failed(error.clone()),
-            (None, None) => Status::NotConnected,
+            (None, None) if trying => Status::Connecting,
+            (None, None) => away.map_or(Status::NotConnected, Status::Failed),
         }
     })
 }
@@ -245,45 +254,23 @@ pub(super) fn tick(core: &mut Core) -> bool {
         let had = FRIENDS.with(|friends| friends.borrow().attempt.is_some());
         cancel();
         cancel_slot(&COMMUNITY);
+        FRIENDS.with(|friends| friends.borrow_mut().looked = false);
         return had;
     };
     let community = handoff(core, &COMMUNITY, &account);
     let Some(url) = people_url() else { return community };
-    let resume = FRIENDS.with(|friends| {
-        let friends = friends.borrow();
-        !friends.resumed && friends.attempt.is_none()
-    }) && !connected(core, &url)
-        && media::prefs_get::<bool>("stay_signed_in").unwrap_or(true)
-        && crate::credential_vault::load(&url).ok().flatten().is_some();
-    if resume {
-        let request = core.request_id();
-        let sent = core.send(Command::Resume { url: url.clone(), expected_server_id: saved_server_id(&url) }).is_ok();
-        FRIENDS.with(|friends| {
-            let mut friends = friends.borrow_mut();
-            friends.resumed = true;
-            if sent {
-                friends.attempt = Some(Attempt {
-                    url: url.clone(),
-                    people: true,
-                    authority: None,
-                    request,
-                    account: account.clone(),
-                    expected: None,
-                    challenge: None,
-                    cancel: Arc::new(AtomicBool::new(false)),
-                    step: Step::Resuming,
-                    since: Instant::now(),
-                });
-            }
-        });
-        return true;
-    }
-    // A saved login that does not reopen in time just offers the button.
-    let slow = FRIENDS.with(|friends| {
-        friends.borrow().attempt.as_ref().is_some_and(|a| matches!(a.step, Step::Resuming) && a.since.elapsed() > Duration::from_secs(30))
+    // Kept connected like every saved server; the account decides whether it
+    // may be opened at all. Looked at once, and again after a sign-in.
+    let look = FRIENDS.with(|friends| {
+        let mut friends = friends.borrow_mut();
+        !std::mem::replace(&mut friends.looked, true)
     });
-    if slow {
-        cancel();
+    if look
+        && media::prefs_get::<bool>("stay_signed_in").unwrap_or(true)
+        && crate::credential_vault::load(&url).ok().flatten().is_some()
+    {
+        let server_id = saved_server_id(&url).unwrap_or_default();
+        core.keep(&url, &server_id);
         return true;
     }
     handoff(core, &FRIENDS, &account) || community
@@ -460,24 +447,13 @@ fn slot_update(core: &mut Core, slot: Slot, update: &Update) -> bool {
             }
             true
         }
-        Update::Connected { url, .. } => {
-            let mine = slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| &a.url == url && matches!(a.step, Step::Resuming)));
-            if mine {
-                slot.with(|slot| slot.borrow_mut().attempt = None);
-            }
-            mine
-        }
         Update::RequestFailed { request_id, error } => {
             let mine = slot.with(|slot| slot.borrow().attempt.as_ref().is_some_and(|a| a.request == *request_id));
             if mine {
                 slot.with(|slot| {
                     let mut slot = slot.borrow_mut();
-                    let resuming = slot.attempt.as_ref().is_some_and(|a| matches!(a.step, Step::Resuming));
                     slot.attempt = None;
-                    // A saved login that no longer works just offers the button.
-                    if !resuming {
-                        slot.error = Some(error.clone());
-                    }
+                    slot.error = Some(error.clone());
                 });
             }
             mine

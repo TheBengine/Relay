@@ -1164,9 +1164,45 @@ impl Worker {
                 return Err("Another verified device started this conversation. Refresh to receive its keys.".into());
             }
         }
+        if matches!(response.status().as_u16(), 400 | 403 | 409)
+            && self.take_back_refused_membership(scope, &batch)?
+        {
+            return Ok(());
+        }
         let context: CryptoContext = read_json(checked(response)?, 8 * 1024 * 1024)?;
         let committed = control_ack_sequence(&batch, &context, &own)?;
         self.crypto()?.committed_control(scope, committed)
+    }
+    /// The server refused a saved membership change for good, for example
+    /// because the person it adds has left meanwhile. Repeating it would
+    /// block the conversation forever, so it is taken back once the server
+    /// has said that it does not have the change.
+    fn take_back_refused_membership(
+        &mut self,
+        scope: &str,
+        batch: &AppendCryptoEvents,
+    ) -> Result<bool, String> {
+        let target = match (&batch.target.channel_id, &batch.target.peer_id) {
+            (Some(id), None) => Target::Channel(id.clone()),
+            (None, Some(id)) => Target::Direct(id.clone()),
+            _ => return Ok(false),
+        };
+        let actual = self.crypto_context(&target, batch.expected_sequence)?;
+        if batch.events.first().is_some_and(|e| e.kind == "create") {
+            // Nobody has a group here, so this one was never published.
+            if actual.group_id.is_some() {
+                return Ok(false);
+            }
+            self.crypto()?.discard_initial_claim(scope)?;
+            return Ok(true);
+        }
+        let absent = actual.group_id.as_ref() == Some(&batch.group_id)
+            && (actual.sequence == batch.expected_sequence
+                || actual.events.first().is_some_and(|event| {
+                    Some(event.sequence) == batch.expected_sequence.checked_add(1)
+                        && event.operation_id != batch.operation_id
+                }));
+        Ok(absent && self.crypto()?.take_back_membership(scope)?)
     }
     pub(super) fn ensure_crypto_conversation(
         &mut self,
@@ -1250,10 +1286,16 @@ impl Worker {
                     } else {
                         None
                     };
-                if let Err(error) =
-                    self.crypto()?
-                        .apply_control(&scope, event, &context.server_id, receipt)
-                {
+                let sender_left = !context.devices.iter().any(|d| {
+                    d.user_id == event.author_user_id && d.device_id == event.author_device_id
+                });
+                if let Err(error) = self.crypto()?.apply_control_from(
+                    &scope,
+                    event,
+                    &context.server_id,
+                    receipt,
+                    sender_left,
+                ) {
                     // A member this device must not trust silently (a person
                     // verified by hand) holds the update until the user decides.
                     if let Some(name) = self.person_needing_review(&context.devices)? {
@@ -1415,6 +1457,12 @@ impl Worker {
                     group.is_none() && index == 0,
                 )?;
                 self.flush_crypto_control(&scope)?;
+                if !self.crypto()?.device.is_active(&scope)? {
+                    return Err(self.send_waiting(
+                        SendWait::KeyUpdates,
+                        "This conversation changed while its keys were being made. Relay makes them again.",
+                    ));
+                }
                 let cursor = self.crypto()?.cursor(&scope);
                 context = self.crypto_context(target, cursor)?;
             }
@@ -1541,6 +1589,11 @@ impl Worker {
             return Ok(());
         };
         if !self.crypto()?.device.is_active(scope)? {
+            return Ok(());
+        }
+        // Nothing can be read while an untrusted device is a member. These
+        // messages are read once the key manager has removed it.
+        if !self.crypto()?.device.untrusted_members(scope)?.is_empty() {
             return Ok(());
         }
         let ready: Vec<_> = mailbox

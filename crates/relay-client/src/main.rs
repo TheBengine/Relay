@@ -83,6 +83,8 @@ mod connection_path;
 mod connection_setup;
 mod conversation_state;
 mod direct_targets;
+#[cfg(all(not(windows), feature = "web-ui-loopback"))]
+mod dev_vault;
 mod credential_vault;
 mod direct_voice;
 mod e2ee;

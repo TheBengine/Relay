@@ -1620,6 +1620,54 @@ fn protected_join_leave_and_rejoin_never_allocate_legacy_jpeg_transport() {
 }
 
 #[test]
+fn a_gateway_without_its_server_counts_as_the_server_being_away() {
+    let answer = |reply: fn() -> Reply| {
+        let server = MockHttp::new(move |_| reply());
+        let response = Client::new()
+            .get(format!("{}/api/bootstrap", server.url))
+            .send()
+            .unwrap();
+        checked(response).unwrap_err()
+    };
+    assert!(is_connection_error(&answer(|| Reply::json(
+        502,
+        json!("Bad Gateway")
+    ))));
+    // Relay's own answer is shown as it is, and is not tried again.
+    let own = answer(|| Reply::json(503, json!({"error":"This community is moving."})));
+    assert_eq!(own, "This community is moving.");
+    assert!(!is_connection_error(&own));
+}
+
+#[test]
+fn reopening_a_login_always_ends_with_one_answer_and_leaves_the_open_server_alone() {
+    let server = MockHttp::new(|_| Reply::json(500, json!({"error":"not used"})));
+    let mut client = TestWorker::new();
+    client.connection(server.url.clone());
+    let nobody = "http://127.0.0.1:9".to_owned();
+    for (url, expected) in [
+        (server.url.clone(), Reopen::Open),
+        (nobody, Reopen::SignIn),
+    ] {
+        client.worker.command(Command::Reopen {
+            url: url.clone(),
+            expected_server_id: Some("some-server".into()),
+        });
+        let answers: Vec<_> = client
+            .drain()
+            .into_iter()
+            .filter_map(|update| match update {
+                Update::Reopened { url, outcome } => Some((url, outcome)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answers, [(url, expected)]);
+    }
+    assert_eq!(client.worker.connection.as_ref().unwrap().url, server.url);
+    assert!(server.paths.lock().unwrap().is_empty());
+}
+
+#[test]
 fn leaving_voice_clears_local_intent_before_a_failed_remote_acknowledgement() {
     let server = MockHttp::new(|_| Reply::json(503, json!({"error":"server unavailable"})));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

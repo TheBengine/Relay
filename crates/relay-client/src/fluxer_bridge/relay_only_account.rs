@@ -106,11 +106,18 @@ fn friendly(error: String) -> String {
     }
 }
 
-/// Every community login this PC may hold, as egui's `account_session_urls`.
+/// Every community login that goes with the Relay account's choices. A guest
+/// place is not one of them: it has no password and belongs to no account, so
+/// a removed login there would lose the place for good.
 fn session_urls(core: &Core) -> Vec<String> {
     let saved: Vec<crate::community::SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
+    let mut guests: Vec<String> = saved.iter().filter(|saved| saved.guest).map(|saved| saved.url.clone()).collect();
+    guests.extend(core.servers().iter().filter_map(|server| {
+        let url = core.server_url(&server.server_id)?;
+        super::flows::keep_place::is_guest(server, url).then(|| url.to_owned())
+    }));
     let people = with_controller(|controller| controller.provider.as_ref().and_then(|provider| provider.people_url().ok()));
-    let mut urls: Vec<String> = saved.into_iter().map(|saved| saved.url).chain(core.urls.values().cloned()).chain(people).collect();
+    let mut urls: Vec<String> = saved.into_iter().map(|saved| saved.url).chain(core.urls.values().cloned()).chain(people).filter(|url| !guests.contains(url)).collect();
     urls.sort();
     urls.dedup();
     urls
@@ -404,8 +411,29 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
     Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)))
 }
 
+/// The saved logins belong to another Relay account than the one signed in
+/// now. A first Relay account on this PC is no other account: the servers the
+/// person already uses stay signed in.
+fn other_account(changed: bool, previous: Option<&(String, String)>, current: Option<&(String, String)>) -> bool {
+    current.is_some_and(|current| changed || previous.is_some_and(|previous| previous != current))
+}
+
+#[test]
+fn a_first_relay_account_keeps_the_logins_already_on_this_pc() {
+    let id = |subject: &str| ("https://accounts.example".to_owned(), subject.to_owned());
+    let (a, b) = (id("a"), id("b"));
+    assert!(!other_account(false, None, Some(&a)));
+    assert!(!other_account(false, Some(&a), Some(&a)));
+    assert!(other_account(false, Some(&a), Some(&b)));
+    assert!(other_account(true, None, Some(&b)));
+    assert!(!other_account(true, Some(&a), None));
+}
+
 fn forget_sessions(core: &mut Core) {
     let urls = session_urls(core);
+    for url in &urls {
+        core.unkeep(url);
+    }
     let request_id = core.request_id();
     let sent = core.send(Command::ForgetAccountSessions { urls, request_id });
     ACCOUNT.with(|account| {
@@ -597,9 +625,11 @@ pub(super) fn tick(core: &mut Core) {
             let url = controller.poll();
             let previous: Option<(String, String)> = media::prefs_get("last_relay_identity").unwrap_or_default();
             let account_changed = controller.take_account_change();
-            let needs_cleanup = controller.account.as_ref().is_some_and(|account| {
-                account_changed || previous.as_ref().is_none_or(|(issuer, subject)| issuer != &account.issuer || subject != &account.subject)
-            });
+            let current = controller.account.as_ref().map(|account| (account.issuer.clone(), account.subject.clone()));
+            let needs_cleanup = other_account(account_changed, previous.as_ref(), current.as_ref());
+            if previous.is_none() && current.is_some() && !needs_cleanup {
+                let _ = media::prefs_set("last_relay_identity", &current);
+            }
             let signature = format!(
                 "{:?}|{}|{}|{}|{:?}|{:?}",
                 controller.account.as_ref().map(|account| &account.handle),

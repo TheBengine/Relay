@@ -796,7 +796,10 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
             join.step = Step::Account;
             (true, false)
         }
-        Update::Error(error) if matches!(join.step, Step::Signing) => {
+        // Only while no request of its own is out (a Relay account sign-in):
+        // otherwise its failure is a RequestFailed, and this error is about
+        // something else, like another server that is away.
+        Update::Error(error) if matches!(join.step, Step::Signing) && join.auth_request.is_none() => {
             // As `authenticator_ui::required`.
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
             join.error = Some(friendly(error, join.form.registering));
@@ -1282,6 +1285,8 @@ fn account_view_for(join: &Join, view: &mut FlowView, signed_in: bool) {
     view.blocks.push(Block::Text {
         text: if registering && join.own_server {
             "This is a new, empty server on this PC. Create the first account — it owns and manages this server."
+        } else if registering && !guests_welcome(join) {
+            "This server doesn't take guests, so you need an account here. Choose a username and password for it."
         } else if registering {
             "Choose a username and password for this server."
         } else {
