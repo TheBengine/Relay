@@ -1,0 +1,51 @@
+name: Update metadata watch
+
+# Installed Relay apps stop finding updates when the signed update metadata on
+# gh-pages expires. The publisher PC renews it daily; this daily check makes
+# a missed renewal visible: the run fails (GitHub emails the owner) and an
+# issue labelled "update-metadata" is opened, then closed once renewed.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/test-check-update-expiry.py
+      - name: Check expiry of live update metadata
+        id: check
+        run: |
+          git fetch --quiet origin gh-pages
+          set +e
+          python3 scripts/check-update-expiry.py --ref origin/gh-pages --warn-days 10 > report.txt 2>&1
+          status=$?
+          cat report.txt
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Open or close the reminder issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          title="Signed update metadata expires soon"
+          open=$(gh issue list --state open --label update-metadata --json number --jq '.[0].number' 2>/dev/null)
+          if [ "$STATUS" != "0" ]; then
+            gh label create update-metadata --color D93F0B --description "Update metadata expiry" 2>/dev/null || true
+            if [ -z "$open" ]; then
+              gh issue create --title "$title" --label update-metadata --body-file report.txt
+            else
+              gh issue comment "$open" --body-file report.txt
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Renewed: $(head -1 report.txt)"
+          fi
