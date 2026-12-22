@@ -111,7 +111,7 @@ pub(super) fn on_update(flow: &mut KeepPlace, update: &Update) -> (bool, bool) {
                 entry.guest = false;
                 entry.username = user.username.clone();
                 if let Err(error) = media::prefs_set("communities", &saved) {
-                    eprintln!("relay-web: could not save the kept place: {error}");
+                    log_line!("bridge", "could not save the kept place: {error}");
                 }
             }
             flow.kept = Some(user.username.clone());

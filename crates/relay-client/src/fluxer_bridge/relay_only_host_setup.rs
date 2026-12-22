@@ -320,7 +320,7 @@ fn begin_tailscale(core: &Core, host: &mut HostSetup, server_id: String) {
 fn save_plan(server_id: &str, route: Choice) {
     if let Some(plan) = words::Pending::new(server_id, route, words::now_secs()) {
         if let Err(error) = media::prefs_set("pending_creation", &plan) {
-            eprintln!("relay-web: the chosen way of connecting was not saved: {error}");
+            log_line!("bridge", "the chosen way of connecting was not saved: {error}");
         }
     }
 }
@@ -330,7 +330,7 @@ fn clear_plan(server_id: &str) {
     let plan: Option<words::Pending> = media::prefs_get("pending_creation");
     if plan.is_some_and(|plan| plan.server_id == server_id) {
         if let Err(error) = media::prefs_set("pending_creation", &Value::Null) {
-            eprintln!("relay-web: the finished plan was not cleared: {error}");
+            log_line!("bridge", "the finished plan was not cleared: {error}");
         }
     }
 }
@@ -427,7 +427,7 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
             communities.retain(|entry| entry.url != saved.url);
             communities.push(saved.clone());
             if let Err(error) = media::prefs_set("communities", &communities) {
-                eprintln!("relay-web: the opened server was not remembered: {error}");
+                log_line!("bridge", "the opened server was not remembered: {error}");
             }
             host.opened = true;
             host.step = Step::Account(Box::new(join::start_opened(core, saved)));

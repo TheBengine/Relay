@@ -197,7 +197,7 @@ const WEBVIEW2_DOWNLOAD_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2
 /// Opens a native Windows prompt with Yes/No and opens `url` via `ShellExecuteW`
 /// (no console window) if the person chooses Yes.
 fn show_native_link_dialog(title: &str, message: &str, url: &str, quiet: bool) {
-    eprintln!("{message}");
+    log_line!("start", "{message}");
     if quiet {
         return;
     }
@@ -255,7 +255,7 @@ fn migrate_from_classic(config: &std::path::Path) {
     if let Ok(Some(mut map)) = crate::preferences_file::read(&prefs_path) {
         if map.remove("classic_ui").is_some() {
             if let Err(error) = crate::preferences_file::write(&prefs_path, &map) {
-                eprintln!("relay-web: could not clean up legacy classic_ui preference: {error}");
+                log_line!("window", "could not clean up legacy classic_ui preference: {error}");
             }
         }
     }
@@ -547,7 +547,18 @@ fn page_message(
     };
     let conn = message.get("conn").and_then(|value| value.as_u64());
     match (message.get("op").and_then(|value| value.as_str()), conn) {
+        (Some("page.up"), _) => crate::page_watch::report(crate::page_watch::Event::Up),
+        (Some("page.down"), _) => {
+            log_line!("page", "the interface is gone from the window");
+            crate::page_watch::report(crate::page_watch::Event::Down);
+        }
+        (Some("page.error"), _) => {
+            let part = |key: &str| message.get(key).and_then(|value| value.as_str()).unwrap_or_default();
+            crate::client_log::page_error(part("kind"), part("message"), part("source"));
+            crate::page_watch::report(crate::page_watch::Event::Fault);
+        }
         (Some("ws.reset"), _) => {
+            crate::page_watch::report(crate::page_watch::Event::Loading);
             send(HostEvent::WsReset);
         }
         (Some("ws.open"), Some(conn)) => {
@@ -592,9 +603,9 @@ fn page_message(
 
 /// The script every page of the new interface starts with.
 #[cfg(any(windows, feature = "web-ui-loopback"))]
-const INIT_SCRIPT: &str = concat!(include_str!("web_shell_init.js"), "\n", include_str!("direct_threads.js"));
+const INIT_SCRIPT: &str = concat!(include_str!("web_shell_init.js"), "\n", include_str!("page_health.js"), "\n", include_str!("direct_threads.js"));
 
-pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
+pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::client_log::Previous) -> i32 {
     let quiet = std::env::args().any(|arg| arg == "--background")
         || (cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some());
     let options = match options() {
@@ -613,8 +624,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     };
     let config = config_dir();
     if let Err(error) = std::fs::create_dir_all(&config) {
-        eprintln!("Relay cannot use its data folder: {error}");
-        return 2;
+        crate::start_problem::fatal(&format!("It cannot use its data folder: {error}"));
     }
     migrate_from_classic(&config);
     let (events, inbox) = mpsc::channel::<HostEvent>();
@@ -688,10 +698,11 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
             wake,
             start,
             launch.inbox,
+            previous,
         ),
         #[cfg(not(windows))]
         None => {
-            let _ = (inbox, wake, start, config, events);
+            let _ = (inbox, wake, start, config, events, previous);
             eprintln!("The Relay window needs Windows. Use --loopback in a developer build.");
             2
         }
@@ -712,7 +723,7 @@ fn saved_page_token(config: &std::path::Path) -> String {
     }
     let token = uuid::Uuid::new_v4().simple().to_string();
     if let Err(error) = std::fs::write(&path, &token) {
-        eprintln!("relay-web: cannot save the page token: {error}");
+        log_line!("window", "cannot save the page token: {error}");
     }
     token
 }
@@ -731,6 +742,7 @@ mod window {
 
     use super::{page_message, Client, PageOut, INIT_SCRIPT};
     use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
+    use crate::page_watch::{self, Next, UpdateStep, Watch};
     use eframe::egui;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle, WindowHandle};
     use relay_fluxer_bridge::rest;
@@ -738,6 +750,7 @@ mod window {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
     use windows::Win32::{
         Foundation::{HWND, RECT},
         UI::WindowsAndMessaging::GetClientRect,
@@ -951,7 +964,15 @@ mod window {
         parent: Parent,
         context: wry::WebContext,
         view: Option<wry::WebView>,
-        failed: Option<String>,
+        /// Watches that the interface is on screen.
+        watch: Watch,
+        /// The recovery screen is shown instead of the interface, and why.
+        trouble: Option<Trouble>,
+        /// When to try to open the browser surface again, and how often it
+        /// has failed in a row.
+        retry: Option<(Instant, u32)>,
+        /// Why the bridge ended, if it did.
+        bridge_down: Arc<Mutex<Option<String>>>,
         client: Client,
         events: Events,
         scripts: mpsc::Receiver<String>,
@@ -975,6 +996,158 @@ mod window {
         links: Option<crate::single_instance::Inbox>,
         /// Kept for as long as the window lives; see where it is bound.
         _native_wake: Option<crate::native_invitation_wake::WindowWake>,
+    }
+
+    /// Why the recovery screen is shown.
+    #[derive(Clone, Debug)]
+    enum Trouble {
+        /// The interface did not appear.
+        Silent,
+        /// The browser surface could not be made.
+        View(String),
+        /// The bridge between the interface and Relay's core ended.
+        Bridge(String),
+        /// The last starts ended before the interface was up.
+        Crashes,
+    }
+
+    /// Says that the next start begins with an empty browser profile.
+    const RESET_PROFILE: &str = "web-profile-reset";
+
+    /// Moves the browser profile aside when the recovery screen asked for it.
+    /// One old copy is kept: it holds the page's unsent drafts.
+    fn reset_profile(config: &std::path::Path, profile: &std::path::Path) {
+        let asked = config.join(RESET_PROFILE);
+        if !asked.exists() {
+            return;
+        }
+        let old = config.join("web-profile-old");
+        let _ = std::fs::remove_dir_all(&old);
+        // The old browser needs a moment to let go of its files.
+        for _ in 0..20 {
+            if !profile.exists() || std::fs::rename(profile, &old).is_ok() {
+                log_line!("window", "starting with a fresh interface");
+                let _ = std::fs::remove_file(&asked);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        log_line!("window", "the old interface data is in use; starting with it");
+        let _ = std::fs::remove_file(&asked);
+    }
+
+    /// Starts a new Relay that waits until this one has ended.
+    fn restart_relay() -> bool {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::{
+            Foundation::FILETIME,
+            System::Threading::{GetCurrentProcess, GetProcessTimes},
+        };
+        let mut times = [FILETIME::default(); 4];
+        let [creation, exit, kernel, user] = &mut times;
+        if unsafe { GetProcessTimes(GetCurrentProcess(), creation, exit, kernel, user) }.is_err() {
+            return false;
+        }
+        let identity = format!(
+            "--wait-for-installer={}-{}-{}",
+            std::process::id(),
+            creation.dwLowDateTime,
+            creation.dwHighDateTime
+        );
+        // Keep an isolated profile isolated.
+        let started = std::env::current_exe().and_then(|program| {
+            std::process::Command::new(program)
+                .args(std::env::args_os().skip(1).filter(|arg| {
+                    let arg = arg.to_string_lossy();
+                    !arg.starts_with("--wait-for-installer=") && arg != "--start-in-tray" && !arg.starts_with("relay:")
+                }))
+                .arg(identity)
+                .creation_flags(0x0800_0000)
+                .spawn()
+        });
+        match started {
+            Ok(_) => true,
+            Err(error) => {
+                log_line!("window", "Relay could not restart itself: {error}");
+                false
+            }
+        }
+    }
+
+    pub(crate) fn open_log_folder() -> bool {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::{
+            core::{w, PCWSTR},
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        };
+        let Some(folder) = crate::client_log::folder() else {
+            return false;
+        };
+        let folder: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(None, w!("open"), PCWSTR(folder.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+        };
+        result.0 as isize > 32
+    }
+
+    #[derive(Clone, Copy)]
+    enum BrowserFault {
+        /// The browser process ended: the surface is dead.
+        Browser,
+        /// Only the page's process ended: loading it again is enough.
+        Page,
+    }
+
+    static BROWSER_FAULTS: Mutex<Vec<BrowserFault>> = Mutex::new(Vec::new());
+
+    fn take_browser_faults() -> Vec<BrowserFault> {
+        BROWSER_FAULTS.lock().map(|mut faults| std::mem::take(&mut *faults)).unwrap_or_default()
+    }
+
+    fn runtime_installed() -> bool {
+        use webview2_com::{take_pwstr, Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString};
+        let mut version = windows_core_wv::PWSTR::null();
+        let found = unsafe {
+            GetAvailableCoreWebView2BrowserVersionString(windows_core_wv::PCWSTR::null(), &mut version)
+        };
+        // An empty answer also means that there is none.
+        found.is_ok() && !take_pwstr(version).is_empty()
+    }
+
+    /// WebView2 tells when one of its processes ended. It repairs the others
+    /// itself; without the page's or the browser's the window stays empty.
+    fn watch_browser(view: &wry::WebView, wake: egui::Context) {
+        use webview2_com::{
+            Microsoft::Web::WebView2::Win32::{
+                COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+            },
+            ProcessFailedEventHandler,
+        };
+        use wry::WebViewExtWindows;
+        let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            if let Some(args) = args {
+                unsafe { args.ProcessFailedKind(&mut kind)? };
+            }
+            log_line!("window", "a browser process failed (kind {})", kind.0);
+            let fault = if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                BrowserFault::Browser
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                BrowserFault::Page
+            } else {
+                return Ok(());
+            };
+            if let Ok(mut faults) = BROWSER_FAULTS.lock() {
+                faults.push(fault);
+            }
+            wake.request_repaint();
+            Ok(())
+        }));
+        let mut token = 0;
+        if let Err(error) = unsafe { view.webview().add_ProcessFailed(&handler, &mut token) } {
+            log_line!("window", "browser faults cannot be watched: {error}");
+        }
     }
 
     /// The window's size between runs. The position is left to Windows, so a
@@ -1094,6 +1267,238 @@ mod window {
                 .map_err(|error| format!("Relay could not open its interface: {error}"))
         }
 
+        /// Opens the browser surface, watches it, and brings it back.
+        fn look_after(&mut self, ctx: &egui::Context) {
+            let now = Instant::now();
+            if self.trouble.is_none() {
+                if let Some(error) = self.bridge_down.lock().ok().and_then(|down| down.clone()) {
+                    self.show_trouble(Trouble::Bridge(error));
+                }
+            }
+            for event in page_watch::take_events() {
+                self.watch.event(event);
+            }
+            if self.watch.up() && matches!(self.trouble, Some(Trouble::Silent)) {
+                // It was only slow.
+                log_line!("window", "the interface came up after all");
+                self.hide_trouble();
+            }
+            for fault in take_browser_faults() {
+                match fault {
+                    // The surface is dead with its browser: make a new one.
+                    BrowserFault::Browser => self.view = None,
+                    BrowserFault::Page => {}
+                }
+                if self.trouble.is_some() {
+                    continue;
+                }
+                match self.watch.reload(now) {
+                    Next::Recover => self.show_trouble(Trouble::Silent),
+                    _ => self.load_again(),
+                }
+            }
+            if self.trouble.is_some() {
+                ctx.request_repaint_after(Duration::from_millis(500));
+                return;
+            }
+            if self.view.is_none() {
+                if let Some((at, _)) = self.retry {
+                    if now < at {
+                        ctx.request_repaint_after(at - now);
+                        return;
+                    }
+                }
+                match self.open(ctx) {
+                    Ok(view) => {
+                        watch_browser(&view, ctx.clone());
+                        self.view = Some(view);
+                        self.bounds = None;
+                        self.retry = None;
+                    }
+                    Err(error) => self.not_opened(ctx, error),
+                }
+                return;
+            }
+            match self.watch.turn(now) {
+                Next::Wait => {}
+                Next::Reload => {
+                    log_line!("window", "the interface did not appear; loading it again");
+                    self.load_again();
+                }
+                Next::Recover => {
+                    log_line!("window", "the interface did not appear again; showing the recovery screen");
+                    self.show_trouble(Trouble::Silent);
+                }
+            }
+            if !self.watch.up() {
+                ctx.request_repaint_after(Duration::from_secs(1));
+            }
+        }
+
+        fn not_opened(&mut self, ctx: &egui::Context, error: String) {
+            log_line!("window", "{error}");
+            if !runtime_installed() {
+                super::show_native_link_dialog(
+                    "Relay — Microsoft Edge WebView2 required",
+                    "Relay needs Microsoft Edge WebView2, which is missing on this PC. Install it, then start Relay again.\n\nOpen Microsoft's WebView2 download page now?",
+                    super::WEBVIEW2_DOWNLOAD_URL,
+                    proof_port().is_some(),
+                );
+                self.ending.store(true, Ordering::SeqCst);
+                self.trouble = Some(Trouble::View(error));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            // The browser of an earlier Relay can hold the profile for some
+            // seconds while it closes, and Windows replaces the runtime when
+            // it updates it.
+            let tries = self.retry.map_or(0, |(_, tries)| tries) + 1;
+            if tries >= 8 {
+                self.show_trouble(Trouble::View(error));
+                return;
+            }
+            let pause = Duration::from_millis(500 * u64::from(tries));
+            self.retry = Some((Instant::now() + pause, tries));
+            ctx.request_repaint_after(pause);
+        }
+
+        fn load_again(&mut self) {
+            let loaded = self.view.as_ref().is_some_and(|view| view.load_url(&format!("{SCHEME}://localhost/")).is_ok());
+            if !loaded {
+                self.view = None;
+                self.retry = None;
+            }
+        }
+
+        fn show_trouble(&mut self, trouble: Trouble) {
+            if let Some(view) = &self.view {
+                let _ = view.set_visible(false);
+            }
+            self.trouble = Some(trouble);
+            // A fixed Relay may already be out: fetch it, but let the person
+            // decide when to install it.
+            send(&self.events, HostEvent::Update { install: false });
+        }
+
+        fn hide_trouble(&mut self) {
+            self.trouble = None;
+            if let Some(view) = &self.view {
+                let _ = view.set_visible(true);
+            }
+        }
+
+        /// Shown in place of the interface, and drawn without it.
+        fn recovery(&mut self, ui: &mut egui::Ui, trouble: &Trouble) {
+            let (title, text) = match trouble {
+                Trouble::Silent => (
+                    "Relay's interface did not start",
+                    "Relay is running, but its window stays empty. Try again first. If that does not help, a newer Relay may already have the fix.".to_owned(),
+                ),
+                Trouble::View(error) => (
+                    "Relay's interface could not be opened",
+                    format!("Try again in a moment. If it keeps happening, restart the PC.\n\n({error})"),
+                ),
+                Trouble::Bridge(error) => (
+                    "Relay stopped working",
+                    format!("Restart Relay to go on. Your messages and settings are kept.\n\n({error})"),
+                ),
+                Trouble::Crashes => (
+                    "Relay closed unexpectedly the last times it started",
+                    "You can open it as usual, or get the newest version first.".to_owned(),
+                ),
+            };
+            let mut again = false;
+            let mut restart = false;
+            let mut clean = false;
+            let mut update = false;
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.set_max_width(520.0);
+                    ui.add_space((ui.available_height() * 0.22).max(24.0));
+                    let white = egui::Color32::WHITE;
+                    let grey = egui::Color32::from_gray(190);
+                    ui.label(egui::RichText::new(title).size(24.0).strong().color(white));
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new(text).size(15.0).color(grey));
+                    ui.add_space(20.0);
+                    let button = |ui: &mut egui::Ui, text: String, main: bool| {
+                        let fill = if main { egui::Color32::from_rgb(70, 92, 220) } else { egui::Color32::from_gray(52) };
+                        let button = egui::Button::new(egui::RichText::new(text).size(15.0).color(white))
+                            .fill(fill)
+                            .rounding(6.0)
+                            .min_size(egui::vec2(320.0, 38.0));
+                        let clicked = ui.add(button).clicked();
+                        ui.add_space(8.0);
+                        clicked
+                    };
+                    match trouble {
+                        Trouble::Bridge(_) => restart = button(ui, "Restart Relay".into(), true),
+                        Trouble::Crashes => again = button(ui, "Open Relay".into(), true),
+                        _ => again = button(ui, "Try again".into(), true),
+                    }
+                    // Without the bridge nobody fetches an update.
+                    if !matches!(trouble, Trouble::Bridge(_)) {
+                        match page_watch::update_step() {
+                            UpdateStep::None => {}
+                            UpdateStep::Check => update = button(ui, "Look for a newer Relay".into(), false),
+                            UpdateStep::Newest => {
+                                ui.label(egui::RichText::new("This is the newest Relay.").color(grey));
+                                ui.add_space(8.0);
+                            }
+                            UpdateStep::Working(text) => {
+                                ui.label(egui::RichText::new(text).color(grey));
+                                ui.add_space(8.0);
+                            }
+                            UpdateStep::Download(version) => {
+                                update = button(ui, format!("Fetch Relay {version}"), false);
+                            }
+                            UpdateStep::Install(version) => {
+                                update = button(ui, format!("Install Relay {version} and restart"), true);
+                            }
+                            UpdateStep::Failed(problem) => {
+                                ui.label(egui::RichText::new(problem).color(grey));
+                                ui.add_space(8.0);
+                                update = button(ui, "Look for a newer Relay".into(), false);
+                            }
+                        }
+                    }
+                    if matches!(trouble, Trouble::Silent | Trouble::View(_)) {
+                        clean = button(ui, "Restart with a fresh interface".into(), false);
+                        ui.label(egui::RichText::new("Signs this window in again and forgets unsent drafts. Messages, keys and settings are kept.").size(12.0).color(grey));
+                        ui.add_space(8.0);
+                    }
+                    if button(ui, "Get Relay from the download page".into(), false) {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(super::DOWNLOAD_PAGE_URL));
+                    }
+                    if button(ui, "Open the log folder".into(), false) {
+                        open_log_folder();
+                    }
+                });
+            });
+            if update {
+                send(&self.events, HostEvent::Update { install: true });
+            }
+            if again {
+                log_line!("window", "the person tries again");
+                self.watch.again();
+                self.retry = None;
+                self.hide_trouble();
+                if self.view.is_some() {
+                    self.load_again();
+                }
+            }
+            if clean {
+                let asked = self.placement_file.with_file_name(RESET_PROFILE);
+                if let Err(error) = std::fs::write(&asked, b"") {
+                    log_line!("window", "the fresh interface could not be prepared: {error}");
+                }
+            }
+            if (restart || clean) && restart_relay() {
+                self.ending.store(true, Ordering::SeqCst);
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+
         fn fill_window(&mut self) {
             let Some(view) = &self.view else { return };
             let mut client = RECT::default();
@@ -1121,24 +1526,7 @@ mod window {
 
     impl eframe::App for App {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            if self.view.is_none() && self.failed.is_none() {
-                match self.open(ctx) {
-                    Ok(view) => self.view = Some(view),
-                    Err(error) => {
-                        let message = "Relay needs Microsoft Edge WebView2. Install it, then start Relay again.";
-                        super::show_native_link_dialog(
-                            "Relay — Microsoft Edge WebView2 required",
-                            &format!(
-                                "{message}\n\nOpen Microsoft's WebView2 download page now?"
-                            ),
-                            super::WEBVIEW2_DOWNLOAD_URL,
-                            proof_port().is_some(),
-                        );
-                        self.failed = Some(format!("{message}\n\n({error})"));
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                }
-            }
+            self.look_after(ctx);
             self.fill_window();
             ctx.input(|input| {
                 let viewport = input.viewport();
@@ -1236,10 +1624,8 @@ mod window {
             egui::CentralPanel::default()
                 .frame(egui::Frame::none().fill(egui::Color32::from_rgb(17, 18, 20)))
                 .show(ctx, |ui| {
-                    if let Some(error) = &self.failed {
-                        ui.centered_and_justified(|ui| {
-                            ui.label(egui::RichText::new(error).color(egui::Color32::WHITE));
-                        });
+                    if let Some(trouble) = self.trouble.clone() {
+                        self.recovery(ui, &trouble);
                     }
                 });
         }
@@ -1249,8 +1635,27 @@ mod window {
             if proof_port().is_none() {
                 self.placement.write(&self.placement_file);
             }
+            end_within(EXIT_LIMIT);
+            crate::client_log::end_run();
             send(&self.events, HostEvent::Quit);
         }
+    }
+
+    /// Closing waits for the connection (16 s at most) and the server on this
+    /// PC. Longer than this is a hang.
+    const EXIT_LIMIT: Duration = Duration::from_secs(25);
+
+    /// A closed window whose program hangs is worse than a crash: it is
+    /// invisible, and every new start is handed to it. So the end is certain.
+    fn end_within(limit: Duration) {
+        let _ = std::thread::Builder::new().name("relay-exit".into()).spawn(move || {
+            std::thread::sleep(limit);
+            log_line!("exit", "closing took too long; ending Relay now");
+            unsafe {
+                use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                let _ = TerminateProcess(GetCurrentProcess(), 0);
+            }
+        });
     }
 
     pub(super) fn run(
@@ -1261,6 +1666,7 @@ mod window {
         wake: impl Fn() + Send + Sync + 'static,
         start: Start,
         links: Option<crate::single_instance::Inbox>,
+        previous: crate::client_log::Previous,
     ) -> i32 {
         let events: Events = Arc::new(Mutex::new(events));
         let (script_sender, scripts) = mpsc::channel::<String>();
@@ -1291,6 +1697,11 @@ mod window {
             ..Default::default()
         };
         let profile = config.join("web-profile");
+        reset_profile(&config, &profile);
+        let crashes = previous.failed_starts >= 2;
+        if crashes {
+            send(&events, HostEvent::Update { install: false });
+        }
         let bridge_config = config.clone();
         let show = Arc::new(AtomicBool::new(false));
         let ending = Arc::new(AtomicBool::new(false));
@@ -1342,14 +1753,35 @@ mod window {
                         }
                     }),
                 };
-                let thread = std::thread::spawn(move || {
-                    if let Err(error) = fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
-                    {
-                        eprintln!("relay-web: {error}");
+                let bridge_down = Arc::new(Mutex::new(None));
+                let ended = bridge_down.clone();
+                let ended_repaint = cc.egui_ctx.clone();
+                let thread = std::thread::Builder::new().name("relay-bridge".into()).spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        fluxer_bridge::run(inbox, wake, host, &bridge_config, start)
+                    }));
+                    let error = match result {
+                        Ok(Ok(())) => return,
+                        Ok(Err(error)) => error,
+                        Err(_) => "an internal fault".to_owned(),
+                    };
+                    log_line!("window", "the bridge ended: {error}");
+                    if let Ok(mut ended) = ended.lock() {
+                        *ended = Some(error);
                     }
+                    ended_repaint.request_repaint();
                 });
-                if let Ok(mut bridge) = bridge_thread.lock() {
-                    *bridge = Some(thread);
+                match thread {
+                    Ok(thread) => {
+                        if let Ok(mut bridge) = bridge_thread.lock() {
+                            *bridge = Some(thread);
+                        }
+                    }
+                    Err(error) => {
+                        if let Ok(mut down) = bridge_down.lock() {
+                            *down = Some(error.to_string());
+                        }
+                    }
                 }
                 if let Some(links) = &links {
                     let window = cc.egui_ctx.clone();
@@ -1372,7 +1804,10 @@ mod window {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
                     view: None,
-                    failed: None,
+                    watch: Watch::new(),
+                    trouble: crashes.then_some(Trouble::Crashes),
+                    retry: None,
+                    bridge_down,
                     client,
                     events,
                     scripts,
@@ -1413,12 +1848,12 @@ mod window {
         if let Some(thread) = bridge.lock().ok().and_then(|mut bridge| bridge.take()) {
             let _ = thread.join();
         }
+        crate::client_log::end_run();
         match result {
             Ok(()) => 0,
-            Err(error) => {
-                eprintln!("Relay could not open its window: {error}");
-                1
-            }
+            Err(error) => crate::start_problem::fatal(&format!(
+                "Windows could not open its window. This is usually the graphics driver: restart the PC, and update the driver if it happens again.\n\n({error})"
+            )),
         }
     }
 }
@@ -1539,7 +1974,7 @@ mod loopback {
         {
             Ok(runtime) => runtime,
             Err(error) => {
-                eprintln!("relay-web: cannot start the loopback server: {error}");
+                log_line!("window", "cannot start the loopback server: {error}");
                 return;
             }
         };
@@ -1551,14 +1986,14 @@ mod loopback {
             let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
                 Ok(listener) => listener,
                 Err(error) => {
-                    eprintln!("relay-web: cannot listen on 127.0.0.1:{port}: {error}");
+                    log_line!("window", "cannot listen on 127.0.0.1:{port}: {error}");
                     shared.send(HostEvent::Quit);
                     return;
                 }
             };
             println!("relay-web: serving on http://127.0.0.1:{port}");
             if let Err(error) = axum::serve(listener, app).await {
-                eprintln!("relay-web: the loopback server stopped: {error}");
+                log_line!("window", "the loopback server stopped: {error}");
             }
             shared.send(HostEvent::Quit);
         });

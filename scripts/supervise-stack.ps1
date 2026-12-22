@@ -43,12 +43,23 @@ Assert-NoHostingRedirect $record.sfu_exe
 if($record.public_mode){Assert-NoHostingRedirect $record.caddy_exe}
 $shutdownRequested=$false
 $shutdownDeadline=$null
+# Windows can fail to describe a running process for a moment. One such miss
+# must not stop a server that people are using.
+$relayMissing=0
+$childMissing=0
 while($true){
     $relay=Get-OwnedStackProcess $record.relay_pid $record.relay_exe $record.relay_started_at
-    if(-not $relay){break}
+    if($relay){$relayMissing=0}
+    else{
+        $relayMissing++
+        if($relayMissing -ge 3){break}
+        Start-Sleep -Milliseconds 200
+        continue
+    }
     $video=Get-OwnedStackProcess $record.sfu_pid $record.sfu_exe $record.sfu_started_at
     $gateway=if($record.public_mode){Get-OwnedStackProcess $record.caddy_pid $record.caddy_exe $record.caddy_started_at}else{$true}
-    if((-not $video -or -not $gateway) -and -not $shutdownRequested){
+    if($video -and $gateway){$childMissing=0}else{$childMissing++}
+    if($childMissing -ge 3 -and -not $shutdownRequested){
         # If media or public HTTPS fails, stop the complete stack. Graceful
         # control verifies its private instance token. Fallback also checks
         # exact executable and creation time before stopping the process.

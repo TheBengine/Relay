@@ -142,7 +142,7 @@ impl State {
     fn local(&mut self, core: &Core) -> &mut Local {
         self.local.get_or_insert_with(|| {
             let mut local = Local::open(core.data_dir()).unwrap_or_else(|error| {
-                eprintln!("relay-web: cannot read the people file: {error}");
+                log_line!("bridge", "cannot read the people file: {error}");
                 Local::default()
             });
             local.system_locale = Some(system_locale().into());
@@ -153,7 +153,7 @@ impl State {
     fn save_local(&self, core: &Core) {
         if let Some(local) = &self.local {
             if let Err(error) = local.save(core.data_dir()) {
-                eprintln!("relay-web: cannot save the people file: {error}");
+                log_line!("bridge", "cannot save the people file: {error}");
             }
         }
     }
@@ -957,7 +957,7 @@ fn op(core: &mut Core, op: u8, data: &Value) -> bool {
             start_calls(core, calls, Then::NoContent, Vec::new(), None, None)
         }
         Ok(_) => {}
-        Err(error) => eprintln!("relay-web: status not sent: {error}"),
+        Err(error) => log_line!("bridge", "status not sent: {error}"),
     }
     true
 }
@@ -1229,6 +1229,6 @@ fn tick(core: &mut Core) {
         }));
     }
     while let Some(error) = notifications.take_error() {
-        eprintln!("relay-web: notifications: {error}");
+        log_line!("bridge", "notifications: {error}");
     }
 }

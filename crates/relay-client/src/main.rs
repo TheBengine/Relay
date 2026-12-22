@@ -7,6 +7,11 @@
     windows_subsystem = "windows"
 )]
 
+// First: `log_line!` is used by every module below.
+#[macro_use]
+mod client_log;
+mod page_watch;
+mod start_problem;
 mod access_check;
 mod audio_wake;
 mod audio_model_lab;
@@ -215,7 +220,19 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
+    // Helper runs (the installer registering links or the start with Windows)
+    // and isolated runs end with a code, not with a dialog.
+    let ordinary = args.iter().skip(1).all(|arg| {
+        arg == "--start-in-tray" || arg.starts_with("--wait-for-installer=")
+    }) && !invitation_launch::STORAGE_OVERRIDES
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    start_problem::set_silent(!ordinary);
+    if let Some(folder) = client_log::folder_for(&args) {
+        client_log::open(&folder);
+    }
     if !installation.is_ready() {
+        log_line!("start", "the installation is not whole: {}", installation.diagnostic());
         #[cfg(windows)]
         if matches!(url_protocol::operation(&args), Ok(Some(_)))
             || args.iter().any(|arg| matches!(arg.as_str(), "--register-windows-startup" | "--unregister-windows-startup")) {
@@ -229,8 +246,7 @@ fn main() -> eframe::Result<()> {
         std::process::exit(2);
     }
     if original_args.iter().any(|arg| arg.to_str().is_none()) {
-        eprintln!("Relay could not read its startup request.");
-        std::process::exit(2);
+        start_problem::fatal("It was started with a request it cannot read.");
     }
     let intent = match invitation_launch::parse(&args) {
         Ok(intent) => intent,
@@ -244,8 +260,7 @@ fn main() -> eframe::Result<()> {
     let personal = match invitation_launch::personal(&args, storage_override) {
         Ok(personal) => personal,
         Err(error) => {
-            eprintln!("Cannot open Relay profile: {error}");
-            std::process::exit(2);
+            start_problem::fatal(&error);
         }
     };
     let initial = match intent {
@@ -307,7 +322,34 @@ fn main() -> eframe::Result<()> {
     }
     #[cfg(windows)]
     let _main_owner = if personal {
-        match if start_in_tray { single_instance::start_in_background() } else { single_instance::start(None) } {
+        let elect = || if start_in_tray { single_instance::start_in_background() } else { single_instance::start(None) };
+        let mut elected = elect();
+        // The first one may just be slow to start.
+        let patience = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while matches!(elected, Err(single_instance::BUSY)) && std::time::Instant::now() < patience {
+            elected = elect();
+        }
+        // A Relay that hangs, also while it closes, used to swallow every new
+        // start: nothing happened until the PC was restarted.
+        if matches!(elected, Err(single_instance::BUSY)) && !start_in_tray {
+            log_line!("start", "another Relay is open and does not answer");
+            if start_problem::ask("Relay is already open, but it does not answer. It may still be starting.\n\nEnd it and start Relay again? A call you are in ends.") {
+                log_line!("start", "the person chose to end the other Relay");
+                if let Err(error) = single_instance::end_unresponsive() {
+                    log_line!("start", "the other Relay could not be ended: {error}");
+                }
+                for _ in 0..20 {
+                    elected = elect();
+                    if elected.is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            } else {
+                return Ok(());
+            }
+        }
+        match elected {
             Ok(single_instance::Start::Owner(owner, inbox)) => {
                 launch.inbox = Some(inbox);
                 launch.register_protocol =
@@ -315,10 +357,7 @@ fn main() -> eframe::Result<()> {
                 Some(owner)
             }
             Ok(single_instance::Start::Forwarded) => return Ok(()),
-            Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(2);
-            }
+            Err(error) => start_problem::fatal(error),
         }
     } else {
         None
@@ -326,25 +365,27 @@ fn main() -> eframe::Result<()> {
     #[cfg(windows)]
     startup::initialize(startup::allowed(personal, &installation));
     if let Err(error) = profile_paths::configure(&args) {
-        eprintln!("Cannot open Relay profile: {error}");
-        std::process::exit(2);
+        start_problem::fatal(&error);
     }
     // The normal profile may live in a folder the user chose in Settings.
     // Explicit profiles and storage overrides keep their own isolation.
     if !storage_override && matches!(profile_paths::requested_root(&args), Ok(None)) {
-        if let Err(error) = data_location::startup(personal) {
-            eprintln!("Cannot open Relay data: {error}");
-            std::process::exit(2);
+        match data_location::startup(personal) {
+            Ok(true) => {}
+            Ok(false) => std::process::exit(2),
+            Err(error) => start_problem::fatal(&error),
         }
     }
+    let previous = client_log::begin_run();
+    log_line!("start", "Relay {} starts{}", env!("CARGO_PKG_VERSION"), if start_in_tray { " in the notification area" } else { "" });
     relay_updater::initialize_tls_provider();
     #[cfg(all(feature = "web-ui", any(windows, feature = "web-ui-loopback")))]
     {
-        std::process::exit(web_shell::run(launch));
+        std::process::exit(web_shell::run(launch, previous));
     }
     #[cfg(not(all(feature = "web-ui", any(windows, feature = "web-ui-loopback"))))]
     {
-        let _ = launch;
+        let _ = (launch, previous);
         eprintln!("The Relay app runs on Windows. Developers: relay-web --loopback");
         std::process::exit(2);
     }

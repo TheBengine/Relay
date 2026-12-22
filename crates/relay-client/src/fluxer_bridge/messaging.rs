@@ -2408,7 +2408,7 @@ fn store_local(core: &Core) {
         .and_then(|()| std::fs::write(&temporary, text))
         .and_then(|()| std::fs::rename(&temporary, &path));
     if let Err(error) = written {
-        eprintln!("relay-web: could not keep saved messages: {error}");
+        log_line!("bridge", "could not keep saved messages: {error}");
     }
 }
 
