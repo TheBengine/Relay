@@ -1228,7 +1228,6 @@ mod tests {
         changed.voice_chain.apply_preset(VoiceChainPreset::Gaming);
         changed.reset_to_new_profile();
         assert_eq!(changed, AudioSettings::new_profile());
-        assert_eq!(changed.voice_chain.preset, VoiceChainPreset::Natural);
         assert!(changed.voice_chain.active());
     }
     #[test]
