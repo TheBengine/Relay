@@ -41,8 +41,11 @@ fn automatic_checks() -> bool {
     media::prefs_get::<bool>("automatic_update_checks").unwrap_or(true)
 }
 
+/// A call that is being joined again has no running sound engine, and its
+/// connection is the last place for an update check or a download.
 fn in_call() -> bool {
-    media::if_engine(|engine| engine.is_active() || engine.is_starting()).unwrap_or(false)
+    crate::fluxer_bridge::voice::call_server().is_some()
+        || media::if_engine(|engine| engine.is_active() || engine.is_starting()).unwrap_or(false)
 }
 
 fn with<R>(core: &Core, run: impl FnOnce(&mut Updates, bool) -> R) -> R {

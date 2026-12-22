@@ -1,0 +1,43 @@
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+@@ -39,6 +39,7 @@
+ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
+ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime'; // relay-patch: Relay calls
+ import {RelayConnectionLine} from '@app/relay/voice/components/RelayConnectionLine'; // relay-patch: Relay calls
++import {relayCallState} from '@app/relay/voice/RelayCallState'; // relay-patch: is there sound
+ import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom'; // relay-patch: Relay calls
+ import {RelayScreens} from '@app/relay/screens'; // relay-patch: Relay's voice settings
+ import StageOptimisticRoles from '@app/features/voice/state/StageOptimisticRoles';
+@@ -60,6 +61,12 @@
+ 	message: 'Connecting...',
+ 	comment: 'Voice connection status while joining or reconnecting.',
+ 	context: 'voice-connection-status',
++});
++// relay-patch: Relay repairs a call in place, so the page stays connected meanwhile.
++const RECONNECTING_DESCRIPTOR = msg({
++	message: 'Reconnecting...',
++	comment:
++		'Overlay status in the voice call view while reconnecting after a drop. Trailing ellipsis indicates in-progress.',
+ });
+ const DISCONNECTED_DESCRIPTOR = msg({
+ 	message: 'Disconnected',
+@@ -179,14 +186,16 @@
+ 	const isPrivateChannel = channel.isPrivate();
+ 	const isStage = channel.isStage();
+ 	const stageRole = StageOptimisticRoles.roleOf(voiceState?.channel_id === channel.id ? voiceState : null);
++	const relaySound = relayCall ? relayCallState.sound : 'up'; // relay-patch
+ 	const getStatusText = () => {
+-		if (isConnecting) return i18n._(CONNECTING_DESCRIPTOR);
++		if (relaySound === 'reconnecting') return i18n._(RECONNECTING_DESCRIPTOR); // relay-patch
++		if (isConnecting || relaySound !== 'up') return i18n._(CONNECTING_DESCRIPTOR);
+ 		if (isConnected && isStage) return i18n._(IN_STAGE_STATUS_DESCRIPTOR);
+ 		if (isConnected) return i18n._(VOICE_IN_CHAT_DESCRIPTOR);
+ 		return i18n._(DISCONNECTED_DESCRIPTOR);
+ 	};
+ 	const getStatusClass = () => {
+-		if (isConnecting) return styles.statusConnecting;
++		if (isConnecting || relaySound !== 'up') return styles.statusConnecting; // relay-patch
+ 		if (isConnected) return styles.statusConnected;
+ 		return styles.statusDisconnected;
+ 	};
