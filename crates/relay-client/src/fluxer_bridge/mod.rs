@@ -1357,6 +1357,7 @@ pub(crate) fn run(
     }
     let _ = core.engine.ids().save();
     messaging::save_last_opened();
+    voice::shutdown();
     relay_only::shutdown();
     crate::embedded_network::shutdown();
     if core.quitting {
