@@ -5,19 +5,258 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{body::Incoming, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use std::{sync::Arc, time::Duration};
+use iroh::endpoint::Connection;
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::UdpSocket,
-    sync::{mpsc, Semaphore},
+    sync::{Notify, Semaphore},
     time::timeout,
 };
 
 pub const PATH: &str = "/_relay/media";
+/// The server's own video connection, which it offers instead when its video
+/// server is not reached through this program (`relay-server`, `rtc_media.rs`).
+pub const SERVER_PATH: &str = "/api/rtc/media";
 const MAX_PACKET: usize = 1600;
 const IDLE: Duration = Duration::from_secs(90);
 const WRITE_DEADLINE: Duration = Duration::from_secs(15);
-const INCOMING_QUEUE: usize = 256;
+/// Pictures which wait for longer than this are thrown away.
+const LONGEST_WAIT: Duration = Duration::from_millis(700);
+/// This much may always wait, however slow the connection seems.
+const MAY_WAIT: usize = 16 * 1024;
+/// Packets waiting at most, whatever their size.
+const MAX_WAITING: usize = 2048;
+
+/// The stream and timestamp of a picture, from the RTP header of its packets,
+/// which is not encrypted. Other packets keep the call alive and have none.
+type Picture = [u8; 8];
+
+fn picture(packet: &[u8]) -> Option<Picture> {
+    let rtp = packet.len() >= 12 && packet[0] >> 6 == 2 && !(64..96).contains(&(packet[1] & 0x7f));
+    rtp.then(|| packet[4..12].try_into().unwrap())
+}
+
+/// One packet as it goes on the stream.
+struct Packet {
+    bytes: Vec<u8>,
+    picture: Option<Picture>,
+}
+
+impl Packet {
+    fn new(packet: &[u8]) -> Self {
+        let mut bytes = Vec::with_capacity(2 + packet.len());
+        bytes.extend_from_slice(&(packet.len() as u16).to_be_bytes());
+        bytes.extend_from_slice(packet);
+        Self { bytes, picture: picture(packet) }
+    }
+}
+
+/// How packets follow each other on a video connection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Framing {
+    /// `PATH`: each with its length in front.
+    Lengths,
+    /// `SERVER_PATH`: the same, each inside a WebSocket message.
+    WebSocket,
+}
+
+impl Framing {
+    /// How an application's request for a video connection starts.
+    pub(crate) fn request(self) -> String {
+        match self {
+            Self::Lengths => format!("POST {PATH} "),
+            Self::WebSocket => format!("GET {SERVER_PATH} "),
+        }
+    }
+
+    /// The next packet, or none when the connection ended or is not a video one.
+    async fn read(self, from: &mut (impl AsyncRead + Unpin)) -> Option<Packet> {
+        if self == Self::Lengths {
+            let size = from.read_u16().await.ok()? as usize;
+            if size == 0 || size > MAX_PACKET {
+                return None;
+            }
+            let mut packet = vec![0; size];
+            from.read_exact(&mut packet).await.ok()?;
+            return Some(Packet::new(&packet));
+        }
+        // RFC 6455, 5.2. The frame goes on exactly as it came.
+        let mut bytes = vec![0; 2];
+        from.read_exact(&mut bytes).await.ok()?;
+        let (whole_binary, masked) = (bytes[0] == 0x82, bytes[1] & 0x80 != 0);
+        let mut size = usize::from(bytes[1] & 0x7f);
+        if size > 125 {
+            bytes.resize(if size == 126 { 4 } else { 10 }, 0);
+            from.read_exact(&mut bytes[2..]).await.ok()?;
+            size = bytes[2..].iter().fold(0usize, |size, byte| size << 8 | usize::from(*byte));
+        }
+        if size > MAX_PACKET + 2 {
+            return None;
+        }
+        let payload = bytes.len() + if masked { 4 } else { 0 };
+        let header = bytes.len();
+        bytes.resize(payload + size, 0);
+        from.read_exact(&mut bytes[header..]).await.ok()?;
+        let mut start: Vec<u8> = bytes[payload..].iter().take(2 + 12).copied().collect();
+        if masked {
+            start.iter_mut().zip(bytes[header..payload].iter().cycle()).for_each(|(byte, mask)| *byte ^= mask);
+        }
+        let picture = start.get(2..).filter(|_| whole_binary).and_then(picture);
+        Some(Packet { bytes, picture })
+    }
+}
+
+/// Packets on their way out. When the connection cannot keep up, whole pictures
+/// are left out, the oldest first: half a picture is as good as none.
+///
+/// The largest one waiting is spared. It is the one all the others build on, a
+/// key frame, and without it the other end would only ask for the next one,
+/// which would not get through either.
+#[derive(Default)]
+struct Waiting {
+    packets: Mutex<VecDeque<Packet>>,
+    more: Notify,
+    ended: AtomicBool,
+}
+
+impl Waiting {
+    fn put(&self, packet: Packet) {
+        let mut packets = self.packets.lock().unwrap();
+        if packets.len() >= MAX_WAITING {
+            leave_out(&mut packets, None, MAY_WAIT);
+        }
+        if packets.len() < MAX_WAITING {
+            packets.push_back(packet);
+        }
+        drop(packets);
+        self.more.notify_one();
+    }
+
+    /// Nothing more comes. Pictures are of no use then, a goodbye is.
+    fn end(&self) {
+        self.packets.lock().unwrap().retain(|packet| packet.picture.is_none());
+        self.ended.store(true, Ordering::Release);
+        self.more.notify_one();
+    }
+
+    /// The next packet to send, none after the end. `sending` is the picture the last one was from,
+    /// and `may_wait` the bytes this connection sends in `LONGEST_WAIT`.
+    async fn next(&self, sending: Option<Picture>, may_wait: usize) -> Option<Packet> {
+        loop {
+            {
+                let mut packets = self.packets.lock().unwrap();
+                // Looked at once per picture, so a begun one is always finished.
+                if packets.front().is_some_and(|packet| packet.picture != sending) {
+                    leave_out(&mut packets, sending, may_wait);
+                }
+                let packet = packets.pop_front();
+                if packet.is_some() || self.ended.load(Ordering::Acquire) {
+                    return packet;
+                }
+            }
+            self.more.notified().await;
+        }
+    }
+}
+
+fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait: usize) {
+    if packets.iter().map(|packet| packet.bytes.len()).sum::<usize>() <= may_wait {
+        return;
+    }
+    // The pictures waiting, in order, with their sizes.
+    let mut pictures: Vec<(Picture, usize)> = Vec::new();
+    for packet in packets.iter() {
+        let Some(this) = packet.picture.filter(|this| Some(*this) != sending) else { continue };
+        match pictures.iter_mut().rev().find(|(other, _)| *other == this) {
+            Some((_, size)) => *size += packet.bytes.len(),
+            None => pictures.push((this, packet.bytes.len())),
+        }
+    }
+    let mut from = 0;
+    while let Some((at, largest)) =
+        pictures[from..].iter().map(|(_, size)| *size).enumerate().max_by_key(|(_, size)| *size)
+    {
+        let all: usize = pictures[from..].iter().map(|(_, size)| size).sum();
+        if all - largest <= may_wait {
+            break;
+        }
+        from += at.max(1);
+    }
+    let left_out: HashSet<Picture> = pictures[..from].iter().map(|(this, _)| *this).collect();
+    packets.retain(|packet| packet.picture.is_none_or(|this| !left_out.contains(&this)));
+}
+
+/// While pictures are sent, QUIC takes little more than it can send at once.
+/// Otherwise it would accept megabytes, and nothing here could be thrown away.
+pub(crate) struct ShortBacklog(Connection);
+
+impl ShortBacklog {
+    pub(crate) fn new(connection: Connection) -> Self {
+        Self(connection)
+    }
+    /// Returns how many bytes the connection sends in `LONGEST_WAIT`.
+    fn adjust(&self) -> usize {
+        let paths = self.0.paths();
+        let Some(path) = paths.iter().find(|path| path.is_selected()).map(|path| path.stats()) else {
+            return MAY_WAIT;
+        };
+        self.0.set_send_window(path.cwnd + (path.cwnd / 4).max(3_000));
+        let round_trips = LONGEST_WAIT.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
+        ((path.cwnd as f64 * round_trips) as usize).max(MAY_WAIT)
+    }
+}
+
+impl Drop for ShortBacklog {
+    fn drop(&mut self) {
+        // Another call on this connection sets it again with its next packet.
+        self.0.set_send_window(crate::host::SEND_WINDOW);
+    }
+}
+
+/// Sends packets until there are no more, or the connection ends.
+async fn send_waiting<W: AsyncWrite + Unpin>(
+    waiting: &Waiting,
+    writer: &mut W,
+    write_deadline: Duration,
+    backlog: Option<&ShortBacklog>,
+) -> Option<()> {
+    let (mut sending, mut may_wait) = (None, MAY_WAIT);
+    while let Some(packet) = waiting.next(sending, may_wait).await {
+        sending = packet.picture;
+        may_wait = backlog.map_or(usize::MAX, ShortBacklog::adjust);
+        timeout(write_deadline, writer.write_all(&packet.bytes)).await.ok()?.ok()?;
+    }
+    Some(())
+}
+
+/// Passes packets on from a video connection on this computer to the other
+/// one. Ends when either connection ends or sends something else.
+pub(crate) async fn pass_on<R, W>(mut from: R, to: &mut W, framing: Framing, backlog: ShortBacklog)
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let waiting = Waiting::default();
+    let read = async {
+        while let Some(packet) = framing.read(&mut from).await {
+            waiting.put(packet);
+        }
+        waiting.end();
+        std::future::pending::<()>().await
+    };
+    tokio::select! {
+        _ = read => {},
+        _ = send_waiting(&waiting, to, WRITE_DEADLINE, Some(&backlog)) => {},
+    }
+}
 
 fn reply(status: StatusCode, text: String) -> Response<Body> {
     let mut result = Response::new(
@@ -36,6 +275,7 @@ pub async fn handle(
     mut request: Request<Incoming>,
     port: u16,
     slots: Arc<Semaphore>,
+    connection: Connection,
 ) -> Response<Body> {
     if port == 0
         || request.uri().query().is_some()
@@ -84,6 +324,8 @@ pub async fn handle(
     {
         return reply(StatusCode::SERVICE_UNAVAILABLE, "Video is not ready".into());
     }
+    // A key frame comes at once, and Windows by default holds only 64 KB of it.
+    let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(1024 * 1024);
     let upgraded = hyper::upgrade::on(&mut request);
     let socket = Arc::new(socket);
     tokio::spawn(async move {
@@ -92,7 +334,8 @@ pub async fn handle(
             return;
         };
         let (reader, writer) = tokio::io::split(TokioIo::new(stream));
-        pump(reader, writer, socket, IDLE, WRITE_DEADLINE).await;
+        let backlog = ShortBacklog::new(connection);
+        pump(reader, writer, socket, IDLE, WRITE_DEADLINE, Some(backlog)).await;
     });
     let mut result = reply(StatusCode::SWITCHING_PROTOCOLS, String::new());
     result
@@ -110,6 +353,7 @@ async fn pump<R, W>(
     socket: Arc<UdpSocket>,
     idle: Duration,
     write_deadline: Duration,
+    backlog: Option<ShortBacklog>,
 ) where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -133,8 +377,8 @@ async fn pump<R, W>(
             }
         }
     };
-    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INCOMING_QUEUE);
-    let incoming_read = async move {
+    let waiting = Waiting::default();
+    let incoming_read = async {
         let mut packet = [0; MAX_PACKET + 1];
         loop {
             let Ok(size) = timeout(idle, socket.recv(&mut packet)).await.ok()? else {
@@ -147,24 +391,10 @@ async fn pump<R, W>(
             if size > MAX_PACKET {
                 continue;
             }
-            // Drop excess RTP datagrams at the UDP boundary when the QUIC
-            // link is momentarily congested, instead of tearing down the
-            // entire media tunnel or corrupting stream framing.
-            let _ = tx.try_send(packet[..size].to_vec());
+            waiting.put(Packet::new(&packet[..size]));
         }
     };
-    let incoming_write = async move {
-        while let Some(frame) = rx.recv().await {
-            timeout(write_deadline, async {
-                writer.write_u16(frame.len() as u16).await?;
-                writer.write_all(&frame).await
-            })
-            .await
-            .ok()?
-            .ok()?;
-        }
-        None::<()>
-    };
+    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref());
     tokio::select! {
         _ = outgoing => {},
         _ = incoming_read => {},
@@ -190,6 +420,7 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
         ));
         // Nobody listens: the system answers each packet with an error.
         drop(sfu);
@@ -234,12 +465,13 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
         ));
 
-        // Burst more packets than INCOMING_QUEUE while peer is stalled for 450 ms
+        // Burst far more than the pipe holds while peer is stalled for 450 ms
         // (longer than the old 300 ms fatal write timeout).
         let burst = vec![0xABu8; 400];
-        for _ in 0..(INCOMING_QUEUE + 64) {
+        for _ in 0..320 {
             sfu.send_to(&burst, tunnel_addr).await.unwrap();
         }
         tokio::time::sleep(Duration::from_millis(450)).await;
@@ -270,5 +502,119 @@ mod tests {
             .expect("marker packet should arrive with intact framing");
         assert!(seen >= 9);
         handle.abort();
+    }
+
+    /// One picture's packets, `at` being its time.
+    fn packets(at: u32, count: usize) -> impl Iterator<Item = Packet> {
+        (0..count).map(move |_| {
+            let mut packet = vec![0u8; 1000];
+            (packet[0], packet[1]) = (0x80, 96);
+            packet[4..8].copy_from_slice(&at.to_be_bytes());
+            Packet::new(&packet)
+        })
+    }
+    /// The times of the pictures left, with the packets of each.
+    async fn left(waiting: &Waiting, may_wait: usize) -> Vec<(u32, usize)> {
+        let (mut sending, mut left) = (None, Vec::<(u32, usize)>::new());
+        while let Ok(Some(packet)) = timeout(Duration::from_millis(20), waiting.next(sending, may_wait)).await {
+            sending = packet.picture;
+            let Some(id) = sending else { continue };
+            let at = u32::from_be_bytes(id[..4].try_into().unwrap());
+            match left.last_mut() {
+                Some((last, count)) if *last == at => *count += 1,
+                _ => left.push((at, 1)),
+            }
+        }
+        left
+    }
+
+    #[tokio::test]
+    async fn too_much_waiting_leaves_out_whole_old_pictures() {
+        let waiting = Waiting::default();
+        (1..=10).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(10, 10)]);
+        // What fits is all sent.
+        (1..=3).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(1, 5), (2, 5), (3, 5)]);
+    }
+
+    #[tokio::test]
+    async fn a_key_frame_is_kept_whole_with_the_pictures_after_it() {
+        let waiting = Waiting::default();
+        (1..=5).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
+        packets(6, 200).for_each(|packet| waiting.put(packet));
+        (7..=10).flat_map(|at| packets(at, 2)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(6, 200), (7, 2), (8, 2), (9, 2), (10, 2)]);
+    }
+
+    #[tokio::test]
+    async fn a_begun_picture_is_finished_and_what_keeps_the_call_alive_is_sent() {
+        let waiting = Waiting::default();
+        packets(1, 30).for_each(|packet| waiting.put(packet));
+        let first = waiting.next(None, usize::MAX).await.unwrap();
+        waiting.put(Packet::new(b"\0\x01 a connectivity check"));
+        (2..=9).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
+        let (mut sending, mut begun, mut other) = (first.picture, 1, 0);
+        while let Ok(Some(packet)) = timeout(Duration::from_millis(20), waiting.next(sending, 20_000)).await {
+            begun += usize::from(packet.picture == first.picture);
+            other += usize::from(packet.picture.is_none());
+            sending = packet.picture;
+        }
+        assert_eq!((begun, other), (30, 1));
+    }
+
+    #[tokio::test]
+    async fn the_number_waiting_is_bounded() {
+        let waiting = Waiting::default();
+        for at in 0..3 * MAX_WAITING as u32 {
+            packets(at, 1).for_each(|packet| waiting.put(packet));
+            waiting.put(Packet::new(b"flood"));
+            assert!(waiting.packets.lock().unwrap().len() <= MAX_WAITING);
+        }
+    }
+
+    #[tokio::test]
+    async fn websocket_packets_go_on_as_they_came_and_show_their_picture() {
+        use tokio_tungstenite::tungstenite::{
+            protocol::{Role, WebSocketConfig},
+            Message, WebSocket,
+        };
+        let video = packets(7, 1).next().unwrap();
+        // The application masks what it sends, the server does not.
+        for role in [Role::Client, Role::Server] {
+            let written = std::io::Cursor::new(Vec::new());
+            let mut socket = WebSocket::from_raw_socket(written, role, Some(WebSocketConfig::default()));
+            let small = Packet::new(b"\0\x01 a check");
+            for message in [
+                Message::Binary(video.bytes.clone().into()),
+                Message::Binary(small.bytes.clone().into()),
+                Message::Ping(vec![1, 2].into()),
+                Message::Close(None),
+            ] {
+                socket.send(message).unwrap();
+            }
+            let written = std::mem::take(socket.get_mut().get_mut());
+            let (mut from, mut read) = (written.as_slice(), Vec::new());
+            let mut pictures = Vec::new();
+            while let Some(packet) = Framing::WebSocket.read(&mut from).await {
+                read.extend(packet.bytes);
+                pictures.push(packet.picture);
+            }
+            assert_eq!(read, written);
+            assert_eq!(pictures, [video.picture, None, None, None]);
+        }
+        // Far too large for a packet: not a video connection.
+        let mut large = &[0x82u8, 127, 0, 0, 0, 0, 1, 0, 0, 0][..];
+        assert!(Framing::WebSocket.read(&mut large).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_goodbye_is_sent_after_the_end_but_old_pictures_are_not() {
+        let waiting = Waiting::default();
+        packets(1, 3).for_each(|packet| waiting.put(packet));
+        waiting.put(Packet::new(b"goodbye"));
+        waiting.end();
+        assert_eq!(waiting.next(None, usize::MAX).await.unwrap().bytes, b"\0\x07goodbye");
+        assert!(waiting.next(None, usize::MAX).await.is_none());
     }
 }

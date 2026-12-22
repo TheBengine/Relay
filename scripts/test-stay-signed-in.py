@@ -270,8 +270,19 @@ def signed_in(steps, address, urls, name):
         return {entry["url"] for entry in listed if entry["connected"]} >= set(urls)
 
     steps.until("a connection to every saved login", connected)
-    if steps.has("Sign in again") or not page.evaluate("location.pathname.startsWith('/channels')"):
-        steps.stop("the window asks for a sign-in")
+
+    # A page which signs in by itself passes its sign-in address for a moment.
+    # It must not stay there, and not come back to it.
+    def not_asked():
+        return page.evaluate("location.pathname.startsWith('/channels')") and not steps.has("Sign in again")
+
+    def stays_open():
+        if not not_asked():
+            return False
+        time.sleep(1)
+        return not_asked()
+
+    steps.until("the window staying open without asking for a sign-in", stays_open, 15)
     steps.done(name)
 
 

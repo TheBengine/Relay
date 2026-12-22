@@ -1130,6 +1130,16 @@ impl<T: ConnectionState> Connection<T> {
         self.inner.set_max_concurrent_uni_streams(count)
     }
 
+    /// Sets how many bytes may be sent, or wait to be sent, without being confirmed.
+    ///
+    /// See [`QuicTransportConfigBuilder::send_window`].
+    ///
+    /// [`QuicTransportConfigBuilder::send_window`]: super::QuicTransportConfigBuilder::send_window
+    #[inline]
+    pub fn set_send_window(&self, send_window: u64) {
+        self.inner.set_send_window(send_window)
+    }
+
     /// Sets the connection-level flow control receive window.
     ///
     /// See [`QuicTransportConfigBuilder::receive_window`].

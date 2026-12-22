@@ -13,5 +13,7 @@ per-path counter snapshots and exposes the oldest as a loss baseline. Upstream 1
 the selector on connection/path events. Keep the upstream upgrade and
 hole-punch timer separate. The relay-test-transport dev feature exposes the upstream in-memory transport
 from src/lib.rs to run offline multipath tests without a public relay.
+Connection::set_send_window in src/endpoint/connection.rs passes on the noq
+function of the same name, which upstream 1.3.0 does not offer.
 Remove this patch when upgrading to a version
 that provides periodic path selection, and rerun the helper tests.
