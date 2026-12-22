@@ -9,6 +9,8 @@ import {action, makeObservable, observable, observableRef} from 'mobx';
 import type {RelayHostLike} from './RelayHostLike';
 
 export type RelayCallPhase = 'idle' | 'ringing' | 'joining' | 'connecting' | 'connected' | 'paused';
+/** Whether sound goes through: `reconnecting` after it once did in this call. */
+export type RelaySound = 'up' | 'connecting' | 'reconnecting';
 export type RelayLineQuality = 'good' | 'fair' | 'poor' | 'unknown';
 
 export interface RelayConnectionLine {
@@ -47,6 +49,8 @@ function ids(value: unknown): Array<string> {
 
 export class RelayCallState {
 	phase: RelayCallPhase = 'idle';
+	/** Sound has gone through since this call began. */
+	private soundWasUp = false;
 	muted = false;
 	deafened = false;
 	camera = false;
@@ -65,8 +69,9 @@ export class RelayCallState {
 	private unsubscribe: (() => void) | null = null;
 
 	constructor() {
-		makeObservable<RelayCallState, 'apply'>(this, {
+		makeObservable<RelayCallState, 'apply' | 'soundWasUp'>(this, {
 			phase: observable,
+			soundWasUp: observable,
 			muted: observable,
 			deafened: observable,
 			camera: observable,
@@ -100,6 +105,12 @@ export class RelayCallState {
 
 	get inCall(): boolean {
 		return this.phase !== 'idle' && this.phase !== 'ringing';
+	}
+
+	/** What the call panel says. Rust pauses a call it repairs, so a pause is a break in the sound. */
+	get sound(): RelaySound {
+		if (!this.inCall || this.phase === 'connected') return 'up';
+		return this.soundWasUp ? 'reconnecting' : 'connecting';
 	}
 
 	isPriority(userId: string): boolean {
@@ -149,6 +160,8 @@ export class RelayCallState {
 				this.camera = flag(event.camera);
 				this.sharing = flag(event.sharing);
 				this.encryptionPaused = typeof event.paused === 'string' ? event.paused : null;
+				if (this.phase === 'connected') this.soundWasUp = true;
+				if (!this.inCall) this.soundWasUp = false;
 				if (this.phase === 'idle') this.connection = null;
 				return;
 			}

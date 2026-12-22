@@ -55,6 +55,25 @@ describe('RelayCallState', () => {
 		expect(state.inCall).toBe(false);
 	});
 
+	it('says reconnecting until sound is back, and connecting before it first was', () => {
+		const {host, emit} = fakeHost();
+		const state = new RelayCallState();
+		state.start(host);
+		const after = (phase: string, paused: string | null = null) => {
+			emit('call', {type: 'state', phase, paused});
+			return state.sound;
+		};
+		expect(after('joining')).toBe('connecting');
+		expect(after('paused', 'Waiting for call keys')).toBe('connecting');
+		expect(after('connected')).toBe('up');
+		// The server restarts: a pause, new keys, and only then sound.
+		expect(after('paused', 'Reconnecting your call.')).toBe('reconnecting');
+		expect(after('connecting')).toBe('reconnecting');
+		expect(after('connected')).toBe('up');
+		expect(after('idle')).toBe('up');
+		expect(after('joining')).toBe('connecting');
+	});
+
 	it('reads whisper, priority and share defaults, and sends the menu choices', async () => {
 		const {host, calls, emit} = fakeHost();
 		const state = new RelayCallState();

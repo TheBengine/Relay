@@ -652,6 +652,30 @@ fn the_page_hears_once_that_the_call_is_connected_again_after_new_keys() {
 }
 
 #[test]
+fn the_page_hears_when_the_sound_is_gone_and_when_it_is_back() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    c.watch_connection(now);
+
+    // A short hiccup is not worth a word.
+    c.engine.connected = false;
+    assert!(c.watch_connection(at(100)).is_empty());
+    c.engine.connected = true;
+    assert!(c.watch_connection(at(1000)).is_empty());
+
+    c.engine.connected = false;
+    assert!(c.watch_connection(at(2000)).is_empty());
+    let out = c.watch_connection(at(4100));
+    assert_eq!(host(&out, "state")[0]["phase"], "connecting");
+    assert!(c.watch_connection(at(5000)).is_empty(), "said once");
+
+    c.engine.connected = true;
+    let out = c.watch_connection(at(6000));
+    assert_eq!(host(&out, "state")[0]["phase"], "connected");
+}
+
+#[test]
 fn a_wait_for_call_keys_while_joining_ends_when_the_join_succeeds() {
     // The second person to enter an encrypted call: the room is asked for,
     // the keys come a moment later, and only then the seat.

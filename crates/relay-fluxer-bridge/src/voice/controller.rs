@@ -241,6 +241,8 @@ const RESUME_WINDOW: Duration = Duration::from_secs(120);
 /// start, for as long as someone who lost the connection still expects to be
 /// in it. A microphone never comes back later than this.
 const SOUND_LOST_AFTER: Duration = Duration::from_secs(40);
+/// The page hears that the sound is gone after this long, not at every hiccup.
+const SOUND_GONE_AFTER: Duration = Duration::from_secs(2);
 const REJOIN_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// A join that must wait for its server is dropped without an answer when the
 /// server stays away (`Core::on_server`, 30 seconds).
@@ -1091,6 +1093,12 @@ impl<E: CallEngine> CallController<E> {
                     now,
                     "The call could not reconnect. Check the connection and join again.".into(),
                 );
+            }
+            // Until then the page must not go on saying that the call is fine.
+            if now.saturating_duration_since(since) >= SOUND_GONE_AFTER
+                && self.told_phase != self.phase()
+            {
+                return vec![self.host_state()];
             }
             return Vec::new();
         }

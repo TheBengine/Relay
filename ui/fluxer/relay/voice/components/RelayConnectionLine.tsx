@@ -13,7 +13,8 @@ import styles from './RelayConnectionLine.module.css';
 
 export const RelayConnectionLine = observer(() => {
 	const line = relayCallState.connection;
-	if (!line || !relayCallState.inCall) return null;
+	// Without sound the last numbers are old; the panel says it reconnects.
+	if (!line || !relayCallState.inCall || relayCallState.sound !== 'up') return null;
 	const text = (
 		<div
 			className={`${styles.line} ${styles[line.quality]}`}
