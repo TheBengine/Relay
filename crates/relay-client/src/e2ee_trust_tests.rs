@@ -590,3 +590,48 @@ fn an_invitation_proof_upgrades_a_first_use_trust_to_verified() {
     .unwrap();
     assert!(!friend.approve_invited_host(&other).unwrap());
 }
+
+#[test]
+fn a_refused_membership_change_is_taken_back_after_reopen_but_a_call_rotation_is_not() {
+    let server = server();
+    let scope = format!("{server}/channel/general");
+    let mut alice = Actor::new(&server, "alice");
+    let bob = Actor::new(&server, "bob").listed();
+    alice.sees(&bob);
+    alice.trust_directory(true).unwrap();
+    let stage = |alice: &mut Actor, add: &[PublicDevice], create| {
+        alice
+            .stage_membership(&scope, target(), "group".into(), 2, add, &[], create)
+            .unwrap()
+    };
+    stage(&mut alice, &[], true);
+    // The first claim is not a change to an existing conversation.
+    assert!(!alice.take_back_membership(&scope).unwrap());
+    alice.committed_control(&scope, 2).unwrap();
+    let epoch = alice.device.group_state(&scope).unwrap().epoch;
+
+    let refused = stage(&mut alice, std::slice::from_ref(&bob), false);
+    alice.reopen();
+    assert_eq!(
+        alice.pending_control(&scope).unwrap().operation_id,
+        refused.operation_id
+    );
+    assert!(alice.take_back_membership(&scope).unwrap());
+    assert!(alice.pending_control(&scope).is_none());
+    alice.reopen();
+    assert_eq!(alice.device.members(&scope).unwrap().len(), 1);
+    assert_eq!(alice.device.group_state(&scope).unwrap().epoch, epoch);
+    alice
+        .encrypted_content(envelope(&scope, "m1", "still works"))
+        .unwrap();
+
+    // A delivered change stays.
+    stage(&mut alice, std::slice::from_ref(&bob), false);
+    alice.committed_control(&scope, 4).unwrap();
+    assert!(!alice.take_back_membership(&scope).unwrap());
+    assert_eq!(alice.device.members(&scope).unwrap().len(), 2);
+
+    alice.stage_call_refresh(&scope, target(), 4).unwrap();
+    assert!(!alice.take_back_membership(&scope).unwrap());
+    assert!(alice.pending_control(&scope).is_some());
+}

@@ -70,6 +70,7 @@ export const RELAY_METHODS = [
 	'connection.get',
 	'connection.patch',
 	'communities.list',
+	'communities.problems',
 	'communities.sign_out',
 	'communities.remove',
 	'panel.get',

@@ -557,6 +557,27 @@ fn with_takeover_fallback(
     result
 }
 
+fn locate(
+    source: &str,
+    pin: &RoutePin,
+    session: Option<&crate::host_locator::ReadCapability>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Option<VerifiedMove>, String> {
+    let result = with_session_fallback(discover(source, pin, cancel), session, cancel, |capability| {
+        crate::host_locator::discover_capability(capability, cancel)
+    });
+    with_takeover_fallback(result, pin, cancel, takeover::discover)
+}
+
+/// The same check for a caller that already has a thread of its own.
+pub(crate) fn find(
+    source: &str,
+    pin: &RoutePin,
+    session: Option<crate::host_locator::ReadCapability>,
+) -> Result<Option<VerifiedMove>, String> {
+    locate(source, pin, session.as_ref(), &std::sync::atomic::AtomicBool::new(false))
+}
+
 /// One bounded background probe per active connection. The network worker stays
 /// free to process Leave/mute/logout while HTTPS or iroh is being checked.
 pub struct Job {
@@ -571,11 +592,7 @@ impl Job {
         work: std::sync::Arc<std::sync::atomic::AtomicUsize>,
         wake: impl FnOnce() + Send + 'static,
     ) -> Result<Self, String> {
-        Self::spawn(work, wake, move |cancel| {
-            let result = with_session_fallback(discover(&source, &pin, cancel), session.as_ref(), cancel,
-                |capability| crate::host_locator::discover_capability(capability, cancel));
-            with_takeover_fallback(result, &pin, cancel, takeover::discover)
-        })
+        Self::spawn(work, wake, move |cancel| locate(&source, &pin, session.as_ref(), cancel))
     }
     fn spawn(
         work: std::sync::Arc<std::sync::atomic::AtomicUsize>,

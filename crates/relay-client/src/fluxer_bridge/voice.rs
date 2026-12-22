@@ -333,6 +333,11 @@ struct SharePictures {
     done: std::sync::Mutex<Vec<(String, String)>>,
 }
 
+/// The server whose connection holds the call, while there is one.
+pub(super) fn call_server() -> Option<String> {
+    VOICE.with(|voice| voice.borrow().as_ref()?.call_server.clone())
+}
+
 thread_local! {
     static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
 }

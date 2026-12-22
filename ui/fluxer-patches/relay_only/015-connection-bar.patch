@@ -1,0 +1,35 @@
+diff --git a/fluxer_app/src/features/app/components/layout/GuildsLayout.tsx b/fluxer_app/src/features/app/components/layout/GuildsLayout.tsx
+--- a/fluxer_app/src/features/app/components/layout/GuildsLayout.tsx
++++ b/fluxer_app/src/features/app/components/layout/GuildsLayout.tsx
+@@ -5,6 +5,9 @@ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {useActiveNagbars, useNagbarConditions} from '@app/features/app/components/layout/app_layout/AppLayoutHooks';
+ import {type NagbarState, NagbarType} from '@app/features/app/components/layout/app_layout/AppLayoutTypes';
+ import {NagbarContainer} from '@app/features/app/components/layout/app_layout/NagbarContainer';
++// relay-patch: says which community cannot be reached or needs a new sign-in.
++import {RelayConnectionBar} from '@app/relay/components/RelayConnectionBar';
++import RelayConnection from '@app/relay/state/RelayConnection';
+ import {MAINTENANCE_NAGBAR_TONE_KINDS} from '@app/features/app/components/layout/app_layout/nagbars/ScheduledMaintenanceNagbar';
+ import {TopNagbarContext} from '@app/features/app/components/layout/app_layout/TopNagbarContext';
+ import {
+@@ -2292,9 +2295,11 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
+ 	}, []);
+ 	const shouldShowSidebarDivider = !mobileLayout.enabled;
+ 	const nagbars =
+-		isVoiceCallFullscreenActive || activeNagbars.length === 0 ? null : (
++		// relay-patch: Relay's own connection notices stand below Fluxer's.
++		isVoiceCallFullscreenActive || activeNagbars.length + RelayConnection.rows === 0 ? null : (
+ 			<div className={styles.nagbarStack} data-flx="app.guilds-layout.nagbar-stack">
+ 				<NagbarContainer nagbars={activeNagbars} data-flx="app.guilds-layout.nagbar-container" />
++				<RelayConnectionBar isMobile={mobileLayout.enabled} />
+ 			</div>
+ 		);
+ 	return (
+@@ -2329,7 +2334,7 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
+ 				inert={mobileUnderlayInert}
+ 				data-flx="app.guilds-layout.content-container"
+ 			>
+-				<TopNagbarContext.Provider value={activeNagbars.length}>
++				<TopNagbarContext.Provider value={activeNagbars.length + RelayConnection.rows}>
+ 					<OutlineFrame
+ 						className={clsx(styles.outlineFrame, isVoiceCallFullscreenActive && styles.outlineFrameFullscreen)}
+ 						cornerCap={!isVoiceCallFullscreenActive}

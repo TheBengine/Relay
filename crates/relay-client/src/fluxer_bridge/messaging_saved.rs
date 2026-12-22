@@ -4,7 +4,6 @@
 //! Nothing here goes to a server except a file the user sends, which goes
 //! through Relay's normal (encrypted) upload.
 
-use super::{state as messaging_state, Send};
 use crate::fluxer_bridge::{Bytes, Core, Outcome};
 use crate::network::{Command, Target};
 use relay_fluxer_bridge::engine::Ticket;
@@ -597,27 +596,18 @@ fn finish(core: &mut Core, group: u64) {
     };
     let mut attachment_ids = sending.attachment_ids;
     attachment_ids.extend(sending.slots.into_iter().flatten());
-    let command = Command::SendRich {
-        origin,
-        binding: None,
-        target: sending.target.clone(),
-        content: sending.content,
-        attachment_ids,
-        client_id: sending.client_id.clone(),
-        reply_to_id: sending.reply_to,
-        mentions: sending.mentions,
-    };
-    if let Err(response) = core.on_server(&sending.server_id, command) {
-        core.complete(sending.ticket, response);
-        return;
-    }
     // Answered like any sent message, when Relay confirms it.
-    messaging_state(|state| {
-        state.sends.push(Send {
-            client_id: sending.client_id,
-            ticket: sending.ticket,
-            server_id: sending.server_id,
+    super::queue_send(
+        core,
+        super::outbox::Draft {
+            origin,
             target: sending.target,
-        })
-    });
+            content: sending.content,
+            attachment_ids,
+            client_id: sending.client_id,
+            reply_to_id: sending.reply_to,
+            mentions: sending.mentions,
+        },
+        sending.ticket,
+    );
 }

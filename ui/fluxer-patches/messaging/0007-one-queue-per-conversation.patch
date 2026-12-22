@@ -1,0 +1,74 @@
+diff --git a/fluxer_app/src/features/messaging/state/MessageQueue.tsx b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+--- a/fluxer_app/src/features/messaging/state/MessageQueue.tsx
++++ b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+@@ -103,7 +103,8 @@ const YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_SELF_HOSTED_DESCRIPTOR = msg({
+ 	comment: 'Message send error on a self-hosted instance when the safety system blocks the message.',
+ });
+ const logger = new Logger('MessageQueue');
+-const DEFAULT_MAX_SIZE = 5;
++// relay-patch: messages wait in line while their server is away.
++const DEFAULT_MAX_SIZE = 50;
+ const DEV_MESSAGE_DELAY = 3000;
+ const LOCAL_SEND_RATE_LIMIT_MAX_SENDS = 5;
+ const LOCAL_SEND_RATE_LIMIT_WINDOW_MS = 2000;
+@@ -268,6 +269,24 @@ class PresignedUploadFallbackUnavailableError extends Error {
+ 	}
+ }
+ 
++// relay-patch: one line per conversation. A message that waits for its server
++// must not hold back messages to every other conversation.
++class ConversationQueue extends Queue<MessageQueuePayload, RestResponse<Message> | undefined> {
++	private readonly send: MessageQueue['drain'];
++
++	constructor(send: MessageQueue['drain']) {
++		super({logger, defaultRetryAfter: 100});
++		this.send = send;
++	}
++
++	protected drain(
++		message: MessageQueuePayload,
++		complete: (retry: RetryError | null, result?: RestResponse<Message>, error?: unknown) => void,
++	): Promise<unknown> | undefined {
++		return this.send(message, complete);
++	}
++}
++
+ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | undefined> {
+ 	private readonly maxSize: number;
+ 	private readonly abortControllers = new Map<string, AbortController>();
+@@ -275,6 +294,7 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
+ 	private readonly textareaAttachmentUploadDisposers = new Map<string, () => void>();
+ 	private readonly localSendLimiters = new Map<string, MessageLocalSendRateLimitState>();
+ 	private readonly localSendReservations = new Map<string, number>();
++	private readonly conversations = new Map<string, ConversationQueue>(); // relay-patch
+ 
+ 	constructor(maxSize = DEFAULT_MAX_SIZE) {
+ 		super({logger, defaultRetryAfter: 100});
+@@ -301,16 +321,23 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
+ 		CloudUpload.clearAll();
+ 	}
+ 
+-	isFull(): boolean {
+-		return this.queueLength >= this.maxSize;
++	// relay-patch: per conversation
++	isFull(channelId: string): boolean {
++		return (this.conversations.get(channelId)?.queueLength ?? 0) >= this.maxSize;
+ 	}
+ 
+ 	override enqueue(
+ 		message: MessageQueuePayload,
+ 		success: (result?: RestResponse<Message>, error?: unknown) => void,
+ 	): void {
+-		if (!this.isFull()) {
+-			super.enqueue(message, success);
++		// relay-patch: per conversation
++		if (!this.isFull(message.channelId)) {
++			let conversation = this.conversations.get(message.channelId);
++			if (!conversation) {
++				conversation = new ConversationQueue((entry, complete) => this.drain(entry, complete));
++				this.conversations.set(message.channelId, conversation);
++			}
++			conversation.enqueue(message, success);
+ 			return;
+ 		}
+ 		const error = new Error(`Message queue capacity of ${this.maxSize} entries was reached`);

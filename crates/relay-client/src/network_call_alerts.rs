@@ -78,10 +78,16 @@ impl Worker {
         bootstrap: &Bootstrap,
         received: Instant,
     ) -> Option<Watch> {
-        self.alert_watch(bootstrap, received, Some(bootstrap.latest_change_sequence))
+        self.alert_watch(
+            self.connection.as_ref()?,
+            bootstrap,
+            received,
+            Some(bootstrap.latest_change_sequence),
+        )
     }
     pub(super) fn alert_watch(
         &self,
+        connection: &Connection,
         bootstrap: &Bootstrap,
         received: Instant,
         cursor: Option<u64>,
@@ -93,7 +99,6 @@ impl Worker {
         {
             return None;
         }
-        let connection = self.connection.as_ref()?;
         let origin = CommandOrigin::from(connection);
         validate_bootstrap_identity(&origin.server_id, &origin.user_id, bootstrap).ok()?;
         let alerts = self.call_alerts.as_ref()?.clone();

@@ -20,6 +20,8 @@ import {setStartLoginCompleter} from '../RelayStartup';
 import {RelayHost} from '../host/RelayHost';
 import type {PanelView} from '../state/FlowTypes';
 import styles from './RelayAccountStart.module.css';
+import {observer} from 'mobx-react-lite';
+import RelayConnection from '../state/RelayConnection';
 import {RelayScreens} from './index';
 
 const OPEN_FAILED = msg({
@@ -40,7 +42,7 @@ interface CommunitiesResponse {
 	communities: Array<SavedCommunity>;
 }
 
-export function RelayAccountStart({
+export const RelayAccountStart = observer(function RelayAccountStart({
 	runtimeSnapshot,
 	onLoginComplete,
 }: {
@@ -130,6 +132,29 @@ export function RelayAccountStart({
 			)}
 		</>
 	);
+	// Servers this person already has a login on come first: after a sign-in
+	// has ended there is nothing to join again.
+	const ended = RelayConnection.problems.filter((problem) => problem.state === 'sign_in');
+	const savedLogins = (
+		<>
+			{ended.map((problem) => (
+				<p key={problem.url} className={styles.error} role="status" data-flx="relay.start.ended">
+					{problem.guest ? (
+						<Trans>Your guest place in {problem.name} has ended. Ask for a new invitation to come back.</Trans>
+					) : (
+						<Trans>Your sign-in to {problem.name} has ended.</Trans>
+					)}
+				</p>
+			))}
+			{communities.slice(0, 3).map((item) => (
+				<Button key={item.url} type="button" variant={accountReady ? 'secondary' : 'primary'} fitContainer
+					onClick={() => void RelayScreens.openFlow('sign_in', {url: item.url}, finish)}
+					data-flx="relay.start.saved-server">
+					<Trans>Sign in to {item.name || item.url}</Trans>
+				</Button>
+			))}
+		</>
+	);
 	const alert = error && <p className={styles.error} role="alert" data-flx="relay.start.error">{error}</p>;
 	const join = (
 		<Button type="button" variant="primary" fitContainer onClick={() => open('join')} data-flx="relay.start.join">
@@ -193,7 +218,8 @@ export function RelayAccountStart({
 			<h1 className={loginStyles.title}><Trans>Welcome to Relay</Trans></h1>
 			<div className={styles.actions}>
 				{accountButtons}
-				<Button type="button" variant={accountReady ? 'secondary' : 'primary'} fitContainer
+				{savedLogins}
+				<Button type="button" variant={accountReady || communities.length > 0 ? 'secondary' : 'primary'} fitContainer
 					onClick={() => changeGuestMode(true)} data-flx="relay.start.guest">
 					<Trans>Continue as guest</Trans>
 				</Button>
@@ -204,4 +230,4 @@ export function RelayAccountStart({
 			{alert}
 		</div>
 	);
-}
+});

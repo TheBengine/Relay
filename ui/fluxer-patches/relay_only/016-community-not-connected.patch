@@ -1,0 +1,58 @@
+diff --git a/fluxer_app/src/features/app/components/layout/GuildLayout.tsx b/fluxer_app/src/features/app/components/layout/GuildLayout.tsx
+--- a/fluxer_app/src/features/app/components/layout/GuildLayout.tsx
++++ b/fluxer_app/src/features/app/components/layout/GuildLayout.tsx
+@@ -8,6 +8,8 @@ import styles from '@app/features/app/components/layout/GuildLayout.module.css';
+ import {GuildNavbar} from '@app/features/app/components/layout/GuildNavbar';
+ import {MobileChatPane} from '@app/features/app/components/layout/MobileChatPager';
+ import {Nagbar} from '@app/features/app/components/layout/Nagbar';
++// relay-patch: a community Relay is not connected to has no channels to show.
++import {relayGuildNotice} from '@app/relay/components/RelayConnectionBar';
+ import {NagbarButton} from '@app/features/app/components/layout/NagbarButton';
+ import {GuildSidebarSkeleton} from '@app/features/app/components/skeleton/GuildSidebarSkeleton';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -303,10 +305,12 @@ const GuildUnavailable = observer(function GuildUnavailable({
+ 	icon: Icon,
+ 	title,
+ 	description,
++	action, // relay-patch
+ }: {
+ 	icon: Icon;
+ 	title: string;
+ 	description: string;
++	action?: React.ReactNode;
+ }) {
+ 	return (
+ 		<div
+@@ -333,6 +337,7 @@ const GuildUnavailable = observer(function GuildUnavailable({
+ 				>
+ 					{description}
+ 				</p>
++				{action}
+ 			</div>
+ 		</div>
+ 	);
+@@ -645,6 +650,7 @@ export const GuildLayout = observer(({children}: {children: React.ReactNode}) =>
+ 		);
+ 	}
+ 	if (channelId && !Channels.getChannel(channelId) && !firstAccessibleTextChannel) {
++		const relayNotice = relayGuildNotice(guild!.id); // relay-patch
+ 		return (
+ 			<TopNagbarContext.Provider value={nagbarContextValue}>
+ 				<div
+@@ -657,8 +663,14 @@ export const GuildLayout = observer(({children}: {children: React.ReactNode}) =>
+ 						<div className={styles.guildMainContent} data-flx="app.guild-layout.guild-main-content--6">
+ 							<GuildUnavailable
+ 								icon={SmileySadIcon}
+-								title={i18n._(NO_ACCESSIBLE_CHANNELS_DESCRIPTOR)}
+-								description={i18n._(YOU_DON_T_HAVE_ACCESS_TO_ANY_CHANNELS_DESCRIPTOR)}
++								// relay-patch: says why when Relay is not connected.
++								title={
++									relayNotice
++										? i18n._(relayNotice.title, {name: relayNotice.name})
++										: i18n._(NO_ACCESSIBLE_CHANNELS_DESCRIPTOR)
++								}
++								action={relayNotice?.action}
++								description={i18n._(relayNotice?.body ?? YOU_DON_T_HAVE_ACCESS_TO_ANY_CHANNELS_DESCRIPTOR)}
+ 								data-flx="app.guild-layout.guild-unavailable--5"
+ 							/>
+ 						</div>

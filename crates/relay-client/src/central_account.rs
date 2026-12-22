@@ -124,7 +124,7 @@ impl Provider {
         self.issuer.as_str() == service.issuer && self.client_id == service.client_id
     }
 
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, feature = "web-ui-loopback")))]
     pub(crate) fn owned_loopback_fixture(issuer: &str) -> Self {
         let issuer = Url::parse(issuer).expect("own fixture issuer");
         assert_eq!(issuer.scheme(), "http");

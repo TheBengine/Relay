@@ -206,7 +206,12 @@ fn explicit_empty_cursor_and_missing_legacy_cursor_are_distinct_at_response_rece
         assert_eq!(parsed.cursor, explicit.then_some(0));
         let mut watch = client
             .worker
-            .alert_watch(&parsed.bootstrap, Instant::now(), parsed.cursor)
+            .alert_watch(
+                client.worker.connection.as_ref().unwrap(),
+                &parsed.bootstrap,
+                Instant::now(),
+                parsed.cursor,
+            )
             .unwrap();
         let origin = client.command_origin();
         let mut fresh = page();

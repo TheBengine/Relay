@@ -155,6 +155,13 @@ struct PendingRotation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     proofs: Vec<CallFreshnessProof>,
 }
+/// What a membership change replaced: the exact storage entries, and what
+/// Relay noted about the group. Kept until the service has the change.
+#[derive(Clone, Serialize, Deserialize)]
+struct MembershipUndo {
+    values: Vec<(Vec<u8>, Option<Vec<u8>>)>,
+    group: GroupState,
+}
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
     version: u32,
@@ -165,6 +172,8 @@ struct Snapshot {
     groups: BTreeMap<String, GroupState>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pending_rotations: BTreeMap<String, PendingRotation>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    membership_undo: BTreeMap<String, MembershipUndo>,
 }
 
 /// Preserve the saved schema while serializing the actor's already-owned data.
@@ -179,6 +188,8 @@ struct SnapshotView<'a> {
     groups: &'a BTreeMap<String, GroupState>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pending_rotations: &'a BTreeMap<String, PendingRotation>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    membership_undo: &'a BTreeMap<String, MembershipUndo>,
 }
 
 /// Single-owner object. Never share it between UI, HTTP, and media threads.
@@ -189,6 +200,7 @@ pub struct Device {
     approved: BTreeMap<String, ApprovedDevice>,
     groups: BTreeMap<String, GroupState>,
     pending_rotations: BTreeMap<String, PendingRotation>,
+    membership_undo: BTreeMap<String, MembershipUndo>,
     blocked: bool,
     /// Devices trust on first use accepted from the directory without a
     /// KeyPackage: (identity, fingerprint). Never saved; the next directory
@@ -235,6 +247,7 @@ impl Device {
             approved: BTreeMap::new(),
             groups: BTreeMap::new(),
             pending_rotations: BTreeMap::new(),
+            membership_undo: BTreeMap::new(),
             blocked: false,
             first_use_candidates: BTreeMap::new(),
         };
@@ -721,6 +734,7 @@ impl Device {
             .merge_pending_commit(&self.provider)
             .map_err(|e| error("merge key rotation", e))?;
         self.groups.get_mut(scope).unwrap().epoch = group.epoch().as_u64();
+        self.membership_undo.remove(scope);
         Ok(MembershipChange {
             commit: encode(&commit)?,
             welcome: None,
@@ -850,6 +864,7 @@ impl Device {
                 .epoch
                 .checked_add(1)
                 .ok_or("Encryption: group epoch limit reached.")?;
+            self.membership_undo.remove(scope);
             self.pending_rotations.insert(
                 scope.into(),
                 PendingRotation {
@@ -912,7 +927,79 @@ impl Device {
             .delete(self.provider.storage())
             .map_err(|e| error("discard unpublished group claim", e))?;
         self.groups.remove(scope);
+        self.membership_undo.remove(scope);
         Ok(())
+    }
+    fn storage_values(&self) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
+        Ok(self
+            .provider
+            .storage()
+            .values
+            .read()
+            .map_err(|e| error("read device state", e))?
+            .clone())
+    }
+    /// Notes what a membership change replaced, so that `cancel_membership`
+    /// can take it back while nobody else has seen it.
+    fn note_membership_undo(
+        &mut self,
+        scope: &str,
+        before: HashMap<Vec<u8>, Vec<u8>>,
+        group: GroupState,
+    ) -> Result<()> {
+        let mut before = before;
+        let mut values = Vec::new();
+        {
+            let after = self
+                .provider
+                .storage()
+                .values
+                .read()
+                .map_err(|e| error("read device state", e))?;
+            for (key, value) in after.iter() {
+                match before.remove(key) {
+                    Some(old) if old == *value => {}
+                    old => values.push((key.clone(), old)),
+                }
+            }
+        }
+        values.extend(before.into_iter().map(|(key, old)| (key, Some(old))));
+        self.membership_undo
+            .insert(scope.into(), MembershipUndo { values, group });
+        Ok(())
+    }
+    /// The service has the change that `add_members` or `remove_members` made.
+    pub fn membership_delivered(&mut self, scope: &str) {
+        self.membership_undo.remove(scope);
+    }
+    /// Takes back the last membership change. Only for a change the service
+    /// refused and nobody received: nothing may have been sent since it was
+    /// made. Returns false when there is none that can be taken back.
+    pub fn cancel_membership(&mut self, scope: &str) -> Result<bool> {
+        self.guard_rotation_idle(scope)?;
+        let Some(undo) = self.membership_undo.remove(scope) else {
+            return Ok(false);
+        };
+        {
+            let mut values = self
+                .provider
+                .storage()
+                .values
+                .write()
+                .map_err(|e| error("restore device storage", e))?;
+            for (key, old) in undo.values {
+                match old {
+                    Some(old) => values.insert(key, old),
+                    None => values.remove(&key),
+                };
+            }
+        }
+        self.groups.insert(scope.into(), undo.group);
+        let epoch = self.load_group_for_commit(scope)?.epoch().as_u64();
+        if epoch != self.groups[scope].epoch {
+            return Err("Encryption: the key change could not be taken back.".into());
+        }
+        Ok(true)
     }
     pub fn add_members(
         &mut self,
@@ -943,6 +1030,7 @@ impl Device {
             }
             packages.push(self.validate_package(device)?);
         }
+        let (before, state) = (self.storage_values()?, self.groups[scope].clone());
         let (commit, welcome, _) = group
             .add_members(&self.provider, &self.signer, &packages)
             .map_err(|e| error("add encrypted group member", e))?;
@@ -950,6 +1038,7 @@ impl Device {
             .merge_pending_commit(&self.provider)
             .map_err(|e| error("merge member key change", e))?;
         self.groups.get_mut(scope).unwrap().epoch = group.epoch().as_u64();
+        self.note_membership_undo(scope, before, state)?;
         Ok(MembershipChange {
             commit: encode(&commit)?,
             welcome: Some(encode(&welcome)?),
@@ -990,6 +1079,7 @@ impl Device {
         if indices.len() != device_ids.len() {
             return Err("Encryption: member to remove was not found.".into());
         }
+        let (before, noted) = (self.storage_values()?, self.groups[scope].clone());
         let (commit, welcome, _) = group
             .remove_members(&self.provider, &self.signer, &indices)
             .map_err(|e| error("remove encrypted group member", e))?;
@@ -1001,6 +1091,7 @@ impl Device {
         if handover {
             state.controller = self.identity.clone();
         }
+        self.note_membership_undo(scope, before, noted)?;
         Ok(MembershipChange {
             commit: encode(&commit)?,
             welcome: welcome.map(|w| encode(&w)).transpose()?,
@@ -1013,6 +1104,29 @@ impl Device {
         group_id: &str,
         controller: Identity,
         wire: &[u8],
+    ) -> Result<()> {
+        self.join_group(scope, group_id, controller, wire, false)
+    }
+    /// As `join`, for a Welcome whose sender has left the conversation since.
+    /// The sender is not trusted: with it as a member nothing can be sent or
+    /// read here, only removed. Refusing would leave this device in a group
+    /// that it never joins and that nobody takes over.
+    pub fn join_abandoned(
+        &mut self,
+        scope: &str,
+        group_id: &str,
+        controller: Identity,
+        wire: &[u8],
+    ) -> Result<()> {
+        self.join_group(scope, group_id, controller, wire, true)
+    }
+    fn join_group(
+        &mut self,
+        scope: &str,
+        group_id: &str,
+        controller: Identity,
+        wire: &[u8],
+        abandoned: bool,
     ) -> Result<()> {
         self.guard()?;
         let previous = self.groups.get(scope).cloned();
@@ -1065,7 +1179,12 @@ impl Device {
             );
         }
         self.adopt_first_use(sender.credential(), sender.signature_key().as_slice(), false)?;
-        self.approved_member(sender.credential(), sender.signature_key().as_slice())?;
+        let trusted = self.approved_member(sender.credential(), sender.signature_key().as_slice());
+        // An untrusted sender does not vouch for the other members either.
+        let vouched = trusted.is_ok();
+        if !abandoned {
+            trusted?;
+        }
         let group = staged
             .into_group(&self.provider)
             .map_err(|e| error("join encrypted group", e))?;
@@ -1077,9 +1196,15 @@ impl Device {
             .map(|m| (m.credential, m.signature_key))
             .collect();
         for (credential, signature_key) in &leaves {
-            self.adopt_first_use(credential, signature_key, true)?;
+            self.adopt_first_use(credential, signature_key, vouched)?;
         }
-        self.validate_members(&group)?;
+        if abandoned {
+            if group.members().count() > MAX_MEMBERS {
+                return Err("Encrypted groups support at most 64 devices.".into());
+            }
+        } else {
+            self.validate_members(&group)?;
+        }
         self.groups.insert(
             scope.into(),
             GroupState {
@@ -1113,6 +1238,7 @@ impl Device {
         let message = group
             .create_message(&self.provider, &self.signer, plaintext)
             .map_err(|e| error("encrypt message", e))?;
+        self.membership_undo.remove(scope);
         encode(&message)
     }
     pub fn receive(&mut self, scope: &str, wire: &[u8]) -> Result<Received> {
@@ -1251,6 +1377,7 @@ impl Device {
                         successor.ok_or("Encryption: group key manager is missing.")?;
                 }
                 self.pending_rotations.remove(scope);
+                self.membership_undo.remove(scope);
                 Ok((
                     Received::Membership {
                         epoch: group.epoch().as_u64(),
@@ -1309,6 +1436,7 @@ impl Device {
             approved: &self.approved,
             groups: &self.groups,
             pending_rotations: &self.pending_rotations,
+            membership_undo: &self.membership_undo,
         };
         let bytes = Zeroizing::new(
             serde_json::to_vec(&snapshot).map_err(|e| error("serialize device state", e))?,
@@ -1336,6 +1464,12 @@ impl Device {
             || state.approved.len() > MAX_PINS
             || state.groups.len() > MAX_GROUPS
             || state.pending_rotations.len() > MAX_GROUPS
+            || state.membership_undo.iter().any(|(scope, undo)| {
+                state
+                    .groups
+                    .get(scope)
+                    .is_none_or(|group| group.group_id != undo.group.group_id)
+            })
             || state
                 .values
                 .iter()
@@ -1360,6 +1494,7 @@ impl Device {
             approved: state.approved,
             groups: state.groups,
             pending_rotations: state.pending_rotations,
+            membership_undo: state.membership_undo,
             blocked: false,
             first_use_candidates: BTreeMap::new(),
         };
@@ -1453,6 +1588,114 @@ mod trust_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_refused_membership_change_is_taken_back_and_the_group_goes_on() {
+        let (mut alice, mut bob, _, _) = pair();
+        let mut carol = device("carol");
+        let public = durable(&mut carol, |d| d.key_package());
+        verify(&mut alice, &public);
+        durable(&mut alice, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
+        let epoch = alice.group_state("channel:one").unwrap().epoch;
+        durable(&mut alice, |d| {
+            d.add_members("channel:one", std::slice::from_ref(&public))
+        });
+        assert_eq!(alice.members("channel:one").unwrap().len(), 3);
+        // Also after Relay was closed in between.
+        let saved = alice.checkpoint().unwrap();
+        let mut alice = Device::restore(&saved, &alice.identity().clone()).unwrap();
+        assert!(durable(&mut alice, |d| d.cancel_membership("channel:one")));
+        assert_eq!(alice.group_state("channel:one").unwrap().epoch, epoch);
+        assert_eq!(alice.members("channel:one").unwrap().len(), 2);
+        assert!(!durable(&mut alice, |d| d.cancel_membership("channel:one")));
+        for text in [b"one".as_slice(), b"two"] {
+            let wire = durable(&mut alice, |d| d.encrypt("channel:one", text));
+            assert!(matches!(
+                durable(&mut bob, |d| d.receive("channel:one", &wire)),
+                Received::Application { bytes, .. } if bytes.as_slice() == text
+            ));
+        }
+        // A removal too, and it can be made again.
+        durable(&mut alice, |d| {
+            d.remove_members("channel:one", &["bob-fixture-device".into()])
+        });
+        assert!(durable(&mut alice, |d| d.cancel_membership("channel:one")));
+        let again = durable(&mut alice, |d| {
+            d.add_members("channel:one", std::slice::from_ref(&public))
+        });
+        assert!(matches!(
+            durable(&mut bob, |d| d.receive("channel:one", &again.commit)),
+            Received::Membership { epoch: 2 }
+        ));
+    }
+
+    #[test]
+    fn a_welcome_from_someone_who_left_is_taken_over_without_trusting_them() {
+        let (mut alice, mut bob, mut carol) = (device("alice"), device("bob"), device("carol"));
+        let b = durable(&mut bob, |d| d.key_package());
+        let c = durable(&mut carol, |d| d.key_package());
+        verify(&mut alice, &b);
+        verify(&mut alice, &c);
+        verify(&mut bob, &c);
+        verify(&mut carol, &b);
+        durable(&mut alice, |d| d.create_group("channel:one", "group"));
+        let added = durable(&mut alice, |d| {
+            d.add_members("channel:one", &[b.clone(), c.clone()])
+        });
+        let welcome = added.welcome.unwrap();
+        let from = alice.identity().clone();
+        // Alice is gone, and neither of the others ever trusted her device.
+        for member in [&mut bob, &mut carol] {
+            let join = |d: &mut Device| d.join("channel:one", "group", from.clone(), &welcome);
+            assert!(member.transact(join, |_| Ok(())).is_err());
+            durable(member, |d| {
+                d.join_abandoned("channel:one", "group", from.clone(), &welcome)
+            });
+            assert!(member
+                .transact(|d| d.encrypt("channel:one", b"no"), |_| Ok(()))
+                .is_err());
+        }
+        let hers = durable(&mut alice, |d| d.encrypt("channel:one", b"hers"));
+        assert!(bob
+            .transact(|d| d.receive("channel:one", &hers), |_| Ok(()))
+            .is_err());
+        assert_eq!(
+            bob.untrusted_members("channel:one").unwrap(),
+            std::slice::from_ref(&from.device_id)
+        );
+        let removed = durable(&mut bob, |d| {
+            d.remove_members("channel:one", std::slice::from_ref(&from.device_id))
+        });
+        durable(&mut bob, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
+        durable(&mut carol, |d| d.receive("channel:one", &removed.commit));
+        let wire = durable(&mut bob, |d| d.encrypt("channel:one", b"hello"));
+        assert!(matches!(
+            durable(&mut carol, |d| d.receive("channel:one", &wire)),
+            Received::Application { bytes, .. } if bytes.as_slice() == b"hello"
+        ));
+        assert!(alice
+            .transact(|d| d.receive("channel:one", &wire), |_| Ok(()))
+            .is_err());
+    }
+
+    #[test]
+    fn a_delivered_or_used_membership_change_cannot_be_taken_back() {
+        let (mut alice, _, _, _) = pair();
+        durable(&mut alice, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
+        assert!(!durable(&mut alice, |d| d.cancel_membership("channel:one")));
+        let (mut alice, _, _, _) = pair();
+        durable(&mut alice, |d| d.encrypt("channel:one", b"sent"));
+        assert!(!durable(&mut alice, |d| d.cancel_membership("channel:one")));
+    }
+
     fn device(name: &str) -> Device {
         Device::new(Identity {
             server_id: "synthetic-community".into(),
