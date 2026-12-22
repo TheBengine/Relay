@@ -8,6 +8,7 @@ use super::fluxer_channel;
 use crate::{world::Scope, Dispatch, Ids};
 use relay_protocol::{Bootstrap, VoiceMember};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Fluxer's connection id for a Relay voice session. Participant identities
@@ -19,6 +20,61 @@ pub fn connection_id(session_id: u64) -> String {
 /// The Relay voice session behind a Fluxer connection id.
 pub fn session_id(connection_id: &str) -> Option<u64> {
     connection_id.strip_prefix("relay-")?.parse().ok()
+}
+
+/// Our own place in the running call, as the page knows it.
+///
+/// Relay takes a new seat, with a new session id, whenever a call restarts:
+/// after new call keys, a server restart or a lost connection. The page must
+/// not see that: when its own connection disappears, Fluxer leaves the call
+/// five seconds later. So the page keeps the first connection id for the whole
+/// call, and what we do ourselves is taken from the call, not from the seat,
+/// which starts again without mute, camera and screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnSeat {
+    /// The Relay room of the call.
+    pub channel_id: String,
+    /// The session the page joined with.
+    pub session_id: u64,
+    pub muted: bool,
+    pub deafened: bool,
+    pub sharing: bool,
+    pub camera: bool,
+}
+
+impl OwnSeat {
+    fn covers(&self, scope: &Scope, member: &VoiceMember) -> bool {
+        member.user.id == scope.own_user_id && member.channel_id == self.channel_id
+    }
+
+    /// The member as the page should see it.
+    fn show(&self, bootstrap: &Bootstrap, member: &VoiceMember) -> VoiceMember {
+        // In a stage the server decides who may speak.
+        let audience = bootstrap.stage_members.iter().any(|stage| {
+            stage.channel_id == member.channel_id && stage.user_id == member.user.id && !stage.speaker
+        });
+        VoiceMember {
+            session_id: self.session_id,
+            muted: self.muted || (audience && member.muted),
+            deafened: self.deafened,
+            sharing: self.sharing,
+            camera: self.camera,
+            ..member.clone()
+        }
+    }
+}
+
+/// `member` as the page should see it (`OwnSeat`).
+pub fn shown<'a>(
+    scope: &Scope,
+    bootstrap: &Bootstrap,
+    member: &'a VoiceMember,
+    own: Option<&OwnSeat>,
+) -> Cow<'a, VoiceMember> {
+    match own.filter(|own| own.covers(scope, member)) {
+        Some(own) => Cow::Owned(own.show(bootstrap, member)),
+        None => Cow::Borrowed(member),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,11 +130,19 @@ pub fn voice_state(
 }
 
 /// Voice states for a guild in READY / GUILD_CREATE: only this guild's rooms.
-pub fn guild_voice_states(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Vec<Value> {
+pub fn guild_voice_states(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    bootstrap: &Bootstrap,
+    own: Option<&OwnSeat>,
+) -> Vec<Value> {
     bootstrap
         .voice_members
         .iter()
-        .map(|member| voice_state(scope, ids, bootstrap, member))
+        .map(|member| {
+            let member = shown(scope, bootstrap, member, own);
+            voice_state(scope, ids, bootstrap, &member)
+        })
         .filter(|state| !state["guild_id"].is_null())
         .collect()
 }
@@ -97,13 +161,15 @@ impl Tracker {
         scope: &Scope,
         ids: &mut dyn Ids,
         bootstrap: &Bootstrap,
+        own: Option<&OwnSeat>,
     ) -> Vec<Dispatch> {
         let mut seen = BTreeMap::new();
         let mut out = Vec::new();
         for member in &bootstrap.voice_members {
+            let member = shown(scope, bootstrap, member, own);
             let key = (member.user.id.clone(), member.session_id);
-            let snapshot = Snapshot::of(member);
-            let state = voice_state(scope, ids, bootstrap, member);
+            let snapshot = Snapshot::of(&member);
+            let state = voice_state(scope, ids, bootstrap, &member);
             let changed = self.known.get(&key).is_none_or(|(old, _)| *old != snapshot);
             if self.primed && changed {
                 out.push(Dispatch {
@@ -112,6 +178,14 @@ impl Tracker {
                 });
             }
             seen.insert(key, (snapshot, state));
+        }
+        // Between two seats the server lists us nowhere. The call goes on, and
+        // its controller tells the page when it really ends.
+        if let Some(own) = own {
+            let key = (scope.own_user_id.to_owned(), own.session_id);
+            if let Some(kept) = self.known.get(&key).filter(|_| !seen.contains_key(&key)) {
+                seen.insert(key, kept.clone());
+            }
         }
         if self.primed {
             for (key, (_, state)) in &self.known {

@@ -11,7 +11,7 @@ use super::{media, Area, Core, Outcome};
 use crate::audio_settings::AudioCue;
 use crate::network::{AdminMethod, Command, CommandOrigin, Update};
 use relay_fluxer_bridge::voice::controller::{
-    self, CallController, CallEngine, Cue, NetOut, Op4, Out, ShareRequest, SpeakingTracker, Target,
+    self, CallController, CallEngine, Cue, Ending, NetOut, Op4, Out, ShareRequest, SpeakingTracker, Target,
 };
 use relay_fluxer_bridge::voice::extras::{connection_event, Extras, ExtrasTracker, LineQuality};
 use relay_fluxer_bridge::voice::host::{self, Device, DeviceKind, HostCall};
@@ -55,6 +55,9 @@ pub(super) struct Video {
     ticket: relay_protocol::RtcTicket,
     #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
     keys: Arc<crate::e2ee::CallKeys>,
+    /// Everyone in the room can change call keys without a restart.
+    #[cfg_attr(not(feature = "native-rtc"), allow(dead_code))]
+    in_place: bool,
 }
 
 /// The real engine: Relay's own sound and video, exactly as the egui app
@@ -134,6 +137,36 @@ fn camera_source(id: Option<&str>) -> Result<crate::capture::CaptureSource, Stri
 impl CallEngine for Engine {
     type Joined = Joined;
     type Video = Video;
+    type Keys = Arc<crate::e2ee::CallKeys>;
+
+    fn rotate_keys(&mut self, keys: Self::Keys, immediate: bool) -> bool {
+        let audio = media::if_engine(|engine| engine.rotate_call_keys(keys.clone(), immediate));
+        #[cfg(feature = "native-rtc")]
+        let video = self
+            .rtc
+            .as_ref()
+            .is_none_or(|rtc| rtc.rotate_keys(keys, immediate));
+        #[cfg(not(feature = "native-rtc"))]
+        let video = true;
+        audio == Some(true) && video
+    }
+
+    fn hold_keys(&mut self) -> bool {
+        // Both stop, also when one of them cannot.
+        let audio = media::if_engine(|engine| engine.hold_call_keys());
+        #[cfg(feature = "native-rtc")]
+        let video = self.rtc.as_ref().is_none_or(|rtc| rtc.hold_keys());
+        #[cfg(not(feature = "native-rtc"))]
+        let video = true;
+        audio == Some(true) && video
+    }
+
+    fn video_ready(&self) -> bool {
+        #[cfg(feature = "native-rtc")]
+        return self.rtc.as_ref().is_some_and(|rtc| rtc.is_active());
+        #[cfg(not(feature = "native-rtc"))]
+        false
+    }
 
     fn set_muted(&mut self, muted: bool) {
         let _ = media::with_engine(|engine| engine.set_muted(muted));
@@ -190,8 +223,12 @@ impl CallEngine for Engine {
     fn start_video(&mut self, video: Video) -> Result<(), String> {
         #[cfg(feature = "native-rtc")]
         {
-            let rtc =
-                crate::rtc::RtcSession::connect(video.ticket, self.repaint.clone(), video.keys)?;
+            let rtc = crate::rtc::RtcSession::connect_with(
+                video.ticket,
+                self.repaint.clone(),
+                video.keys,
+                video.in_place,
+            )?;
             media::if_engine(|engine| {
                 rtc.set_application_audio_sink(engine.application_audio_sink())
             });
@@ -269,7 +306,6 @@ struct Voice {
     join_play_requested: Option<(String, u64, Instant)>,
     join_playback: Option<crate::voice_clips::Playback>,
     devices: Option<Result<crate::device_watch::DeviceWatch, String>>,
-    device_check: Option<Instant>,
     last_extras: Option<Instant>,
     last_line: Option<Instant>,
     /// The room whose "you joined" sound has played (the egui app played
@@ -331,7 +367,6 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             join_play_requested: None,
             join_playback: None,
             devices: None,
-            device_check: None,
             last_extras: None,
             last_line: None,
             joined_cue_for: None,
@@ -403,13 +438,20 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             request_id,
         } => {
             voice.call_server = Some(server_id.clone());
-            core.on_server(
-                &server_id,
-                Command::JoinVoiceRequest {
-                    channel_id,
-                    request_id,
-                },
-            )
+            let command = Command::JoinVoiceRequest {
+                channel_id: channel_id.clone(),
+                request_id,
+            };
+            let Err(response) = core.on_server(&server_id, command) else {
+                return;
+            };
+            let outs = voice.call.on_join_failed(
+                &channel_id,
+                request_id,
+                refusal(&response),
+                Instant::now(),
+            );
+            return apply(core, voice, outs);
         }
         NetOut::Leave => {
             // egui `stop_media`: answers for the old call are stale now.
@@ -452,6 +494,9 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
                 request_id,
             },
         ),
+        NetOut::RestartMedia { channel_id } => {
+            call_command(core, voice, Command::RestartCallMedia { channel_id })
+        }
         NetOut::PrivateCall {
             server_id,
             call_id,
@@ -478,12 +523,15 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
         }
     };
     if let Err(response) = result {
-        let message = response.body["message"]
-            .as_str()
-            .unwrap_or("Relay is busy. Try again.")
-            .to_owned();
-        core.deliver(&error_event(&message));
+        core.deliver(&error_event(&refusal(&response)));
     }
+}
+
+fn refusal(response: &Response) -> String {
+    response.body["message"]
+        .as_str()
+        .unwrap_or("Relay is busy. Try again.")
+        .to_owned()
 }
 
 /// A command for the running call: on the call's server, wherever the page is.
@@ -564,7 +612,8 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
         own_user_id: &own_user_id,
         now_ms: core.now_ms(),
     };
-    let voice_states = states::guild_voice_states(&scope, core.ids(), &bootstrap);
+    let own = VOICE.with(|slot| slot.borrow().as_ref()?.call.own_seat(server_id));
+    let voice_states = states::guild_voice_states(&scope, core.ids(), &bootstrap, own.as_ref());
     if let Some(guild) = guild.as_object_mut() {
         guild.insert("voice_states".into(), Value::Array(voice_states));
     }
@@ -679,7 +728,7 @@ fn on_update(core: &mut Core, update: &Update) {
             with_voice(core, |core, voice| {
                 let outs = voice
                     .call
-                    .on_join_failed(channel_id, *request_id, error.clone());
+                    .on_join_failed(channel_id, *request_id, error.clone(), Instant::now());
                 apply(core, voice, outs);
             });
         }
@@ -687,12 +736,18 @@ fn on_update(core: &mut Core, update: &Update) {
             channel_id,
             request_id,
             error,
+            lost,
             ..
         } => {
+            let ending = if *lost { Ending::Lost } else { Ending::Final };
             with_voice(core, |core, voice| {
-                let outs = voice
-                    .call
-                    .on_call_failed(channel_id, *request_id, error.clone());
+                let outs = voice.call.on_call_failed(
+                    channel_id,
+                    *request_id,
+                    error.clone(),
+                    ending,
+                    Instant::now(),
+                );
                 apply(core, voice, outs);
             });
         }
@@ -731,6 +786,24 @@ fn on_update(core: &mut Core, update: &Update) {
                     .and_then(|id| core.server(id))
                     .is_some_and(video_capable);
                 let outs = voice.call.on_encryption_changed(channel_id, joined, video);
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceKeysRotated {
+            channel_id,
+            keys,
+            immediate,
+        } => {
+            with_voice(core, |core, voice| {
+                let outs = voice
+                    .call
+                    .on_keys_rotated(channel_id, keys.clone(), *immediate);
+                apply(core, voice, outs);
+            });
+        }
+        Update::VoiceKeysHeld { channel_id } => {
+            with_voice(core, |core, voice| {
+                let outs = voice.call.on_keys_held(channel_id);
                 apply(core, voice, outs);
             });
         }
@@ -813,10 +886,12 @@ fn on_update(core: &mut Core, update: &Update) {
             ticket,
             request_id,
             keys,
+            in_place,
         } => {
             let video = Video {
                 ticket: ticket.clone(),
                 keys: keys.clone(),
+                in_place: *in_place,
             };
             with_voice(core, |core, voice| {
                 #[cfg(feature = "native-rtc")]
@@ -890,16 +965,18 @@ fn server_changed(core: &mut Core, server_id: &str) {
             own_user_id: &own_user_id,
             now_ms: core.now_ms(),
         };
+        let own = voice.call.own_seat(server_id);
         let mut dispatches = voice
             .states
             .entry(server_id.to_owned())
             .or_default()
-            .update(&scope, core.ids(), &bootstrap);
+            .update(&scope, core.ids(), &bootstrap, own.as_ref());
         dispatches.extend(voice.calls.entry(server_id.to_owned()).or_default().update(
             &scope,
             core.ids(),
             &bootstrap,
             now,
+            own.as_ref(),
         ));
         for dispatch in dispatches {
             core.dispatch(dispatch);
@@ -1275,16 +1352,13 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
     // audio devices on the UI thread or switch to an unselected default.
     let watch = voice.devices.get_or_insert_with(|| crate::device_watch::DeviceWatch::start(Arc::new(|| {})));
     let change = watch.as_ref().map(|w| w.take()).unwrap_or_default();
-    let now = Instant::now();
     if let Some(Err(error)) = media::if_engine(|engine| {
         if !engine.is_active() {
             return Ok(());
         }
         let missing = engine.device_unavailable();
-        let retry = missing && watch.is_err()
-            && now.duration_since(*voice.device_check.get_or_insert(now)) >= Duration::from_secs(8);
-        if engine.take_device_lost() || retry || crate::device_follow::reopen(change, engine.active_settings(), missing) {
-            voice.device_check = Some(now);
+        // A device that is there but busy is retried by the engine itself.
+        if engine.take_device_lost() || crate::device_follow::reopen(change, engine.active_settings(), missing) {
             engine.follow_device_change(engine.active_settings().clone())?;
         }
         Ok::<(), String>(())
@@ -1306,7 +1380,6 @@ fn tick(core: &mut Core) {
                 voice.joined_cue_for = None;
                 voice.last_extras = None;
                 voice.devices = None;
-                voice.device_check = None;
             }
         });
         return;
@@ -1324,6 +1397,8 @@ fn tick(core: &mut Core) {
         }
         connection_line(core, voice);
         engine_errors(core, voice);
+        let outs = voice.call.watch_connection(Instant::now());
+        apply(core, voice, outs);
         #[cfg(feature = "native-rtc")]
         video_retry(core, voice);
         #[cfg(feature = "native-rtc")]
@@ -1538,8 +1613,13 @@ fn engine_errors(core: &mut Core, _voice: &mut Voice) {
         .as_ref()
         .and_then(|rtc| rtc.take_error())
     {
-        _voice.video_error = Some(error.clone());
-        core.deliver(&error_event(&error));
+        // A connection that ended is opened again (`video_retry`), and a share
+        // waits for it. Only a share that fails by itself is news.
+        let ended = !_voice.call.engine.video_ready();
+        if !ended || _voice.video_retry_step == 3 {
+            core.deliver(&error_event(&error));
+        }
+        _voice.video_error = Some(error);
     }
 }
 
@@ -1658,8 +1738,18 @@ fn sources_ended(core: &mut Core, voice: &mut Voice) {
             .is_some_and(|rtc| rtc.is_sharing(camera) || rtc.is_source_starting(camera));
         let was = std::mem::replace(&mut voice.last_sharing[usize::from(camera)], sharing);
         if was && !sharing {
-            let outs = voice.call.source_ended(camera);
-            apply(core, voice, outs);
+            // The connection took the capture with it, or the capture stopped
+            // on its own (the window was closed). Only the first comes back.
+            if voice.call.engine.video_ready() {
+                let outs = voice.call.source_ended(camera);
+                apply(core, voice, outs);
+            } else {
+                voice.call.video_lost();
+            }
         }
     }
+    let outs = voice
+        .call
+        .resume_sources(Instant::now(), voice.video_error.as_deref());
+    apply(core, voice, outs);
 }

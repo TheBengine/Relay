@@ -44,7 +44,17 @@ Automatic video bitrate allows up to **4 Mbit/s at 720p and 30 fps** to preserve
 
 **Voice & Video → Debugging** shows measured video upload separately for active camera and screen publications. It uses recent, matching outbound RTC counters and an approximate local sampling interval, including when adaptive quality is off. Missing, reset, ambiguous or stale samples show as unavailable. The figure is RTP video payload traffic including retransmissions, excluding headers, microphone voice and application audio; it does not measure what viewers receive. The counter definition follows [WebRTC statistics](https://www.w3.org/TR/webrtc-stats/#dom-rtcsentrtpstreamstats-bytessent). Capture FPS is labeled as capture FPS, separately from requested FPS and measured upload.
 
-When refreshed call keys interrupt your camera or screen sharing, a reminder beside the voice-room controls identifies the stopped sources. It remains until you explicitly restart the relevant source or leave the call. A call update never restarts capture automatically.
+When everyone in a protected call runs an app that can change call keys in place, someone joining or leaving no longer stops voice, camera or screen sharing. A join is not noticeable. After a leave, sound and picture pause while new keys are confirmed and then continue by themselves; capture stays open throughout. The sharer sends a key frame with the new keys, so viewers do not wait for WebRTC to ask for one (measured against the bundled SFU on one Linux machine: picture back about 0.25 seconds after the new keys, before that about 2.6). A joiner hears and sees the others about 1.7 seconds after receiving keys.
+
+If someone in the call runs an older app, or the server does not pass on which apps can do this, refreshed call keys restart the call's connections. A camera or screen the person turned on, and did not turn off, starts again by itself when the video connection is back, for at most 90 seconds and in the same call. Closing the shared window, stopping the share or leaving the call ends it at once.
+
+A connection that is lost is first repaired in place for about 35 seconds. After that Relay joins the same room again, with growing pauses, for up to five minutes counted from when the connection last worked. A computer that slept longer than that does not open its microphone again. Being removed from the call or joining from another device is final. The window shows **Reconnecting** the whole time, and Leave stops it.
+
+Screen sharing is lowered to protect voice only while the outgoing video fills the connection **and** voice itself shows loss, late packets or strong jitter. A share that merely could use more bandwidth keeps the chosen quality.
+
+A shared window or screen where nothing moves stays shared: the last picture is sent twice a second. A minimized window keeps its last picture until it is opened again.
+
+A microphone or speaker that another app holds, or that is missing, is tried again every five seconds without touching the side that works.
 
 **Application audio** is an opt-in for a selected window's owning process tree. It does not capture a full desktop mix or silently duplicate the microphone. Receivers play that screen-share audio through a bounded mixer. Local previews do not publish video or application audio. Closing preview, stopping sharing, room changes and logout cancel old capture generations.
 

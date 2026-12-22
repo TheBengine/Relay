@@ -223,4 +223,9 @@ void RtpSender::set_video_encoder_backend(VideoEncoderBackend backend) const {
       std::make_unique<FixedVideoEncoderSelector>(backend));
 }
 
+bool RtpSender::generate_key_frame() const {
+  return sender_->media_type() == webrtc::MediaType::VIDEO &&
+         sender_->GenerateKeyFrame({}).ok();
+}
+
 }  // namespace livekit_ffi
