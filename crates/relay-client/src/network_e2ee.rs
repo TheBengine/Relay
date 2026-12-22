@@ -1549,7 +1549,7 @@ impl Worker {
                 checked(request.send().map_err(network_error)?)?,
                 8 * 1024 * 1024,
             )?;
-            if page.messages.len() > 200 || page.latest_sequence < cursor {
+            if !protected_page_valid(&page) {
                 return Err("The protected history cursor is invalid.".into());
             }
             if page.messages.is_empty() {
@@ -2477,6 +2477,21 @@ fn history_unread_counts(
         }
     }
     Ok((actions.len() as u64, mentions.len() as u64))
+}
+
+/// Whether a page of a conversation read after a saved position makes sense.
+/// Its latest message may well be before that position: the server names the
+/// latest one it still has, and the newest can be deleted by their authors.
+/// That hides nothing here, because the server never uses a number twice: what
+/// is written later always comes after the saved position. A server that wants
+/// to hold messages back can name any number it likes, so a lower one is no
+/// sign of that either.
+pub(super) fn protected_page_valid(page: &HistoryPage) -> bool {
+    page.messages.len() <= 200
+        && page
+            .messages
+            .last()
+            .is_none_or(|message| message.sequence <= page.latest_sequence)
 }
 
 pub(super) fn decrypt_in_connection(
