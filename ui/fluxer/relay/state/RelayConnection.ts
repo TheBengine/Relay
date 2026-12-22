@@ -4,6 +4,10 @@
 // Rust keeps every saved sign-in connected by itself and says on topic
 // `connection` when this list has changed.
 
+import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
+import Messages from '@app/features/messaging/state/MessagingMessages';
+import SelectedChannel from '@app/features/navigation/state/SelectedChannel';
+import {MAX_MESSAGES_PER_CHANNEL} from '@fluxer/constants/src/LimitConstants';
 import {makeAutoObservable, runInAction} from 'mobx';
 import {RelayHost} from '../host/RelayHost';
 
@@ -58,6 +62,15 @@ class RelayConnection {
 				if (!current.has(key)) this.closed.delete(key);
 			}
 		});
+		this.reloadOpenChannel();
+	}
+
+	/** The open conversation shows "failed to load" from while its server was
+	 * away or the sign-in had ended. Something changed, so it tries again. */
+	private reloadOpenChannel(): void {
+		const channelId = SelectedChannel.currentChannelId;
+		if (!channelId || !Messages.getMessages(channelId).error) return;
+		void MessageCommands.fetchMessages(channelId, null, null, MAX_MESSAGES_PER_CHANNEL);
 	}
 
 	private open(states: ReadonlyArray<ConnectionProblem['state']>): Array<ConnectionProblem> {

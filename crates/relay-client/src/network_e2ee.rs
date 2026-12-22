@@ -1275,10 +1275,16 @@ impl Worker {
                     } else {
                         None
                     };
-                if let Err(error) =
-                    self.crypto()?
-                        .apply_control(&scope, event, &context.server_id, receipt)
-                {
+                let sender_left = !context.devices.iter().any(|d| {
+                    d.user_id == event.author_user_id && d.device_id == event.author_device_id
+                });
+                if let Err(error) = self.crypto()?.apply_control_from(
+                    &scope,
+                    event,
+                    &context.server_id,
+                    receipt,
+                    sender_left,
+                ) {
                     // A member this device must not trust silently (a person
                     // verified by hand) holds the update until the user decides.
                     if let Some(name) = self.person_needing_review(&context.devices)? {
@@ -1569,6 +1575,11 @@ impl Worker {
             return Ok(());
         };
         if !self.crypto()?.device.is_active(scope)? {
+            return Ok(());
+        }
+        // Nothing can be read while an untrusted device is a member. These
+        // messages are read once the key manager has removed it.
+        if !self.crypto()?.device.untrusted_members(scope)?.is_empty() {
             return Ok(());
         }
         let ready: Vec<_> = mailbox

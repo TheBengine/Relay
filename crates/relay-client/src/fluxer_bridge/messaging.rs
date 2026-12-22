@@ -3348,14 +3348,52 @@ fn ready_reads(
             ) {
                 entries.push(entry);
             }
-            if read.unread_count > 0 && known.is_empty() && active == Some(server_id) {
-                if let Target::Channel(id) = &target {
-                    loads.push((server_id.to_owned(), server.user.id.clone(), id.clone()));
-                }
-            }
+        }
+        if active == Some(server_id) {
+            loads.extend(unread_unknown(s, server));
         }
     }
     (entries, loads)
+}
+
+/// Channels with unread messages of which none is known here yet. The page
+/// shows a channel as unread only once it knows the newest message.
+fn unread_unknown(s: &State, server: &Bootstrap) -> Vec<(String, String, String)> {
+    server
+        .read_states
+        .iter()
+        .filter(|read| read.unread_count > 0)
+        .filter_map(|read| read.channel_id.clone())
+        .filter(|id| {
+            s.cache
+                .get(&target_key(&server.server_id, &Target::Channel(id.clone())))
+                .is_none_or(Vec::is_empty)
+        })
+        .map(|id| (server.server_id.clone(), server.user.id.clone(), id))
+        .collect()
+}
+
+#[test]
+fn a_community_that_connects_later_has_its_unread_channels_read_too() {
+    let mut s = State::default();
+    let mut server = Bootstrap::default();
+    server.server_id = "late".into();
+    server.user.id = "alice".into();
+    for (id, unread_count) in [("new", 2), ("read", 0), ("known", 1)] {
+        server.read_states.push(relay_protocol::ReadState {
+            channel_id: Some(id.into()),
+            unread_count,
+            ..Default::default()
+        });
+    }
+    s.cache.insert(
+        target_key("late", &Target::Channel("known".into())),
+        vec![Message::default()],
+    );
+    assert_eq!(
+        unread_unknown(&s, &server),
+        [("late".to_owned(), "alice".to_owned(), "new".to_owned())]
+    );
 }
 
 #[test]
@@ -3709,6 +3747,13 @@ fn on_update(core: &mut Core, update: &Update) {
         Update::Connected { bootstrap, .. } => {
             prefetch(core, bootstrap);
             send_pending_firsts(core, &bootstrap.server_id);
+            // READY asked only for the community that was open then.
+            state(|s| {
+                let loads = unread_unknown(s, bootstrap);
+                if !loads.is_empty() {
+                    schedule_unread(s, loads, std::time::Instant::now());
+                }
+            });
         }
         Update::Disconnected => state(|s| s.warm = None),
         Update::MentionInbox {

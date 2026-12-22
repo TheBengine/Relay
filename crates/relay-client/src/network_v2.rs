@@ -2449,11 +2449,23 @@ impl Worker {
                         &mut bootstrap.read_states,
                     );
                     let origin = CommandOrigin::from(&saved.connection);
-                    if self.background_retry.remove(&result.url).is_some() {
+                    if self
+                        .background_retry
+                        .remove(&result.url)
+                        .is_some_and(|(failures, _)| failures > 0)
+                    {
                         self.emit(Update::ConnectionState {
                             url: result.url.clone(),
                             status: ConnectionStatus::Connected,
                         });
+                    }
+                    // The server answers, but its keys cannot be used yet. No
+                    // failure is counted: the community is still connected.
+                    if encryption_failed {
+                        self.background_retry.insert(
+                            result.url.clone(),
+                            (0, Instant::now() + Duration::from_secs(5)),
+                        );
                     }
                     if !encryption_failed && !protections.is_empty() {
                         self.emit(Update::MessageProtections {
@@ -2473,7 +2485,10 @@ impl Worker {
                     // Authentication failures were handled above. Keep the
                     // same actor/cursor and bounded retry for a transport loss.
                     saved.dirty.store(true, Ordering::Relaxed);
-                    let first_failure = !self.background_retry.contains_key(&result.url);
+                    let first_failure = self
+                        .background_retry
+                        .get(&result.url)
+                        .is_none_or(|(failures, _)| *failures == 0);
                     let failures = self
                         .background_retry
                         .get(&result.url)

@@ -1105,6 +1105,29 @@ impl Device {
         controller: Identity,
         wire: &[u8],
     ) -> Result<()> {
+        self.join_group(scope, group_id, controller, wire, false)
+    }
+    /// As `join`, for a Welcome whose sender has left the conversation since.
+    /// The sender is not trusted: with it as a member nothing can be sent or
+    /// read here, only removed. Refusing would leave this device in a group
+    /// that it never joins and that nobody takes over.
+    pub fn join_abandoned(
+        &mut self,
+        scope: &str,
+        group_id: &str,
+        controller: Identity,
+        wire: &[u8],
+    ) -> Result<()> {
+        self.join_group(scope, group_id, controller, wire, true)
+    }
+    fn join_group(
+        &mut self,
+        scope: &str,
+        group_id: &str,
+        controller: Identity,
+        wire: &[u8],
+        abandoned: bool,
+    ) -> Result<()> {
         self.guard()?;
         let previous = self.groups.get(scope).cloned();
         if previous
@@ -1156,7 +1179,12 @@ impl Device {
             );
         }
         self.adopt_first_use(sender.credential(), sender.signature_key().as_slice(), false)?;
-        self.approved_member(sender.credential(), sender.signature_key().as_slice())?;
+        let trusted = self.approved_member(sender.credential(), sender.signature_key().as_slice());
+        // An untrusted sender does not vouch for the other members either.
+        let vouched = trusted.is_ok();
+        if !abandoned {
+            trusted?;
+        }
         let group = staged
             .into_group(&self.provider)
             .map_err(|e| error("join encrypted group", e))?;
@@ -1168,9 +1196,15 @@ impl Device {
             .map(|m| (m.credential, m.signature_key))
             .collect();
         for (credential, signature_key) in &leaves {
-            self.adopt_first_use(credential, signature_key, true)?;
+            self.adopt_first_use(credential, signature_key, vouched)?;
         }
-        self.validate_members(&group)?;
+        if abandoned {
+            if group.members().count() > MAX_MEMBERS {
+                return Err("Encrypted groups support at most 64 devices.".into());
+            }
+        } else {
+            self.validate_members(&group)?;
+        }
         self.groups.insert(
             scope.into(),
             GroupState {
@@ -1430,15 +1464,12 @@ impl Device {
             || state.approved.len() > MAX_PINS
             || state.groups.len() > MAX_GROUPS
             || state.pending_rotations.len() > MAX_GROUPS
-            || state
-                .membership_undo
-                .iter()
-                .any(|(scope, undo)| {
-                    state
-                        .groups
-                        .get(scope)
-                        .is_none_or(|group| group.group_id != undo.group.group_id)
-                })
+            || state.membership_undo.iter().any(|(scope, undo)| {
+                state
+                    .groups
+                    .get(scope)
+                    .is_none_or(|group| group.group_id != undo.group.group_id)
+            })
             || state
                 .values
                 .iter()
@@ -1563,7 +1594,10 @@ mod tests {
         let mut carol = device("carol");
         let public = durable(&mut carol, |d| d.key_package());
         verify(&mut alice, &public);
-        durable(&mut alice, |d| Ok(d.membership_delivered("channel:one")));
+        durable(&mut alice, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
         let epoch = alice.group_state("channel:one").unwrap().epoch;
         durable(&mut alice, |d| {
             d.add_members("channel:one", std::slice::from_ref(&public))
@@ -1598,9 +1632,64 @@ mod tests {
     }
 
     #[test]
+    fn a_welcome_from_someone_who_left_is_taken_over_without_trusting_them() {
+        let (mut alice, mut bob, mut carol) = (device("alice"), device("bob"), device("carol"));
+        let b = durable(&mut bob, |d| d.key_package());
+        let c = durable(&mut carol, |d| d.key_package());
+        verify(&mut alice, &b);
+        verify(&mut alice, &c);
+        verify(&mut bob, &c);
+        verify(&mut carol, &b);
+        durable(&mut alice, |d| d.create_group("channel:one", "group"));
+        let added = durable(&mut alice, |d| {
+            d.add_members("channel:one", &[b.clone(), c.clone()])
+        });
+        let welcome = added.welcome.unwrap();
+        let from = alice.identity().clone();
+        // Alice is gone, and neither of the others ever trusted her device.
+        for member in [&mut bob, &mut carol] {
+            let join = |d: &mut Device| d.join("channel:one", "group", from.clone(), &welcome);
+            assert!(member.transact(join, |_| Ok(())).is_err());
+            durable(member, |d| {
+                d.join_abandoned("channel:one", "group", from.clone(), &welcome)
+            });
+            assert!(member
+                .transact(|d| d.encrypt("channel:one", b"no"), |_| Ok(()))
+                .is_err());
+        }
+        let hers = durable(&mut alice, |d| d.encrypt("channel:one", b"hers"));
+        assert!(bob
+            .transact(|d| d.receive("channel:one", &hers), |_| Ok(()))
+            .is_err());
+        assert_eq!(
+            bob.untrusted_members("channel:one").unwrap(),
+            std::slice::from_ref(&from.device_id)
+        );
+        let removed = durable(&mut bob, |d| {
+            d.remove_members("channel:one", std::slice::from_ref(&from.device_id))
+        });
+        durable(&mut bob, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
+        durable(&mut carol, |d| d.receive("channel:one", &removed.commit));
+        let wire = durable(&mut bob, |d| d.encrypt("channel:one", b"hello"));
+        assert!(matches!(
+            durable(&mut carol, |d| d.receive("channel:one", &wire)),
+            Received::Application { bytes, .. } if bytes.as_slice() == b"hello"
+        ));
+        assert!(alice
+            .transact(|d| d.receive("channel:one", &wire), |_| Ok(()))
+            .is_err());
+    }
+
+    #[test]
     fn a_delivered_or_used_membership_change_cannot_be_taken_back() {
         let (mut alice, _, _, _) = pair();
-        durable(&mut alice, |d| Ok(d.membership_delivered("channel:one")));
+        durable(&mut alice, |d| {
+            d.membership_delivered("channel:one");
+            Ok(())
+        });
         assert!(!durable(&mut alice, |d| d.cancel_membership("channel:one")));
         let (mut alice, _, _, _) = pair();
         durable(&mut alice, |d| d.encrypt("channel:one", b"sent"));

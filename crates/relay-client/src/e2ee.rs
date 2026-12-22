@@ -42,13 +42,13 @@ pub(crate) fn check_control_delivery(
 #[cfg(all(test, windows))]
 #[path = "e2ee_capacity_tests.rs"]
 mod capacity_tests;
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, feature = "web-ui-loopback")))]
 #[path = "e2ee_delivery_tests.rs"]
 mod delivery_tests;
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, feature = "web-ui-loopback")))]
 #[path = "e2ee_invitation_tests.rs"]
 mod invitation_tests;
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, feature = "web-ui-loopback")))]
 #[path = "e2ee_trust_tests.rs"]
 mod trust_tests;
 #[cfg(all(test, windows))]
@@ -818,6 +818,18 @@ impl CryptoSession {
         server_id: &str,
         consumption: Option<relay_protocol::ConsumeCryptoKeyPackage>,
     ) -> Result<(), String> {
+        self.apply_control_from(scope, event, server_id, consumption, false)
+    }
+    /// `sender_left`: the event's author is no longer one of the
+    /// conversation's devices (see `Device::join_abandoned`).
+    pub fn apply_control_from(
+        &mut self,
+        scope: &str,
+        event: &relay_protocol::CryptoEvent,
+        server_id: &str,
+        consumption: Option<relay_protocol::ConsumeCryptoKeyPackage>,
+        sender_left: bool,
+    ) -> Result<(), String> {
         let own_device = self.device.identity().device_id.clone();
         let pending_rotation = self.device.pending_key_rotation(scope)?;
         let challenge = self.call_challenges.get(scope).copied();
@@ -835,7 +847,11 @@ impl CryptoSession {
                     }
                     let bytes = STANDARD.decode(&event.body).map_err(|_| "Malformed group welcome.")?;
                     let controller = Identity { server_id: server_id.into(), user_id: event.author_user_id.clone(), device_id: event.author_device_id.clone() };
-                    device.join(scope, &event.group_id, controller, &bytes)?;
+                    if sender_left {
+                        device.join_abandoned(scope, &event.group_id, controller, &bytes)?;
+                    } else {
+                        device.join(scope, &event.group_id, controller, &bytes)?;
+                    }
                     if let Some(receipt) = consumption {
                         if state.consumption_outbox.len() >= 128 { return Err("Key package receipt storage is full.".into()); }
                         state.consumption_outbox.push(receipt);

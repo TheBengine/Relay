@@ -263,7 +263,9 @@ impl Engine {
     /// The signed-in person as the client's own user, or `None` while Relay
     /// has no login at all.
     pub fn own_user(&mut self, now_ms: u64) -> Option<Value> {
-        let (server_id, user) = self.identity().map(|(id, user)| (id.to_owned(), user.clone()))?;
+        let (server_id, user) = self
+            .identity()
+            .map(|(id, user)| (id.to_owned(), user.clone()))?;
         let scope = Scope {
             server_id: &server_id,
             own_user_id: &user.id,
@@ -454,7 +456,9 @@ impl Engine {
             .filter_map(|server_id| self.guild(server_id, now_ms))
             .collect();
         // Placeholders come last, so the guilds line up with `servers()`.
-        let (server_id, user) = self.identity().map(|(id, user)| (id.to_owned(), user.clone()))?;
+        let (server_id, user) = self
+            .identity()
+            .map(|(id, user)| (id.to_owned(), user.clone()))?;
         let scope = Scope {
             server_id: &server_id,
             own_user_id: &user.id,

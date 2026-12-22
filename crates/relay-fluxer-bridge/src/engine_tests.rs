@@ -478,7 +478,10 @@ fn a_page_can_start_while_every_server_is_away() {
         server_id: "srv".into(),
         name: "Alpha".into(),
     }]);
-    assert!(engine.build_ready("s", NOW).is_none(), "nobody is known yet");
+    assert!(
+        engine.build_ready("s", NOW).is_none(),
+        "nobody is known yet"
+    );
     let user = bootstrap("srv", "Alpha").user;
     engine.set_own(Some(("srv".into(), user)), None);
     let ready = engine.build_ready("s", NOW).unwrap();

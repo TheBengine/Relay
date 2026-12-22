@@ -76,7 +76,10 @@ impl Keeper {
             problem: None,
         });
         if entry.state == State::SignIn {
-            entry.state = State::Due { at: now, failures: 0 };
+            entry.state = State::Due {
+                at: now,
+                failures: 0,
+            };
             entry.problem = None;
         }
     }
@@ -88,7 +91,10 @@ impl Keeper {
             if entry.state != State::Open || open.contains(&url.as_str()) {
                 return true;
             }
-            entry.state = State::Due { at: now + 2_000, failures: 0 };
+            entry.state = State::Due {
+                at: now + 2_000,
+                failures: 0,
+            };
             has_login(url)
         });
     }
@@ -102,7 +108,10 @@ impl Keeper {
     pub(super) fn restart(&mut self, now: u64) {
         for entry in self.entries.values_mut() {
             if entry.state != State::SignIn {
-                entry.state = State::Due { at: now, failures: 0 };
+                entry.state = State::Due {
+                    at: now,
+                    failures: 0,
+                };
             }
         }
     }
@@ -193,7 +202,12 @@ impl Keeper {
     }
 
     /// Relay's core lost (or got back) a connected server.
-    pub(super) fn status(&mut self, url: &str, status: &crate::network::ConnectionStatus, now: u64) {
+    pub(super) fn status(
+        &mut self,
+        url: &str,
+        status: &crate::network::ConnectionStatus,
+        now: u64,
+    ) {
         use crate::network::ConnectionStatus::*;
         let Some(entry) = self.entries.get_mut(url) else {
             return;
@@ -223,15 +237,20 @@ impl Keeper {
     }
 
     pub(super) fn is_away(&self, url: &str) -> bool {
-        self.entries
-            .get(url)
-            .is_some_and(|e| e.problem.as_ref().is_some_and(|(p, _)| *p != Problem::SignIn))
+        self.entries.get(url).is_some_and(|e| {
+            e.problem
+                .as_ref()
+                .is_some_and(|(p, _)| *p != Problem::SignIn)
+        })
     }
 
     /// Still on its first try in this run.
     pub(super) fn is_new(&self, url: &str) -> bool {
         self.entries.get(url).is_some_and(|e| {
-            matches!(e.state, State::Due { failures: 0, .. } | State::Trying { failures: 0 })
+            matches!(
+                e.state,
+                State::Due { failures: 0, .. } | State::Trying { failures: 0 }
+            )
         })
     }
 
@@ -295,8 +314,8 @@ impl Keeper {
             .iter()
             .filter_map(|(url, e)| {
                 let (problem, since) = e.problem.as_ref()?;
-                let shown = *problem == Problem::SignIn
-                    || now.saturating_sub(*since) >= NOTICE_AFTER_MS;
+                let shown =
+                    *problem == Problem::SignIn || now.saturating_sub(*since) >= NOTICE_AFTER_MS;
                 shown.then(|| (url.clone(), problem.clone()))
             })
             .collect()

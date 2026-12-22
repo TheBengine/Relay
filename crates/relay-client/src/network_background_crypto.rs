@@ -361,7 +361,7 @@ fn consume_batch(
     let Some(epoch) = crypto.device.group_state(scope).map(|g| g.epoch) else {
         return Ok(false);
     };
-    if !crypto.device.is_active(scope)? {
+    if !crypto.device.is_active(scope)? || !crypto.device.untrusted_members(scope)?.is_empty() {
         return Ok(false);
     }
     let mut ready: Vec<_> = messages

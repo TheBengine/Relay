@@ -46,10 +46,16 @@ impl Draft {
 
 enum Step {
     /// Waiting to be sent, not before this time.
-    Held { at: u64 },
-    Sending { since: u64 },
+    Held {
+        at: u64,
+    },
+    Sending {
+        since: u64,
+    },
     /// The server has it; the page gets it from the history.
-    Delivered { since: u64 },
+    Delivered {
+        since: u64,
+    },
 }
 
 struct Item {
@@ -228,7 +234,9 @@ mod tests {
         outbox.push(draft("b", "hall", "other"), Ticket(9), 0);
         // Another server's message does not wait for this one.
         assert_eq!(sent(outbox.due(0, |_| true)), ["one", "other"]);
-        assert!(outbox.failed("a", &room, away(), Some(3_000), 100).is_none());
+        assert!(outbox
+            .failed("a", &room, away(), Some(3_000), 100)
+            .is_none());
         assert!(outbox.due(200, |_| true).is_empty());
         // Still away: not even after the pause.
         assert!(outbox.due(60_000, |server| server != "a").is_empty());
@@ -248,7 +256,9 @@ mod tests {
         outbox.push(draft("a", "room", "one"), Ticket(1), 0);
         outbox.due(0, |_| true);
         let refused = Response::error(400, "RELAY_SEND_FAILED", "Access denied");
-        let (ticket, answer) = outbox.failed("a", &room, refused.clone(), None, 10).unwrap();
+        let (ticket, answer) = outbox
+            .failed("a", &room, refused.clone(), None, 10)
+            .unwrap();
         assert_eq!((ticket, answer), (Ticket(1), refused));
         outbox.push(draft("a", "room", "two"), Ticket(2), 0);
         outbox.due(0, |_| true);
