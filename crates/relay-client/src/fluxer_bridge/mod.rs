@@ -523,14 +523,19 @@ impl Core {
                 .as_ref()
                 .and_then(|id| self.urls.get(id))
                 .is_some_and(|url| self.keeper.is_new(url));
-            let next = self
-                .keeper
-                .next_active(&[self.home.as_deref(), self.preferred.as_deref()]);
+            let call = voice::call_server();
+            let next = self.keeper.next_active(
+                call.as_deref(),
+                &[self.home.as_deref(), self.preferred.as_deref()],
+            );
             if let Some(server_id) = next.filter(|_| !preferred_pending) {
                 self.activate_at = now + 3_000;
                 self.load(&server_id);
             } else if !preferred_pending {
-                if let Some((_, server_id)) = self.keeper.next_moved() {
+                let moved = self.keeper.next_moved().filter(|(_, id)| {
+                    call.as_ref().is_none_or(|call| call == id)
+                });
+                if let Some((_, server_id)) = moved {
                     self.activate_at = now + 60_000;
                     self.load(&server_id);
                 }

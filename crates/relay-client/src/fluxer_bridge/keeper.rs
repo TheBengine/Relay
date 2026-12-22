@@ -259,7 +259,16 @@ impl Keeper {
     }
 
     /// A server to put in use when none is: `wanted` in this order, then any.
-    pub(super) fn next_active(&self, wanted: &[Option<&str>]) -> Option<String> {
+    /// With a `call`, only the call's own server: opening another one would
+    /// leave the call, or get in the way of joining it again.
+    pub(super) fn next_active(
+        &self,
+        call: Option<&str>,
+        wanted: &[Option<&str>],
+    ) -> Option<String> {
+        if let Some(call) = call {
+            return self.is_open(call).then(|| call.to_owned());
+        }
         wanted
             .iter()
             .flatten()
@@ -389,6 +398,19 @@ mod tests {
         keeper.reopened(A, &Reopen::Open, now);
         assert!(keeper.is_open("a"));
         assert!(keeper.due(now + 1_000_000).is_empty());
+    }
+
+    #[test]
+    fn a_running_call_keeps_its_server_from_being_replaced_by_another() {
+        let mut keeper = two();
+        keeper.reopened(B, &Reopen::Open, 100);
+        let home = [Some("a"), Some("b")];
+        assert_eq!(keeper.next_active(None, &home).as_deref(), Some("b"));
+        // The call's server is away for a moment: wait for it.
+        assert_eq!(keeper.next_active(Some("a"), &home), None);
+        keeper.reopened(A, &Reopen::Open, 200);
+        assert_eq!(keeper.next_active(Some("a"), &home).as_deref(), Some("a"));
+        assert_eq!(keeper.next_active(Some("b"), &home).as_deref(), Some("b"));
     }
 
     #[test]
