@@ -66,12 +66,14 @@ struct Queue {
     /// The round trip of an empty path.
     base: Option<Duration>,
     round: Round,
+    /// Since when every packet came late.
+    late: Option<Instant>,
     stuck: u32,
 }
 
 impl Queue {
     fn new(now: Instant, mtu: u16) -> Self {
-        Self { mtu: mtu.into(), cap: None, base: None, round: Round::new(now), stuck: 0 }
+        Self { mtu: mtu.into(), cap: None, base: None, round: Round::new(now), late: None, stuck: 0 }
     }
 
     /// `usual` is the window the usual sender would take.
@@ -82,8 +84,21 @@ impl Queue {
     fn acked(&mut self, now: Instant, sent: Instant, bytes: u64, app_limited: bool, usual: u64) {
         self.round.bytes += bytes;
         self.round.full |= !app_limited;
-        self.round.fastest = self.round.fastest.min(now.saturating_duration_since(sent));
-        if sent >= self.round.since {
+        let round_trip = now.saturating_duration_since(sent);
+        self.round.fastest = self.round.fastest.min(round_trip);
+        if self.base.is_none_or(|base| round_trip <= base + QUEUE) {
+            self.late = None;
+        } else {
+            self.late.get_or_insert(now);
+        }
+        // The usual sender doubles its window in a round, so a queue which
+        // begins is not left to grow until the round is over.
+        let begins = self.cap.is_none()
+            && self.late.is_some_and(|late| now.saturating_duration_since(late) >= QUEUE);
+        if begins {
+            self.round.fastest = self.round.fastest.max(round_trip);
+        }
+        if begins || sent >= self.round.since {
             self.round_ended(now, usual);
         }
     }
@@ -198,10 +213,10 @@ mod tests {
                 number: 0,
             }
         }
-        /// Sends as much as allowed for a while. Returns the last round trip.
+        /// Sends as much as allowed for a while. Returns the longest round trip.
         fn run(&mut self, seconds: u64, rate: f64, round_trip: Duration) -> Duration {
             let end = self.now + Duration::from_secs(seconds);
-            let mut last = Duration::ZERO;
+            let mut longest = Duration::ZERO;
             while self.now < end {
                 while (self.on_the_way.len() as u64 + 1) * PACKET <= self.queue.window(self.usual) {
                     self.free_at = self.free_at.max(self.now) + Duration::from_secs_f64(PACKET as f64 / rate);
@@ -210,13 +225,13 @@ mod tests {
                 }
                 let (sent, back) = self.on_the_way.pop_front().unwrap();
                 self.now = self.now.max(back);
-                last = self.now - sent;
+                longest = longest.max(self.now - sent);
                 if self.queue.cap.is_none() {
                     self.usual += PACKET;
                 }
                 self.queue.acked(self.now, sent, PACKET, false, self.usual);
             }
-            last
+            longest
         }
     }
 
@@ -226,7 +241,8 @@ mod tests {
     fn a_slow_path_which_loses_nothing_keeps_a_short_queue() {
         let mut path = Path::new();
         // The first second finds out what fits.
-        path.run(1, 62_500.0, RTT);
+        let round_trip = path.run(1, 62_500.0, RTT);
+        assert!(round_trip < Duration::from_millis(450), "{round_trip:?}");
         for _ in 0..20 {
             let round_trip = path.run(1, 62_500.0, RTT);
             assert!(round_trip < Duration::from_millis(200), "{round_trip:?}");

@@ -263,16 +263,19 @@ async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
 }
 
 /// With a sender which only looks at loss, voice came 3 to 6 seconds late here
-/// and half of it was thrown away.
+/// and half of it was thrown away. The limits are far from both that and what a
+/// quiet computer measures (0.1 s, and 0.3 s for the slowest), because this runs
+/// in real time next to other work. How short the queue stays exactly is tested
+/// in calm.rs, without a clock.
 fn assert_usable(measured: &Measured) {
     let Measured { voice, video, requests } = measured;
     assert!(voice.ms.len() * 100 >= voice.sent * 98, "voice was lost");
-    assert!(voice.at(50) < 250.0 && voice.at(95) < 700.0, "voice comes late");
+    assert!(voice.at(50) < 500.0 && voice.at(95) < 1500.0, "voice comes late");
     // Not all of it fits, so some is left out. What comes is from now.
     assert!(video.ms.len() * 100 >= video.sent * 20, "hardly any picture");
-    assert!(video.at(95) < 1500.0, "the picture is old");
+    assert!(video.at(95) < 2500.0, "the picture is old");
     assert_eq!(requests.ms.len(), requests.sent, "a request failed");
-    assert!(requests.at(95) < 1500.0, "requests take long");
+    assert!(requests.at(50) < 1000.0, "requests take long");
 }
 
 #[tokio::test(flavor = "multi_thread")]
