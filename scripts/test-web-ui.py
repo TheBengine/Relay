@@ -7,8 +7,8 @@
     xvfb-run -a python3 scripts/test-web-ui.py --client web --bin target/debug --out shots
 
 It fails when the window does not start, cannot sign in, does not carry a
-message each way, or stops with an error on the way through a community and the
-settings. Relay 2.0.9 was shipped with a window that stopped at start: types and
+message each way, cannot join a call, or stops with an error on the way through a
+community and the settings. Relay 2.0.9 was shipped with a window that stopped at start: types and
 unit tests alone do not show that.
 
 Standard library only, plus a Chrome or Chromium (`--browser`). Everything runs
@@ -118,6 +118,11 @@ class Server:
         # Open, so this script can read what the window sends.
         revision = (boot.get("protection") or {}).get("revision", 0)
         self.call("PUT", "/api/protection", alex, {"level": "open", "expected_revision": revision})
+        voice = next((c["name"] for c in boot["channels"] if c["kind"] == "voice"), None)
+        if not voice:
+            voice = "Lounge"
+            self.call("POST", "/api/channels", alex, {"name": voice, "kind": "voice"})
+        self.voice = voice
         self.mira = mira
         self.general = next(c["id"] for c in boot["channels"] if c["name"] == "general")
 
@@ -228,6 +233,15 @@ def walk(page, server, address, out):
     steps.key("Enter", 13)
     steps.until("the window's message on the server", lambda: server.heard(REPLY))
     steps.done("message-sent")
+
+    # There is no sound card here; the call itself still starts and ends.
+    steps.click(server.voice)
+    steps.until("the sound setup or the call", lambda: steps.try_click("Skip") or steps.has("In voice chat"))
+    steps.see("In voice chat")
+    time.sleep(2)
+    steps.done("call")
+    steps.click("Disconnect")
+    steps.until("the end of the call", lambda: not steps.has("In voice chat"))
 
     steps.click("User settings")
     steps.see("Profile customisation")

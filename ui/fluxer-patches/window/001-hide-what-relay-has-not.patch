@@ -1103,7 +1103,7 @@ index 43c92e7..0d8d245 100644
  					icon={UserCircleIcon}
  					title={i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR)}
 diff --git a/fluxer_app/src/features/input/state/InputKeybind.ts b/fluxer_app/src/features/input/state/InputKeybind.ts
-index 0e40ba1..c6a0098 100644
+index 0e40ba1..8bd2761 100644
 --- a/fluxer_app/src/features/input/state/InputKeybind.ts
 +++ b/fluxer_app/src/features/input/state/InputKeybind.ts
 @@ -23,6 +23,7 @@ import {
@@ -1114,21 +1114,41 @@ index 0e40ba1..c6a0098 100644
  import {
  	ADD_REACTION_DESCRIPTOR,
  	ANSWER_THE_INCOMING_CALL_DESCRIPTOR,
-@@ -1156,12 +1157,13 @@ class Keybind {
+@@ -1155,7 +1156,7 @@ class Keybind {
+ 		});
  	}
  
- 	private get defaultKeybinds(): ReadonlyArray<KeybindConfig> {
-+		// relay-patch: no shortcuts for things Relay does not have
+-	private get defaultKeybinds(): ReadonlyArray<KeybindConfig> {
++	private get everyKeybind(): ReadonlyArray<KeybindConfig> {
  		return getDefaultKeybinds(
  			this.getLabelI18n(),
  			this.keyboardShortcutsOverlayCombo,
- 			this.startDmCallCombo,
- 			this.keepsCtrlAltDefaults,
--		);
-+		).filter((entry) => relayHasShortcut(entry.action));
+@@ -1164,6 +1165,11 @@ class Keybind {
+ 		);
  	}
  
++	private get defaultKeybinds(): ReadonlyArray<KeybindConfig> {
++		// relay-patch: no shortcuts for things Relay does not have
++		return this.everyKeybind.filter((entry) => relayHasShortcut(entry.action));
++	}
++
  	private get runtimeDispatchDefaults(): ReadonlyArray<KeybindConfig> {
+ 		return this.defaultKeybinds.filter((c) => !c.informationalOnly);
+ 	}
+@@ -1492,7 +1498,12 @@ class Keybind {
+ 		combo: KeyCombo;
+ 	} {
+ 		const base = this.getDefaultByAction(action);
+-		if (!base) throw new Error(`Unknown keybind action: ${action}`);
++		if (!base) {
++			// relay-patch: buttons still ask for the key of a shortcut Relay left out; it has none
++			const leftOut = this.everyKeybind.find((c) => c.action === action);
++			if (leftOut) return {...leftOut, combo: {key: ''}};
++			throw new Error(`Unknown keybind action: ${action}`);
++		}
+ 		const customBindings = this.getCustomKeybinds().filter((c) => c.action === action);
+ 		return getDisplayKeybindForResolvedAction(base, customBindings);
+ 	}
 diff --git a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx b/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
 index dd43ade..42670d6 100644
 --- a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx

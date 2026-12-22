@@ -28,5 +28,6 @@ refused request, and the dialog or toast that follows within two seconds shows i
 end-to-end encryption, or in a direct conversation there, shows no lock.
 
 **Try it.** `scripts/test-web-ui.py` starts the built interface against a real
-server in a real browser: sign in, read and send a message, open the settings.
+server in a real browser: sign in, read and send a message, join and leave a
+call, open the settings.
 CI runs it as "New UI starts and signs in".
