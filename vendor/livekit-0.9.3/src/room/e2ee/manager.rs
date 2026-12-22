@@ -278,6 +278,9 @@ impl E2eeManager {
             options.key_provider.handle.clone(),
             sender,
         );
+        // Relay patch: a new sender starts on the key provider's current
+        // sender key index instead of always 0 (see RELAY_PATCH.md).
+        frame_cryptor.set_key_index(options.key_provider.sender_key_index());
         frame_cryptor.set_enabled(inner.enabled);
         frame_cryptor
     }

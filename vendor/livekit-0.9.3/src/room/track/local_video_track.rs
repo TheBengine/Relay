@@ -310,6 +310,12 @@ impl LocalVideoTrack {
         super::local_track::get_stats(&self.inner).await
     }
 
+    /// Relay patch: makes the next encoded frame a key frame, so receivers that
+    /// missed frames during a key change continue at once.
+    pub fn request_key_frame(&self) -> bool {
+        self.transceiver().is_some_and(|transceiver| transceiver.sender().request_key_frame())
+    }
+
     pub(crate) fn on_muted(&self, f: impl Fn(Track) + Send + 'static) {
         self.inner.events.lock().muted.replace(Box::new(f));
     }

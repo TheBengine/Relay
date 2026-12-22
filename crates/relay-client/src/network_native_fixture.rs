@@ -66,6 +66,7 @@ pub(crate) fn open_context(
         crypto_call_epoch: None,
         open_call_context: None,
         crypto_pending_join: None,
+        call_rotation: Default::default(),
     });
     // Admission was performed against the real server by the owned orchestrator.
     // Use production key validation/conversion and the real server's RTC grant.
@@ -76,6 +77,7 @@ pub(crate) fn open_context(
             channel_id: channel.into(),
             device_id: Some(keys.local_device_id.clone()),
             open_revision: Some(revision),
+            features: Vec::new(),
         },
     )?;
     assert!(worker.connection.as_ref().unwrap().crypto.is_none());

@@ -17,6 +17,7 @@ mod membership_capacity_tests;
 #[path = "network_key_package_concurrency_tests.rs"]
 mod key_package_concurrency_tests;
 
+// Uses the Windows key store helpers; the rest of the tests also build on Linux.
 #[cfg(windows)]
 #[path = "network_archive_query_tests.rs"]
 mod archive_query_tests;
@@ -278,6 +279,7 @@ impl CryptoWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
         Self {
@@ -4003,6 +4005,7 @@ fn actual_server_participant_call_freshness_reopen_request_retry_server_restart_
                     open_revision: None,
                     channel_id: channel.clone(),
                     device_id: Some(own.identity.device_id.clone()),
+                    features: Vec::new(),
                 },
             )
             .unwrap();

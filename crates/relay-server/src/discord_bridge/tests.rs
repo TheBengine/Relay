@@ -203,6 +203,7 @@ pub(crate) fn ticket(session: &Session, channel: &str) -> voice::VoiceSession {
         can_speak: true,
         can_stream: true,
         whisper_channels: Default::default(),
+        features: Vec::new(),
     }
 }
 

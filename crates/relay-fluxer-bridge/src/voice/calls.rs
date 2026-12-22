@@ -14,7 +14,13 @@ pub fn live(call: &PrivateCall, now_unix: u64) -> bool {
     matches!(call.state.as_str(), "ringing" | "accepted") && call.expires_at > now_unix
 }
 
-fn payload(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap, call: &PrivateCall) -> Value {
+fn payload(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    bootstrap: &Bootstrap,
+    call: &PrivateCall,
+    own: Option<&states::OwnSeat>,
+) -> Value {
     let channel = dm_channel(scope, ids, peer(call, scope.own_user_id));
     let ringing: Vec<String> = if call.state == "ringing" {
         vec![scope.user_id(ids, &call.recipient_id)]
@@ -25,7 +31,10 @@ fn payload(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap, call: &Priva
         .voice_members
         .iter()
         .filter(|member| member.channel_id == call.channel_id)
-        .map(|member| states::voice_state(scope, ids, bootstrap, member))
+        .map(|member| {
+            let member = states::shown(scope, bootstrap, member, own);
+            states::voice_state(scope, ids, bootstrap, &member)
+        })
         .collect();
     json!({
         "channel_id": channel,
@@ -55,6 +64,7 @@ impl Tracker {
         ids: &mut dyn Ids,
         bootstrap: &Bootstrap,
         now_unix: u64,
+        own: Option<&states::OwnSeat>,
     ) -> Vec<Dispatch> {
         let mut out = Vec::new();
         let mut seen = BTreeMap::new();
@@ -64,7 +74,7 @@ impl Tracker {
             .iter()
             .filter(|call| live(call, now_unix))
         {
-            let data = payload(scope, ids, bootstrap, call);
+            let data = payload(scope, ids, bootstrap, call, own);
             match self.known.get(&call.id) {
                 None => out.push(Dispatch {
                     event: "CALL_CREATE",
