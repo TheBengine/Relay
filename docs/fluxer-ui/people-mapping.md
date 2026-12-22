@@ -297,9 +297,8 @@ Fluxer loads `{media}/avatars/{user}/{hash}.webp?size=N` and
 endpoint: `hash` is the profile `version` in hex (so a new avatar is a new URL),
 bytes come from `Command::FetchAvatar` / `Command::FetchAsset` (profile banner),
 returned as PNG whatever the extension says. Default avatars are Fluxer's
-bundled images (`AvatarUtils.ts`), no server call. Until that media route
-serves pictures, `avatar` and `banner` are sent as null everywhere (agreed with
-the foundation), so nothing shows a broken image.
+bundled images (`AvatarUtils.ts`), no server call. The bytes come through
+`Command::FetchAssetBytes` (`guild_images.rs`), four at a time; the rest wait.
 
 ## 3. Gateway
 

@@ -2127,6 +2127,37 @@ index ea9fd66..43b58db 100644
  					</div>
  				</SettingsSection>
  				<SettingsSection
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+index efde882..26e4133 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+@@ -75,6 +75,7 @@ import {
+ } from '@app/features/user/utils/UserMessageDescriptors';
+ import {setMeaningfulFormValue} from '@app/lib/forms/MeaningfulFormValue';
+ import {type RemoteFormResetReason, useRemoteFormReset} from '@app/lib/forms/RemoteFormReset';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {AccountTiers, AccountVerificationNeeds, TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
+ import {isProfileBadgeKey} from '@fluxer/constants/src/BadgeConstants';
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+@@ -838,7 +839,8 @@ const MyProfileTabComponent = observer(function MyProfileTabComponent({
+ 								data-flx="user.my-profile-tab.my-profile-tab-component.content-layout"
+ 							>
+ 								<div className={styles.formColumn} data-flx="user.my-profile-tab.my-profile-tab-component.form-column">
+-									{!isPerGuildProfile && (
++									{/* relay-patch: a Relay username is for good, and other people are not shown a local time */}
++									{!isPerGuildProfile && relayOffers('username_change') && (
+ 										<UsernameSection
+ 											profileGate={profileGate}
+ 											user={user}
+@@ -893,7 +895,7 @@ const MyProfileTabComponent = observer(function MyProfileTabComponent({
+ 											disabled={isPronounsDisabled}
+ 										/>
+ 									</div>
+-									{!isPerGuildProfile && (
++									{!isPerGuildProfile && relayOffers('profile_local_time') && (
+ 										<TimezoneProfileSettings
+ 											timezone={watchedTimezone}
+ 											timezonePrivacyFlags={watchedTimezonePrivacyFlags}
 diff --git a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 index 8e691f7..5979085 100644
 --- a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx

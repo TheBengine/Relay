@@ -67,7 +67,7 @@ Fluxer DM channel (`Kind::DmChannel`, key `<server id>/<peer user id>`).
 | same, multipart with `payload_json` + `files[n]` (used when `presigned_attachment_uploads` is off) | Each file goes through the upload path below first, then `SendRich` with the new attachment ids. | Map (bridge keeps the feature on, so this is a fallback) |
 | same, error replies | `SendFailed` -> 400 with Fluxer error shape. `SendRateLimited {retry_after_ms, code}` -> 429 with `retry_after` (Fluxer's slowmode UI handles it). `SendWaiting {wait}` -> see "Send waits" below. | Map / **Relay-only UI** |
 | `tts: true`, `flags` (silent `@silent`, suppress embeds) | Relay has no text-to-speech or silent flag. | Hide (`tts` off in discovery; silent prefix stays plain text). Reading a message aloud on this PC ("Speak message") stays, with installed voices only: patch `0003-speech-on-this-pc-only` drops WebView2's online voices, which would send the text to a speech service. |
-| `sticker_ids`, `favorite_meme_id` | Stickers belong to the expressions area; a saved meme is sent as an upload of the local file (see "Saved media"). | Partial |
+| `sticker_ids`, `favorite_meme_id` | A sticker travels as `<sticker:name:asset id>` in the text (`messaging/expressions.rs`); a saved meme is sent as an upload of the local file (see "Saved media"). | Partial |
 | `PATCH /channels/{c}/messages/{m}` `{content}` (`MessageCommands.tsx`) | `Command::EditMessage {message_id, content}`. Answer on `Update::Edited(id)`; `EditFailed` -> 400, `EditRateLimited` -> 429. | Map |
 | `PATCH` with `attachments` (remove one attachment), alt text (`EditAltTextModal.tsx`), `DELETE .../attachments/{a}` | Relay cannot change attachments after sending. | Hide |
 | `DELETE /channels/{c}/messages/{m}` | `Command::DeleteMessage(relay id)`. 204 at once; `MESSAGE_DELETE` follows from `Update::Changes` (`kind = "deleted"`). | Map |
@@ -140,7 +140,7 @@ Fluxer's presigned flow has the same shape, so the bridge turns
 | `attachments[{id, filename, upload_filename}]` on send | `upload_filename` = the operation id -> the Relay attachment id from `UploadFinished`. | Map |
 | Reading: attachment `url`, `proxy_url`, image `width/height` | `url = /media/attachments/{attachment snowflake}` on the page's origin; the bridge serves decrypted bytes with the stored MIME type. Needs **Add 2**. Width/height come from the first decode or are left out (Fluxer then sizes after load). | Add |
 | `POST /attachments/refresh-urls`, `GET /users/@me/attachment-token` | Bridge URLs never expire: echo the same URLs; token is a fixed dummy. | Map |
-| Download/"Save as" | The page runs in browser mode, so a `// relay-patch` sends "save" through `relay.invoke` (`files.save`, owned by messaging) to `Command::StartDownload {attachment, path, operation_id}`, which decrypts to disk in Rust. | Map (patch) |
+| Download/"Save as" | The page runs in browser mode, so a `// relay-patch` sends "save" through `relay.invoke` (`files.save {name, attachment, data}`, `ui/fluxer/relay/host/RelayFiles.ts`): the page hands over the bytes it already shows, Rust opens the "Save as" window and writes the file (`messaging_files.rs`). The result comes on the topic `files`. | Map (patch) |
 | Local review before upload (`attachment_staging.rs`, `StartReviewedUpload`) | The egui client previews a picked file and pins its size and SHA-256 before uploading. Fluxer's composer already previews attachments before send, and with bytes in memory (Add 1) there is no file that can change on disk, so no extra step. | Map |
 
 ### Voice messages

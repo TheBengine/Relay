@@ -3387,7 +3387,7 @@ msgid "Esc closes settings or a dialog."
 msgstr "Esc lukker indstillinger eller en dialog."
 
 #: help_ui.rs:124
-msgid "Keybinds also lets you set push to talk."
+msgid "The push-to-talk key is under Voice & video."
 msgstr "Under Tastebindinger kan du også sætte tryk-for-at-tale."
 
 #: help_ui.rs:146

@@ -185,7 +185,9 @@ export type RelayMissing =
 	| 'fluxer_two_factor'
 	| 'connected_apps'
 	| 'copy_ids'
-	| 'call_windows';
+	| 'call_windows'
+	| 'username_change'
+	| 'profile_local_time';
 
 export function relayOffers(_feature: RelayMissing): boolean {
 	// The new window only shows Relay communities.
