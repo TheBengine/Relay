@@ -13,6 +13,11 @@ const OBSERVE_RAISE_INTERVAL: Duration = Duration::from_millis(300);
 const LARGE_SPIKE_DELTA_MS: u32 = 30;
 const MAX_OBSERVE_STEP_MS: u32 = 30;
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(5);
+/// Below the startup target one packet that is late by more than 5 ms is heard
+/// as a gap. A connection where that happens keeps the startup target for this
+/// long, and twice as long after each further time.
+const TIGHT_RETRY: Duration = Duration::from_secs(10);
+const MAX_TIGHT_RETRY: Duration = Duration::from_secs(16 * 60);
 
 pub(crate) struct AdaptiveDelay {
     target_ms: u32,
@@ -20,6 +25,8 @@ pub(crate) struct AdaptiveDelay {
     last_raise: Option<Instant>,
     last_observe_raise: Option<Instant>,
     good_since: Option<Instant>,
+    tight_retry: Duration,
+    tight_after: Option<Instant>,
 }
 
 impl Default for AdaptiveDelay {
@@ -30,6 +37,8 @@ impl Default for AdaptiveDelay {
             last_raise: None,
             last_observe_raise: None,
             good_since: None,
+            tight_retry: TIGHT_RETRY,
+            tight_after: None,
         }
     }
 }
@@ -48,12 +57,15 @@ impl AdaptiveDelay {
             Observation::Ignore => return,
             // A stable 95th percentile leaves room for one 2.5 ms mixer tick
             // inside a 5 ms buffer. Preserve the previous headroom on jittery links.
-            Observation::DelayMs(0..=2) => MIN_DELAY_MS,
+            Observation::DelayMs(0..=2) if self.tight_after.is_none_or(|at| now >= at) => {
+                MIN_DELAY_MS
+            }
             Observation::DelayMs(delay) => delay.saturating_add(10).div_ceil(10)
                 .saturating_mul(10).clamp(INITIAL_DELAY_MS, MAX_DELAY_MS),
         };
         if suggested > self.target_ms {
             self.good_since = None;
+            self.leave_tight(now);
             if suggested >= self.target_ms + LARGE_SPIKE_DELTA_MS {
                 if self
                     .last_observe_raise
@@ -87,7 +99,15 @@ impl AdaptiveDelay {
         // An actual late arrival proves that the current deadline was too
         // short. A missing packet alone cannot prove that waiting would help.
         self.good_since = None;
+        self.leave_tight(now);
         self.raise(now);
+    }
+
+    fn leave_tight(&mut self, now: Instant) {
+        if self.target_ms < INITIAL_DELAY_MS {
+            self.tight_after = Some(now + self.tight_retry);
+            self.tight_retry = (self.tight_retry * 2).min(MAX_TIGHT_RETRY);
+        }
     }
 
     fn raise(&mut self, now: Instant) {
@@ -208,5 +228,44 @@ mod tests {
             policy.observe(n * 480, false, now + Duration::from_millis(n * 10 + 55));
         }
         assert_eq!(policy.target_ms(), 5);
+    }
+
+    /// Ordinary Wi-Fi: steady, but every few seconds the radio looks for other
+    /// networks and one packet comes 15 ms late.
+    #[test]
+    fn a_connection_with_rare_hiccups_stops_going_back_to_five_ms() {
+        let origin = Instant::now();
+        let mut policy = AdaptiveDelay::default();
+        let (mut audible, mut last) = (0, 0);
+        for packet in 0..30_000u64 {
+            let hiccup = packet % 700 == 699;
+            let late_by = if hiccup { 15 } else { 0 };
+            let now = origin + Duration::from_millis(packet * 10 + late_by);
+            policy.observe(packet * 480, packet == 0, now);
+            if late_by > u64::from(policy.target_ms()) {
+                policy.late_packet(now);
+                audible += 1;
+                last = packet / 100;
+            }
+        }
+        assert!(audible <= 6, "{audible} audible gaps in five minutes, the last after {last} s");
+    }
+
+    #[test]
+    fn a_steady_connection_still_reaches_five_ms_after_one_hiccup() {
+        let origin = Instant::now();
+        let mut policy = AdaptiveDelay::default();
+        for packet in 0..6_000u64 {
+            let now = origin + Duration::from_millis(packet * 10);
+            policy.observe(packet * 480, packet == 0, now);
+            if packet == 1_000 {
+                assert_eq!(policy.target_ms(), MIN_DELAY_MS);
+                policy.late_packet(now);
+            }
+            if packet == 2_000 {
+                assert_eq!(policy.target_ms(), INITIAL_DELAY_MS);
+            }
+        }
+        assert_eq!(policy.target_ms(), MIN_DELAY_MS);
     }
 }
