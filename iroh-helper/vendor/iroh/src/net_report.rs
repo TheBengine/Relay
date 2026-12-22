@@ -39,6 +39,8 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, trace, warn};
 
+use self::probes::HTTPS_OFFSET;
+use self::report::HTTPS_ROUND_TRIPS;
 use self::reportgen::{ProbeFinished, ProbeReport};
 #[cfg(not(wasm_browser))]
 use self::reportgen::{QadProbeReport, SocketState};
@@ -366,7 +368,21 @@ impl Client {
             report.update(&r);
         }
 
-        if self.have_enough_reports(&if_state, do_full, num_relays, &report) {
+        // Relay: take what the HTTPS probes have found meanwhile. A relay which
+        // answers only there would otherwise lose to any that answers over UDP,
+        // however far away.
+        while let Ok(probe) = probe_rx.try_recv() {
+            match probe {
+                ProbeFinished::Regular(Ok(probe)) => report.update(&probe),
+                ProbeFinished::Regular(Err(err)) => trace!("probe failed: {:?}", err),
+                #[cfg(not(wasm_browser))]
+                ProbeFinished::CaptivePortal(portal) => report.captive_portal = portal,
+            }
+        }
+
+        if self.have_enough_reports(&if_state, do_full, num_relays, &report)
+            && self.unheard_relay_wait(do_full, now, &report).is_none()
+        {
             // check if we already have enough probes immediately after QAD returns
             trace!("have enough probe reports, aborting further probes");
             // shuts down the probes
@@ -382,8 +398,28 @@ impl Client {
             let mut qad_v6_stream = n0_future::stream::empty::<Option<()>>();
 
             loop {
+                // Relay: until when an unheard relay may still be the nearest.
+                let wait = if self.have_enough_reports(&if_state, do_full, num_relays, &report) {
+                    match self.unheard_relay_wait(do_full, now, &report) {
+                        Some(until) => Some(until),
+                        None => {
+                            trace!("have enough probe reports, aborting further probes");
+                            // shuts down the probes
+                            drop(actor);
+                            break;
+                        }
+                    }
+                } else {
+                    None
+                };
                 tokio::select! {
                     biased;
+
+                    _ = time::sleep_until(wait.unwrap_or(now)), if wait.is_some() => {
+                        trace!("no unheard relay can be nearer, aborting further probes");
+                        drop(actor);
+                        break;
+                    }
 
                     Some(Some(r)) = qad_v4_stream.next() => {
                         #[cfg(not(wasm_browser))]
@@ -409,12 +445,6 @@ impl Client {
                             ProbeFinished::Regular(probe) => match probe {
                                 Ok(probe) => {
                                     report.update(&probe);
-                                    if self.have_enough_reports(&if_state, do_full, num_relays, &report) {
-                                        trace!("have enough probe reports, aborting further probes");
-                                        // shuts down the probes
-                                        drop(actor);
-                                        break;
-                                    }
                                 }
                                 Err(err) => {
                                     trace!("probe failed: {:?}", err);
@@ -657,6 +687,24 @@ impl Client {
         reports
     }
 
+    /// Relay: how long a full report still waits for relays nobody has heard from.
+    ///
+    /// Until then one of them may answer over HTTPS and turn out to be nearer
+    /// than the nearest so far (see [`RelayLatencies::get`]). `None` when there
+    /// is no such relay, or it can no longer be nearer.
+    fn unheard_relay_wait(&self, do_full: bool, start: Instant, report: &Report) -> Option<Instant> {
+        if !do_full {
+            return None;
+        }
+        let relays = self.relay_map.relays::<Vec<_>>();
+        let heard = |relay: &RelayUrl| report.relay_latency.get(relay);
+        let nearest = relays.iter().filter_map(|relay| heard(&relay.url)).min()?;
+        let longest = (HTTPS_OFFSET + nearest * HTTPS_ROUND_TRIPS).min(Duration::from_secs(1));
+        let until = start + longest;
+        (until > Instant::now() && relays.iter().any(|relay| heard(&relay.url).is_none()))
+            .then_some(until)
+    }
+
     /// Check if we have enough information to consider the current report "good enough".
     fn have_enough_reports(
         &self,
@@ -793,9 +841,9 @@ impl Client {
         let mut best_any = Duration::default();
         let mut old_relay_cur_latency = Duration::default();
         {
-            for (_, url, duration) in r.relay_latency.iter() {
+            for (_, url, _) in r.relay_latency.iter() {
                 if Some(url) == prev_relay.as_ref() {
-                    old_relay_cur_latency = duration;
+                    old_relay_cur_latency = r.relay_latency.get(url).unwrap_or_default();
                 }
                 if let Some(best) = best_recent.get(url)
                     && (r.preferred_relay.is_none() || best < best_any)
@@ -803,6 +851,15 @@ impl Client {
                     best_any = best;
                     r.preferred_relay.replace(url.clone());
                 }
+            }
+
+            // Relay: an incremental report measures over UDP only, so it says
+            // nothing about a relay which was picked on its HTTPS answer.
+            if let Some(prev) = &prev_relay
+                && r.relay_latency.get(prev).is_none()
+                && best_recent.only_https(prev)
+            {
+                r.preferred_relay = prev_relay.clone();
             }
 
             // If we're changing our preferred relay but the old one's still

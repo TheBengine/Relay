@@ -45,7 +45,7 @@ tokio = { version = "=1.49.0", features = ["macros", "rt-multi-thread", "net", "
 iroh = { version = "=1.3.0", default-features = false, features = ["relay-test-transport"] }
 tokio-tungstenite = { version = "=0.28.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = "=0.3.31"
-iroh-relay = { version = "=1.3.0", default-features = false, features = ["server"] }
+iroh-relay = { version = "=1.3.0", default-features = false, features = ["server", "test-utils"] }
 
 [profile.release]
 opt-level = 3

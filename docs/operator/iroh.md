@@ -23,6 +23,9 @@ the score, up to 100 ms. The helper reassesses open alternatives every three sec
 improves the score by 10% (at least 5 ms, at most 25 ms). Reported latency
 excludes these scoring adjustments.
 
+The helper uses the nearest public relay as its home. It measures them over UDP
+and, for a relay that does not answer there, over HTTPS.
+
 The helper asks the router for a UDP port (UPnP, PCP or NAT-PMP), so a direct
 path also works behind routers where both ends knocking at once fails. Only
 its own encrypted Iroh port is opened; a router with this turned off is left
