@@ -337,7 +337,13 @@ impl HardwareEncoder {
                 self.observe_input(pts);
                 Ok(true)
             }
-            1 => Ok(false), // bounded NVENC queue
+            1 => {
+                // The bounded NVENC queue is full. Still count the frame as
+                // input: otherwise a driver that stops answering is never seen
+                // as stalled, and the share stays frozen instead of recovering.
+                self.watch.submitted(std::time::Instant::now());
+                Ok(false)
+            }
             2 => {
                 // Incompatible devices, unsupported scaling or unavailable shared resources.
                 // Resume the same WGC session with CPU staging on its next frame.
