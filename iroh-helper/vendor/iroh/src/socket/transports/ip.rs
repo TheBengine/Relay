@@ -13,7 +13,7 @@ use netwatch::{UdpSender, UdpSocket};
 use pin_project::pin_project;
 use tracing::{debug, info, trace};
 
-use super::{RecvInfo, Transmit};
+use super::{super::first_packets, RecvInfo, Transmit};
 use crate::metrics::{EndpointMetrics, SocketMetrics};
 
 #[derive(Debug)]
@@ -220,6 +220,10 @@ impl IpTransport {
                     }
                     // The transport addresses are internal to iroh and we always want those
                     // to remain the canonical address.
+                    first_packets::heard(SocketAddr::new(
+                        meta.addr.ip().to_canonical(),
+                        meta.addr.port(),
+                    ));
                     *recv_info = RecvInfo::from_addr(
                         SocketAddr::new(meta.addr.ip().to_canonical(), meta.addr.port()).into(),
                     );
@@ -262,6 +266,7 @@ impl IpTransport {
         IpSender {
             config: self.config,
             sender,
+            socket: self.socket.clone(),
             metrics: self.metrics.clone(),
         }
     }
@@ -295,6 +300,7 @@ pub(super) struct IpSender {
     config: Config,
     #[pin]
     sender: UdpSender,
+    socket: Arc<UdpSocket>,
     metrics: Arc<SocketMetrics>,
 }
 
@@ -325,16 +331,26 @@ impl IpSender {
         transmit: &Transmit<'_>,
     ) -> Poll<io::Result<()>> {
         let total_bytes = transmit.contents.len() as u64;
-        let res = Pin::new(&mut self.sender).poll_send(
-            &noq_udp::Transmit {
-                destination: Self::canonical_addr(dst),
-                ecn: transmit.ecn,
-                contents: transmit.contents,
-                segment_size: transmit.segment_size,
-                src_ip: src,
-            },
-            cx,
-        );
+        let destination = Self::canonical_addr(dst);
+        let datagrams = noq_udp::Transmit {
+            destination,
+            ecn: transmit.ecn,
+            contents: transmit.contents,
+            segment_size: transmit.segment_size,
+            src_ip: src,
+        };
+        match first_packets::send(destination) {
+            first_packets::Send::Usual => {}
+            first_packets::Send::Not => return Poll::Ready(Ok(())),
+            first_packets::Send::Short(ttl) => {
+                // A probe that does not get out is sent again by the next attempt.
+                if let Err(err) = self.socket.try_send_noq_with_ttl(&datagrams, ttl) {
+                    debug!(%destination, "short packet not sent: {err:#}");
+                }
+                return Poll::Ready(Ok(()));
+            }
+        }
+        let res = Pin::new(&mut self.sender).poll_send(&datagrams, cx);
 
         match res {
             Poll::Ready(Ok(res)) => {
