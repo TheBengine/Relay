@@ -26,6 +26,90 @@ pub fn valid_video_dimensions(width: u32, height: u32) -> bool {
         && u64::from(width) * u64::from(height) <= MAX_VIDEO_PIXELS
 }
 
+/// What may be captured. Larger than what is sent: a 5120×1440 display is
+/// shared too, scaled to the chosen quality.
+#[cfg_attr(not(all(windows, feature = "native-rtc")), allow(dead_code))]
+pub(crate) fn valid_capture_dimensions(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && width <= 8192
+        && height <= 8192
+        && u64::from(width) * u64::from(height) <= 7680 * 4320
+}
+
+/// Pacing for a source that delivers a picture only when it changes, as
+/// Windows does for screens and windows. Silence after the first picture means
+/// that nothing moved, so the last one is sent again: a still screen stays
+/// shared, somebody who joins gets a picture, and a lost last frame is healed.
+#[cfg_attr(not(all(windows, feature = "native-rtc")), allow(dead_code))]
+pub(crate) struct QuietSource {
+    since: Instant,
+    started: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(all(windows, feature = "native-rtc")), allow(dead_code))]
+pub(crate) enum QuietStep {
+    Wait,
+    Repeat,
+    Failed,
+}
+#[cfg_attr(not(all(windows, feature = "native-rtc")), allow(dead_code))]
+impl QuietSource {
+    pub const POLL: Duration = Duration::from_millis(2);
+    const REPEAT: Duration = Duration::from_millis(500);
+    const FIRST_FRAME: Duration = Duration::from_secs(5);
+
+    pub fn new(now: Instant) -> Self {
+        Self { since: now, started: false }
+    }
+    pub fn frame(&mut self, now: Instant) {
+        self.since = now;
+        self.started = true;
+    }
+    pub fn step(&mut self, now: Instant) -> QuietStep {
+        let quiet = now.saturating_duration_since(self.since);
+        if !self.started {
+            if quiet > Self::FIRST_FRAME { QuietStep::Failed } else { QuietStep::Wait }
+        } else if quiet >= Self::REPEAT {
+            self.since = now;
+            QuietStep::Repeat
+        } else {
+            QuietStep::Wait
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_still_screen_stays_shared() {
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut quiet = QuietSource::new(start);
+    assert_eq!(quiet.step(at(4_900)), QuietStep::Wait);
+    assert_eq!(quiet.step(at(5_100)), QuietStep::Failed);
+    quiet.frame(at(100));
+    assert_eq!(quiet.step(at(400)), QuietStep::Wait);
+    // Ten minutes without any change: two pictures each second, never an error.
+    let mut repeats = 0;
+    for ms in (400..600_100).step_by(2) {
+        match quiet.step(at(ms)) {
+            QuietStep::Repeat => repeats += 1,
+            step => assert_eq!(step, QuietStep::Wait),
+        }
+    }
+    assert_eq!(repeats, 1_199);
+}
+
+#[cfg(test)]
+#[test]
+fn ultrawide_displays_can_be_shared() {
+    assert!(valid_capture_dimensions(5120, 1440));
+    assert!(valid_capture_dimensions(7680, 4320));
+    assert!(valid_capture_dimensions(1, 1));
+    assert!(!valid_capture_dimensions(0, 1080));
+    assert!(!valid_capture_dimensions(8192, 8192));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
     Monitor,
@@ -381,7 +465,8 @@ impl FrameSink {
                     && image.height() > 0
                     && !valid_video_dimensions(image.width(), image.height())
                 {
-                    image.resize(w, h, FilterType::Triangle)
+                    // An area average: a 5120×1440 display has to keep its frame rate.
+                    image.thumbnail(w, h)
                 } else {
                     image
                 };
@@ -482,6 +567,58 @@ impl CaptureSession {
                         Ok(DynamicImage::ImageRgba8(image))
                     },
                     "Generated RGBA, no device".into(),
+                ))
+            },
+        )
+    }
+    /// A detailed picture that needs real bitrate. `moving` scrolls and changes
+    /// it every frame, like a game; otherwise nothing changes, and it is sent
+    /// at the pace `QuietSource` gives a still screen.
+    #[cfg(all(test, feature = "native-rtc"))]
+    pub(crate) fn synthetic_page(
+        tx: SyncSender<RawCaptureFrame>,
+        generation: u64,
+        options: CaptureOptions,
+        moving: bool,
+    ) -> Result<Self, String> {
+        let (width, height) = options.quality.dimensions();
+        Self::start(
+            FrameSink::Raw(tx),
+            "screen",
+            generation,
+            options,
+            "Owned generated page".into(),
+            move |stop| {
+                let row = width as usize * 4;
+                let bytes = row * height as usize;
+                let mut seed = 0x2545_f491_u32;
+                let mut page = Vec::with_capacity(bytes * 2);
+                while page.len() < bytes * 2 {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    let shade = 80 + (seed >> 25) as u8;
+                    // Runs of four pixels: detailed, but not pure noise.
+                    page.extend_from_slice(&[shade, shade, shade, 255].repeat(4));
+                }
+                let mut index = 0_usize;
+                Ok((
+                    move || {
+                        if !moving && index > 0 {
+                            for _ in 0..50 {
+                                if stop.load(Ordering::Acquire) {
+                                    return Err("Capture cancelled".into());
+                                }
+                                thread::sleep(Duration::from_millis(10));
+                            }
+                        }
+                        let line = if moving { index * 37 % height as usize } else { 0 };
+                        index += 1;
+                        image::RgbaImage::from_raw(width, height, page[line * row..line * row + bytes].to_vec())
+                            .map(DynamicImage::ImageRgba8)
+                            .ok_or("Invalid page".into())
+                    },
+                    "Generated page, no device".into(),
                 ))
             },
         )

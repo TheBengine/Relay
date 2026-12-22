@@ -4,6 +4,7 @@ use crate::ids::IdMap;
 use crate::Request;
 use relay_protocol::{Bootstrap, PrivateCall, VoiceMember};
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 const NOW_MS: u64 = 1_765_454_400_000;
 const NOW: u64 = NOW_MS / 1000;
@@ -76,14 +77,14 @@ fn first_member_list_only_primes_then_changes_become_updates() {
     let mut boot = bootstrap();
     boot.voice_members = vec![member("u2", "v1", 7)];
     let mut tracker = states::Tracker::default();
-    assert!(tracker.update(&scope(), &mut ids, &boot).is_empty());
+    assert!(tracker.update(&scope(), &mut ids, &boot, None).is_empty());
     assert!(
-        tracker.update(&scope(), &mut ids, &boot).is_empty(),
+        tracker.update(&scope(), &mut ids, &boot, None).is_empty(),
         "nothing changed"
     );
 
     boot.voice_members[0].muted = true;
-    let out = tracker.update(&scope(), &mut ids, &boot);
+    let out = tracker.update(&scope(), &mut ids, &boot, None);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].event, "VOICE_STATE_UPDATE");
     assert_eq!(out[0].data["self_mute"], true);
@@ -106,7 +107,7 @@ fn first_member_list_only_primes_then_changes_become_updates() {
     assert_eq!(out[0].data["e2ee_capable"], false);
 
     boot.voice_members.clear();
-    let out = tracker.update(&scope(), &mut ids, &boot);
+    let out = tracker.update(&scope(), &mut ids, &boot, None);
     assert_eq!(out.len(), 1);
     assert_eq!(
         out[0].data["channel_id"],
@@ -121,9 +122,9 @@ fn two_sessions_of_one_person_are_two_voice_states() {
     let (_dir, mut ids) = map();
     let mut boot = bootstrap();
     let mut tracker = states::Tracker::default();
-    tracker.update(&scope(), &mut ids, &boot);
+    tracker.update(&scope(), &mut ids, &boot, None);
     boot.voice_members = vec![member("u2", "v1", 1), member("u2", "v1", 2)];
-    let out = tracker.update(&scope(), &mut ids, &boot);
+    let out = tracker.update(&scope(), &mut ids, &boot, None);
     let connections: Vec<_> = out
         .iter()
         .map(|d| d.data["connection_id"].clone())
@@ -143,7 +144,7 @@ fn a_private_call_is_shown_on_the_direct_conversation_without_a_guild() {
         state["channel_id"],
         json!(dm_channel(&scope(), &mut ids, "u2"))
     );
-    let guild = states::guild_voice_states(&scope(), &mut ids, &boot);
+    let guild = states::guild_voice_states(&scope(), &mut ids, &boot, None);
     assert_eq!(guild.len(), 1, "READY's guild lists only its own rooms");
     assert_eq!(guild[0]["connection_id"], "relay-4");
 }
@@ -163,7 +164,7 @@ fn calls_are_created_updated_and_deleted_on_the_direct_conversation() {
     let mut boot = bootstrap();
     let mut tracker = calls::Tracker::default();
     boot.social.calls = vec![call("k1", "u2", "u1", "ringing")];
-    let out = tracker.update(&scope(), &mut ids, &boot, NOW);
+    let out = tracker.update(&scope(), &mut ids, &boot, NOW, None);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].event, "CALL_CREATE");
     let dm = dm_channel(&scope(), &mut ids, "u2");
@@ -173,15 +174,15 @@ fn calls_are_created_updated_and_deleted_on_the_direct_conversation() {
         json!([scope().user_id(&mut ids, "u1")])
     );
 
-    assert!(tracker.update(&scope(), &mut ids, &boot, NOW).is_empty());
+    assert!(tracker.update(&scope(), &mut ids, &boot, NOW, None).is_empty());
 
     boot.social.calls[0].state = "accepted".into();
-    let out = tracker.update(&scope(), &mut ids, &boot, NOW);
+    let out = tracker.update(&scope(), &mut ids, &boot, NOW, None);
     assert_eq!(out[0].event, "CALL_UPDATE");
     assert_eq!(out[0].data["ringing"], json!([]));
 
     boot.social.calls[0].state = "ended".into();
-    let out = tracker.update(&scope(), &mut ids, &boot, NOW);
+    let out = tracker.update(&scope(), &mut ids, &boot, NOW, None);
     assert_eq!(out[0].event, "CALL_DELETE");
     assert_eq!(out[0].data["channel_id"], json!(dm));
 }
@@ -192,8 +193,8 @@ fn an_expired_call_is_deleted_even_if_the_server_still_lists_it() {
     let mut boot = bootstrap();
     let mut tracker = calls::Tracker::default();
     boot.social.calls = vec![call("k1", "u2", "u1", "ringing")];
-    tracker.update(&scope(), &mut ids, &boot, NOW);
-    let out = tracker.update(&scope(), &mut ids, &boot, NOW + 61);
+    tracker.update(&scope(), &mut ids, &boot, NOW, None);
+    let out = tracker.update(&scope(), &mut ids, &boot, NOW + 61, None);
     assert_eq!(out[0].event, "CALL_DELETE");
 }
 
@@ -205,11 +206,25 @@ struct Fake {
     connected: bool,
     fail_voice: Option<String>,
     fail_screen: Option<String>,
+    video_down: bool,
+    refuse_keys: bool,
 }
 
 impl CallEngine for Fake {
     type Joined = &'static str;
     type Video = &'static str;
+    type Keys = &'static str;
+    fn rotate_keys(&mut self, keys: &'static str, immediate: bool) -> bool {
+        self.log.push(format!("keys {keys} immediate={immediate}"));
+        !self.refuse_keys
+    }
+    fn hold_keys(&mut self) -> bool {
+        self.log.push("hold".into());
+        !self.refuse_keys
+    }
+    fn video_ready(&self) -> bool {
+        !self.video_down
+    }
     fn set_muted(&mut self, muted: bool) {
         self.log.push(format!("muted={muted}"));
     }
@@ -568,8 +583,8 @@ fn voice_that_cannot_start_leaves_and_shows_relays_reason() {
 fn a_join_failure_counts_only_for_the_attempt_still_waiting() {
     let mut c = controller();
     let request = join_request(&c.on_op4(op(Some("501")), room("v1")));
-    assert!(c.on_join_failed("v1", request + 5, "old".into()).is_empty());
-    let out = c.on_join_failed("v1", request, "Device not approved".into());
+    assert!(c.on_join_failed("v1", request + 5, "old".into(), Instant::now()).is_empty());
+    let out = c.on_join_failed("v1", request, "Device not approved".into(), Instant::now());
     assert_eq!(host(&out, "error")[0]["message"], "Device not approved");
     assert_eq!(c.joining(), None);
 }
@@ -577,12 +592,12 @@ fn a_join_failure_counts_only_for_the_attempt_still_waiting() {
 #[test]
 fn a_call_ended_by_the_server_does_not_send_leave_again() {
     let (mut c, _) = joined();
-    let out = c.on_call_failed("v1", 2, "Removed from the room".into());
+    let out = c.on_call_failed("v1", 2, "Removed from the room".into(), Ending::Final, Instant::now());
     assert!(nets(&out).is_empty());
     assert_eq!(host(&out, "error")[0]["message"], "Removed from the room");
     assert_eq!(c.channel(), None);
     let (mut c, _) = joined();
-    assert!(c.on_call_failed("v1", 99, "stale".into()).is_empty());
+    assert!(c.on_call_failed("v1", 99, "stale".into(), Ending::Final, Instant::now()).is_empty());
     assert!(c
         .on_left()
         .iter()
@@ -609,6 +624,258 @@ fn paused_encryption_stops_media_and_new_keys_restart_it() {
         .iter()
         .any(|net| matches!(net, NetOut::VideoTicket { .. })));
     assert_eq!(host(&out, "state")[0]["phase"], "connected");
+}
+
+fn own_member(session_id: u64) -> VoiceMember {
+    VoiceMember { sharing: false, ..member("u1", "v1", session_id) }
+}
+
+#[test]
+fn a_new_seat_in_the_same_call_is_invisible_to_the_page() {
+    let (_dir, mut ids) = map();
+    let (mut c, _) = joined();
+    c.set_source(false, Some(&screen()));
+    let mut tracker = states::Tracker::default();
+    let mut boot = bootstrap();
+    boot.voice_members.clear();
+    tracker.update(&scope(), &mut ids, &boot, None);
+    boot.voice_members = vec![own_member(7)];
+    let out = tracker.update(&scope(), &mut ids, &boot, c.own_seat("srv").as_ref());
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].data["connection_id"], "relay-7");
+    assert_eq!(out[0].data["self_stream"], true, "what the call does, not what the seat says");
+    // A restart: the seat is gone for a moment and then has a new session.
+    for seats in [vec![], vec![own_member(8)], vec![own_member(9)]] {
+        boot.voice_members = seats;
+        let out = tracker.update(&scope(), &mut ids, &boot, c.own_seat("srv").as_ref());
+        assert!(out.is_empty(), "{out:?}");
+    }
+    let ready = states::guild_voice_states(&scope(), &mut ids, &boot, c.own_seat("srv").as_ref());
+    assert_eq!(ready[0]["connection_id"], "relay-7", "also after the page reloads");
+    assert_eq!(c.own_seat("elsewhere"), None);
+    // Leaving ends it.
+    c.on_op4(op(None), Target::Leave);
+    boot.voice_members.clear();
+    let out = tracker.update(&scope(), &mut ids, &boot, c.own_seat("srv").as_ref());
+    assert_eq!(out.len(), 1);
+    assert!(out[0].data["channel_id"].is_null());
+}
+
+#[test]
+fn a_lost_call_is_joined_again_without_leaving_the_page() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    let later = |seconds| now + Duration::from_secs(seconds);
+    c.set_source(false, Some(&screen()));
+    c.on_op4(Op4 { self_mute: true, connection_id: Some("relay-7".into()), ..op(Some("501")) }, room("v1"));
+    let out = c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, now);
+    assert!(host(&out, "error").is_empty());
+    assert_eq!(host(&out, "state")[0]["phase"], "paused");
+    assert_eq!(host(&out, "state")[0]["muted"], true);
+    assert!(dispatches(&out).is_empty(), "the page is not told that we left");
+    assert!(!c.engine.connected);
+    assert!(c.watch_connection(now).is_empty());
+    // The network is still away.
+    let request = join_request(&c.watch_connection(later(1)));
+    assert!(c.watch_connection(later(2)).is_empty(), "one join at a time");
+    assert!(host(&c.on_join_failed("v1", request, "offline".into(), later(4)), "error").is_empty());
+    let request = join_request(&c.watch_connection(later(6)));
+    let out = c.on_joined("v1", request, 99, "ticket", true);
+    assert_eq!(dispatches(&out).len(), 1, "no new connection for the page");
+    assert_eq!(dispatches(&out)[0].1["connection_id"], "relay-7");
+    assert!(nets(&out).contains(&NetOut::State(VoiceStateOut { muted: true, sharing: true, ..Default::default() })));
+    let out = c.watch_connection(later(7));
+    assert_eq!(host(&out, "state")[0]["phase"], "connected");
+    c.resume_sources(later(8), None);
+    assert_eq!(starts(&c, "screen"), 2, "the share comes back too");
+}
+
+#[test]
+fn a_call_that_stays_away_is_given_up_after_five_minutes() {
+    let (mut c, _) = joined();
+    let start = Instant::now();
+    c.engine.connected = false;
+    let (mut joins, mut gave_up) = (0, None);
+    for seconds in 0..400 {
+        let now = start + Duration::from_secs(seconds);
+        let mut out = c.watch_connection(now);
+        if nets(&out).iter().any(|net| matches!(net, NetOut::Join { .. })) {
+            joins += 1;
+            out = c.on_join_failed("v1", join_request(&out), "The server does not answer.".into(), now);
+        }
+        if let Some(error) = host(&out, "error").first() {
+            assert_eq!(error["message"], "The server does not answer.");
+            assert_eq!(host(&out, "state")[0]["phase"], "idle");
+            gave_up = Some(seconds);
+            break;
+        }
+    }
+    assert!((340..360).contains(&gave_up.unwrap()), "{gave_up:?}");
+    assert!((15..30).contains(&joins), "{joins}");
+}
+
+#[test]
+fn a_join_without_an_answer_is_sent_again() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    let later = |seconds| now + Duration::from_secs(seconds);
+    c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, now);
+    let first = join_request(&c.watch_connection(later(1)));
+    assert!(c.watch_connection(later(40)).is_empty());
+    c.watch_connection(later(46));
+    let second = join_request(&c.watch_connection(later(48)));
+    assert_ne!(first, second, "a late answer to the first is not taken");
+    // Silence only: it still ends.
+    let mut errors = 0;
+    for seconds in 49..500 {
+        errors += host(&c.watch_connection(later(seconds)), "error").len();
+    }
+    assert_eq!((errors, c.joining()), (1, None));
+}
+
+#[test]
+fn a_computer_that_slept_does_not_open_the_microphone_again() {
+    let (mut c, _) = joined();
+    let start = Instant::now();
+    for seconds in 0..60 {
+        assert!(c.watch_connection(start + Duration::from_secs(seconds)).is_empty());
+    }
+    // An hour later the engine still says "connected" for a moment.
+    let woke = start + Duration::from_secs(3600);
+    for tenth in 0..30 {
+        c.watch_connection(woke + Duration::from_millis(tenth * 100));
+    }
+    let out = c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, woke + Duration::from_secs(3));
+    assert_eq!(host(&out, "error")[0]["message"], "The call disconnected.");
+    assert_eq!(c.joining(), None);
+}
+
+#[test]
+fn leaving_while_the_call_is_joined_again_stops_it() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, now);
+    let out = c.on_op4(op(None), Target::Leave);
+    assert_eq!(host(&out, "state")[0]["phase"], "idle");
+    assert!(c.watch_connection(now + Duration::from_secs(60)).is_empty());
+}
+
+fn screen() -> ShareRequest {
+    ShareRequest {
+        source_id: Some("monitor:1".into()),
+        ..Default::default()
+    }
+}
+
+fn starts(c: &CallController<Fake>, what: &str) -> usize {
+    c.engine.log.iter().filter(|line| line.starts_with(&format!("{what} Some"))).count()
+}
+
+#[test]
+fn new_keys_in_a_running_call_stop_nothing() {
+    let (mut c, _) = joined();
+    c.set_source(false, Some(&screen()));
+    c.engine.log.clear();
+    assert!(c.on_keys_held("v1").is_empty());
+    assert!(c.on_keys_rotated("v1", "epoch 2", true).is_empty());
+    assert!(c.on_keys_rotated("elsewhere", "epoch 9", true).is_empty());
+    assert_eq!(c.engine.log, ["hold", "keys epoch 2 immediate=true"]);
+}
+
+#[test]
+fn keys_the_media_cannot_take_restart_it() {
+    let (mut c, _) = joined();
+    c.engine.refuse_keys = true;
+    let restart = [NetOut::RestartMedia { channel_id: "v1".into() }];
+    assert_eq!(nets(&c.on_keys_held("v1")), restart);
+    assert_eq!(nets(&c.on_keys_rotated("v1", "epoch 2", false)), restart);
+}
+
+#[test]
+fn a_share_comes_back_by_itself_after_a_restart() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    c.set_source(false, Some(&screen()));
+    c.set_source(true, Some(&ShareRequest { source_id: Some("camera:0".into()), ..Default::default() }));
+    let out = c.on_encryption_paused("v1", "Someone joined with an older Relay.".into());
+    assert_eq!(host(&out, "state")[0]["sharing"], true, "the tile stays");
+    assert!(c.source_ended(false).is_empty(), "the stop belongs to the restart");
+    c.engine.video_down = true;
+    let out = c.on_encryption_changed("v1", "ticket2", true);
+    assert!(nets(&out).contains(&NetOut::State(VoiceStateOut {
+        sharing: true,
+        camera: true,
+        ..Default::default()
+    })));
+    assert!(c.resume_sources(now, None).is_empty());
+    assert_eq!((starts(&c, "screen"), starts(&c, "camera")), (1, 1));
+    c.engine.video_down = false;
+    assert!(c.resume_sources(now + Duration::from_secs(3), None).is_empty());
+    assert!(c.resume_sources(now + Duration::from_secs(4), None).is_empty());
+    assert_eq!((starts(&c, "screen"), starts(&c, "camera")), (2, 2), "started once more each");
+    // Now a closed window ends the share as before.
+    assert_eq!(host(&c.source_ended(false), "state")[0]["sharing"], false);
+}
+
+#[test]
+fn a_share_stopped_during_the_restart_stays_stopped() {
+    let (mut c, _) = joined();
+    c.set_source(false, Some(&screen()));
+    c.on_encryption_paused("v1", "Waiting for call keys".into());
+    let out = c.set_source(false, None);
+    assert_eq!(host(&out, "state")[0]["sharing"], false);
+    c.on_encryption_changed("v1", "ticket2", true);
+    c.resume_sources(Instant::now(), None);
+    assert_eq!(starts(&c, "screen"), 1);
+}
+
+#[test]
+fn a_share_waits_for_video_and_says_why_when_it_never_comes() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    c.engine.video_down = true;
+    let out = c.set_source(false, Some(&screen()));
+    assert!(host(&out, "error").is_empty());
+    assert_eq!(host(&out, "state")[0]["sharing"], true);
+    assert!(c.resume_sources(now, Some("blocked")).is_empty());
+    assert!(c.resume_sources(now + Duration::from_secs(29), Some("blocked")).is_empty());
+    let out = c.resume_sources(now + Duration::from_secs(30), Some("blocked"));
+    assert_eq!(host(&out, "error")[0]["message"], "Your screen share stopped: blocked");
+    assert_eq!(host(&out, "state")[0]["sharing"], false);
+    assert_eq!(starts(&c, "screen"), 0);
+}
+
+#[test]
+fn a_share_that_keeps_losing_video_is_given_up() {
+    let (mut c, _) = joined();
+    let mut now = Instant::now();
+    c.set_source(false, Some(&screen()));
+    for _ in 0..4 {
+        c.video_lost();
+        assert!(c.resume_sources(now, None).is_empty());
+        now += Duration::from_secs(5);
+    }
+    assert_eq!(starts(&c, "screen"), 5);
+    c.video_lost();
+    let out = c.resume_sources(now, None);
+    assert_eq!(host(&out, "state")[0]["sharing"], false);
+    // Losses far apart are separate accidents.
+    c.set_source(false, Some(&screen()));
+    for _ in 0..10 {
+        c.video_lost();
+        now += Duration::from_secs(60);
+        assert!(c.resume_sources(now, None).is_empty());
+    }
+}
+
+#[test]
+fn leaving_forgets_the_share() {
+    let (mut c, _) = joined();
+    c.set_source(false, Some(&screen()));
+    c.video_lost();
+    c.on_op4(op(None), Target::Leave);
+    assert!(c.resume_sources(Instant::now(), None).is_empty());
+    assert_eq!(starts(&c, "screen"), 1);
 }
 
 #[test]

@@ -53,6 +53,8 @@ impl Default for KeyProviderOptions {
 pub struct KeyProvider {
     pub(crate) handle: fc::KeyProvider,
     latest_key_index: Arc<AtomicI32>,
+    // Relay patch: the key index new sender cryptors start with (see RELAY_PATCH.md).
+    sender_key_index: Arc<AtomicI32>,
 }
 
 impl KeyProvider {
@@ -68,6 +70,7 @@ impl KeyProvider {
                 key_derivation_algorithm: options.key_derivation_algorithm,
             }),
             latest_key_index: Arc::new(AtomicI32::new(0)),
+            sender_key_index: Arc::new(AtomicI32::new(0)),
         }
     }
 
@@ -81,7 +84,11 @@ impl KeyProvider {
             key_derivation_algorithm: options.key_derivation_algorithm,
         });
         handle.set_shared_key(0, shared_key);
-        Self { handle, latest_key_index: Arc::new(AtomicI32::new(0)) }
+        Self {
+            handle,
+            latest_key_index: Arc::new(AtomicI32::new(0)),
+            sender_key_index: Arc::new(AtomicI32::new(0)),
+        }
     }
 
     pub fn set_shared_key(&self, shared_key: Vec<u8>, key_index: i32) {
@@ -116,5 +123,16 @@ impl KeyProvider {
 
     pub fn get_latest_key_index(&self) -> i32 {
         self.latest_key_index.load(Ordering::Relaxed)
+    }
+
+    /// Relay patch: the key index a sender cryptor created from now on starts
+    /// with. Existing cryptors are not changed; use `FrameCryptor::set_key_index`.
+    /// The default 0 is upstream's behaviour.
+    pub fn set_sender_key_index(&self, key_index: i32) {
+        self.sender_key_index.store(key_index, Ordering::Release);
+    }
+
+    pub fn sender_key_index(&self) -> i32 {
+        self.sender_key_index.load(Ordering::Acquire)
     }
 }

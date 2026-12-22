@@ -1,17 +1,23 @@
 //! Explicit Windows.Graphics.Capture of the selected item; never switches capture source.
-use crate::capture::{CaptureSource, FrameInput, RawCaptureFrame, SourceKind};
+use crate::capture::{
+    valid_capture_dimensions, CaptureSource, FrameInput, QuietSource, QuietStep, RawCaptureFrame,
+    SourceKind,
+};
 use image::{DynamicImage, RgbaImage};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 use windows::{
     core::{factory, Interface},
     Graphics::{
-        Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession},
+        Capture::{
+            Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
+            GraphicsCaptureSession,
+        },
         DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
         SizeInt32,
     },
@@ -51,7 +57,14 @@ pub(crate) struct GpuFrame {
     pub disabled: Arc<AtomicBool>,
 }
 
+/// Two buffers for Windows to fill, plus the one kept in `last`.
+const POOL_BUFFERS: i32 = 3;
+
 pub struct GraphicsCapture {
+    /// The newest frame, kept open. Windows hands over a frame only when the
+    /// picture changes, so this one is sent again while the source is still.
+    last: Option<Direct3D11CaptureFrame>,
+    quiet: QuietSource,
     slots: Vec<Arc<ID3D11Texture2D>>,
     disabled: Arc<AtomicBool>,
     pool: Direct3D11CaptureFramePool,
@@ -99,7 +112,9 @@ impl GraphicsCapture {
                     .parse::<u32>()
                     .map_err(|_| "Invalid window owner")?;
                 let hwnd = HWND(handle as *mut std::ffi::c_void);
-                validate_window(hwnd, pid)?;
+                if validate_window(hwnd, pid)? {
+                    return Err("This window is minimized. Open it before you share it".into());
+                }
                 // SAFETY: handle and process identity were validated; only this item is captured.
                 let item = unsafe { interop.CreateForWindow::<_, GraphicsCaptureItem>(hwnd) }
                     .map_err(|e| format!("Select Windows capture window: {e}"))?;
@@ -163,7 +178,7 @@ impl GraphicsCapture {
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
             &winrt_device,
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
+            POOL_BUFFERS,
             size,
         )
         .map_err(|e| format!("Create bounded capture frame pool: {e}"))?;
@@ -179,6 +194,8 @@ impl GraphicsCapture {
             .StartCapture()
             .map_err(|e| format!("Start selected Windows capture: {e}"))?;
         Ok(Self {
+            last: None,
+            quiet: QuietSource::new(Instant::now()),
             pool,
             session,
             _item: item,
@@ -226,23 +243,30 @@ impl GraphicsCapture {
     }
 
     pub(crate) fn next_input(&mut self, direct: bool) -> Result<FrameInput, String> {
-        let started = Instant::now();
         loop {
             if self.stop.load(Ordering::Acquire) {
                 return Err("Capture cancelled".into());
             }
             if let Some((window, pid)) = self.window {
+                // A minimized window draws nothing. Viewers keep its last picture.
                 validate_window(window, pid)?;
             }
-            let frame = match self.pool.TryGetNextFrame() {
-                Ok(frame) => frame,
-                Err(_) => {
-                    if started.elapsed() > Duration::from_secs(2) {
-                        return Err("Selected item did not produce a Windows capture frame".into());
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                    continue;
+            let (frame, new) = match self.pool.TryGetNextFrame() {
+                Ok(frame) => {
+                    self.close_last();
+                    self.quiet.frame(Instant::now());
+                    (frame, true)
                 }
+                Err(_) => match (self.quiet.step(Instant::now()), &self.last) {
+                    (QuietStep::Failed, _) => {
+                        return Err("Windows sent no picture of the selected screen or window".into());
+                    }
+                    (QuietStep::Repeat, Some(frame)) => (frame.clone(), false),
+                    _ => {
+                        std::thread::sleep(QuietSource::POLL);
+                        continue;
+                    }
+                },
             };
             let result = (|| {
                 let size = frame
@@ -266,7 +290,7 @@ impl GraphicsCapture {
                 let (w, h) = (size.Width as u32, size.Height as u32);
                 if self.disabled.load(Ordering::Acquire) {
                     self.slots.clear();
-                } else if direct && w >= 2 && h >= 2 && crate::capture::valid_video_dimensions(w, h) {
+                } else if direct && w >= 2 && h >= 2 && valid_capture_dimensions(w, h) {
                     if let Some(input) = self.share(&texture, w, h) {
                         self.last_system_relative_time = frame.SystemRelativeTime()
                             .map_err(|e| format!("Capture timestamp: {e}"))?.Duration;
@@ -344,15 +368,22 @@ impl GraphicsCapture {
                 copied.map(|image| Some(FrameInput::Cpu(image)))
             })();
             let next_size = frame.ContentSize().ok();
-            let _ = frame.Close();
-            if let Some(size) = next_size {
-                if size != self.size {
+            let resized = next_size.is_some_and(|size| size != self.size);
+            if !new {
+                // Still kept in `last`; the pool already has this size.
+            } else if resized || result.is_err() {
+                let _ = frame.Close();
+            } else {
+                self.last = Some(frame);
+            }
+            if let Some(size) = next_size.filter(|_| new) {
+                if resized {
                     validate_size(size)?;
                     self.pool
                         .Recreate(
                             &self.winrt_device,
                             DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                            2,
+                            POOL_BUFFERS,
                             size,
                         )
                         .map_err(|e| format!("Resize capture frame pool: {e}"))?;
@@ -367,8 +398,16 @@ impl GraphicsCapture {
         }
     }
 }
+impl GraphicsCapture {
+    fn close_last(&mut self) {
+        if let Some(frame) = self.last.take() {
+            let _ = frame.Close();
+        }
+    }
+}
 impl Drop for GraphicsCapture {
     fn drop(&mut self) {
+        self.close_last();
         let _ = self.session.Close();
         let _ = self.pool.Close();
     }
@@ -392,25 +431,24 @@ fn bgra_becomes_opaque_rgba() {
 }
 
 fn validate_size(size: SizeInt32) -> Result<(), String> {
-    if size.Width <= 0 || size.Height <= 0 || size.Width > 4096 || size.Height > 4096 {
-        return Err("Capture source must fit within 4096×4096 pixels".into());
+    let side = |value: i32| u32::try_from(value).unwrap_or(0);
+    if !valid_capture_dimensions(side(size.Width), side(size.Height)) {
+        return Err("This screen or window is too large to share".into());
     }
     Ok(())
 }
-fn validate_window(window: HWND, pid: u32) -> Result<(), String> {
+/// Whether the window is minimized, or why it can no longer be shared.
+fn validate_window(window: HWND, pid: u32) -> Result<bool, String> {
     // SAFETY: these APIs validate/query the handle without dereferencing application memory.
     unsafe {
         let mut actual = 0;
         if !IsWindow(window).as_bool()
             || !IsWindowVisible(window).as_bool()
-            || IsIconic(window).as_bool()
             || GetWindowThreadProcessId(window, Some(&mut actual)) == 0
             || actual != pid
         {
-            return Err(
-                "Selected window is closed, minimized, or belongs to another process".into(),
-            );
+            return Err("The shared window was closed".into());
         }
+        Ok(IsIconic(window).as_bool())
     }
-    Ok(())
 }

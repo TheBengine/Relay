@@ -1,5 +1,7 @@
 //! Recovery is RAM-only and bound to the active connection. There is no join
-//! fallback when admission is absent, revoked, replaced or expired.
+//! fallback here when admission is absent, revoked, replaced or expired: the
+//! call ends, and `VoiceCallFailed::lost` tells the interface whether it may
+//! join the room again as a new call (`voice::controller`, `Rejoin`).
 use super::*;
 use base64::Engine as _;
 use zeroize::{Zeroize, Zeroizing};
@@ -14,6 +16,10 @@ pub(super) struct Recovery {
     pub(super) deadline: Instant,
     prepared_instance: Option<String>,
     pub(super) admitted: bool,
+}
+
+fn seated_anywhere(bootstrap: &Bootstrap, user_id: &str) -> bool {
+    bootstrap.voice_members.iter().any(|member| member.user.id == user_id)
 }
 
 fn admitted_presence(
@@ -74,7 +80,7 @@ impl Worker {
         });
     }
 
-    fn finish_voice_recovery(&mut self, error: &str) {
+    fn finish_voice_recovery(&mut self, error: &str, lost: bool) {
         let pending = self
             .connection
             .as_ref()
@@ -101,6 +107,7 @@ impl Worker {
                 channel_id,
                 request_id,
                 error: error.into(),
+                lost,
             });
         } else {
             self.emit(Update::VoiceLeft);
@@ -117,6 +124,7 @@ impl Worker {
         {
             self.finish_voice_recovery(
                 "The call could not reconnect. Join the room again to retry.",
+                true,
             );
             true
         } else {
@@ -138,7 +146,10 @@ impl Worker {
             return;
         }
         if c.voice_admission.is_none() {
-            self.finish_voice_recovery("The call disconnected. Join the room again to reconnect.");
+            self.finish_voice_recovery(
+                "The call disconnected. Join the room again to reconnect.",
+                true,
+            );
             return;
         }
         c.voice_recovery = Some(Recovery {
@@ -155,7 +166,7 @@ impl Worker {
         self.live.activity.notify_all();
         self.emit(Update::VoiceEncryptionPaused {
             channel_id,
-            error: "Reconnecting your call. Camera and screen sharing have stopped.".into(),
+            error: "Reconnecting your call. Camera and screen sharing continue afterwards.".into(),
             reconnecting: true,
         });
     }
@@ -176,9 +187,14 @@ impl Worker {
         let changed = admission.instance != bootstrap.instance_id;
         let matches_presence =
             admitted_presence(bootstrap, &c.session.user.id, &channel, admission);
+        // A seat also runs out while its owner is offline. That is a lost
+        // connection, unless this account now sits in a call somewhere else.
+        let seat_lost = c.voice_recovery.is_some()
+            && !seated_anywhere(bootstrap, &c.session.user.id);
         if !changed && !matches_presence {
             self.finish_voice_recovery(
                 "Your call ended or moved to another device. Join the room again to reconnect.",
+                seat_lost,
             );
             return true;
         }
@@ -201,6 +217,7 @@ impl Worker {
         {
             self.finish_voice_recovery(
                 "This call cannot reconnect safely. Join the room again to retry.",
+                true,
             );
             return true;
         }
@@ -231,6 +248,7 @@ impl Worker {
                 Ok(Ok(response)) if matches!(response.status().as_u16(), 401 | 403 | 404 | 409) => {
                     self.finish_voice_recovery(
                         "The previous call is no longer available. Join the room again to retry.",
+                        true,
                     );
                     return true;
                 }
@@ -249,6 +267,7 @@ impl Worker {
             {
                 self.finish_voice_recovery(
                     "The server changed while reconnecting. Join the room again to retry.",
+                    true,
                 );
                 return true;
             }
@@ -260,6 +279,7 @@ impl Worker {
             {
                 self.finish_voice_recovery(
                     "The call could not reconnect safely. Join the room again to retry.",
+                    true,
                 );
                 return true;
             }
@@ -290,8 +310,10 @@ impl Worker {
                 return false;
             }
             if !admitted_presence(bootstrap, &c.session.user.id, &channel, admission) {
+                let seat_lost = !seated_anywhere(bootstrap, &c.session.user.id);
                 self.finish_voice_recovery(
                     "Your call ended or moved to another device. Join the room again to reconnect.",
+                    seat_lost,
                 );
                 return true;
             }

@@ -11,6 +11,8 @@ use super::{states, HostEvent};
 use crate::Dispatch;
 use relay_protocol::PrivateCall;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 /// Sounds the engine plays itself (`media::AudioCue`), so the page never
 /// plays a second copy.
@@ -39,6 +41,8 @@ pub trait CallEngine {
     type Joined;
     /// `Update::RtcToken` payload (ticket, keys), passed through.
     type Video;
+    /// `Update::VoiceKeysRotated` payload, passed through.
+    type Keys;
 
     fn set_muted(&mut self, muted: bool);
     fn set_deafened(&mut self, deafened: bool);
@@ -48,7 +52,15 @@ pub trait CallEngine {
     /// Audio reaches the server (UDP or the TCP fallback).
     fn connected(&self) -> bool;
     fn play(&mut self, cue: Cue);
+    /// New call keys for the running voice and video. False when they cannot
+    /// take them, and the call's media has to restart.
+    fn rotate_keys(&mut self, keys: Self::Keys, immediate: bool) -> bool;
+    /// Send and play nothing until `rotate_keys`; devices and captures stay
+    /// open. False when the call's media has to restart.
+    fn hold_keys(&mut self) -> bool;
     fn start_video(&mut self, video: Self::Video) -> Result<(), String>;
+    /// The video connection is up, so a camera or screen can start.
+    fn video_ready(&self) -> bool;
     fn start_camera(&mut self, request: &ShareRequest) -> Result<(), String>;
     fn stop_camera(&mut self);
     fn start_screen(&mut self, request: &ShareRequest) -> Result<(), String>;
@@ -71,6 +83,8 @@ pub enum NetOut {
     State(VoiceStateOut),
     /// `Command::RtcToken`.
     VideoTicket { channel_id: String, request_id: u64 },
+    /// `Command::RestartCallMedia`: the engine could not take new call keys.
+    RestartMedia { channel_id: String },
     /// `Command::Admin` POST: `/api/private-calls` with `{"peer_id"}` when
     /// `call_id` is `None`, else `/api/private-calls/{id}` with `{"action"}`.
     PrivateCall {
@@ -214,6 +228,58 @@ struct ActivePrivate {
     call_id: String,
 }
 
+/// How long a camera or screen waits for the video connection.
+const FIRST_START_WAIT: Duration = Duration::from_secs(30);
+const RESUME_WAIT: Duration = Duration::from_secs(90);
+/// Restarts of one share before Relay stops trying, so a share that breaks
+/// the video connection cannot do it forever.
+const MAX_RESUMES: usize = 4;
+const RESUME_WINDOW: Duration = Duration::from_secs(120);
+
+/// The network layer and the sound engine each repair a lost connection in
+/// place for about 35 seconds. After that the call is joined again from the
+/// start, for as long as someone who lost the connection still expects to be
+/// in it. A microphone never comes back later than this.
+const SOUND_LOST_AFTER: Duration = Duration::from_secs(40);
+const REJOIN_WINDOW: Duration = Duration::from_secs(5 * 60);
+/// A join that must wait for its server is dropped without an answer when the
+/// server stays away (`Core::on_server`, 30 seconds).
+const JOIN_ANSWER: Duration = Duration::from_secs(45);
+const REJOINING: &str = "The connection was lost. Relay is joining the call again.";
+
+/// The call is being joined again after its connection was lost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Rejoin {
+    since: Instant,
+    attempts: u32,
+    /// When the next join is sent; `None` while one is on its way.
+    next: Option<Instant>,
+    /// When the join that is on its way was sent.
+    sent: Instant,
+}
+
+/// Why the server or the network layer ended a running call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    /// The connection was lost. The person did not leave.
+    Lost,
+    /// Removed, moved to another device, or not allowed any more.
+    Final,
+}
+
+/// A camera or screen the person turned on and has not turned off. It outlives
+/// the video connection: after a restart or a lost connection Relay starts the
+/// same source again, and the others keep the tile meanwhile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Share {
+    request: ShareRequest,
+    running: bool,
+    /// Has been live before (so this is a resume).
+    was_live: bool,
+    waiting_since: Option<Instant>,
+    resumes: VecDeque<Instant>,
+}
+
 pub struct CallController<E: CallEngine> {
     pub engine: E,
     /// Fluxer snowflake of the signed-in user.
@@ -231,9 +297,20 @@ pub struct CallController<E: CallEngine> {
     next_request: u64,
     muted: bool,
     deafened: bool,
-    sharing: bool,
-    camera: bool,
+    screen: Option<Share>,
+    camera: Option<Share>,
+    /// The call's server carries video.
+    video_capable: bool,
     paused: Option<String>,
+    rejoin: Option<Rejoin>,
+    /// Since when the call has had no sound connection.
+    silent_since: Option<Instant>,
+    /// When the connection last was good for a while, and the last look at it.
+    /// A computer that slept looks after a long gap, and may then still see
+    /// the state from before it slept.
+    good_since: Option<Instant>,
+    good_at: Option<Instant>,
+    looked_at: Option<Instant>,
     watching: Vec<String>,
     ringing: Option<Ringing>,
     withdraw: Option<Ringing>,
@@ -258,9 +335,15 @@ impl<E: CallEngine> CallController<E> {
             next_request: 1 << 40,
             muted: false,
             deafened: false,
-            sharing: false,
-            camera: false,
+            screen: None,
+            camera: None,
+            video_capable: false,
             paused: None,
+            rejoin: None,
+            silent_since: None,
+            good_since: None,
+            good_at: None,
+            looked_at: None,
             watching: Vec::new(),
             ringing: None,
             withdraw: None,
@@ -299,12 +382,36 @@ impl<E: CallEngine> CallController<E> {
             .map(|ringing| (ringing.server_id.as_str(), ringing.peer.as_str()))
     }
 
+    /// In a call, also while it is being joined again.
+    fn seated(&self) -> bool {
+        self.channel.is_some() || self.rejoin.is_some()
+    }
+
+    /// Our place in the call on `server_id`, for the voice states.
+    pub fn own_seat(&self, server_id: &str) -> Option<states::OwnSeat> {
+        let channel_id = match &self.rejoin {
+            Some(_) => self.channel.as_ref().or(self.joining.as_ref()),
+            None => self.channel.as_ref(),
+        };
+        let state = self.state_out();
+        Some(states::OwnSeat {
+            channel_id: channel_id
+                .filter(|_| self.server_id.as_deref() == Some(server_id))?
+                .clone(),
+            session_id: self.session_id?,
+            muted: state.muted,
+            deafened: state.deafened,
+            sharing: state.sharing,
+            camera: state.camera,
+        })
+    }
+
     fn state_out(&self) -> VoiceStateOut {
         VoiceStateOut {
             muted: self.muted,
             deafened: self.deafened,
-            sharing: self.sharing,
-            camera: self.camera,
+            sharing: self.screen.is_some(),
+            camera: self.camera.is_some(),
         }
     }
 
@@ -321,8 +428,8 @@ impl<E: CallEngine> CallController<E> {
                 "deaf": false,
                 "self_mute": self.muted,
                 "self_deaf": self.deafened,
-                "self_video": joined && self.camera,
-                "self_stream": joined && self.sharing,
+                "self_video": joined && self.camera.is_some(),
+                "self_stream": joined && self.screen.is_some(),
                 "suppress": false,
                 "e2ee_capable": true,
                 "p2p": false,
@@ -348,6 +455,8 @@ impl<E: CallEngine> CallController<E> {
     fn phase(&self) -> &'static str {
         if self.ringing.is_some() {
             "ringing"
+        } else if self.rejoin.is_some() {
+            "paused"
         } else if self.joining.is_some() {
             "joining"
         } else if self.paused.is_some() {
@@ -368,9 +477,9 @@ impl<E: CallEngine> CallController<E> {
             "phase": self.phase(),
             "muted": self.muted,
             "deafened": self.deafened,
-            "camera": self.camera,
-            "sharing": self.sharing,
-            "paused": self.paused,
+            "camera": self.camera.is_some(),
+            "sharing": self.screen.is_some(),
+            "paused": self.paused.as_deref().or(self.rejoin.as_ref().map(|_| REJOINING)),
         })))
     }
 
@@ -389,8 +498,13 @@ impl<E: CallEngine> CallController<E> {
         self.channel = None;
         self.server_id = None;
         self.session_id = None;
-        self.sharing = false;
-        self.camera = false;
+        self.screen = None;
+        self.camera = None;
+        self.video_capable = false;
+        self.rejoin = None;
+        self.silent_since = None;
+        self.good_since = None;
+        self.good_at = None;
         self.paused = None;
         self.watching.clear();
         self.engine.stop();
@@ -529,7 +643,7 @@ impl<E: CallEngine> CallController<E> {
                     &channel_id,
                 ) {
                     let changed = self.mute_deafen(op.self_mute, op.self_deaf, &mut out);
-                    let joined = self.channel.is_some();
+                    let joined = self.seated();
                     let needs_attach = joined && op.connection_id.is_none();
                     if needs_attach {
                         self.fluxer_guild = op.guild_id.clone();
@@ -784,13 +898,19 @@ impl<E: CallEngine> CallController<E> {
         self.joining = None;
         self.attempt = Some(request_id);
         self.channel = Some(channel_id.to_owned());
-        self.session_id = Some(session_id);
+        // The page keeps its first connection (`states::OwnSeat`).
+        let again = self.rejoin.is_some() && self.session_id.is_some();
+        if !again {
+            self.session_id = Some(session_id);
+        }
+        self.silent_since = None;
+        self.video_capable = video_capable;
         self.engine.set_muted(self.muted);
         self.engine.set_deafened(self.deafened);
         match self.engine.start_voice(joined) {
             Ok(()) => {
                 out.push(self.self_state(true));
-                if let Some(server_update) = self.voice_server_update() {
+                if let Some(server_update) = self.voice_server_update().filter(|_| !again) {
                     out.push(server_update);
                 }
                 out.push(Out::Net(NetOut::State(self.state_out())));
@@ -845,6 +965,7 @@ impl<E: CallEngine> CallController<E> {
     /// Ask the server for a fresh video ticket while still in the voice room
     /// (for example after a ticket failure or an SFU/tunnel disconnect).
     pub fn reconnect_video(&mut self, video_capable: bool) -> Vec<Out> {
+        self.video_capable = video_capable;
         if !video_capable || self.channel.is_none() || self.paused.is_some() {
             return Vec::new();
         }
@@ -852,9 +973,18 @@ impl<E: CallEngine> CallController<E> {
     }
 
     /// `Update::VoiceJoinFailed`: only for the attempt still waiting.
-    pub fn on_join_failed(&mut self, channel_id: &str, request_id: u64, error: String) -> Vec<Out> {
+    pub fn on_join_failed(
+        &mut self,
+        channel_id: &str,
+        request_id: u64,
+        error: String,
+        now: Instant,
+    ) -> Vec<Out> {
         if self.joining.as_deref() != Some(channel_id) || request_id != self.request {
             return Vec::new();
+        }
+        if self.rejoin.is_some() {
+            return self.join_again(now, error);
         }
         let mut out = vec![Self::error(error)];
         self.private = None;
@@ -865,7 +995,14 @@ impl<E: CallEngine> CallController<E> {
     }
 
     /// `Update::VoiceCallFailed`: a running call ended by the server.
-    pub fn on_call_failed(&mut self, channel_id: &str, request_id: u64, error: String) -> Vec<Out> {
+    pub fn on_call_failed(
+        &mut self,
+        channel_id: &str,
+        request_id: u64,
+        error: String,
+        ending: Ending,
+        now: Instant,
+    ) -> Vec<Out> {
         if !accepts_call_failure(
             self.channel.as_deref(),
             self.attempt,
@@ -875,10 +1012,103 @@ impl<E: CallEngine> CallController<E> {
         ) {
             return Vec::new();
         }
+        if ending == Ending::Lost {
+            return self.join_again(now, error);
+        }
         let mut out = vec![Self::error(error)];
         self.leave(&mut out);
         out.retain(|item| !matches!(item, Out::Net(NetOut::Leave)));
         out
+    }
+
+    /// The connection is gone and could not be repaired in place: stop the
+    /// media and join the same room again in a moment. The page stays in the
+    /// call, and mute, camera and screen are kept.
+    fn join_again(&mut self, now: Instant, error: String) -> Vec<Out> {
+        let Some(room) = self.channel.take().or(self.joining.take()) else {
+            return Vec::new();
+        };
+        let (since, attempts) = match &self.rejoin {
+            Some(rejoin) => (rejoin.since, rejoin.attempts + 1),
+            None => (self.good_at.unwrap_or(now), 0),
+        };
+        if now.saturating_duration_since(since) >= REJOIN_WINDOW {
+            self.channel = Some(room);
+            let mut out = vec![Self::error(error)];
+            self.leave(&mut out);
+            return out;
+        }
+        self.engine.stop();
+        self.request = self.request.wrapping_add(1);
+        self.attempt = None;
+        self.video_request = None;
+        self.video_lost();
+        self.paused = None;
+        self.silent_since = None;
+        self.joining = Some(room);
+        let wait = [1, 2, 4, 8].get(attempts as usize).copied().unwrap_or(15);
+        self.rejoin = Some(Rejoin {
+            since,
+            attempts,
+            next: Some(now + Duration::from_secs(wait)),
+            sent: now,
+        });
+        vec![self.host_state()]
+    }
+
+    /// Watch the connection. Call it often.
+    pub fn watch_connection(&mut self, now: Instant) -> Vec<Out> {
+        let steady = self
+            .looked_at
+            .replace(now)
+            .is_some_and(|last| now.saturating_duration_since(last) < Duration::from_secs(5));
+        if !steady || !self.engine.connected() {
+            self.good_since = None;
+        } else if now.saturating_duration_since(*self.good_since.get_or_insert(now))
+            >= Duration::from_secs(10)
+        {
+            self.good_at = Some(now);
+        }
+        if self.channel.is_some() && self.paused.is_none() {
+            if self.engine.connected() {
+                self.silent_since = None;
+                if self.rejoin.take().is_some() {
+                    return vec![self.host_state()];
+                }
+                return Vec::new();
+            }
+            let since = *self.silent_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= SOUND_LOST_AFTER {
+                return self.join_again(
+                    now,
+                    "The call could not reconnect. Check the connection and join again.".into(),
+                );
+            }
+            return Vec::new();
+        }
+        self.silent_since = None;
+        let Some(rejoin) = self.rejoin.as_mut().filter(|_| self.channel.is_none()) else {
+            return Vec::new();
+        };
+        let due = match rejoin.next {
+            None if now.saturating_duration_since(rejoin.sent) >= JOIN_ANSWER => {
+                return self.join_again(now, "The server did not answer.".into());
+            }
+            None => false,
+            Some(at) => at <= now,
+        };
+        if due {
+            rejoin.next = None;
+            rejoin.sent = now;
+        }
+        match (due, &self.server_id, &self.joining) {
+            (true, Some(server_id), Some(channel_id)) => vec![Out::Net(NetOut::Join {
+                server_id: server_id.clone(),
+                channel_id: channel_id.clone(),
+                request_id: self.request,
+            })],
+            _ => Vec::new(),
+        }
     }
 
     /// `Update::VoiceLeft`.
@@ -902,8 +1132,7 @@ impl<E: CallEngine> CallController<E> {
         }
         self.engine.stop();
         self.video_request = None;
-        self.sharing = false;
-        self.camera = false;
+        self.video_lost();
         self.paused = Some(error.clone());
         vec![Self::error(error), self.host_state()]
     }
@@ -920,8 +1149,8 @@ impl<E: CallEngine> CallController<E> {
         }
         self.engine.stop();
         self.video_request = None;
-        self.sharing = false;
-        self.camera = false;
+        self.video_lost();
+        self.video_capable = video_capable;
         self.paused = None;
         self.engine.set_muted(self.muted);
         self.engine.set_deafened(self.deafened);
@@ -939,60 +1168,147 @@ impl<E: CallEngine> CallController<E> {
         out
     }
 
+    /// `Update::VoiceKeysRotated`: someone joined or left, and the running
+    /// call takes the new keys without stopping anything.
+    pub fn on_keys_rotated(&mut self, channel_id: &str, keys: E::Keys, immediate: bool) -> Vec<Out> {
+        if self.channel.as_deref() != Some(channel_id) || self.engine.rotate_keys(keys, immediate) {
+            return Vec::new();
+        }
+        self.restart_media(channel_id)
+    }
+
+    /// `Update::VoiceKeysHeld`: someone left; nothing is sent or played for the
+    /// moment it takes to agree on keys they do not have.
+    pub fn on_keys_held(&mut self, channel_id: &str) -> Vec<Out> {
+        if self.channel.as_deref() != Some(channel_id) || self.engine.hold_keys() {
+            return Vec::new();
+        }
+        self.restart_media(channel_id)
+    }
+
+    fn restart_media(&self, channel_id: &str) -> Vec<Out> {
+        vec![Out::Net(NetOut::RestartMedia {
+            channel_id: channel_id.to_owned(),
+        })]
+    }
+
+    fn share(&mut self, camera: bool) -> &mut Option<Share> {
+        if camera {
+            &mut self.camera
+        } else {
+            &mut self.screen
+        }
+    }
+
+    fn start_source(&mut self, camera: bool, request: &ShareRequest) -> Result<(), String> {
+        if camera {
+            self.engine.start_camera(request)
+        } else {
+            self.engine.start_screen(request)
+        }
+    }
+
+    fn source_state(&self) -> Vec<Out> {
+        vec![
+            Out::Net(NetOut::State(self.state_out())),
+            self.self_state(self.seated()),
+            self.host_state(),
+        ]
+    }
+
     /// `call.startCamera`, `call.startScreen` and the stops.
     pub fn set_source(&mut self, camera: bool, request: Option<&ShareRequest>) -> Vec<Out> {
-        if self.channel.is_none() || self.paused.is_some() {
-            if request.is_none() {
+        let Some(request) = request else {
+            if !self.seated() {
                 return Vec::new();
             }
+            if camera {
+                self.engine.stop_camera();
+            } else {
+                self.engine.stop_screen();
+            }
+            *self.share(camera) = None;
+            return self.source_state();
+        };
+        if self.channel.is_none() || self.paused.is_some() {
             return vec![Self::error("Join a voice room before sharing.")];
         }
-        let result = match (camera, request) {
-            (true, Some(request)) => self.engine.start_camera(request),
-            (false, Some(request)) => self.engine.start_screen(request),
-            (true, None) => {
-                self.engine.stop_camera();
-                Ok(())
+        // While video is still connecting the share waits for it; without
+        // video on this server the engine says why it cannot start.
+        let running = self.engine.video_ready() || !self.video_capable;
+        if running {
+            if let Err(error) = self.start_source(camera, request) {
+                return vec![Self::error(error)];
             }
-            (false, None) => {
-                self.engine.stop_screen();
-                Ok(())
-            }
-        };
-        match result {
-            Ok(()) => {
-                if camera {
-                    self.camera = request.is_some();
-                } else {
-                    self.sharing = request.is_some();
-                }
-                vec![
-                    Out::Net(NetOut::State(self.state_out())),
-                    self.self_state(true),
-                    self.host_state(),
-                ]
-            }
-            Err(error) => vec![Self::error(error)],
         }
+        *self.share(camera) = Some(Share {
+            request: request.clone(),
+            running,
+            was_live: running,
+            waiting_since: None,
+            resumes: VecDeque::new(),
+        });
+        self.source_state()
+    }
+
+    /// The video connection is gone, and every capture with it. The shares are
+    /// kept; `resume_sources` starts them again.
+    pub fn video_lost(&mut self) {
+        for share in [&mut self.camera, &mut self.screen].into_iter().flatten() {
+            share.running = false;
+        }
+    }
+
+    /// Start waiting cameras and screens once video is up. Call it often.
+    /// `reason` is why video is not up, when that is known.
+    pub fn resume_sources(&mut self, now: Instant, reason: Option<&str>) -> Vec<Out> {
+        let mut out = Vec::new();
+        for camera in [true, false] {
+            let ready = self.paused.is_none() && self.engine.video_ready();
+            let Some(share) = self.share(camera).as_mut().filter(|share| !share.running) else {
+                continue;
+            };
+            let since = *share.waiting_since.get_or_insert(now);
+            let limit = if share.was_live { RESUME_WAIT } else { FIRST_START_WAIT };
+            while share
+                .resumes
+                .front()
+                .is_some_and(|at| now.saturating_duration_since(*at) >= RESUME_WINDOW)
+            {
+                share.resumes.pop_front();
+            }
+            let failure = if share.resumes.len() >= MAX_RESUMES {
+                Some("the video connection keeps dropping".to_owned())
+            } else if ready {
+                share.resumes.push_back(now);
+                share.waiting_since = None;
+                share.running = true;
+                share.was_live = true;
+                let request = share.request.clone();
+                self.start_source(camera, &request).err()
+            } else if now.saturating_duration_since(since) >= limit {
+                Some(reason.unwrap_or("there is no video connection").to_owned())
+            } else {
+                None
+            };
+            if let Some(failure) = failure {
+                *self.share(camera) = None;
+                let what = if camera { "camera" } else { "screen share" };
+                out.push(Self::error(format!("Your {what} stopped: {failure}")));
+                out.extend(self.source_state());
+            }
+        }
+        out
     }
 
     /// The engine found a capture stopped by itself (window closed, camera unplugged).
     pub fn source_ended(&mut self, camera: bool) -> Vec<Out> {
-        let active = if camera {
-            &mut self.camera
-        } else {
-            &mut self.sharing
-        };
-        if !*active {
+        let share = self.share(camera);
+        if !share.as_ref().is_some_and(|share| share.running) {
             return Vec::new();
         }
-        *active = false;
-        let joined = self.channel.is_some();
-        vec![
-            Out::Net(NetOut::State(self.state_out())),
-            self.self_state(joined),
-            self.host_state(),
-        ]
+        *share = None;
+        self.source_state()
     }
 
     /// The media port's `setMicrophoneEnabled` / `publishMicrophone`. Fluxer

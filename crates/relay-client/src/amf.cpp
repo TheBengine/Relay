@@ -198,7 +198,8 @@ extern "C" int relay_amf_poll(Encoder* e, const unsigned char** ptr, long long* 
 // returning its frame to WGC, including during a window resize.
 extern "C" ID3D11Texture2D* relay_share_frame(ID3D11Texture2D* src, ID3D11Texture2D* slot,
                                              UINT w, UINT h) noexcept {
-    if (!src || w < 2 || h < 2 || w > 3840 || h > 2160) return nullptr;
+    // Same bound as capture.rs valid_capture_dimensions; the encoder scales it down.
+    if (!src || w < 2 || h < 2 || w > 8192 || h > 8192 || UINT64(w)*h > 7680ull*4320) return nullptr;
     D3D11_TEXTURE2D_DESC desc{};
     src->GetDesc(&desc);
     if (desc.Width < w || desc.Height < h || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||

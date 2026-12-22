@@ -97,6 +97,13 @@ impl RtpSender {
     pub fn set_video_encoder_backend(&self, backend: VideoEncoderBackend) {
         self.handle.set_video_encoder_backend(backend)
     }
+
+    /// Makes the next encoded video frame a key frame. False when this sender
+    /// has no video or is not sending.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn request_key_frame(&self) -> bool {
+        self.handle.request_key_frame()
+    }
 }
 
 impl Debug for RtpSender {
