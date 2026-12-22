@@ -23,7 +23,7 @@ use std::{
 };
 use storage::Store;
 use tough::{Repository, RepositoryLoader, TargetName, Transport};
-use transport::{HttpTransport, RootRecorder};
+use transport::{HttpTransport, RootRecorder, Source};
 
 pub type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +45,34 @@ pub const APP_ID: &str = "3bed570c-afb7-4f36-8a88-8c6f1772d6af";
 const MAX_METADATA: u64 = 2 * 1024 * 1024;
 const MAX_RELEASE: u64 = 16 * 1024;
 const MAX_INSTALLER: u64 = 512 * 1024 * 1024;
+/// Longest wait for the next installer bytes before the connection is renewed.
+#[cfg(not(test))]
+const DOWNLOAD_STALL: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const DOWNLOAD_STALL: Duration = Duration::from_millis(300);
+/// Slowest average rate a whole installer download may take: 128 KiB/s.
+const DOWNLOAD_MIN_RATE: u64 = 128 * 1024;
+/// Connections in a row that may end without one new byte.
+const DOWNLOAD_ATTEMPTS: u32 = 5;
+#[cfg(not(test))]
+const DOWNLOAD_PAUSE: Duration = Duration::from_secs(1);
+#[cfg(test)]
+const DOWNLOAD_PAUSE: Duration = Duration::from_millis(1);
+
+/// Time allowed for a whole installer download. A flat two minutes cut off
+/// 300 MB installers on connections under about 21 Mbit/s; progress is watched
+/// separately by `DOWNLOAD_STALL`.
+fn download_deadline(bytes: u64) -> Duration {
+    Duration::from_secs(bytes.div_ceil(DOWNLOAD_MIN_RATE).max(120))
+}
+
+fn write_error(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::StorageFull {
+        "There is not enough free space on this PC for the update.".into()
+    } else {
+        format!("The update could not be saved: {error}")
+    }
+}
 
 /// Set the app's TLS provider before its first HTTP/WSS connection. TUF's TLS
 /// dependency also enables AWS-LC; preserve Relay's existing ring selection.
@@ -315,7 +343,56 @@ impl Engine {
         cache::Cache::open(downloads, &self.publisher.identity)?
             .prune_installed(&self.installed.sequence)
     }
+    /// Update storage that can no longer be read (a power cut in the middle of
+    /// a write, a damaged disk, or a new bundled publisher root) would refuse
+    /// every later check, and this PC would never be updated again. The whole
+    /// folder is moved aside and the next check starts from the publisher root
+    /// inside this program. That gives up only the remembered newest release:
+    /// `Release::validate` still refuses anything older than the running
+    /// build, and every signature is checked as on a first start.
+    fn replace_damaged_storage(&self) -> Result<bool> {
+        storage::guard(&self.directory)?;
+        if !self.directory.is_dir() || self.probe_storage().is_ok() {
+            return Ok(false);
+        }
+        // Something else, such as a virus scanner, may hold a file for a moment.
+        std::thread::sleep(Duration::from_millis(300));
+        match self.probe_storage() {
+            Ok(()) => return Ok(false),
+            Err(error) if error.contains("already running") => return Ok(false),
+            Err(_) => {}
+        }
+        let aside = self.directory.with_extension("damaged");
+        storage::guard(&aside)?;
+        if aside.exists() {
+            storage::tree(&aside)?;
+            std::fs::remove_dir_all(&aside).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&self.directory, &aside).map_err(|e| e.to_string())?;
+        // The large files have no use there; anything unknown is kept.
+        if let Ok(entries) = std::fs::read_dir(aside.join("downloads")) {
+            for path in entries.flatten().map(|entry| entry.path()) {
+                let ours = path.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+                    (name.starts_with("Relay-") && name.ends_with("-Setup.exe"))
+                        || (name.starts_with("resume-") && name.ends_with(".part"))
+                });
+                if ours && storage::guard(&path).is_ok() && path.is_file() {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+        Ok(true)
+    }
+    fn probe_storage(&self) -> Result<()> {
+        let store = Store::open(&self.directory, &self.publisher.identity)?;
+        if let Some(downloads) = store.existing_downloads()? {
+            cache::Cache::open(downloads, &self.publisher.identity)?;
+        }
+        Ok(())
+    }
     pub async fn check(&self) -> Result<Check> {
+        // A failure here shows up again, with its reason, in the check itself.
+        let _ = self.replace_damaged_storage();
         let transport = HttpTransport::new(&self.publisher)?;
         self.check_with(transport).await
     }
@@ -444,20 +521,38 @@ impl Engine {
         store.commit(candidate, &release)?;
         // Housekeeping only: a locked or changed installer is kept for later.
         let _ = self.prune(&store);
+        if let Ok(Some(downloads)) = store.existing_downloads() {
+            let wanted = (!current).then_some(release.installer_sha256.as_str());
+            let _ = cache::Cache::open(downloads, &self.publisher.identity)
+                .and_then(|cache| cache.prune_partials(wanted));
+        }
         Ok(if current {
             Check::Current
         } else {
             Check::Available(Box::new(release))
         })
     }
-    async fn download_with<T: Transport + Clone + 'static>(
+    fn installer_address(&self, repository: &Repository, release: &Release) -> Result<url::Url> {
+        // The same file name the TUF library would ask for.
+        let name = if repository.root().signed.consistent_snapshot {
+            let (folder, file) = release
+                .installer_target
+                .rsplit_once('/')
+                .ok_or("The installer address is invalid.")?;
+            format!("{folder}/{}.{file}", release.installer_sha256)
+        } else {
+            release.installer_target.clone()
+        };
+        self.publisher.targets.join(&name).map_err(|e| e.to_string())
+    }
+    async fn download_with<T: Source + Clone + 'static>(
         &self,
         approved: &Release,
         transport: T,
     ) -> Result<PreparedInstaller> {
         self.download_reporting(approved, transport, |_| {}).await
     }
-    async fn download_reporting<T: Transport + Clone + 'static>(
+    async fn download_reporting<T: Source + Clone + 'static>(
         &self,
         approved: &Release,
         transport: T,
@@ -465,7 +560,7 @@ impl Engine {
     ) -> Result<PreparedInstaller> {
         progress(DownloadProgress { phase: DownloadPhase::Preparing, received: 0, total: approved.installer_bytes });
         let store = Store::open(&self.directory, &self.publisher.identity)?;
-        let (repository, candidate) = self.load(&store, transport).await?;
+        let (repository, candidate) = self.load(&store, transport.clone()).await?;
         let release = tokio::time::timeout(
             Duration::from_secs(30),
             self.release(&repository, store.head().and_then(|h| h.highest.as_ref())),
@@ -488,7 +583,11 @@ impl Engine {
         // before payload IO. An interrupted payload is not an installed release,
         // but must not make already verified newer metadata disappear.
         store.checkpoint(&candidate, &release)?;
-        let target = TargetName::new(&release.installer_target).map_err(|e| e.to_string())?;
+        // `release` matched this installer's length and SHA-256 with the signed
+        // targets role. The file is fetched here instead of through the TUF
+        // library so a stopped download can go on, and it is only used after
+        // its complete length and hash are checked below.
+        let address = self.installer_address(&repository, &release)?;
         let downloads = store.downloads()?;
         let mut cache = cache::Cache::open(downloads.clone(), &self.publisher.identity)?;
         let _ = cache.prune_installed(&self.installed.sequence);
@@ -500,55 +599,65 @@ impl Engine {
         if destination.exists() {
             progress(DownloadProgress { phase: DownloadPhase::Verifying, received: release.installer_bytes, total: release.installer_bytes });
             let ready = PreparedInstaller {
-                path: destination,
-                release,
+                path: destination.clone(),
+                release: release.clone(),
                 valid_until,
             };
-            ready.revalidate()?;
-            cache.record(&ready.release, &ready.path)?;
-            return Ok(ready);
+            if ready.revalidate().is_ok() {
+                cache.record(&ready.release, &ready.path)?;
+                return Ok(ready);
+            }
+            // A damaged copy under Relay's own installer name would otherwise
+            // stop every later update on this PC. It is never run; a fresh one
+            // replaces it.
+            std::fs::remove_file(&destination)
+                .map_err(|_| "Close programs using the downloaded installer and try again.")?;
         }
         let mut temporary = cache.stage(&release)?;
-        progress(DownloadProgress { phase: DownloadPhase::Downloading, received: 0, total: release.installer_bytes });
+        let total = release.installer_bytes;
+        let mut count = temporary.received();
+        progress(DownloadProgress { phase: DownloadPhase::Downloading, received: count, total });
         let operation = async {
-            let stream = repository
-                .read_target(&target)
+            let mut furthest = count;
+            let mut failures = 0u32;
+            while count < total {
+                let error = match fetch_installer(
+                    &transport,
+                    &address,
+                    total,
+                    &mut temporary,
+                    &mut count,
+                    &mut progress,
+                )
                 .await
-                .map_err(|e| e.to_string())?
-                .ok_or("The installer is unavailable.")?;
-            futures_util::pin_mut!(stream);
-            let mut count = 0u64;
-            while let Some(chunk) = stream.try_next().await.map_err(|e| e.to_string())? {
-                count = count
-                    .checked_add(chunk.len() as u64)
-                    .ok_or("Installer length overflow.")?;
-                if count > release.installer_bytes || count > MAX_INSTALLER {
-                    return Err("The installer exceeded its signed size.".into());
+                {
+                    Ok(()) => break,
+                    Err(DownloadError::Fatal(error)) => return Err(error),
+                    Err(DownloadError::Connection(error)) => error,
+                };
+                failures = if count > furthest { 1 } else { failures + 1 };
+                furthest = furthest.max(count);
+                if failures >= DOWNLOAD_ATTEMPTS {
+                    return Err(error);
                 }
-                temporary
-                    .file()
-                    .write_all(&chunk)
-                    .map_err(|e| e.to_string())?;
-                storage::checkpoint("download-partial");
-                progress(DownloadProgress { phase: DownloadPhase::Downloading, received: count, total: release.installer_bytes });
+                tokio::time::sleep(DOWNLOAD_PAUSE * 2u32.pow(failures - 1)).await;
             }
-            if count != release.installer_bytes {
-                return Err("The installer download was incomplete.".into());
-            }
-            temporary.file().flush().map_err(|e| e.to_string())?;
+            temporary.file().flush().map_err(write_error)?;
             temporary
                 .file()
                 .as_file()
                 .sync_all()
-                .map_err(|e| e.to_string())?;
+                .map_err(write_error)?;
             Ok::<(), String>(())
         };
-        tokio::time::timeout(Duration::from_secs(120), operation)
+        tokio::time::timeout(download_deadline(total), operation)
             .await
             .map_err(|_| "The installer download timed out.")??;
-        progress(DownloadProgress { phase: DownloadPhase::Verifying, received: release.installer_bytes, total: release.installer_bytes });
+        progress(DownloadProgress { phase: DownloadPhase::Verifying, received: total, total });
         let (count, hash) = storage::file_digest(temporary.path(), MAX_INSTALLER)?;
         if count != release.installer_bytes || hash != release.installer_sha256 {
+            // Nothing of a wrong file is kept for the next try.
+            let _ = temporary.restart();
             return Err("The installer could not be verified.".into());
         }
         storage::guard(&destination)?;
@@ -567,6 +676,61 @@ impl Engine {
         };
         ready.revalidate()?;
         Ok(ready)
+    }
+}
+
+enum DownloadError {
+    /// The connection failed; the bytes so far are good.
+    Connection(String),
+    Fatal(String),
+}
+/// One connection's part of the installer, added after the bytes on disk.
+async fn fetch_installer<T: Source>(
+    transport: &T,
+    address: &url::Url,
+    total: u64,
+    temporary: &mut cache::Staging,
+    count: &mut u64,
+    progress: &mut impl FnMut(DownloadProgress),
+) -> std::result::Result<(), DownloadError> {
+    use DownloadError::{Connection, Fatal};
+    let stalled = || Connection("The installer download stalled.".into());
+    let (start, mut stream) =
+        tokio::time::timeout(DOWNLOAD_STALL, transport.fetch_from(address.clone(), *count))
+            .await
+            .map_err(|_| stalled())?
+            .map_err(|error| Connection(error.to_string()))?;
+    if start != *count {
+        if start != 0 {
+            return Err(Fatal("The installer download was out of order.".into()));
+        }
+        temporary.restart().map_err(Fatal)?;
+        *count = 0;
+    }
+    while let Some(chunk) = tokio::time::timeout(DOWNLOAD_STALL, stream.try_next())
+        .await
+        .map_err(|_| stalled())?
+        .map_err(|error| Connection(error.to_string()))?
+    {
+        if count.saturating_add(chunk.len() as u64) > total {
+            return Err(Fatal("The installer exceeded its signed size.".into()));
+        }
+        temporary
+            .file()
+            .write_all(&chunk)
+            .map_err(|error| Fatal(write_error(error)))?;
+        *count += chunk.len() as u64;
+        storage::checkpoint("download-partial");
+        progress(DownloadProgress {
+            phase: DownloadPhase::Downloading,
+            received: *count,
+            total,
+        });
+    }
+    if *count == total {
+        Ok(())
+    } else {
+        Err(Connection("The installer download was incomplete.".into()))
     }
 }
 

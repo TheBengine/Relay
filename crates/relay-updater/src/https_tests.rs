@@ -6,6 +6,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[derive(Clone)]
 enum Response {
     Bytes(Vec<u8>),
+    /// Honours `Range` and closes the connection after this many bytes.
+    Dropping(Vec<u8>, usize),
     Redirect(String),
     OversizedChunks,
     Hold,
@@ -84,6 +86,14 @@ impl Server {
                                 Some(Response::Bytes(bytes))=>{
                                     let headers=format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",bytes.len());
                                     if socket.write_all(headers.as_bytes()).await.is_ok(){let _=socket.write_all(&bytes).await;}
+                                },
+                                Some(Response::Dropping(bytes,most))=>{
+                                    let start=request.lines().filter_map(|l|l.split_once(':')).find(|(k,_)|k.eq_ignore_ascii_case("range")).and_then(|(_,v)|v.trim().strip_prefix("bytes=")?.strip_suffix('-')?.parse::<usize>().ok());
+                                    let from=start.unwrap_or(0);
+                                    let status=if start.is_some(){format!("206 Partial Content\r\nContent-Range: bytes {from}-{}/{}",bytes.len()-1,bytes.len())}else{"200 OK".into()};
+                                    let headers=format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",bytes.len()-from);
+                                    let end=(from+most).min(bytes.len());
+                                    if socket.write_all(headers.as_bytes()).await.is_ok(){let _=socket.write_all(&bytes[from..end]).await;let _=socket.shutdown().await;}
                                 },
                                 Some(Response::Redirect(location))=>{let _=socket.write_all(format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;},
                                 Some(Response::OversizedChunks)=>{
@@ -353,4 +363,28 @@ async fn explicit_provider_supports_real_https_and_websocket_tls_with_both_featu
         .iter()
         .any(|p| p == "/socket"));
     server.close().await;
+}
+
+#[tokio::test]
+async fn an_installer_over_a_dropping_https_connection_is_fetched_in_ranges() {
+    let mut fixture = Fixture::new();
+    fixture.installer = (0..50_000u32).map(|n| (n % 251) as u8).collect();
+    fixture.release.installer_bytes = fixture.installer.len() as u64;
+    fixture.release.installer_sha256 = digest(&fixture.installer);
+    fixture.publish(1);
+    let server = Server::new(&fixture).await;
+    let target = format!("/targets/{}", fixture.release.installer_target);
+    server.objects.lock().unwrap().insert(
+        target.clone(),
+        Response::Dropping(fixture.installer.clone(), 20_000),
+    );
+    let dir = directory();
+    let ready = server
+        .engine(&fixture, dir.path())
+        .download_with(&fixture.release, server.transport(&fixture))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(ready.path()).unwrap(), fixture.installer);
+    let requests = server.requested.lock().unwrap();
+    assert_eq!(requests.iter().filter(|path| **path == target).count(), 3);
 }

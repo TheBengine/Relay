@@ -108,6 +108,8 @@ impl Transport for Memory {
         )))
     }
 }
+/// Memory cannot continue a file: every request starts from its first byte.
+impl Source for Memory {}
 struct Fixture {
     keys: Keys,
     root: Vec<u8>,
@@ -897,7 +899,7 @@ async fn restart_revalidates_a_complete_staged_installer_without_redownloading_i
 }
 
 #[tokio::test]
-async fn changed_existing_installer_is_preserved_and_refused_before_another_download() {
+async fn changed_existing_installer_is_never_accepted_and_is_downloaded_again() {
     let fixture = Fixture::new();
     let dir = directory();
     let engine = fixture.engine(dir.path());
@@ -906,19 +908,238 @@ async fn changed_existing_installer_is_preserved_and_refused_before_another_down
         .await
         .unwrap();
     std::fs::write(ready.path(), b"changed local file").unwrap();
-    fixture.memory.requested.lock().unwrap().clear();
-    assert!(engine
+    assert!(ready.revalidate().is_err());
+    let fresh = engine
         .download_with(&fixture.release, fixture.memory.clone())
         .await
+        .unwrap();
+    fresh.revalidate().unwrap();
+    assert_eq!(std::fs::read(fresh.path()).unwrap(), fixture.installer);
+}
+
+/// One planned answer to an installer request: how many bytes to send, and
+/// what happens after them.
+#[derive(Clone, Copy, Debug)]
+enum Then {
+    Fail,
+    Hang,
+}
+/// Serves the installer in pieces, like a connection that keeps dropping.
+#[derive(Clone, Debug)]
+struct Unsteady {
+    inner: Memory,
+    path: String,
+    ranges: bool,
+    plan: Arc<Mutex<Vec<(usize, Then)>>>,
+    offsets: Arc<Mutex<Vec<u64>>>,
+}
+impl Unsteady {
+    fn new(fixture: &Fixture, ranges: bool, plan: &[(usize, Then)]) -> Self {
+        Self {
+            inner: fixture.memory.clone(),
+            path: format!("/targets/{}", fixture.release.installer_target),
+            ranges,
+            plan: Arc::new(Mutex::new(plan.to_vec())),
+            offsets: Default::default(),
+        }
+    }
+}
+#[async_trait]
+impl Transport for Unsteady {
+    async fn fetch(&self, url: url::Url) -> std::result::Result<TransportStream, TransportError> {
+        self.inner.fetch(url).await
+    }
+}
+#[async_trait]
+impl Source for Unsteady {
+    async fn fetch_from(
+        &self,
+        url: url::Url,
+        offset: u64,
+    ) -> std::result::Result<(u64, TransportStream), TransportError> {
+        use futures_util::StreamExt as _;
+        assert_eq!(url.path(), self.path);
+        self.offsets.lock().unwrap().push(offset);
+        let start = if self.ranges { offset } else { 0 };
+        let bytes = self.inner.objects.lock().unwrap()[&self.path].clone();
+        let rest = bytes[start as usize..].to_vec();
+        let planned = {
+            let mut plan = self.plan.lock().unwrap();
+            (!plan.is_empty()).then(|| plan.remove(0))
+        };
+        let part = |length: usize| {
+            futures_util::stream::iter([Ok(bytes::Bytes::copy_from_slice(
+                &rest[..length.min(rest.len())],
+            ))])
+        };
+        let stream: TransportStream = match planned {
+            None => Box::pin(part(rest.len())),
+            Some((length, Then::Hang)) => {
+                Box::pin(part(length).chain(futures_util::stream::pending()))
+            }
+            Some((length, Then::Fail)) => {
+                Box::pin(part(length).chain(futures_util::stream::iter([Err(
+                    TransportError::new(TransportErrorKind::Other, &url),
+                )])))
+            }
+        };
+        Ok((start, stream))
+    }
+}
+fn large_fixture() -> Fixture {
+    let mut fixture = Fixture::new();
+    fixture.installer = (0..40_000u32).map(|n| (n % 251) as u8).collect();
+    fixture.release.installer_bytes = fixture.installer.len() as u64;
+    fixture.release.installer_sha256 = digest(&fixture.installer);
+    fixture.publish(1);
+    fixture
+}
+
+#[tokio::test]
+async fn a_dropped_or_silent_connection_goes_on_from_the_bytes_already_here() {
+    let fixture = large_fixture();
+    let dir = directory();
+    let source = Unsteady::new(
+        &fixture,
+        true,
+        &[(10_000, Then::Fail), (0, Then::Fail), (5_000, Then::Hang)],
+    );
+    let ready = fixture
+        .engine(dir.path())
+        .download_with(&fixture.release, source.clone())
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(ready.path()).unwrap(), fixture.installer);
+    assert_eq!(*source.offsets.lock().unwrap(), [0, 10_000, 10_000, 15_000]);
+}
+
+#[tokio::test]
+async fn a_server_that_sends_the_whole_file_again_still_completes() {
+    let fixture = large_fixture();
+    let dir = directory();
+    let source = Unsteady::new(&fixture, false, &[(10_000, Then::Fail)]);
+    let ready = fixture
+        .engine(dir.path())
+        .download_with(&fixture.release, source.clone())
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(ready.path()).unwrap(), fixture.installer);
+}
+
+#[tokio::test]
+async fn a_stopped_download_goes_on_in_the_next_run_but_never_for_another_installer() {
+    let mut fixture = large_fixture();
+    let dir = directory();
+    let mut plan = vec![(12_000, Then::Fail)];
+    plan.extend([(0, Then::Fail); DOWNLOAD_ATTEMPTS as usize]);
+    let source = Unsteady::new(&fixture, true, &plan);
+    let engine = fixture.engine(dir.path());
+    assert!(engine
+        .download_with(&fixture.release, source.clone())
+        .await
         .is_err());
-    assert_eq!(std::fs::read(ready.path()).unwrap(), b"changed local file");
-    assert!(!fixture
-        .memory
-        .requested
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|p| p == &format!("/targets/{}", fixture.release.installer_target)));
+    let downloads = dir.path().join("downloads");
+    let partial = cache::partial_path(&downloads, &fixture.release.installer_sha256);
+    assert_eq!(std::fs::metadata(&partial).unwrap().len(), 12_000);
+    // The next try, for example after a call or a restart of Relay.
+    let next = Unsteady::new(&fixture, true, &[]);
+    let ready = engine
+        .download_with(&fixture.release, next.clone())
+        .await
+        .unwrap();
+    assert_eq!(*next.offsets.lock().unwrap(), [12_000]);
+    assert_eq!(std::fs::read(ready.path()).unwrap(), fixture.installer);
+    assert!(!partial.exists());
+
+    // A damaged partial costs one failed try and is then gone.
+    std::fs::remove_file(ready.path()).unwrap();
+    std::fs::write(&partial, vec![0; 12_000]).unwrap();
+    assert!(engine
+        .download_with(&fixture.release, Unsteady::new(&fixture, true, &[]))
+        .await
+        .unwrap_err()
+        .contains("verified"));
+    assert!(!partial.exists());
+
+    // A newer release drops the old partial.
+    std::fs::write(&partial, vec![0; 12_000]).unwrap();
+    fixture.release.sequence = "20261011000000".into();
+    fixture.release.installer_target =
+        "windows-x64/stable/Relay-0.10.1-20261011000000-Setup.exe".into();
+    fixture.installer.push(1);
+    fixture.release.installer_bytes += 1;
+    fixture.release.installer_sha256 = digest(&fixture.installer);
+    fixture.publish(2);
+    engine.check_with(fixture.memory.clone()).await.unwrap();
+    assert!(!partial.exists());
+}
+
+#[tokio::test]
+async fn a_download_gives_up_after_several_tries_without_new_bytes() {
+    let fixture = large_fixture();
+    let dir = directory();
+    let source = Unsteady::new(&fixture, true, &[(0, Then::Hang); 20]);
+    let error = fixture
+        .engine(dir.path())
+        .download_with(&fixture.release, source.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(error, "The installer download stalled.");
+    assert_eq!(
+        source.offsets.lock().unwrap().len(),
+        DOWNLOAD_ATTEMPTS as usize
+    );
+}
+
+#[test]
+fn installer_download_time_follows_its_size() {
+    assert_eq!(download_deadline(1), Duration::from_secs(120));
+    // Relay 2.0's 312 MB installer may take about 40 minutes.
+    assert_eq!(download_deadline(311_789_689), Duration::from_secs(2379));
+}
+
+#[tokio::test]
+async fn unreadable_update_storage_is_moved_aside_so_updates_go_on() {
+    for file in ["head.json", "publisher.json", "downloads/installer-receipts.json"] {
+        let fixture = Fixture::new();
+        let base = directory();
+        let updates = base.path().join("verified-updates");
+        let engine = fixture.engine(&updates);
+        engine.check_with(fixture.memory.clone()).await.unwrap();
+        engine
+            .download_with(&fixture.release, fixture.memory.clone())
+            .await
+            .unwrap();
+        assert!(!engine.replace_damaged_storage().unwrap());
+        // What a power cut leaves behind: the right length, only zeros.
+        let path = updates.join(file);
+        let length = std::fs::metadata(&path).unwrap().len() as usize;
+        std::fs::write(&path, vec![0; length]).unwrap();
+        assert!(engine.probe_storage().is_err(), "{file}");
+        assert!(engine.replace_damaged_storage().unwrap());
+        assert!(base.path().join("verified-updates.damaged").is_dir());
+        engine.check_with(fixture.memory.clone()).await.unwrap();
+        engine
+            .download_with(&fixture.release, fixture.memory.clone())
+            .await
+            .unwrap();
+        // A second accident replaces the first set of damaged files.
+        std::fs::write(updates.join("head.json"), b"").unwrap();
+        assert!(engine.replace_damaged_storage().unwrap());
+    }
+}
+
+#[tokio::test]
+async fn storage_in_use_is_not_mistaken_for_damaged_storage() {
+    let fixture = Fixture::new();
+    let base = directory();
+    let updates = base.path().join("verified-updates");
+    let engine = fixture.engine(&updates);
+    engine.check_with(fixture.memory.clone()).await.unwrap();
+    let held = Store::open(&updates, &fixture.publisher().identity).unwrap();
+    assert!(!engine.replace_damaged_storage().unwrap());
+    drop(held);
+    assert!(updates.join("head.json").exists());
 }
 
 #[tokio::test]
