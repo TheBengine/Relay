@@ -10,9 +10,10 @@
 The logins and settings are written exactly as Relay 2.0.12 leaves them, and
 must keep that form here: people update from it. The window then starts with a
 browser that has never seen it, while the account service answers that its own
-sign-in has ended (it does so after some hours). It must open Friends and the
-community without a click, also after the next start. After "Sign out" it must
-not sign in by itself.
+sign-in has ended. It must open Friends and the community without a click, also
+at the next start, when the account service answers slowly: 2.0.12 showed the
+sign-in screen when it needed half a second. After "Sign out" it must not sign
+in by itself.
 
 Standard library, Chrome or Chromium, and openssl. Everything runs on
 127.0.0.1 in a temporary folder and is stopped at the end.
@@ -71,10 +72,12 @@ class AccountService:
         )
         modulus = bytes.fromhex(shown.stdout.strip().split("=")[1])
         self.refused = 0
+        self.delay = 0  # seconds before every answer
         service = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def answer(self, status, value):
+                time.sleep(service.delay)
                 body = json.dumps(value).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -296,7 +299,15 @@ def check(run, service):
         time.sleep(3)
         signed_in(steps, address, urls, name + "-account-ended")
         run.end(window)
+
+        # The account is saved again, but its service is slow to answer.
+        profile.account(service.issuer)
+        refused, service.delay = service.refused, 2
         window = run.window(profile, port, env)
+        signed_in(steps, address, urls, name + "-slow-account-service")
+        steps.until("the slow account service answering", lambda: service.refused > refused)
+        service.delay = 0
+        time.sleep(3)
         signed_in(steps, address, urls, name + "-next-start")
 
     # The last profile still has two logins. Signing out is respected.

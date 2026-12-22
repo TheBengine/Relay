@@ -26,9 +26,10 @@ reopened at every start and do not need the shared account: when the account
 service has ended the account's sign-in, Friends and the communities stay open,
 and Relay asks for the account in the browser only when the person joins
 another server with it. (Up to 2.0.12 Friends was opened only after the account
-had been refreshed, and it was not among the logins reopened at start. The
-sign-in of the account ended after some hours, so almost every update led to
-the sign-in screen although the Friends login was still valid.)
+had been refreshed, and it was not among the logins reopened at start. When the
+account service needed as little as half a second per answer, or had ended the
+account's sign-in, the window showed the sign-in screen although every login
+was still valid.)
 
 A server login lasts 365 days past its last use, without another limit. It ends
 at once on sign out, a new password, "sign out other sessions" or removal.
