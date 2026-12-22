@@ -764,6 +764,26 @@ mod window {
     const ORIGIN: &str = "http://relay.localhost";
     const SCHEME: &str = "relay";
 
+    /// Where the interface starts. wry maps `relay://` only for a new surface,
+    /// not for `load_url`, so this is the address the page itself has.
+    const HOME: &str = "http://relay.localhost/";
+
+    /// The page never leaves its own origin.
+    fn own_address(address: &str) -> bool {
+        address == ORIGIN || address.strip_prefix(ORIGIN).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    #[test]
+    fn the_interface_can_be_loaded_again() {
+        // A refused address leaves the empty or crashed page where it is.
+        assert!(own_address(HOME));
+        assert!(own_address("http://relay.localhost/channels/@me"));
+        assert!(own_address(ORIGIN));
+        assert!(!own_address("relay://localhost/"));
+        assert!(!own_address("http://relay.localhost.example/"));
+        assert!(!own_address("https://example.com/"));
+    }
+
     struct Parent(raw_window_handle::Win32WindowHandle);
     impl HasWindowHandle for Parent {
         fn window_handle(&self) -> Result<WindowHandle<'_>, raw_window_handle::HandleError> {
@@ -1230,7 +1250,7 @@ mod window {
                         request.body(),
                     )
                 })
-                .with_url(format!("{SCHEME}://localhost/"))
+                .with_url(HOME)
                 // Keep the runtime's security defaults.
                 // English whatever the PC's language: Relay's own texts are
                 // English, and before sign-in the page picks its language
@@ -1248,11 +1268,8 @@ mod window {
                     position: PhysicalPosition::new(0, 0).into(),
                     size: PhysicalSize::new(1, 1).into(),
                 })
-                // The page never leaves its own origin. Web links open in the
-                // person's browser.
-                .with_navigation_handler(move |address| {
-                    address.starts_with(&format!("{ORIGIN}/")) || address == ORIGIN
-                })
+                // Web links open in the person's browser.
+                .with_navigation_handler(|address| own_address(&address))
                 .with_new_window_req_handler(move |address, _| {
                     if address.starts_with("https://") || address.starts_with("http://") {
                         links.open_url(egui::OpenUrl::new_tab(address));
@@ -1364,7 +1381,7 @@ mod window {
         }
 
         fn load_again(&mut self) {
-            let loaded = self.view.as_ref().is_some_and(|view| view.load_url(&format!("{SCHEME}://localhost/")).is_ok());
+            let loaded = self.view.as_ref().is_some_and(|view| view.load_url(HOME).is_ok());
             if !loaded {
                 self.view = None;
                 self.retry = None;
