@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""New account, old account, join a server, make a server: in the real window.
+
+    scripts/build-web-ui.sh --out web
+    cargo build --locked -p relay-server -p relay-client --no-default-features \
+        --features relay-client/web-ui-loopback,relay-client/qa-loopback-identity,relay-server/qa-loopback-identity \
+        --bin relay-server --bin relay-web
+    cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
+    xvfb-run -a python3 scripts/test-accounts-and-servers.py --client web --bin target/debug --out shots
+
+Four parts, each what a person does, clicked and typed in the window against
+real servers. They run at the same time and take about a minute together;
+name some of them to run only those.
+
+relay-account   Create a Relay account and open Friends. On another PC, change
+                one's mind on the account page, sign in with the account after
+                all, and find what was waiting there.
+server-account  Join with an invitation and make an account on that server: a
+                name in use and a short password are explained, then it works.
+                On another PC, sign in with an account from before: a wrong
+                password is explained, then the old messages are there.
+join            A dead address, a wrong server and a used invitation each say
+                what is wrong; a good invitation lets a guest in. When the
+                server was away and is back, messages arrive again by themselves.
+make-a-server   Host a server on this PC, make its first account, invite a
+                friend. The friend joins with that link alone, and they write to
+                each other in the encrypted channel. Then both PCs lose power:
+                the server, the accounts and the messages are all back.
+
+What it stands in for: the account service is a small one of its own (a real one
+shows a web page to type in), iroh runs in its loopback mode, and
+`launch-stack.ps1`, which needs Windows, is replaced by `STACK` below.
+
+Standard library, Chrome or Chromium, and openssl. Everything runs on 127.0.0.1
+in a temporary folder and is stopped at the end. Relay's own ports 4580, 4581
+and 4583 must be free.
+"""
+
+import argparse
+import base64
+import concurrent.futures
+import hashlib
+import importlib.util
+import json
+import os
+import pathlib
+import secrets
+import shutil
+import signal
+import socket
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def beside(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ui = beside("test-web-ui")
+stay = beside("test-stay-signed-in")
+iroh = beside("test-iroh-join")
+
+OWN_SERVER = "Relay House"  # What Relay names a server made on this PC.
+WELCOME = "Welcome to my server."
+THANKS = "Thanks for the invitation."
+AGAIN = "We are both back."
+
+# In place of scripts/launch-stack.ps1: starts the server as that script does,
+# writes the same records, and like supervise-stack.ps1 stays to tidy up after it.
+STACK = r'''#!PYTHON
+import json, os, subprocess, sys, time, urllib.request
+given = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+data, server = given["-DataDirectory"], given["-ServerBinary"]
+address, record = given.get("-EmbeddedIPv4"), os.path.join(data, "stack-instance.json")
+if os.path.exists(record):
+    os.remove(record)
+if os.fork():
+    for _ in range(600):
+        time.sleep(0.1)
+        if os.path.exists(record):
+            sys.exit(0)
+    sys.exit("the server did not start")
+os.setsid()
+command = [server, "--bind", "127.0.0.1", "--port", "4580", "--udp-port", "4581", "--data", data, "--name", "NAME"]
+if address:
+    command += ["--network-peer-port", given["-NetworkPeerPort"]]
+    # After a crash the database is tidied up before anything is shared.
+    if subprocess.run([server, "--public-hosting-status", "--data", data]).returncode:
+        subprocess.run([server, "--migrate-only", "--data", data], check=True)
+running = subprocess.Popen(command)
+open(os.path.join(data, "test-supervisor"), "w").write(str(os.getpid()))
+while running.poll() is None:
+    try:
+        health = json.load(urllib.request.urlopen("http://127.0.0.1:4580/api/health", timeout=1))
+        if health["pid"] == running.pid:
+            break
+    except OSError:
+        pass
+    time.sleep(0.1)
+else:
+    sys.exit("the server ended")
+who = {"server_id": health["server_id"], "instance_id": health["instance_id"]}
+managed = {**who, "pid": running.pid, "data": data, "exe": server, "url": "http://127.0.0.1:4580"}
+stack = {**who, "relay_pid": running.pid, "hosting_mode": "embedded" if address else "local"}
+stack["advertised_url"] = "http://%s:4580" % (address or "127.0.0.1")
+if address:
+    stack["embedded_ipv4"] = address
+for name, value in (("managed-instance.json", managed), ("stack-instance.json", stack)):
+    path = os.path.join(data, name)
+    with open(path + ".new", "w") as file:
+        json.dump(value, file)
+    os.replace(path + ".new", path)
+running.wait()
+os.remove(record)
+'''
+
+
+class AccountService(stay.AccountService):
+    """An account service people can sign up and sign in at."""
+
+    def __init__(self, folder):
+        self.waiting, self.saved = {}, {}
+        super().__init__(folder)
+
+    def visit(self, address, name=None):
+        """What the browser does with the page Relay opened: `name` signs up or
+        in there, or nobody does. Returns what Relay asked the page for."""
+        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(address).query))
+        answer = {"state": asked["state"], "error": "access_denied"}
+        if name:
+            code = secrets.token_urlsafe(16)
+            self.waiting[code] = (asked, name)
+            answer = {"state": asked["state"], "code": code}
+        urllib.request.urlopen(asked["redirect_uri"] + "?" + urllib.parse.urlencode(answer), timeout=10).close()
+        return asked
+
+    def token(self, sent):
+        if sent.get("grant_type") == "refresh_token":
+            nonce, name = self.saved.pop(sent["refresh_token"], (None, None))
+        else:
+            asked, name = self.waiting.pop(sent.get("code"), ({}, None))
+            proof = stay.b64(hashlib.sha256(sent.get("code_verifier", "").encode()).digest())
+            if proof != asked.get("code_challenge"):
+                name = None
+            nonce = asked.get("nonce")
+        if not name:
+            return super().token(sent)
+        again = secrets.token_urlsafe(16)
+        self.saved[again] = (nonce, name)
+        return 200, {
+            "access_token": secrets.token_urlsafe(16), "token_type": "Bearer", "expires_in": 300,
+            "refresh_token": again, "scope": "openid profile offline_access",
+            "id_token": self.identity(nonce, "account-of-" + name, name),
+        }
+
+
+class Pc:
+    """One person's PC: Relay with its own settings, sign-ins and browser."""
+
+    def __init__(self, bench, name, env=None):
+        self.bench, self.name = bench, name
+        self.folder = os.path.join(bench.folder, name)
+        self.out = os.path.join(bench.out, name)
+        self.opened = os.path.join(self.folder, "opened-in-browser")
+        self.env = {"RELAY_DEV_VAULT": f"{self.folder}/vault", "RELAY_DEV_BROWSER": self.opened, **(env or {})}
+        self.web, self.read = ui.free_port(), 0
+        os.makedirs(self.folder)
+        os.makedirs(self.out, exist_ok=True)
+        self.start = ui.Programs(self.out)
+        self.steps = None
+
+    def __enter__(self):
+        self.on()
+        return self
+
+    def __exit__(self, *_):
+        self.start.stop()
+
+    def on(self):
+        """Opens Relay, as at every start of the PC."""
+        count = self.steps.count if self.steps else 0
+        page, address = ui.window(self.start, self.bench.binaries, self.bench.options, self.folder, self.env, self.web)
+        self.steps = ui.Walk(page, self.out, count)
+        page.call("Page.enable")
+        page.call("Page.addScriptToEvaluateOnNewDocument", source=ui.WATCH)
+        page.call("Page.navigate", url=address)
+
+    def account_page(self):
+        """The address Relay opened in the PC's own browser."""
+        def look():
+            if not os.path.exists(self.opened):
+                return False
+            self.lines = pathlib.Path(self.opened).read_text().splitlines()
+            return len(self.lines) > self.read
+        self.steps.until("the account page in the browser", look)
+        self.read += 1
+        return self.lines[self.read - 1]
+
+    def inside(self, seconds=60):
+        """Past the start screen, by itself."""
+        here = lambda: self.steps.page.evaluate("location.pathname.startsWith('/channels')")
+        self.steps.until("Relay opening after the start screen", here, seconds)
+
+    def paste(self, link):
+        self.steps.write("input, [role=dialog] textarea", link)
+        self.steps.click("Join server")
+
+    def account(self, name, password, button):
+        self.steps.see(button)  # The step before it may still be on the page.
+        self.steps.write("input:not([type=password]):not([type=checkbox])", name)
+        self.steps.write("input[type=password]", password)
+        self.steps.click(button, last=True)
+
+    def enter(self, community):
+        """Opens the community from the list, saying yes to an open one."""
+        listed = f"document.querySelector('[aria-label*={json.dumps(community)}]')"
+        self.steps.until("the community in the list", lambda: self.steps.page.evaluate(f"Boolean({listed})"))
+        general = "[...document.querySelectorAll('[contenteditable=true][role=textbox]')].length > 0"
+
+        def writable():
+            self.steps.try_click("Accept and continue")
+            if self.steps.page.evaluate(general):
+                return True
+            self.steps.page.evaluate(f"{listed}?.click()")
+            time.sleep(0.5)
+            return False
+
+        self.steps.until("a place to write", writable)
+        # Accepting an open community can come a moment after the channel.
+        time.sleep(1)
+        self.steps.try_click("Accept and continue")
+
+    def say(self, text):
+        self.steps.page.evaluate("document.querySelector('[contenteditable=true][role=textbox]').focus()")
+        self.steps.page.call("Input.insertText", text=text)
+        self.steps.key("Enter", 13)
+
+
+class Bench:
+    def __init__(self, options, folder, out):
+        self.options, self.folder, self.out = options, folder, out
+        self.binaries = pathlib.Path(options.bin).resolve()
+
+    def server(self, start, name, env=None, *extra, port=None):
+        port = port or ui.free_port()
+        start(
+            name,
+            [str(self.binaries / "relay-server"), "--bind", "127.0.0.1", "--port", str(port), "--udp-port", "0"]
+            + ["--data", f"{self.folder}/{name}", "--name", ui.COMMUNITY, *extra],
+            {**os.environ, **{key: value.replace("PORT", str(port)) for key, value in (env or {}).items()}},
+        )
+        server = Server(port)
+        server.port = port
+        server.wait()
+        return server
+
+
+class Server(ui.Server):
+    """A friend's server with Alex, its owner, and Mira."""
+
+    def owner(self):
+        self.alex = super().owner()
+        return self.alex
+
+    def seed(self):
+        super().seed()
+        self.id = self.call("GET", "/api/health")["server_id"]
+
+    def link(self, code=None, server_id=None):
+        code = code or self.call("POST", "/api/invites", self.alex)["code"]
+        return iroh.invitation(self.base, server_id or self.id, code)
+
+
+def relay_account(bench, start):
+    service = AccountService(bench.folder)
+    where = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
+    friends = bench.server(start, "friends", where, "--people")
+    env = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_PEOPLE_URL": friends.base}
+
+    asked = friends.call("POST", "/api/account-login/challenge", payload={"destination": friends.base, "register": True})
+    proof = {"challenge_id": asked["challenge_id"], "id_token": service.identity(asked["nonce"], "account-of-mira", "mira")}
+    mira = friends.call("POST", "/api/account-login", payload=proof)["token"]
+
+    with Pc(bench, "new-relay-account", env) as pc:
+        steps = pc.steps
+        steps.click("Create a Relay account", seconds=60)
+        asked = service.visit(pc.account_page(), "noor")
+        if asked.get("prompt") != "create":
+            steps.stop("a new account opened the page for signing in, not the one for signing up")
+        # Friends asks the account page itself; nothing to click in between.
+        service.visit(pc.account_page(), "noor")
+        pc.inside()
+        steps.done("friends-open")
+
+    # Meanwhile Mira asks to be friends: it belongs to the account, not the PC.
+    friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
+
+    with Pc(bench, "old-relay-account", env) as pc:
+        steps = pc.steps
+        steps.click("Sign in to Relay", seconds=60)
+        service.visit(pc.account_page())
+        steps.see("Sign in with my browser")
+        steps.done("changed-my-mind")
+        steps.click("Sign in with my browser")
+        asked = service.visit(pc.account_page(), "noor")
+        if asked.get("prompt") == "create":
+            steps.stop("signing in opened the page for making a new account")
+        service.visit(pc.account_page(), "noor")
+        pc.inside()
+        # Its label also counts the requests, so it is found by its start.
+        steps.until("the list of requests", lambda: steps.page.evaluate(
+            "[...document.querySelectorAll('button, [role=tab]')]"
+            ".some(node => /^Pending/.test(node.innerText.trim()) && (node.click(), true))"))
+        steps.see("mira")
+        steps.done("same-account-with-its-friends")
+
+
+def server_account(bench, start):
+    server = bench.server(start, "accounts-server")
+    server.seed()
+    server.say(ui.HELLO)
+
+    def new():
+        with Pc(bench, "new-server-account") as pc:
+            steps = pc.steps
+            steps.click("I have an invitation", seconds=60)
+            pc.paste(server.link())
+            steps.see(f"Join {ui.COMMUNITY}")
+            steps.click("Use an account instead")
+            pc.account("Mira", ui.PASSWORD, "Create account and join")
+            steps.see("Username is already taken")
+            steps.done("name-in-use")
+            pc.account("Noor", "short", "Create account and join")
+            steps.until("a word about the short password", lambda: steps.page.evaluate(
+                "/password.*(10|short)/i.test([...document.querySelectorAll('[role=dialog] [role=alert]')]"
+                ".map(node => node.innerText).join(' '))"))
+            steps.done("password-too-short")
+            pc.account("Noor", ui.PASSWORD, "Create account and join")
+            pc.inside()
+            pc.enter(ui.COMMUNITY)
+            steps.see(ui.HELLO)
+            pc.say(ui.REPLY)
+            steps.until("the new member's message on the server", lambda: server.heard(ui.REPLY))
+            steps.done("joined-and-writing")
+        if not server.call("POST", "/api/login", payload={"username": "Noor", "password": ui.PASSWORD})["token"]:
+            sys.exit("FAILED: the new account cannot sign in")
+
+    def old():
+        with Pc(bench, "old-server-account") as pc:
+            steps = pc.steps
+            steps.click("Continue as guest", seconds=60)
+            steps.click("Saved servers and other options")
+            steps.click("Sign in to a server")
+            steps.write("input:not([type=password])", server.base)
+            steps.click("Continue")
+            steps.see(f"Sign in to {ui.COMMUNITY}")
+            pc.account("Mira", ui.PASSWORD + "?", "Sign in")
+            steps.see("Wrong username or password")
+            steps.done("wrong-password")
+            # The name stays; only the password is typed again.
+            steps.write("input[type=password]", ui.PASSWORD)
+            steps.click("Sign in", last=True)
+            pc.inside()
+            pc.enter(ui.COMMUNITY)
+            steps.see(ui.HELLO)
+            steps.done("signed-in-with-my-messages")
+
+    both(new, old)
+
+
+def join(bench, start):
+    server = bench.server(start, "join-server")
+    server.seed()
+    used = server.call("POST", "/api/invites", server.alex)["code"]
+    server.call("POST", "/api/register", payload={"username": "Early", "password": ui.PASSWORD, "invite": used})
+
+    with Pc(bench, "guest") as pc:
+        steps = pc.steps
+        steps.click("I have an invitation", seconds=60)
+        dead = iroh.invitation(f"http://127.0.0.1:{ui.free_port()}", server.id, "code")
+        pc.paste(dead)
+        steps.see("Your friend's server didn't respond", 20)
+        steps.done("nobody-there")
+        steps.click("Use another invitation")
+        pc.paste(server.link(server_id="00000000-0000-4000-8000-000000000000"))
+        steps.until("a refusal of the wrong server", lambda: steps.has("Try again") or steps.has("is not the server"), 20)
+        steps.done("wrong-server")
+        steps.click("Use another invitation")
+        pc.paste(server.link(used))
+        steps.see(f"Join {ui.COMMUNITY}")
+        steps.write("input:not([type=password])", "Guest")
+        steps.click("Join", last=True)
+        steps.see("only with an invitation")
+        steps.done("used-invitation")
+        iroh.close(steps)
+        steps.click("I have an invitation")
+        pc.paste(server.link())
+        steps.see(f"Join {ui.COMMUNITY}")
+        steps.write("input:not([type=password])", "Guest")
+        steps.click("Join", last=True)
+        pc.inside()
+        pc.enter(ui.COMMUNITY)
+        server.say(ui.HELLO)
+        steps.see(ui.HELLO)
+        steps.done("guest-inside")
+
+        start.stop("join-server")
+        time.sleep(2)
+        bench.server(start, "join-server", port=server.port)
+        server.say(AGAIN)
+        steps.see(AGAIN, 60)
+        pc.say(ui.REPLY)
+        steps.until("the guest's message after the break", lambda: server.heard(ui.REPLY), 60)
+        steps.done("connected-again")
+
+
+def make_a_server(bench, start):
+    for port in (4580, 4581):
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                sys.exit(f"FAILED: another program uses port {port}; is a Relay server running here?")
+    # Laid out as an installed Relay, which is how Relay finds these.
+    package = pathlib.Path(bench.folder) / "package"
+    (package / "dist").mkdir(parents=True)
+    (package / "scripts").mkdir()
+    shutil.copy2(bench.binaries / "relay-server", package / "dist" / "relay-server")
+    (package / "dist" / "livekit-server.exe").write_text("the test has no video server\n")
+    script = package / "scripts" / "launch-stack.ps1"
+    script.write_text(STACK.replace("PYTHON", sys.executable, 1).replace('"NAME"', json.dumps(OWN_SERVER)))
+    script.chmod(0o755)
+    data, listening = pathlib.Path(bench.folder) / "own-server", pathlib.Path(bench.folder) / "iroh-listens-on"
+    helper = {"RELAY_IROH_HELPER": str(bench.binaries / "relay-iroh")}
+    env = {
+        **helper,
+        "RELAY_SERVER_PATH": str(package / "dist" / "relay-server"),
+        "RELAY_SERVER_DATA_DIR": str(data),
+        "RELAY_DEV_IROH_HOSTED": str(listening),
+    }
+
+    def power_cut():
+        try:
+            os.killpg(int((data / "test-supervisor").read_text()), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+
+    try:
+        with Pc(bench, "owner", env) as owner:
+            steps = owner.steps
+            steps.click("Continue as guest", seconds=60)
+            steps.click("Host a server on this PC")
+            steps.click("Create server")
+            steps.see("Create the first account", 60)
+            steps.done("server-started")
+            owner.account("Olga", ui.PASSWORD, "Create the first account")
+            steps.see("Your server is ready.", 90)
+            steps.done("server-ready")
+            steps.click("Invite friends")
+            steps.see("Send this link to a friend")
+            link = steps.page.evaluate(
+                "[...document.querySelectorAll('[role=dialog] div')].map(node => node.innerText.trim())"
+                ".find(text => /^(https|relay):\\/\\/\\S+$/.test(text))"
+            )
+            if not link:
+                steps.stop("the invitation shows no link")
+            steps.click("Done")
+            owner.inside()
+            owner.enter(OWN_SERVER)
+
+            # Without iroh's directory the friend is told where the host listens.
+            friend = Pc(bench, "friend", {**helper, "RELAY_IROH_DIRECT": listening.read_text()})
+            with friend:
+                friend.steps.click("I have an invitation", seconds=60)
+                friend.paste(link)
+                friend.steps.see(f"Join {OWN_SERVER}", 60)
+                friend.steps.write("input:not([type=password])", "Freja")
+                friend.steps.click("Join", last=True)
+                friend.inside()
+                friend.enter(OWN_SERVER)
+                owner.say(WELCOME)
+                friend.steps.see(WELCOME, 60)
+                friend.say(THANKS)
+                steps.see(THANKS, 60)
+                steps.done("friend-is-here")
+                friend.steps.done("in-my-friends-server")
+                for file in data.glob("relay.sqlite3*"):
+                    if WELCOME.encode() in file.read_bytes():
+                        steps.stop(f"the encrypted message lies readable in the server's {file.name}")
+
+                friend.start.stop()
+                owner.start.stop()
+                power_cut()
+                listening.unlink()
+
+                owner.on()
+                owner.inside()
+                owner.enter(OWN_SERVER)
+                owner.steps.see(THANKS, 60)
+                owner.steps.done("my-server-is-back")
+                owner.steps.until("sharing with friends again", listening.exists, 60)
+                friend.env["RELAY_IROH_DIRECT"] = listening.read_text()
+                friend.on()
+                friend.inside()
+                friend.enter(OWN_SERVER)
+                friend.steps.see(WELCOME, 60)
+                friend.say(AGAIN)
+                owner.steps.see(AGAIN, 60)
+                friend.steps.done("back-at-my-friends")
+    finally:
+        power_cut()
+        for log in data.glob("logs/*.log"):
+            shutil.copy(log, bench.out)
+
+
+def both(*parts):
+    with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
+        for part in [pool.submit(part) for part in parts]:
+            part.result()
+
+
+PARTS = {
+    "relay-account": relay_account,
+    "server-account": server_account,
+    "join": join,
+    "make-a-server": make_a_server,
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("parts", nargs="*", metavar="part", help="which parts to run: " + ", ".join(PARTS))
+    parser.add_argument("--client", required=True, help="folder or web.zip from build-web-ui.sh")
+    parser.add_argument("--bin", required=True, help="folder with relay-server, relay-web and a debug relay-iroh")
+    parser.add_argument("--out", required=True, help="folder for pictures and logs")
+    parser.add_argument("--browser")
+    options = parser.parse_args()
+    unknown = set(options.parts) - set(PARTS)
+    if unknown:
+        parser.error("no such part: " + ", ".join(sorted(unknown)))
+    out = os.path.abspath(options.out)
+    began = time.monotonic()
+
+    def run(name):
+        started = time.monotonic()
+        place = os.path.join(out, name)
+        os.makedirs(place, exist_ok=True)
+        for old in pathlib.Path(place).rglob("*.png"):
+            old.unlink()
+        error = None
+        # The real path: Relay refuses a server folder behind a link.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, ui.Programs(place) as start:
+            try:
+                PARTS[name](Bench(options, os.path.realpath(folder), place), start)
+            except SystemExit as stopped:
+                error = str(stopped)
+            except Exception as fault:  # noqa: BLE001 - the other parts still finish
+                error = f"FAILED: {type(fault).__name__}: {fault}"
+        return name, time.monotonic() - started, error
+
+    names = options.parts or list(PARTS)
+    with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
+        results = list(pool.map(run, names))
+    print()
+    for name, seconds, error in results:
+        print(f"{'FAILED' if error else 'ok    '}  {name:15} {seconds:4.0f} s")
+    print(f"\n{time.monotonic() - began:.0f} seconds in all; pictures and logs in {out}")
+    for name, _, error in results:
+        if error:
+            print(f"\n--- {name} ---\n{error}")
+    sys.exit(any(error for _, _, error in results))
+
+
+if __name__ == "__main__":
+    main()

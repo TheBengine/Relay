@@ -4275,7 +4275,9 @@ impl Worker {
         Err("The local server did not become ready. Check server.log.".into())
     }
 
-    #[cfg(windows)]
+    /// Developer builds for a browser run the same steps with an executable
+    /// `launch-stack.ps1` of their own (`scripts/test-accounts-and-servers.py`).
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
     fn host_stack(
         &mut self,
         server: PathBuf,
@@ -4285,7 +4287,6 @@ impl Worker {
         tailscale: Option<String>,
         embedded: Option<String>,
     ) -> Result<(), String> {
-        use std::os::windows::process::CommandExt;
         let logs = data.join("logs");
         std::fs::create_dir_all(&logs).map_err(|_| "Cannot create server logs.")?;
         let log = std::fs::File::create(logs.join("host-launch.log"))
@@ -4293,20 +4294,30 @@ impl Worker {
         let error_log = log
             .try_clone()
             .map_err(|_| "Cannot create the hosting log.")?;
-        let mut command = std::process::Command::new("powershell.exe");
+        #[cfg(windows)]
+        let mut command = {
+            use std::os::windows::process::CommandExt;
+            let mut command = std::process::Command::new("powershell.exe");
+            command
+                .args([
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                ])
+                .arg(script)
+                .creation_flags(0x08000000);
+            command
+        };
+        // no-console: never compiled on Windows.
+        #[cfg(not(windows))]
+        let mut command = std::process::Command::new(script);
         if let Ok(Some(provider)) = crate::central_account::Provider::configured() {
             provider.configure_host(&mut command);
         }
         command
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-            ])
-            .arg(script)
             .arg("-DataDirectory")
             .arg(&data)
             .arg("-ServerBinary")
@@ -4314,8 +4325,7 @@ impl Worker {
             .arg("-SfuBinary")
             .arg(sfu)
             .stdout(log)
-            .stderr(error_log)
-            .creation_flags(0x08000000);
+            .stderr(error_log);
         if let Some(address) = &tailscale {
             command.arg("-TailscaleIPv4").arg(address);
         }
@@ -4407,7 +4417,7 @@ impl Worker {
         ))
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
     fn host_stack(
         &mut self,
         _server: PathBuf,

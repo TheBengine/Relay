@@ -32,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -104,9 +105,8 @@ class AccountService:
                     self.answer(404, {})
 
             def do_POST(self):
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                service.refused += 1
-                self.answer(400, {"error": "invalid_grant"})
+                sent = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                self.answer(*service.token(dict(urllib.parse.parse_qsl(sent))))
 
             def log_message(self, *_):
                 pass
@@ -115,11 +115,15 @@ class AccountService:
         self.issuer = f"http://127.0.0.1:{self.http.server_port}/realms/relay-accounts"
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
-    def identity(self, nonce):
+    def token(self, asked):
+        self.refused += 1
+        return 400, {"error": "invalid_grant"}
+
+    def identity(self, nonce, subject=SUBJECT, name="alex"):
         now = int(time.time())
         head = {"alg": "RS256", "typ": "JWT", "kid": "one"}
         claims = {
-            "iss": self.issuer, "aud": CLIENT_ID, "sub": SUBJECT, "preferred_username": "alex",
+            "iss": self.issuer, "aud": CLIENT_ID, "sub": subject, "preferred_username": name,
             "iat": now, "exp": now + 300, "auth_time": now, "nonce": nonce,
         }
         signed = f"{b64(json.dumps(head).encode())}.{b64(json.dumps(claims).encode())}"
