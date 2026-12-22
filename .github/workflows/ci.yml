@@ -90,6 +90,9 @@ jobs:
       - name: Build the interface
         run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --work "$RUNNER_TEMP/relay-web-ui"
       - name: Build the server and the window without a window
+        env:
+          # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev xvfb
