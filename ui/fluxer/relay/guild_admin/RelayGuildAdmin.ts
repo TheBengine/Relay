@@ -9,6 +9,7 @@ import Guilds from '@app/features/guild/state/Guilds';
 import {http} from '@app/features/platform/transport/RestTransport';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {ThreadPermissionFlags} from '@fluxer/constants/src/ThreadPermissionUtils';
 
 /** Guild features the bridge sets (`guild_admin::caps`). */
 export const RELAY_FEATURE_ENCRYPTED = 'RELAY_ENCRYPTED';
@@ -30,6 +31,9 @@ const RELAY_ALL = [
 	Permissions.ADD_REACTIONS,
 	Permissions.ATTACH_FILES,
 	Permissions.SEND_POLLS,
+	ThreadPermissionFlags.CREATE_PUBLIC_THREADS,
+	ThreadPermissionFlags.SEND_MESSAGES_IN_THREADS,
+	ThreadPermissionFlags.MANAGE_THREADS,
 	Permissions.CONNECT,
 	Permissions.SPEAK,
 	Permissions.USE_VAD,
@@ -164,6 +168,9 @@ export type RelayMissing =
 	| 'channel_safety'
 	| 'channel_kind_change'
 	| 'thread_defaults'
+	| 'thread_options'
+	| 'private_threads'
+	| 'member_dates'
 	| 'community_privacy'
 	| 'community_profile'
 	| 'mobile_push'

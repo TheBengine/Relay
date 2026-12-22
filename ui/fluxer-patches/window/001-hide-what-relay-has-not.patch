@@ -216,6 +216,49 @@ index 357f23e..37dca8c 100644
  					{
  						id: 'leave-group',
  						icon: <LeaveIcon size={20} data-flx="channel.channel-details-bottom-sheet.leave-icon" />,
+diff --git a/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx b/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx
+index 3356a24..b1e280e 100644
+--- a/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx
++++ b/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ChannelChatLayout} from '@app/features/channel/components/ChannelChatLayout';
+ import {ChannelHeader} from '@app/features/channel/components/ChannelHeader';
+ import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+@@ -616,14 +617,15 @@ export const GuildChannelView = observer(({channelId, guildId}: GuildChannelView
+ 				/>
+ 			</div>
+ 		);
+-	} else if (shouldRenderMemberList && isThreadChannel) {
++	} else if (shouldRenderMemberList && isThreadChannel && relayOffers('thread_options')) {
+ 		sidePanel = (
+ 			<ThreadMembersPanel thread={channel} data-flx="channel.channel-view.guild-channel-view.thread-members-panel" />
+ 		);
+ 	} else if (shouldRenderMemberList) {
+ 		sidePanel = (
+ 			<ChannelMembers
+-				channel={channel}
++				// relay-patch: a Relay thread is open to everyone in its channel
++				channel={(isThreadChannel && channel.parentId ? Channels.getChannel(channel.parentId) : null) ?? channel}
+ 				guild={guild}
+ 				data-flx="channel.channel-view.guild-channel-view.channel-members"
+ 			/>
+diff --git a/fluxer_app/src/features/channel/components/direct_message/AddFriendForm.tsx b/fluxer_app/src/features/channel/components/direct_message/AddFriendForm.tsx
+index 0e73078..86a9004 100644
+--- a/fluxer_app/src/features/channel/components/direct_message/AddFriendForm.tsx
++++ b/fluxer_app/src/features/channel/components/direct_message/AddFriendForm.tsx
+@@ -91,7 +91,8 @@ export const AddFriendForm: React.FC<AddFriendFormProps> = observer(({onSuccess}
+ 		if (errorCode === APIErrorCodes.NEW_CONVERSATIONS_LIMITED) {
+ 			return getSendFriendRequestErrorMessage(i18n, errorCode, errorMessage);
+ 		}
+-		return getSendFriendRequestErrorMessage(i18n, errorCode, null);
++		// relay-patch: Relay's own words say what is wrong
++		return getSendFriendRequestErrorMessage(i18n, errorCode, errorMessage);
+ 	};
+ 	const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+ 		e.preventDefault();
 diff --git a/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx b/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx
 index c1d75dd..4b75dab 100644
 --- a/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx
@@ -280,6 +323,401 @@ index e8620e0..8a9ea9c 100644
  		const guild = channel?.guildId ? Guilds.getGuild(channel.guildId) : null;
  		const sendMessageDisabled = guild ? (guild.disabledOperations & GuildOperations.SEND_MESSAGE) !== 0 : false;
  		if (sendMessageDisabled) return false;
+diff --git a/fluxer_app/src/features/channel/components/guild_members_page/MemberTableRow.tsx b/fluxer_app/src/features/channel/components/guild_members_page/MemberTableRow.tsx
+index 53ada88..1336f4a 100644
+--- a/fluxer_app/src/features/channel/components/guild_members_page/MemberTableRow.tsx
++++ b/fluxer_app/src/features/channel/components/guild_members_page/MemberTableRow.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import styles from '@app/features/channel/components/GuildMembersPage.module.css';
+ import {VANITY_URL_DESCRIPTOR} from '@app/features/channel/components/guild_members_page/GuildMembersPageDescriptors';
+ import {formatRecentOrFallback} from '@app/features/channel/components/guild_members_page/GuildMembersPageFormatting';
+@@ -326,57 +327,62 @@ export const MemberTableRow: React.FC<MemberTableRowProps> = observer(
+ 						</div>
+ 					</div>
+ 				</div>
+-				<div
+-					className={clsx(styles.cell, styles.dateColumn)}
+-					role="cell"
+-					data-flx="channel.guild-members-page.member-table-row.cell--2"
+-				>
+-					<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content">
+-						<Tooltip text={joinedAtAbsolute} data-flx="channel.guild-members-page.member-table-row.tooltip--2">
+-							<span
+-								className={styles.timestampText}
+-								data-flx="channel.guild-members-page.member-table-row.timestamp-text"
+-							>
+-								{joinedAtRelative}
+-							</span>
+-						</Tooltip>
+-					</div>
+-				</div>
+-				<div
+-					className={clsx(styles.cell, styles.dateColumn)}
+-					role="cell"
+-					data-flx="channel.guild-members-page.member-table-row.cell--3"
+-				>
+-					<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content--2">
+-						<Tooltip text={userCreatedAtAbsolute} data-flx="channel.guild-members-page.member-table-row.tooltip--3">
+-							<span
+-								className={styles.timestampText}
+-								data-flx="channel.guild-members-page.member-table-row.timestamp-text--2"
+-							>
+-								{userCreatedAtRelative}
+-							</span>
+-						</Tooltip>
+-					</div>
+-				</div>
+-				<div
+-					className={clsx(styles.cell, styles.joinMethodColumn)}
+-					role="cell"
+-					data-flx="channel.guild-members-page.member-table-row.cell--4"
+-				>
+-					<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content--3">
+-						{joinMethodTooltip ? (
+-							<Tooltip text={joinMethodTooltip} data-flx="channel.guild-members-page.member-table-row.tooltip--4">
+-								<span className={styles.pill} data-flx="channel.guild-members-page.member-table-row.pill">
+-									{joinMethodLabel}
+-								</span>
+-							</Tooltip>
+-						) : (
+-							<span className={styles.pill} data-flx="channel.guild-members-page.member-table-row.pill--2">
+-								{joinMethodLabel}
+-							</span>
+-						)}
+-					</div>
+-				</div>
++				{/* relay-patch: Relay does not know when or how somebody joined */}
++				{relayOffers('member_dates') && (
++					<>
++						<div
++							className={clsx(styles.cell, styles.dateColumn)}
++							role="cell"
++							data-flx="channel.guild-members-page.member-table-row.cell--2"
++						>
++							<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content">
++								<Tooltip text={joinedAtAbsolute} data-flx="channel.guild-members-page.member-table-row.tooltip--2">
++									<span
++										className={styles.timestampText}
++										data-flx="channel.guild-members-page.member-table-row.timestamp-text"
++									>
++										{joinedAtRelative}
++									</span>
++								</Tooltip>
++							</div>
++						</div>
++						<div
++							className={clsx(styles.cell, styles.dateColumn)}
++							role="cell"
++							data-flx="channel.guild-members-page.member-table-row.cell--3"
++						>
++							<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content--2">
++								<Tooltip text={userCreatedAtAbsolute} data-flx="channel.guild-members-page.member-table-row.tooltip--3">
++									<span
++										className={styles.timestampText}
++										data-flx="channel.guild-members-page.member-table-row.timestamp-text--2"
++									>
++										{userCreatedAtRelative}
++									</span>
++								</Tooltip>
++							</div>
++						</div>
++						<div
++							className={clsx(styles.cell, styles.joinMethodColumn)}
++							role="cell"
++							data-flx="channel.guild-members-page.member-table-row.cell--4"
++						>
++							<div className={styles.cellContent} data-flx="channel.guild-members-page.member-table-row.cell-content--3">
++								{joinMethodTooltip ? (
++									<Tooltip text={joinMethodTooltip} data-flx="channel.guild-members-page.member-table-row.tooltip--4">
++										<span className={styles.pill} data-flx="channel.guild-members-page.member-table-row.pill">
++											{joinMethodLabel}
++										</span>
++									</Tooltip>
++								) : (
++									<span className={styles.pill} data-flx="channel.guild-members-page.member-table-row.pill--2">
++										{joinMethodLabel}
++									</span>
++								)}
++							</div>
++						</div>
++					</>
++				)}
+ 				<div
+ 					className={clsx(styles.cell, styles.rolesColumn)}
+ 					role="cell"
+diff --git a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableHeaderRow.tsx b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableHeaderRow.tsx
+index 470009e..49af93f 100644
+--- a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableHeaderRow.tsx
++++ b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableHeaderRow.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {getActiveInstanceProductName} from '@app/features/app/state/ActiveInstanceProductName';
+ import styles from '@app/features/channel/components/GuildMembersPage.module.css';
+ import {ROLES_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+@@ -73,81 +74,86 @@ export function MembersTableHeaderRow({
+ 				>
+ 					<Trans>Name</Trans>
+ 				</div>
+-				<div
+-					className={clsx(styles.headerCell, styles.dateColumn)}
+-					role="columnheader"
+-					tabIndex={0}
+-					data-flx="channel.guild-members-page.members-table-view.header-cell--2"
+-				>
+-					<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content">
+-						<Trans>Member since</Trans>
+-						<button
+-							type="button"
+-							className={clsx(styles.filterButton, memberSinceActive && styles.filterButtonActive)}
+-							onClick={onMemberSinceFilterOpen}
+-							aria-label={i18n._(FILTER_BY_MEMBER_SINCE_DESCRIPTOR)}
+-							aria-pressed={memberSinceActive}
+-							aria-haspopup="menu"
+-							data-flx="channel.guild-members-page.members-table-view.filter-button.member-since-filter-open"
++				{/* relay-patch: Relay does not know when or how somebody joined */}
++				{relayOffers('member_dates') && (
++					<>
++						<div
++							className={clsx(styles.headerCell, styles.dateColumn)}
++							role="columnheader"
++							tabIndex={0}
++							data-flx="channel.guild-members-page.members-table-view.header-cell--2"
+ 						>
+-							<FunnelIcon
+-								size={remFromPx(12)}
+-								weight={memberSinceActive ? 'fill' : 'bold'}
+-								data-flx="channel.guild-members-page.members-table-view.funnel-icon"
+-							/>
+-						</button>
+-					</div>
+-				</div>
+-				<div
+-					className={clsx(styles.headerCell, styles.dateColumn)}
+-					role="columnheader"
+-					tabIndex={0}
+-					data-flx="channel.guild-members-page.members-table-view.header-cell--3"
+-				>
+-					<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content--2">
+-						{i18n._(JOINED_PRODUCT_DESCRIPTOR, {productName: getActiveInstanceProductName()})}
+-						<button
+-							type="button"
+-							className={clsx(styles.filterButton, joinedFluxerActive && styles.filterButtonActive)}
+-							onClick={onJoinedFluxerFilterOpen}
+-							aria-label={i18n._(FILTER_BY_ACCOUNT_CREATION_DATE_DESCRIPTOR)}
+-							aria-pressed={joinedFluxerActive}
+-							aria-haspopup="menu"
+-							data-flx="channel.guild-members-page.members-table-view.filter-button.joined-fluxer-filter-open"
++							<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content">
++								<Trans>Member since</Trans>
++								<button
++									type="button"
++									className={clsx(styles.filterButton, memberSinceActive && styles.filterButtonActive)}
++									onClick={onMemberSinceFilterOpen}
++									aria-label={i18n._(FILTER_BY_MEMBER_SINCE_DESCRIPTOR)}
++									aria-pressed={memberSinceActive}
++									aria-haspopup="menu"
++									data-flx="channel.guild-members-page.members-table-view.filter-button.member-since-filter-open"
++								>
++									<FunnelIcon
++										size={remFromPx(12)}
++										weight={memberSinceActive ? 'fill' : 'bold'}
++										data-flx="channel.guild-members-page.members-table-view.funnel-icon"
++									/>
++								</button>
++							</div>
++						</div>
++						<div
++							className={clsx(styles.headerCell, styles.dateColumn)}
++							role="columnheader"
++							tabIndex={0}
++							data-flx="channel.guild-members-page.members-table-view.header-cell--3"
+ 						>
+-							<FunnelIcon
+-								size={remFromPx(12)}
+-								weight={joinedFluxerActive ? 'fill' : 'bold'}
+-								data-flx="channel.guild-members-page.members-table-view.funnel-icon--2"
+-							/>
+-						</button>
+-					</div>
+-				</div>
+-				<div
+-					className={clsx(styles.headerCell, styles.joinMethodColumn)}
+-					role="columnheader"
+-					tabIndex={0}
+-					data-flx="channel.guild-members-page.members-table-view.header-cell--4"
+-				>
+-					<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content--3">
+-						<Trans>Join method</Trans>
+-						<button
+-							type="button"
+-							className={clsx(styles.filterButton, joinMethodActive && styles.filterButtonActive)}
+-							onClick={onJoinMethodFilterOpen}
+-							aria-label={i18n._(FILTER_BY_JOIN_METHOD_DESCRIPTOR)}
+-							aria-pressed={joinMethodActive}
+-							aria-haspopup="menu"
+-							data-flx="channel.guild-members-page.members-table-view.filter-button.join-method-filter-open"
++							<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content--2">
++								{i18n._(JOINED_PRODUCT_DESCRIPTOR, {productName: getActiveInstanceProductName()})}
++								<button
++									type="button"
++									className={clsx(styles.filterButton, joinedFluxerActive && styles.filterButtonActive)}
++									onClick={onJoinedFluxerFilterOpen}
++									aria-label={i18n._(FILTER_BY_ACCOUNT_CREATION_DATE_DESCRIPTOR)}
++									aria-pressed={joinedFluxerActive}
++									aria-haspopup="menu"
++									data-flx="channel.guild-members-page.members-table-view.filter-button.joined-fluxer-filter-open"
++								>
++									<FunnelIcon
++										size={remFromPx(12)}
++										weight={joinedFluxerActive ? 'fill' : 'bold'}
++										data-flx="channel.guild-members-page.members-table-view.funnel-icon--2"
++									/>
++								</button>
++							</div>
++						</div>
++						<div
++							className={clsx(styles.headerCell, styles.joinMethodColumn)}
++							role="columnheader"
++							tabIndex={0}
++							data-flx="channel.guild-members-page.members-table-view.header-cell--4"
+ 						>
+-							<FunnelIcon
+-								size={remFromPx(12)}
+-								weight={joinMethodActive ? 'fill' : 'bold'}
+-								data-flx="channel.guild-members-page.members-table-view.funnel-icon--3"
+-							/>
+-						</button>
+-					</div>
+-				</div>
++							<div className={styles.thContent} data-flx="channel.guild-members-page.members-table-view.th-content--3">
++								<Trans>Join method</Trans>
++								<button
++									type="button"
++									className={clsx(styles.filterButton, joinMethodActive && styles.filterButtonActive)}
++									onClick={onJoinMethodFilterOpen}
++									aria-label={i18n._(FILTER_BY_JOIN_METHOD_DESCRIPTOR)}
++									aria-pressed={joinMethodActive}
++									aria-haspopup="menu"
++									data-flx="channel.guild-members-page.members-table-view.filter-button.join-method-filter-open"
++								>
++									<FunnelIcon
++										size={remFromPx(12)}
++										weight={joinMethodActive ? 'fill' : 'bold'}
++										data-flx="channel.guild-members-page.members-table-view.funnel-icon--3"
++									/>
++								</button>
++							</div>
++						</div>
++					</>
++				)}
+ 				<div
+ 					className={clsx(styles.headerCell, styles.rolesColumn)}
+ 					role="columnheader"
+diff --git a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableToolbar.tsx b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableToolbar.tsx
+index a0d98ad..9a10c5e 100644
+--- a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableToolbar.tsx
++++ b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableToolbar.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {
+ 	reportSkeletonSimplePageLayout,
+ 	SkeletonSimplePageBody,
+@@ -16,7 +17,7 @@ import {MagnifyingGlassIcon, SortAscendingIcon} from '@phosphor-icons/react';
+ import type React from 'react';
+ 
+ const SEARCH_BY_USERNAME_OR_ID_DESCRIPTOR = msg({
+-	message: 'Search by username or ID',
++	message: 'Search by name',
+ 	comment: 'Placeholder text in the search input on the community members page.',
+ });
+ const SORT_DESCRIPTOR = msg({
+@@ -64,7 +65,8 @@ export function MembersTableToolbar({
+ 		<div className={styles.toolbar} data-flx="channel.guild-members-page.members-table-view.toolbar">
+ 			<div className={styles.toolbarLeft} data-flx="channel.guild-members-page.members-table-view.toolbar-left">
+ 				<h2 className={styles.toolbarTitle} data-flx="channel.guild-members-page.members-table-view.toolbar-title">
+-					<Trans>Recent members</Trans>
++					{/* relay-patch: by name, see member_dates */}
++					{relayOffers('member_dates') ? <Trans>Recent members</Trans> : <Trans>Members</Trans>}
+ 				</h2>
+ 				{showFooter && (
+ 					<span
+@@ -92,23 +94,25 @@ export function MembersTableToolbar({
+ 					className={styles.searchInput}
+ 					data-flx="channel.guild-members-page.members-table-view.search-input.input-change.text"
+ 				/>
+-				<Button
+-					variant="secondary"
+-					leftIcon={
+-						<SortAscendingIcon
+-							size={remFromPx(16)}
+-							weight="bold"
+-							data-flx="channel.guild-members-page.members-table-view.sort-ascending-icon"
+-						/>
+-					}
+-					className={styles.sortButton}
+-					onClick={onSortMenuOpen}
+-					disabled={indexing}
+-					aria-haspopup="menu"
+-					data-flx="channel.guild-members-page.members-table-view.sort-button.sort-menu-open"
+-				>
+-					{i18n._(SORT_DESCRIPTOR)}
+-				</Button>
++				{relayOffers('member_dates') && (
++					<Button
++						variant="secondary"
++						leftIcon={
++							<SortAscendingIcon
++								size={remFromPx(16)}
++								weight="bold"
++								data-flx="channel.guild-members-page.members-table-view.sort-ascending-icon"
++							/>
++						}
++						className={styles.sortButton}
++						onClick={onSortMenuOpen}
++						disabled={indexing}
++						aria-haspopup="menu"
++						data-flx="channel.guild-members-page.members-table-view.sort-button.sort-menu-open"
++					>
++						{i18n._(SORT_DESCRIPTOR)}
++					</Button>
++				)}
+ 			</div>
+ 		</div>
+ 	);
+diff --git a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableView.tsx b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableView.tsx
+index 2234091..c5441b9 100644
+--- a/fluxer_app/src/features/channel/components/guild_members_page/MembersTableView.tsx
++++ b/fluxer_app/src/features/channel/components/guild_members_page/MembersTableView.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import styles from '@app/features/channel/components/GuildMembersPage.module.css';
+ import {renderGuildMemberContextMenu} from '@app/features/channel/components/guild_members_page/GuildMembersPageContextMenu';
+ import {
+@@ -518,8 +519,14 @@ export const MembersTableView: React.FC<{guildId: string}> = observer(({guildId}
+ 					<div className={styles.tableViewport} data-flx="channel.guild-members-page.members-table-view.table-viewport">
+ 						<div
+ 							className={styles.tableSurface}
++							// relay-patch: name, roles and actions only
++							style={
++								relayOffers('member_dates')
++									? undefined
++									: ({'--guild-members-columns': 'minmax(15rem, 2fr) minmax(10rem, 1fr) 3rem'} as React.CSSProperties)
++							}
+ 							role="table"
+-							aria-colcount={6}
++							aria-colcount={relayOffers('member_dates') ? 6 : 3}
+ 							data-flx="channel.guild-members-page.members-table-view.table-surface"
+ 						>
+ 							<MembersTableHeaderRow
 diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx
 index 0279b46..b02c10e 100644
 --- a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx
@@ -313,6 +751,61 @@ index 9639e72..ced5580 100644
  		channel != null &&
  		TEXT_THREAD_PARENT_CHANNEL_TYPES.has(channel.type) &&
  		ThreadGuilds.isActive(guildId) &&
+diff --git a/fluxer_app/src/features/channel/models/Channel.ts b/fluxer_app/src/features/channel/models/Channel.ts
+index 253b597..4275a14 100644
+--- a/fluxer_app/src/features/channel/models/Channel.ts
++++ b/fluxer_app/src/features/channel/models/Channel.ts
+@@ -272,6 +272,10 @@ export class Channel {
+ 		return this.threadFields?.thread_metadata?.locked ?? false;
+ 	}
+ 
++	// relay-patch: Relay does not count a thread's messages; no number beats a wrong 0
++	get hasMessageCount(): boolean {
++		return this.threadFields?.message_count != null;
++	}
+ 	get messageCount(): number {
+ 		return this.threadFields?.message_count ?? 0;
+ 	}
+diff --git a/fluxer_app/src/features/forum/components/ForumPostCard.tsx b/fluxer_app/src/features/forum/components/ForumPostCard.tsx
+index e48622b..ade309c 100644
+--- a/fluxer_app/src/features/forum/components/ForumPostCard.tsx
++++ b/fluxer_app/src/features/forum/components/ForumPostCard.tsx
+@@ -376,20 +376,22 @@ export const ForumPostCard = observer(({forum, post, grid}: ForumPostCardProps)
+ 									message={firstMessage}
+ 									data-flx="forum.forum-post-card.default-reaction-button"
+ 								/>
+-								<span className={styles.cardMeta} data-flx="forum.forum-post-card.card-meta">
+-									<ChatCircleIcon
+-										size={remFromPx(14)}
+-										weight="fill"
+-										aria-hidden
+-										data-flx="forum.forum-post-card.chat-circle-icon--2"
+-									/>
+-									<span aria-hidden data-flx="forum.forum-post-card.message-count">
+-										{formatCompactCount(post.messageCount)}
+-									</span>
+-									<span className={styles.srOnly} data-flx="forum.forum-post-card.message-count-label">
+-										{i18n._(D_POST_COUNT_DESCRIPTOR, {count: post.messageCount})}
++								{post.hasMessageCount && (
++									<span className={styles.cardMeta} data-flx="forum.forum-post-card.card-meta">
++										<ChatCircleIcon
++											size={remFromPx(14)}
++											weight="fill"
++											aria-hidden
++											data-flx="forum.forum-post-card.chat-circle-icon--2"
++										/>
++										<span aria-hidden data-flx="forum.forum-post-card.message-count">
++											{formatCompactCount(post.messageCount)}
++										</span>
++										<span className={styles.srOnly} data-flx="forum.forum-post-card.message-count-label">
++											{i18n._(D_POST_COUNT_DESCRIPTOR, {count: post.messageCount})}
++										</span>
+ 									</span>
+-								</span>
++								)}
+ 								<div className={styles.cardFooterRest} data-flx="forum.forum-post-card.card-footer-rest">
+ 									<span
+ 										className={styles.cardFooterAnchor}
 diff --git a/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx b/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
 index f450733..9c2a6c4 100644
 --- a/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
@@ -415,6 +908,124 @@ index 43c92e7..0d8d245 100644
  				<GuildHeaderPopoutItem
  					icon={UserCircleIcon}
  					title={i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx b/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
+index dd43ade..42670d6 100644
+--- a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
++++ b/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
+@@ -21,17 +21,19 @@ const TRY_SENDING_YOUR_MESSAGE_AGAIN_DESCRIPTOR = msg({
+ 
+ interface MessageSendFailedModalProps {
+ 	hasAttachments?: boolean;
++	reason?: string; // relay-patch: why Relay refused it, in Relay's words
+ }
+ 
+-export const MessageSendFailedModal = observer(({hasAttachments}: MessageSendFailedModalProps) => {
++export const MessageSendFailedModal = observer(({hasAttachments, reason}: MessageSendFailedModalProps) => {
+ 	const {i18n} = useLingui();
+ 	return (
+ 		<GenericErrorModal
+ 			title={i18n._(YOUR_MESSAGE_DIDN_T_SEND_DESCRIPTOR)}
+ 			message={
+-				hasAttachments
++				reason ??
++				(hasAttachments
+ 					? i18n._(ONE_OR_MORE_ATTACHMENTS_COULDN_T_BE_READ_DESCRIPTOR)
+-					: i18n._(TRY_SENDING_YOUR_MESSAGE_AGAIN_DESCRIPTOR)
++					: i18n._(TRY_SENDING_YOUR_MESSAGE_AGAIN_DESCRIPTOR))
+ 			}
+ 			data-flx="messaging.message-send-failed-modal.generic-error-modal"
+ 		/>
+diff --git a/fluxer_app/src/features/messaging/state/MessageQueue.tsx b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+index 1493690..eb1042e 100644
+--- a/fluxer_app/src/features/messaging/state/MessageQueue.tsx
++++ b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+@@ -1215,10 +1215,14 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
+ 				modal(() => <FileSizeTooLargeModal data-flx="messaging.message-queue.file-size-too-large-modal" />),
+ 			);
+ 		} else if (!isAbortError(error)) {
++			// relay-patch: "Try again" is no help when Relay says what is wrong
++			const body = error instanceof HttpError ? getApiErrorBody(error) : null;
++			const reason = body?.code?.startsWith('RELAY_') ? body.message : undefined;
+ 			ModalCommands.push(
+ 				modal(() => (
+ 					<MessageSendFailedModal
+ 						hasAttachments={hasAttachments}
++						reason={reason}
+ 						data-flx="messaging.message-queue.message-send-failed-modal"
+ 					/>
+ 				)),
+diff --git a/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx b/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx
+index 077a0c9..edbae86 100644
+--- a/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx
++++ b/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx
+@@ -182,7 +182,7 @@ export function showAcceptFriendRequestErrorModal(error: unknown): void {
+ 					message = i18n._(FRIENDS_DISABLED_DESCRIPTOR);
+ 					break;
+ 				default:
+-					message = i18n._(ACCEPT_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR);
++					message = failureMessage(error) || i18n._(ACCEPT_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR); // relay-patch
+ 					break;
+ 			}
+ 			return {title, message};
+@@ -191,21 +191,21 @@ export function showAcceptFriendRequestErrorModal(error: unknown): void {
+ 	});
+ }
+ 
+-export function showCancelFriendRequestErrorModal(_error: unknown): void {
++export function showCancelFriendRequestErrorModal(error: unknown): void {
+ 	showGenericErrorModal({
+ 		getContent: () => ({
+ 			title: i18n._(CANCEL_FRIEND_REQUEST_FAILED_TITLE_DESCRIPTOR),
+-			message: i18n._(CANCEL_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR),
++			message: failureMessage(error) || i18n._(CANCEL_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR), // relay-patch
+ 		}),
+ 		dataFlx: 'relationship.error-modal.cancel-friend-request',
+ 	});
+ }
+ 
+-export function showRemoveFriendErrorModal(_error: unknown): void {
++export function showRemoveFriendErrorModal(error: unknown): void {
+ 	showGenericErrorModal({
+ 		getContent: () => ({
+ 			title: i18n._(REMOVE_FRIEND_FAILED_TITLE_DESCRIPTOR),
+-			message: i18n._(REMOVE_FRIEND_FAILED_MESSAGE_DESCRIPTOR),
++			message: failureMessage(error) || i18n._(REMOVE_FRIEND_FAILED_MESSAGE_DESCRIPTOR), // relay-patch
+ 		}),
+ 		dataFlx: 'relationship.error-modal.remove-friend',
+ 	});
+@@ -219,27 +219,27 @@ export function showBlockUserErrorModal(error: unknown): void {
+ 			message:
+ 				code === APIErrorCodes.CANNOT_BLOCK_SYSTEM_USER
+ 					? i18n._(CANNOT_BLOCK_SYSTEM_USER_MESSAGE_DESCRIPTOR)
+-					: i18n._(BLOCK_USER_FAILED_MESSAGE_DESCRIPTOR),
++					: failureMessage(error) || i18n._(BLOCK_USER_FAILED_MESSAGE_DESCRIPTOR), // relay-patch
+ 		}),
+ 		dataFlx: 'relationship.error-modal.block-user',
+ 	});
+ }
+ 
+-export function showUnblockUserErrorModal(_error: unknown): void {
++export function showUnblockUserErrorModal(error: unknown): void {
+ 	showGenericErrorModal({
+ 		getContent: () => ({
+ 			title: i18n._(UNBLOCK_USER_FAILED_TITLE_DESCRIPTOR),
+-			message: i18n._(UNBLOCK_USER_FAILED_MESSAGE_DESCRIPTOR),
++			message: failureMessage(error) || i18n._(UNBLOCK_USER_FAILED_MESSAGE_DESCRIPTOR), // relay-patch
+ 		}),
+ 		dataFlx: 'relationship.error-modal.unblock-user',
+ 	});
+ }
+ 
+-export function showIgnoreFriendRequestErrorModal(_error: unknown): void {
++export function showIgnoreFriendRequestErrorModal(error: unknown): void {
+ 	showGenericErrorModal({
+ 		getContent: () => ({
+ 			title: i18n._(IGNORE_FRIEND_REQUEST_FAILED_TITLE_DESCRIPTOR),
+-			message: i18n._(IGNORE_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR),
++			message: failureMessage(error) || i18n._(IGNORE_FRIEND_REQUEST_FAILED_MESSAGE_DESCRIPTOR), // relay-patch
+ 		}),
+ 		dataFlx: 'relationship.error-modal.ignore-friend-request',
+ 	});
 diff --git a/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx b/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx
 index 1159af3..4934279 100644
 --- a/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx
@@ -454,8 +1065,173 @@ index 1159af3..4934279 100644
  				<ActionRow
  					title={i18n._(EXPORT_LIBRARY_DESCRIPTOR)}
  					description={i18n._(EXPORT_LIBRARY_DESCRIPTION_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/threads/components/ThreadBrowser.tsx b/fluxer_app/src/features/threads/components/ThreadBrowser.tsx
+index 774bf11..b76779d 100644
+--- a/fluxer_app/src/features/threads/components/ThreadBrowser.tsx
++++ b/fluxer_app/src/features/threads/components/ThreadBrowser.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+ import type {Channel} from '@app/features/channel/models/Channel';
+ import Channels from '@app/features/channel/state/Channels';
+@@ -81,9 +82,11 @@ const ThreadBrowserItem = observer(({thread, onOpen}: {thread: Channel; onOpen:
+ 							data-flx="threads.thread-browser.thread-browser-item.private-icon"
+ 						/>
+ 					)}
+-					<span data-flx="threads.thread-browser.thread-browser-item.message-count">
+-						{i18n._(D_MESSAGE_COUNT_DESCRIPTOR, {count: thread.messageCount})}
+-					</span>
++					{thread.hasMessageCount && (
++						<span data-flx="threads.thread-browser.thread-browser-item.message-count">
++							{i18n._(D_MESSAGE_COUNT_DESCRIPTOR, {count: thread.messageCount})}
++						</span>
++					)}
+ 					<span data-flx="threads.thread-browser.thread-browser-item.last-activity">
+ 						{DateUtils.getRelativeDateString(lastActivity, i18n)}
+ 					</span>
+@@ -377,7 +380,8 @@ export const ThreadBrowser = observer(
+ 			{id: 'active', label: i18n._(D.ACTIVE_THREADS_DESCRIPTOR)},
+ 			{id: 'archived', label: i18n._(D.ARCHIVED_THREADS_DESCRIPTOR)},
+ 		];
+-		if (current.type === ChannelTypes.GUILD_TEXT) {
++		// relay-patch: every Relay thread is open to the whole channel
++		if (current.type === ChannelTypes.GUILD_TEXT && relayOffers('private_threads')) {
+ 			tabs.push({id: 'archivedPrivate', label: i18n._(D.ARCHIVED_PRIVATE_THREADS_DESCRIPTOR)});
+ 		}
+ 		let threadList: ReactNode;
+diff --git a/fluxer_app/src/features/threads/components/ThreadComposerArea.tsx b/fluxer_app/src/features/threads/components/ThreadComposerArea.tsx
+index 81d3538..30cf84f 100644
+--- a/fluxer_app/src/features/threads/components/ThreadComposerArea.tsx
++++ b/fluxer_app/src/features/threads/components/ThreadComposerArea.tsx
+@@ -10,7 +10,7 @@ import * as ThreadCommands from '@app/features/threads/commands/ThreadCommands';
+ import styles from '@app/features/threads/components/ThreadComposerArea.module.css';
+ import {reportThreadActionError} from '@app/features/threads/hooks/useThreadMenuData';
+ import ThreadMemberships from '@app/features/threads/state/ThreadMemberships';
+-import {canJoinThreadChannel, canWriteInThread} from '@app/features/threads/utils/ThreadActionRules';
++import {canJoinThreadChannel, canUnarchiveThread, canWriteInThread} from '@app/features/threads/utils/ThreadActionRules';
+ import * as D from '@app/features/threads/utils/ThreadMessageDescriptors';
+ import {Button} from '@app/features/ui/button/Button';
+ import {useLingui} from '@lingui/react/macro';
+@@ -38,17 +38,35 @@ export const ThreadComposerArea = observer(({thread}: {thread: Channel}) => {
+ 			/>
+ 		);
+ 	}
++	// relay-patch: Relay takes no messages in a closed thread; it has to be opened first
++	if (thread.isArchived) {
++		return (
++			<BarrierBase
++				icon={<ArchiveIcon className={styles.lockedIcon} data-flx="threads.thread-composer-area.closed-icon" />}
++				message="This thread is closed."
++				action={
++					canUnarchiveThread(thread) ? (
++						<Button
++							small
++							fitContent
++							onClick={() =>
++								void ThreadCommands.updateThread(thread, {archived: false}).catch((error) =>
++									reportThreadActionError(i18n, error),
++								)
++							}
++							data-flx="threads.thread-composer-area.button.reopen"
++						>
++							{i18n._(D.UNARCHIVE_THREAD_DESCRIPTOR)}
++						</Button>
++					) : undefined
++				}
++				data-flx="threads.thread-composer-area.barrier-base.closed"
++			/>
++		);
++	}
+ 	return (
+ 		<>
+-			{thread.isArchived && (
+-				<div className={styles.notice} role="status" data-flx="threads.thread-composer-area.notice.archived">
+-					<ArchiveIcon className={styles.noticeIcon} data-flx="threads.thread-composer-area.archived-icon" />
+-					<span className={styles.noticeText} data-flx="threads.thread-composer-area.notice-text.archived">
+-						{i18n._(D.THREAD_ARCHIVED_NOTICE_DESCRIPTOR)}
+-					</span>
+-				</div>
+-			)}
+-			{!post && !joined && !thread.isArchived && canJoinThreadChannel(thread) && (
++			{!post && !joined && canJoinThreadChannel(thread) && (
+ 				<div className={styles.notice} data-flx="threads.thread-composer-area.notice.join">
+ 					<ChannelIcon
+ 						channel={thread}
+diff --git a/fluxer_app/src/features/threads/components/ThreadSettingsModal.tsx b/fluxer_app/src/features/threads/components/ThreadSettingsModal.tsx
+index 0b5fb50..2f7734a 100644
+--- a/fluxer_app/src/features/threads/components/ThreadSettingsModal.tsx
++++ b/fluxer_app/src/features/threads/components/ThreadSettingsModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+ import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
+ import styles from '@app/features/channel/components/modals/ChannelCreateModal.module.css';
+@@ -84,7 +85,8 @@ export const ThreadSettingsModal = observer(({threadId}: {threadId: string}) =>
+ 						minLength={1}
+ 						required={true}
+ 					/>
+-					{canRename && (
++					{/* relay-patch: a Relay thread has a name and nothing else to set */}
++					{canRename && relayOffers('thread_options') && (
+ 						<SettingsControlRow
+ 							label={i18n._(D.HIDE_AFTER_INACTIVITY_DESCRIPTOR)}
+ 							stacked
+@@ -107,7 +109,7 @@ export const ThreadSettingsModal = observer(({threadId}: {threadId: string}) =>
+ 							/>
+ 						</SettingsControlRow>
+ 					)}
+-					{moderator && (
++					{moderator && relayOffers('thread_options') && (
+ 						<SlowmodeControl
+ 							form={form as unknown as UseFormReturn<ChannelOverviewFormInputs>}
+ 							data-flx="threads.thread-settings-modal.slowmode-control"
+diff --git a/fluxer_app/src/features/threads/components/ThreadSidePanel.tsx b/fluxer_app/src/features/threads/components/ThreadSidePanel.tsx
+index 2be0130..33e32e7 100644
+--- a/fluxer_app/src/features/threads/components/ThreadSidePanel.tsx
++++ b/fluxer_app/src/features/threads/components/ThreadSidePanel.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ChannelChatLayout} from '@app/features/channel/components/ChannelChatLayout';
+ import headerStyles from '@app/features/channel/components/ChannelHeader.module.css';
+ import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+@@ -168,16 +169,19 @@ const PanelHeader = observer(({thread, title}: {thread?: Channel; title: string}
+ 			>
+ 				{thread && !post && (
+ 					<>
+-						<span
+-							ref={membersSlotRef}
+-							className={clsx(styles.overflowSlot, styles.keepMembers)}
+-							data-flx="threads.thread-side-panel.panel-header.overflow-slot.members"
+-						>
+-							<ThreadMembersButton
+-								thread={thread}
+-								data-flx="threads.thread-side-panel.panel-header.thread-members-button"
+-							/>
+-						</span>
++						{/* relay-patch: a Relay thread is open to everyone in its channel */}
++						{relayOffers('thread_options') && (
++							<span
++								ref={membersSlotRef}
++								className={clsx(styles.overflowSlot, styles.keepMembers)}
++								data-flx="threads.thread-side-panel.panel-header.overflow-slot.members"
++							>
++								<ThreadMembersButton
++									thread={thread}
++									data-flx="threads.thread-side-panel.panel-header.thread-members-button"
++								/>
++							</span>
++						)}
+ 						<span
+ 							className={clsx(styles.overflowSlot, styles.keepFullView)}
+ 							data-flx="threads.thread-side-panel.panel-header.overflow-slot.full-view"
 diff --git a/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx b/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
-index 9a6d3d6..c8533bf 100644
+index 9a6d3d6..a27a04e 100644
 --- a/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
 +++ b/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
 @@ -1,5 +1,6 @@
@@ -465,7 +1241,26 @@ index 9a6d3d6..c8533bf 100644
  import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
  import {useDeleteMyMessagesInChannel} from '@app/features/channel/hooks/useDeleteMyMessagesInChannel';
  import type {Channel} from '@app/features/channel/models/Channel';
-@@ -264,15 +265,18 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+@@ -212,7 +213,8 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+ 			},
+ 		});
+ 	}
+-	if (moderator) {
++	// relay-patch: Relay cannot lock or delete a thread, only close it
++	if (moderator && relayOffers('thread_options')) {
+ 		manageItems.push({
+ 			icon: locked ? (
+ 				<LockSimpleOpenIcon size={20} data-flx="threads.use-thread-menu-data.unlock-icon" />
+@@ -253,7 +255,7 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+ 			},
+ 		});
+ 	}
+-	if (canDeleteThreadChannel(thread)) {
++	if (canDeleteThreadChannel(thread) && relayOffers('thread_options')) {
+ 		manageItems.push({
+ 			icon: <DeleteIcon size={20} data-flx="threads.use-thread-menu-data.delete-icon" />,
+ 			label: i18n._(D.DELETE_THREAD_DESCRIPTOR),
+@@ -264,17 +266,22 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
  			},
  		});
  	}
@@ -478,6 +1273,8 @@ index 9a6d3d6..c8533bf 100644
 -		},
 -	});
 -	groups.push({items: manageItems});
+-	const copyItems: Array<MenuSheetItem> = [
+-		{
 +	// relay-patch: Relay has no "delete all my messages"
 +	if (relayOffers('delete_my_messages')) {
 +		manageItems.push({
@@ -490,9 +1287,63 @@ index 9a6d3d6..c8533bf 100644
 +		});
 +	}
 +	if (manageItems.length > 0) groups.push({items: manageItems});
- 	const copyItems: Array<MenuSheetItem> = [
- 		{
++	const copyItems: Array<MenuSheetItem> = [];
++	// relay-patch: a link to this page opens nowhere else
++	if (relayOffers('page_links')) {
++		copyItems.push({
  			icon: <CopyLinkIcon size={20} data-flx="threads.use-thread-menu-data.copy-link-icon" />,
+ 			label: i18n._(D_COPY_THREAD_LINK_DESCRIPTOR),
+ 			onClick: () => {
+@@ -282,8 +289,8 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+ 				ToastCommands.createToast({type: 'success', children: i18n._(D.THREAD_LINK_COPIED_DESCRIPTOR)});
+ 				onClose();
+ 			},
+-		},
+-	];
++		});
++	}
+ 	if (UserSettings.developerMode) {
+ 		copyItems.push(
+ 			{
+@@ -313,6 +320,6 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+ 			},
+ 		);
+ 	}
+-	groups.push({items: copyItems});
++	if (copyItems.length > 0) groups.push({items: copyItems});
+ 	return {groups};
+ }
+diff --git a/fluxer_app/src/features/threads/utils/ThreadActionRules.ts b/fluxer_app/src/features/threads/utils/ThreadActionRules.ts
+index 7d830a4..2df34ba 100644
+--- a/fluxer_app/src/features/threads/utils/ThreadActionRules.ts
++++ b/fluxer_app/src/features/threads/utils/ThreadActionRules.ts
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Authentication from '@app/features/auth/state/Authentication';
+ import type {Channel} from '@app/features/channel/models/Channel';
+ import Channels from '@app/features/channel/state/Channels';
+@@ -80,7 +81,8 @@ export function canViewThreadChannel(thread: Channel): boolean {
+ }
+ 
+ export function canCreateThreadIn(parent: Channel, kind: ThreadCreateKind): boolean {
+-	if (kind === 'private' && parent.type !== ChannelTypes.GUILD_TEXT) return false;
++	// relay-patch: Relay has no private threads
++	if (kind === 'private' && (parent.type !== ChannelTypes.GUILD_TEXT || !relayOffers('private_threads'))) return false;
+ 	return canCreateThread(getParentActor(parent), kind) === null;
+ }
+ 
+@@ -104,7 +106,8 @@ export function canPatchThread(thread: Channel, patch: ThreadPatch): boolean {
+ 
+ export function canUnarchiveThread(thread: Channel): boolean {
+ 	const ctx = getThreadActorContext(thread);
+-	return ctx != null && canUnarchive(ctx) === null;
++	// relay-patch: only its owner and channel managers can open a Relay thread again
++	return ctx != null && canUnarchive(ctx) === null && (ctx.isThreadOwner || isThreadModeratorFor(thread));
+ }
+ 
+ export function canJoinThreadChannel(thread: Channel): boolean {
 diff --git a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
 index e2ea763..79cb224 100644
 --- a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
@@ -725,6 +1576,26 @@ index 2c2b3a9..dadcf5a 100644
  				{isPwaMobile && (
  					<div className={styles.pushSection} data-flx="user.notifications-tab.notifications.push-section">
  						<div data-flx="user.notifications-tab.notifications.div">
+diff --git a/fluxer_app/src/features/user/components/popouts/UserProfileShared.tsx b/fluxer_app/src/features/user/components/popouts/UserProfileShared.tsx
+index cf72b99..bfdd27d 100644
+--- a/fluxer_app/src/features/user/components/popouts/UserProfileShared.tsx
++++ b/fluxer_app/src/features/user/components/popouts/UserProfileShared.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import {ConnectionIcon, connectionLabel} from '@app/features/connection/components/ConnectionIcon';
+ import {GuildIcon} from '@app/features/guild/components/popouts/GuildIcon';
+@@ -261,6 +262,8 @@ export const UserProfileTimezoneInfo: React.FC<{profile: Profile}> = observer(({
+ });
+ export const UserProfileMembershipInfo: React.FC<{profile: Profile; user: User}> = observer(({profile, user}) => {
+ 	const {i18n} = useLingui();
++	// relay-patch: Relay does not know when somebody joined, so there is no date to show
++	if (!relayOffers('member_dates')) return null;
+ 	if (profile?.guild && profile.guildMember) {
+ 		return (
+ 			<div
 diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
 index 6c1860f..97a92db 100644
 --- a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts

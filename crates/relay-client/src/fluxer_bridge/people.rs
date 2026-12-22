@@ -32,11 +32,12 @@ pub(super) const AREA: Area = Area {
     op,
     invoke,
     tick,
-    // This area answers friends, DMs and personal notes.
+    // This area answers friends and DMs. Relay has no conversation with
+    // yourself, so Fluxer's "Personal notes" stays hidden.
     features: |features| {
         features.friends = true;
         features.direct_messages = true;
-        features.personal_notes = true;
+        features.personal_notes = false;
     },
     ..Area::NONE
 };
@@ -421,7 +422,11 @@ fn finish(core: &mut Core, calls: Calls) {
             with_state(|state| state.local = Some(before));
         }
         if let Some(ticket) = calls.ticket {
-            core.complete(ticket, relay_error(&error));
+            let response = match calls.then {
+                Then::PasswordChanged { .. } => auth::password_error(&error),
+                _ => relay_error(&error),
+            };
+            core.complete(ticket, response);
         }
         return;
     }

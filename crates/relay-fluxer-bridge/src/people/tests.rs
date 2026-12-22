@@ -1266,6 +1266,7 @@ fn sign_up_sign_out_and_sessions() {
     )]);
     assert_eq!(list[0]["id_hash"], "fs:h1");
     assert_eq!(list[0]["current"], true);
+    assert_eq!(list[0]["client_info"]["os"], "This PC");
     assert_eq!(list[0]["approx_last_used_at"], iso(NOW_MS));
 
     let (calls, ..) = relay(f.route(
@@ -1317,6 +1318,9 @@ fn ready_gets_every_field_of_this_area() {
     ] {
         assert!(value.get(key).is_some(), "{key}");
     }
+    assert_eq!(value["user"]["id"], ME);
+    assert_eq!(value["user"]["has_password"], true);
+    assert!(value["user"].get("bio").is_some());
     assert_eq!(value["user_settings"]["status"], "dnd");
     assert_eq!(value["notes"]["5"], "note");
     assert_eq!(value["user_guild_settings"][0]["guild_id"], Value::Null);
@@ -1408,6 +1412,23 @@ fn a_password_change_checks_the_current_one_and_then_signs_in_again() {
         let (response, ..) = answered(f.route("POST", "/users/@me/password", refused));
         assert_eq!(response.status, 400);
     }
+}
+
+#[test]
+fn a_wrong_current_password_is_told_at_its_own_field() {
+    let wrong = auth::password_error("Sign in again");
+    assert_eq!(wrong.status, 400);
+    assert_eq!(wrong.body["errors"][0]["path"], "current_password");
+    assert_eq!(
+        wrong.body["errors"][0]["message"],
+        "This is not your current password."
+    );
+    let weak = auth::password_error("Password must not contain your name");
+    assert_eq!(weak.body["errors"][0]["path"], "new_password");
+    assert_eq!(
+        weak.body["errors"][0]["message"],
+        "Password must not contain your name"
+    );
 }
 
 #[test]
