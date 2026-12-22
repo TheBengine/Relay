@@ -65,7 +65,18 @@ export function Block({block}: {block: FlowBlock}) {
 	}
 }
 
-export function Field({field, onInput}: {field: FlowField; onInput: (id: string, value: string | boolean | number) => void}) {
+export function Field({
+	field,
+	onInput,
+	onEnter,
+	autoFocus = false,
+}: {
+	field: FlowField;
+	onInput: (id: string, value: string | boolean | number) => void;
+	/** Enter in a text field, after what was typed is sent. */
+	onEnter?: () => void;
+	autoFocus?: boolean;
+}) {
 	// Text is kept locally while typing and sent quickly (and flushed on blur);
 	// passwords are sent once and not kept by Rust's view.
 	const initial = field.kind === 'text' || field.kind === 'password' ? field.value : '';
@@ -161,6 +172,13 @@ export function Field({field, onInput}: {field: FlowField; onInput: (id: string,
 			error={field.error ?? undefined}
 			autoComplete="off"
 			spellCheck={false}
+			autoFocus={autoFocus}
+			onKeyDown={(event) => {
+				if (event.key !== 'Enter' || event.nativeEvent.isComposing || !onEnter) return;
+				event.preventDefault();
+				flush();
+				onEnter();
+			}}
 			onFocus={() => {
 				focused.current = true;
 			}}

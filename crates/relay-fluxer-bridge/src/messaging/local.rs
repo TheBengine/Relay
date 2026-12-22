@@ -7,6 +7,7 @@
 //! so the file stays valid if the id map is rebuilt.
 use super::routes::{Conversation, ConversationKind};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most saved messages kept; Fluxer's own cap for paying users is 500.
@@ -25,6 +26,9 @@ pub struct Local {
     pub read_mentions: Vec<String>,
     /// Thread keys.
     pub followed_threads: BTreeSet<String>,
+    /// Thread key -> the notification choice for a followed thread: `flags`,
+    /// `muted` and `mute_config`, as the page sent them.
+    pub thread_settings: BTreeMap<String, serde_json::Map<String, Value>>,
     /// Channel key -> time the pins were last opened, in ms.
     pub pins_seen: BTreeMap<String, u64>,
     /// Saved-media file -> the Relay attachment it was saved from, so a
@@ -149,7 +153,49 @@ impl Local {
             self.followed_threads.insert(thread_key.to_owned());
         } else {
             self.followed_threads.remove(thread_key);
+            self.thread_settings.remove(thread_key);
         }
+    }
+
+    /// `PATCH .../thread-members/@me/settings`: keeps the fields sent.
+    pub fn set_thread_settings(&mut self, thread_key: &str, body: &Value) {
+        let kept = self
+            .thread_settings
+            .entry(thread_key.to_owned())
+            .or_default();
+        for field in ["flags", "muted", "mute_config"] {
+            if let Some(value) = body.get(field) {
+                kept.insert(field.to_owned(), value.clone());
+            }
+        }
+    }
+
+    /// The person's membership of a thread as the page keeps it
+    /// (`ThreadMemberResponse`), or `None` when they do not follow it.
+    /// `joined` is the thread's own time: Relay does not keep when somebody
+    /// started to follow it.
+    pub fn thread_member(
+        &self,
+        thread_key: &str,
+        thread_id: &str,
+        user_id: &str,
+        joined: &Value,
+    ) -> Option<Value> {
+        if !self.followed_threads.contains(thread_key) {
+            return None;
+        }
+        let mut member = json!({
+            "id": thread_id,
+            "user_id": user_id,
+            "join_timestamp": joined,
+            "flags": 0,
+            "muted": false,
+            "mute_config": null,
+        });
+        for (field, value) in self.thread_settings.get(thread_key).into_iter().flatten() {
+            member[field] = value.clone();
+        }
+        Some(member)
     }
 
     pub fn pins_opened(&mut self, channel_key: &str, now_ms: u64) {
@@ -178,6 +224,29 @@ mod tests {
             kind: ConversationKind::Channel(id.into()),
             fluxer_id: "1".into(),
         }
+    }
+
+    #[test]
+    fn a_followed_thread_keeps_its_notification_choice_until_it_is_left() {
+        let mut local = Local::default();
+        let joined = json!("2026-12-22T12:00:00.000Z");
+        let member = |local: &Local| local.thread_member("srv/t1", "70", "1", &joined);
+        assert_eq!(member(&local), None);
+        local.follow("srv/t1", true);
+        let first = member(&local).unwrap();
+        assert_eq!(first["id"], "70");
+        assert_eq!(first["user_id"], "1");
+        assert_eq!(first["join_timestamp"], joined);
+        assert_eq!(first["muted"], false);
+        local.set_thread_settings("srv/t1", &json!({"muted": true, "other": 1}));
+        local.set_thread_settings("srv/t1", &json!({"flags": 2}));
+        let muted = member(&Local::from_json(&local.to_json())).unwrap();
+        assert_eq!(muted["muted"], true);
+        assert_eq!(muted["flags"], 2);
+        assert_eq!(muted.get("other"), None);
+        local.follow("srv/t1", false);
+        local.follow("srv/t1", true);
+        assert_eq!(member(&local), Some(first));
     }
 
     #[test]

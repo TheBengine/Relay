@@ -432,9 +432,13 @@ fn change_reaction(
         message_id: flake,
     };
     let ids = engine.ids();
-    dispatches.extend(events::reaction_changes(&place, &before, &after, |user| {
-        scope.user_id(ids, user)
-    }));
+    dispatches.extend(events::reaction_changes(
+        &place,
+        &before,
+        &after,
+        |user| scope.user_id(ids, user),
+        |emoji| json!({"id": null, "name": emoji}),
+    ));
     Response::no_content()
 }
 

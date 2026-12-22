@@ -1,0 +1,765 @@
+diff --git a/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx b/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
+index 72044e0..bba5ca3 100644
+--- a/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
++++ b/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayHidesSection} from '@app/relay/settings/RelayHidden'; // relay-patch
+ import {useSettingsCurrentTab} from '@app/features/app/components/dialogs/shared/SettingsCurrentTabContext';
+ import {SettingsHeadingLinkButton} from '@app/features/app/components/dialogs/shared/SettingsHeadingLinkButton';
+ import styles from '@app/features/app/components/dialogs/shared/SettingsSection.module.css';
+@@ -64,6 +65,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
+ 	const linkButton = linkHref ? (
+ 		<SettingsHeadingLinkButton href={linkHref} data-flx="app.settings-section.heading-link-button" />
+ 	) : null;
++	if (relayHidesSection(resolvedTabType, id)) return null; // relay-patch
+ 	if (isAdvanced) {
+ 		return (
+ 			<Accordion
+diff --git a/fluxer_app/src/features/channel/components/MessageActionBar.tsx b/fluxer_app/src/features/channel/components/MessageActionBar.tsx
+index 248db26..d3bc303 100644
+--- a/fluxer_app/src/features/channel/components/MessageActionBar.tsx
++++ b/fluxer_app/src/features/channel/components/MessageActionBar.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {useContextMenuHoverState} from '@app/features/app/hooks/useContextMenuHoverState';
+ import {useShouldAnimate} from '@app/features/app/hooks/useShouldAnimate';
+@@ -535,7 +536,8 @@ const MessageActionBarCore: React.FC<MessageActionBarCoreProps> = observer(
+ 											onClick={handlers.handleCopyMessageId}
+ 											data-flx="channel.message-action-bar.message-action-bar-core.message-action-bar-button.copy-message-id"
+ 										/>
+-										{supportsInteractiveActions && (
++										{/* relay-patch */}
++										{supportsInteractiveActions && relayOffers('page_links') && (
+ 											<MessageActionBarButton
+ 												icon={
+ 													<CopyLinkIcon
+diff --git a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
+index 8577252..0d8a4c7 100644
+--- a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
++++ b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {
+ 	canReportMessage,
+ 	createMessageActionHandlers,
+@@ -271,7 +272,8 @@ export const useMessageActionMenuData = (
+ 					onClick: onOpenReactionsSheet,
+ 				});
+ 			}
+-			if (canManageMessages && reactions.length > 0) {
++			// relay-patch: in Relay everybody removes their own reactions
++			if (relayOffers('remove_others_reactions') && canManageMessages && reactions.length > 0) {
+ 				reactionActions.push({
+ 					id: messageActionMenuItemIds.removeAllReactions,
+ 					icon: (
+@@ -408,7 +410,7 @@ export const useMessageActionMenuData = (
+ 					),
+ 				});
+ 			}
+-			if (supportsInteractiveActions) {
++			if (supportsInteractiveActions && relayOffers('page_links')) {
+ 				utilityActions.push({
+ 					id: messageActionMenuItemIds.copyMessageLink,
+ 					icon: <CopyLinkIcon size={20} data-flx="channel.message-action-menu.groups.copy-link-icon" />,
+diff --git a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx b/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
+index 6bf6318..3e5791c 100644
+--- a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
++++ b/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+ import Authentication from '@app/features/auth/state/Authentication';
+ import * as ChannelPinCommands from '@app/features/channel/commands/ChannelPinsCommands';
+@@ -130,6 +131,8 @@ export function canReportMessage(message: Message): boolean {
+ }
+ 
+ export function canDeleteAttachmentUtil(message: Message | undefined): boolean {
++	// relay-patch: Relay removes a whole message, not one of its files
++	if (!relayOffers('delete_attachment')) return false;
+ 	if (!message?.isCurrentUserAuthor()) return false;
+ 	const channel = Channels.getChannel(message.channelId);
+ 	const guild = channel?.guildId ? Guilds.getGuild(channel.guildId) : null;
+@@ -238,17 +241,21 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
+ 		!sendMessageDisabled &&
+ 		(message.isCurrentUserAuthor() ||
+ 			(isDM ? false : Permission.can(Permissions.MANAGE_MESSAGES, {channelId: message.channelId})));
+-	const canDeleteAttachment = !interactionsBlocked && !sendMessageDisabled && message.isCurrentUserAuthor();
++	// relay-patch: Relay has no single-file delete, forwarding, publishing or hidden link previews
++	const canDeleteAttachment =
++		relayOffers('delete_attachment') && !interactionsBlocked && !sendMessageDisabled && message.isCurrentUserAuthor();
+ 	const canPinMessage =
+ 		!interactionsBlocked &&
+ 		!sendMessageDisabled &&
+ 		(isDM ? true : Permission.can(Permissions.PIN_MESSAGES, {channelId: message.channelId}));
+ 	const canForwardMessage =
++		relayOffers('forward') &&
+ 		!interactionsBlocked &&
+ 		!sendMessageDisabled &&
+ 		guild?.visiting !== true &&
+ 		canForwardMessageFromChannel(message, channel, isDM);
+ 	const canCrosspostMessage =
++		relayOffers('publish') &&
+ 		!interactionsBlocked &&
+ 		!sendMessageDisabled &&
+ 		!isDM &&
+@@ -262,6 +269,7 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
+ 		Permission.can(Permissions.SEND_MESSAGES, {channelId: message.channelId}) &&
+ 		(message.isCurrentUserAuthor() || Permission.can(Permissions.MANAGE_MESSAGES, {channelId: message.channelId}));
+ 	const canSuppressEmbeds =
++		relayOffers('hide_previews') &&
+ 		!interactionsBlocked &&
+ 		!sendMessageDisabled &&
+ 		message.isUserMessage() &&
+@@ -681,7 +689,8 @@ export function requestMarkMessageUnread(message: Message): void {
+ }
+ 
+ export function requestCopyMessageLink(message: Message, i18n: I18n, sourceChannel?: Channel | null): void {
+-	if (isClientSystemMessage(message)) {
++	// relay-patch: the page's address is this PC's own, so its links open nothing for others
++	if (isClientSystemMessage(message) || !relayOffers('page_links')) {
+ 		return;
+ 	}
+ 	const channel = sourceChannel ?? Channels.getChannel(message.channelId);
+diff --git a/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx b/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx
+index 357f23e..37dca8c 100644
+--- a/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx
++++ b/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import {
+ 	ADD_FRIENDS_TO_GROUP_DESCRIPTOR,
+@@ -182,12 +183,17 @@ export const MoreOptionsSheet: React.FC<MoreOptionsSheetProps> = ({
+ 		}
+ 		if (isGuildChannel) {
+ 			commonItems.push(
+-				{
+-					id: 'copy-link',
+-					icon: <CopyLinkIcon size={20} data-flx="channel.channel-details-bottom-sheet.copy-link-icon" />,
+-					label: i18n._(COPY_LINK_DESCRIPTOR),
+-					onClick: onCopyLink,
+-				},
++				// relay-patch: page links only work on this PC
++				...(relayOffers('page_links')
++					? [
++							{
++								id: 'copy-link',
++								icon: <CopyLinkIcon size={20} data-flx="channel.channel-details-bottom-sheet.copy-link-icon" />,
++								label: i18n._(COPY_LINK_DESCRIPTOR),
++								onClick: onCopyLink,
++							},
++						]
++					: []),
+ 				{
+ 					id: 'notification-settings',
+ 					icon: (
+@@ -271,13 +277,18 @@ export const MoreOptionsSheet: React.FC<MoreOptionsSheetProps> = ({
+ 		if (isDM) {
+ 			out.push({
+ 				items: [
+-					{
+-						id: 'delete-my-messages',
+-						icon: <DeleteIcon size={20} data-flx="channel.channel-details-bottom-sheet.delete-icon--2" />,
+-						label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+-						onClick: onDeleteMyMessages,
+-						danger: true,
+-					},
++					// relay-patch: Relay has no "delete all my messages"
++					...(relayOffers('delete_my_messages')
++						? [
++								{
++									id: 'delete-my-messages',
++									icon: <DeleteIcon size={20} data-flx="channel.channel-details-bottom-sheet.delete-icon--2" />,
++									label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
++									onClick: onDeleteMyMessages,
++									danger: true,
++								},
++							]
++						: []),
+ 					{
+ 						id: 'close-dm',
+ 						icon: <CloseDMIcon size={20} data-flx="channel.channel-details-bottom-sheet.close-dm-icon" />,
+@@ -291,13 +302,18 @@ export const MoreOptionsSheet: React.FC<MoreOptionsSheetProps> = ({
+ 		if (isGroupDM) {
+ 			out.push({
+ 				items: [
+-					{
+-						id: 'delete-my-messages',
+-						icon: <DeleteIcon size={20} data-flx="channel.channel-details-bottom-sheet.delete-icon--3" />,
+-						label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+-						onClick: onDeleteMyMessages,
+-						danger: true,
+-					},
++					// relay-patch: Relay has no "delete all my messages"
++					...(relayOffers('delete_my_messages')
++						? [
++								{
++									id: 'delete-my-messages',
++									icon: <DeleteIcon size={20} data-flx="channel.channel-details-bottom-sheet.delete-icon--3" />,
++									label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
++									onClick: onDeleteMyMessages,
++									danger: true,
++								},
++							]
++						: []),
+ 					{
+ 						id: 'leave-group',
+ 						icon: <LeaveIcon size={20} data-flx="channel.channel-details-bottom-sheet.leave-icon" />,
+diff --git a/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx b/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx
+index c1d75dd..4b75dab 100644
+--- a/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx
++++ b/fluxer_app/src/features/channel/components/direct_message/DMListItemMenuGroups.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import type {InviteCandidate} from '@app/features/channel/components/direct_message/DMListHelpers';
+ import type {DMListItemHandlers} from '@app/features/channel/components/direct_message/useDMListItemHandlers';
+@@ -360,17 +361,22 @@ export function buildMobileMenuGroups({
+ 	}
+ 	mobileMenuGroups.push({
+ 		items: [
+-			{
+-				icon: (
+-					<DeleteIcon
+-						size={20}
+-						data-flx="channel.direct-message.dm-list-item-menu-groups.build-mobile-menu-groups.delete-icon"
+-					/>
+-				),
+-				label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+-				onClick: handlers.handleDeleteMyMessagesInChannel,
+-				danger: true,
+-			},
++			// relay-patch: Relay has no "delete all my messages"
++			...(relayOffers('delete_my_messages')
++				? [
++						{
++							icon: (
++								<DeleteIcon
++									size={20}
++									data-flx="channel.direct-message.dm-list-item-menu-groups.build-mobile-menu-groups.delete-icon"
++								/>
++							),
++							label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
++							onClick: handlers.handleDeleteMyMessagesInChannel,
++							danger: true,
++						},
++					]
++				: []),
+ 			channel.isGroupDM()
+ 				? {
+ 						icon: (
+diff --git a/fluxer_app/src/features/channel/components/embeds/ChannelEmbed.tsx b/fluxer_app/src/features/channel/components/embeds/ChannelEmbed.tsx
+index e8620e0..8a9ea9c 100644
+--- a/fluxer_app/src/features/channel/components/embeds/ChannelEmbed.tsx
++++ b/fluxer_app/src/features/channel/components/embeds/ChannelEmbed.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {SpoilerOverlay} from '@app/features/app/components/shared/SpoilerOverlay';
+ import styles from '@app/features/channel/components/embeds/ChannelEmbed.module.css';
+@@ -88,6 +89,7 @@ export const Embed: FC<EmbedProps> = observer((props: EmbedProps) => {
+ 	const embedList = contextualEmbeds ?? message.embeds;
+ 	const isDuplicateEmbed = useMemo(() => isDuplicateEmbedAtIndex(embedIndex, embedList), [embedIndex, embedList]);
+ 	const canSuppressEmbeds = useCallback(() => {
++		if (!relayOffers('hide_previews')) return false; // relay-patch
+ 		const guild = channel?.guildId ? Guilds.getGuild(channel.guildId) : null;
+ 		const sendMessageDisabled = guild ? (guild.disabledOperations & GuildOperations.SEND_MESSAGE) !== 0 : false;
+ 		if (sendMessageDisabled) return false;
+diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx
+index 0279b46..b02c10e 100644
+--- a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx
++++ b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelInvitesTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import modalI18n from '@app/app/I18n';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+@@ -212,7 +213,8 @@ const ChannelInvitesTab: React.FC<{channelId: string}> = observer(({channelId})
+ 				>
+ 					<Trans>Create invite</Trans>
+ 				</Button>
+-				{canManageGuild && channel?.guildId && (
++				{/* relay-patch: Relay invitations cannot be paused */}
++				{relayOffers('pause_invites') && canManageGuild && channel?.guildId && (
+ 					<DisableInvitesButton
+ 						guildId={channel.guildId}
+ 						data-flx="channel.channel-tabs.channel-invites-tab.disable-invites-button"
+diff --git a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+index 9639e72..ced5580 100644
+--- a/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
++++ b/fluxer_app/src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+@@ -168,6 +168,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
+ 		},
+ 	});
+ 	const threadDefaultsActive =
++		relayOffers('thread_defaults') && // relay-patch: a Relay thread stays until somebody closes it
+ 		channel != null &&
+ 		TEXT_THREAD_PARENT_CHANNEL_TYPES.has(channel.type) &&
+ 		ThreadGuilds.isActive(guildId) &&
+diff --git a/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx b/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
+index f450733..9c2a6c4 100644
+--- a/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
++++ b/fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+ import {EVERYONE_MENTION, HERE_MENTION} from '@app/features/app/config/I18nDisplayConstants';
+ import Authentication from '@app/features/auth/state/Authentication';
+@@ -396,12 +397,15 @@ export const GuildNotificationSettingsModal = observer(({guildId}: {guildId: str
+ 						className={styles.mobilePushSection}
+ 						data-flx="guild.guild-notification-settings-modal.mobile-push-section"
+ 					>
+-						<Switch
+-							label={i18n._(MOBILE_PUSH_NOTIFICATIONS_SWITCH_DESCRIPTOR)}
+-							value={settings.mobile_push}
+-							onChange={(value) => UserGuildSettingsCommands.updateGuildSettings(guildId, {mobile_push: value})}
+-							data-flx="guild.guild-notification-settings-modal.switch.update-guild-settings--4"
+-						/>
++						{/* relay-patch: Relay has no mobile app to push to */}
++						{relayOffers('mobile_push') && (
++							<Switch
++								label={i18n._(MOBILE_PUSH_NOTIFICATIONS_SWITCH_DESCRIPTOR)}
++								value={settings.mobile_push}
++								onChange={(value) => UserGuildSettingsCommands.updateGuildSettings(guildId, {mobile_push: value})}
++								data-flx="guild.guild-notification-settings-modal.switch.update-guild-settings--4"
++							/>
++						)}
+ 					</div>
+ 					<div className={styles.overridesSection} data-flx="guild.guild-notification-settings-modal.overrides-section">
+ 						<h3 className={styles.sectionTitle} data-flx="guild.guild-notification-settings-modal.section-title--4">
+diff --git a/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx b/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
+index abd5a80..e4b1239 100644
+--- a/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
++++ b/fluxer_app/src/features/guild/components/modals/LeaveConfirmModal.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as Modal from '@app/features/app/components/dialogs/Modal';
+ import {DELETE_MY_MESSAGES_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
+ import {CANCEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+@@ -67,7 +68,7 @@ export function LeaveConfirmModal({
+ 				<Modal.ContentLayout data-flx="guild.leave-confirm-modal.modal-content-layout">
+ 					<Modal.Description data-flx="guild.leave-confirm-modal.modal-description">{body}</Modal.Description>
+ 					{extraSwitches}
+-					{hideDeleteMessages ? null : <Switch
++					{hideDeleteMessages || !relayOffers('delete_my_messages') /* relay-patch */ ? null : <Switch
+ 						label={i18n._(DELETE_MY_MESSAGES_DESCRIPTOR)}
+ 						description={i18n._(DELETE_MY_MESSAGES_DESCRIPTION_DESCRIPTOR)}
+ 						value={deleteMessages}
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+index 26561c5..109a62c 100644
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
+@@ -151,12 +151,15 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+ 						data-flx="guild.guild-tabs.guild-overview-tab.idle-settings-section"
+ 					/>
+ 				)}
+-				<SystemWelcomeSection
+-					form={form}
+-					canManageGuild={canManageGuild}
+-					textChannels={textChannels as Array<ChannelLike>}
+-					data-flx="guild.guild-tabs.guild-overview-tab.system-welcome-section"
+-				/>
++				{/* relay-patch: Relay posts no join messages, so there is no channel to pick */}
++				{relayOffers('join_messages') && (
++					<SystemWelcomeSection
++						form={form}
++						canManageGuild={canManageGuild}
++						textChannels={textChannels as Array<ChannelLike>}
++						data-flx="guild.guild-tabs.guild-overview-tab.system-welcome-section"
++					/>
++				)}
+ 				{/* relay-patch: Relay has no guild visits and no community-wide notification default */}
+ 				{relayOffers('guild_visits') && (
+ 					<GuildVisitsSection
+diff --git a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+index 43c92e7..0d8d245 100644
+--- a/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
++++ b/fluxer_app/src/features/guild/components/popouts/GuildHeaderPopout.tsx
+@@ -314,7 +314,8 @@ export const GuildHeaderPopout = observer(({guild}: {guild: Guild}) => {
+ 				}
+ 				data-flx="guild.guild-header-popout.guild-header-popout-item.push--5"
+ 			/>
+-			{!RuntimeConfig.directMessagesDisabled && (
++			{/* relay-patch: Relay has one profile, and no message filter, per community */}
++			{!RuntimeConfig.directMessagesDisabled && relayOffers('community_privacy') && (
+ 				<GuildHeaderPopoutItem
+ 					icon={ShieldIcon}
+ 					title={i18n._(PRIVACY_SETTINGS_DESCRIPTOR)}
+@@ -331,7 +332,7 @@ export const GuildHeaderPopout = observer(({guild}: {guild: Guild}) => {
+ 					data-flx="guild.guild-header-popout.guild-header-popout-item.push--6"
+ 				/>
+ 			)}
+-			{canEditCommunityProfile && (
++			{canEditCommunityProfile && relayOffers('community_profile') && (
+ 				<GuildHeaderPopoutItem
+ 					icon={UserCircleIcon}
+ 					title={i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx b/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx
+index 1159af3..4934279 100644
+--- a/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx
++++ b/fluxer_app/src/features/theme_settings/components/ShareAndBackUpSection.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+ import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
+ import {CANCEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+@@ -140,7 +141,7 @@ export const ShareAndBackUpSection: React.FC = observer(() => {
+ 	};
+ 	const handleExportLibrary = () => {
+ 		void ThemeLibrary.buildExportPayload().then((payload) => {
+-			downloadTextFile(JSON.stringify(payload, null, 2), 'fluxer-theme-library.json', 'application/json;charset=utf-8');
++			downloadTextFile(JSON.stringify(payload, null, 2), 'relay-theme-library.json', 'application/json;charset=utf-8');
+ 		});
+ 	};
+ 	const handleImportLibrary = (event: React.ChangeEvent<HTMLInputElement>) => {
+@@ -185,7 +186,8 @@ export const ShareAndBackUpSection: React.FC = observer(() => {
+ 			data-flx="theme-settings.share-and-back-up-section.share-and-back-up"
+ 		>
+ 			<div className={styles.list} data-flx="theme-settings.share-and-back-up-section.list">
+-				<ActionRow
++				{/* relay-patch: Relay has no theme links; Export and Import work */}
++				{relayOffers('theme_links') && (<ActionRow
+ 					title={i18n._(SHARE_YOUR_THEME_DESCRIPTOR)}
+ 					description={i18n._(SHARE_YOUR_THEME_DESCRIPTION_DESCRIPTOR)}
+ 					data-flx="theme-settings.share-and-back-up-section.action-row"
+@@ -198,7 +200,7 @@ export const ShareAndBackUpSection: React.FC = observer(() => {
+ 					>
+ 						<Trans>Share theme</Trans>
+ 					</Button>
+-				</ActionRow>
++				</ActionRow>)}
+ 				<ActionRow
+ 					title={i18n._(EXPORT_LIBRARY_DESCRIPTOR)}
+ 					description={i18n._(EXPORT_LIBRARY_DESCRIPTION_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx b/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
+index 9a6d3d6..c8533bf 100644
+--- a/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
++++ b/fluxer_app/src/features/threads/hooks/useThreadMenuData.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+ import {useDeleteMyMessagesInChannel} from '@app/features/channel/hooks/useDeleteMyMessagesInChannel';
+ import type {Channel} from '@app/features/channel/models/Channel';
+@@ -264,15 +265,18 @@ export function useThreadMenuData(thread: Channel, {onClose}: {onClose: () => vo
+ 			},
+ 		});
+ 	}
+-	manageItems.push({
+-		icon: <DeleteIcon size={20} data-flx="threads.use-thread-menu-data.delete-icon" />,
+-		label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+-		danger: true,
+-		onClick: () => {
+-			ModalCommands.runAfterBottomSheetClose(onClose, () => deleteMyMessagesInChannel(thread.id));
+-		},
+-	});
+-	groups.push({items: manageItems});
++	// relay-patch: Relay has no "delete all my messages"
++	if (relayOffers('delete_my_messages')) {
++		manageItems.push({
++			icon: <DeleteIcon size={20} data-flx="threads.use-thread-menu-data.delete-icon" />,
++			label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
++			danger: true,
++			onClick: () => {
++				ModalCommands.runAfterBottomSheetClose(onClose, () => deleteMyMessagesInChannel(thread.id));
++			},
++		});
++	}
++	if (manageItems.length > 0) groups.push({items: manageItems});
+ 	const copyItems: Array<MenuSheetItem> = [
+ 		{
+ 			icon: <CopyLinkIcon size={20} data-flx="threads.use-thread-menu-data.copy-link-icon" />,
+diff --git a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
+index e2ea763..79cb224 100644
+--- a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
++++ b/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import * as LinkChannelCommands from '@app/features/channel/commands/LinkChannelCommands';
+ import {RenameChannelModal} from '@app/features/channel/components/modals/RenameChannelModal';
+ import {useDeleteMyMessagesInChannel} from '@app/features/channel/hooks/useDeleteMyMessagesInChannel';
+@@ -248,7 +249,8 @@ export const FavoritesChannelContextMenu: React.FC<FavoritesChannelContextMenuPr
+ 						)}
+ 					</MenuGroup>
+ 				)}
+-				{(channel.type === ChannelTypes.DM || channel.type === ChannelTypes.GROUP_DM) && (
++				{/* relay-patch */}
++				{relayOffers('delete_my_messages') && (channel.type === ChannelTypes.DM || channel.type === ChannelTypes.GROUP_DM) && (
+ 					<MenuGroup data-flx="ui.action-menu.favorites-channel-context-menu.menu-group--7">
+ 						<MenuItem
+ 							icon={<DeleteIcon data-flx="ui.action-menu.favorites-channel-context-menu.delete-icon--2" />}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
+index f8d3a3b..ab928d1 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {showChannelDeleteFailedModal} from '@app/features/app/components/alerts/ChannelDeleteFailedModal';
+ import {GenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModal';
+@@ -514,7 +515,8 @@ export function useChannelMenuData(
+ 					});
+ 				}
+ 			}
+-			if (state.canFollow) {
++			// relay-patch: announcements stay in their community, and page links only work on this PC
++			if (state.canFollow && relayOffers('publish')) {
+ 				inviteItems.push({
+ 					icon: (
+ 						<ChannelIcon
+@@ -544,12 +546,14 @@ export function useChannelMenuData(
+ 					onClick: handlers.handleCopyLinkChannelUrl,
+ 				});
+ 			}
+-			inviteItems.push({
+-				icon: <CopyLinkIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.copy-link-icon" />,
+-				label: i18n._(COPY_CHANNEL_LINK_DESCRIPTOR),
+-				onClick: handlers.handleCopyChannelLink,
+-			});
+-			menuGroups.push({items: inviteItems});
++			if (relayOffers('page_links')) {
++				inviteItems.push({
++					icon: <CopyLinkIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.copy-link-icon" />,
++					label: i18n._(COPY_CHANNEL_LINK_DESCRIPTOR),
++					onClick: handlers.handleCopyChannelLink,
++				});
++			}
++			if (inviteItems.length > 0) menuGroups.push({items: inviteItems});
+ 			const notificationItems: Array<MenuSheetItem> = [];
+ 			if (!state.isLinkChannel && !previewing) {
+ 				notificationItems.push({
+@@ -659,7 +663,10 @@ export function useChannelMenuData(
+ 					danger: true,
+ 				});
+ 			}
+-			if (state.isTextChannel || state.isVoiceChannel || channel.isThreadOnly()) {
++			if (
++				relayOffers('delete_my_messages') && // relay-patch
++				(state.isTextChannel || state.isVoiceChannel || channel.isThreadOnly())
++			) {
+ 				destructiveItems.push({
+ 					icon: <DeleteIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.delete-icon--3" />,
+ 					label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+diff --git a/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
+index 7dc890e..f8d0bd0 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import Accessibility from '@app/features/accessibility/state/Accessibility';
+ import {showDmActionErrorModal} from '@app/features/app/components/alerts/DmActionErrorModal';
+ import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
+@@ -646,12 +647,17 @@ export function useDMMenuData(
+ 			}
+ 		}
+ 		const closeItems: Array<MenuItemType> = [
+-			{
+-				icon: <DeleteIcon size={20} data-flx="ui.action-menu.items.dm-menu-data.groups.delete-icon" />,
+-				label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+-				onClick: handleDeleteMyMessagesInChannel,
+-				danger: true,
+-			},
++			// relay-patch: Relay has no "delete all my messages"
++			...(relayOffers('delete_my_messages')
++				? [
++						{
++							icon: <DeleteIcon size={20} data-flx="ui.action-menu.items.dm-menu-data.groups.delete-icon" />,
++							label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
++							onClick: handleDeleteMyMessagesInChannel,
++							danger: true,
++						},
++					]
++				: []),
+ 			isGroupDM
+ 				? {
+ 						icon: <LeaveIcon size={20} data-flx="ui.action-menu.items.dm-menu-data.groups.leave-icon" />,
+diff --git a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+index e2d7282..9d7c467 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
+@@ -440,7 +440,8 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
+ 				),
+ 			);
+ 		}
+-		if (!directMessagesDisabled) {
++		// relay-patch: Relay has one profile, and no message filter, per community
++		if (!directMessagesDisabled && relayOffers('community_privacy')) {
+ 			settingsItems.push({
+ 				icon: (
+ 					<PrivacySettingsIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.privacy-settings-icon" />
+@@ -449,7 +450,7 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
+ 				onClick: handlers.handlePrivacySettings,
+ 			});
+ 		}
+-		if (canEditCommunityProfile) {
++		if (canEditCommunityProfile && relayOffers('community_profile')) {
+ 			settingsItems.push({
+ 				icon: <EditProfileIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.edit-profile-icon" />,
+ 				label: i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR),
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
+index ea9fd66..538cc3e 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
+ import {
+ 	SettingsTabContainer,
+@@ -551,7 +552,8 @@ const LanguageTab = observer(() => {
+ 							onChange={handleLocaleChange}
+ 							data-flx="user.language-tab.language-selector.locale-change"
+ 						/>
+-						<div className={styles.notice} data-flx="user.language-tab.notice">
++						{/* relay-patch: the notice asks for help with Fluxer's translation */}
++						{relayOffers('translation_help') && (<div className={styles.notice} data-flx="user.language-tab.notice">
+ 							<p className={styles.noticeText} data-flx="user.language-tab.notice-text">
+ 								<Trans>
+ 									Help translate {ph({PRODUCT_NAME: RuntimeConfig.productName})} into your language on{' '}
+@@ -572,7 +574,7 @@ const LanguageTab = observer(() => {
+ 									</ExternalLink>
+ 								</p>
+ 							)}
+-						</div>
++						</div>)}
+ 					</div>
+ 				</SettingsSection>
+ 				<SettingsSection
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
+index 8e691f7..5979085 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {GenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModal';
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+ import {VerifyEmailButton} from '@app/features/app/components/dialogs/components/EmailVerificationAlert';
+@@ -388,6 +389,8 @@ export const SecurityTabContent: React.FC<SecurityTabProps> = observer(
+ 		);
+ 		return (
+ 			<>
++				{/* relay-patch: these ask Fluxer's server; Relay's own passkeys and recovery code are in the panel below */}
++				{relayOffers('fluxer_two_factor') && (<>
+ 				<AccountSecurityCard
+ 					title={i18n._(TWO_FACTOR_AUTHENTICATION_DESCRIPTOR)}
+ 					description={i18n._(TWO_FACTOR_CARD_DESCRIPTION_DESCRIPTOR)}
+@@ -557,13 +560,15 @@ export const SecurityTabContent: React.FC<SecurityTabProps> = observer(
+ 						</AccountSecuritySwitchRow>
+ 					)}
+ 				</AccountSecurityCard>
++				</>)}
+ 				{(onManageAuthorizedApps || onManageLinkedDevices) && (
+ 					<AccountSecurityCard
+ 						title={i18n._(APPS_AND_DEVICES_DESCRIPTOR)}
+ 						description={i18n._(MANAGE_APPS_AND_DEVICES_WITH_ACCESS_TO_YOUR_DESCRIPTOR)}
+ 						data-flx="user.account-security-tab.security-tab.security-tab-content.account-access"
+ 					>
+-						{onManageAuthorizedApps && (
++						{/* relay-patch: no other app signs in with a Relay account */}
++						{relayOffers('connected_apps') && onManageAuthorizedApps && (
+ 							<AccountSecurityRow
+ 								label={i18n._(AUTHORIZED_APPS_DESCRIPTOR)}
+ 								description={i18n._(REVIEW_APPS_THAT_CAN_ACCESS_YOUR_ACCOUNT_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx b/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
+index 2c2b3a9..dadcf5a 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/notifications_tab/Notifications.tsx
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ // relay-patch: the Relay window shows notifications natively from Rust.
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {RelayNotifications} from '@app/relay/people/RelayNotifications';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+ import {
+@@ -189,11 +190,14 @@ export const Notifications: FC<NotificationsProps> = observer(
+ 						data-flx="user.notifications-tab.notifications.switch.toggle-unread-badge"
+ 					/>
+ 				</div>
+-				<PushSettings
+-					afkTimeout={UserSettings.afkTimeout}
+-					onAfkTimeoutChange={handleAfkTimeoutChange}
+-					data-flx="user.notifications-tab.notifications.push-settings"
+-				/>
++				{/* relay-patch: Relay has no mobile app to push to */}
++				{relayOffers('mobile_push') && (
++					<PushSettings
++						afkTimeout={UserSettings.afkTimeout}
++						onAfkTimeoutChange={handleAfkTimeoutChange}
++						data-flx="user.notifications-tab.notifications.push-settings"
++					/>
++				)}
+ 				{isPwaMobile && (
+ 					<div className={styles.pushSection} data-flx="user.notifications-tab.notifications.push-section">
+ 						<div data-flx="user.notifications-tab.notifications.div">
+diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
+index 6c1860f..97a92db 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayHidesSection, relayHidesSetting} from '@app/relay/settings/RelayHidden'; // relay-patch
+ import i18n from '@app/app/I18n';
+ import {onLocaleChange} from '@app/features/i18n/utils/LocaleChangeListener';
+ import {getPremiumProductFullName, getPremiumProductName} from '@app/features/premium/utils/PremiumUtils';
+@@ -57,6 +58,7 @@ export interface SettingsSearchResult {
+ 
+ function isSearchableDescriptorVisible(item: SearchableSettingDescriptor): boolean {
+ 	if (RELAY_HIDDEN_USER_TABS.includes(item.tabType)) return false; // relay-patch
++	if (relayHidesSetting(item.id) || relayHidesSection(item.tabType, item.sectionId)) return false; // relay-patch
+ 	return !item.isVisible || item.isVisible();
+ }
+ 
+diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsSectionRegistry.ts b/fluxer_app/src/features/user/components/settings_utils/SettingsSectionRegistry.ts
+index 9405193..39beb21 100644
+--- a/fluxer_app/src/features/user/components/settings_utils/SettingsSectionRegistry.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/SettingsSectionRegistry.ts
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayHidesSection} from '@app/relay/settings/RelayHidden'; // relay-patch
+ import {getSettingsAudience} from '@app/features/user/components/settings_utils/SettingsMetadata';
+ import {accessibilitySections} from '@app/features/user/components/settings_utils/section_registry/AccessibilitySections';
+ import {accountSecuritySections} from '@app/features/user/components/settings_utils/section_registry/AccountSecuritySections';
+@@ -40,6 +41,7 @@ export type SettingsSectionId = (typeof SECTION_REGISTRY)[number]['id'];
+ export type SettingsSectionDefinition = (typeof SECTION_REGISTRY)[number];
+ 
+ function isSectionVisible(section: SectionDefinition): boolean {
++	if (relayHidesSection(section.tabType, section.id)) return false; // relay-patch
+ 	return !section.isVisible || section.isVisible();
+ }
+ 

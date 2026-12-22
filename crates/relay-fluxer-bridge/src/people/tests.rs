@@ -1067,8 +1067,18 @@ fn profiles_answer_from_the_persons_server_with_no_mutual_friends() {
     assert_eq!(response.body["user_profile"]["bio"], "Hi");
     assert_eq!(response.body["user_profile"]["pronouns"], "they/them");
     assert_eq!(response.body["mutual_friends"], json!([]));
+    // Alex is a contact of the Friends service, which is no community.
+    assert_eq!(response.body["mutual_guilds"], json!([]));
+    let member = f.user("c1", "alex");
+    let community = crate::Ids::snowflake(&mut f.ids, crate::ids::Kind::Community, "c1", NOW_MS);
+    let (response, ..) = answered(f.route("GET", &format!("/users/{member}/profile"), Value::Null));
+    assert_eq!(
+        response.body["mutual_guilds"],
+        json!([{ "id": community, "nick": null }])
+    );
     let (me, ..) = answered(f.route("GET", "/users/@me/profile", Value::Null));
     assert_eq!(me.body["user"]["id"], ME);
+    assert_eq!(me.body["mutual_guilds"], json!([]));
     let (missing, ..) = answered(f.route("GET", "/users/77/profile", Value::Null));
     assert_eq!(missing.status, 404);
 }
@@ -1374,6 +1384,30 @@ fn fluxers_privacy_review_counts_as_done() {
     let settings = local::default_user_settings();
     assert_eq!(settings["privacy_setup_version"], 1);
     assert!(settings["privacy_setup_completed_at"].is_string());
+}
+
+#[test]
+fn a_password_change_checks_the_current_one_and_then_signs_in_again() {
+    let mut f = Fixture::new();
+    let body = json!({ "current_password": "old password", "new_password": "a new password" });
+    let (calls, then, _) = relay(f.route("POST", "/users/@me/password", body.clone()));
+    assert!(calls
+        .iter()
+        .all(|c| c.path == "/api/password" && c.method == Method::Patch && c.body == body));
+    assert_eq!(
+        then,
+        Then::PasswordChanged {
+            password: "a new password".into()
+        }
+    );
+    for refused in [
+        json!({ "new_password": "a new password" }),
+        json!({ "current_password": "old password", "new_password": "too short" }),
+        json!({ "current_password": "old password", "new_password": "x".repeat(257) }),
+    ] {
+        let (response, ..) = answered(f.route("POST", "/users/@me/password", refused));
+        assert_eq!(response.status, 400);
+    }
 }
 
 #[test]

@@ -4,12 +4,12 @@
 //! The text is what Relay's core has already decrypted. Relay-only facts that
 //! Fluxer has no field for travel in a `relay` object, which Fluxer's
 //! schemas ignore and Relay's own components read.
-use super::{embeds, media, mentions, polls::RelayPoll, voice};
+use super::{embeds, expressions, media, mentions, polls::RelayPoll, voice};
 use crate::ids::Kind;
 use crate::world::{self, Scope};
 use crate::Ids;
 use relay_protocol::chat_features::LinkPreview;
-use relay_protocol::{Attachment, Message, Reaction, User};
+use relay_protocol::{Attachment, MediaAsset, Message, Reaction, User};
 use serde_json::{json, Map, Value};
 
 /// Fluxer's `MessageTypes`.
@@ -27,6 +27,10 @@ pub trait Lookup {
     fn is_group(&self, channel_id: &str) -> bool;
     /// The page's own origin, for media URLs (see `media`).
     fn media_origin(&self) -> &str;
+    /// The community's own images, for its emoji and stickers in messages.
+    fn assets(&self) -> &[MediaAsset] {
+        &[]
+    }
     /// For a voice channel's companion text channel, the voice channel.
     /// Fluxer shows a voice channel's text inside the voice channel, so the
     /// companion's messages are shown there.
@@ -215,6 +219,13 @@ fn base(
             },
         )
     };
+    let (content, stickers) = expressions::to_fluxer(&content, |kind, id| {
+        let asset = lookup
+            .assets()
+            .iter()
+            .find(|a| a.kind == kind && a.id == id)?;
+        Some(asset_snowflake(scope, ids, asset))
+    });
     let author = world::user(scope, ids, &message.author);
     let mut flags = 0;
     let mut attachments = Vec::new();
@@ -267,10 +278,15 @@ fn base(
     object.insert("attachments".into(), json!(attachments));
     object.insert(
         "reactions".into(),
-        json!(reactions_json(&message.reactions, own)),
+        json!(reactions_json(&message.reactions, own, |emoji| {
+            emoji_json(scope, ids, lookup.assets(), emoji)
+        })),
     );
     if let Some(poll) = &poll {
         object.insert("poll".into(), poll.to_fluxer(&message.reactions, own));
+    }
+    if !stickers.is_empty() {
+        object.insert("stickers".into(), json!(stickers));
     }
     if let Some(nonce) = message.client_id.as_deref().filter(|n| !n.is_empty()) {
         object.insert("nonce".into(), json!(nonce));
@@ -343,13 +359,17 @@ pub fn wants_size(attachment: &Attachment) -> bool {
 }
 
 /// Fluxer's reaction list. Poll votes are not reactions there.
-pub fn reactions_json(reactions: &[Reaction], own: &str) -> Vec<Value> {
+pub fn reactions_json(
+    reactions: &[Reaction],
+    own: &str,
+    mut emoji: impl FnMut(&str) -> Value,
+) -> Vec<Value> {
     reactions
         .iter()
         .filter(|r| !super::polls::is_vote(&r.emoji) && !r.user_ids.is_empty())
         .map(|r| {
             json!({
-                "emoji": emoji_json(&r.emoji),
+                "emoji": emoji(&r.emoji),
                 "count": r.user_ids.len(),
                 "me": r.user_ids.iter().any(|u| u == own),
             })
@@ -357,11 +377,33 @@ pub fn reactions_json(reactions: &[Reaction], own: &str) -> Vec<Value> {
         .collect()
 }
 
-/// A Relay reaction name as Fluxer's `ReactionEmojiResponse`. Relay's own
-/// custom emoji tokens are passed by name until the expressions work maps
-/// them to emoji ids.
-pub fn emoji_json(emoji: &str) -> Value {
-    json!({"id": null, "name": emoji})
+/// A Relay reaction as Fluxer's `ReactionEmojiResponse`. A community's own
+/// emoji is stored as `:name:` (see `expressions`).
+pub fn emoji_json(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    assets: &[MediaAsset],
+    emoji: &str,
+) -> Value {
+    let own = expressions::reaction_name(emoji)
+        .and_then(|name| assets.iter().find(|a| a.kind == "emoji" && a.name == name));
+    match own {
+        Some(asset) => json!({
+            "id": asset_snowflake(scope, ids, asset), "name": asset.name, "animated": false,
+        }),
+        None => json!({"id": null, "name": emoji}),
+    }
+}
+
+/// The same id the community's emoji and sticker lists give the asset
+/// (`guild_admin::model`).
+fn asset_snowflake(scope: &Scope, ids: &mut dyn Ids, asset: &MediaAsset) -> String {
+    let kind = if asset.kind == "sticker" {
+        Kind::Sticker
+    } else {
+        Kind::Emoji
+    };
+    ids.snowflake(kind, &scope.key(&asset.id), scope.now_ms)
 }
 
 #[cfg(test)]

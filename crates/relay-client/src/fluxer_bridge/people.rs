@@ -428,6 +428,10 @@ fn finish(core: &mut Core, calls: Calls) {
     if calls.before.is_some() {
         with_state(|state| state.save_local(core));
     }
+    if let Then::PasswordChanged { password } = calls.then {
+        let server_id = calls.replies.first().map(|(id, _)| id.clone());
+        return sign_in_again(core, calls.ticket, server_id, password);
+    }
     let local = with_state(|state| state.local(core).clone());
     let (response, mut dispatches) = with_view(core, &local, |core, view| match &calls.then {
         // The new lists arrive with the server's next snapshot.
@@ -463,6 +467,8 @@ fn finish(core: &mut Core, calls: Calls) {
             }
         }
         Then::Sessions => (Response::ok(auth::sessions(&calls.replies)), Vec::new()),
+        // Handled above: it goes on with a sign-in.
+        Then::PasswordChanged { .. } => (Response::no_content(), Vec::new()),
     });
     if let Some(ticket) = calls.ticket {
         core.complete(ticket, response);
@@ -471,6 +477,37 @@ fn finish(core: &mut Core, calls: Calls) {
     for dispatch in dispatches {
         core.dispatch(dispatch);
     }
+}
+
+/// The password changed and with it Relay ended this session: sign in again
+/// with the new one, which also answers the page.
+fn sign_in_again(
+    core: &mut Core,
+    ticket: Option<Ticket>,
+    server_id: Option<String>,
+    password: String,
+) {
+    let password = Zeroizing::new(password);
+    let Some(ticket) = ticket else { return };
+    let account = server_id.and_then(|id| {
+        let username = core.server(&id)?.user.username.clone();
+        Some((core.server_url(&id)?.to_owned(), username))
+    });
+    let Some((url, username)) = account else {
+        return core.complete(
+            ticket,
+            relay_error("Your password was changed. Sign in again with the new one."),
+        );
+    };
+    let attempt = Attempt {
+        url,
+        username,
+        password,
+        invite: String::new(),
+        register: false,
+        at_ms: core.now_ms(),
+    };
+    send_attempt(core, ticket, attempt, None);
 }
 
 // Profile

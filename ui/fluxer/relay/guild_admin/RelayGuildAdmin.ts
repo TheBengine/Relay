@@ -29,8 +29,6 @@ const RELAY_ALL = [
 	Permissions.SEND_MESSAGES,
 	Permissions.ADD_REACTIONS,
 	Permissions.ATTACH_FILES,
-	Permissions.USE_EXTERNAL_EMOJIS,
-	Permissions.USE_EXTERNAL_STICKERS,
 	Permissions.SEND_POLLS,
 	Permissions.CONNECT,
 	Permissions.SPEAK,
@@ -142,7 +140,8 @@ export function relayHidesGuildTab(tabType: string): boolean {
 
 /**
  * Parts of Fluxer's screens with no Relay counterpart. Every place that
- * checks one of these is a `relay-patch` line in ui/fluxer-patches/guild_admin.
+ * checks one of these is a `relay-patch` line in ui/fluxer-patches/guild_admin
+ * or ui/fluxer-patches/window.
  */
 export type RelayMissing =
 	| 'afk_channel'
@@ -163,7 +162,21 @@ export type RelayMissing =
 	| 'link_and_media_channels'
 	| 'voice_channel_settings'
 	| 'channel_safety'
-	| 'channel_kind_change';
+	| 'channel_kind_change'
+	| 'thread_defaults'
+	| 'community_privacy'
+	| 'community_profile'
+	| 'mobile_push'
+	| 'forward'
+	| 'publish'
+	| 'hide_previews'
+	| 'delete_attachment'
+	| 'remove_others_reactions'
+	| 'page_links'
+	| 'theme_links'
+	| 'translation_help'
+	| 'fluxer_two_factor'
+	| 'connected_apps';
 
 export function relayOffers(_feature: RelayMissing): boolean {
 	// The new window only shows Relay communities.

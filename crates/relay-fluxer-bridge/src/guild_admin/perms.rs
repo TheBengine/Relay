@@ -58,8 +58,6 @@ fn group(bit: u32, caps: &Capabilities) -> u64 {
             let mut bits = SEND_MESSAGES
                 | ADD_REACTIONS
                 | ATTACH_FILES
-                | USE_EXTERNAL_EMOJIS
-                | USE_EXTERNAL_STICKERS
                 | SEND_POLLS;
             if caps.link_previews {
                 bits |= EMBED_LINKS;
