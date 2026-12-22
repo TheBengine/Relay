@@ -326,39 +326,10 @@ struct Voice {
     video: super::video_frames::VideoOut,
 }
 
-/// Pictures the share-thumbnails worker made; a newer list stops an older worker.
-#[derive(Default)]
-struct SharePictures {
-    round: std::sync::atomic::AtomicU64,
-    done: std::sync::Mutex<Vec<(String, String)>>,
-}
-
-/// The server whose connection holds the call, while there is one.
-pub(super) fn call_server() -> Option<String> {
-    VOICE.with(|voice| voice.borrow().as_ref()?.call_server.clone())
-}
-
-thread_local! {
-    static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
-}
-
-#[cfg(feature = "native-rtc")]
-pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics> {
-    VOICE.with(|slot| {
-        let voice = slot.try_borrow().ok()?;
-        let rtc = voice.as_ref()?.call.engine.rtc.as_ref()?;
-        if !rtc.is_active() || !rtc.is_sharing(false) { return None; }
-        rtc.source_diagnostics(false)
-    })
-}
-
-fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
-    let mut voice = VOICE.with(|slot| slot.borrow_mut().take());
-    if voice.is_none() {
-        let now = core.now_ms();
-        let self_user = core.engine().own_user(now)?["id"].as_str()?.to_owned();
-        voice = Some(Voice {
-            call: CallController::new(Engine::new(core.repaint_context().clone()), self_user),
+impl Voice {
+    fn new(repaint: eframe::egui::Context, self_user: String) -> Self {
+        Self {
+            call: CallController::new(Engine::new(repaint), self_user),
             states: HashMap::new(),
             calls: HashMap::new(),
             speaking: SpeakingTracker::default(),
@@ -386,7 +357,50 @@ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) 
             video_error: None,
             #[cfg(all(windows, feature = "native-rtc"))]
             video: Default::default(),
-        });
+        }
+    }
+}
+
+/// Pictures the share-thumbnails worker made; a newer list stops an older worker.
+#[derive(Default)]
+struct SharePictures {
+    round: std::sync::atomic::AtomicU64,
+    done: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+/// The server whose connection holds the call, while there is one.
+pub(super) fn call_server() -> Option<String> {
+    VOICE.with(|voice| voice.borrow().as_ref()?.call_server.clone())
+}
+
+thread_local! {
+    static VOICE: RefCell<Option<Voice>> = const { RefCell::new(None) };
+}
+
+#[cfg(feature = "native-rtc")]
+pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics> {
+    VOICE.with(|slot| {
+        let voice = slot.try_borrow().ok()?;
+        let rtc = voice.as_ref()?.call.engine.rtc.as_ref()?;
+        if !rtc.is_active() || !rtc.is_sharing(false) { return None; }
+        rtc.source_diagnostics(false)
+    })
+}
+
+/// Ends the call before the bridge's thread does. Left to the thread, this
+/// would be dropped while Windows holds the lock every ending thread needs,
+/// and it waits for threads of its own, so Relay would hang when it closes.
+pub(super) fn shutdown() {
+    let voice = VOICE.with(|slot| slot.borrow_mut().take());
+    drop(voice);
+}
+
+fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
+    let mut voice = VOICE.with(|slot| slot.borrow_mut().take());
+    if voice.is_none() {
+        let now = core.now_ms();
+        let self_user = core.engine().own_user(now)?["id"].as_str()?.to_owned();
+        voice = Some(Voice::new(core.repaint_context().clone(), self_user));
     }
     let mut voice = voice?;
     let result = run(core, &mut voice);
@@ -1757,4 +1771,34 @@ fn sources_ended(core: &mut Core, voice: &mut Voice) {
         .call
         .resume_sources(Instant::now(), voice.video_error.as_deref());
     apply(core, voice, outs);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// A call watches the sound devices from a thread of its own, and dropping
+    /// it waits for that thread.
+    #[test]
+    fn the_bridge_can_end_while_it_holds_a_call() {
+        let (ended, end) = mpsc::channel();
+        std::thread::spawn(move || {
+            let bridge = std::thread::spawn(|| {
+                let mut voice = Voice::new(Default::default(), "1".into());
+                voice.devices = Some(crate::device_watch::DeviceWatch::start(Arc::new(|| {})));
+                VOICE.with(|slot| *slot.borrow_mut() = Some(voice));
+                shutdown();
+            });
+            let _ = ended.send(bridge.join().is_ok());
+        });
+        let result = end.recv_timeout(Duration::from_secs(20));
+        if result == Err(mpsc::RecvTimeoutError::Timeout) {
+            // Windows lets no other thread end now, so a panic would hang too.
+            eprintln!("the bridge's thread hangs");
+            std::process::abort();
+        }
+        assert_eq!(result, Ok(true));
+    }
 }
