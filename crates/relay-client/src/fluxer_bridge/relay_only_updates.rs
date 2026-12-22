@@ -44,7 +44,7 @@ fn automatic_checks() -> bool {
 /// A call that is being joined again has no running sound engine, and its
 /// connection is the last place for an update check or a download.
 fn in_call() -> bool {
-    super::voice::call_server().is_some()
+    crate::fluxer_bridge::voice::call_server().is_some()
         || media::if_engine(|engine| engine.is_active() || engine.is_starting()).unwrap_or(false)
 }
 
