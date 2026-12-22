@@ -1425,6 +1425,122 @@ fn actual_server_two_communities_background_epoch_catch_up_keeps_active_actor() 
 }
 
 #[test]
+fn a_page_of_protected_history_may_end_before_messages_that_were_deleted() {
+    let page = |sequences: &[u64], latest_sequence| HistoryPage {
+        messages: sequences
+            .iter()
+            .map(|sequence| Message {
+                sequence: *sequence,
+                ..Default::default()
+            })
+            .collect(),
+        latest_sequence,
+        ..Default::default()
+    };
+    // Emptied, or the newest ones deleted: nothing new, whatever was read before.
+    assert!(encrypted::protected_page_valid(&page(&[], 0)));
+    assert!(encrypted::protected_page_valid(&page(&[], 11)));
+    assert!(encrypted::protected_page_valid(&page(&[13, 14], 14)));
+    // Pages that contradict themselves, or are larger than was asked for.
+    assert!(!encrypted::protected_page_valid(&page(&[13, 14], 13)));
+    assert!(!encrypted::protected_page_valid(&page(&[1; 201], 1)));
+}
+
+fn message_id(messages: &[Message], content: &str) -> String {
+    messages
+        .iter()
+        .find(|message| message.content == content)
+        .unwrap_or_else(|| panic!("{content} is not in the history"))
+        .id
+        .clone()
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; deletes the newest protected messages"]
+fn actual_server_sending_goes_on_after_the_newest_messages_were_deleted() {
+    let server = CryptoServer::start();
+    let (mut alice, mut bob, mut eve, target) = workers(&server);
+    alice.send(&target, "stays", Vec::new(), "del-stays", None);
+    let lines = ["one", "two", "three"];
+    for line in lines {
+        bob.send(&target, line, Vec::new(), &format!("del-{line}"), None);
+    }
+    // Everyone has read up to messages that are about to be gone.
+    alice.history(&target);
+    eve.history(&target);
+    let written = bob.history(&target);
+    for line in lines.into_iter().rev() {
+        bob.handle(Command::DeleteMessage(message_id(&written, line)));
+    }
+    // The one who deleted can go on writing.
+    bob.send(&target, "after deleting", Vec::new(), "del-after", None);
+    for reader in [&mut alice, &mut eve] {
+        let seen: Vec<_> = reader.history(&target).into_iter().map(|m| m.content).collect();
+        assert_eq!(seen, ["stays", "after deleting"]);
+    }
+    // Now the channel is emptied, and the next to write is a member who only
+    // read what the others deleted.
+    let last = message_id(&bob.history(&target), "after deleting");
+    bob.handle(Command::DeleteMessage(last));
+    let first = message_id(&alice.history(&target), "stays");
+    alice.handle(Command::DeleteMessage(first));
+    eve.send(&target, "from a reader", Vec::new(), "del-reader", None);
+    assert_eq!(bob.history(&target)[0].content, "from a reader");
+    assert_eq!(alice.history(&target)[0].content, "from a reader");
+    // The same in a private conversation, which has its own saved position.
+    let direct = Target::Direct(bob.origin().user_id);
+    let direct_back = Target::Direct(eve.origin().user_id);
+    eve.send(&direct, "private", Vec::new(), "del-private", None);
+    let private = message_id(&bob.history(&direct_back), "private");
+    eve.handle(Command::DeleteMessage(private));
+    bob.send(&direct_back, "private answer", Vec::new(), "del-answer", None);
+    assert_eq!(eve.history(&direct)[0].content, "private answer");
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; background keys after the newest message was deleted"]
+fn actual_server_background_keys_arrive_after_the_newest_message_was_deleted() {
+    let server_a = CryptoServer::start();
+    let server_b = CryptoServer::start();
+    let (mut alice, mut bob_a, _eve_a, target) = workers(&server_a);
+    let (_alice_b, mut bob_b, _eve_b, _) = workers(&server_b);
+    alice.send(&target, "soon gone", Vec::new(), "bgdel-gone", None);
+    let gone = message_id(&bob_a.history(&target), "soon gone");
+    // Bob uses another community from here on.
+    let bootstrap: Bootstrap = bob_a.worker.get("/api/bootstrap").unwrap();
+    let mut parked = bob_a.worker.connection.take().unwrap();
+    parked.change_cursor = bootstrap.latest_change_sequence;
+    bob_b.worker.saved_connections.insert(
+        server_a.url.clone(),
+        SavedConnection {
+            connection: parked,
+            stop: Arc::new(AtomicBool::new(false)),
+            dirty: Arc::new(AtomicBool::new(true)),
+        },
+    );
+    alice.handle(Command::DeleteMessage(gone));
+    // A new member brings new keys, before anything new was written.
+    let late = late_member(&server_a, &mut alice, "crypto_after_delete");
+    alice.pin(&late.own());
+    alice.worker.ensure_crypto_conversation(&target).unwrap();
+    let scope = alice.worker.crypto_scope(&target).unwrap();
+    let epoch = alice.worker.crypto().unwrap().device.group_state(&scope).unwrap().epoch;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        bob_b.worker.background_at = Instant::now() - Duration::from_secs(1);
+        bob_b.worker.refresh_background();
+        bob_b.drain();
+        let parked = &bob_b.worker.saved_connections[&server_a.url].connection;
+        let crypto = parked.crypto.as_ref().unwrap();
+        if crypto.device.group_state(&scope).unwrap().epoch == epoch {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the new keys never arrived");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
 #[ignore = "requires an owned server; cancel/reopen at the saved receive before binding boundary"]
 fn actual_server_background_cancel_between_received_and_bound_history_preserves_prefix() {
     let server_a = CryptoServer::start();

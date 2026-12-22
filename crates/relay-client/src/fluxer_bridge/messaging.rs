@@ -28,7 +28,7 @@ use relay_fluxer_bridge::{Request, Response};
 use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[path = "messaging_files.rs"]
 mod files;
@@ -200,6 +200,10 @@ struct State {
     next_group: u64,
     /// `<server>/<c|d>:<id>` to messages in sequence order.
     cache: HashMap<String, Vec<Message>>,
+    /// `<server>/<message>` of messages in `cache` that Relay read for itself
+    /// and the page has not been given. The page ignores a change to a message
+    /// it does not have, so these must reach it as new ones.
+    untold: HashSet<String>,
     /// `<server>/<message>` to how Relay protected it.
     protections: HashMap<String, Protection>,
     /// `<server>/<c|d>:<id>` to the Fluxer user ids typing there.
@@ -344,6 +348,7 @@ fn clear_history(s: &mut State, server: &str) -> Vec<(Ticket, bool)> {
     let prefix = format!("{server}/");
     let search_prefix = format!("{server}|");
     s.cache.retain(|key, _| !key.starts_with(&prefix));
+    s.untold.retain(|key| !key.starts_with(&prefix));
     s.searches.retain(|key, _| !key.starts_with(&search_prefix));
     s.typing.retain(|key, _| !key.starts_with(&prefix));
     s.waited.retain(|key, _| !key.starts_with(&prefix));
@@ -677,17 +682,25 @@ fn remember(server_id: &str, own_user_id: &str, messages: &[Message]) -> Vec<Opt
                     None => {
                         let at = list.partition_point(|old| old.sequence < m.sequence);
                         list.insert(at, m.clone());
+                        state.untold.insert(format!("{server_id}/{}", m.id));
                         None
                     }
                 };
                 if list.len() > CACHE_PER_CONVERSATION {
                     let extra = list.len() - CACHE_PER_CONVERSATION;
-                    list.drain(..extra);
+                    for old in list.drain(..extra) {
+                        state.untold.remove(&format!("{server_id}/{}", old.id));
+                    }
                 }
                 before
             })
             .collect()
     })
+}
+
+/// The page was given this message. True when it had not been before.
+fn told(server_id: &str, message_id: &str) -> bool {
+    state(|state| state.untold.remove(&format!("{server_id}/{message_id}")))
 }
 
 fn cached(server_id: &str, target: &Target, message_id: &str) -> Option<Message> {
@@ -704,6 +717,7 @@ fn forget(server_id: &str, target: &Target, message_id: &str) {
         if let Some(list) = state.cache.get_mut(&target_key(server_id, target)) {
             list.retain(|m| m.id != message_id);
         }
+        state.untold.remove(&format!("{server_id}/{message_id}"));
     })
 }
 
@@ -4043,6 +4057,9 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
                     list.into_iter().skip(start).take(limit).collect()
                 }
             };
+            for message in &list {
+                told(&server_id, &message.id);
+            }
             let guild = list
                 .first()
                 .and_then(|m| guild_of(core, &server_id, &message_target(m, &own)));
@@ -4095,6 +4112,7 @@ fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Me
         return;
     };
     let guild = guild_of(core, server_id, &target);
+    told(server_id, &message.id);
     match to_json(core, server_id, std::slice::from_ref(message)).pop() {
         Some(value) => core.complete(
             ticket,
@@ -4322,6 +4340,7 @@ fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
                 }
             }
             None if had_cache => {
+                told(&server_id, &message.id);
                 if let Some(value) =
                     to_json(core, &server_id, std::slice::from_ref(message)).pop()
                 {
@@ -4377,6 +4396,10 @@ fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageCha
     let before = remember(server_id, &own, std::slice::from_ref(message))
         .pop()
         .flatten();
+    // Relay may have read a new message already, on its own way to another
+    // one. For the page it is new all the same.
+    let news = told(server_id, &message.id) && change.kind == "created";
+    let before = before.filter(|_| !news);
     if let Some(client_id) = message.client_id.as_deref() {
         complete_send(core, server_id, client_id, message);
     }
@@ -4663,5 +4686,168 @@ fn search_arrived(
         answer_search(core, ticket, &server_id, &query);
     } else {
         let _ = search_more(core, ticket, server_id, query, Some(remaining.to_vec()));
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    const SERVER: &str = "srv";
+
+    fn core(dir: &std::path::Path) -> Core {
+        Core::for_test(
+            dir,
+            serde_json::from_value(json!({
+                "server_name": "Server",
+                "server_id": SERVER,
+                "server_presentation": {"name": "Server", "description": "", "accent": 1},
+                "user": {"id": "me", "username": "benjamin", "role": "admin"},
+                "members": [
+                    {"id": "me", "username": "benjamin", "role": "admin"},
+                    {"id": "friend", "username": "alice", "role": "member"}
+                ],
+                "channels": [{"id": "room", "name": "room", "kind": "text", "topic": "", "position": 1}],
+                "roles": [], "member_roles": [], "voice_members": []
+            }))
+            .unwrap(),
+        )
+    }
+
+    fn room() -> Target {
+        Target::Channel("room".into())
+    }
+
+    fn row(sequence: u64, author: &str) -> Message {
+        Message {
+            id: format!("m{sequence}"),
+            sequence,
+            channel_id: Some("room".into()),
+            author: User {
+                id: author.into(),
+                ..Default::default()
+            },
+            content: format!("line {sequence}"),
+            created_at: "2026-12-22T23:08:39.094Z".into(),
+            client_id: Some(format!("client-{sequence}")),
+            ..Default::default()
+        }
+    }
+
+    /// What Relay's core reports when it reads the server's list of changes.
+    fn change(core: &mut Core, kind: &str, message: Message) {
+        let update = Update::Changes {
+            origin: CommandOrigin {
+                url: "https://server.example".into(),
+                server_id: SERVER.into(),
+                user_id: "me".into(),
+            },
+            changes: vec![relay_protocol::MessageChange {
+                sequence: message.sequence,
+                kind: kind.into(),
+                message_id: message.id.clone(),
+                channel_id: message.channel_id.clone(),
+                user_id: message.author.id.clone(),
+                message: Some(message),
+                ..Default::default()
+            }],
+        };
+        on_update(core, &update);
+    }
+
+    fn page_opens_room(core: &mut Core, messages: &[Message]) {
+        let ticket = core.defer();
+        state(|s| {
+            s.waiting.insert(
+                1,
+                Waiting::History {
+                    ticket,
+                    warm_scope: None,
+                    server_id: SERVER.into(),
+                    page: Page::Newest,
+                    limit: 50,
+                },
+            )
+        });
+        history_arrived(core, 1, messages);
+        core.events_for_test();
+    }
+
+    /// The message events since the last call, as event and text.
+    fn shown(core: &mut Core) -> Vec<(String, String)> {
+        core.events_for_test()
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("MESSAGE_"))
+            .map(|(name, data)| (name, data["content"].as_str().unwrap_or_default().to_owned()))
+            .collect()
+    }
+
+    fn event(name: &str, text: &str) -> (String, String) {
+        (name.into(), text.into())
+    }
+
+    #[test]
+    fn a_message_written_while_mine_was_sent_is_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[row(9, "friend"), row(10, "me")]);
+        let ticket = core.defer();
+        let draft = outbox::Draft {
+            origin: CommandOrigin {
+                url: "https://server.example".into(),
+                server_id: SERVER.into(),
+                user_id: "me".into(),
+            },
+            target: room(),
+            content: "line 12".into(),
+            attachment_ids: Vec::new(),
+            client_id: "client-12".into(),
+            reply_to_id: None,
+            mentions: Vec::new(),
+        };
+        state(|s| {
+            s.outbox.push(draft, ticket, 0);
+            assert_eq!(s.outbox.due(0, |_| true).len(), 1);
+            s.waiting.insert(2, Waiting::SendLookup { server_id: SERVER.into() });
+        });
+        // Reading my message back finds the friend's, which the page has not
+        // heard of yet.
+        history_arrived(
+            &mut core,
+            2,
+            &[row(9, "friend"), row(10, "me"), row(11, "friend"), row(12, "me")],
+        );
+        assert!(shown(&mut core).is_empty());
+        change(&mut core, "created", row(11, "friend"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 11")]);
+        // The page got mine as the answer to its request.
+        change(&mut core, "created", row(12, "me"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 12")]);
+        // Announced once: it makes a sound.
+        change(&mut core, "created", row(11, "friend"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 11")]);
+    }
+
+    #[test]
+    fn the_first_message_of_an_empty_channel_is_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[]);
+        messages_refreshed(&mut core, &room(), &[row(1, "friend")]);
+        change(&mut core, "created", row(1, "friend"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 1")]);
+    }
+
+    #[test]
+    fn what_the_page_already_has_is_not_announced_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[row(1, "friend")]);
+        change(&mut core, "created", row(1, "friend"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 1")]);
+        messages_refreshed(&mut core, &room(), &[row(1, "friend"), row(2, "friend")]);
+        assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 2")]);
+        change(&mut core, "created", row(2, "friend"));
+        assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 2")]);
     }
 }
