@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 /// quality figures already cover 5-10 s, so a single dropout stays below the
 /// thresholds below rather than being filtered here.
 const ENTER_AFTER: Duration = Duration::from_secs(3);
+/// Video pressure counts this long after it was seen. Samples come every 2 s.
+const LIMITED_FOR: Duration = Duration::from_secs(5);
 /// Throttling ends after voice has been healthy this long.
 const EXIT_AFTER: Duration = Duration::from_secs(10);
 
@@ -51,6 +53,12 @@ pub(crate) fn struggling(quality: &Quality) -> bool {
     quality.late_percent >= 3.0 || quality.loss_percent >= 3.0 || quality.jitter_ms >= 30.0
 }
 
+/// Below `struggling`, but not clean either. While our own video fills the
+/// uplink this is enough to act at once instead of after `ENTER_AFTER`.
+fn strained(quality: &Quality) -> bool {
+    quality.late_percent >= 1.0 || quality.loss_percent >= 1.0 || quality.jitter_ms >= 20.0
+}
+
 /// Keep the diagnostics for incoming voice separate. A listener can hear
 /// gaps in our speech even when we hear them perfectly.
 pub(crate) fn bidirectional_quality(
@@ -75,21 +83,34 @@ impl Drop for ClearOnExit {
 pub(crate) struct Detector {
     bad_since: Option<Instant>,
     healthy_since: Option<Instant>,
+    limited_at: Option<Instant>,
     active: bool,
 }
 
 impl Detector {
     /// Only the live voice worker consumes RTC pressure. Ignore samples from
-    /// previous calls and late stats tasks. Silence is not proof of spare uplink.
+    /// previous calls and late stats tasks.
     pub(crate) fn observe_live(&mut self, quality: Option<Quality>, now: Instant, joined: Instant) -> bool {
         let limited = LIMITED_AT.lock().ok().and_then(|mut last| last.take());
         self.observe_link(quality, now, joined, limited)
     }
 
     fn observe_link(&mut self, quality: Option<Quality>, now: Instant, joined: Instant, limited: Option<Instant>) -> bool {
-        if limited.is_some_and(|at| at >= joined && now.saturating_duration_since(at) <= Duration::from_secs(5)) {
+        if let Some(at) = limited.filter(|at| *at >= joined) {
+            self.limited_at = Some(self.limited_at.map_or(at, |old| old.max(at)));
+        }
+        // WebRTC keeps video inside the uplink by itself, and calls it limited
+        // whenever the picture could use more: at the start of every share, and
+        // all the time for a detailed 1080p or 4K screen. Lowering the share for
+        // that alone made it blurry in calls where everyone was heard well.
+        let limited = self
+            .limited_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= LIMITED_FOR);
+        if limited && quality.as_ref().is_some_and(strained) {
+            self.bad_since.get_or_insert(now);
             self.healthy_since = None;
             self.active = true;
+            return true;
         }
         self.observe(quality, now)
     }
@@ -172,17 +193,30 @@ mod tests {
     }
 
     #[test]
-    fn upload_pressure_protects_silent_calls_and_expires() {
+    fn a_share_that_could_use_more_bandwidth_keeps_its_quality_while_voice_is_clean() {
+        let start = Instant::now();
+        let mut detector = Detector::default();
+        for second in 0..120 {
+            let now = start + Duration::from_secs(second);
+            assert!(!detector.observe_link(quality(0.4, 0.0, 6.0), now, start, Some(now)));
+            assert!(!detector.observe_link(None, now, start, Some(now)), "nobody speaks");
+        }
+    }
+
+    #[test]
+    fn video_pressure_protects_strained_voice_at_once_and_expires() {
         let start = Instant::now();
         let now = start + Duration::from_secs(6);
         let mut detector = Detector::default();
-        assert!(!detector.observe_link(None, now, now, Some(now - Duration::from_secs(1))));
-        assert!(!detector.observe_link(None, now, start, Some(start)));
-        assert!(detector.observe_link(None, now, start, Some(now)));
-        assert!(detector.observe_link(None, now + Duration::from_secs(9), start, None));
-        assert!(detector.observe_link(None, now + Duration::from_secs(9), start, Some(now + Duration::from_secs(9))));
-        assert!(detector.observe_link(None, now + Duration::from_secs(10), start, None));
-        assert!(!detector.observe_link(None, now + Duration::from_secs(19), start, None));
+        let strained = quality(1.2, 0.0, 0.0);
+        assert!(!detector.observe_link(strained, now, now, Some(now - Duration::from_secs(1))), "an earlier call");
+        assert!(!detector.observe_link(strained, now, start, Some(start)), "an old sample");
+        assert!(detector.observe_link(strained, now, start, Some(now)));
+        let at = |seconds| now + Duration::from_secs(seconds);
+        assert!(detector.observe_link(strained, at(4), start, None));
+        assert!(detector.observe_link(quality(0.0, 0.0, 2.0), at(5), start, Some(at(5))));
+        assert!(detector.observe_link(quality(0.0, 0.0, 2.0), at(14), start, Some(at(14))));
+        assert!(!detector.observe_link(quality(0.0, 0.0, 2.0), at(15), start, Some(at(15))), "voice is clean again");
     }
 
     #[test]

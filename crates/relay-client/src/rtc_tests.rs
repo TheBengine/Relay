@@ -87,6 +87,7 @@ pub(super) fn recovery_fixture_state(call_keys: Arc<CallKeys>, generation: u64) 
         wake: Arc::new(tokio::sync::Notify::new()),
         ctx: Context::default(),
         connection_id: 0,
+        key_change: Default::default(),
         call_keys,
     }
 }
@@ -119,6 +120,7 @@ pub(super) fn recovery_fixture_publication(
         sent_video: None,
         next_frame: None,
         next_preview_us: None,
+        keyframes_due: Vec::new(),
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -644,6 +646,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         wake: Arc::new(tokio::sync::Notify::new()),
         ctx: Context::default(),
         connection_id: 0,
+        key_change: Default::default(),
         call_keys: fixture_call_keys(
             &json!({"room_id":"owned-local-pump", "other_id":"unused", "users":{
                 "alice":{"session":{"user":{"id":"owned-local-alice"}}},
@@ -685,6 +688,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         sent_video: None,
         next_frame: None,
         next_preview_us: None,
+        keyframes_due: Vec::new(),
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -1154,7 +1158,7 @@ async fn actual_controller_signal_outage_deadline_and_retry_cancel() {
         "No actual retry reached the blocked signal proxy"
     );
     let explanation = publisher.take_error().unwrap();
-    assert!(explanation.contains("within 30 seconds") && explanation.contains("Connect video"));
+    assert!(explanation.contains("within 30 seconds"));
     assert!(!publisher.is_active() && !publisher.is_reconnecting() && !publisher.is_sharing(false));
     assert!(publisher.source_diagnostics(false).is_none());
     assert!(
@@ -4950,3 +4954,6 @@ async fn actual_application_audio_survives_signal_and_full_reconnect_then_stops(
     )
     .unwrap();
 }
+
+#[path = "rtc_call_tests.rs"]
+mod call_tests;

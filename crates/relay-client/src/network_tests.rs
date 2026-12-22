@@ -289,6 +289,8 @@ fn actual_app_host_starts_stops_and_restores_the_same_community() {
     assert!(data.join("relay.sqlite3").is_file());
 }
 
+// Uses the Windows key store helpers; the rest of the tests also build on Linux.
+#[cfg(windows)]
 #[path = "network_history_transfer_tests.rs"]
 mod history_transfer_tests;
 
@@ -358,6 +360,7 @@ impl TestWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
     }
 }
@@ -1940,6 +1943,7 @@ fn established_call_recovery_failure_retains_account_room_and_attempt_identity()
                     channel_id,
                     request_id,
                     error,
+                    lost: _,
                 } => Some((origin, channel_id, request_id, error)),
                 _ => None,
             })
@@ -5916,6 +5920,7 @@ fn account_login_accepts_slow_health_but_still_checks_identity_before_challenge(
     }
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "requires an explicitly owned loopback identity provider and real Relay server"]
 fn owned_live_account_first_joins_and_reopens_the_same_community_identity() {

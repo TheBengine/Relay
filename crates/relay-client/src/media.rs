@@ -38,6 +38,9 @@ use std::{
 
 #[path = "microphone_preview.rs"]
 mod microphone_preview;
+#[path = "media_call_rotation.rs"]
+mod call_rotation;
+pub(crate) use call_rotation::CallKeyChange;
 
 #[cfg(test)]
 #[path = "audio_gain_tests.rs"]
@@ -154,6 +157,8 @@ pub(crate) struct AudioControls {
     whisper_pressed: AtomicBool,
     whisper_target: Mutex<Vec<String>>,
     whisper_ciphers: Mutex<HashMap<String, CallCipher>>,
+    // Confirmed key changes for the running voice session (media_call_rotation.rs).
+    call_key_changes: call_rotation::Mailbox,
     whisper_requested: Mutex<BTreeSet<String>>,
     direct_enabled: AtomicBool,
     gateway_enabled: Arc<crate::gateway_control::Toggle>,
@@ -283,6 +288,7 @@ impl AudioControls {
             whisper_pressed: AtomicBool::new(false),
             whisper_target: Mutex::default(),
             whisper_ciphers: Mutex::default(),
+            call_key_changes: Default::default(),
             whisper_requested: Mutex::default(),
             direct_enabled: AtomicBool::new(settings.direct_voice_enabled),
             gateway_enabled: Arc::new(crate::gateway_control::Toggle::new(settings.local_voice_gateways)),
@@ -1135,6 +1141,27 @@ impl MediaEngine {
             let _ = sender.try_send(AudioCommand::StopVoice);
         }
     }
+    /// Hands confirmed new call keys to the running voice session. Audio
+    /// devices, the transport and every speaker keep running. `immediate` when
+    /// a member left: the old keys are dropped at once in both directions.
+    /// False when no voice session is running or starting.
+    pub fn rotate_call_keys(&self, keys: Arc<CallKeys>, immediate: bool) -> bool {
+        validate_call_keys(&keys).is_ok()
+            && self.change_call_keys(CallKeyChange::Rotate { keys, immediate })
+    }
+    /// The call's membership is in doubt: the running voice session sends and
+    /// plays nothing until `rotate_call_keys`. Devices stay open.
+    pub fn hold_call_keys(&self) -> bool {
+        self.change_call_keys(CallKeyChange::Hold)
+    }
+    fn change_call_keys(&self, change: CallKeyChange) -> bool {
+        match (&self.operation, &self.stop) {
+            (Some(AudioOperation::Voice), Some(session)) => {
+                self.shared.controls.call_key_changes.push(session, change)
+            }
+            _ => false,
+        }
+    }
     pub fn is_starting(&self) -> bool {
         matches!(
             self.phase(),
@@ -1833,6 +1860,8 @@ trait AudioBackend {
         -> Result<(), String>;
     fn stop_sound(&mut self);
     fn cleanup_cancelled(&mut self);
+    /// Called between commands while a call or a sound runs.
+    fn watch_devices(&mut self) {}
     fn has_devices(&self) -> bool;
 }
 
@@ -1845,6 +1874,7 @@ fn audio_owner<B: AudioBackend>(
     let mut backend = create();
     loop {
         backend.cleanup_cancelled();
+        backend.watch_devices();
         let may_reopen = state.lock().is_ok_and(|s| {
             matches!(
                 s.phase,
@@ -2016,6 +2046,8 @@ impl DeviceStream {
 }
 
 struct NativeAudio {
+    /// When a missing microphone or speaker is tried again.
+    device_retry: Option<Instant>,
     session: Option<VoiceSession>,
     muted: Arc<AtomicBool>,
     deafened: Arc<AtomicBool>,
@@ -2031,6 +2063,20 @@ struct NativeAudio {
     sound_errors: ErrorSlot,
     sound_cancel: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     microphone_test: Option<microphone_preview::Session>,
+}
+
+const DEVICE_RETRY: Duration = Duration::from_secs(5);
+
+fn device_retry_due(next: &mut Option<Instant>, missing: bool, now: Instant) -> bool {
+    if !missing {
+        *next = None;
+        return false;
+    }
+    if now < *next.get_or_insert(now + DEVICE_RETRY) {
+        return false;
+    }
+    *next = Some(now + DEVICE_RETRY);
+    true
 }
 
 struct VoiceSession {
@@ -2058,6 +2104,7 @@ impl NativeAudio {
     pub fn new() -> Result<Self, String> {
         Ok(Self {
             session: None,
+            device_retry: None,
             muted: Arc::new(AtomicBool::new(false)),
             deafened: Arc::new(AtomicBool::new(false)),
             level: Arc::new(AtomicU32::new(0)),
@@ -2252,58 +2299,13 @@ impl NativeAudio {
             Ok(())
         };
         current()?;
-        let host = cpal::default_host();
         self.controls
             .low_latency_device
             .store(settings.low_latency_device, Ordering::Release);
         let errors: ErrorSlot = Arc::new(Mutex::new(None));
-        let output = (|| -> Result<DeviceStream, String> {
-            let output_device = audio_device(&host, &settings.output_device, false)?;
-            let output_config = output_device.default_output_config()
-                .map_err(|e| format!("Playback format: {e}"))?;
-            current()?;
-            let output = make_output(
-                &output_device,
-                &output_config,
-                OutputState {
-                    playback_limit: playback_limit.clone(),
-                    counters: self.counters.clone(),
-                    queue: playback.clone(),
-                    deafened: self.deafened.clone(),
-                    errors: errors.clone(),
-                    controls: self.controls.clone(),
-                    tones: self.tones.clone(),
-                    stop: stop.clone(),
-                },
-            )?;
-            current()?;
-            output.play().map_err(|e| format!("Start Playback: {e}"))?;
-            Ok(output)
-        })();
+        let output = self.open_output(settings, stop, playback, playback_limit, &errors, &current);
         current()?;
-        let input = (|| -> Result<DeviceStream, String> {
-            let input_device = audio_device(&host, &settings.input_device, true)?;
-            let input_config = input_device.default_input_config()
-                .map_err(|e| format!("Microphone format: {e}"))?;
-            current()?;
-            let input = make_input(
-                &input_device,
-                &input_config,
-                InputState {
-                    queue: capture.clone(),
-                    level: self.level.clone(),
-                    muted: self.muted.clone(),
-                    deafened: self.deafened.clone(),
-                    counters: self.counters.clone(),
-                    errors: errors.clone(),
-                    controls: self.controls.clone(),
-                    stop: stop.clone(),
-                },
-            )?;
-            current()?;
-            input.play().map_err(|e| format!("Start Microphone: {e}"))?;
-            Ok(input)
-        })();
+        let input = self.open_input(settings, stop, capture, &errors, &current);
         current()?;
         // A missing endpoint silences only that side. Neither Windows nor a
         // previous selection may substitute a different microphone or speaker.
@@ -2334,6 +2336,135 @@ impl NativeAudio {
         }
         *active = Some((errors, self.errors.clone()));
         Ok((input.ok(), output.ok()))
+    }
+
+    fn open_output(
+        &self,
+        settings: &AudioSettings,
+        stop: &Arc<AtomicBool>,
+        playback: &SampleQueue,
+        playback_limit: &Arc<AtomicUsize>,
+        errors: &ErrorSlot,
+        current: &dyn Fn() -> Result<(), String>,
+    ) -> Result<DeviceStream, String> {
+        let device = audio_device(&cpal::default_host(), &settings.output_device, false)?;
+        let config = device
+            .default_output_config()
+            .map_err(|e| format!("Playback format: {e}"))?;
+        current()?;
+        let output = make_output(
+            &device,
+            &config,
+            OutputState {
+                playback_limit: playback_limit.clone(),
+                counters: self.counters.clone(),
+                queue: playback.clone(),
+                deafened: self.deafened.clone(),
+                errors: errors.clone(),
+                controls: self.controls.clone(),
+                tones: self.tones.clone(),
+                stop: stop.clone(),
+            },
+        )?;
+        current()?;
+        output.play().map_err(|e| format!("Start Playback: {e}"))?;
+        Ok(output)
+    }
+
+    fn open_input(
+        &self,
+        settings: &AudioSettings,
+        stop: &Arc<AtomicBool>,
+        capture: &SampleQueue,
+        errors: &ErrorSlot,
+        current: &dyn Fn() -> Result<(), String>,
+    ) -> Result<DeviceStream, String> {
+        let device = audio_device(&cpal::default_host(), &settings.input_device, true)?;
+        let config = device
+            .default_input_config()
+            .map_err(|e| format!("Microphone format: {e}"))?;
+        current()?;
+        let input = make_input(
+            &device,
+            &config,
+            InputState {
+                queue: capture.clone(),
+                level: self.level.clone(),
+                muted: self.muted.clone(),
+                deafened: self.deafened.clone(),
+                counters: self.counters.clone(),
+                errors: errors.clone(),
+                controls: self.controls.clone(),
+                stop: stop.clone(),
+            },
+        )?;
+        current()?;
+        input.play().map_err(|e| format!("Start Microphone: {e}"))?;
+        Ok(input)
+    }
+
+    /// Windows reports a device that comes or goes, but not that another app
+    /// let go of the microphone. Try the missing side again now and then. The
+    /// side that works keeps running, so nobody hears the attempts.
+    fn retry_missing_device(&mut self, now: Instant) {
+        let Some(session) = self.session.as_ref() else {
+            self.device_retry = None;
+            return;
+        };
+        let missing = self.controls.device_unavailable.load(Ordering::Acquire)
+            && (session.input.is_none() || session.output.is_none());
+        if !device_retry_due(&mut self.device_retry, missing, now) {
+            return;
+        }
+        let revision = self.controls.device_revision.load(Ordering::Acquire);
+        let stop = session.stop.clone();
+        let current = || -> Result<(), String> {
+            ensure_not_cancelled(&stop)?;
+            if self.controls.device_revision.load(Ordering::Acquire) != revision {
+                return Err("Audio device selection changed.".into());
+            }
+            Ok(())
+        };
+        // The slot that the running side already reports to.
+        let Some(errors) = self
+            .controls
+            .device_errors
+            .lock()
+            .ok()
+            .and_then(|active| active.as_ref().map(|(errors, _)| errors.clone()))
+        else {
+            return;
+        };
+        let input = session.input.is_none().then(|| {
+            self.open_input(&self.settings, &stop, &session.capture, &errors, &current)
+        });
+        let output = session.output.is_none().then(|| {
+            self.open_output(
+                &self.settings,
+                &stop,
+                &session.playback,
+                &session.playback_limit,
+                &errors,
+                &current,
+            )
+        });
+        if current().is_err() {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        if let Some(Ok(input)) = input {
+            session.input = Some(input);
+        }
+        if let Some(Ok(output)) = output {
+            session.output = Some(output);
+        }
+        if session.input.is_some() && session.output.is_some() {
+            self.controls
+                .device_unavailable
+                .store(false, Ordering::Release);
+        }
     }
 
     fn change_voice_devices(
@@ -2676,6 +2807,9 @@ impl AudioBackend for NativeAudio {
                 let _ = worker.join();
             }
         }
+    }
+    fn watch_devices(&mut self) {
+        self.retry_missing_device(Instant::now());
     }
     fn has_devices(&self) -> bool {
         self.session.is_some() || self.microphone_test.is_some() || self.sound_worker.is_some()
@@ -4313,8 +4447,11 @@ struct ProtectedVoiceFrame {
     new_stream: bool,
 }
 struct CallCipher {
+    /// The keys this cipher sends with. Other accepted epochs are in `rotation`.
     keys: Arc<CallKeys>,
     nonce_prefix: [u8; 16],
+    /// Set by the first key change of a running call (media_call_rotation.rs).
+    rotation: Option<Box<call_rotation::Rotation>>,
 }
 #[derive(Default)]
 pub(crate) struct VoiceReplay {
@@ -4330,11 +4467,15 @@ impl CallCipher {
         let mut nonce_prefix = [0; 16];
         getrandom::getrandom(&mut nonce_prefix)
             .map_err(|_| "Secure voice randomness is unavailable".to_string())?;
-        Ok(Self { keys, nonce_prefix })
+        Ok(Self {
+            keys,
+            nonce_prefix,
+            rotation: None,
+        })
     }
-    fn aad(&self, metadata: &[u8]) -> Vec<u8> {
+    fn aad(keys: &CallKeys, metadata: &[u8]) -> Vec<u8> {
         let mut result = b"relay-voice-e2ee-v1\0".to_vec();
-        for value in [&self.keys.group_id, &self.keys.scope] {
+        for value in [&keys.group_id, &keys.scope] {
             result.extend_from_slice(&(value.len() as u32).to_le_bytes());
             result.extend_from_slice(value.as_bytes());
         }
@@ -4349,7 +4490,7 @@ impl CallCipher {
         restart: bool,
         opus: &[u8],
     ) -> Option<Vec<u8>> {
-        if sequence == 0 || opus.is_empty() {
+        if sequence == 0 || opus.is_empty() || self.rotation.as_ref().is_some_and(|r| r.held()) {
             return None;
         }
         let sender = self.keys.sender_keys.get(&self.keys.local_user_id)?;
@@ -4374,7 +4515,7 @@ impl CallCipher {
                 XNonce::from_slice(&nonce),
                 Payload {
                     msg: opus,
-                    aad: &self.aad(&result[9..]),
+                    aad: &Self::aad(&self.keys, &result[9..]),
                 },
             )
             .ok()?;
@@ -4382,11 +4523,22 @@ impl CallCipher {
         (result.len() + UDP_HEADER_LEN + 16 <= UDP_MAX_PACKET).then_some(result)
     }
     fn open(&mut self, packet: &[u8]) -> Option<ProtectedVoiceFrame> {
+        let keys = match &self.rotation {
+            None => &*self.keys,
+            // During a key change more than one epoch can be accepted; a held
+            // call accepts none.
+            Some(rotation) => {
+                rotation.receive(u64::from_le_bytes(packet.get(26..34)?.try_into().ok()?))?
+            }
+        };
+        Self::open_with(keys, packet)
+    }
+    fn open_with(keys: &CallKeys, packet: &[u8]) -> Option<ProtectedVoiceFrame> {
         if packet.first() != Some(&AUDIO_PACKET_V3)
             || packet.len() < PROTECTED_VOICE_FIXED_HEADER + 2 + 17
             || packet.len() + UDP_HEADER_LEN + 16 > UDP_MAX_PACKET
             || packet[25] & !1 != 0
-            || u64::from_le_bytes(packet[26..34].try_into().ok()?) != self.keys.epoch
+            || u64::from_le_bytes(packet[26..34].try_into().ok()?) != keys.epoch
         {
             return None;
         }
@@ -4401,8 +4553,8 @@ impl CallCipher {
         }
         let user = std::str::from_utf8(&packet[60..60 + user_len]).ok()?;
         let device = std::str::from_utf8(&packet[60 + user_len..end]).ok()?;
-        let sender = self.keys.sender_keys.get(user)?;
-        if sender.device_id != device || user == self.keys.local_user_id {
+        let sender = keys.sender_keys.get(user)?;
+        if sender.device_id != device || user == keys.local_user_id {
             return None;
         }
         let sequence = u64::from_le_bytes(packet[9..17].try_into().ok()?);
@@ -4415,7 +4567,7 @@ impl CallCipher {
                 XNonce::from_slice(&packet[36..60]),
                 Payload {
                     msg: &packet[end..],
-                    aad: &self.aad(&packet[9..end]),
+                    aad: &Self::aad(keys, &packet[9..end]),
                 },
             )
             .ok()?;
@@ -4424,7 +4576,7 @@ impl CallCipher {
         // Authenticate first. The key manager retains this window across native
         // device/transport restarts under the same verified MLS context. Poison
         // fails closed; neither a new worker nor a changed outer counter resets it.
-        let mut replay = self.keys.voice_replay.lock().ok()?;
+        let mut replay = keys.voice_replay.lock().ok()?;
         let new_stream = replay.active_prefix.get(user) != Some(&prefix);
         if new_stream && replay.replay.contains_key(&replay_key) {
             return None; // A retired sender instance cannot replace its successor.
@@ -4557,6 +4709,8 @@ fn voice_worker(mut w: VoiceWorker) {
     let mut last_tcp_ready = false;
     let mut recovery = crate::voice_recovery::VoiceRecovery::new(started);
     while !w.stop.load(Ordering::Acquire) {
+        w.call
+            .service_key_changes(&w.controls.call_key_changes, &w.stop, Instant::now());
         let generation = w
             .controls
             .whisper_receive_generation
@@ -4956,7 +5110,7 @@ fn voice_worker(mut w: VoiceWorker) {
                     .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                     .is_ok()
                 {
-                    record_error(&w.errors, "Voice could not reconnect within 30 seconds. Check the host or connection, then join the voice room again.".into());
+                    record_error(&w.errors, "Voice could not reconnect within 30 seconds. Relay keeps trying to join the voice room again.".into());
                 }
                 w.controls.transmitting.store(false, Ordering::Release);
                 if let Ok(mut queue) = w.capture.try_lock() {
@@ -6908,6 +7062,18 @@ mod tests {
         assert_eq!(published.load(Ordering::Relaxed), 2);
         assert!(engine.take_device_change_failure().is_none());
         engine.stop_voice();
+    }
+
+    #[test]
+    fn a_busy_microphone_is_tried_again_until_it_opens() {
+        let start = Instant::now();
+        let mut next = None;
+        let tries = (0..200)
+            .filter(|tenth| device_retry_due(&mut next, true, start + Duration::from_millis(tenth * 100)))
+            .count();
+        assert_eq!(tries, 3, "every five seconds, and not at once");
+        assert!(!device_retry_due(&mut next, false, start + Duration::from_secs(60)));
+        assert_eq!(next, None);
     }
 
     #[test]

@@ -17,6 +17,8 @@ mod membership_capacity_tests;
 #[path = "network_key_package_concurrency_tests.rs"]
 mod key_package_concurrency_tests;
 
+// Uses the Windows key store helpers; the rest of the tests also build on Linux.
+#[cfg(windows)]
 #[path = "network_archive_query_tests.rs"]
 mod archive_query_tests;
 
@@ -84,6 +86,7 @@ fn actual_server_invited_host_pin_recovers_on_normal_refresh_after_directory_out
     invite_attestation_tests::retry_after_directory_outage();
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "requires owned server; run alone in a fresh optimized process with isolated profile"]
 fn threaded_worker_archived_queries_and_latency() {
@@ -276,6 +279,7 @@ impl CryptoWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
         Self {
@@ -4001,6 +4005,7 @@ fn actual_server_participant_call_freshness_reopen_request_retry_server_restart_
                     open_revision: None,
                     channel_id: channel.clone(),
                     device_id: Some(own.identity.device_id.clone()),
+                    features: Vec::new(),
                 },
             )
             .unwrap();

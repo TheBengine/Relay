@@ -67,6 +67,9 @@ class RtpSender {
 
   void set_video_encoder_backend(VideoEncoderBackend backend) const;
 
+  // The next encoded frame is a key frame on every encoding.
+  bool generate_key_frame() const;
+
   webrtc::scoped_refptr<webrtc::RtpSenderInterface> rtc_sender() const {
     return sender_;
   }
