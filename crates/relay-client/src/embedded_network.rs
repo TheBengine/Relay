@@ -875,6 +875,20 @@ pub fn unhost(server_id: &str) -> Result<(), String> {
     }
     Ok(())
 }
+/// The private address whose own video server a ticket has to name, or none for
+/// a community at a public address. One that moved to Iroh by itself is still
+/// public: its video server keeps the wss:// address it had before the move.
+pub fn private_rtc_origin(url: &str, server_id: &str) -> Option<String> {
+    if crate::service_route::mapped(url).is_some() {
+        None
+    } else if routed(url) {
+        Some(url.to_owned())
+    } else if crate::local_host::is_local_url(url) {
+        crate::local_host::embedded_address(server_id)
+    } else {
+        None
+    }
+}
 pub fn require_rtc_route(ticket_url: &str, origin: &str, server_id: &str) -> Result<(), String> {
     if crate::iroh_route::is_iroh(origin) {
         return Err("Prepare the account-free video route before connecting.".into());

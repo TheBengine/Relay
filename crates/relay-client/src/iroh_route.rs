@@ -667,6 +667,20 @@ fn live(generation: &str) -> bool {
     LIVENESS.alive(digest(generation.as_bytes()))
 }
 
+/// An open route without a helper, for tests which only ask where things go.
+#[cfg(test)]
+pub(crate) fn open_for_test(endpoint_id: &str) {
+    routes().lock().unwrap().insert(
+        endpoint_id.into(),
+        RouteState {
+            http_url: "http://127.0.0.1:9".into(),
+            voice_udp_port: 9,
+            generation: String::new(),
+            server_id: None,
+        },
+    );
+}
+
 pub fn routed(address: &str) -> bool {
     endpoint_id(address).is_some_and(|id| routes().lock().map_or(true, |r| r.contains_key(&id)))
 }
@@ -1499,6 +1513,10 @@ mod tests {
         assert_eq!(events, mapped.replace("http://", "ws://").replace("/api/health", "/api/events"));
         assert_eq!(crate::embedded_network::new_voice_route(origin).unwrap(), new_voice_route(&address).unwrap());
         assert_eq!(crate::connection_path::transport_for(origin), Transport::Iroh);
+        let video = crate::embedded_network::endpoint("wss://accounts.example.test/people");
+        assert_eq!(video, mapped.replace("http://", "ws://").replace("/api/health", ""));
+        // Its video server keeps the public address it always had.
+        assert_eq!(crate::embedded_network::private_rtc_origin(origin, SERVER_ID), None);
         let prepared=PreparedRoute::open(&saved,SERVER_ID).unwrap();
         assert_ne!(prepared.gateway().unwrap(),endpoint(&address).unwrap().trim_end_matches('/'));
         assert!(prepared.signaling(&address.replacen("http://","ws://",1)).is_ok());
