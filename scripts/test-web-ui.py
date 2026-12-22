@@ -40,6 +40,9 @@ COMMUNITY = "The Commons"
 HELLO = "Hello from the server side."
 REPLY = "Hello from the window."
 
+# What the browser answers when the page is just being replaced.
+LOADING = ("navigated or closed", "context was destroyed", "Cannot find context", "default execution context")
+
 # Runs before the page's own code: everything that went wrong, for the end.
 WATCH = """
 window.__problems = [];
@@ -54,17 +57,25 @@ console.error = (...parts) => {
 };
 """
 
-# A click where a person would click: in the middle of what carries the text.
-CLICK = """((text, last) => {
+# A click where a person would click: in the middle of what carries the text,
+# once it can be used, stands still and nothing covers it.
+CLICK = """(async (text, last) => {
   const shown = node => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
   const label = node => (node.innerText || node.getAttribute('aria-label') || '').trim();
-  const hits = [...document.querySelectorAll('body *')].filter(node =>
+  const all = [...document.querySelectorAll('body *')].filter(node =>
     shown(node) && (label(node) === text || node.getAttribute('aria-label') === text));
+  // The row around a button often has the same text; take the innermost.
+  const hits = all.filter(node => !all.some(other => other !== node && node.contains(other)));
   const hit = last ? hits[hits.length - 1] : hits[0];
-  if (!hit) return null;
+  if (!hit || hit.closest(':disabled, [aria-disabled=true]')) return null;
   hit.scrollIntoView({block: 'center'});
-  const box = hit.getBoundingClientRect();
-  return [box.x + box.width / 2, box.y + box.height / 2];
+  const middle = () => { const box = hit.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const before = middle();
+  await new Promise(done => setTimeout(done, 150));
+  const [x, y] = middle();
+  if (Math.abs(x - before[0]) + Math.abs(y - before[1]) > 1) return null;
+  const top = document.elementFromPoint(x, y);
+  return top && (hit.contains(top) || top.contains(hit)) ? [x, y] : null;
 })"""
 
 
@@ -144,10 +155,20 @@ class Walk:
     def has(self, text):
         return self.page.evaluate(f"Boolean(document.body && document.body.innerText.includes({json.dumps(text)}))")
 
+    @staticmethod
+    def quietly(test):
+        try:
+            return test()
+        except RuntimeError as error:
+            # Asked while the page was loading: not yet.
+            if any(text in str(error) for text in LOADING):
+                return False
+            raise
+
     def until(self, what, test, seconds=40):
         deadline = time.time() + seconds
         while time.time() < deadline:
-            if test():
+            if self.quietly(test):
                 return
             time.sleep(0.25)
         self.stop(f"{what} did not happen within {seconds} seconds")
@@ -165,6 +186,16 @@ class Walk:
 
     def click(self, text, last=False, seconds=30):
         self.until(f'a click on "{text}"', lambda: self.try_click(text, last), seconds)
+
+    def write(self, field, text):
+        """Types into the last such field of the open dialog, over what is there."""
+        find = f"[...document.querySelectorAll({json.dumps('[role=dialog] ' + field)})].pop()"
+        self.until(
+            f"the field {field}",
+            lambda: self.page.evaluate(f"(field => {{ field?.focus(); field?.select(); return Boolean(field); }})({find})"),
+        )
+        self.page.call("Input.insertText", text=text)
+        self.until("the text in the field", lambda: self.page.evaluate(f"({find})?.value") == text)
 
     def key(self, name, code):
         for kind in ("keyDown", "keyUp"):
@@ -199,21 +230,23 @@ def walk(page, server, address, out):
 
     steps.click("Continue as guest")
     steps.click("Saved servers and other options")
-    steps.click(COMMUNITY, last=True)
+    steps.click("Sign in to a server")
+    steps.write("input:not([type=password])", server.base)
+    steps.click("Continue")
+    steps.until("the password field", lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))"))
+    steps.write("input:not([type=password])", "Alex")
+    steps.write("input[type=password]", PASSWORD)
+    steps.done("sign-in")
     in_app = lambda: page.evaluate("location.pathname.startsWith('/channels')")
-    asks = lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))")
-    steps.until("the password field", lambda: asks() or in_app())
-    if not in_app():
-        page.evaluate(
-            "[...document.querySelectorAll('[role=dialog] input')].find(i => i.type !== 'password' && !i.value)?.focus()"
-        )
-        if page.evaluate("document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'password'"):
-            if not page.evaluate("document.activeElement.value"):
-                page.call("Input.insertText", text="Alex")
-        page.evaluate("document.querySelector('input[type=password]').focus()")
-        page.call("Input.insertText", text=PASSWORD)
-        steps.key("Enter", 13)
-        steps.until("the sign-in", in_app)
+    # An unoptimised server on a busy machine can be slower than the window waits.
+    for _ in range(4):
+        steps.click("Sign in", last=True)
+        deadline = time.time() + 20
+        while time.time() < deadline and not steps.quietly(in_app):
+            time.sleep(0.5)
+        if steps.quietly(in_app):
+            break
+    steps.until("the sign-in", in_app)
     steps.until(
         "the community in the list",
         lambda: page.evaluate(f"Boolean(document.querySelector('[aria-label*={json.dumps(COMMUNITY)}]'))"),
@@ -236,8 +269,7 @@ def walk(page, server, address, out):
 
     # There is no sound card here; the call itself still starts and ends.
     steps.click(server.voice)
-    steps.until("the sound setup or the call", lambda: steps.try_click("Skip") or steps.has("In voice chat"))
-    steps.see("In voice chat")
+    steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
     time.sleep(2)
     steps.done("call")
     steps.click("Disconnect")
@@ -282,9 +314,6 @@ def main():
                 "HOME": folder,
                 "RELAY_CONFIG_DIR": f"{folder}/config",
                 "RELAY_CRYPTO_DIR": f"{folder}/crypto",
-                "RELAY_TEST_SERVER": server.base,
-                "RELAY_TEST_USERNAME": "Alex",
-                "RELAY_TEST_PASSWORD": PASSWORD,
             }
             start(
                 "window",
