@@ -247,6 +247,19 @@ fn cancel_slot(slot: Slot) {
     });
 }
 
+/// The Friends login kept on this PC: its address, server id and user. It is a
+/// login of its own, so it works also while the Relay account cannot be
+/// refreshed or its sign-in at the account service has ended. Signing out, or
+/// signing in as another Relay account, removes it.
+pub(super) fn saved_login() -> Option<(String, String, relay_protocol::User)> {
+    if !media::prefs_get::<bool>("stay_signed_in").unwrap_or(true) {
+        return None;
+    }
+    let url = people_url()?;
+    let saved = crate::credential_vault::load(&url).ok().flatten()?;
+    Some((url, saved.server_id?, saved.session.user))
+}
+
 /// Reopen a saved Friends login once the Relay account is signed in.
 /// Returns true when what the panel shows may have changed.
 pub(super) fn tick(core: &mut Core) -> bool {
@@ -258,18 +271,13 @@ pub(super) fn tick(core: &mut Core) -> bool {
         return had;
     };
     let community = handoff(core, &COMMUNITY, &account);
-    let Some(url) = people_url() else { return community };
-    // Kept connected like every saved server; the account decides whether it
-    // may be opened at all. Looked at once, and again after a sign-in.
+    // Kept connected like every saved server, already from the start of Relay.
+    // Looked at again after a sign-in.
     let look = FRIENDS.with(|friends| {
         let mut friends = friends.borrow_mut();
         !std::mem::replace(&mut friends.looked, true)
     });
-    if look
-        && media::prefs_get::<bool>("stay_signed_in").unwrap_or(true)
-        && crate::credential_vault::load(&url).ok().flatten().is_some()
-    {
-        let server_id = saved_server_id(&url).unwrap_or_default();
+    if let Some((url, server_id, _)) = look.then(saved_login).flatten() {
         core.keep(&url, &server_id);
         return true;
     }

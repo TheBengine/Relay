@@ -1,5 +1,9 @@
 # Friends asks for the password again: cause and fix (21 Nov 2026)
 
+> 22 Dec 2026: sessions now last 365 days past their last use and have no
+> absolute cap, and Friends no longer waits for the Relay account at start.
+> See [sign-in persistence](sign-in-persistence.md).
+
 Branch `session/friends-relogin-20261121`. The symptom: after starting Relay,
 Friends says *"Friends needs you to sign in again. Select Retry Friends to
 continue. Your Relay account is still signed in."*. Retry Friends opens the

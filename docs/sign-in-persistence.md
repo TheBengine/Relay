@@ -19,6 +19,31 @@ Turning off the saved-login choice removes stored credentials while allowing
 the current session to finish. Changing shared accounts discards the previous
 account's remembered connections before opening the new account's servers.
 
+## Who stays signed in, and how long
+
+Friends and every community have a login of their own in the vault. They are
+reopened at every start and do not need the shared account: when the account
+service has ended the account's sign-in, Friends and the communities stay open,
+and Relay asks for the account in the browser only when the person joins
+another server with it. (Up to 2.0.12 Friends was opened only after the account
+had been refreshed, and it was not among the logins reopened at start. The
+sign-in of the account ended after some hours, so almost every update led to
+the sign-in screen although the Friends login was still valid.)
+
+A server login lasts 365 days past its last use, without another limit. It ends
+at once on sign out, a new password, "sign out other sessions" or removal.
+
+The window signs in by itself while Relay has an open login, also after its
+browser profile was cleared. After **Sign out** it waits for the person.
+
+A vault entry is at most 2560 bytes on Windows. A login that is larger is saved
+without the profile texts.
+
+`scripts/test-stay-signed-in.py` runs in CI: it starts the window on the files
+Relay 2.0.12 leaves and fails when anybody has to sign in.
+
+## Older builds and short sign-ins
+
 Older builds kept shared-account refresh credentials only in memory. They
 cannot be recovered after closing the app. An upgrade therefore needs one
 interactive sign-in; previously unsaved server/Friends sessions also need one

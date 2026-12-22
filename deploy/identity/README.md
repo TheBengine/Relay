@@ -29,6 +29,13 @@ The historical loopback checks below are separate from that live acceptance.
    account-link approval. On an existing client, add `basic` as a default scope
    and verify its `auth_time` mapper is enabled for ID tokens. Do not work around
    a missing claim by removing the server's recent-sign-in check.
+   Relay asks for `offline_access`, a sign-in that outlives Keycloak's browser
+   session. Without it a Relay account sign-in ends after 30 idle minutes or
+   10 hours, and people have to confirm their account in the browser again. On
+   an existing realm: Clients > `relay-desktop` > Client scopes > add
+   `offline_access` as **Optional**, and Realm settings > Sessions > Offline
+   Session Idle 365 days, Offline Session Max Limited off. People who signed in
+   before that change confirm their account once more.
    Only a validated `(issuer, subject)`
    identifies an account; `@handle` uniqueness comes from the shared database.
 5. Enable only after the provider and client acceptance tests have passed. Set
@@ -43,7 +50,8 @@ provider's normal refresh grant. Stay signed in on this PC is enabled by default
 Windows protects the refresh credential in its credential vault, separately from
 community credentials and preferences. Restart obtains fresh verified identity
 tokens before reconnecting servers and Friends. Provider session expiry and
-revocation still apply. Relay does not automatically request offline access.
+revocation still apply. Relay asks for offline access and takes an ordinary,
+short sign-in when the service does not allow it.
 On Windows, the actual HTTPS login and registration page opens inside Relay's
 private WebView2 surface. Its theme is therefore identical to the browser page.
 No invitation or community membership is needed to create or use a Relay account.
