@@ -903,6 +903,8 @@ impl<E: CallEngine> CallController<E> {
         if !again {
             self.session_id = Some(session_id);
         }
+        // The seat comes with keys, so a wait for them while joining is over.
+        self.paused = None;
         self.silent_since = None;
         self.video_capable = video_capable;
         self.engine.set_muted(self.muted);

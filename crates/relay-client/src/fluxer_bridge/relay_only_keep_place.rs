@@ -82,7 +82,8 @@ pub(super) fn action(core: &mut Core, flow: &mut KeepPlace, action: &str) -> Res
             let command = Command::GuestKeep {
                 origin: flow.origin.clone(),
                 username,
-                password: std::mem::take(&mut flow.password),
+                // Kept until the server accepts it: the page still shows it.
+                password: flow.password.clone(),
             };
             core.send(command).map_err(|refused| {
                 let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.");
@@ -114,6 +115,7 @@ pub(super) fn on_update(flow: &mut KeepPlace, update: &Update) -> (bool, bool) {
                     log_line!("bridge", "could not save the kept place: {error}");
                 }
             }
+            flow.password.clear();
             flow.kept = Some(user.username.clone());
             (true, false)
         }
