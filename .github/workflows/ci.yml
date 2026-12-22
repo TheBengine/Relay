@@ -1,9 +1,13 @@
 name: CI
 
+# A pull request gets the checks for the parts it touches; main gets all of
+# them, so what was merged is also tried together. Every check can be started
+# for any branch by hand ("Run workflow").
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,6 +20,26 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: What has changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      client: ${{ steps.parts.outputs.client }}
+      server: ${{ steps.parts.outputs.server }}
+      web: ${{ steps.parts.outputs.web }}
+      starts: ${{ steps.parts.outputs.starts }}
+      helpers: ${{ steps.parts.outputs.helpers }}
+      docker: ${{ steps.parts.outputs.docker }}
+    steps:
+      # For a pull request this is it merged into main: main first, then it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: python3 scripts/test-changed-parts.py
+      - id: parts
+        run: python3 scripts/changed-parts.py --github ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--all' }}
+
   no-console:
     name: No console windows (Windows guard)
     runs-on: ubuntu-latest
@@ -34,6 +58,8 @@ jobs:
 
   web-ui:
     name: New UI types and tests
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -62,6 +88,8 @@ jobs:
 
   web-ui-starts:
     name: New UI starts and signs in
+    needs: changes
+    if: needs.changes.outputs.starts == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -69,52 +97,69 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@master
+      # Built once for each version of the interface: most changes are to the
+      # app or the server and can use it as it is.
+      - id: web
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/web
+          key: web-built-${{ hashFiles('ui/**', 'scripts/build-web-ui.sh', 'crates/relay-client/assets/relay.png', 'Cargo.toml') }}
+      - if: steps.web.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
           targets: wasm32-unknown-unknown
-      - uses: dtolnay/rust-toolchain@master
+      - if: steps.web.outputs.cache-hit != 'true'
+        run: corepack enable pnpm
+      - if: steps.web.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
         with:
-          toolchain: "1.97.0"
-      - run: corepack enable pnpm
-      - uses: actions/cache@v4
+          path: ${{ runner.temp }}/relay-web-ui/fluxer/**/target
+          key: web-ui-tools-${{ hashFiles('scripts/build-web-ui.sh') }}
+      - id: rust
+        uses: ./.github/actions/rust-build
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ${{ runner.temp }}/relay-web-ui/fluxer/**/target
-          key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: web-ui-starts
+          name: starts
       - name: Build the interface
+        if: steps.web.outputs.cache-hit != 'true'
         run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --work "$RUNNER_TEMP/relay-web-ui"
       - name: Build the server and the window without a window
-        env:
-          # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev xvfb
           cargo build --locked -p relay-server -p relay-client --no-default-features --features relay-client/web-ui-loopback,relay-client/qa-loopback-identity,relay-server/qa-loopback-identity --bin relay-server --bin relay-web
+          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
+          # The saving below removes what is built from Relay's own code.
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp target/debug/relay-server target/debug/relay-web target/debug/relay-iroh "$RUNNER_TEMP/bin/"
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}
       # A real browser against a real server: start, sign in, read and send a
       # message, join a call, open the settings. Any error in the page fails it.
       - name: Start, sign in, send a message
-        run: xvfb-run -a python3 scripts/test-web-ui.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
+        run: xvfb-run -a python3 scripts/test-web-ui.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots"
       # The files of the released Relay 2.0.12: whoever updates from it, or
       # starts Relay again later, must not be asked to sign in.
       - name: Update from 2.0.12 and stay signed in
-        run: python3 scripts/test-stay-signed-in.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
+        run: python3 scripts/test-stay-signed-in.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots"
       # The standard way in: a friend with nothing but an invitation, through
       # iroh's loopback mode, and what happens when iroh cannot connect.
       - name: Join a friend's server through iroh
-        run: |
-          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
-          xvfb-run -a python3 scripts/test-iroh-join.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots/iroh"
+        run: >
+          xvfb-run -a python3 scripts/test-iroh-join.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots/iroh"
       # What everyone does first, each from the first click: a new account, an
       # account from before, joining a server and making one. About a minute.
       - name: Accounts and servers
-        run: xvfb-run -a python3 scripts/test-accounts-and-servers.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots/accounts"
+        run: xvfb-run -a python3 scripts/test-accounts-and-servers.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots/accounts"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -124,19 +169,19 @@ jobs:
 
   helpers:
     name: Network helpers and updater
+    needs: changes
+    if: needs.changes.outputs.helpers == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - id: rust
+        uses: ./.github/actions/rust-build
         with:
-          toolchain: "1.97.0"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: helpers
-          workspaces: |
-            .
-            iroh-helper
+          name: helpers
+          targets: |
+            target
+            iroh-helper/target
       - name: Iroh helper tests
         run: cargo test --locked --manifest-path iroh-helper/Cargo.toml
       - name: Updater, protocol and encryption tests
@@ -144,6 +189,18 @@ jobs:
           export RELAY_TEST_WORK_ROOT="$RUNNER_TEMP/relay-work"
           mkdir -p "$RELAY_TEST_WORK_ROOT"
           cargo test --locked -p relay-updater -p relay-protocol -p relay-crypto
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target iroh-helper/target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            iroh-helper/target
+          key: ${{ steps.rust.outputs.key }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: network-helper/go.mod
@@ -157,19 +214,17 @@ jobs:
 
   server-linux:
     name: Server tests and clippy (Linux)
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      # Pinned so a new Rust release can't turn new lints into CI failures
-      # overnight. Bump it on purpose, together with the Dockerfile.
-      - uses: dtolnay/rust-toolchain@master
+      - id: rust
+        uses: ./.github/actions/rust-build
         with:
-          toolchain: "1.97.0"
+          name: server
           components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: server
       - name: Clippy
         run: cargo clippy --locked -p relay-server --all-targets -- -D warnings
       - name: Tests
@@ -178,9 +233,22 @@ jobs:
         run: cargo clippy --locked -p relay-fluxer-bridge -p relay-fluxer-dev --all-targets -- -D warnings
       - name: New UI bridge tests
         run: cargo test --locked -p relay-fluxer-bridge
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}
 
   docker:
     name: Docker image (Linux host)
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -194,7 +262,8 @@ jobs:
           tags: relay-server:ci
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Saving takes over a minute, and a pull request finds main's.
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
       - name: Start and wait for healthy
         run: |
           docker run -d --name relay -p 4580:4580 \
@@ -216,29 +285,33 @@ jobs:
 
   client-windows:
     name: Client build and tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.97.0"
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: client
-      - name: Cache prepared WebRTC SDK
+      # Before the Rust build: Cargo compares its times with the files here.
+      - id: sdk
         uses: actions/cache@v4
         with:
-          path: work
-          key: webrtc-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+          path: work/webrtc-sdk
+          key: webrtc-sdk-v1-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
       - name: Prepare WebRTC SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
         shell: pwsh
-        run: |
-          $sdk = & .\scripts\prepare-webrtc.ps1 -PassThru
-          "LK_CUSTOM_WEBRTC=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        run: Move-Item -LiteralPath (& .\scripts\prepare-webrtc.ps1 -PassThru) -Destination work\webrtc-sdk
+      # Always in the same place, or Cargo builds everything around it again.
+      # build.rs checks each file in it, fetched or new.
+      - shell: pwsh
+        run: '"LK_CUSTOM_WEBRTC=$PWD\work\webrtc-sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - id: rust
+        uses: ./.github/actions/rust-build
+        with:
+          name: client
       - name: Client unit tests
         shell: pwsh
         run: |
@@ -252,3 +325,14 @@ jobs:
       - name: New UI window builds
         shell: pwsh
         run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}

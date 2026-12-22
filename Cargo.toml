@@ -25,3 +25,114 @@ lto = "thin"
 # keeps cross-unit optimisation, so the client is as fast as with one unit.
 codegen-units = 8
 strip = true
+
+# Debug builds are for tests and quick tries. Password hashing, encryption,
+# checksums and signal processing are 10-50 times slower without optimisation
+# and took most of the test time, so these few libraries are always optimised.
+# They almost never change, so it costs time only in the first build. This
+# also speeds up build.rs, which checks every file of the WebRTC SDK.
+[profile.dev]
+# File and line in a panic, but no variable tables: less to write and link.
+debug = "line-tables-only"
+
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package."sha2@0.10.9"]
+opt-level = 3
+[profile.dev.package."sha2@0.11.0"]
+opt-level = 3
+[profile.dev.package."block-buffer@0.10.4"]
+opt-level = 3
+[profile.dev.package."block-buffer@0.12.1"]
+opt-level = 3
+[profile.dev.package."digest@0.10.7"]
+opt-level = 3
+[profile.dev.package."digest@0.11.3"]
+opt-level = 3
+[profile.dev.package.generic-array]
+opt-level = 3
+[profile.dev.package."chacha20@0.9.1"]
+opt-level = 3
+[profile.dev.package."chacha20@0.10.2"]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.aes-gcm]
+opt-level = 3
+[profile.dev.package.ghash]
+opt-level = 3
+[profile.dev.package.polyval]
+opt-level = 3
+[profile.dev.package."curve25519-dalek@4.1.3"]
+opt-level = 3
+[profile.dev.package."curve25519-dalek@5.0.0"]
+opt-level = 3
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+[profile.dev.package.p256]
+opt-level = 3
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+[profile.dev.package.nnnoiseless]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
+[profile.dev.package.realfft]
+opt-level = 3
+[profile.dev.package.tract-core]
+opt-level = 3
+[profile.dev.package.tract-linalg]
+opt-level = 3
+[profile.dev.package.tract-data]
+opt-level = 3
+[profile.dev.package.tract-onnx]
+opt-level = 3
+[profile.dev.package."image@0.24.9"]
+opt-level = 3
+[profile.dev.package."image@0.25.10"]
+opt-level = 3
+[profile.dev.package."png@0.17.16"]
+opt-level = 3
+[profile.dev.package."png@0.18.1"]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package."miniz_oxide@0.8.9"]
+opt-level = 3
+[profile.dev.package."miniz_oxide@0.9.1"]
+opt-level = 3
+[profile.dev.package.sonora]
+opt-level = 3
+[profile.dev.package.sonora-aec3]
+opt-level = 3
+[profile.dev.package.sonora-agc2]
+opt-level = 3
+[profile.dev.package.sonora-common-audio]
+opt-level = 3
+[profile.dev.package.sonora-fft]
+opt-level = 3
+[profile.dev.package.sonora-ns]
+opt-level = 3
+[profile.dev.package.sonora-simd]
+opt-level = 3
+
+# For trying a change in the real app (scripts/build-test-copy.ps1, CI's
+# "Windows test copy"). Sound and picture run at full speed, but nothing is
+# optimised across libraries and a rebuild reuses what did not change.
+# Never for a release: that is `release`.
+[profile.fast]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true
+strip = "debuginfo"
