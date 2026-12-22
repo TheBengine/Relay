@@ -1,3 +1,35 @@
+diff --git a/fluxer_app/src/features/app/components/alerts/GenericErrorModal.tsx b/fluxer_app/src/features/app/components/alerts/GenericErrorModal.tsx
+index e799226..52a0c80 100644
+--- a/fluxer_app/src/features/app/components/alerts/GenericErrorModal.tsx
++++ b/fluxer_app/src/features/app/components/alerts/GenericErrorModal.tsx
+@@ -1,7 +1,9 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
++import {withRelayReason} from '@app/relay/host/RelayReasons';
+ import {observer} from 'mobx-react-lite';
++import {useState} from 'react';
+ 
+ interface GenericErrorModalProps {
+ 	title: string;
+@@ -9,6 +11,14 @@ interface GenericErrorModalProps {
+ 	'data-flx'?: string;
+ }
+ 
+-export const GenericErrorModal: React.FC<GenericErrorModalProps> = observer(({title, message, 'data-flx': dataFlx}) => (
+-	<ConfirmModal title={title} description={message} data-flx={dataFlx ?? 'app.generic-error-modal.confirm-modal'} />
+-));
++export const GenericErrorModal: React.FC<GenericErrorModalProps> = observer(({title, message, 'data-flx': dataFlx}) => {
++	// relay-patch: say why, when Relay just did
++	const [openedAt] = useState(Date.now);
++	return (
++		<ConfirmModal
++			title={title}
++			description={withRelayReason(message, openedAt)}
++			data-flx={dataFlx ?? 'app.generic-error-modal.confirm-modal'}
++		/>
++	);
++});
 diff --git a/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx b/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx
 index 1d915ce..fedd52f 100644
 --- a/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx
@@ -38,6 +70,35 @@ index 72044e0..bba5ca3 100644
  	if (isAdvanced) {
  		return (
  			<Accordion
+diff --git a/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx b/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
+index 292e07b..cfadd4c 100644
+--- a/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
++++ b/fluxer_app/src/features/app/components/floating/UserAreaPopout.tsx
+@@ -57,6 +57,7 @@ import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/
+ import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
+ import {copyVoiceDiagnostics} from '@app/features/voice/commands/VoiceDiagnosticsCommands';
+ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {MEDIA_PROXY_PROFILE_BANNER_SIZE_POPOUT} from '@fluxer/constants/src/MediaProxyAssetSizes';
+ import {StatusTypes} from '@fluxer/constants/src/StatusConstants';
+ import type {MessageDescriptor} from '@lingui/core';
+@@ -596,6 +597,8 @@ export const UserAreaPopout = observer(() => {
+ 								{RELAY_ACCOUNT_SWITCHER && (
+ 								<div className={styles.actionDivider} data-flx="app.floating.user-area-popout.action-divider--2" />
+ 								)}
++								{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++								{relayOffers('copy_ids') && (
+ 								<ActionButton
+ 									icon={
+ 										<IdentificationBadgeIcon
+@@ -608,6 +611,7 @@ export const UserAreaPopout = observer(() => {
+ 									onClick={handleCopyUserId}
+ 									data-flx="app.floating.user-area-popout.action-button.copy-user-id"
+ 								/>
++								)}
+ 								{UserSettings.developerMode && (
+ 									<>
+ 										<div className={styles.actionDivider} data-flx="app.floating.user-area-popout.action-divider--3" />
 diff --git a/fluxer_app/src/features/app/config/I18nDisplayConstants.ts b/fluxer_app/src/features/app/config/I18nDisplayConstants.ts
 index 9926201..5ad9b09 100644
 --- a/fluxer_app/src/features/app/config/I18nDisplayConstants.ts
@@ -216,6 +277,27 @@ index 6bf6318..3e5791c 100644
  		return;
  	}
  	const channel = sourceChannel ?? Channels.getChannel(message.channelId);
+diff --git a/fluxer_app/src/features/channel/components/PreloadableUserPopout.tsx b/fluxer_app/src/features/channel/components/PreloadableUserPopout.tsx
+index 49900ef..a37e3b1 100644
+--- a/fluxer_app/src/features/channel/components/PreloadableUserPopout.tsx
++++ b/fluxer_app/src/features/channel/components/PreloadableUserPopout.tsx
+@@ -19,6 +19,7 @@ import {UserProfileActionsSheet} from '@app/features/user/components/modals/User
+ import {UserProfilePopout} from '@app/features/user/components/popouts/UserProfilePopout';
+ import {useUserProfileHoverPreload} from '@app/features/user/hooks/useUserProfileHoverPreload';
+ import type {User} from '@app/features/user/models/User';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import React, {useCallback, useState} from 'react';
+ 
+ type PreloadableChildProps = React.HTMLAttributes<HTMLElement> & React.RefAttributes<HTMLElement>;
+@@ -94,6 +95,8 @@ export const PreloadableUserPopout = React.forwardRef<
+ 				if (!webhookId) return;
+ 				event.preventDefault();
+ 				event.stopPropagation();
++				// relay-patch: the menu has nothing but the webhook's id
++				if (!relayOffers('copy_ids')) return;
+ 				ContextMenuCommands.openFromEvent(event, ({onClose}) => (
+ 					<WebhookContextMenu
+ 						webhookId={webhookId}
 diff --git a/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx b/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx
 index 357f23e..37dca8c 100644
 --- a/fluxer_app/src/features/channel/components/bottomsheets/channel_details_bottom_sheet/MoreOptionsSheet.tsx
@@ -1165,6 +1247,27 @@ index 22b9a8f..30fb9a6 100644
  });
  export const THANK_YOU_NO_REPORT_BODY_DESCRIPTOR = msg({
  	message:
+diff --git a/fluxer_app/src/features/platform/types/EndpointError.ts b/fluxer_app/src/features/platform/types/EndpointError.ts
+index bd2266d..d55b366 100644
+--- a/fluxer_app/src/features/platform/types/EndpointError.ts
++++ b/fluxer_app/src/features/platform/types/EndpointError.ts
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+ import type {HttpMethod} from '@app/features/platform/types/TransportTypes';
++import {noteRefusal} from '@app/relay/host/RelayReasons';
+ 
+ export interface HttpErrorDetail {
+ 	method: HttpMethod;
+@@ -28,6 +29,8 @@ export class HttpError extends Error {
+ 		this.body = detail.body;
+ 		this.rawText = detail.rawText;
+ 		this.responseHeaders = detail.responseHeaders ?? {};
++		// relay-patch: Relay's own sentence replaces "Something went wrong"
++		noteRefusal(this.method, this.status, this.body);
+ 	}
+ }
+ 
 diff --git a/fluxer_app/src/features/platform/utils/DownloadFile.ts b/fluxer_app/src/features/platform/utils/DownloadFile.ts
 index 922ed5b..1ea34bd 100644
 --- a/fluxer_app/src/features/platform/utils/DownloadFile.ts
@@ -1573,6 +1676,22 @@ index 7d830a4..2df34ba 100644
  }
  
  export function canJoinThreadChannel(thread: Channel): boolean {
+diff --git a/fluxer_app/src/features/ui/action_menu/ContextMenu.module.css b/fluxer_app/src/features/ui/action_menu/ContextMenu.module.css
+index 23b1f8e..ac2cbff 100644
+--- a/fluxer_app/src/features/ui/action_menu/ContextMenu.module.css
++++ b/fluxer_app/src/features/ui/action_menu/ContextMenu.module.css
+@@ -252,6 +252,11 @@
+ 	display: none;
+ }
+ 
++/* relay-patch: no line below the last group when what follows is hidden */
++.separator:not(:has(~ :not(.separator, .group:empty))) {
++	display: none;
++}
++
+ .selectableSection {
+ 	display: contents;
+ }
 diff --git a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
 index e2ea763..79cb224 100644
 --- a/fluxer_app/src/features/ui/action_menu/FavoritesChannelContextMenu.tsx
@@ -1594,6 +1713,28 @@ index e2ea763..79cb224 100644
  					<MenuGroup data-flx="ui.action-menu.favorites-channel-context-menu.menu-group--7">
  						<MenuItem
  							icon={<DeleteIcon data-flx="ui.action-menu.favorites-channel-context-menu.delete-icon--2" />}
+diff --git a/fluxer_app/src/features/ui/action_menu/InviteEmbedContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/InviteEmbedContextMenu.tsx
+index 70f77ed..83481a5 100644
+--- a/fluxer_app/src/features/ui/action_menu/InviteEmbedContextMenu.tsx
++++ b/fluxer_app/src/features/ui/action_menu/InviteEmbedContextMenu.tsx
+@@ -16,6 +16,7 @@ import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
+ import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
+ import {MessageContextMenu} from '@app/features/ui/action_menu/MessageContextMenu';
+ import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {useLingui} from '@lingui/react/macro';
+ import {observer} from 'mobx-react-lite';
+ import type React from 'react';
+@@ -80,7 +81,8 @@ export const InviteEmbedContextMenu: React.FC<InviteEmbedContextMenuProps> = obs
+ 						</MenuItem>
+ 					</MenuGroup>
+ 				)}
+-				{hasAnyCopy && (
++				{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++				{hasAnyCopy && relayOffers('copy_ids') && (
+ 					<MenuGroup data-flx="ui.action-menu.invite-embed-context-menu.menu-group">
+ 						{guild != null && (
+ 							<MenuItem
 diff --git a/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx
 index 1c0af2d..5e92a20 100644
 --- a/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx
@@ -2042,6 +2183,27 @@ index 1814d81..31b50dc 100644
  		if (stageActions.length > 0) menuGroups.unshift({items: stageActions});
  		if (!isCurrentUser && volumeActions.length > 0) menuGroups.push({items: volumeActions});
  		const participantActions: Array<VoiceParticipantMenuLeafItem> = [
+diff --git a/fluxer_app/src/features/ui/state/Toast.ts b/fluxer_app/src/features/ui/state/Toast.ts
+index 578a6fd..1e5ccd9 100644
+--- a/fluxer_app/src/features/ui/state/Toast.ts
++++ b/fluxer_app/src/features/ui/state/Toast.ts
+@@ -4,6 +4,7 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
+ import {randomUuid} from '@app/features/platform/utils/RandomUuid';
+ import {getActivePortalHost} from '@app/features/ui/overlay/PortalHostContext';
+ import type {ToastProps} from '@app/features/ui/toast';
++import {withRelayReason} from '@app/relay/host/RelayReasons';
+ import {makeAutoObservable, observableRef} from 'mobx';
+ 
+ const logger = new Logger('Toast');
+@@ -30,6 +31,8 @@ class Toast {
+ 	createToast(data: ToastProps): string {
+ 		const id = randomUuid();
+ 		logger.debug(`Creating toast: ${id}, type: ${data.type}`);
++		// relay-patch: say why, when Relay just did
++		if (data.type === 'error') data = {...data, children: withRelayReason(data.children)};
+ 		this.currentToast = {id, data, ownerDocument: getActivePortalHost()?.ownerDocument ?? document};
+ 		return id;
+ 	}
 diff --git a/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx b/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx
 index aff5e67..2392a69 100644
 --- a/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx
@@ -2088,6 +2250,35 @@ index aff5e67..2392a69 100644
  						<OpenUserInAdminPanelMenuItem
  							user={displayUser}
  							onClose={props.onClose}
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/BlockedUsersTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/BlockedUsersTab.tsx
+index 469f1b2..637d094 100644
+--- a/fluxer_app/src/features/user/components/modals/tabs/BlockedUsersTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/BlockedUsersTab.tsx
+@@ -18,6 +18,7 @@ import * as UserProfileCommands from '@app/features/user/commands/UserProfileCom
+ import styles from '@app/features/user/components/modals/tabs/BlockedUsersTab.module.css';
+ import Users from '@app/features/user/state/Users';
+ import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+ import {msg} from '@lingui/core/macro';
+ import {Trans, useLingui} from '@lingui/react/macro';
+@@ -94,6 +95,8 @@ export const BlockedUsersContent: React.FC = observer(() => {
+ 						>
+ 							{i18n._(COPY_USERNAME_DESCRIPTOR)}
+ 						</MenuItem>
++						{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++						{relayOffers('copy_ids') && (
+ 						<MenuItem
+ 							icon={
+ 								<IdentificationCardIcon
+@@ -109,6 +112,7 @@ export const BlockedUsersContent: React.FC = observer(() => {
+ 						>
+ 							{i18n._(COPY_USER_ID_DESCRIPTOR)}
+ 						</MenuItem>
++						)}
+ 					</MenuGroup>
+ 				</>
+ 			));
 diff --git a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
 index ea9fd66..43b58db 100644
 --- a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx

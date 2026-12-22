@@ -19,6 +19,10 @@ function are listed in `ui/fluxer/relay/host/RelayKeybinds.ts`.
 `ui/fluxer/relay/host/RelayFiles.ts` to `files.save`, which opens Windows' own
 "Save as" (`fluxer_bridge/messaging_files.rs`).
 
+**Why something was refused.** Fluxer's dialogs only say "Something went wrong".
+`ui/fluxer/relay/host/RelayReasons.ts` keeps Relay's own sentence from the last
+refused request, and the dialog or toast that follows within two seconds shows it.
+
 **Encryption marks in calls** come from
 `ui/fluxer/relay/voice/RelayCallEncryption.ts`: a call in a community without
 end-to-end encryption, or in a direct conversation there, shows no lock.
