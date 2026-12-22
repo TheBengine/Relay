@@ -99,6 +99,12 @@ fn first_member_list_only_primes_then_changes_become_updates() {
     );
     assert_eq!(out[0].data["e2ee_capable"], true);
 
+    // Calls in an Open community are not end-to-end encrypted.
+    boot.protection.level = relay_protocol::ProtectionLevel::Open;
+    boot.voice_members[0].muted = false;
+    let out = tracker.update(&scope(), &mut ids, &boot);
+    assert_eq!(out[0].data["e2ee_capable"], false);
+
     boot.voice_members.clear();
     let out = tracker.update(&scope(), &mut ids, &boot);
     assert_eq!(out.len(), 1);

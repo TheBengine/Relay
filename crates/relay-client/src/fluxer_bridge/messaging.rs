@@ -30,6 +30,8 @@ use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
+#[path = "messaging_files.rs"]
+mod files;
 #[path = "messaging_protection.rs"]
 mod protection;
 #[path = "messaging_saved.rs"]
@@ -2909,6 +2911,7 @@ fn tick(core: &mut Core) {
         }
     });
     load_next_unread(core);
+    files::tick(core);
     // The level meter of the voice message window, about 20 times a second.
     let level = state(|state| match &mut state.clip {
         Some(Clip::Recording {
@@ -3291,6 +3294,10 @@ fn post_first(core: &mut Core, group: u64, thread: String, first: Option<Value>)
 fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     if method.starts_with("clips.") {
         clips_call(core, id, method, params);
+        return true;
+    }
+    if method.starts_with("files.") {
+        files::call(core, id, method, params);
         return true;
     }
     let answer = match method {

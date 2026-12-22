@@ -183,7 +183,9 @@ export type RelayMissing =
 	| 'theme_links'
 	| 'translation_help'
 	| 'fluxer_two_factor'
-	| 'connected_apps';
+	| 'connected_apps'
+	| 'copy_ids'
+	| 'call_windows';
 
 export function relayOffers(_feature: RelayMissing): boolean {
 	// The new window only shows Relay communities.

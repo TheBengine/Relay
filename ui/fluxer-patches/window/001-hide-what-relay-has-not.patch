@@ -18,7 +18,7 @@ index 72044e0..bba5ca3 100644
  		return (
  			<Accordion
 diff --git a/fluxer_app/src/features/channel/components/MessageActionBar.tsx b/fluxer_app/src/features/channel/components/MessageActionBar.tsx
-index 248db26..d3bc303 100644
+index 248db26..95e20e6 100644
 --- a/fluxer_app/src/features/channel/components/MessageActionBar.tsx
 +++ b/fluxer_app/src/features/channel/components/MessageActionBar.tsx
 @@ -1,5 +1,6 @@
@@ -28,18 +28,43 @@ index 248db26..d3bc303 100644
  import Accessibility from '@app/features/accessibility/state/Accessibility';
  import {useContextMenuHoverState} from '@app/features/app/hooks/useContextMenuHoverState';
  import {useShouldAnimate} from '@app/features/app/hooks/useShouldAnimate';
-@@ -535,7 +536,8 @@ const MessageActionBarCore: React.FC<MessageActionBarCoreProps> = observer(
- 											onClick={handlers.handleCopyMessageId}
- 											data-flx="channel.message-action-bar.message-action-bar-core.message-action-bar-button.copy-message-id"
- 										/>
+@@ -524,18 +525,22 @@ const MessageActionBarCore: React.FC<MessageActionBarCoreProps> = observer(
+ 												data-flx="channel.message-action-bar.message-action-bar-core.message-action-bar-button.debug-click"
+ 											/>
+ 										)}
+-										<MessageActionBarButton
+-											icon={
+-												<CopyIdIcon
+-													size={20}
+-													data-flx="channel.message-action-bar.message-action-bar-core.copy-id-icon"
+-												/>
+-											}
+-											label={i18n._(COPY_MESSAGE_ID_DESCRIPTOR)}
+-											onClick={handlers.handleCopyMessageId}
+-											data-flx="channel.message-action-bar.message-action-bar-core.message-action-bar-button.copy-message-id"
+-										/>
 -										{supportsInteractiveActions && (
++										{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++										{relayOffers('copy_ids') && (
++											<MessageActionBarButton
++												icon={
++													<CopyIdIcon
++														size={20}
++														data-flx="channel.message-action-bar.message-action-bar-core.copy-id-icon"
++													/>
++												}
++												label={i18n._(COPY_MESSAGE_ID_DESCRIPTOR)}
++												onClick={handlers.handleCopyMessageId}
++												data-flx="channel.message-action-bar.message-action-bar-core.message-action-bar-button.copy-message-id"
++											/>
++										)}
 +										{/* relay-patch */}
 +										{supportsInteractiveActions && relayOffers('page_links') && (
  											<MessageActionBarButton
  												icon={
  													<CopyLinkIcon
 diff --git a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
-index 8577252..0d8a4c7 100644
+index 8577252..f9e99c1 100644
 --- a/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
 +++ b/fluxer_app/src/features/channel/components/MessageActionMenu.tsx
 @@ -1,5 +1,6 @@
@@ -68,6 +93,34 @@ index 8577252..0d8a4c7 100644
  				utilityActions.push({
  					id: messageActionMenuItemIds.copyMessageLink,
  					icon: <CopyLinkIcon size={20} data-flx="channel.message-action-menu.groups.copy-link-icon" />,
+@@ -446,15 +448,18 @@ export const useMessageActionMenuData = (
+ 					),
+ 				});
+ 			}
+-			utilityActions.push({
+-				id: messageActionMenuItemIds.copyMessageId,
+-				icon: <CopyIdIcon size={20} data-flx="channel.message-action-menu.groups.copy-id-icon" />,
+-				label: i18n._(COPY_MESSAGE_ID_DESCRIPTOR),
+-				onClick: handlers.handleCopyMessageId,
+-				shortcut: (
+-					<KeybindHint action="message_copy_id" data-flx="channel.message-action-menu.groups.keybind-hint--13" />
+-				),
+-			});
++			// relay-patch: these ids are made up on this PC, so nobody can use them
++			if (relayOffers('copy_ids')) {
++				utilityActions.push({
++					id: messageActionMenuItemIds.copyMessageId,
++					icon: <CopyIdIcon size={20} data-flx="channel.message-action-menu.groups.copy-id-icon" />,
++					label: i18n._(COPY_MESSAGE_ID_DESCRIPTOR),
++					onClick: handlers.handleCopyMessageId,
++					shortcut: (
++						<KeybindHint action="message_copy_id" data-flx="channel.message-action-menu.groups.keybind-hint--13" />
++					),
++				});
++			}
+ 			if (developerMode) {
+ 				utilityActions.push({
+ 					id: messageActionMenuItemIds.debugMessage,
 diff --git a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx b/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
 index 6bf6318..3e5791c 100644
 --- a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
@@ -216,6 +269,31 @@ index 357f23e..37dca8c 100644
  					{
  						id: 'leave-group',
  						icon: <LeaveIcon size={20} data-flx="channel.channel-details-bottom-sheet.leave-icon" />,
+diff --git a/fluxer_app/src/features/channel/components/channel_view/GuildChannelChatArea.tsx b/fluxer_app/src/features/channel/components/channel_view/GuildChannelChatArea.tsx
+index 4b1be72..f500bc2 100644
+--- a/fluxer_app/src/features/channel/components/channel_view/GuildChannelChatArea.tsx
++++ b/fluxer_app/src/features/channel/components/channel_view/GuildChannelChatArea.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {
+ 	AccountGateBarrier,
+ 	AccountLimitedBarrier,
+@@ -33,7 +34,12 @@ const GuildChannelComposer = observer(function GuildChannelComposer({
+ 	channel: Channel;
+ 	inputSuppressed: boolean;
+ }) {
+-	if (channel.type === ChannelTypes.GUILD_ANNOUNCEMENT && !Permission.can(Permissions.SEND_MESSAGES, channel)) {
++	// relay-patch: Relay cannot copy announcements to another channel, so there is nothing to follow
++	if (
++		channel.type === ChannelTypes.GUILD_ANNOUNCEMENT &&
++		!Permission.can(Permissions.SEND_MESSAGES, channel) &&
++		relayOffers('publish')
++	) {
+ 		return (
+ 			<AnnouncementFollowBarrier
+ 				channel={channel}
 diff --git a/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx b/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx
 index 3356a24..b1e280e 100644
 --- a/fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx
@@ -935,8 +1013,42 @@ index dd43ade..42670d6 100644
  			}
  			data-flx="messaging.message-send-failed-modal.generic-error-modal"
  		/>
+diff --git a/fluxer_app/src/features/messaging/components/modals/MediaViewerModal.tsx b/fluxer_app/src/features/messaging/components/modals/MediaViewerModal.tsx
+index 79da571..c55ef79 100644
+--- a/fluxer_app/src/features/messaging/components/modals/MediaViewerModal.tsx
++++ b/fluxer_app/src/features/messaging/components/modals/MediaViewerModal.tsx
+@@ -56,6 +56,7 @@ import {snapMediaProxyImageSize} from '@app/features/user/utils/AvatarUtils';
+ import {getFormattingLocale} from '@app/features/user/utils/LocaleUtils';
+ import {AudioPlayer} from '@app/features/voice/components/media_player/components/AudioPlayer';
+ import {VideoPlayer} from '@app/features/voice/components/media_player/components/VideoPlayer';
++import {isRelayMediaUrl} from '@app/relay/host/RelayFiles'; // relay-patch
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+ import {ChatCircleIcon} from '@phosphor-icons/react';
+@@ -399,6 +400,8 @@ const MediaViewerModalComponent: FC = observer(() => {
+ 			currentItem.src !== currentItem.originalSrc ? getBaseProxyURL(currentItem.src) : currentItem.originalSrc;
+ 		createDownloadHandler(downloadSrc, mediaType)();
+ 	}, [currentItem]);
++	// relay-patch: a file in Relay is only readable in this window, so it has no link
++	const relayMedia = currentItem != null && isRelayMediaUrl(currentItem.originalSrc);
+ 	const handleOpenInBrowser = useCallback(() => {
+ 		if (!currentItem) return;
+ 		openExternalUrlWithWarning(currentItem.originalSrc);
+@@ -749,9 +752,9 @@ const MediaViewerModalComponent: FC = observer(() => {
+ 				isFavorited={canFavoriteCurrentItem ? isFavorited : undefined}
+ 				onFavorite={canFavoriteCurrentItem ? handleFavoriteClick : undefined}
+ 				onDownload={downloadHidden ? undefined : handleDownload}
+-				onOpenInBrowser={downloadHidden ? undefined : handleOpenInBrowser}
+-				onCopyLink={downloadHidden ? undefined : handleCopyLink}
+-				onCopyMedia={downloadHidden ? undefined : handleCopyMedia}
++				onOpenInBrowser={downloadHidden || relayMedia ? undefined : handleOpenInBrowser}
++				onCopyLink={downloadHidden || relayMedia ? undefined : handleCopyLink}
++				onCopyMedia={downloadHidden || (relayMedia && currentItem.type !== 'image') ? undefined : handleCopyMedia}
+ 				onDeleteAttachment={deletableAttachmentId ? handleDeleteAttachment : undefined}
+ 				onReply={!sourcePost && permissions?.canSendMessages ? handleReply : undefined}
+ 				onForward={canForwardCurrentMedia ? handleForward : undefined}
 diff --git a/fluxer_app/src/features/messaging/state/MessageQueue.tsx b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
-index 1493690..eb1042e 100644
+index 1493690..2d6c620 100644
 --- a/fluxer_app/src/features/messaging/state/MessageQueue.tsx
 +++ b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
 @@ -1215,10 +1215,14 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
@@ -945,7 +1057,7 @@ index 1493690..eb1042e 100644
  		} else if (!isAbortError(error)) {
 +			// relay-patch: "Try again" is no help when Relay says what is wrong
 +			const body = error instanceof HttpError ? getApiErrorBody(error) : null;
-+			const reason = body?.code?.startsWith('RELAY_') ? body.message : undefined;
++			const reason = String(body?.code ?? '').startsWith('RELAY_') ? body?.message : undefined;
  			ModalCommands.push(
  				modal(() => (
  					<MessageSendFailedModal
@@ -954,6 +1066,45 @@ index 1493690..eb1042e 100644
  						data-flx="messaging.message-queue.message-send-failed-modal"
  					/>
  				)),
+diff --git a/fluxer_app/src/features/messaging/utils/FileDownloadUtils.ts b/fluxer_app/src/features/messaging/utils/FileDownloadUtils.ts
+index 0d05404..039be05 100644
+--- a/fluxer_app/src/features/messaging/utils/FileDownloadUtils.ts
++++ b/fluxer_app/src/features/messaging/utils/FileDownloadUtils.ts
+@@ -14,6 +14,7 @@ import {isMobileOrTabletUserAgent} from '@app/features/platform/notifications/No
+ import {supportsShowSaveFilePicker} from '@app/features/platform/types/Browser';
+ import {Logger} from '@app/features/platform/utils/AppLogger';
+ import {downloadWithNative, isElectron, isFirefoxBrowser, openExternalUrl} from '@app/features/ui/utils/NativeUtils';
++import {RelayFiles} from '@app/relay/host/RelayFiles'; // relay-patch
+ 
+ const logger = new Logger('FileDownloadUtils');
+ 
+@@ -203,6 +204,8 @@ export async function downloadFile(src: string, type: MediaType, providedFilenam
+ 	const target = wrapDesktopLocalResourceURL(
+ 		await apiAttachmentFileTokens.linkUrl(await AttachmentUrlRefresher.refresh(unwrapDesktopLocalResourceURL(src))),
+ 	);
++	// relay-patch: Relay's window has no downloads of its own; Rust asks where to save
++	if (RelayFiles.available && (await RelayFiles.saveFrom(target, suggestedName))) return;
+ 	if (isElectron()) {
+ 		try {
+ 			const outcome = await downloadWithNative({url: unwrapDesktopLocalResourceURL(target), suggestedName});
+diff --git a/fluxer_app/src/features/platform/utils/DownloadFile.ts b/fluxer_app/src/features/platform/utils/DownloadFile.ts
+index 922ed5b..1ea34bd 100644
+--- a/fluxer_app/src/features/platform/utils/DownloadFile.ts
++++ b/fluxer_app/src/features/platform/utils/DownloadFile.ts
+@@ -1,6 +1,13 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {RelayFiles} from '@app/relay/host/RelayFiles'; // relay-patch
++
+ export function downloadBlob(blob: Blob, fileName: string): void {
++	// relay-patch: Relay's window has no downloads of its own; Rust asks where to save
++	if (RelayFiles.available) {
++		void RelayFiles.save(blob, fileName);
++		return;
++	}
+ 	const url = URL.createObjectURL(blob);
+ 	const anchor = document.createElement('a');
+ 	anchor.href = url;
 diff --git a/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx b/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx
 index 077a0c9..edbae86 100644
 --- a/fluxer_app/src/features/relationship/components/alerts/RelationshipErrorModalUtils.tsx
@@ -1365,8 +1516,108 @@ index e2ea763..79cb224 100644
  					<MenuGroup data-flx="ui.action-menu.favorites-channel-context-menu.menu-group--7">
  						<MenuItem
  							icon={<DeleteIcon data-flx="ui.action-menu.favorites-channel-context-menu.delete-icon--2" />}
+diff --git a/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx
+index 1c0af2d..5e92a20 100644
+--- a/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx
++++ b/fluxer_app/src/features/ui/action_menu/MessageContextMenu.tsx
+@@ -736,22 +736,27 @@ export const MessageContextMenu: React.FC<MessageContextMenuProps> = observer(
+ 							{inlineMediaItems}
+ 						</MenuGroup>
+ 					)}
+-					{mediaHandlers && (
++					{mediaHandlers && (mediaHandlers.canUseLink || moreActions) && (
+ 						<MenuGroup data-flx="ui.action-menu.message-context-menu.render-media-inline-groups.menu-group--2">
+-							<MenuItem
+-								onClick={() => {
+-									void mediaHandlers.handleCopyLink();
+-								}}
+-								data-flx="ui.action-menu.message-context-menu.render-media-inline-groups.menu-item"
+-							>
+-								{mediaHandlers.copyLinkLabel}
+-							</MenuItem>
+-							<MenuItem
+-								onClick={mediaHandlers.handleOpenLink}
+-								data-flx="ui.action-menu.message-context-menu.render-media-inline-groups.menu-item.open-link"
+-							>
+-								{mediaHandlers.openLinkLabel}
+-							</MenuItem>
++							{/* relay-patch: a file in Relay is only readable in this window, so it has no link */}
++							{mediaHandlers.canUseLink && (
++								<>
++									<MenuItem
++										onClick={() => {
++											void mediaHandlers.handleCopyLink();
++										}}
++										data-flx="ui.action-menu.message-context-menu.render-media-inline-groups.menu-item"
++									>
++										{mediaHandlers.copyLinkLabel}
++									</MenuItem>
++									<MenuItem
++										onClick={mediaHandlers.handleOpenLink}
++										data-flx="ui.action-menu.message-context-menu.render-media-inline-groups.menu-item.open-link"
++									>
++										{mediaHandlers.openLinkLabel}
++									</MenuItem>
++								</>
++							)}
+ 							{moreActions}
+ 						</MenuGroup>
+ 					)}
+diff --git a/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx b/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
+index be68f74..076fa2b 100644
+--- a/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
++++ b/fluxer_app/src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
+@@ -24,6 +24,7 @@ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
+ import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShareSource';
+ import {resolveDisplayShareEnvironment} from '@app/features/voice/utils/ScreenShareEnvironment';
+ import type {StageRole} from '@app/features/voice/utils/StageUtils';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {RelayVoiceMemberMenuItems} from '@app/relay/voice/components/RelayVoiceMemberMenuItems'; // relay-patch: Relay calls
+ import {isRelayVoiceRoom} from '@app/relay/voice/RelayVoiceRoom'; // relay-patch: Relay calls
+ import {ME} from '@fluxer/constants/src/AppConstants'; // relay-patch: Relay calls
+@@ -181,7 +182,7 @@ export const VoiceParticipantContextMenu: React.FC<VoiceParticipantContextMenuPr
+ 		);
+ 		const auxiliaryMenu = (guild || privateCallChannel?.isDM() || (!isCurrentUser && !user.bot)) && (
+ 			<MenuGroup data-flx="ui.action-menu.voice-participant-context-menu.auxiliary-menu-group">
+-				{guild && isCurrentUser && (
++				{guild && isCurrentUser && relayOffers('community_profile') && (
+ 					<EditCommunityProfileMenuItem
+ 						guild={guild}
+ 						onClose={onClose}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/CategoryMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/CategoryMenuData.tsx
+index ebf199a..45efdf2 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/CategoryMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/CategoryMenuData.tsx
+@@ -40,6 +40,7 @@ import * as UserGuildSettingsCommands from '@app/features/user/commands/UserGuil
+ import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
+ import UserSettings from '@app/features/user/state/UserSettings';
+ import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+@@ -314,13 +315,15 @@ export function useCategoryMenuData(category: Channel, options: CategoryMenuData
+ 				],
+ 			});
+ 		}
+-		const utilityItems: Array<MenuItemType> = [
+-			{
++		const utilityItems: Array<MenuItemType> = [];
++		// relay-patch: these ids are made up on this PC, so nobody can use them
++		if (relayOffers('copy_ids')) {
++			utilityItems.push({
+ 				icon: React.createElement(CopyIdIcon, {size: 20}),
+ 				label: i18n._(COPY_CATEGORY_ID_DESCRIPTOR),
+ 				onClick: handlers.handleCopyCategoryId,
+-			},
+-		];
++			});
++		}
+ 		if (state.developerMode) {
+ 			utilityItems.unshift({
+ 				icon: React.createElement(DebugChannelIcon, {size: 20}),
 diff --git a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
-index f8d3a3b..ab928d1 100644
+index f8d3a3b..db8ea16 100644
 --- a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
 +++ b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuData.tsx
 @@ -1,5 +1,6 @@
@@ -1407,7 +1658,29 @@ index f8d3a3b..ab928d1 100644
  			const notificationItems: Array<MenuSheetItem> = [];
  			if (!state.isLinkChannel && !previewing) {
  				notificationItems.push({
-@@ -659,7 +663,10 @@ export function useChannelMenuData(
+@@ -644,12 +648,15 @@ export function useChannelMenuData(
+ 					});
+ 				}
+ 			}
+-			debugItems.push({
+-				icon: <CopyIdIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.copy-id-icon--3" />,
+-				label: i18n._(COPY_CHANNEL_ID_DESCRIPTOR),
+-				onClick: handlers.handleCopyChannelId,
+-			});
+-			menuGroups.push({items: debugItems});
++			// relay-patch: these ids are made up on this PC, so nobody can use them
++			if (relayOffers('copy_ids')) {
++				debugItems.push({
++					icon: <CopyIdIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.copy-id-icon--3" />,
++					label: i18n._(COPY_CHANNEL_ID_DESCRIPTOR),
++					onClick: handlers.handleCopyChannelId,
++				});
++			}
++			if (debugItems.length > 0) menuGroups.push({items: debugItems});
+ 			const destructiveItems: Array<MenuItemType> = [];
+ 			if (state.canManageChannels) {
+ 				destructiveItems.push({
+@@ -659,7 +666,10 @@ export function useChannelMenuData(
  					danger: true,
  				});
  			}
@@ -1419,8 +1692,59 @@ index f8d3a3b..ab928d1 100644
  				destructiveItems.push({
  					icon: <DeleteIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.delete-icon--3" />,
  					label: i18n._(DELETE_MY_MESSAGES_DESCRIPTOR),
+diff --git a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuItems.tsx b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuItems.tsx
+index a3d94b2..9a8be4f 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/ChannelMenuItems.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/ChannelMenuItems.tsx
+@@ -56,6 +56,7 @@ import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
+ import * as UserGuildSettingsCommands from '@app/features/user/commands/UserGuildSettingsCommands';
+ import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
+ import {getMutedText, getNotificationSettingsLabel} from '@app/lib/overlay/OverlayContextMenu';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {ME} from '@fluxer/constants/src/AppConstants';
+ import {
+ 	ChannelTypes,
+@@ -435,6 +436,8 @@ export const CopyChannelIdMenuItem: React.FC<ChannelMenuItemProps> = observer(({
+ 		TextCopyCommands.copy(i18n, channel.id);
+ 		onClose();
+ 	}, [channel.id, onClose, i18n]);
++	// relay-patch: these ids are made up on this PC, so nobody can use them
++	if (!relayOffers('copy_ids')) return null;
+ 	return (
+ 		<MenuItem
+ 			icon={<CopyIdIcon data-flx="ui.action-menu.items.channel-menu-items.copy-channel-id-menu-item.copy-id-icon" />}
+diff --git a/fluxer_app/src/features/ui/action_menu/items/CopyMenuItems.tsx b/fluxer_app/src/features/ui/action_menu/items/CopyMenuItems.tsx
+index a25b260..d25e0d8 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/CopyMenuItems.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/CopyMenuItems.tsx
+@@ -5,6 +5,7 @@ import {CopyIdIcon} from '@app/features/ui/action_menu/ContextMenuIcons';
+ import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
+ import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
+ import type {User} from '@app/features/user/models/User';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+ import {observer} from 'mobx-react-lite';
+@@ -27,6 +28,8 @@ export const CopyUserIdMenuItem: React.FC<CopyUserIdMenuItemProps> = observer(({
+ 		onClose();
+ 		TextCopyCommands.copy(i18n, user.id, true);
+ 	}, [user.id, onClose, i18n]);
++	// relay-patch: these ids are made up on this PC, so nobody can use them
++	if (!relayOffers('copy_ids')) return null;
+ 	return (
+ 		<MenuItem
+ 			icon={<CopyIdIcon data-flx="ui.action-menu.items.copy-menu-items.copy-user-id-menu-item.copy-id-icon" />}
+@@ -49,6 +52,8 @@ export const CopyRoleIdMenuItem: React.FC<CopyRoleIdMenuItemProps> = observer(({
+ 		onClose();
+ 		TextCopyCommands.copy(i18n, roleId, true);
+ 	}, [roleId, onClose, i18n]);
++	// relay-patch: these ids are made up on this PC, so nobody can use them
++	if (!relayOffers('copy_ids')) return null;
+ 	return (
+ 		<MenuItem
+ 			icon={<CopyIdIcon data-flx="ui.action-menu.items.copy-menu-items.copy-role-id-menu-item.copy-id-icon" />}
 diff --git a/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
-index 7dc890e..f8d0bd0 100644
+index 7dc890e..a16ecad 100644
 --- a/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
 +++ b/fluxer_app/src/features/ui/action_menu/items/DMMenuData.tsx
 @@ -1,5 +1,6 @@
@@ -1454,8 +1778,18 @@ index 7dc890e..f8d0bd0 100644
  			isGroupDM
  				? {
  						icon: <LeaveIcon size={20} data-flx="ui.action-menu.items.dm-menu-data.groups.leave-icon" />,
+@@ -698,7 +704,8 @@ export function useDMMenuData(
+ 			label: i18n._(COPY_CHANNEL_ID_DESCRIPTOR),
+ 			onClick: handleCopyChannelId,
+ 		});
+-		menuGroups.push({items: copyItems});
++		// relay-patch: these ids are made up on this PC, so nobody can use them
++		if (relayOffers('copy_ids')) menuGroups.push({items: copyItems});
+ 		return menuGroups;
+ 	}, [
+ 		showMarkAsReadItem,
 diff --git a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
-index e2d7282..9d7c467 100644
+index e2d7282..f764b19 100644
 --- a/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
 +++ b/fluxer_app/src/features/ui/action_menu/items/GuildMenuData.tsx
 @@ -440,7 +440,8 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
@@ -1477,6 +1811,205 @@ index e2d7282..9d7c467 100644
  			settingsItems.push({
  				icon: <EditProfileIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.edit-profile-icon" />,
  				label: i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR),
+@@ -521,14 +522,17 @@ export function useGuildMenuData(guild: Guild, options: UseGuildMenuDataOptions)
+ 			}
+ 			menuGroups.push({items: debugItems});
+ 		}
+-		const utilityItems: Array<MenuItemType> = [
+-			{
+-				icon: <CopyIdIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.copy-id-icon" />,
+-				label: i18n._(COPY_COMMUNITY_ID_DESCRIPTOR),
+-				onClick: handlers.handleCopyGuildId,
+-			},
+-		];
+-		menuGroups.push({items: utilityItems});
++		// relay-patch: these ids are made up on this PC, so nobody can use them
++		if (relayOffers('copy_ids')) {
++			const utilityItems: Array<MenuItemType> = [
++				{
++					icon: <CopyIdIcon size={20} data-flx="ui.action-menu.items.guild-menu-data.groups.copy-id-icon" />,
++					label: i18n._(COPY_COMMUNITY_ID_DESCRIPTOR),
++					onClick: handlers.handleCopyGuildId,
++				},
++			];
++			menuGroups.push({items: utilityItems});
++		}
+ 		return menuGroups;
+ 	}, [
+ 		hasGuildUnread,
+diff --git a/fluxer_app/src/features/ui/action_menu/items/MediaMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/MediaMenuData.tsx
+index 1d7ba4a..9e30d7e 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/MediaMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/MediaMenuData.tsx
+@@ -47,6 +47,8 @@ import type {MenuGroupType} from '@app/features/ui/menu_bottom_sheet/MenuBottomS
+ import {getElectronAPI, openExternalUrl} from '@app/features/ui/utils/NativeUtils';
+ import Users from '@app/features/user/state/Users';
+ import type {ClipboardWriteFileMediaType} from '@app/types/electron.d';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {isRelayMediaUrl} from '@app/relay/host/RelayFiles'; // relay-patch
+ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import type {I18n, MessageDescriptor} from '@lingui/core';
+ import {msg} from '@lingui/core/macro';
+@@ -323,6 +325,7 @@ export interface MediaMenuHandlers {
+ 	handleOpenLink: () => void;
+ 	handleCopyAttachmentId: () => Promise<void>;
+ 	canCopyAttachmentId: boolean;
++	canUseLink: boolean; // relay-patch
+ 	copyLinkLabel: string;
+ 	openLinkLabel: string;
+ }
+@@ -506,6 +509,11 @@ export async function copyMediaToClipboard({
+ 	} catch (error) {
+ 		logger.error('Failed to copy image to clipboard:', error);
+ 		if (toastId) ToastCommands.destroyToast(toastId);
++		// relay-patch: a file in Relay has no link to copy instead
++		if (isRelayMediaUrl(freshSrc)) {
++			showMediaErrorModal(i18n, FAILED_TO_COPY_TO_CLIPBOARD_DESCRIPTOR, 'ui.media-menu-data.copy-media-error-modal');
++			return;
++		}
+ 		await TextCopyCommands.copy(i18n, freshSrc, true);
+ 		ToastCommands.createToast({
+ 			type: 'success',
+@@ -720,7 +728,8 @@ export function useMediaMenuData(props: MediaMenuDataProps, options: MediaMenuDa
+ 			handleCopyLink,
+ 			handleOpenLink,
+ 			handleCopyAttachmentId,
+-			canCopyAttachmentId: Boolean(attachmentId),
++			canCopyAttachmentId: Boolean(attachmentId) && relayOffers('copy_ids'), // relay-patch
++			canUseLink: !isRelayMediaUrl(originalSrc), // relay-patch
+ 			copyLinkLabel,
+ 			openLinkLabel,
+ 		}),
+@@ -829,14 +838,17 @@ export function useMediaMenuData(props: MediaMenuDataProps, options: MediaMenuDa
+ 			});
+ 		}
+ 		if (isMediaDownloadHidden(message.channelId, type)) return result;
++		// relay-patch: a file in Relay is only readable in this window, so it has no link
++		const hasLink = !isRelayMediaUrl(originalSrc);
++		const copyOnlyLinks = type === 'file' || getClipboardFileMediaType(type) !== null;
+ 		result.push({
+ 			items: [
+-				{
++				...(!hasLink && copyOnlyLinks ? [] : [{
+ 					id: mediaMenuItemIds.copy,
+ 					icon: <CopyMediaIcon size={20} data-flx="ui.action-menu.items.media-menu-data.groups.copy-media-icon" />,
+ 					label: copyLabel,
+ 					onClick: handleCopyMedia,
+-				},
++				}]),
+ 				{
+ 					id: mediaMenuItemIds.download,
+ 					icon: (
+@@ -845,7 +857,7 @@ export function useMediaMenuData(props: MediaMenuDataProps, options: MediaMenuDa
+ 					label: downloadLabel,
+ 					onClick: handleDownloadMedia,
+ 				},
+-				...(type === 'file'
++				...(type === 'file' || !hasLink
+ 					? []
+ 					: [
+ 							{
+@@ -855,14 +867,14 @@ export function useMediaMenuData(props: MediaMenuDataProps, options: MediaMenuDa
+ 								onClick: handleCopyLink,
+ 							},
+ 						]),
+-				{
++				...(!hasLink ? [] : [{
+ 					id: mediaMenuItemIds.openLink,
+ 					icon: (
+ 						<OpenMediaLinkIcon size={20} data-flx="ui.action-menu.items.media-menu-data.groups.open-media-link-icon" />
+ 					),
+ 					label: openLinkLabel,
+ 					onClick: handleOpenLink,
+-				},
++				}]),
+ 			],
+ 		});
+ 		return result;
+diff --git a/fluxer_app/src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx b/fluxer_app/src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
+index 1814d81..31b50dc 100644
+--- a/fluxer_app/src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
++++ b/fluxer_app/src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
+@@ -178,6 +178,7 @@ import {
+ 	VOICE_USER_VOLUME_DESCRIPTOR,
+ } from '@app/features/voice/utils/VoiceMessageDescriptors';
+ import {buildVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
+ import {
+ 	isGuildVoiceLikeChannelType,
+@@ -1460,14 +1461,17 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
+ 				},
+ 			});
+ 		}
+-		advancedActions.push({
+-			icon: <CopyIdIcon size={16} data-flx="ui.action-menu.items.voice-participant-menu-data.groups.copy-id-icon" />,
+-			label: i18n._(COPY_USER_ID_DESCRIPTOR),
+-			onClick: () => {
+-				onClose();
+-				TextCopyCommands.copy(i18n, user.id, true);
+-			},
+-		});
++		// relay-patch: these ids are made up on this PC, so nobody can use them
++		if (relayOffers('copy_ids')) {
++			advancedActions.push({
++				icon: <CopyIdIcon size={16} data-flx="ui.action-menu.items.voice-participant-menu-data.groups.copy-id-icon" />,
++				label: i18n._(COPY_USER_ID_DESCRIPTOR),
++				onClick: () => {
++					onClose();
++					TextCopyCommands.copy(i18n, user.id, true);
++				},
++			});
++		}
+ 		if (stageActions.length > 0) menuGroups.unshift({items: stageActions});
+ 		if (!isCurrentUser && volumeActions.length > 0) menuGroups.push({items: volumeActions});
+ 		const participantActions: Array<VoiceParticipantMenuLeafItem> = [
+diff --git a/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx b/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx
+index aff5e67..2392a69 100644
+--- a/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx
++++ b/fluxer_app/src/features/user/components/modals/UserProfileModal.tsx
+@@ -77,6 +77,7 @@ import {
+ } from '@app/features/user/utils/UserMessageDescriptors';
+ import * as CallUtils from '@app/features/voice/utils/CallUtils';
+ import {hasActiveDirectCallWithUser} from '@app/features/voice/utils/PrivateCallMenuUtils';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
+ import {PublicUserFlags, RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+ import {msg} from '@lingui/core/macro';
+@@ -414,18 +415,21 @@ export const UserProfileModal: UserProfileModalComponent = observer(
+ 						>
+ 							{i18n._(COPY_USERNAME_DESCRIPTOR)}
+ 						</MenuItem>
+-						<MenuItem
+-							icon={
+-								<IdentificationCardIcon data-flx="user.user-profile-modal.open-more-options-menu.identification-card-icon" />
+-							}
+-							onClick={() => {
+-								handleCopyUserId();
+-								props.onClose();
+-							}}
+-							data-flx="user.user-profile-modal.open-more-options-menu.menu-item.copy-user-id"
+-						>
+-							{i18n._(COPY_USER_ID_DESCRIPTOR)}
+-						</MenuItem>
++						{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++						{relayOffers('copy_ids') && (
++							<MenuItem
++								icon={
++									<IdentificationCardIcon data-flx="user.user-profile-modal.open-more-options-menu.identification-card-icon" />
++								}
++								onClick={() => {
++									handleCopyUserId();
++									props.onClose();
++								}}
++								data-flx="user.user-profile-modal.open-more-options-menu.menu-item.copy-user-id"
++							>
++								{i18n._(COPY_USER_ID_DESCRIPTOR)}
++							</MenuItem>
++						)}
+ 						<OpenUserInAdminPanelMenuItem
+ 							user={displayUser}
+ 							onClose={props.onClose}
 diff --git a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
 index ea9fd66..538cc3e 100644
 --- a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
@@ -1596,6 +2129,89 @@ index cf72b99..bfdd27d 100644
  	if (profile?.guild && profile.guildMember) {
  		return (
  			<div
+diff --git a/fluxer_app/src/features/user/components/profile/profile_card/ProfileCardActions.tsx b/fluxer_app/src/features/user/components/profile/profile_card/ProfileCardActions.tsx
+index cdafd56..51c7173 100644
+--- a/fluxer_app/src/features/user/components/profile/profile_card/ProfileCardActions.tsx
++++ b/fluxer_app/src/features/user/components/profile/profile_card/ProfileCardActions.tsx
+@@ -8,6 +8,7 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
+ import styles from '@app/features/user/components/profile/profile_card/ProfileCardActions.module.css';
+ import UserNote from '@app/features/user/state/UserNote';
+ import {EDIT_NOTE_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {useLingui} from '@lingui/react/macro';
+ import {ListPlusIcon, SnowflakeIcon} from '@phosphor-icons/react';
+ import {clsx} from 'clsx';
+@@ -72,38 +73,41 @@ export const ProfileCardActions: React.FC<ProfileCardActionsProps> = observer(({
+ 					</FocusRing>
+ 				</div>
+ 			)}
+-			<div
+-				className={clsx(styles.copyIdButtonContainer, isHovering && styles.copyIdButtonContainerVisible)}
+-				data-flx="user.profile.profile-card.profile-card-actions.copy-id-button-container"
+-			>
+-				<FocusRing
+-					offset={-2}
+-					focusTarget={copyIdButtonRef}
+-					ringTarget={copyIdButtonRef}
+-					data-flx="user.profile.profile-card.profile-card-actions.focus-ring--2"
++			{/* relay-patch: these ids are made up on this PC, so nobody can use them */}
++			{relayOffers('copy_ids') && (
++				<div
++					className={clsx(styles.copyIdButtonContainer, isHovering && styles.copyIdButtonContainerVisible)}
++					data-flx="user.profile.profile-card.profile-card-actions.copy-id-button-container"
+ 				>
+-					<Tooltip
+-						text={i18n._(COPY_USER_ID_DESCRIPTOR)}
+-						maxWidth="none"
+-						data-flx="user.profile.profile-card.profile-card-actions.tooltip--2"
++					<FocusRing
++						offset={-2}
++						focusTarget={copyIdButtonRef}
++						ringTarget={copyIdButtonRef}
++						data-flx="user.profile.profile-card.profile-card-actions.focus-ring--2"
+ 					>
+-						<button
+-							ref={copyIdButtonRef}
+-							type="button"
+-							onClick={() => TextCopyCommands.copy(i18n, userId)}
+-							className={styles.copyIdButton}
+-							aria-label={i18n._(COPY_USER_ID_DESCRIPTOR)}
+-							data-flx="user.profile.profile-card.profile-card-actions.copy-id-button"
++						<Tooltip
++							text={i18n._(COPY_USER_ID_DESCRIPTOR)}
++							maxWidth="none"
++							data-flx="user.profile.profile-card.profile-card-actions.tooltip--2"
+ 						>
+-							<SnowflakeIcon
+-								weight="bold"
+-								className={clsx(styles.iconMedium, styles.copyIdIconWrapper)}
+-								data-flx="user.profile.profile-card.profile-card-actions.icon-medium--2"
+-							/>
+-						</button>
+-					</Tooltip>
+-				</FocusRing>
+-			</div>
++							<button
++								ref={copyIdButtonRef}
++								type="button"
++								onClick={() => TextCopyCommands.copy(i18n, userId)}
++								className={styles.copyIdButton}
++								aria-label={i18n._(COPY_USER_ID_DESCRIPTOR)}
++								data-flx="user.profile.profile-card.profile-card-actions.copy-id-button"
++							>
++								<SnowflakeIcon
++									weight="bold"
++									className={clsx(styles.iconMedium, styles.copyIdIconWrapper)}
++									data-flx="user.profile.profile-card.profile-card-actions.icon-medium--2"
++								/>
++							</button>
++						</Tooltip>
++					</FocusRing>
++				</div>
++			)}
+ 		</>
+ 	);
+ });
 diff --git a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts b/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
 index 6c1860f..97a92db 100644
 --- a/fluxer_app/src/features/user/components/settings_utils/SettingsSearchIndex.ts
@@ -1634,3 +2250,122 @@ index 9405193..39beb21 100644
  	return !section.isVisible || section.isVisible();
  }
  
+diff --git a/fluxer_app/src/features/voice/components/VoiceE2EEIndicator.tsx b/fluxer_app/src/features/voice/components/VoiceE2EEIndicator.tsx
+index d1fe0af..f35befa 100644
+--- a/fluxer_app/src/features/voice/components/VoiceE2EEIndicator.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceE2EEIndicator.tsx
+@@ -15,6 +15,7 @@ import {
+ 	VOICE_P2P_INDICATOR_TOOLTIP_DESCRIPTOR,
+ } from '@app/features/voice/utils/VoiceMessageDescriptors';
+ import {relayCallState} from '@app/relay/voice/RelayCallState'; // relay-patch: Relay calls
++import {isRelayCallEncrypted} from '@app/relay/voice/RelayCallEncryption'; // relay-patch: Relay calls
+ import {isRelayShell} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay calls
+ import {useLingui} from '@lingui/react/macro';
+ import {observer} from 'mobx-react-lite';
+@@ -34,8 +35,10 @@ export const VoiceE2EEIndicator = observer(function VoiceE2EEIndicator({
+ 	useVoiceRuntimeVersion();
+ 	void VoiceRuntime.getAllVoiceStates();
+ 	if (isRelayShell()) {
+-		// relay-patch: Relay calls are always end-to-end encrypted; Rust reports a pause
+-		// (sound stops until the new call key is in) with its own text.
++		// relay-patch: Relay calls are end-to-end encrypted; Rust reports a pause
++		// (sound stops until the new call key is in) with its own text. Calls in an
++		// Open community are not: say nothing there.
++		if (!isRelayCallEncrypted(guildId, channelId)) return null;
+ 		const paused = VoiceRuntime.channelId === channelId ? relayCallState.encryptionPaused : null;
+ 		const descriptor =
+ 			paused === null
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+index d1d2acd..28fb744 100644
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+@@ -85,10 +85,6 @@ const SHOW_CALL_AVATARS_DESCRIPTOR = msg({
+ 	message: 'Show call avatars',
+ 	comment: 'Developer voice status menu option for displaying participant avatars.',
+ });
+-const SHOW_CONNECTION_ID_DESCRIPTOR = msg({
+-	message: 'Show connection ID',
+-	comment: 'Developer voice status menu option for displaying the voice connection identifier.',
+-});
+ const PING_MS_DESCRIPTOR = msg({
+ 	message: 'Ping: {currentLatency}ms',
+ 	comment: 'Compact latency badge on the voice control bar. {currentLatency} is an integer millisecond count.',
+@@ -175,20 +171,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
+ 					>
+ 						{i18n._(SHOW_CALL_AVATARS_DESCRIPTOR)}
+ 					</CheckboxItem>
+-					<CheckboxItem
+-						checked={showVoiceConnectionId}
+-						onCheckedChange={(checked) => {
+-							VoiceSettingsCommands.update({showVoiceConnectionId: checked});
+-							onClose();
+-						}}
+-						data-flx="voice.voice-connection-status.handle-voice-connection-status-context-menu.checkbox-item--2"
+-					>
+-						{i18n._(SHOW_CONNECTION_ID_DESCRIPTOR)}
+-					</CheckboxItem>
+ 				</MenuGroup>
+ 			));
+ 		},
+-		[showVoiceConnectionAvatarStack, showVoiceConnectionId, i18n],
++		[showVoiceConnectionAvatarStack, i18n],
+ 	);
+ 	const isPrivateChannel = channel.isPrivate();
+ 	const isStage = channel.isStage();
+diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceDetailsPopout.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceDetailsPopout.tsx
+index cbc1ba6..bb7a83d 100644
+--- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceDetailsPopout.tsx
++++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceDetailsPopout.tsx
+@@ -47,6 +47,7 @@ import type {
+ 	VoiceEngineV2TransportInfo as TransportInfo,
+ } from '@fluxer/voice_engine_v2/src/protocol/types';
+ import {msg} from '@lingui/core/macro';
++import {isRelayShell} from '@app/relay/voice/RelayShell'; // relay-patch: Relay calls
+ import {useLingui} from '@lingui/react/macro';
+ import {CaretDownIcon, DesktopIcon, DeviceMobileIcon, XIcon} from '@phosphor-icons/react';
+ import {AnimatePresence, motion} from 'framer-motion';
+@@ -380,7 +381,8 @@ export const VoiceDetailsPopout = observer(({onClose, hideHeader = false}: Voice
+ 						title={i18n._(SESSION_DESCRIPTOR)}
+ 						data-flx="voice.voice-connection-status.voice-details-popout.popout-stats-section"
+ 					>
+-						{connectionId && (
++						{/* relay-patch: Relay's connection id is a number for the server, not for people */}
++						{connectionId && !isRelayShell() && (
+ 							<PopoutStatRow
+ 								label={i18n._(DEVICE_DESCRIPTOR)}
+ 								value={
+diff --git a/fluxer_app/src/features/voice/state/PopoutWindowManager.ts b/fluxer_app/src/features/voice/state/PopoutWindowManager.ts
+index 5ead63b..2e1ddf4 100644
+--- a/fluxer_app/src/features/voice/state/PopoutWindowManager.ts
++++ b/fluxer_app/src/features/voice/state/PopoutWindowManager.ts
+@@ -2,6 +2,7 @@
+ 
+ import {Logger} from '@app/features/platform/utils/AppLogger';
+ import {getElectronAPI} from '@app/features/ui/utils/NativeUtils';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
+ import {makeAutoObservable, runInAction} from 'mobx';
+ 
+ const logger = new Logger('PopoutWindowManager');
+@@ -48,6 +49,8 @@ export function getVoiceCallPopoutKey(channelId: string): string {
+ }
+ 
+ export function isVoicePopoutSupported(): boolean {
++	// relay-patch: a second WebView2 window cannot reach Relay's own page address
++	if (!relayOffers('call_windows')) return false;
+ 	const electronApi = getElectronAPI();
+ 	if (electronApi) return typeof electronApi.popoutSetAlwaysOnTop === 'function';
+ 	return typeof window !== 'undefined' && typeof window.open === 'function';
+diff --git a/fluxer_app/src/features/voice/state/VoiceSettings.ts b/fluxer_app/src/features/voice/state/VoiceSettings.ts
+index 82bdf7a..e4c2857 100644
+--- a/fluxer_app/src/features/voice/state/VoiceSettings.ts
++++ b/fluxer_app/src/features/voice/state/VoiceSettings.ts
+@@ -678,7 +678,8 @@ class VoiceSettings {
+ 	}
+ 
+ 	get showVoiceConnectionId(): boolean {
+-		return this.showVoiceConnectionIdPrefV2;
++		// relay-patch: Relay's connection ids are numbers for the server, not for people
++		return false;
+ 	}
+ 
+ 	set showVoiceConnectionId(value: boolean) {
