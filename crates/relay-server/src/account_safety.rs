@@ -16,6 +16,7 @@ const FAILURES_ALLOWED: u32 = 5;
 const FAILURE_WINDOW_SECONDS: u64 = 5 * 60;
 /// One export is built at a time; it reads the database in small steps.
 static EXPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+const EXPORT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 static FAILURES: Mutex<Option<HashMap<String, (u32, u64)>>> = Mutex::new(None);
 
 pub(super) fn confirmation_required() -> ApiError {
@@ -449,12 +450,17 @@ pub(super) async fn export(
             require_confirmation(&db, &auth)?;
         }
     }
-    let permit = EXPORTS.try_acquire().map_err(|_| {
-        ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Another data download is being prepared. Try again in a minute.",
-        )
-    })?;
+    // Most exports take well under a second, so wait for the one before it
+    // instead of turning away the second person who asks.
+    let permit = match tokio::time::timeout(EXPORT_WAIT, EXPORTS.acquire()).await {
+        Ok(Ok(permit)) => permit,
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Another data download is being prepared. Try again in a minute.",
+            ))
+        }
+    };
     let username = auth.user.username.clone();
     let worker_state = state.clone();
     let file = tokio::task::spawn_blocking(move || {

@@ -306,7 +306,14 @@ async fn incoming_datagrams(
 async fn outgoing(peer: Arc<Peer>, worker: Arc<Mutex<Option<SocketAddr>>>) {
     let mut drops = crate::DatagramDrops::default();
     let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
-    while let Ok((length, from)) = peer.socket.recv_from(&mut buffer).await {
+    loop {
+        let (length, from) = match peer.socket.recv_from(&mut buffer).await {
+            Ok(received) => received,
+            Err(_) => {
+                crate::after_udp_error().await;
+                continue;
+            }
+        };
         if Some(from) != *worker.lock().unwrap() || length > MAX_DATAGRAM {
             continue;
         }

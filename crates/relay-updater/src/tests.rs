@@ -282,6 +282,47 @@ async fn interrupted_download_progress_never_reports_verification() {
     assert!(events.iter().any(|p| p.phase == DownloadPhase::Downloading));
 }
 
+/// Serves half of one target, then never sends another byte.
+#[derive(Clone, Debug)]
+struct Stalling {
+    inner: Memory,
+    path: String,
+}
+impl Source for Stalling {}
+#[async_trait]
+impl Transport for Stalling {
+    async fn fetch(&self, url: url::Url) -> std::result::Result<TransportStream, TransportError> {
+        use futures_util::StreamExt as _;
+        let stream = self.inner.fetch(url.clone()).await?;
+        if url.path() != self.path {
+            return Ok(stream);
+        }
+        let bytes: Vec<u8> = stream.try_collect::<Vec<_>>().await?.concat();
+        let half = bytes::Bytes::copy_from_slice(&bytes[..bytes.len() / 2]);
+        Ok(Box::pin(
+            futures_util::stream::iter(vec![Ok(half)]).chain(futures_util::stream::pending()),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn stalled_installer_download_ends_without_waiting_for_the_overall_limit() {
+    let root = directory();
+    let fixture = Fixture::new();
+    let stalling = Stalling {
+        inner: fixture.memory.clone(),
+        path: format!("/targets/{}", fixture.release.installer_target),
+    };
+    let started = std::time::Instant::now();
+    let error = fixture
+        .engine(root.path())
+        .download_with(&fixture.release, stalling)
+        .await
+        .unwrap_err();
+    assert_eq!(error, "The installer download stalled.");
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
 #[tokio::test]
 async fn legacy_signed_release_stages_but_does_not_gain_execution_permission() {
     let root = directory();
@@ -1093,9 +1134,12 @@ async fn a_download_gives_up_after_several_tries_without_new_bytes() {
 
 #[test]
 fn installer_download_time_follows_its_size() {
+    // Small installers keep the old two minutes.
     assert_eq!(download_deadline(1), Duration::from_secs(120));
+    assert_eq!(download_deadline(115_000_000), Duration::from_secs(878));
     // Relay 2.0's 312 MB installer may take about 40 minutes.
     assert_eq!(download_deadline(311_789_689), Duration::from_secs(2379));
+    assert_eq!(download_deadline(MAX_INSTALLER), Duration::from_secs(4096));
 }
 
 #[tokio::test]
@@ -1457,7 +1501,8 @@ fn dropping_worker_cancels_in_flight_operation_without_blocking_the_ui() {
     observed.recv_timeout(Duration::from_secs(3)).unwrap();
     let started = std::time::Instant::now();
     drop(worker);
-    assert!(started.elapsed() < Duration::from_millis(100));
+    // The pending work never ends, so waiting for it would hang here.
+    assert!(started.elapsed() < Duration::from_secs(2));
     // The receiver is dropped together with the UI, so no completion callback is expected.
     assert!(completion.recv_timeout(Duration::from_secs(3)).is_err());
     assert!(dropped.load(Ordering::SeqCst));

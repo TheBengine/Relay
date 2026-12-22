@@ -126,14 +126,21 @@ async fn pump<R, W>(
                 .await
                 .ok()?
                 .ok()?;
-            socket_out.send(&packet[..size]).await.ok()?;
+            // An error here is about an earlier packet, sent while the media
+            // server was away, and this one was not sent: send it once more.
+            if socket_out.send(&packet[..size]).await.is_err() {
+                let _ = socket_out.send(&packet[..size]).await;
+            }
         }
     };
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INCOMING_QUEUE);
     let incoming_read = async move {
         let mut packet = [0; MAX_PACKET + 1];
         loop {
-            let size = timeout(idle, socket.recv(&mut packet)).await.ok()?.ok()?;
+            let Ok(size) = timeout(idle, socket.recv(&mut packet)).await.ok()? else {
+                crate::after_udp_error().await;
+                continue;
+            };
             if size == 0 {
                 return None::<()>;
             }
@@ -168,6 +175,47 @@ async fn pump<R, W>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_media_server_restart_does_not_end_the_tunnel() {
+        let sfu = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = sfu.local_addr().unwrap();
+        let tunnel_udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        tunnel_udp.connect(address).await.unwrap();
+        let (mut peer, server) = tokio::io::duplex(4096);
+        let (server_read, server_write) = tokio::io::split(server);
+        let handle = tokio::spawn(pump(
+            server_read,
+            server_write,
+            Arc::new(tunnel_udp),
+            Duration::from_secs(5),
+            Duration::from_secs(2),
+        ));
+        // Nobody listens: the system answers each packet with an error.
+        drop(sfu);
+        for _ in 0..3 {
+            peer.write_u16(4).await.unwrap();
+            peer.write_all(b"lost").await.unwrap();
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        assert!(!handle.is_finished());
+        let sfu = UdpSocket::bind(address).await.unwrap();
+        peer.write_u16(4).await.unwrap();
+        peer.write_all(b"back").await.unwrap();
+        let mut packet = [0; 16];
+        let (size, from) = timeout(Duration::from_secs(2), sfu.recv_from(&mut packet))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&packet[..size], b"back");
+        sfu.send_to(b"hello", from).await.unwrap();
+        let size = timeout(Duration::from_secs(2), peer.read_u16())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(size, 5);
+        handle.abort();
+    }
 
     #[tokio::test]
     async fn slow_writer_drops_excess_datagrams_without_closing_tunnel() {
