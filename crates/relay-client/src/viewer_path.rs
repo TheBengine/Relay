@@ -1,0 +1,177 @@
+//! How much picture the slowest viewer's connection takes.
+//!
+//! WebRTC measures only our own way to the video server. When a viewer's way
+//! from there takes less than we send, that viewer gets a new picture every few
+//! seconds, however good our connection is. What we can see of it: a viewer who
+//! cannot go on asks for a key frame, and the server passes that on. Servers and
+//! viewers of every version do so.
+use std::time::{Duration, Instant};
+
+/// Requests further apart than this have nothing to do with each other.
+const TOGETHER: Duration = Duration::from_secs(10);
+/// What was sent before a change is still on its way for this long.
+const SETTLE: Duration = Duration::from_secs(5);
+/// Someone who joins needs one key frame.
+const JOINING: Duration = Duration::from_secs(4);
+/// A higher rate is tried after this long without requests, and twice as long
+/// after every time it was too much.
+const TRY_MORE_AFTER: Duration = Duration::from_secs(15);
+const TRY_MORE_AT_MOST: Duration = Duration::from_secs(300);
+/// Readable text at a few pictures per second still fits in this.
+const LEAST: u64 = 200_000;
+
+pub(crate) struct ViewerPath {
+    /// What was chosen, in bits per second. The limit never goes above it.
+    chosen: u64,
+    limit: Option<u64>,
+    /// The rate that worked before the higher one being tried now.
+    worked: Option<u64>,
+    /// After a change a single request is enough to act on.
+    alert: bool,
+    requests: Vec<Instant>,
+    ignore_until: Instant,
+    clean_since: Instant,
+    try_more_after: Duration,
+}
+
+impl ViewerPath {
+    pub(crate) fn new(chosen: u64, now: Instant) -> Self {
+        Self {
+            chosen,
+            limit: None,
+            worked: None,
+            alert: false,
+            requests: Vec::new(),
+            ignore_until: now + JOINING,
+            clean_since: now,
+            try_more_after: TRY_MORE_AFTER,
+        }
+    }
+
+    /// Bits per second which reach everybody, or `None` without a known limit.
+    pub(crate) fn limit(&self) -> Option<u64> {
+        self.limit
+    }
+
+    /// Someone joined or keys changed: key frames are asked for either way.
+    pub(crate) fn expect_requests(&mut self, now: Instant) {
+        self.ignore_until = self.ignore_until.max(now + JOINING);
+    }
+
+    /// Called for every sample: whether key frames were asked for since the
+    /// last one, and the bits per second sent meanwhile.
+    pub(crate) fn observe(&mut self, asked: bool, sent: u64, now: Instant) {
+        if asked && now >= self.ignore_until {
+            self.requests.push(now);
+            self.clean_since = now;
+        }
+        self.requests.retain(|at| now.saturating_duration_since(*at) < TOGETHER);
+        let clean = now.saturating_duration_since(self.clean_since);
+        if self.requests.len() >= if self.alert { 1 } else { 2 } {
+            if let Some(worked) = self.worked.take() {
+                self.limit = Some(worked);
+                self.try_more_after = (self.try_more_after * 2).min(TRY_MORE_AT_MOST);
+            } else if sent > LEAST {
+                // Less than that already: the rate is not what is wrong.
+                let now_at = self.limit.map_or(sent, |limit| limit.min(sent));
+                self.limit = Some((now_at / 2).max(LEAST).min(self.chosen));
+            }
+            self.requests.clear();
+            self.alert = true;
+            self.ignore_until = now + SETTLE;
+            self.clean_since = now + SETTLE;
+        } else if let Some(limit) = self.limit.filter(|_| clean >= self.try_more_after) {
+            self.worked = Some(limit);
+            self.limit = Some(limit * 3 / 2).filter(|more| *more < self.chosen);
+            self.alert = true;
+            self.clean_since = now;
+        } else if clean >= TOGETHER {
+            self.alert = false;
+            self.worked = None;
+            if self.limit.is_none() {
+                self.try_more_after = TRY_MORE_AFTER;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A share of `chosen` to a viewer whose way takes `takes`, for `seconds`.
+    /// Above that the viewer asks about every four seconds, as measured with a
+    /// real server and viewer. Returns the rate sent in every two seconds.
+    fn share(path: &mut ViewerPath, chosen: u64, takes: u64, start: Instant, seconds: u64) -> Vec<u64> {
+        (0..seconds / 2)
+            .map(|n| {
+                let sent = path.limit().unwrap_or(chosen);
+                path.observe(sent > takes && n % 2 == 0, sent, start + Duration::from_secs(n * 2));
+                sent
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_slow_viewer_gets_what_fits_within_half_a_minute() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(950_000, start);
+        let sent = share(&mut path, 950_000, 400_000, start, 30);
+        assert!(*sent.last().unwrap() <= 400_000, "{sent:?}");
+        assert!(*sent.last().unwrap() >= LEAST);
+    }
+
+    #[test]
+    fn a_large_share_comes_down_step_by_step() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(8_000_000, start);
+        let sent = share(&mut path, 8_000_000, 400_000, start, 60);
+        assert!(*sent.last().unwrap() <= 400_000, "{sent:?}");
+    }
+
+    #[test]
+    fn a_higher_rate_is_tried_ever_less_often() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(950_000, start);
+        let sent = share(&mut path, 950_000, 400_000, start, 1200);
+        let after = |from: usize| sent[from..].iter().filter(|rate| **rate > 400_000).count();
+        assert!(after(30) * 100 / (sent.len() - 30) < 8, "too much is sent rarely");
+        assert!(after(300) <= after(30) / 2, "and less and less");
+        assert!(sent[30..].iter().all(|rate| *rate >= LEAST));
+    }
+
+    #[test]
+    fn everything_comes_back_when_the_way_is_free_again() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(4_000_000, start);
+        share(&mut path, 4_000_000, 400_000, start, 40);
+        assert!(path.limit().is_some());
+        share(&mut path, 4_000_000, u64::MAX, start + Duration::from_secs(40), 180);
+        assert_eq!(path.limit(), None);
+    }
+
+    #[test]
+    fn joining_and_single_requests_change_nothing() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(4_000_000, start);
+        for second in 0..300u64 {
+            let now = start + Duration::from_secs(second);
+            if second % 20 == 0 {
+                path.expect_requests(now);
+            }
+            // A newcomer's request and its repetition, and a lost one later.
+            path.observe([1, 3, 15].contains(&(second % 20)), 4_000_000, now);
+            assert_eq!(path.limit(), None, "after {second} s");
+        }
+    }
+
+    #[test]
+    fn a_still_picture_is_not_made_worse_for_a_lossy_viewer() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(4_000_000, start);
+        for second in 0..60 {
+            path.observe(true, 60_000, start + Duration::from_secs(second));
+        }
+        assert_eq!(path.limit(), None);
+    }
+}

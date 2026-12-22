@@ -58,6 +58,8 @@ mod silero_vad;
 mod self_listen;
 mod server_icon_cache;
 mod voice_priority;
+#[cfg(feature = "native-rtc")]
+mod viewer_path;
 mod delay_estimate;
 mod device_follow;
 mod device_watch;

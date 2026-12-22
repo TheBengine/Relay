@@ -649,6 +649,8 @@ struct Publication {
     /// Key frames to ask for after a key change (`KEYFRAMES_AFTER_KEY_CHANGE`).
     keyframes_due: Vec<Instant>,
     rate_bitrate: Option<u64>,
+    /// The viewers' limit the software encoder was last told.
+    told_limit: Option<u64>,
     adaptive_samples: u64,
     #[cfg(test)]
     recovery_pause: Option<RecoveryPause>,
@@ -1371,6 +1373,7 @@ fn request_keyframes(publications: &mut HashMap<bool, Publication>, waits: &[Dur
     let now = Instant::now();
     for publication in publications.values_mut() {
         publication.keyframes_due = waits.iter().map(|wait| now + *wait).collect();
+        publication.adaptation.expect_key_frame_requests(now);
     }
 }
 
@@ -1991,6 +1994,7 @@ fn begin_video_rebind(
     current.outbound_mbps = None;
     current.sent_video = None;
     current.rate_bitrate = None;
+    current.told_limit = None;
     current.next_frame = None;
     current
         .adaptation
@@ -2863,6 +2867,7 @@ async fn recover_software_publication_inner(
     current.outbound_mbps = None;
     current.sent_video = None;
     current.rate_bitrate = None;
+    current.told_limit = None;
     current.next_frame = None;
     current
         .adaptation
@@ -3187,6 +3192,7 @@ async fn start_publication(
         next_preview_us: None,
         keyframes_due: Vec::new(),
         rate_bitrate: None,
+        told_limit: None,
         adaptive_samples: 0,
         #[cfg(test)]
         recovery_pause: None,
@@ -3496,6 +3502,8 @@ struct VideoSample {
     timestamp: i64,
     encoded: u32,
     bytes_sent: u64,
+    /// Key frames asked for by the video server or, through it, by viewers.
+    key_frames_asked: u32,
     pressure: VideoPressure,
     width: u32,
     height: u32,
@@ -3536,6 +3544,7 @@ fn video_sample(stats: &[livekit::webrtc::stats::RtcStats]) -> Option<VideoSampl
             timestamp: outbound.rtc.timestamp,
             encoded: data.frames_encoded,
             bytes_sent: outbound.sent.bytes_sent,
+            key_frames_asked: data.pli_count.saturating_add(data.fir_count),
             pressure,
             width: data.frame_width,
             height: data.frame_height,
@@ -3687,6 +3696,24 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
                 crate::voice_priority::report_bandwidth_limit(at);
             }
         }
+        if let (Some((sent, at)), Some(previous), Some(current)) =
+            (publication.outbound_mbps, &publication.previous_sample, &sample)
+        {
+            let asked = current.key_frames_asked > previous.key_frames_asked;
+            let before = publication.adaptation.viewer_limit();
+            publication.adaptation.observe_viewers(asked, (sent * 1_000_000.0) as u64, at);
+            let limit = publication.adaptation.viewer_limit();
+            if limit != before {
+                log_line!(
+                    "video",
+                    "{}: {} key frames asked for, {:.0} kbit/s sent, now at most {}",
+                    if camera { "camera" } else { "screen" },
+                    current.key_frames_asked,
+                    sent * 1000.0,
+                    limit.map_or("what was chosen".into(), |limit| format!("{} kbit/s", limit / 1000)),
+                );
+            }
+        }
         publication.previous_sample_at = sampled_at;
         publication.previous_sample = sample;
         if publication.options.adaptive_video && pressure != VideoPressure::Unknown {
@@ -3694,6 +3721,15 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
         }
         if publication.options.adaptive_video {
             publication.adaptation.observe(pressure, now);
+        }
+        let limit = publication.adaptation.viewer_limit();
+        if limit != publication.told_limit && !publication.pipeline.hardware() {
+            // The hardware encoder reads the limit with every frame.
+            let track = state.tracks.lock().ok().and_then(|tracks| tracks.get(&camera).cloned());
+            let most = limit.unwrap_or(publication.options.target_bitrate().into());
+            if track.is_some_and(|track| track.set_max_bitrate(most)) {
+                publication.told_limit = limit;
+            }
         }
     }
     if publication.stats_task.is_none() && Instant::now() >= publication.next_stats {

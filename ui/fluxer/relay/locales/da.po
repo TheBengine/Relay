@@ -1044,8 +1044,8 @@ msgstr "Maksimal billedhastighed"
 msgid "Adapt screen quality automatically"
 msgstr "Tilpas skærmdelingens kvalitet automatisk"
 
-msgid "Lower resolution or frame rate when your connection or processor is busy. Restore quality when conditions improve. Applies to your next share."
-msgstr "Sænker opløsning eller billedhastighed, når forbindelsen eller processoren er belastet. Kvaliteten stiger igen, når der er plads til det. Gælder fra næste skærmdeling."
+msgid "Lower resolution or frame rate when your connection, your processor or a viewer cannot keep up. Restore quality when conditions improve. Applies to your next share."
+msgstr "Sænker opløsning eller billedhastighed, når din forbindelse, din processor eller en seer ikke kan følge med. Kvaliteten stiger igen, når der er plads til det. Gælder fra næste skærmdeling."
 
 msgid "Hardware encoding takes priority. Choose Automatic under Advanced video encoding to send quality layers to viewers."
 msgstr "Hardwarekodning har førsteprioritet. Vælg Automatisk under avanceret videokodning for at sende flere kvalitetslag til seerne."

@@ -14,6 +14,8 @@ parser.add_argument('--server', type=pathlib.Path, required=True)
 parser.add_argument('--sfu', type=pathlib.Path, required=True)
 parser.add_argument('--test-binary', type=pathlib.Path, required=True)
 parser.add_argument('--timeout', type=int, default=90)
+parser.add_argument('--viewers-take', type=int, metavar='KBIT',
+                    help='slow the way from the SFU to viewers down to this; needs root and a network of its own (unshare -n)')
 parser.add_argument('tests', nargs='+', help='names of ignored tests to run, in order')
 args = parser.parse_args()
 
@@ -69,8 +71,33 @@ def start(name: str, command: list[str], url: str, **options) -> None:
             time.sleep(.1)
 
 
+def slow_down(kbit: int) -> None:
+    """Large packets from the SFU go through a slow line that holds half a second."""
+    routes = subprocess.run(['ip', 'route'], check=True, capture_output=True, text=True).stdout
+    assert not routes, 'run this under "unshare -n"; it changes the network'
+    for command in (
+        'ip link set lo up',
+        # WebRTC looks for more than a loopback device.
+        'ip link add relaytest type veth peer name relaypeer',
+        'ip link set relaypeer up',
+        'ip addr add 10.77.0.1/24 dev relaytest',
+        'ip link set relaytest up',
+        'ip route add default dev relaytest',
+        'tc qdisc add dev lo root handle 1: htb default 1 r2q 1000',
+        'tc class add dev lo parent 1: classid 1:1 htb rate 10gbit',
+        f'tc class add dev lo parent 1: classid 1:2 htb rate {kbit}kbit burst 5k',
+        f'tc qdisc add dev lo parent 1:2 bfifo limit {kbit * 1000 // 8 // 2}',
+        # Small ones are the SFU's answers to the one who shares.
+        f'tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip sport {sfu_udp} 0xffff match u16 0x0000 0xfe00 at 2 flowid 1:1',
+        f'tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip sport {sfu_udp} 0xffff flowid 1:2',
+    ):
+        subprocess.run(command.split(), check=True)
+
+
 failed = []
 try:
+    if args.viewers_take:
+        slow_down(args.viewers_take)
     start('sfu', [str(args.sfu.resolve()), '--config', str(config)], f'http://127.0.0.1:{sfu_port}/')
     start('server', [str(args.server.resolve()), '--bind', '127.0.0.1', '--port', str(port), '--udp-port', str(udp),
                      '--data', str(data), '--name', 'RTC fixture'], f'http://127.0.0.1:{port}/health', env=env)

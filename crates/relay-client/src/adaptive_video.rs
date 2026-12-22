@@ -1,5 +1,6 @@
 //! Stable output profiles under real RTC encoder feedback, bounded by user choice.
 use crate::capture::{CaptureOptions, CaptureQuality, VideoPriority};
+use crate::viewer_path::ViewerPath;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -27,6 +28,9 @@ pub(crate) struct AdaptiveVideo {
     pressure: VideoPressure,
     /// Temporary voice protection also applies with manual quality.
     voice_first: bool,
+    /// What the slowest viewer's connection takes. Not used for layered shares:
+    /// there the server gives each viewer the layers that fit.
+    viewers: Option<ViewerPath>,
 }
 
 impl AdaptiveVideo {
@@ -43,7 +47,42 @@ impl AdaptiveVideo {
             last_change: None,
             pressure: VideoPressure::Unknown,
             voice_first: false,
+            viewers: (options.adaptive_video && !options.layered_screen)
+                .then(|| ViewerPath::new(options.target_bitrate().into(), Instant::now())),
         }
+    }
+
+    /// Whether viewers asked for key frames since the last sample, and the bits
+    /// per second sent meanwhile.
+    pub(crate) fn observe_viewers(&mut self, asked: bool, sent: u64, now: Instant) {
+        if let Some(viewers) = &mut self.viewers {
+            viewers.observe(asked, sent, now);
+        }
+    }
+
+    /// Someone joined, or the keys of the call changed.
+    pub(crate) fn expect_key_frame_requests(&mut self, now: Instant) {
+        if let Some(viewers) = &mut self.viewers {
+            viewers.expect_requests(now);
+        }
+    }
+
+    pub(crate) fn viewer_limit(&self) -> Option<u64> {
+        self.viewers.as_ref().and_then(ViewerPath::limit)
+    }
+
+    /// The first step whose picture looks right at the rate the viewers get.
+    fn step(&self) -> usize {
+        let Some(limit) = self.viewer_limit() else { return self.index };
+        let last = self.profiles.len() - 1;
+        (self.index..last)
+            .find(|step| {
+                let VideoProfile { quality, fps } = self.profiles[*step];
+                let (width, height) = quality.dimensions();
+                // About 0.03 bits per pixel, which text and calm films need.
+                u64::from(width) * u64::from(height) * u64::from(fps) * 3 / 100 <= limit
+            })
+            .unwrap_or(last)
     }
 
     /// Restore the selected limits when the voice detector releases pressure.
@@ -61,7 +100,7 @@ impl AdaptiveVideo {
     }
 
     pub(crate) fn profile(&self) -> VideoProfile {
-        let index = self.index + usize::from(self.voice_first);
+        let index = self.step() + usize::from(self.voice_first);
         let mut profile = self.profiles[index.min(self.profiles.len() - 1)];
         if self.voice_first {
             if profile.quality.dimensions().1 > 720 {
@@ -75,6 +114,10 @@ impl AdaptiveVideo {
     /// Reserve room for Opus and transport overhead on constrained uplinks.
     /// The native encoder has a 100 kbps minimum. Never raise an RTC request.
     pub(crate) fn video_budget(&self, requested: Option<u64>) -> Option<u64> {
+        let requested = match self.viewer_limit() {
+            Some(limit) => Some(requested.map_or(limit, |requested| requested.min(limit))),
+            None => requested,
+        };
         if !self.voice_first {
             return requested;
         }
@@ -136,6 +179,9 @@ impl AdaptiveVideo {
             CaptureQuality::Source => "Source (up to 4K)",
         };
         let reason = match self.pressure {
+            VideoPressure::Healthy if self.viewer_limit().is_some() => {
+                "lowered for a viewer on a slow connection"
+            }
             VideoPressure::Healthy => "connection stable",
             VideoPressure::Bandwidth => "bandwidth limited",
             VideoPressure::Cpu => "encoder busy",
@@ -312,6 +358,38 @@ mod tests {
         );
         let smallest = CaptureOptions { quality: P480, fps: 15, ..options(VideoPriority::Motion) };
         assert_eq!(AdaptiveVideo::new(smallest).profiles(), [at(P480, 15)]);
+    }
+
+    #[test]
+    fn a_viewer_on_a_slow_connection_lowers_the_picture_to_what_fits() {
+        let slow = |options: CaptureOptions, sent: u64| {
+            let now = Instant::now();
+            let mut policy = AdaptiveVideo::new(options);
+            for second in [6, 10] {
+                policy.observe_viewers(true, sent, now + Duration::from_secs(second));
+            }
+            policy
+        };
+        let options = CaptureOptions {
+            quality: CaptureQuality::P1080, fps: 30, adaptive_video: true, ..Default::default()
+        };
+        let policy = slow(options, 4_000_000);
+        assert_eq!(policy.viewer_limit(), Some(2_000_000));
+        assert_eq!(policy.profile(), VideoProfile { quality: CaptureQuality::P1080, fps: 30 });
+        assert_eq!(policy.video_budget(None), Some(2_000_000));
+        assert_eq!(policy.video_budget(Some(300_000)), Some(300_000), "never above WebRTC's own");
+        let policy = slow(options, 800_000);
+        assert_eq!(policy.profile(), VideoProfile { quality: CaptureQuality::P480, fps: 15 });
+        assert_eq!(policy.video_budget(None), Some(400_000));
+        // The user's own fixed choice stays, and layers already fit each viewer.
+        for options in [
+            CaptureOptions { adaptive_video: false, ..options },
+            CaptureOptions { layered_screen: true, ..options },
+        ] {
+            let policy = slow(options, 800_000);
+            assert_eq!(policy.viewer_limit(), None);
+            assert_eq!(policy.profile().quality, CaptureQuality::P1080);
+        }
     }
 
     #[test]

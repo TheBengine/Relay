@@ -121,7 +121,7 @@ pub(super) fn recovery_fixture_publication(
         next_frame: None,
         next_preview_us: None,
         keyframes_due: Vec::new(),
-        rate_bitrate: None,
+        rate_bitrate: None, told_limit: None,
         adaptive_samples: 0,
         recovery_pause: None,
         #[cfg(target_os = "windows")]
@@ -689,7 +689,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         next_frame: None,
         next_preview_us: None,
         keyframes_due: Vec::new(),
-        rate_bitrate: None,
+        rate_bitrate: None, told_limit: None,
         adaptive_samples: 0,
         recovery_pause: None,
         #[cfg(target_os = "windows")]
@@ -1596,13 +1596,13 @@ async fn video_upload_is_measured_without_enabling_adaptive_quality() {
     publication.next_stats = Instant::now() + Duration::from_secs(10);
     publication.previous_sample = Some(VideoSample {
         id: "owned-upload".into(), timestamp: 100, encoded: 50,
-        bytes_sent: 500_000, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
+        bytes_sent: 500_000, key_frames_asked: 0, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
     });
     publication.previous_sample_at = Some(Instant::now() - Duration::from_secs(2));
     publication.stats_task = Some(tokio::spawn(async {
         Some((VideoSample {
             id: "owned-upload".into(), timestamp: 200, encoded: 100,
-            bytes_sent: 1_500_000, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
+            bytes_sent: 1_500_000, key_frames_asked: 0, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
         }, Instant::now()))
     }));
     while !publication.stats_task.as_ref().unwrap().is_finished() {
@@ -1647,7 +1647,7 @@ async fn video_upload_uses_collection_time_and_rejects_delayed_stale_results() {
     let now = Instant::now();
     let sample = VideoSample {
         id: "owned-delayed-upload".into(), timestamp: 100, encoded: 50,
-        bytes_sent: 500_000, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
+        bytes_sent: 500_000, key_frames_asked: 0, pressure: VideoPressure::Bandwidth, width: 1280, height: 720,
     };
     // Old completed work must not look freshly collected or affect adaptation.
     consume(&mut publication, &state, sample.clone(), now - Duration::from_secs(6)).await;
@@ -1671,7 +1671,7 @@ async fn video_upload_uses_collection_time_and_rejects_delayed_stale_results() {
 fn measured_video_upload_rejects_reset_stale_and_nonprogressing_samples() {
     let previous = VideoSample {
         id: "screen-sender".into(), timestamp: 100, encoded: 50,
-        bytes_sent: 500_000, pressure: VideoPressure::Unknown, width: 1920, height: 1080,
+        bytes_sent: 500_000, key_frames_asked: 0, pressure: VideoPressure::Unknown, width: 1920, height: 1080,
     };
     let current = VideoSample {
         timestamp: 200, encoded: 100, bytes_sent: 1_500_000,
