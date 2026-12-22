@@ -2391,7 +2391,7 @@ fn store_local(core: &Core) {
         .and_then(|()| std::fs::write(&temporary, text))
         .and_then(|()| std::fs::rename(&temporary, &path));
     if let Err(error) = written {
-        eprintln!("relay-web: could not keep saved messages: {error}");
+        log_line!("bridge", "could not keep saved messages: {error}");
     }
 }
 
@@ -3606,7 +3606,7 @@ fn on_update(core: &mut Core, update: &Update) {
             // The network's fault, not the message's: it is sent again.
             let again = crate::network::is_connection_error(error).then_some(3_000);
             if again.is_none() {
-                eprintln!("relay-web: a message was not sent: {error}");
+                log_line!("messages", "a message was not sent: {error}");
             }
             send_failed(
                 core,

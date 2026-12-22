@@ -251,7 +251,7 @@ pub(super) fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
     staged.persist(path).map_err(|e| e.to_string())?;
     Ok(())
 }
-fn tree(path: &Path) -> Result<()> {
+pub(super) fn tree(path: &Path) -> Result<()> {
     guard(path)?;
     let mut pending = vec![path.to_path_buf()];
     let mut count = 0;

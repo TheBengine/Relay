@@ -1379,13 +1379,6 @@ impl Network {
         }
     }
 
-    /// The network worker ended although nobody closed it: nothing sent here
-    /// will be answered any more.
-    pub(crate) fn stopped(&self) -> bool {
-        !self.shutdown.load(Ordering::Acquire)
-            && self.worker.as_ref().is_some_and(|worker| worker.is_finished())
-    }
-
     pub fn next_capture_generation(&self, camera: bool) -> u64 {
         self.capture_epochs[usize::from(camera)].fetch_add(1, Ordering::SeqCst) + 1
     }
@@ -2835,7 +2828,7 @@ impl Worker {
             .map_or(self.remember_session, |m| m.remembered);
         crate::embedded_network::bind_identity(&url, &bootstrap.server_id)?;
         if moved.is_none() && crate::service_route::prefer(&self.http, &url, &session.token, &bootstrap).is_err() {
-            eprintln!("Iroh unavailable. Keeping the verified HTTPS connection.");
+            log_line!("network", "Iroh unavailable. Keeping the verified HTTPS connection.");
         }
         if moved.as_ref().is_some_and(|m| m.origin.url == url)
             && self.connection.as_ref().is_some_and(|c| c.url == url)
@@ -4253,7 +4246,9 @@ impl Worker {
         let mut child = command
             .spawn()
             .map_err(|_| "Cannot start the local server executable.")?;
-        for _ in 0..40 {
+        // An upgraded database or a slow disk can take much longer than usual.
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while Instant::now() < deadline {
             if child
                 .try_wait()
                 .map_err(|_| "Cannot check the server process.")?
@@ -4350,16 +4345,19 @@ impl Worker {
         let mut launcher = command
             .spawn()
             .map_err(|_| "Cannot launch the local hosting stack.")?;
-        let deadline = Instant::now() + Duration::from_secs(60);
+        // The script has its own, shorter limits for each part and ends with
+        // the reason. Giving up before it would leave a half started server.
+        let deadline = Instant::now() + Duration::from_secs(200);
         while Instant::now() < deadline {
             if let Some(exit) = launcher
                 .try_wait()
                 .map_err(|_| "Cannot check the hosting launcher.")?
             {
                 if !exit.success() {
-                    return Err(format!(
-                        "Local hosting failed. Read {}.",
-                        logs.join("host-launch.log").display()
+                    let log = logs.join("host-launch.log");
+                    return Err(crate::local_host::launch_reason(&log).map_or_else(
+                        || format!("Local hosting failed. Read {}.", log.display()),
+                        |reason| format!("Your server could not start. {reason}"),
                     ));
                 }
                 // The server is ours even if its sharing helper cannot connect.

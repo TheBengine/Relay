@@ -262,6 +262,16 @@ impl Worker {
             return Ok(());
         };
         let Some(live) = self.local_identity() else {
+            // A server that crashed cannot answer and cannot remove its
+            // record. Waiting for it would block every close and update.
+            if !self.local_server_ready()
+                && crate::local_host::process_gone(owned.identity.pid, &owned.executable)
+            {
+                let _ = std::fs::remove_file(owned.data.join("server-runtime.json"));
+                self.owned_local = None;
+                self.local_server = None;
+                return Ok(());
+            }
             if owned.data.join("server-runtime.json").exists()
                 || owned.data.join("stack-instance.json").exists()
                 || self.local_server_ready()
@@ -304,7 +314,9 @@ impl Worker {
             .json(&serde_json::json!({"instance_id":live.instance_id,"confirm_server_id":live.server_id}))
             .timeout(Duration::from_secs(2)).send().map_err(network_error)?;
         checked(response)?;
-        let until = Instant::now() + Duration::from_secs(4);
+        // The server lets its connections finish (about 3 s) and the
+        // supervisor then stops the video server.
+        let until = Instant::now() + Duration::from_secs(8);
         while Instant::now() < until {
             if !owned.data.join("server-runtime.json").exists()
                 && !owned.data.join("stack-instance.json").exists()

@@ -281,8 +281,8 @@ fn actual_app_host_starts_stops_and_restores_the_same_community() {
     assert_eq!(
         test.worker
             .finish_normal(Instant::now() + Duration::from_secs(2))
-            .failed_requests,
-        0
+            .local_host_running,
+        false
     );
     assert!(!test.worker.local_server_ready());
     assert!(!data.join("stack-instance.json").exists());
@@ -491,7 +491,7 @@ fn native_network_shutdown_waits_for_actual_logout_acknowledgement_and_join() {
 }
 
 #[test]
-fn native_network_stalled_logout_blocks_update_and_allows_reconnection_after_join() {
+fn native_network_stalled_logout_never_blocks_an_update_and_allows_reconnection_after_join() {
     let server = MockHttp::with_request(|request| {
         if request.path == "/api/logout" {
             thread::sleep(Duration::from_millis(1200));
@@ -500,10 +500,10 @@ fn native_network_stalled_logout_blocks_update_and_allows_reconnection_after_joi
     });
     let mut network = connect_shutdown_network(&server);
     let started = Instant::now();
-    assert!(wait_shutdown(&mut network)
-        .unwrap_err()
-        .contains("did not confirm"));
+    wait_shutdown(&mut network).unwrap();
     assert!(started.elapsed() < Duration::from_secs(3));
+    let report = network.shutdown_result.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!(report.failed_requests, 1);
     assert!(network.worker.is_none());
     network.reopen_if_stopped(&eframe::egui::Context::default());
     assert!(matches!(

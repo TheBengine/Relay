@@ -1326,7 +1326,8 @@ pub fn managed() -> Option<&'static DefaultFolders> {
 
 /// Startup for the normal profile: run a scheduled move (only for the single
 /// owner instance), then resolve the location, asking to retry while it is unavailable.
-pub fn startup(allow_move: bool) -> Result<(), String> {
+/// `Ok(false)`: the person was told and chose not to wait for it.
+pub fn startup(allow_move: bool) -> Result<bool, String> {
     let defaults = DefaultFolders::current()?;
     if allow_move {
         if let MoveResult::Failed(message) =
@@ -1346,13 +1347,13 @@ pub fn startup(allow_move: bool) -> Result<(), String> {
             }
             Err(message) => {
                 if !ask_retry(&message) {
-                    return Err(message);
+                    return Ok(false);
                 }
             }
         }
     }
     let _ = MANAGED.set(defaults);
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(windows)]
@@ -1370,7 +1371,7 @@ fn message_box(
 }
 
 fn ask_retry(message: &str) -> bool {
-    eprintln!("{message}");
+    log_line!("start", "{message}");
     #[cfg(windows)]
     {
         use windows::Win32::UI::WindowsAndMessaging::{IDRETRY, MB_ICONWARNING, MB_RETRYCANCEL};
@@ -1381,7 +1382,7 @@ fn ask_retry(message: &str) -> bool {
 }
 
 fn notify(message: &str) {
-    eprintln!("{message}");
+    log_line!("start", "{message}");
     #[cfg(windows)]
     {
         use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK};

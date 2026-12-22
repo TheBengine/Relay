@@ -342,7 +342,10 @@ fn wait_for_process(identity: ProcessIdentity) -> Result<(), &'static str> {
         {
             return Err("Installer process identity did not match.");
         }
-        if unsafe { WaitForSingleObject(handle, 10_000) } != WAIT_OBJECT_0 {
+        // The installer removes hundreds of megabytes of its own temporary
+        // files before it ends. On a slow disk that takes longer than ten
+        // seconds, and giving up asks for a repair nobody needs.
+        if unsafe { WaitForSingleObject(handle, 120_000) } != WAIT_OBJECT_0 {
             return Err("The installer has not exited.");
         }
         Ok(())

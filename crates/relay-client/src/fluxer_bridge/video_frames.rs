@@ -126,7 +126,7 @@ impl VideoOut {
             let image = frame.image;
             crate::web_shell::with_webview(Box::new(move |view| {
                 if let Err(error) = page::write(view, &stream, slot, post, image.as_raw(), &event) {
-                    eprintln!("relay-web: call video to the page: {error}");
+                    log_line!("bridge", "call video to the page: {error}");
                 } else {
                     pending.complete();
                 }

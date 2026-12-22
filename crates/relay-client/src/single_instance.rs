@@ -33,7 +33,7 @@ use windows::{
 
 const INVALID: &str =
     "Relay could not verify the open invitation. Open Relay and paste it in Join with an invitation.";
-const BUSY: &str="Relay is busy starting, updating or using another invitation. Check its open window, then try again.";
+pub const BUSY: &str="Relay is busy starting, updating or using another invitation. Check its open window, then try again.";
 const MAX_FRAME: usize = 4352;
 const EXCHANGE: Duration = Duration::from_secs(2);
 
@@ -222,6 +222,40 @@ pub fn open(invitation: Invitation) -> Result<(), &'static str> {
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|_| INVALID)?;
+        Ok(())
+    })
+}
+
+/// Ends the Relay that owns this profile but no longer answers. Its identity
+/// (this user, this program) is checked the same way as before handing it an
+/// invitation, so nothing else can be ended.
+pub fn end_unresponsive() -> Result<(), &'static str> {
+    use windows::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+    let identity = Identity::current()?;
+    let name = format!(r"\\.\pipe\{}", identity.namespace("main"));
+    runtime()?.block_on(async {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let pipe = loop {
+            match client(&name) {
+                Ok(pipe) => break pipe,
+                Err(_) if tokio::time::Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(25)).await
+                }
+                Err(_) => return Err(BUSY),
+            }
+        };
+        // `peer` keeps the process open, so its number cannot be reused.
+        let peer = identity.peer(HANDLE(pipe.as_raw_handle()), true)?;
+        unsafe {
+            let process = instance_identity::own(
+                OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, peer.pid).map_err(|_| BUSY)?,
+            );
+            let process = HANDLE(process.as_raw_handle());
+            TerminateProcess(process, 1).map_err(|_| BUSY)?;
+            WaitForSingleObject(process, 10_000);
+        }
         Ok(())
     })
 }

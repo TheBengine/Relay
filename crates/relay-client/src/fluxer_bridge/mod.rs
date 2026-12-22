@@ -183,6 +183,9 @@ pub(crate) enum HostEvent {
     Invitation {
         link: String,
     },
+    /// The window's recovery screen wants the newest Relay. `install` is true
+    /// only when the person pressed its button.
+    Update { install: bool },
     /// Relay's core has updates waiting.
     Wake,
     Quit,
@@ -261,15 +264,157 @@ pub(crate) struct Core {
     offline_ready: bool,
     /// Not before this time: putting another server in use after a failure.
     activate_at: u64,
-    /// How often the network worker had to be replaced in this run.
-    replaced: u32,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
     unknown: HashSet<String>,
+    /// When the connection worker was last replaced, so one that keeps
+    /// failing is not started again and again.
+    revived: Vec<std::time::Instant>,
 }
 
+/// How often the connection worker may be replaced, and within how long.
+const REVIVE_LIMIT: (usize, Duration) = (3, Duration::from_secs(600));
+
 impl Core {
+    /// One message of the window.
+    fn event(&mut self, event: HostEvent) {
+        match event {
+            HostEvent::Http {
+                method,
+                path_and_query,
+                body,
+                reply,
+            } => self.http(&method, &path_and_query, &body, reply),
+            HostEvent::WsOpen { conn, sink } => {
+                if self.engine.open(conn).is_ok() {
+                    self.sinks.insert(conn, sink);
+                }
+            }
+            HostEvent::WsText { conn, text } => {
+                let online = self.online();
+                let asked = self.engine.text(conn, &text, now_ms(), &online);
+                self.gateway(asked);
+            }
+            HostEvent::WsBinary { conn, bytes } => {
+                let online = self.online();
+                let asked = self.engine.binary(conn, &bytes, now_ms(), &online);
+                self.gateway(asked);
+            }
+            HostEvent::WsClosed { conn } => {
+                self.engine.closed(conn);
+                self.sinks.remove(&conn);
+            }
+            HostEvent::WsReset => {
+                let conns: Vec<Conn> = self.engine.connections().collect();
+                for conn in conns {
+                    self.engine.closed(conn);
+                    self.sinks.remove(&conn);
+                }
+            }
+            HostEvent::Invoke { json } => self.invoke(&json),
+            HostEvent::Invitation { link } => {
+                // A few are plenty; more than that is not a person clicking.
+                if self.invitations.len() < 8 {
+                    self.invitations.push(link);
+                }
+            }
+            HostEvent::Update { install } => relay_only::updates::from_recovery(self, install),
+            HostEvent::Wake | HostEvent::Quit => {}
+        }
+    }
+
+    /// Everything the bridge does on every turn of its loop. Each part is
+    /// guarded by itself: a fault in one must not take the others, the page's
+    /// answers or the connection down with it.
+    fn pass(&mut self, pace: &mut Pace) {
+        while let Ok(update) = self.network.try_update() {
+            guarded("an update of the connection", || self.update(update));
+        }
+        for (area, resting) in AREAS.iter().zip(&mut pace.resting) {
+            if resting.is_some_and(|until| std::time::Instant::now() < until) {
+                continue;
+            }
+            *resting = (!guarded(area.name, || (area.tick)(self)))
+                .then(|| std::time::Instant::now() + Duration::from_secs(5));
+        }
+        guarded("the bridge", || self.upkeep(pace));
+    }
+
+    fn upkeep(&mut self, pace: &mut Pace) {
+        if pace.unread_at.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
+            pace.unread_at = Some(std::time::Instant::now());
+            let count = total_unread(self);
+            if pace.unread != Some(count) {
+                crate::web_shell::set_unread(count);
+                pace.unread = Some(count);
+            }
+        }
+        self.keep_connected();
+        self.engine.expire(now_ms());
+        // A switch that never connected: its commands' tickets have expired.
+        if matches!(&self.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
+        {
+            self.switching = None;
+            // `keep_connected` goes back to the server that worked.
+            log_line!("bridge", "the other server did not answer");
+        }
+        self.carry_out();
+        if !self.quitting && now_ms().saturating_sub(pace.last_save) > 5_000 {
+            pace.last_save = now_ms();
+            messaging::save_last_opened();
+            if let Err(error) = self.engine.ids().save() {
+                log_line!("bridge", "cannot save the id map: {error}");
+            }
+        }
+    }
+
+    /// Brings the connection back after an update that was cancelled, or when
+    /// its worker thread ended by itself. Without this, every later click is
+    /// answered with "Connection is busy" until Relay is restarted.
+    fn revive(&mut self) {
+        let lost = self.network.worker_lost();
+        if !lost && !self.network.closing() {
+            return;
+        }
+        if self.revived.len() >= REVIVE_LIMIT.0 {
+            self.revived.retain(|at| at.elapsed() < REVIVE_LIMIT.1);
+            if self.revived.len() >= REVIVE_LIMIT.0 {
+                return;
+            }
+        }
+        let ctx = self.repaint.clone();
+        if lost {
+            log_line!("bridge", "the connection worker ended by itself, starting a new one");
+            self.network.replace_lost_worker(&ctx);
+        } else {
+            self.network.reopen_if_stopped(&ctx);
+        }
+        // An unusually slow command may still hold the old worker.
+        if self.network.closing() {
+            return;
+        }
+        self.revived.push(std::time::Instant::now());
+        if let Some((_, _, since)) = self.switching.take() {
+            self.engine.fail_since(
+                since.saturating_sub(50),
+                now_ms(),
+                &Response::error(
+                    503,
+                    "RELAY_SERVER_AWAY",
+                    "Relay's connection was started again. Try again.",
+                ),
+            );
+        }
+        self.active = None;
+        self.keeper.restart(now_ms());
+        prepare_startup(self);
+        // The other servers first: starting the one on this PC takes seconds.
+        self.keep_connected();
+        restore_own_server(self);
+        self.update(Update::VoiceLeft);
+    }
+
     /// Send a command to Relay's core.
     pub(crate) fn network(&self) -> &Network {
         &self.network
@@ -328,7 +473,7 @@ impl Core {
         }) else {
             return;
         };
-        eprintln!("relay-web: could not open a joined server: {error}");
+        log_line!("bridge", "could not open a joined server: {error}");
         self.engine.fail_since(
             since.saturating_sub(50),
             now_ms(),
@@ -422,28 +567,6 @@ impl Core {
         }
     }
 
-    /// The network worker ended by itself (a fault in it). Without a new one
-    /// nothing would be sent or received until Relay is restarted.
-    fn replace_stopped_network(&mut self) {
-        if !self.network.stopped() || self.replaced >= 5 {
-            return;
-        }
-        self.replaced += 1;
-        eprintln!("relay-web: Relay's connection stopped working; starting it again");
-        self.network = Network::with_call_alerts(self.repaint.clone(), None);
-        if let Some((_, _, since)) = self.switching.take() {
-            self.engine.fail_since(
-                since.saturating_sub(50),
-            now_ms(),
-                &Response::error(503, "RELAY_SERVER_AWAY", "Relay's connection was started again. Try again."),
-            );
-        }
-        self.active = None;
-        self.keeper.restart(now_ms());
-        prepare_startup(self, false);
-        self.update(Update::VoiceLeft);
-    }
-
     /// Connect the core to a joined server. `Resume` reuses the session held
     /// in memory or the saved sign-in, and refuses a server whose identity
     /// has changed.
@@ -465,7 +588,7 @@ impl Core {
         };
         match self.switch_to(server_id, url) {
             Ok(()) => self.switching = Some((server_id.to_owned(), Vec::new(), now_ms())),
-            Err(_) => eprintln!("relay-web: could not connect to a joined server"),
+            Err(_) => log_line!("bridge", "could not connect to a joined server"),
         }
     }
 
@@ -571,7 +694,7 @@ impl Core {
     /// (Relay account sign-ins waited for a browser that never came).
     pub(crate) fn open_in_browser(&self, url: &str) {
         if let Err(error) = open_in_browser(url) {
-            eprintln!("relay-web: {error}");
+            log_line!("bridge", "{error}");
         }
     }
 
@@ -627,7 +750,7 @@ impl Core {
         }
         let shape = rest::route_shape(request);
         if self.unknown.insert(shape.clone()) {
-            eprintln!("relay-web: no route for {}", shape.replacen('/', " /", 1));
+            log_line!("bridge", "no route for {}", shape.replacen('/', " /", 1));
         }
         Outcome::Now(rest::unknown_route(request))
     }
@@ -675,7 +798,7 @@ impl Core {
                 Asked::Op { op, data, .. } => {
                     let taken = AREAS.iter().any(|area| (area.op)(self, op, &data));
                     if !taken && self.unknown.insert(format!("op {op}")) {
-                        eprintln!("relay-web: no handler for gateway op {op}");
+                        log_line!("bridge", "no handler for gateway op {op}");
                     }
                 }
             }
@@ -757,7 +880,7 @@ impl Core {
         }
         for command in queued {
             if let Err(error) = self.network.send(command) {
-                eprintln!("relay-web: a queued command was refused: {error}");
+                log_line!("bridge", "a queued command was refused: {error}");
             }
         }
     }
@@ -766,6 +889,7 @@ impl Core {
         match &update {
             Update::Connected { url, bootstrap, .. }
             | Update::AccountLoginComplete { url, bootstrap, .. } => {
+                log_line!("bridge", "connected to a server");
                 self.active = Some(bootstrap.server_id.clone());
                 self.home = Some(bootstrap.server_id.clone());
                 self.keeper.connected(url, &bootstrap.server_id);
@@ -806,9 +930,10 @@ impl Core {
                 self.server_changed(Some(url), (**bootstrap).clone());
                 self.finish_switch(&bootstrap.server_id);
             }
-            Update::Error(error) => eprintln!("relay-web: {error}"),
+            Update::Error(error) => log_line!("bridge", "{error}"),
+            Update::LocalHostFailed(error) => log_line!("server", "{error}"),
             Update::RequestFailed { request_id, error } => {
-                eprintln!("relay-web: request {request_id} failed: {error}")
+                log_line!("bridge", "request {request_id} failed: {error}")
             }
             // The page reconnects and waits; READY is refused until a server
             // is back.
@@ -817,7 +942,7 @@ impl Core {
                 // During a switch the page keeps its connection: the other
                 // servers' guilds stay as they were.
                 if self.switching.is_none() {
-                    eprintln!("relay-web: Relay lost its server connection");
+                    log_line!("bridge", "Relay lost its server connection");
                     self.engine.server_lost()
                 }
             }
@@ -862,7 +987,7 @@ impl Core {
                     }
                 }
                 Effect::Close { conn, code, reason } => {
-                    eprintln!("relay-web: closing gateway connection {conn}: {code} {reason}");
+                    log_line!("bridge", "closing gateway connection {conn}: {code} {reason}");
                     if let Some(sink) = self.sinks.remove(&conn) {
                         sink(WsOut::Close { code, reason });
                     }
@@ -938,7 +1063,7 @@ fn remember_move(old: &str, url: &str) {
         result = result.and_then(|_| media::prefs_set("server", &url));
     }
     if let Err(error) = result {
-        eprintln!("relay-web: could not save a community's new address: {error}");
+        log_line!("bridge", "could not save a community's new address: {error}");
     }
 }
 
@@ -964,9 +1089,8 @@ fn local_restore_expected(
 }
 
 /// Replay saved transport settings (iroh routes, accepted plain-http
-/// addresses, remember-session choice) and restart this PC's own hosted
-/// server before any saved session resumes.
-fn prepare_startup(core: &Core, smoke_run: bool) {
+/// addresses, remember-session choice) before any saved session resumes.
+fn prepare_startup(core: &Core) {
     crate::service_route::set_mode(media::prefs_get::<crate::route_choice::ConnectionPrefs>("connection").unwrap_or_default().mode);
     let communities: Vec<crate::community::SavedCommunity> =
         media::prefs_get("communities").unwrap_or_default();
@@ -983,18 +1107,20 @@ fn prepare_startup(core: &Core, smoke_run: bool) {
     let _ = core
         .network
         .send(Command::RememberNextLogins { enabled: remember });
-    if smoke_run {
-        return;
-    }
+}
+
+/// Starts the server this PC hosts again, if it hosts one.
+fn restore_own_server(core: &Core) {
+    let communities: Vec<crate::community::SavedCommunity> =
+        media::prefs_get("communities").unwrap_or_default();
     match crate::handover_runtime::remembered() {
         Ok(Some(_)) => {
             if let Err(error) = core.network.send(Command::RestoreHandoverHost) {
-                eprintln!("relay-web: could not restart the transferred host: {error}");
+                log_line!("bridge", "could not restart the transferred host: {error}");
             }
         }
         Err(fault) => {
-            eprintln!(
-                "relay-web: the saved transferred host could not start: {}",
+            log_line!("bridge", "the saved transferred host could not start: {}",
                 fault.message()
             );
         }
@@ -1009,7 +1135,7 @@ fn prepare_startup(core: &Core, smoke_run: bool) {
                         data,
                         expected,
                     }) {
-                        eprintln!("relay-web: could not restart this PC's server: {error}");
+                        log_line!("bridge", "could not restart this PC's server: {error}");
                     }
                 }
             }
@@ -1028,6 +1154,47 @@ fn total_unread(core: &Core) -> u64 {
         .fold(0u64, u64::saturating_add)
 }
 
+/// What the bridge's loop keeps between its turns.
+struct Pace {
+    last_save: u64,
+    unread_at: Option<std::time::Instant>,
+    unread: Option<u64>,
+    /// When an area whose turn failed may have the next one.
+    resting: Vec<Option<std::time::Instant>>,
+}
+
+/// Runs one piece of the bridge's work. A fault in it is noted (the panic hook
+/// writes where) and ends only this piece: before, it ended the bridge, and
+/// the window stayed open without answering a single click. Work that held
+/// the bridge for long is noted too, since every click waits for it.
+fn guarded(what: &str, work: impl FnOnce()) -> bool {
+    let started = std::time::Instant::now();
+    let whole = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_ok();
+    if !whole {
+        log_line!("bridge", "{what} failed; Relay goes on without it");
+    }
+    let held = started.elapsed();
+    if held >= Duration::from_secs(3) {
+        log_line!("bridge", "{what} held Relay for {} s", held.as_secs());
+    }
+    whole
+}
+
+/// The id map can be held for a moment by a virus scanner or a backup.
+fn open_ids(data_dir: &Path) -> Result<IdMap, String> {
+    let mut tries = 0;
+    loop {
+        match IdMap::open(data_dir) {
+            Ok(ids) => return Ok(ids),
+            Err(error) if tries >= 10 => return Err(format!("cannot open the id map: {error}")),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+}
+
 /// Runs the bridge until `HostEvent::Quit` or until every sender is gone.
 /// `data_dir` holds the id map. `wake` must send `HostEvent::Wake` into
 /// `events`.
@@ -1038,7 +1205,7 @@ pub(crate) fn run(
     data_dir: &Path,
     start: Start,
 ) -> Result<(), String> {
-    let ids = IdMap::open(data_dir).map_err(|error| format!("cannot open the id map: {error}"))?;
+    let ids = open_ids(data_dir)?;
     media::open(data_dir);
     let repaint = egui::Context::default();
     let wake = std::sync::Arc::new(wake);
@@ -1067,11 +1234,11 @@ pub(crate) fn run(
         greeting: None,
         offline_ready: false,
         activate_at: 0,
-        replaced: 0,
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
         unknown: HashSet::new(),
+        revived: Vec::new(),
     };
     let mut saved = Vec::new();
     let smoke_run = matches!(start, Start::Password { .. });
@@ -1101,7 +1268,14 @@ pub(crate) fn run(
     }
     core.engine.set_saved(saved);
     core.engine.set_own(own, core.preferred.clone());
-    prepare_startup(&core, smoke_run);
+    prepare_startup(&core);
+    // The server on this PC takes some seconds to start and the core does one
+    // thing at a time, so another server is opened first. A login on this
+    // PC's own server needs it running.
+    let own_first = matches!(&start, Start::Resume { url, .. } if crate::local_host::is_local_url(url));
+    if own_first {
+        restore_own_server(&core);
+    }
     let started = match start {
         // An address saved before server ids were kept is not in the list
         // above.
@@ -1137,11 +1311,18 @@ pub(crate) fn run(
         Start::Nothing => Ok(()),
     };
     if let Err(error) = started {
-        eprintln!("relay-web: could not start the saved session: {error}");
+        log_line!("bridge", "could not start the saved session: {error}");
     }
-    let mut last_save = now_ms();
-    let mut unread_at = None::<std::time::Instant>;
-    let mut unread = None;
+    if !own_first && !smoke_run {
+        core.keep_connected();
+        restore_own_server(&core);
+    }
+    let mut pace = Pace {
+        last_save: now_ms(),
+        unread_at: None,
+        unread: None,
+        resting: vec![None; AREAS.len()],
+    };
     loop {
         // Updates can arrive without a wake when the core's queue was full.
         let event = match events.recv_timeout(Duration::from_millis(100)) {
@@ -1149,83 +1330,17 @@ pub(crate) fn run(
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
-        let online = core.online();
         match event {
-            Some(HostEvent::Http {
-                method,
-                path_and_query,
-                body,
-                reply,
-            }) => core.http(&method, &path_and_query, &body, reply),
-            Some(HostEvent::WsOpen { conn, sink }) => {
-                if core.engine.open(conn).is_ok() {
-                    core.sinks.insert(conn, sink);
-                }
-            }
-            Some(HostEvent::WsText { conn, text }) => {
-                let asked = core.engine.text(conn, &text, now_ms(), &online);
-                core.gateway(asked);
-            }
-            Some(HostEvent::WsBinary { conn, bytes }) => {
-                let asked = core.engine.binary(conn, &bytes, now_ms(), &online);
-                core.gateway(asked);
-            }
-            Some(HostEvent::WsClosed { conn }) => {
-                core.engine.closed(conn);
-                core.sinks.remove(&conn);
-            }
-            Some(HostEvent::WsReset) => {
-                let conns: Vec<Conn> = core.engine.connections().collect();
-                for conn in conns {
-                    core.engine.closed(conn);
-                    core.sinks.remove(&conn);
-                }
-            }
-            Some(HostEvent::Invoke { json }) => core.invoke(&json),
-            Some(HostEvent::Invitation { link }) => {
-                // A few are plenty; more than that is not a person clicking.
-                if core.invitations.len() < 8 {
-                    core.invitations.push(link);
-                }
-            }
             Some(HostEvent::Quit) => break,
             Some(HostEvent::Wake) => video_wake.consumed(),
+            Some(event) => {
+                guarded("a request of the page", || core.event(event));
+            }
             None => {}
         }
-        while let Ok(update) = core.network.try_update() {
-            core.update(update);
-        }
-        for area in AREAS {
-            (area.tick)(&mut core);
-        }
-        if unread_at.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
-            let count = total_unread(&core);
-            if unread != Some(count) {
-                crate::web_shell::set_unread(count);
-                unread = Some(count);
-            }
-            unread_at = Some(std::time::Instant::now());
-        }
-        core.replace_stopped_network();
-        core.keep_connected();
-        core.engine.expire(now_ms());
-        // A switch that never connected: its commands' tickets have expired.
-        if matches!(&core.switching, Some((_, _, since)) if now_ms().saturating_sub(*since) > 30_000)
-        {
-            core.switching = None;
-            // `keep_connected` goes back to the server that worked.
-            eprintln!("relay-web: the other server did not answer");
-        }
-        core.carry_out();
+        core.pass(&mut pace);
         if core.quitting {
             break;
-        }
-        if now_ms().saturating_sub(last_save) > 5_000 {
-            last_save = now_ms();
-            messaging::save_last_opened();
-            if let Err(error) = core.engine.ids().save() {
-                eprintln!("relay-web: cannot save the id map: {error}");
-            }
         }
     }
     let _ = core.engine.ids().save();
@@ -1279,7 +1394,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
                     unsafe { CoUninitialize() };
                 }
                 if result.0 as isize <= 32 {
-                    eprintln!("relay-web: Windows could not open your browser.");
+                    log_line!("bridge", "Windows could not open your browser.");
                 }
             })
             .map(|_| ())
@@ -1288,7 +1403,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         // Development runs only: no browser is started here.
-        eprintln!("relay-web: open in a browser: {url}");
+        log_line!("bridge", "open in a browser: {url}");
         Ok(())
     }
 }
@@ -1296,6 +1411,12 @@ fn open_in_browser(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fault_in_one_part_of_the_bridge_leaves_the_rest_running() {
+        assert!(guarded("a good part", || {}));
+        assert!(!guarded("a bad part", || panic!("on purpose")));
+    }
 
     #[test]
     fn local_restore_only_runs_for_a_server_owned_by_this_pc() {

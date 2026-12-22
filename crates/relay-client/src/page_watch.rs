@@ -1,0 +1,241 @@
+//! Watches that the window shows the interface, and decides what to do when
+//! it does not: load it again, and then offer a way out that does not need it.
+//!
+//! The reason is Relay 2.0.9. Its interface failed at start and the window
+//! stayed empty. The updater runs in the program and would have found the
+//! fixed version, but the button to install it was in the empty window.
+
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+/// How long the interface may take to appear. A slow PC that just started
+/// needs time; nothing is lost by waiting, since it can still come up later.
+const APPEAR: Duration = Duration::from_secs(60);
+/// When a part of the interface already reported a fault.
+const APPEAR_AFTER_FAULT: Duration = Duration::from_secs(20);
+/// An interface that was there and is gone again.
+const GONE: Duration = Duration::from_secs(4);
+/// How many times the interface is loaded again before asking the person.
+const RELOADS: usize = 2;
+const RELOADS_WITHIN: Duration = Duration::from_secs(600);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Event {
+    Loading,
+    Up,
+    Down,
+    Fault,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum UpdateStep {
+    /// Online updates are not part of this build.
+    #[default]
+    None,
+    Check,
+    Newest,
+    Working(String),
+    Download(String),
+    Install(String),
+    Failed(String),
+}
+
+static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
+static UPDATE: Mutex<UpdateStep> = Mutex::new(UpdateStep::None);
+
+/// The page said something about itself (see `page_health.js`).
+pub(crate) fn report(event: Event) {
+    if event == Event::Up {
+        crate::client_log::interface_up();
+    }
+    if let Ok(mut events) = EVENTS.lock() {
+        // Without a window nobody takes them.
+        if events.len() < 64 {
+            events.push(event);
+        }
+    }
+}
+
+pub(crate) fn set_update(step: UpdateStep) {
+    if let Ok(mut current) = UPDATE.lock() {
+        if *current != step {
+            *current = step;
+        }
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn update_step() -> UpdateStep {
+    UPDATE.lock().map(|step| step.clone()).unwrap_or_default()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn take_events() -> Vec<Event> {
+    EVENTS.lock().map(|mut events| std::mem::take(&mut *events)).unwrap_or_default()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    Wait,
+    /// Load the interface again.
+    Reload,
+    /// Show the recovery screen.
+    Recover,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) struct Watch {
+    /// Time the interface has been missing while the window was running. A
+    /// window hidden in the notification area gets no turns, and that time
+    /// must not count against the page.
+    missing: Duration,
+    allowed: Duration,
+    up: bool,
+    last_turn: Option<Instant>,
+    reloads: Vec<Instant>,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+impl Watch {
+    pub(crate) fn new() -> Self {
+        Self {
+            missing: Duration::ZERO,
+            allowed: APPEAR,
+            up: false,
+            last_turn: None,
+            reloads: Vec::new(),
+        }
+    }
+
+    pub(crate) fn up(&self) -> bool {
+        self.up
+    }
+
+    fn begin(&mut self, allowed: Duration) {
+        self.up = false;
+        self.missing = Duration::ZERO;
+        self.allowed = allowed;
+    }
+
+    pub(crate) fn event(&mut self, event: Event) {
+        match event {
+            Event::Loading => self.begin(APPEAR),
+            Event::Up => self.up = true,
+            Event::Down => self.begin(GONE),
+            Event::Fault if !self.up => self.allowed = self.allowed.min(self.missing + APPEAR_AFTER_FAULT),
+            Event::Fault => {}
+        }
+    }
+
+    pub(crate) fn turn(&mut self, now: Instant) -> Next {
+        let passed = self.last_turn.map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        self.last_turn = Some(now);
+        if self.up {
+            return Next::Wait;
+        }
+        self.missing += passed.min(Duration::from_secs(2));
+        if self.missing < self.allowed {
+            return Next::Wait;
+        }
+        self.reload(now)
+    }
+
+    /// The interface has to be loaded again, for example after its browser
+    /// process ended.
+    pub(crate) fn reload(&mut self, now: Instant) -> Next {
+        self.reloads.retain(|at| now.saturating_duration_since(*at) < RELOADS_WITHIN);
+        self.begin(APPEAR);
+        if self.reloads.len() >= RELOADS {
+            return Next::Recover;
+        }
+        self.reloads.push(now);
+        Next::Reload
+    }
+
+    /// The person asked for another try.
+    pub(crate) fn again(&mut self) {
+        self.reloads.clear();
+        self.begin(APPEAR);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(watch: &mut Watch, now: &mut Instant, seconds: u64) -> Vec<(u64, Next)> {
+        (1..=seconds)
+            .filter_map(|second| {
+                *now += Duration::from_secs(1);
+                let next = watch.turn(*now);
+                (next != Next::Wait).then_some((second, next))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_empty_window_is_loaded_again_and_then_offers_a_way_out() {
+        let mut now = Instant::now();
+        let mut watch = Watch::new();
+        watch.turn(now);
+        assert_eq!(
+            run(&mut watch, &mut now, 185),
+            [(60, Next::Reload), (120, Next::Reload), (180, Next::Recover)]
+        );
+        // The person tries again and it works.
+        watch.again();
+        watch.event(Event::Loading);
+        assert_eq!(run(&mut watch, &mut now, 30), []);
+        watch.event(Event::Up);
+        assert_eq!(run(&mut watch, &mut now, 5000), []);
+    }
+
+    #[test]
+    fn a_reported_fault_shortens_the_wait_and_a_working_page_ignores_it() {
+        let mut now = Instant::now();
+        let mut watch = Watch::new();
+        watch.turn(now);
+        assert_eq!(run(&mut watch, &mut now, 5), []);
+        watch.event(Event::Fault);
+        assert_eq!(run(&mut watch, &mut now, 21), [(20, Next::Reload)]);
+        watch.event(Event::Up);
+        watch.event(Event::Fault);
+        assert_eq!(run(&mut watch, &mut now, 600), []);
+    }
+
+    #[test]
+    fn an_interface_that_disappears_comes_back() {
+        let mut now = Instant::now();
+        let mut watch = Watch::new();
+        watch.turn(now);
+        watch.event(Event::Up);
+        run(&mut watch, &mut now, 100);
+        watch.event(Event::Down);
+        assert_eq!(run(&mut watch, &mut now, 10), [(4, Next::Reload)]);
+    }
+
+    #[test]
+    fn a_failure_screen_leads_to_a_way_out_within_seconds() {
+        let mut now = Instant::now();
+        let mut watch = Watch::new();
+        watch.turn(now);
+        for next in [Next::Reload, Next::Reload, Next::Recover] {
+            watch.event(Event::Loading);
+            watch.event(Event::Fault);
+            watch.event(Event::Down);
+            assert_eq!(run(&mut watch, &mut now, 4), [(4, next)]);
+        }
+    }
+
+    #[test]
+    fn time_in_the_notification_area_does_not_count() {
+        let mut now = Instant::now();
+        let mut watch = Watch::new();
+        watch.turn(now);
+        now += Duration::from_secs(3600);
+        assert_eq!(watch.turn(now), Next::Wait);
+        assert_eq!(run(&mut watch, &mut now, 57), []);
+    }
+}
