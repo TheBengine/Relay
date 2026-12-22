@@ -61,3 +61,22 @@ export const RelayProtectionMark = observer(function RelayProtectionMark({messag
 		</Tooltip>
 	);
 });
+
+export const RelayUnavailableBody = observer(function RelayUnavailableBody({
+	message,
+	inline = false,
+}: {
+	message: Message;
+	inline?: boolean;
+}) {
+	const {i18n} = useLingui();
+	const mark = (message as Message & {relay?: RelayMessageMark}).relay;
+	if (mark?.protection !== 'unavailable' || message.content.length > 0) return null;
+	const text = i18n._(UNAVAILABLE_DESCRIPTOR, {reason: mark.reason ?? ''});
+	const Tag = inline ? 'span' : 'div';
+	return (
+		<Tag className={styles.unavailableBody} data-flx="relay.messaging.unavailable-body">
+			{text}
+		</Tag>
+	);
+});

@@ -15,8 +15,6 @@ mod release_notice;
 mod web_panel;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-/// An automatic update restarts Relay only after this long without input.
-const IDLE_BEFORE_RESTART: Duration = Duration::from_secs(2 * 60);
 const RELEASES_URL: &str = "https://github.com/TheBengine/Relay/releases";
 
 enum State {
@@ -57,13 +55,8 @@ pub(crate) struct Controller {
     // This installed copy can take the current release in place (checked once
     // per release); portable or partial copies keep the manual installer path.
     in_place: bool,
-    // The update was started by Relay itself: install only while the person
-    // is away, and retry quietly instead of showing pause messages.
-    install_when_idle: bool,
     // Later or Cancel stops automatic updating until Relay starts again.
     auto_postponed: bool,
-    unsent_draft: bool,
-    last_input: Instant,
 }
 
 impl Controller {
@@ -129,10 +122,7 @@ impl Controller {
             banner_hidden: false,
             last_available: None,
             in_place: false,
-            install_when_idle: false,
             auto_postponed: false,
-            unsent_draft: false,
-            last_input: Instant::now(),
         }
     }
 
@@ -157,10 +147,7 @@ impl Controller {
             banner_hidden: false,
             last_available: None,
             in_place: false,
-            install_when_idle: false,
             auto_postponed: false,
-            unsent_draft: false,
-            last_input: Instant::now(),
         }
     }
 
@@ -207,17 +194,15 @@ impl Controller {
         }
     }
 
-    fn download(&mut self, ctx: &egui::Context, restart: bool) {
+    fn download(&mut self, ctx: &egui::Context) {
         let State::Available(release) = &self.state else {
             return;
         };
         let approved = (**release).clone();
-        self.install_consent = (restart && in_place_update(&approved))
-            .then(|| Box::new(approved.clone()));
+        self.install_consent = None;
         self.install_error = None;
         self.banner_hidden = false;
         let Some(worker) = self.worker.as_mut() else {
-            self.install_consent = None;
             return;
         };
         let wake = ctx.clone();
@@ -258,9 +243,7 @@ impl Controller {
             }
             Ok(Outcome::Downloaded(ready)) => {
                 self.download_release = None;
-                if !consent_matches(self.install_consent.as_deref(), ready.release()) {
-                    self.install_consent = None;
-                }
+                self.install_consent = None;
                 self.state = State::Ready(ready);
             }
             Ok(Outcome::Cancelled) => {
@@ -291,7 +274,6 @@ impl Controller {
             install_allowed(in_call, hosting, busy, in_place_update(release))
                 && match &self.state {
                     State::Ready(ready) => consent_matches(Some(release), ready.release()),
-                    State::Downloading => in_place_update(release),
                     _ => false,
                 }
         })
@@ -312,13 +294,7 @@ impl Controller {
         automatic_checks: bool,
         #[allow(unused_mut)] mut shutdown: impl FnMut() -> crate::network::ShutdownPoll,
     ) -> bool {
-        let now = Instant::now();
-        if ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO
-            || i.events.iter().any(|e| !matches!(e, egui::Event::WindowFocused(_))))
-        {
-            self.last_input = now;
-        }
-        if automatic_checks {
+        if automatic_checks && !hosting {
             self.automatic_step(ctx, in_call, busy);
         }
         if let Some(job) = self.notice_job.as_mut() {
@@ -361,11 +337,8 @@ impl Controller {
         }
         if self.install_consent.is_some() && !self.consent_allowed(in_call, hosting, busy) {
             self.install_consent = None;
-            // Relay's own update simply waits and tries again later.
-            if !self.install_when_idle {
-                self.install_error = Some("Update paused because a call or another operation started. Relay stays open; choose Update and restart when you're ready.".into());
-                self.banner_hidden = false;
-            }
+            self.install_error = Some("Update paused because a call or another operation started. Relay stays open; choose Restart when you're ready.".into());
+            self.banner_hidden = false;
             #[cfg(windows)]
             self.cancel_install();
             if matches!(self.state, State::Downloading) { self.cancel_download(); }
@@ -379,17 +352,6 @@ impl Controller {
             Some(Poll::Completing) => ctx.request_repaint_after(Duration::from_millis(5)),
             // Running jobs wake the UI when their output is ready; no status polling timer.
             _ => {}
-        }
-        #[cfg(windows)]
-        if matches!(&self.state, State::Ready(ready) if self.updates_in_place(ready.release()))
-            && self.consent_allowed(in_call, hosting, busy) && !self.preparing_install()
-        {
-            let away = now.saturating_duration_since(self.last_input);
-            if restart_due(self.install_when_idle, away, self.unsent_draft) {
-                self.begin_install(ctx);
-            } else {
-                ctx.request_repaint_after(IDLE_BEFORE_RESTART.saturating_sub(away).max(Duration::from_secs(1)));
-            }
         }
         #[cfg(windows)]
         let consent_allowed = self.consent_allowed(in_call, hosting, busy);
@@ -406,7 +368,6 @@ impl Controller {
                             self.waiting = Some(waiting);
                             ctx.request_repaint();
                         }
-                        Ok(_) if self.install_when_idle => {}
                         Ok(_) => self.install_error = Some("Installation cancelled. Relay was left open.".into()),
                         Err(error) => {
                             self.install_consent = None;
@@ -422,12 +383,10 @@ impl Controller {
         if self.waiting.is_some() {
             if !consent_allowed {
                 self.waiting = None; // Dropping the approval cancels the installer.
-                if !self.install_when_idle {
-                    self.install_error = Some(
-                        "Installation stopped because another operation started. Relay was left open."
-                            .into(),
-                    );
-                }
+                self.install_error = Some(
+                    "Installation stopped because another operation started. Relay was left open."
+                        .into(),
+                );
             } else {
                 match shutdown() {
                     crate::network::ShutdownPoll::Pending(remaining) => {
@@ -454,7 +413,7 @@ impl Controller {
         false
     }
 
-    /// Relay's own update step: download, then wait for the person to be away.
+    /// Relay's own update step: only download. A verified file waits for a new click.
     fn automatic_step(&mut self, ctx: &egui::Context, in_call: bool, busy: bool) {
         if self.auto_postponed
             || in_call
@@ -467,12 +426,7 @@ impl Controller {
         }
         match &self.state {
             State::Available(release) if self.updates_in_place(release) => {
-                self.download(ctx, true);
-                self.install_when_idle = true;
-            }
-            State::Ready(ready) if self.updates_in_place(ready.release()) => {
-                self.install_consent = Some(Box::new(ready.release().clone()));
-                self.install_when_idle = true;
+                self.download(ctx);
             }
             _ => {}
         }
@@ -482,19 +436,6 @@ impl Controller {
     fn postpone(&mut self) {
         self.banner_hidden = true;
         self.auto_postponed = true;
-        if self.install_when_idle {
-            self.install_consent = None;
-        }
-    }
-
-    /// The person used the web window.
-    pub(crate) fn note_input(&mut self) {
-        self.last_input = Instant::now();
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn set_unsent_draft(&mut self, unsent: bool) {
-        self.unsent_draft = unsent;
     }
 
     fn updates_in_place(&self, release: &Release) -> bool {
@@ -559,12 +500,6 @@ fn can_update_in_place(release: &Release) -> bool {
         let _ = release;
         false
     }
-}
-
-/// A chosen update installs at once; Relay's own update waits until the person
-/// has been away for a while and has no unsent message.
-fn restart_due(install_when_idle: bool, away: Duration, unsent_draft: bool) -> bool {
-    !install_when_idle || (away >= IDLE_BEFORE_RESTART && !unsent_draft)
 }
 
 fn consent_matches(consent: Option<&Release>, ready: &Release) -> bool {
@@ -676,57 +611,41 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "web-ui")]
     #[test]
-    fn automatic_restart_waits_for_two_idle_minutes_and_never_drops_a_draft() {
-        let away = IDLE_BEFORE_RESTART;
-        assert!(restart_due(false, Duration::ZERO, true), "a chosen restart is immediate");
-        assert!(!restart_due(true, away - Duration::from_secs(1), false));
-        assert!(!restart_due(true, away, true));
-        assert!(restart_due(true, away, false));
-    }
-
-    // Settings > Advanced > Updates and GUIDE.md describe this: with automatic checks on,
-    // an installed copy updates itself when free; turning them off leaves it to the person.
-    #[test]
-    fn automatic_checks_setting_decides_whether_an_installed_copy_updates_itself() {
+    fn download_cannot_preapprove_a_restart() {
         let ctx = egui::Context::default();
-        for (automatic_checks, updates_itself) in [(false, false), (true, true)] {
-            let mut controller = Controller::inactive(State::Available(Box::new(v2_release())));
-            controller.in_place = true;
-            controller.next_check = Instant::now() + CHECK_INTERVAL;
-            assert!(!controller.tick(&ctx, false, false, false, automatic_checks, || {
-                panic!("Nothing was approved for shutdown")
-            }));
-            assert_eq!(controller.install_when_idle, updates_itself, "automatic checks: {automatic_checks}");
-            assert!(matches!(controller.state, State::Available(_)));
+        let mut c = Controller::inactive(State::Available(Box::new(v2_release())));
+        c.in_place = true;
+        for action in ["update_restart", "install", "restart_false_fake"] {
+            assert!(c.web_action(&ctx, action, false, false, false).is_err());
         }
-        // A portable copy never schedules its own installation.
-        let mut portable = Controller::inactive(State::Available(Box::new(v2_release())));
-        portable.in_place = false;
-        portable.next_check = Instant::now() + CHECK_INTERVAL;
-        portable.tick(&ctx, false, false, false, true, || panic!("Nothing was approved"));
-        assert!(!portable.install_when_idle && portable.install_consent.is_none());
-    }
-
-    #[test]
-    fn an_installed_copy_updates_when_free_and_postpone_stops_automatic_updates() {
-        let ctx = egui::Context::default();
-        let mut controller = Controller::inactive(State::Available(Box::new(v2_release())));
-        controller.in_place = true;
-        // During a call Relay neither downloads nor asks to install.
-        controller.automatic_step(&ctx, true, false);
-        assert!(controller.install_consent.is_none() && !controller.install_when_idle);
-        controller.automatic_step(&ctx, false, false);
-        assert!(controller.install_when_idle, "Relay starts its own update when free");
-        controller.postpone();
-        assert!(controller.banner_hidden && controller.auto_postponed);
-        assert!(controller.install_consent.is_none());
-        controller.install_when_idle = false;
-        controller.automatic_step(&ctx, false, false);
-        assert!(!controller.install_when_idle, "Later holds until Relay starts again");
+        c.web_action(&ctx, "download", false, false, false).unwrap();
+        assert!(c.install_consent.is_none());
+        c.auto_postponed = false;
+        for automatic in [false, true] {
+            assert!(!c.tick(&ctx, false, false, false, automatic, || panic!("unexpected shutdown")));
+            assert!(c.install_consent.is_none() && !c.preparing_install());
+        }
     }
 
     #[cfg(feature = "web-ui")]
+    #[test]
+    fn hosting_and_postponement_never_approve_installation() {
+        let ctx = egui::Context::default();
+        let mut c = Controller::inactive(State::Downloading);
+        c.tick(&ctx, false, true, false, true, || panic!("hosting"));
+        assert!(c.install_consent.is_none());
+        c.state = State::Available(Box::new(v2_release()));
+        c.in_place = true;
+        c.tick(&ctx, false, true, false, true, || panic!("hosting"));
+        assert!(c.install_consent.is_none());
+        c.web_action(&ctx, "later", false, true, false).unwrap();
+        c.tick(&ctx, false, false, false, true, || panic!("postponed"));
+        assert!(c.auto_postponed && c.install_consent.is_none());
+    }
+
+    #[cfg(all(windows, feature = "web-ui"))]
     #[test]
     fn web_panel_respects_portable_in_place_disabled_and_call_guards() {
         let mut portable = Controller::inactive(State::Available(Box::new(v2_release())));
@@ -748,14 +667,14 @@ mod tests {
             .into_iter()
             .flat_map(|s| s.actions)
             .collect();
-        assert!(in_call_actions.iter().any(|a| a.id == "update_restart" && !a.enabled));
+        assert!(in_call_actions.iter().any(|a| a.id == "download" && !a.enabled));
         let hosting_only_actions: Vec<_> = in_place
             .web_panel(false, true, false)
             .sections
             .into_iter()
             .flat_map(|s| s.actions)
             .collect();
-        assert!(hosting_only_actions.iter().any(|a| a.id == "update_restart" && a.enabled));
+        assert!(hosting_only_actions.iter().any(|a| a.id == "download" && a.enabled));
 
         let disabled = Controller::inactive(State::Disabled);
         let disabled_actions: Vec<_> = disabled
@@ -769,7 +688,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn automatic_install_consent_is_exact_and_call_or_work_cancellation_is_final() {
+    fn explicit_install_consent_is_exact_and_call_or_work_cancellation_is_final() {
         let ctx = egui::Context::default();
         let release = v2_release();
         assert!(!consent_matches(None, &release));
@@ -783,7 +702,7 @@ mod tests {
             let mut controller = Controller::inactive(State::Downloading);
             controller.install_consent = Some(Box::new(release.clone()));
             controller.download_release = Some(Box::new(release.clone()));
-            assert!(controller.consent_allowed(false, true, false));
+            assert!(!controller.consent_allowed(false, true, false));
             assert!(!controller.tick(&ctx, in_call, true, busy, false, || {
                 panic!("A call or pending work must not shut down Relay")
             }));

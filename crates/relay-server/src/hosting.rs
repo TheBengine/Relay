@@ -32,6 +32,20 @@ const ABILITIES: Abilities = Abilities {
     unexpected_takeover: false,
 };
 
+// A planned transfer still requires both parties and the source's final
+// signed retirement. Never enable unexpected takeover through this option.
+fn move_capability(people: bool, enabled: Option<&str>) -> Abilities {
+    Abilities { planned_handover: !people && enabled == Some("1"), ..ABILITIES }
+}
+
+#[test]
+fn planned_transfer_requires_an_explicit_community_opt_in() {
+    assert!(!move_capability(false, None).planned_handover);
+    assert!(!move_capability(true, Some("1")).planned_handover);
+    assert!(move_capability(false, Some("1")).planned_handover);
+    assert!(!move_capability(false, Some("1")).unexpected_takeover);
+}
+
 fn load(db: &Connection) -> ApiResult<Roster> {
     let value: Option<String> = db
         .query_row("SELECT value FROM metadata WHERE key=?1", [KEY], |r| {
@@ -92,6 +106,8 @@ fn display_name(db: &Connection, user: &str) -> String {
 }
 
 fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingView> {
+    let abilities = move_capability(state.0.config.people,
+        std::env::var("RELAY_PLANNED_HANDOVER").ok().as_deref());
     let roster = load(db)?;
     let approved_replicas = 1 + roster.holders(HostRole::Replica).len();
     let now_ms = now_ms();
@@ -126,7 +142,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
                 .0
                 .measurements
                 .capacity(&candidate.user_id, &in_voice, now_ms),
-            abilities: ABILITIES,
+            abilities,
             approved_replicas,
             now_ms,
         };
@@ -158,6 +174,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
     let (switch_advice, host_ranking) = host_choice(
         state,
         &roster.switching,
+        abilities.planned_handover,
         &capabilities,
         in_voice.len() as u32,
         now_ms,
@@ -177,7 +194,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
             name: host_name.clone(),
             instance_id: state.0.instance_id.clone(),
         },
-        abilities: ABILITIES,
+        abilities,
         you: viewer.into(),
         can_manage,
         candidates,
@@ -186,7 +203,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
         switch_advice,
         outage: model::outage_options(
             &takeover,
-            ABILITIES,
+            abilities,
             state.0.config.account_provider.is_some(),
         ),
         standby_urls: lock(&state.0.standby_urls).clone(),
@@ -197,7 +214,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
                 roster.holders(HostRole::Replica).len(),
                 copies_ready,
                 &takeover,
-                ABILITIES,
+                abilities,
             );
             let mut steps = vec![general[0].clone()];
             steps.extend(crate::takeover_setup::steps(db, |id| display_name(db, id))?);
@@ -215,6 +232,7 @@ fn view(state: &AppState, db: &Connection, viewer: &str) -> ApiResult<HostingVie
 fn host_choice(
     state: &AppState,
     policy: &relay_protocol::host_switch::SwitchPolicy,
+    planned: bool,
     candidates: &[(String, Option<relay_protocol::host_choice::Capability>)],
     participants: u32,
     now_ms: u64,
@@ -262,7 +280,6 @@ fn host_choice(
             .then_with(|| b.hosting.cmp(&a.hosting))
             .then_with(|| a.name.cmp(&b.name))
     });
-    let ready = ABILITIES.planned_handover && ABILITIES.unexpected_takeover;
     let elsewhere = preferred != HOST_ID;
     let mut text = match &decision {
         relay_protocol::host_choice::Decision::Keep { current, .. } if elsewhere => format!(
@@ -276,21 +293,18 @@ fn host_choice(
             " Hosting is set to keep the current host, so nothing moves.".to_string()
         }
         SwitchMode::KeepCurrent => String::new(),
-        SwitchMode::UseThisHost if !ready => {
-            " A move is requested, but moving a community is not available in this version yet."
+        SwitchMode::UseThisHost if !planned => {
+            " A move is requested, but the current host has not enabled planned moves."
                 .into()
         }
         SwitchMode::UseThisHost => format!(
             " Moving to {} is requested.",
             name(policy.preferred.as_deref().unwrap_or_default())
         ),
-        SwitchMode::Automatic if !ready => {
-            " Automatic switching is allowed, but it waits until moving a community is available in this version.".into()
+        SwitchMode::Automatic if planned => {
+            " A planned move requires confirmation on both computers. Automatic takeover is disabled.".into()
         }
-        SwitchMode::Automatic if elsewhere => {
-            " Relay moves the community there with a planned handover.".into()
-        }
-        SwitchMode::Automatic => String::new(),
+        SwitchMode::Automatic => " Automatic takeover is disabled.".into(),
     };
     text.push_str(&policy_text);
     (text, ranking)

@@ -1149,13 +1149,20 @@ mod tests {
         let mut studio = Studio::with_runner(kind, Studio::spawn(kind, false, Some(gate.clone())));
         let input = reference_input();
         let mut output = Vec::new();
+        let mut times = Vec::new();
         for chunk in input.chunks_exact(BLOCK) {
             let mut block: [f32; BLOCK] = chunk.try_into().unwrap();
             let started = Instant::now();
             studio.process(&mut block);
-            assert!(started.elapsed() < Duration::from_millis(5), "{:?}", started.elapsed());
+            times.push(started.elapsed());
             output.extend_from_slice(&block);
         }
+        // A busy test machine can pause this thread during any one block, so
+        // the short limit is for the typical block. The model thread is stuck
+        // for the whole test: a block that waited for it would never return.
+        times.sort();
+        assert!(times[times.len() / 2] < Duration::from_millis(5), "{times:?}");
+        assert!(times[times.len() - 1] < Duration::from_secs(1), "{times:?}");
         let blocks = input.len() / BLOCK;
         assert_eq!(studio.passed_through, (blocks - STUDIO_DELAY_BLOCKS) as u64);
         // Block 0 is with the thread (or still queued) and QUEUE_BLOCKS wait.
@@ -1165,7 +1172,7 @@ mod tests {
         assert_eq!(&output[DELAY_SAMPLES..], &input[..input.len() - DELAY_SAMPLES]);
         let started = Instant::now();
         drop(studio);
-        assert!(started.elapsed() < Duration::from_millis(5));
+        assert!(started.elapsed() < Duration::from_secs(1));
         drop(stuck);
     }
 

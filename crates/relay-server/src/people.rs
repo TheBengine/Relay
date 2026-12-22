@@ -243,6 +243,7 @@ pub(super) async fn guard(
             | "/api/account-login/challenge"
             | "/api/logout"
             | "/api/bootstrap"
+            | "/api/transport/iroh"
             | "/api/social"
             | "/api/people/requests"
             | "/api/presence"
@@ -277,6 +278,7 @@ pub(super) async fn guard(
             "/api/private-calls/",
             "/api/e2ee/",
             "/api/profiles/",
+            "/api/direct/",
             "/api/messages/",
             "/api/uploads/",
             "/api/history-transfer/",
@@ -357,7 +359,7 @@ pub(super) async fn request(
         ));
     }
     let peer: Option<String> = lock(&state.0.db).query_row(
-        "SELECT l.user_id FROM linked_identities l JOIN membership m ON m.user_id=l.user_id WHERE l.issuer=?1 AND l.handle=?2 AND m.status='active'",
+        "SELECT l.user_id FROM linked_identities l JOIN membership m ON m.user_id=l.user_id WHERE l.issuer=?1 AND l.handle=?2 COLLATE NOCASE AND m.status='active'",
         params![state.0.config.account_provider.as_ref().ok_or_else(forbidden)?.public().issuer, handle], |r| r.get(0),
     ).optional()?;
     let peer = peer.filter(|p| p != &auth.user.id).ok_or_else(|| bad("Could not send this request. Check the name and ask your friend to open Friends in Relay first."))?;

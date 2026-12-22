@@ -118,6 +118,7 @@ pub(super) fn recovery_fixture_publication(
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -683,6 +684,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         recovery_pause: None,
@@ -690,6 +692,8 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         audio: None,
     };
     let generated = |timestamp_us| RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 16,
         height: 16,
         rgba: [200, 30, 60, 255].repeat(16 * 16),
@@ -1761,6 +1765,8 @@ fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
     use crate::capture::CaptureQuality::*;
     use livekit::webrtc::prelude::VideoBuffer;
     let raw = |width: u32, height: u32| RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width,
         height,
         rgba: [200, 30, 60, 255].repeat(width as usize * height as usize),
@@ -1775,6 +1781,9 @@ fn libyuv_frames_match_the_old_resize_sizes_and_reject_bad_input() {
             assert!(new.data().0.iter().any(|value| *value > 20));
             let preview = i420_preview(&new);
             assert_eq!(preview.size, [old.width as usize, old.height as usize]);
+            let pixel = preview.pixels[0].to_array();
+            assert_eq!(pixel[3], 255);
+            assert!(pixel[0] > pixel[2] && pixel[2] > pixel[1], "{pixel:?}");
         }
     }
     let mut short = raw(64, 64);
@@ -1805,6 +1814,8 @@ fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
         assert!(rtc_rgba_bytes(width, height).is_none());
         assert!(video_sample(&[serde_json::from_value(invalid).unwrap()]).is_none());
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width,
             height,
             rgba: vec![],
@@ -1823,6 +1834,8 @@ fn rtc_accepts_4k_measurements_and_rejects_untrusted_dimensions() {
         assert!(video_sample(&[serde_json::from_value(odd).unwrap()]).is_some());
         assert!(rtc_rgba_bytes(width, height).is_none());
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width,
             height,
             rgba: vec![],
@@ -1952,6 +1965,8 @@ fn rtc_4k_pixels_reach_i420_without_an_implicit_1080p_cap() {
     use livekit::webrtc::prelude::VideoBuffer;
     let frame = resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 3840,
             height: 2160,
             rgba: [200, 30, 60, 255].repeat(3840 * 2160),
@@ -2032,6 +2047,8 @@ fn source_publication_uses_real_dimensions_and_profile_bitrate_limits() {
 #[test]
 fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     let frame = RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 1280,
         height: 720,
         rgba: vec![55; 1280 * 720 * 4],
@@ -2054,6 +2071,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
         output.width as usize * output.height as usize * 4
     );
     let small = RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: 320,
         height: 180,
         rgba: vec![55; 320 * 180 * 4],
@@ -2070,6 +2089,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     assert_eq!((output.width, output.height), (320, 180));
     let odd = resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 17,
             height: 9,
             rgba: vec![55; 17 * 9 * 4],
@@ -2085,6 +2106,8 @@ fn adapted_video_frames_preserve_aspect_source_clock_and_user_cap() {
     assert_eq!(odd.rgba.len(), 16 * 8 * 4);
     assert!(resize_for_profile(
         RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 1920,
             height: 1080,
             rgba: vec![0; 4],
@@ -2793,6 +2816,39 @@ async fn actual_controller_hardware_h264_generated_video_and_cancel() {
     assert!(diagnostics.video_codec.starts_with("Hardware H.264"));
     let received = viewer.decoded_frames();
     let seconds = start.elapsed().as_secs_f64();
+    // Observe the receiver cache after warm-up, without including polling delay.
+    let warm = Instant::now();
+    let mut last = warm;
+    let mut delays = Vec::new();
+    let mut observed = 0usize;
+    while warm.elapsed() < Duration::from_secs(8) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let cache = viewer.frames.lock().unwrap();
+        let Some(frame) = cache.frames.values().find(|f| f.frame.kind == "screen") else { continue };
+        if frame.received <= last { continue; }
+        last = frame.received;
+        observed += 1;
+        let image = &frame.frame.image;
+        let [w, h] = image.size;
+        let mut stamp = 0u32;
+        for cell in 0..32 {
+            let pixel = image.pixels[(h / 2) * w + (2 * cell + 1) * w / 64];
+            if pixel.g() > 128 { stamp |= 1 << cell; }
+        }
+        let sent = stamp as u16;
+        if (stamp >> 16) as u16 != !sent { continue; }
+        let arrival = last.duration_since(*crate::capture::fixture_epoch()).as_millis() as u16;
+        delays.push(arrival.wrapping_sub(sent));
+    }
+    let steady_fps = (viewer.decoded_frames() - received) as f64 / warm.elapsed().as_secs_f64();
+    delays.sort_unstable();
+    assert!(delays.len() >= 30 && delays.len() * 10 >= observed * 9, "unreadable frame clock: {}/{observed}", delays.len());
+    let latency = json!({
+        "decoded_fps_after_warmup": steady_fps, "sampled_frames": observed,
+        "valid_stamps": delays.len(), "median_ms": delays[delays.len()/2],
+        "p95_ms": delays[(delays.len()*95).div_ceil(100)-1],
+        "scope": "Generated image ready to decoded receiver cache, same PC via local SFU. No display or WAN."
+    });
     publisher.stop_screen();
     assert!(!publisher.is_sharing(false));
     let until = Instant::now() + Duration::from_secs(3);
@@ -2819,7 +2875,7 @@ async fn actual_controller_hardware_h264_generated_video_and_cancel() {
         viewer.frames().is_empty(),
         "Cancelled queued source published later"
     );
-    let evidence = json!({"fixture":"productionRtcController-syntheticRGBA-hardwareH264","size":[1280,720],"target_fps":30,"decoded_frames":received,"elapsed_seconds":seconds,"observed_fps_including_startup":received as f64/seconds,"encoder":diagnostics.video_codec,"capture_delivered_fps":diagnostics.delivered_fps,"stop_cleared_remote":true,"cancelled_queued_source_did_not_publish":true,"local_source_preview":true,"personal_hardware_opened":false,"e2ee":"LiveKitGCM-per-verified-participant","limitations":"Synthetic capture, actualhardwareencoderandSFU. CPUstaging, notzerocopy; startupincluded; no physicalcamera, networklatencyorAVsyncacceptance."});
+    let evidence = json!({"receiver_timing":latency,"fixture":"productionRtcController-syntheticRGBA-hardwareH264","size":[1280,720],"target_fps":30,"decoded_frames":received,"elapsed_seconds":seconds,"observed_fps_including_startup":received as f64/seconds,"encoder":diagnostics.video_codec,"capture_delivered_fps":diagnostics.delivered_fps,"stop_cleared_remote":true,"cancelled_queued_source_did_not_publish":true,"local_source_preview":true,"personal_hardware_opened":false,"e2ee":"LiveKitGCM-per-verified-participant","limitations":"Synthetic capture, actualhardwareencoderandSFU. CPUstaging, notzerocopy; startupincluded; no physicalcamera, networklatencyorAVsyncacceptance."});
     std::fs::write(
         std::path::Path::new(&file)
             .parent()

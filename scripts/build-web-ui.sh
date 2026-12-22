@@ -4,6 +4,12 @@
 #
 #   scripts/build-web-ui.sh --out <folder> [--archive <web.zip>]
 #       [--source <fluxer checkout>] [--work <folder>]
+#   scripts/build-web-ui.sh --check [--source <fluxer checkout>] [--work <folder>]
+#
+# --check writes no interface: it applies the changes, type checks the whole
+# client with them and runs the tests in ui/fluxer/relay. A patch that no
+# longer fits, or a call to something Fluxer's version does not have, fails
+# here instead of in a shipped window.
 #
 # --archive also packs the folder into the one file a shipped Relay carries
 # beside relay-web (web.zip); relay-web reads either form.
@@ -12,11 +18,13 @@ set -euo pipefail
 FLUXER_REPOSITORY="https://github.com/fluxerapp/fluxer"
 FLUXER_COMMIT="506ff4b13bdfb99083528349f93ae8c495844063"
 PNPM_VERSION="11.27.0"
+VITEST_VERSION="5.1.2"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 out=""
 source=""
 archive=""
+check=""
 work="${TMPDIR:-/tmp}/relay-web-ui"
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -24,10 +32,11 @@ while [ $# -gt 0 ]; do
 		--source) source="$2"; shift 2 ;;
 		--archive) archive="$2"; shift 2 ;;
 		--work) work="$2"; shift 2 ;;
+		--check) check=1; shift ;;
 		*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
 done
-[ -n "$out" ] || { echo "usage: $0 --out <folder> [--source <fluxer checkout>] [--work <folder>]" >&2; exit 2; }
+[ -n "$out$check" ] || { echo "usage: $0 --out <folder> [--source <fluxer checkout>] [--work <folder>]" >&2; exit 2; }
 
 if [ -z "$source" ]; then
 	source="$work/fluxer"
@@ -56,8 +65,8 @@ cp -R "$repo/ui/fluxer/overrides/." "$source/"
 if [ -n "$(ls -A "$repo/ui/fluxer/relay" 2>/dev/null)" ]; then
 	mkdir -p "$source/fluxer_app/src/relay"
 	cp -R "$repo/ui/fluxer/relay/." "$source/fluxer_app/src/relay/"
-	# Our tests run in Relay's repository; Fluxer's app has no runner for them.
-	find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
+	# Fluxer's app has no test runner; --check brings one.
+	[ -n "$check" ] || find "$source/fluxer_app/src/relay" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
 fi
 
 # Fluxer's name is not taken: where a text names the product outright, it
@@ -159,12 +168,25 @@ PY
 	rename_product
 	merge_relay_locales
 	corepack "pnpm@$PNPM_VERSION" codegen
+	if [ -n "$check" ]; then
+		# Tests first: vitest is not a dependency of the client, so their
+		# files must be gone before the type check. RelayVoiceEngine.test.ts
+		# and others import the client's own packages from here.
+		corepack "pnpm@$PNPM_VERSION" dlx "vitest@$VITEST_VERSION" run --root src/relay
+		find src/relay \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
+		corepack "pnpm@$PNPM_VERSION" exec tsc --noEmit
+		exit 0
+	fi
 	# Shown in the settings footer: Relay's own version instead of Fluxer's
 	# "Canary ... dev" label for an unlabelled build.
 	relay_version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)"
 	BUILD_CHANNEL=stable BUILD_VERSION="${relay_version:-dev}" \
 		corepack "pnpm@$PNPM_VERSION" exec rspack build --mode production
 )
+if [ -n "$check" ]; then
+	echo "patches, tests and types are fine"
+	exit 0
+fi
 
 rm -rf "$out"
 mkdir -p "$out/static"

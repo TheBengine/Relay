@@ -1,0 +1,1 @@
+CPAL 0.15.3 from the locked crates.io archive (SHA256 873dab07c8f743075e57f524c583985fbaf745602acbe916a01539364369a779). Local change in src/host/wasapi/device.rs exposes the endpoint ID of the actual selected device to Relay. Keep LICENSE with redistributions.

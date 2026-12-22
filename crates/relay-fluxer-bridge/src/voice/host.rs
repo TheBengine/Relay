@@ -152,7 +152,7 @@ pub fn parse(method: &str, params: &Value) -> Result<Option<HostCall>, String> {
 /// A device for Fluxer's `VoiceEngineV2DeviceInventory` and Relay's own menus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
-    /// Relay names audio devices by their Windows name; `id` is that name.
+    /// Audio uses a stable endpoint ID and a separate display label.
     pub id: String,
     pub label: String,
     pub is_default: bool,
@@ -184,7 +184,7 @@ pub fn device_inventory(
     let named = |devices: &[Device]| -> Vec<Value> {
         devices
             .iter()
-            .map(|device| serde_json::json!({"name": device.id, "bluetooth": device.bluetooth}))
+            .map(|device| serde_json::json!({"name": device.id, "label": device.label, "bluetooth": device.bluetooth}))
             .collect()
     };
     serde_json::json!({

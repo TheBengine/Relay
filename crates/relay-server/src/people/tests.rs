@@ -632,6 +632,28 @@ async fn people_exact_name_probe_budget_is_shared_with_uuid_requests() {
     );
 }
 
+#[tokio::test]
+async fn friend_request_matches_mixed_case_handle_case_insensitively() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with_config(data.path(), "Relay friends", 0, config()).unwrap();
+    let alice = account(&state, "Alice");
+    let ninja = account(&state, "Ninja");
+    let app = router(state);
+    for typed in ["ninja", "Ninja", "@NINJA"] {
+        let (status, _) = request(
+            &app,
+            "POST",
+            "/api/people/requests",
+            Some(&alice.token),
+            json!({"handle": typed}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "failed for typed handle {typed}");
+    }
+    let (_, boot) = request(&app, "GET", "/api/bootstrap", Some(&ninja.token), Value::Null).await;
+    assert_eq!(boot["social"]["incoming"][0], alice.user.id);
+}
+
 #[path = "game_activity_tests.rs"]
 mod game_activity;
 #[path = "group_tests.rs"]

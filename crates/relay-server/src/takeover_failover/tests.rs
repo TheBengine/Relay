@@ -339,6 +339,21 @@ fn votes_cross_the_private_transport_only_with_the_scoped_access_key() {
 
 /// Clara's copy, reached in-process by the running app's automatic check.
 struct Shared(std::sync::Arc<std::sync::Mutex<Replica>>);
+
+#[test]
+fn idle_live_feed_prevents_a_false_election_and_a_later_outage_can_win() {
+    let Cohort {root,set,mut bo,mut clara,..} = cohort();
+    silent(&mut bo);
+    silent(&mut clara);
+    bo.heard_live_feed();
+    let mut peer = Shared(std::sync::Arc::new(std::sync::Mutex::new(clara)));
+    let (_,mandate) = attempt(&mut bo,&set,&mut peer,Duration::ZERO,Instant::now());
+    assert!(mandate.is_none());
+    silent(&mut bo);
+    let (_,mandate) = attempt(&mut bo,&set,&mut peer,Duration::ZERO,Instant::now());
+    promote(&mut bo,&mandate.unwrap(),root.path()).unwrap();
+    assert!(saved_mandate(root.path()).is_some());
+}
 impl VotePeers for Shared {
     fn ask(&mut self, request: &VoteRequest) -> Vec<Option<VoteAnswer>> {
         let mut clara = self.0.lock().unwrap();

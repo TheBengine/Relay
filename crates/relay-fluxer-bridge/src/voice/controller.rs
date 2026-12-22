@@ -100,6 +100,7 @@ pub enum Out {
 pub struct Op4 {
     pub guild_id: Option<String>,
     pub channel_id: Option<String>,
+    pub connection_id: Option<String>,
     pub self_mute: bool,
     pub self_deaf: bool,
     pub viewer_stream_keys: Option<Vec<String>>,
@@ -126,6 +127,7 @@ impl Op4 {
         Ok(Op4 {
             guild_id: text("guild_id")?,
             channel_id: text("channel_id")?,
+            connection_id: text("connection_id")?,
             self_mute: flag("self_mute"),
             self_deaf: flag("self_deaf"),
             viewer_stream_keys,
@@ -284,6 +286,12 @@ impl<E: CallEngine> CallController<E> {
     pub fn watching(&self) -> &[String] {
         &self.watching
     }
+    pub fn video_request_id(&self) -> Option<u64> {
+        self.video_request.map(|(id, _)| id)
+    }
+    pub fn paused(&self) -> bool {
+        self.paused.is_some()
+    }
     /// The peer of a private call being set up, for the ring route.
     pub fn ringing_peer(&self) -> Option<(&str, &str)> {
         self.ringing
@@ -320,6 +328,21 @@ impl<E: CallEngine> CallController<E> {
                 "p2p": false,
             }),
         })
+    }
+
+    fn voice_server_update(&self) -> Option<Out> {
+        let session_id = self.session_id?;
+        Some(Out::Gateway(Dispatch {
+            event: "VOICE_SERVER_UPDATE",
+            data: json!({
+                "relay": true,
+                "token": "relay",
+                "endpoint": "wss://relay.invalid",
+                "connection_id": states::connection_id(session_id),
+                "guild_id": self.fluxer_guild,
+                "channel_id": self.fluxer_channel,
+            }),
+        }))
     }
 
     fn phase(&self) -> &'static str {
@@ -482,8 +505,13 @@ impl<E: CallEngine> CallController<E> {
             }
             Target::Leave => {
                 if self.channel.is_none() && self.joining.is_none() && self.ringing.is_none() {
-                    // Mute and deafen also work outside a call, as in Fluxer.
-                    if self.mute_deafen(op.self_mute, op.self_deaf, &mut out) {
+                    if op.connection_id.is_some() {
+                        // A stale server-side voice seat (for example after a
+                        // timeout or reconnect): ask the server to clear it
+                        // without flipping local mute/deafen.
+                        out.push(Out::Net(NetOut::Leave));
+                    } else if self.mute_deafen(op.self_mute, op.self_deaf, &mut out) {
+                        // Mute and deafen also work outside a call, as in Fluxer.
                         out.push(self.host_state());
                     }
                 } else {
@@ -500,9 +528,20 @@ impl<E: CallEngine> CallController<E> {
                     self.joining.as_deref(),
                     &channel_id,
                 ) {
-                    if self.mute_deafen(op.self_mute, op.self_deaf, &mut out) {
-                        let joined = self.channel.is_some();
+                    let changed = self.mute_deafen(op.self_mute, op.self_deaf, &mut out);
+                    let joined = self.channel.is_some();
+                    let needs_attach = joined && op.connection_id.is_none();
+                    if needs_attach {
+                        self.fluxer_guild = op.guild_id.clone();
+                        self.fluxer_channel = op.channel_id.clone();
+                    }
+                    if changed || needs_attach {
                         out.push(self.self_state(joined));
+                        if needs_attach {
+                            if let Some(server_update) = self.voice_server_update() {
+                                out.push(server_update);
+                            }
+                        }
                         out.push(self.host_state());
                     }
                     return out;
@@ -525,13 +564,28 @@ impl<E: CallEngine> CallController<E> {
                     .ringing
                     .as_ref()
                     .is_some_and(|ringing| ringing.server_id == server_id && ringing.peer == peer);
+                let in_same_call = call
+                    .as_ref()
+                    .is_some_and(|call| self.channel.as_deref() == Some(&call.channel_id));
                 if same
-                    || call.as_ref().is_some_and(|call| {
-                        self.channel.as_deref() == Some(&call.channel_id)
-                            || self.joining.as_deref() == Some(&call.channel_id)
-                    })
+                    || in_same_call
+                    || call
+                        .as_ref()
+                        .is_some_and(|call| self.joining.as_deref() == Some(&call.channel_id))
                 {
-                    if self.mute_deafen(op.self_mute, op.self_deaf, &mut out) {
+                    let changed = self.mute_deafen(op.self_mute, op.self_deaf, &mut out);
+                    let needs_attach = in_same_call && op.connection_id.is_none();
+                    if needs_attach {
+                        self.fluxer_guild = None;
+                        self.fluxer_channel = op.channel_id.clone();
+                    }
+                    if changed || needs_attach {
+                        if needs_attach {
+                            out.push(self.self_state(true));
+                            if let Some(server_update) = self.voice_server_update() {
+                                out.push(server_update);
+                            }
+                        }
                         out.push(self.host_state());
                     }
                     return out;
@@ -668,6 +722,7 @@ impl<E: CallEngine> CallController<E> {
                 let op = Op4 {
                     guild_id: None,
                     channel_id: self.fluxer_channel.clone(),
+                    connection_id: None,
                     self_mute: self.muted,
                     self_deaf: self.deafened,
                     viewer_stream_keys: None,
@@ -735,17 +790,9 @@ impl<E: CallEngine> CallController<E> {
         match self.engine.start_voice(joined) {
             Ok(()) => {
                 out.push(self.self_state(true));
-                out.push(Out::Gateway(Dispatch {
-                    event: "VOICE_SERVER_UPDATE",
-                    data: json!({
-                        "relay": true,
-                        "token": "relay",
-                        "endpoint": "wss://relay.invalid",
-                        "connection_id": states::connection_id(session_id),
-                        "guild_id": self.fluxer_guild,
-                        "channel_id": self.fluxer_channel,
-                    }),
-                }));
+                if let Some(server_update) = self.voice_server_update() {
+                    out.push(server_update);
+                }
                 out.push(Out::Net(NetOut::State(self.state_out())));
                 if video_capable {
                     out.extend(self.request_video());
@@ -784,6 +831,24 @@ impl<E: CallEngine> CallController<E> {
             Ok(()) => Vec::new(),
             Err(error) => vec![Self::error(error)],
         }
+    }
+
+    /// `Update::RequestFailed` for an in-flight `Command::RtcToken`.
+    pub fn on_video_failed(&mut self, request_id: u64) -> bool {
+        if self.video_request != Some((request_id, self.request)) || self.channel.is_none() {
+            return false;
+        }
+        self.video_request = None;
+        true
+    }
+
+    /// Ask the server for a fresh video ticket while still in the voice room
+    /// (for example after a ticket failure or an SFU/tunnel disconnect).
+    pub fn reconnect_video(&mut self, video_capable: bool) -> Vec<Out> {
+        if !video_capable || self.channel.is_none() || self.paused.is_some() {
+            return Vec::new();
+        }
+        self.request_video().into_iter().collect()
     }
 
     /// `Update::VoiceJoinFailed`: only for the attempt still waiting.

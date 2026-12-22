@@ -327,40 +327,74 @@ pub fn member_list(
     range: (u64, u64),
     online: &dyn Fn(&str) -> bool,
 ) -> Value {
-    let (present, away): (Vec<&User>, Vec<&User>) = bootstrap
-        .members
-        .iter()
-        .partition(|member| online(&member.id));
-    let mut items = Vec::new();
-    let mut groups = Vec::new();
-    for (name, status, people) in [
-        ("online", "online", &present),
-        ("offline", "offline", &away),
-    ] {
-        if people.is_empty() {
-            continue;
-        }
-        let group = json!({"id": name, "count": people.len()});
-        groups.push(group.clone());
-        items.push(json!({ "group": group }));
-        for person in people.iter() {
-            let mut row = member(scope, ids, bootstrap, person);
-            row["presence"] = json!({ "status": status });
-            items.push(json!({ "member": row }));
+    Sidebar::new(bootstrap, online).window(scope, ids, channel_snowflake, range)
+}
+
+/// Keep presence consistent across all ranges in one subscription. Only
+/// requested rows need JSON, role resolution and persistent user IDs.
+pub(crate) struct Sidebar<'a> {
+    bootstrap: &'a Bootstrap,
+    present: Vec<&'a User>,
+    away: Vec<&'a User>,
+}
+
+impl<'a> Sidebar<'a> {
+    pub(crate) fn new(bootstrap: &'a Bootstrap, online: impl Fn(&str) -> bool) -> Self {
+        let (present, away) = bootstrap.members.iter().partition(|user| online(&user.id));
+        Self {
+            bootstrap,
+            present,
+            away,
         }
     }
-    let start = range.0.min(items.len() as u64) as usize;
-    let end = (range.1.saturating_add(1)).min(items.len() as u64) as usize;
-    let window: Vec<Value> = items[start..end.max(start)].to_vec();
-    json!({
-        "guild_id": scope.guild_id(ids),
-        "id": "everyone",
-        "channel_id": channel_snowflake,
-        "member_count": bootstrap.members.len(),
-        "online_count": present.len(),
-        "groups": groups,
-        "ops": [{"op": "SYNC", "range": [range.0, range.1], "items": window}]
-    })
+
+    pub(crate) fn window(
+        &self,
+        scope: &Scope,
+        ids: &mut dyn Ids,
+        channel: &str,
+        range: (u64, u64),
+    ) -> Value {
+        // Both nonempty groups contribute one header to the inclusive wire range.
+        let limit = self.bootstrap.members.len() as u64 + 2;
+        let start = range.0.min(limit) as usize;
+        let end = range.1.saturating_add(1).min(limit) as usize;
+        let mut offset = 0;
+        let mut items = Vec::new();
+        let mut groups = Vec::new();
+        for (status, people) in [("online", &self.present), ("offline", &self.away)] {
+            if people.is_empty() {
+                continue;
+            }
+            let group = json!({"id": status, "count": people.len()});
+            if (start..end).contains(&offset) {
+                items.push(json!({"group": group}));
+            }
+            groups.push(group);
+            offset += 1;
+            let first = start.saturating_sub(offset).min(people.len());
+            let last = end.saturating_sub(offset).min(people.len()).max(first);
+            for person in &people[first..last] {
+                let mut row = member(scope, ids, self.bootstrap, person);
+                row["presence"] = json!({ "status": status });
+                let mut item = Value::Object(Default::default());
+                item["member"] = row;
+                items.push(item);
+            }
+            offset += people.len();
+        }
+        let mut result = json!({
+            "guild_id": scope.guild_id(ids),
+            "id": "everyone",
+            "channel_id": channel,
+            "member_count": self.bootstrap.members.len(),
+            "online_count": self.present.len(),
+            "groups": groups,
+            "ops": [{"op": "SYNC", "range": [range.0, range.1]}]
+        });
+        result["ops"][0]["items"] = Value::Array(items);
+        result
+    }
 }
 
 fn snowflake_ms(snowflake: &str) -> u64 {

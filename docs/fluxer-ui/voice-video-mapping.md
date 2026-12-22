@@ -126,6 +126,62 @@ participant methods so every Fluxer path that turns media on or off ends in thes
 `devices.list` and `devices.select`, so Fluxer's device menus next to the mute button list Windows
 devices as Relay sees them (WASAPI ids), not the browser's.
 
+## Adaptive voice playback
+
+The automatic receive buffer starts at 20 ms per speaker. When the measured
+95th percentile of recent arrival variation stays at 2 ms or less, the target
+can descend to 5 ms after a stable interval. It rises on uneven arrivals or
+late packets, up to 80 ms. A quiet interval or a fresh talkspurt lets the
+mixer shorten the queue without discarding spoken words. A 5 ms receive
+target excludes microphone processing, network transit and device latency.
+Fixed manual targets are unchanged.
+
+Enhanced strength defaults to High. Saved Low and Normal settings remain
+in effect. High may attenuate quiet word endings.
+
+## Voice under network pressure
+
+The voice worker monitors incoming packet loss, late arrivals and jitter.
+It also uses recent loss reports about our voice from listeners with at least
+100 observed packets. Three seconds of problems in either direction or a
+fresh WebRTC report of outbound video
+bandwidth limitation activates protection. Reports collected before the call
+or more than five seconds ago are ignored. Protection clears after ten seconds
+with no further pressure or when the voice worker exits.
+
+The camera and screen each step down to at most 720p30, including manual
+profiles. Native hardware encoding caps each stream at 1 Mbps and targets
+128 kbps below the WebRTC request where the encoder's 100 kbps minimum
+allows it. Software encoding uses WebRTC congestion control. No saved user
+preferences change. Scheduled replica pulls may wait up to one minute.
+
+While the microphone transmits or protection is active, each attachment
+upload reads at most 4 KiB per 32 ms. A continuously transmitting microphone
+can therefore slow file transfers even on a fast network. Upload requests
+have a five-minute timeout. Two parallel uploads have separate limits.
+These local limits cannot reserve bandwidth on other devices or guarantee
+voice delivery on a saturated link.
+
+## Windows screen sharing with hardware H.264
+
+Windows Graphics Capture copies the selected rectangle into one of three shared
+D3D11 textures. Each frame holds its slot until the RTC pump drops it. A keyed
+mutex orders the two devices' GPU commands. The encoder's video processor
+scales BGRA to NV12 for AMD AMF or NVIDIA NVENC. Only the visible preview
+needs a CPU readback, bounded to 960 by 540 pixels and a target of 30 fps.
+The sender still follows the selected and adaptive stream settings. Shared
+frames bypass the CPU conversion lock used by remote video.
+
+If sharing or conversion is unavailable, the same capture session resumes
+with CPU staging on the next frame. The capture diagnostics report the path.
+Software encoding, Media Foundation and camera capture retain their CPU paths.
+The receiver uses the WebView buffers below. Frame arrival signals the bridge
+directly, with one pending wake shared across streams.
+
+The opt-in Windows test in scripts/test-shared-video.cpp uses generated
+textures. It exercises resizing, preview on and off, timestamp preservation,
+invalid preview buffer rejection and the selected GPU's H.264 encoder.
+
 ## Video frames into the WebView
 
 Options weighed:

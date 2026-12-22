@@ -28,10 +28,12 @@ struct Updates {
     /// Relay's core reported work that an update must not interrupt.
     busy: bool,
     /// The view last sent to the page, to push only real changes.
-    last: Option<String>,
+    last: Option<PanelView>,
 }
 
 thread_local! {
+    // A server can be restored before the first panel tick.
+    static HOSTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static UPDATES: RefCell<Option<Updates>> = const { RefCell::new(None) };
 }
 
@@ -48,7 +50,7 @@ fn with<R>(core: &Core, run: impl FnOnce(&mut Updates, bool) -> R) -> R {
         let mut cell = cell.borrow_mut();
         let updates = cell.get_or_insert_with(|| Updates {
             controller: Controller::new(core.repaint_context()),
-            hosting: false,
+            hosting: HOSTING.with(|v| v.get()),
             busy: false,
             last: None,
         });
@@ -91,32 +93,23 @@ pub(super) fn action(core: &Core, params: &Value) -> Result<PanelView, ApiError>
     })
 }
 
-/// The person did something in the page (a REST request or a Relay call).
-/// The automatic restart waits for two minutes without this.
-pub(super) fn note_input() {
-    UPDATES.with(|cell| {
-        if let Some(updates) = cell.borrow_mut().as_mut() {
-            updates.controller.note_input();
-        }
-    });
-}
-
 pub(super) fn on_update(update: &Update) {
     UPDATES.with(|cell| {
         let mut cell = cell.borrow_mut();
-        let Some(updates) = cell.as_mut() else {
-            // Not started yet: the first tick starts it, and hosting is
-            // learned from the next LocalReady / LocalRestored.
-            return;
-        };
         match update {
             Update::LocalReady { .. }
             | Update::LocalRestored { .. }
             | Update::IrohReady { .. }
-            | Update::HandoverHostReady { .. } => updates.hosting = true,
-            Update::LocalStopped => updates.hosting = false,
-            Update::Busy(busy) => updates.busy = *busy,
-            _ => {}
+            | Update::HandoverHostReady { .. } => HOSTING.with(|v| v.set(true)),
+            Update::LocalStopped => HOSTING.with(|v| v.set(false)),
+            Update::Busy(busy) => {
+                if let Some(updates) = cell.as_mut() { updates.busy = *busy; }
+                return;
+            }
+            _ => return,
+        }
+        if let Some(updates) = cell.as_mut() {
+            updates.hosting = HOSTING.with(|v| v.get());
         }
     });
 }
@@ -131,7 +124,7 @@ pub(super) fn tick(core: &mut Core) {
         let mut cell = cell.borrow_mut();
         let updates = cell.get_or_insert_with(|| Updates {
             controller: Controller::new(&ctx),
-            hosting: false,
+            hosting: HOSTING.with(|v| v.get()),
             busy: false,
             last: None,
         });
@@ -142,9 +135,8 @@ pub(super) fn tick(core: &mut Core) {
             core.network.poll_shutdown()
         });
         let current = updates.controller.web_panel_with_auto(calling, updates.hosting, busy, automatic);
-        let text = serde_json::to_string(&current).unwrap_or_default();
-        let changed = (updates.last.as_deref() != Some(text.as_str())).then(|| {
-            updates.last = Some(text);
+        let changed = (updates.last.as_ref() != Some(&current)).then(|| {
+            updates.last = Some(current.clone());
             current
         });
         (exit, changed, updates.controller.preparing_install())

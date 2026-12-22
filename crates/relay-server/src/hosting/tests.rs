@@ -423,7 +423,8 @@ async fn host_switching_choices_are_for_administrators_and_approved_hosts_only()
     let (code, view) = post(&app, &anna.token, switching, json!({"mode":"automatic","preferred":null,"backups":[bo.user.id]})).await;
     assert_eq!(code, StatusCode::OK, "{view}");
     assert_eq!(view["switching"]["mode"], "automatic");
-    assert!(view["switch_advice"].as_str().unwrap().contains("waits until moving a community is available"));
+    assert_eq!(view["abilities"]["unexpected_takeover"], false);
+    assert!(view["switch_advice"].as_str().unwrap().contains("Automatic takeover is disabled"));
     // The choice survives a restart with the roster.
     drop(app);
     drop(state);

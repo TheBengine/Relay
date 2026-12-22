@@ -50,8 +50,8 @@ msgid "Aim for the green bar to move when you speak and stay short of the right 
 msgstr "Sigt efter, at den grønne bjælke bevæger sig, når du taler, og holder sig fra højre kant."
 
 #: src/relay/settings/voice/VoiceSections.tsx
-msgid "Allow approved local voice gateways"
-msgstr "Tillad godkendte lokale stemme-gateways"
+msgid "Share voice traffic on your local network"
+msgstr "Del taletrafik på dit lokale netværk"
 
 #: src/relay/settings/RelayConnectionsTab.tsx
 msgid "Allow signing in without encryption over the internet"
@@ -462,8 +462,8 @@ msgid "Not working right now"
 msgstr "Virker ikke lige nu"
 
 #: src/relay/settings/voice/VoiceSections.tsx
-msgid "Nothing is used until Relay has measured a complete working voice path through the gateway, and it falls back to the normal route if that fails. Voice stays encrypted as usual."
-msgstr "Intet bruges, før Relay har målt en komplet fungerende stemmevej gennem gatewayen, og Relay falder tilbage til den normale rute, hvis det svigter. Stemmen forbliver krypteret som normalt."
+msgid "Relay can choose your PC or another approved PC on the same network to forward encrypted voice for the group. Relay tests the connection first and switches back to the server if it fails."
+msgstr "Relay kan vælge din eller en anden godkendt computer på samme netværk til at videresende krypteret lyd for gruppen. Relay tester først forbindelsen og skifter tilbage til serveren, hvis den svigter."
 
 #: src/relay/settings/encryption/BackupSection.tsx
 msgid "On the original PC, open Encryption → Backup and recovery and enter this code:"
@@ -558,8 +558,8 @@ msgid "Receive latency"
 msgstr "Modtageforsinkelse"
 
 #: src/relay/settings/voice/VoiceSections.tsx
-msgid "Recovery is inactive with 2.5 or 5 ms packets. Choose 10 or 20 ms packets to use it."
-msgstr "Genopretning er inaktiv med pakker på 2,5 eller 5 ms. Vælg pakker på 10 eller 20 ms for at bruge den."
+msgid "With 2.5 or 5 ms packets, recovery sends copies of the two packets before each packet while it is on, at about 1.5 times the bitrate. Listeners on an older Relay hear the packets as usual, without the copies."
+msgstr "Med pakker på 2,5 eller 5 ms sender genopretningen kopier af de to foregående pakker i hver pakke, mens den er slået til, med omkring 1,5 gange bithastigheden. Lyttere med en ældre Relay hører pakkerne som normalt, uden kopierne."
 
 #: src/relay/settings/voice/VoiceSections.tsx
 msgid "Reduce speaker echo. Relay adapts automatically; headphones usually need no correction."
@@ -956,3 +956,114 @@ msgstr "Chatfunktioner"
 #: src/relay/settings/RelaySettingsTabs.tsx
 msgid "Discord sharing"
 msgstr "Deling til Discord"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Sign in to Relay"
+msgstr "Log ind på Relay"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Open Relay"
+msgstr "Åbn Relay"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Welcome to Relay"
+msgstr "Velkommen til Relay"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Create a Relay account"
+msgstr "Opret en Relay-konto"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Guest"
+msgstr "Gæst"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Continue as guest"
+msgstr "Fortsæt som gæst"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "I have an invitation"
+msgstr "Jeg har en invitation"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Join with an invitation"
+msgstr "Deltag med en invitation"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Back to sign in"
+msgstr "Tilbage til login"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Servers"
+msgstr "Servere"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Saved servers and other options"
+msgstr "Gemte servere og andre muligheder"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Host a server on this PC"
+msgstr "Opret en server på denne pc"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Sign in to a server"
+msgstr "Log ind på en server"
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Use the + button to join a server whenever you have an invitation."
+msgstr "Når du har en invitation, kan du trykke på + for at deltage på en server."
+
+#: src/relay/screens/RelayAccountStart.tsx
+msgid "Relay signed in, but this window could not open the community. Try signing in again below."
+msgstr "Du er logget ind, men Relay kunne ikke åbne serveren. Prøv at logge ind igen."
+
+msgid "Current call"
+msgstr "Aktuelt opkald"
+
+msgid "Starting values"
+msgstr "Startværdier"
+
+msgid "Packet {packet} · Processing block {block} · Filter delay {filter}"
+msgstr "Pakke {packet} · Behandlingsblok {block} · Filterforsinkelse {filter}"
+
+msgid "Microphone delivers {0} at a time"
+msgstr "Mikrofonen leverer {0} ad gangen"
+
+msgid "Natural voice for headphones"
+msgstr "Naturlig stemme med hovedtelefoner"
+
+msgid "For a quiet room. Turns off noise suppression and echo cancellation, uses light compression, automatic packets and 128 kbps. Use headphones to avoid echo. Save to apply."
+msgstr "Til et stille rum. Slår støj- og ekkofjernelse fra og bruger let kompression, automatisk pakkelængde og 128 kbps. Brug hovedtelefoner for at undgå ekko. Gem for at anvende."
+
+msgid "Maximum resolution"
+msgstr "Maksimal opløsning"
+
+msgid "Maximum frame rate"
+msgstr "Maksimal billedhastighed"
+
+msgid "Adapt screen quality automatically"
+msgstr "Tilpas skærmdelingens kvalitet automatisk"
+
+msgid "Lower resolution or frame rate when your connection or processor is busy. Restore quality when conditions improve. Applies to your next share."
+msgstr "Sænker opløsning eller billedhastighed, når forbindelsen eller processoren er belastet. Kvaliteten stiger igen, når der er plads til det. Gælder fra næste skærmdeling."
+
+msgid "Hardware encoding takes priority. Choose Automatic under Advanced video encoding to send quality layers to viewers."
+msgstr "Hardwarekodning har førsteprioritet. Vælg Automatisk under avanceret videokodning for at sende flere kvalitetslag til seerne."
+
+msgid "When screen quality drops"
+msgstr "Når kvaliteten af skærmdelingen falder"
+
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgid "Keep text sharp"
+msgstr "Bevar skarp tekst"
+
+msgid "Keep motion smooth"
+msgstr "Bevar flydende bevægelser"
+
+msgid "Choose Automatic encoding in Voice & Video to enable VP9 layers."
+msgstr "Vælg automatisk kodning under Stemme og video for at aktivere VP9-lag."
+
+msgid "Only Windows default follows system changes. A selected device stays selected and pauses while disconnected."
+msgstr "Kun Windows-standard følger systemets ændringer. En enhed, du selv har valgt, forbliver valgt og sættes på pause, mens den er frakoblet."

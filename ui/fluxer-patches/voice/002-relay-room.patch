@@ -1,16 +1,24 @@
 diff --git a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
-index a29617c..074f587 100644
+index a29617c9..ce9ffd54 100644
 --- a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
 +++ b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
 @@ -62,6 +62,7 @@ import type {
  	RoomOptions,
  	TrackPublishOptions,
  } from 'livekit-client';
-+import {createRelayVoiceRoomForApp} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay calls
++import {createRelayVoiceRoomForApp, isRelayShell} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay calls
  import {Room as LiveKitRoom, Track} from 'livekit-client';
  import {makeObservable, observableRef} from 'mobx';
  import type {Subscription} from 'rxjs';
-@@ -83,6 +84,7 @@ export interface VoiceServerUpdateData {
+@@ -69,6 +70,7 @@ import {timer} from 'rxjs';
+ 
+ const logger = new Logger('VoiceEngineV2AppConnectionHostAdapter');
+ const VOICE_SERVER_TIMEOUT_MS = 5000;
++const RELAY_VOICE_SERVER_TIMEOUT_MS = 20_000; // relay-patch: Iroh and MLS voice joins can take longer than 5s
+ const QUEUED_JOIN_MAX_RETRY_MS = 30_000;
+ const QUEUED_JOIN_MIN_JITTER_MS = 250;
+ const QUEUED_JOIN_MAX_RETRIES = 30;
+@@ -83,6 +85,7 @@ export interface VoiceServerUpdateData {
  	e2ee_key?: string | null;
  	ice_servers?: Array<Pick<RTCIceServer, 'urls'>>;
  	room?: string | null;
@@ -18,7 +26,7 @@ index a29617c..074f587 100644
  }
  
  interface VoiceConnectionState {
-@@ -532,7 +534,15 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
+@@ -532,7 +535,15 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
  			return;
  		}
  		const {roomOptions, e2eeKeyProvider, e2eeWorker} = createRoomOptions(e2eeKey, subscriberVideoCodecExclusions);
@@ -35,3 +43,14 @@ index a29617c..074f587 100644
  			? createVoiceMeshRoom(roomOptions, {
  					iceServers: raw.ice_servers,
  					guildId,
+@@ -1081,7 +1092,9 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
+ 
+ 	private scheduleVoiceServerTimeout(guildId: string | null, channelId: string): void {
+ 		this.clearVoiceServerTimeout();
+-		this.voiceServerTimeoutSub = timer(VOICE_SERVER_TIMEOUT_MS).subscribe(() => {
++		this.voiceServerTimeoutSub = timer(
++			isRelayShell() ? RELAY_VOICE_SERVER_TIMEOUT_MS : VOICE_SERVER_TIMEOUT_MS,
++		).subscribe(() => { // relay-patch: allow Iroh + MLS join time
+ 			let didTimeout = false;
+ 			let abandonedConnectionId: string | null = null;
+ 			this.update(() => {

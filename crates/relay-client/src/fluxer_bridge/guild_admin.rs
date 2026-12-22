@@ -586,7 +586,7 @@ fn answered(core: &mut Core, pending: Pending, result: Result<Value, String>) {
                 community.loading == 0
             });
             if done {
-                refresh_guild(core, &server_id);
+                core.publish_snapshot(&server_id, false);
             }
         }
     }
@@ -711,22 +711,6 @@ fn load(core: &mut Core, server_id: &str, again: bool) {
                 community.loaded = false;
             }
         }
-    });
-}
-
-/// Send the community again as a `GUILD_CREATE`, which the client takes as a
-/// refresh, with every area's fields.
-fn refresh_guild(core: &mut Core, server_id: &str) {
-    let now = core.now_ms();
-    let Some(mut guild) = core.engine().guild(server_id, now) else {
-        return;
-    };
-    for area in super::AREAS {
-        (area.guild)(core, server_id, &mut guild);
-    }
-    core.dispatch(Dispatch {
-        event: "GUILD_CREATE",
-        data: guild,
     });
 }
 

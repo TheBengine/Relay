@@ -1,5 +1,5 @@
 //! Explicit Windows.Graphics.Capture of the selected item; never switches capture source.
-use crate::capture::{CaptureSource, SourceKind};
+use crate::capture::{CaptureSource, FrameInput, RawCaptureFrame, SourceKind};
 use image::{DynamicImage, RgbaImage};
 use std::{
     sync::{
@@ -40,7 +40,20 @@ impl Drop for Apartment {
         }
     }
 }
+extern "C" {
+    fn relay_share_frame(
+        src: *mut std::ffi::c_void, slot: *mut std::ffi::c_void, width: u32, height: u32,
+    ) -> *mut std::ffi::c_void;
+}
+
+pub(crate) struct GpuFrame {
+    pub texture: Arc<ID3D11Texture2D>,
+    pub disabled: Arc<AtomicBool>,
+}
+
 pub struct GraphicsCapture {
+    slots: Vec<Arc<ID3D11Texture2D>>,
+    disabled: Arc<AtomicBool>,
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
     _item: GraphicsCaptureItem,
@@ -173,6 +186,8 @@ impl GraphicsCapture {
             context,
             winrt_device,
             staging: None,
+            slots: Vec::new(),
+            disabled: Arc::new(AtomicBool::new(false)),
             size,
             window,
             stop,
@@ -180,7 +195,37 @@ impl GraphicsCapture {
             _apartment: apartment,
         })
     }
+    #[cfg(test)]
     pub fn capture(&mut self) -> Result<DynamicImage, String> {
+        match self.next_input(false)? {
+            FrameInput::Cpu(image) => Ok(image),
+            FrameInput::Shared(_) => unreachable!(),
+        }
+    }
+
+    fn share(&mut self, src: &ID3D11Texture2D, width: u32, height: u32) -> Option<FrameInput> {
+        // One frame in the channel, one in the pump, one being captured.
+        let index = self.slots.iter().position(|v| Arc::strong_count(v) == 1)
+            .unwrap_or(self.slots.len());
+        if index >= 3 { return None; }
+        let slot = self.slots.get(index).map_or(std::ptr::null_mut(), |v| v.as_raw());
+        // Both COM references stay live for the call. A successful result owns
+        // one reference even when reusing an existing texture.
+        let raw = unsafe { relay_share_frame(src.as_raw(), slot, width, height) };
+        if raw.is_null() {
+            self.disabled.store(true, Ordering::Release);
+            return None;
+        }
+        let texture = Arc::new(unsafe { ID3D11Texture2D::from_raw(raw) });
+        if index == self.slots.len() { self.slots.push(texture.clone()); }
+        else { self.slots[index] = texture.clone(); }
+        Some(FrameInput::Shared(RawCaptureFrame {
+            gpu: Some(GpuFrame { texture, disabled: self.disabled.clone() }),
+            width, height, rgba: Vec::new(), timestamp_us: 0,
+        }))
+    }
+
+    pub(crate) fn next_input(&mut self, direct: bool) -> Result<FrameInput, String> {
         let started = Instant::now();
         loop {
             if self.stop.load(Ordering::Acquire) {
@@ -217,6 +262,16 @@ impl GraphicsCapture {
                 let mut desc = D3D11_TEXTURE2D_DESC::default();
                 unsafe {
                     texture.GetDesc(&mut desc);
+                }
+                let (w, h) = (size.Width as u32, size.Height as u32);
+                if self.disabled.load(Ordering::Acquire) {
+                    self.slots.clear();
+                } else if direct && w >= 2 && h >= 2 && crate::capture::valid_video_dimensions(w, h) {
+                    if let Some(input) = self.share(&texture, w, h) {
+                        self.last_system_relative_time = frame.SystemRelativeTime()
+                            .map_err(|e| format!("Capture timestamp: {e}"))?.Duration;
+                        return Ok(Some(input));
+                    }
                 }
                 let needs_staging = self.staging.as_ref().is_none_or(|texture| {
                     let mut previous = D3D11_TEXTURE2D_DESC::default();
@@ -273,10 +328,8 @@ impl GraphicsCapture {
                                 width * 4,
                             )
                         };
-                        rgba.extend_from_slice(bgra);
+                        append_rgba(&mut rgba, bgra);
                     }
-                    // BGRA to RGBA in place, opaque.
-                    bgra_to_rgba(&mut rgba);
                     RgbaImage::from_raw(width as u32, height as u32, rgba)
                         .map(DynamicImage::ImageRgba8)
                         .ok_or("Invalid capture pixel dimensions".into())
@@ -288,7 +341,7 @@ impl GraphicsCapture {
                     .SystemRelativeTime()
                     .map_err(|e| format!("Capture timestamp: {e}"))?
                     .Duration;
-                copied.map(Some)
+                copied.map(|image| Some(FrameInput::Cpu(image)))
             })();
             let next_size = frame.ContentSize().ok();
             let _ = frame.Close();
@@ -320,19 +373,21 @@ impl Drop for GraphicsCapture {
         let _ = self.pool.Close();
     }
 }
-/// Swap blue and red of every pixel and make it opaque.
-fn bgra_to_rgba(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        pixel.swap(0, 2);
-        pixel[3] = 255;
+/// Convert only visible pixels as they leave the mapped row. This avoids
+/// reading and rewriting an entire 4K CPU buffer after the copy.
+fn append_rgba(output: &mut Vec<u8>, bgra: &[u8]) {
+    debug_assert_eq!(bgra.len() % 4, 0);
+    for pixel in bgra.chunks_exact(4) {
+        output.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
     }
 }
 
 #[cfg(test)]
 #[test]
 fn bgra_becomes_opaque_rgba() {
-    let mut pixels = vec![1, 2, 3, 0, 10, 20, 30, 128];
-    bgra_to_rgba(&mut pixels);
+    let mut pixels = Vec::new();
+    append_rgba(&mut pixels, &[1, 2, 3, 0]);
+    append_rgba(&mut pixels, &[10, 20, 30, 128]);
     assert_eq!(pixels, vec![3, 2, 1, 255, 30, 20, 10, 255]);
 }
 

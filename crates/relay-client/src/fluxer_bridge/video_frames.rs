@@ -15,11 +15,31 @@ use relay_fluxer_bridge::voice::frames::{self, Frames, Write};
 use relay_fluxer_bridge::world::OWN_USER_KEY;
 use relay_fluxer_bridge::Ids;
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 
-/// Slots the window could not fill (buffer refused, window gone mid-way).
-/// The bridge frees them on its next pass.
-static FAILED: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+/// A queued write can also be dropped when the WebView closes. Report
+/// failures to this stream instance only, even after a call restarts.
+struct PendingWrite {
+    failed: Arc<AtomicUsize>,
+    bit: usize,
+}
+
+impl PendingWrite {
+    fn complete(mut self) {
+        self.bit = 0;
+    }
+}
+
+impl Drop for PendingWrite {
+    fn drop(&mut self) {
+        if self.bit != 0 {
+            self.failed.fetch_or(self.bit, Ordering::Release);
+        }
+    }
+}
 
 /// One stream the page knows about.
 struct Shown {
@@ -27,6 +47,8 @@ struct Shown {
     camera: bool,
     /// Timestamp of the last frame sent, so one frame is not sent twice.
     last: Option<i64>,
+    last_slot: u32,
+    failed: Arc<AtomicUsize>,
 }
 
 #[derive(Default)]
@@ -38,9 +60,15 @@ pub(super) struct VideoOut {
 impl VideoOut {
     /// Send what is new since the last pass. `server_id` is the call's server.
     pub(super) fn tick(&mut self, core: &mut Core, server_id: &str, rtc: &RtcSession) {
-        if let Ok(mut failed) = FAILED.lock() {
-            for (stream, slot) in failed.drain(..) {
-                self.frames.abandon(&stream, slot);
+        for (stream, shown) in &mut self.shown {
+            let failed = shown.failed.swap(0, Ordering::Acquire);
+            for slot in 0..frames::SLOTS {
+                if failed & (1 << slot) != 0 {
+                    self.frames.abandon(stream, slot as u32);
+                    if shown.last_slot == slot as u32 {
+                        shown.last = None;
+                    }
+                }
             }
         }
         let mut seen = HashSet::new();
@@ -68,6 +96,8 @@ impl VideoOut {
                     user: user.clone(),
                     camera,
                     last: None,
+                    last_slot: 0,
+                    failed: Arc::default(),
                 }
             });
             if shown.last == Some(frame.timestamp_us) {
@@ -85,6 +115,11 @@ impl VideoOut {
                 Write::Post { slot, bytes } => (slot, Some(bytes)),
             };
             shown.last = Some(frame.timestamp_us);
+            shown.last_slot = slot;
+            let pending = PendingWrite {
+                failed: shown.failed.clone(),
+                bit: 1 << slot,
+            };
             let event = frames::frame_event(&stream, slot, w, h, frame.timestamp_us)
                 .to_json()
                 .to_string();
@@ -92,9 +127,8 @@ impl VideoOut {
             crate::web_shell::with_webview(Box::new(move |view| {
                 if let Err(error) = page::write(view, &stream, slot, post, image.as_raw(), &event) {
                     eprintln!("relay-web: call video to the page: {error}");
-                    if let Ok(mut failed) = FAILED.lock() {
-                        failed.push((stream, slot));
-                    }
+                } else {
+                    pending.complete();
                 }
             }));
         }
@@ -106,6 +140,19 @@ impl VideoOut {
             .collect();
         for stream in ended {
             self.end(core, &stream);
+        }
+    }
+
+    /// Re-announce active streams and re-post their shared buffers when the call
+    /// view attaches after frames started (or reloads mid-call).
+    pub(super) fn announce(&mut self, core: &mut Core) {
+        if self.shown.is_empty() {
+            return;
+        }
+        self.frames.reset();
+        for (stream, shown) in &mut self.shown {
+            shown.last = None;
+            core.deliver(&frames::stream_event(stream, &shown.user, shown.camera, true).to_json());
         }
     }
 
@@ -248,4 +295,17 @@ mod page {
             });
         });
     }
+}
+
+#[test]
+fn dropped_webview_tasks_release_only_their_own_slots() {
+    let failed = Arc::new(AtomicUsize::new(0));
+    let pending = |slot: u32| PendingWrite {
+        failed: failed.clone(),
+        bit: 1usize << slot,
+    };
+    drop(pending(0));
+    pending(1).complete();
+    drop(pending(2));
+    assert_eq!(failed.load(Ordering::Acquire), 0b101);
 }

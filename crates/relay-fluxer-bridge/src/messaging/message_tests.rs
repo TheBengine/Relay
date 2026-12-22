@@ -379,3 +379,19 @@ fn a_links_preview_becomes_a_link_embed_with_the_picture_on_the_bridge() {
     let value = to_fluxer(&SCOPE, &mut ids, &community(), &plain, None, None).unwrap();
     assert_eq!(value["embeds"], json!([]));
 }
+
+#[test]
+fn mentions_match_usernames_case_insensitively() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let mut c = community();
+    c.members.push(person("u-ninja", "Ninja"));
+    let mut message = text("m1", &bob, "hey @ninja and @NINJA", "2026-12-11T12:00:00Z");
+    message.mentions = vec!["u-ninja".into()];
+    let value = to_fluxer(&SCOPE, &mut ids, &c, &message, None, None).unwrap();
+    let ninja_flake = value["mentions"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        value["content"],
+        format!("hey <@{ninja_flake}> and <@{ninja_flake}>")
+    );
+}

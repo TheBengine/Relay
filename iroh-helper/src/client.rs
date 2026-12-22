@@ -15,8 +15,11 @@ use iroh::{endpoint::Connection, Endpoint, EndpointAddr, EndpointId, RelayUrl};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
 };
 use tokio::{
     io::AsyncWriteExt,
@@ -76,6 +79,7 @@ struct Link {
     voice_socket: Arc<UdpSocket>,
     /// Where the application's voice packets come from, learned from the first one.
     voice_app: Arc<Mutex<Option<SocketAddr>>>,
+    reconnecting: Arc<AtomicBool>,
 }
 
 struct Route {
@@ -92,13 +96,23 @@ impl Client {
         })
     }
 
-    /// Connects (or reuses the connection), proves the invitation and returns
-    /// the time it took, which is about one round trip when already online.
+    /// Report QUIC's selected path RTT, including on an already-open route.
+    /// A local lookup of a cached connection isn't a network measurement.
     pub async fn probe(&self, spec: RouteSpec) -> Result<f64> {
         let route = self.route_for(spec).await?;
-        let started = Instant::now();
-        ensure_connection(&route.link).await?;
-        Ok(started.elapsed().as_secs_f64() * 1000.0)
+        let connection = ensure_connection(&route.link).await?;
+        let path = path::of(&connection);
+        if path.rtt_ms > 0.0 {
+            return Ok(path.rtt_ms);
+        }
+        // Selection can lag the handshake. Use the best measured live path
+        // without reconnecting or treating an unknown RTT as zero.
+        Ok(connection.paths().iter()
+            .map(|p| p.rtt())
+            .filter(|rtt| !rtt.is_zero())
+            .min()
+            .unwrap_or(CONNECT_TIMEOUT)
+            .as_secs_f64() * 1000.0)
     }
 
     /// Opens the loopback gateway for a host, or returns the one already open.
@@ -236,6 +250,7 @@ impl Route {
             connection: Arc::new(tokio::sync::Mutex::new(None)),
             voice_socket,
             voice_app: Arc::new(Mutex::new(None)),
+            reconnecting: Arc::new(AtomicBool::new(false)),
         };
         let gateway = tokio::spawn(gateway_loop(listener, link.clone()));
         let voice = tokio::spawn(voice_out_loop(link.clone()));
@@ -305,6 +320,7 @@ async fn gateway_loop(listener: TcpListener, link: Link) {
         if !from.ip().is_loopback() {
             continue;
         }
+        let _ = socket.set_nodelay(true);
         let link = link.clone();
         tokio::spawn(async move {
             let _ = tunnel(socket, link).await;
@@ -336,19 +352,41 @@ async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
 async fn voice_out_loop(link: Link) {
     let mut drops = crate::DatagramDrops::default();
     let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
-    while let Ok((length, from)) = link.voice_socket.recv_from(&mut buffer).await {
+    loop {
+        let (length, from) = match link.voice_socket.recv_from(&mut buffer).await {
+            Ok(received) => received,
+            Err(_) => {
+                crate::after_udp_error().await;
+                continue;
+            }
+        };
         if !from.ip().is_loopback() || length > MAX_DATAGRAM {
             continue;
         }
         *link.voice_app.lock().unwrap() = Some(from);
-        let slot = link.connection.lock().await;
-        if let Some(connection) = slot.as_ref().filter(|c| c.close_reason().is_none()) {
+        let live = {
+            let slot = link.connection.lock().await;
+            slot.as_ref()
+                .filter(|c| c.close_reason().is_none())
+                .cloned()
+        };
+        if let Some(connection) = live {
             // Too large for this path: dropped, never split.
             drops.record(
                 connection
                     .send_datagram(Bytes::copy_from_slice(&buffer[..length]))
                     .is_err(),
             );
+        } else if link
+            .reconnecting
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let link = link.clone();
+            tokio::spawn(async move {
+                let _ = ensure_connection(&link).await;
+                link.reconnecting.store(false, Ordering::Release);
+            });
         }
     }
 }

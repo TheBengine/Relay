@@ -10,7 +10,15 @@ owner_ready() {
         | grep -q '"owner_initialized":true'
 }
 
-if ! owner_ready; then
+# Friends uses the central identity service and must never create a local owner.
+people=false
+for option in "$@"; do
+    if [ "$option" = "--people" ]; then people=true; fi
+done
+if [ "$people" = true ]; then
+    : "${RELAY_ACCOUNT_ISSUER:?Friends requires RELAY_ACCOUNT_ISSUER}"
+    : "${RELAY_ACCOUNT_COMMUNITY_URL:?Friends requires RELAY_ACCOUNT_COMMUNITY_URL}"
+elif ! owner_ready; then
     if [ -z "${RELAY_ADMIN_USER:-}" ] || [ -z "${RELAY_ADMIN_PASSWORD:-}" ]; then
         echo "First start: set RELAY_ADMIN_USER and RELAY_ADMIN_PASSWORD to create the community owner." >&2
         exit 64
@@ -28,4 +36,14 @@ set -- --data "$DATA" --bind 0.0.0.0 \
 if [ -n "${RELAY_TRUSTED_PROXY:-}" ]; then
     set -- "$@" --trusted-proxy "$RELAY_TRUSTED_PROXY"
 fi
+# Keep maintenance commands offline. The companion uses outbound Iroh,
+# with a private loopback listener that is never published by Docker.
+case "${RELAY_IROH:-1}" in
+    1) case " $* " in
+        *" --iroh-host "*|*" --migrate-only "*|*" --status "*|*" --help "*) ;;
+        *) set -- "$@" --iroh-host ;;
+    esac ;;
+    0) ;;
+    *) echo "RELAY_IROH must be 0 or 1" >&2; exit 64 ;;
+esac
 exec relay-server "$@"

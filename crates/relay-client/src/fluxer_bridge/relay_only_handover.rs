@@ -30,6 +30,7 @@ struct State {
     consent: bool,
     pause_consent: bool,
     stop_consent: bool,
+    last_check: Option<std::time::Instant>,
 }
 
 impl State {
@@ -150,6 +151,7 @@ fn request(core: &mut Core, flow: &Handover, action: Move) {
             Ok(()) => {
                 state.owner = Some(flow.origin.clone());
                 state.request = Some(request_id);
+                state.last_check = Some(std::time::Instant::now());
                 state.error = None;
             }
             Err(refused) => {
@@ -178,6 +180,49 @@ pub(super) fn input(field: &str, value: &Value) -> Result<(), ApiError> {
     })
 }
 
+/// Follow the other PC during a pending offer. Never advance a transfer,
+/// invalidate a completed media check, or send a consent automatically.
+pub(super) fn tick(core: &mut Core, flow: &mut Handover) -> bool {
+    let due = STATE.with(|slot| {
+        let state = slot.borrow();
+        state.owner.as_ref() == Some(&flow.origin) && state.request.is_none()
+            && state.error.is_none()
+            && state.last_check.is_some_and(|at| at.elapsed() >= std::time::Duration::from_secs(5))
+            && state.view.as_ref().and_then(|v| v.status.as_ref())
+                .and_then(|s| s.preparation.as_ref())
+                .is_some_and(|p| p.phase == Phase::Offered && p.target_user_id != flow.origin.user_id)
+    });
+    if !due { return false; }
+    let Some(fresh) = snapshot(core, &flow.community) else { return false };
+    if fresh.origin != flow.origin { return false; }
+    *flow = fresh;
+    request(core, flow, Move::Inspect);
+    true
+}
+
+fn final_action_allowed(id: &str, phase: Phase, received: bool, retired: bool,
+    checked: bool, pause_consent: bool, stop_consent: bool) -> bool {
+    match id {
+        "freeze" => phase == Phase::Accepted && !retired && pause_consent,
+        "complete" => phase == Phase::Frozen && received && !retired && checked && stop_consent,
+        "retry_grant" => phase == Phase::Frozen && retired,
+        _ => false,
+    }
+}
+
+fn may_finalize(flow: &Handover, state: &State, id: &str) -> bool {
+    if !flow.finish_enabled || !flow.admin || state.request.is_some()
+        || state.owner.as_ref() != Some(&flow.origin) { return false; }
+    let Some(view) = state.view.as_ref() else { return false };
+    let Some(status) = &view.status else { return false };
+    let Some(preparation) = &status.preparation else { return false };
+    if status.server_id != flow.origin.server_id || view.origin != flow.origin || !view.finished {
+        return false;
+    }
+    final_action_allowed(id, preparation.phase, status.received.is_some(), status.retired.is_some(),
+        view.stage == Stage::Checked && view.fault.is_none(), state.pause_consent, state.stop_consent)
+}
+
 /// A button. Returns true when the dialog should close.
 pub(super) fn action(core: &mut Core, flow: &mut Handover, id: &str) -> Result<bool, ApiError> {
     if let Some(fresh) = snapshot(core, &flow.community) {
@@ -186,9 +231,9 @@ pub(super) fn action(core: &mut Core, flow: &mut Handover, id: &str) -> Result<b
         return Err(ApiError::new(ErrorCode::NotSignedIn, "Connect to this community again first."));
     }
     own(core, &flow.origin);
-    let (consent, pause, stop, target, card) = STATE.with(|state| {
+    let (consent, final_allowed, target, card) = STATE.with(|state| {
         let s = state.borrow();
-        (s.consent, s.pause_consent, s.stop_consent, s.target_url.trim().to_owned(), s.invitation.clone())
+        (s.consent, may_finalize(flow, &s, id), s.target_url.trim().to_owned(), s.invitation.clone())
     });
     let chosen = match id {
         "close" => return Ok(true),
@@ -199,10 +244,9 @@ pub(super) fn action(core: &mut Core, flow: &mut Handover, id: &str) -> Result<b
         }
         "accept" if consent => Move::Accept { confirm_full_data: true },
         "decline" => Move::Decline,
-        "freeze" if pause && flow.finish_enabled => Move::Freeze { confirm_pause: true },
+        "freeze" if final_allowed => Move::Freeze { confirm_pause: true },
         "check" => Move::CheckDestination,
-        "complete" if stop && flow.finish_enabled => Move::Complete { confirm_stop_source: true },
-        "retry_grant" if flow.finish_enabled => Move::Complete { confirm_stop_source: true },
+        "complete" | "retry_grant" if final_allowed => Move::Complete { confirm_stop_source: true },
         "download" => Move::Download { retry_export: false },
         "run" => Move::RunDestination,
         "cancel" => Move::Cancel,
@@ -257,7 +301,7 @@ fn next_move_step(
     match preparation.phase {
         Phase::Offered if on_target => ("2. On the new PC: accept the full server data", "Your account was selected. Continue on the new PC and review the separate full-data consent below. Accepting the Data copy role alone does not authorize receiving all accounts, messages and files."),
         Phase::Offered => ("2. On the new PC: accept the move", "Ask the selected member to open this same Hosts page and accept the full server data. Then refresh the move status here."),
-        Phase::Accepted if !can_finish => ("Preparation saved — final switch unavailable", "The current host still runs normally. This build keeps the service pause and permanent handover disabled until the complete two-PC flow has been accepted. Keep this preparation; do not manually stop or replace either database."),
+        Phase::Accepted if !can_finish => ("Preparation saved — final switch unavailable", "The current host still runs normally. The current server has not enabled the final switch. Keep this preparation and leave both databases in place."),
         Phase::Accepted => ("3. On the old host: pause and prepare the final copy", "An administrator must confirm the service pause below. Then the new PC downloads or resumes the final transfer. Chat and calls stay paused until the move completes or is cancelled before the grant."),
         Phase::Frozen if status.retired.is_some() => ("5. On the new PC: resume the granted host", "The old host has permanently stopped serving this community. On the new PC, refresh this page and choose Resume this PC as host. Relay validates its signed grant before activation; do not restart the old database."),
         Phase::Frozen if status.received.is_none() && on_target => ("4. On the new PC: receive the final copy", "On the new PC, choose Download or resume transfer below. Keep Relay open. Verification must complete before that PC can stand by for the final grant."),
@@ -399,7 +443,7 @@ fn prepared(
             } else if finish {
                 blocks.push(Block::Note { text: "Waiting for an administrator to pause this community for the final transfer.".into() });
             } else {
-                blocks.push(Block::Note { text: "Finishing a move is not available in this build.".into() });
+                blocks.push(Block::Note { text: "The current server has not enabled the final switch.".into() });
             }
         }
         Phase::Frozen => {
@@ -426,7 +470,7 @@ fn prepared(
                         let checked = state.view.as_ref().is_some_and(|v| v.finished && v.stage == Stage::Checked);
                         view.actions.push(button("complete", "Finish move", Variant::Danger, ready && checked && state.stop_consent));
                     } else {
-                        view.blocks.push(Block::Note { text: "The final switch is not available in this build. You can check a prepared new host's connection.".into() });
+                        view.blocks.push(Block::Note { text: "The final switch is disabled on this server. You can check a prepared new host's connection.".into() });
                     }
                 }
             }
@@ -530,6 +574,20 @@ mod tests {
         view.request_id = 7;
         assert!(state.receive(view));
         assert!(state.request.is_none() && state.error.is_some());
+    }
+
+    #[test]
+    fn grant_retry_cannot_skip_host_checks_or_permanent_stop_consent() {
+        let final_step = |id, retired, checked, consent|
+            final_action_allowed(id, Phase::Frozen, true, retired, checked, true, consent);
+        assert!(!final_step("retry_grant", false, false, false));
+        assert!(!final_step("retry_grant", false, true, true));
+        assert!(final_step("retry_grant", true, false, false));
+        assert!(!final_step("complete", false, false, true));
+        assert!(!final_step("complete", false, true, false));
+        assert!(final_step("complete", false, true, true));
+        assert!(!final_action_allowed("freeze", Phase::Accepted, false, false, false, false, false));
+        assert!(final_action_allowed("freeze", Phase::Accepted, false, false, false, true, false));
     }
 
     #[test]

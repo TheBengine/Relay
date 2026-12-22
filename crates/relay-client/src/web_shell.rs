@@ -388,7 +388,7 @@ fn config_dir() -> PathBuf {
 
 /// The session to open first: a remembered community when "Remember my login"
 /// is on, or a kept guest place (which has no password to sign in with).
-fn start(config: &std::path::Path) -> Start {
+fn start(preferences: Option<&serde_json::Map<String, serde_json::Value>>) -> Start {
     // Smoke runs supply credentials through the environment, like the egui
     // app. The password is never saved.
     if let (Ok(url), Ok(username), Ok(password)) = (
@@ -402,8 +402,7 @@ fn start(config: &std::path::Path) -> Start {
             password,
         };
     }
-    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
-    start_from_preferences(preferences.as_ref())
+    start_from_preferences(preferences)
 }
 
 fn start_from_preferences(
@@ -489,6 +488,14 @@ fn first_start_link(
     }
     crate::invitation_clipboard::first_start_invitation(is_fresh_profile(preferences), clipboard)
         .map(|invitation| invitation.link())
+}
+
+// Default to visible for loopback runs without a native window.
+static VIDEO_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+#[cfg(all(windows, feature = "native-rtc"))]
+pub(crate) fn video_visible() -> bool {
+    VIDEO_VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 static TRAY_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -585,7 +592,7 @@ fn page_message(
 
 /// The script every page of the new interface starts with.
 #[cfg(any(windows, feature = "web-ui-loopback"))]
-const INIT_SCRIPT: &str = include_str!("web_shell_init.js");
+const INIT_SCRIPT: &str = concat!(include_str!("web_shell_init.js"), "\n", include_str!("direct_threads.js"));
 
 pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     let quiet = std::env::args().any(|arg| arg == "--background")
@@ -619,7 +626,10 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
             }
         }
     };
-    let start = start(&config);
+    let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
+    set_close_to_tray(preferences.as_ref()
+        .and_then(|prefs| prefs.get("close_to_tray")?.as_bool()).unwrap_or(true));
+    let start = start(preferences.as_ref());
     // The link Relay was started with waits in the queue until the bridge
     // and the page are up. On a brand-new profile with no link on the command
     // line, check the clipboard once for an invitation from the download page.
@@ -630,12 +640,12 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch) -> i32 {
     } else {
         let smoke = matches!(start, Start::Password { .. });
         let proof = cfg!(feature = "web-ui-proof") && std::env::var_os("RELAY_WEB_PROOF_PORT").is_some();
-        let preferences = crate::preferences_file::read_or_none(&config.join("preferences.json"));
         let mut clipboard = crate::invitation_clipboard::SystemClipboard;
         if let Some(link) = first_start_link(false, smoke || proof, preferences.as_ref(), &mut clipboard) {
             let _ = events.send(HostEvent::Invitation { link });
         }
     }
+    drop(preferences);
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
@@ -1186,6 +1196,13 @@ mod window {
                     }
                 }
             }
+            // Losing focus (such as playing a game on a second monitor) must
+            // not hide a visible video. Only suspend when actually hidden.
+            let visible = self.tray.as_ref().map_or_else(
+                || ctx.input(|input| input.viewport().minimized != Some(true)),
+                |tray| tray.window_visible(),
+            );
+            super::VIDEO_VISIBLE.store(visible, Ordering::Relaxed);
             let tray_ready = self.tray.as_ref().is_some_and(|tray| tray.available());
             super::TRAY_AVAILABLE.store(tray_ready, Ordering::Relaxed);
             if let Some(taskbar) = &mut self.taskbar {
@@ -1277,12 +1294,6 @@ mod window {
         let bridge_config = config.clone();
         let show = Arc::new(AtomicBool::new(false));
         let ending = Arc::new(AtomicBool::new(false));
-        // The same choice as in the classic window's settings; on unless the
-        // person turned it off.
-        let close_to_tray = crate::preferences_file::read_or_none(&config.join("preferences.json"))
-            .and_then(|preferences| preferences.get("close_to_tray")?.as_bool())
-            .unwrap_or(true);
-        super::set_close_to_tray(close_to_tray);
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(

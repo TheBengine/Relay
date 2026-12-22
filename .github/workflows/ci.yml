@@ -26,6 +26,72 @@ jobs:
       # open a terminal window on a member's PC. See scripts/check-no-console.py.
       - run: python3 scripts/test-check-no-console.py
       - run: python3 scripts/check-no-console.py
+      # The publishing tools: a mistake here stops updates for everyone.
+      - run: python3 scripts/test_publish_updates.py
+      - run: python3 scripts/test-refresh-update-metadata.py
+      - run: python3 scripts/test-check-update-expiry.py
+      - run: python3 scripts/test_friends_backup_crypto.py
+
+  web-ui:
+    name: New UI types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      # Fluxer's scripts call pnpm themselves, so it has to be on the path.
+      - run: corepack enable pnpm
+      # Fluxer's own Rust build tools are compiled for the wasm step.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/relay-web-ui/fluxer/**/target
+          key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
+      # Relay 2.0.9 shipped a window that called something Fluxer's version
+      # does not have and stopped at start. This is where that shows first.
+      - name: Apply the changes, run the tests, check every type
+        run: scripts/build-web-ui.sh --check --work "$RUNNER_TEMP/relay-web-ui"
+
+  helpers:
+    name: Network helpers and updater
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: helpers
+          workspaces: |
+            .
+            iroh-helper
+      - name: Iroh helper tests
+        run: cargo test --locked --manifest-path iroh-helper/Cargo.toml
+      - name: Updater, protocol and encryption tests
+        run: |
+          export RELAY_TEST_WORK_ROOT="$RUNNER_TEMP/relay-work"
+          mkdir -p "$RELAY_TEST_WORK_ROOT"
+          cargo test --locked -p relay-updater -p relay-protocol -p relay-crypto
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: network-helper/go.mod
+          cache-dependency-path: network-helper/go.sum
+      # The Tailscale helper only builds for Windows.
+      - name: Tailscale helper builds
+        working-directory: network-helper
+        env:
+          GOOS: windows
+        run: go vet ./... && go build -o "$RUNNER_TEMP/relay-network.exe" .
 
   server-linux:
     name: Server tests and clippy (Linux)

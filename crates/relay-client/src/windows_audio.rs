@@ -220,6 +220,15 @@ unsafe fn endpoint(name: &str, capture: bool) -> Result<IMMDevice> {
     let mut selected = None;
     for index in 0..endpoints.GetCount()? {
         let device = endpoints.Item(index)?;
+        if let Some(selected) = name.strip_prefix("wasapi:") {
+            let id = device.GetId()?;
+            let actual = id.to_string();
+            CoTaskMemFree(Some(id.0.cast()));
+            if actual? == selected {
+                return Ok(device);
+            }
+            continue;
+        }
         let value = device
             .OpenPropertyStore(STGM_READ)?
             .GetValue(&PKEY_Device_FriendlyName)?;

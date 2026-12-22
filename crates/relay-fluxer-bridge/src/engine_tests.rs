@@ -334,3 +334,139 @@ fn a_joined_server_without_a_connection_is_a_placeholder_until_it_is_selected() 
     let asked = engine.text(1, &frame.to_string(), NOW, &everyone_online);
     assert!(matches!(&asked[0], Asked::GuildSync { server_id, .. } if server_id == "other"));
 }
+
+#[test]
+fn paged_sidebar_uses_one_presence_snapshot_and_keeps_dispatch_order() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    let initial = frames(&engine.take_effects());
+    let guild = &initial[1]["d"]["guilds"][0];
+    let id = guild["id"].as_str().unwrap();
+    let channel = guild["channels"][0]["id"].as_str().unwrap();
+    let request = json!({"op":14,"d":{"subscriptions":{id:{
+        "member_list_channels":{channel:[[0,0],[1,2],[3,99],[u64::MAX,u64::MAX]]}
+    }}}});
+    let calls = std::cell::Cell::new(0);
+    let asked = engine.text(1, &request.to_string(), NOW, &|_, user| {
+        calls.set(calls.get() + 1);
+        user == "u2"
+    });
+    assert!(asked.is_empty());
+    assert_eq!(calls.get(), 2);
+    let pages = frames(&engine.take_effects());
+    assert_eq!(pages.len(), 4);
+    for (i, page) in pages.iter().enumerate() {
+        assert_eq!(page["s"], i + 2);
+        assert_eq!(page["t"], "GUILD_MEMBER_LIST_UPDATE");
+        assert_eq!(
+            page["d"]["groups"],
+            json!([{"id":"online","count":1},{"id":"offline","count":1}])
+        );
+    }
+    let items = |i: usize| pages[i]["d"]["ops"][0]["items"].as_array().unwrap();
+    assert_eq!(items(0)[0]["group"]["id"], "online");
+    assert_eq!(items(1)[0]["member"]["user"]["username"], "alice");
+    assert_eq!(items(1)[1]["group"]["id"], "offline");
+    assert_eq!(items(2)[0]["member"]["user"]["username"], "benjamin");
+    assert!(items(3).is_empty());
+    engine.text(1, r#"{"op":1}"#, NOW, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()), [json!({"op":11})]);
+}
+
+#[test]
+fn refresh_keeps_the_list_visible_and_replaces_only_changed_pages() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    identified(&mut engine, 2);
+    engine.take_effects();
+    let guild = engine.guild("srv", NOW).unwrap();
+    let id = guild["id"].as_str().unwrap().to_string();
+    let channel = guild["channels"][0]["id"].as_str().unwrap().to_string();
+    let request = json!({"op":14,"d":{"subscriptions":{id.clone():{"member_list_channels":{channel.clone():[[0,0],[1,99]]}}}}});
+    engine.text(1, &request.to_string(), NOW, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()).len(), 2);
+    // A guild-only subscription must not cancel the sidebar.
+    engine.text(
+        1,
+        &json!({"op":14,"d":{"subscriptions":{id.clone():{"sync":true}}}}).to_string(),
+        NOW,
+        &everyone_online,
+    );
+    for tick in 1..=10 {
+        engine.publish_snapshot(guild.clone(), false, NOW + tick, &everyone_online);
+        let sent = frames(&engine.take_effects());
+        assert_eq!(sent.len(), 2);
+        assert!(sent.iter().all(|f| f["t"] == "GUILD_SYNC"));
+    }
+    let mut next = bootstrap("srv", "Alpha");
+    next.members[1].username = "updated".into();
+    engine.set_server(next);
+    let guild = engine.guild("srv", NOW + 11).unwrap();
+    engine.publish_snapshot(guild.clone(), false, NOW + 11, &everyone_online);
+    let effects = engine.take_effects();
+    let sent = frames(&effects);
+    assert_eq!(sent.len(), 3);
+    assert!(matches!(
+        effects.last(),
+        Some(Effect::Frame { conn: 1, .. })
+    ));
+    assert_eq!(sent[2]["t"], "GUILD_MEMBER_LIST_UPDATE");
+    assert_eq!(sent[2]["d"]["ops"][0]["range"], json!([1, 99]));
+    assert!(sent[2].to_string().contains("updated"));
+    engine.publish_snapshot(guild.clone(), false, NOW + 12, &|_, u| u == "u1");
+    let sent = frames(&engine.take_effects());
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[2]["d"]["online_count"], 1);
+    engine.text(
+        1,
+        &json!({"op":14,"d":{"subscriptions":{id:{"member_list_channels":{channel:null}}}}})
+            .to_string(),
+        NOW,
+        &everyone_online,
+    );
+    engine.publish_snapshot(guild, false, NOW + 13, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()).len(), 2);
+}
+
+#[test]
+fn initial_connection_or_removed_channel_cannot_reuse_old_member_windows() {
+    let (_dir, mut engine) = engine();
+    engine.set_server(bootstrap("srv", "Alpha"));
+    identified(&mut engine, 1);
+    engine.take_effects();
+    let guild = engine.guild("srv", NOW).unwrap();
+    let id = guild["id"].as_str().unwrap();
+    let channel = guild["channels"][0]["id"].as_str().unwrap();
+    let request =
+        json!({"op":14,"d":{"subscriptions":{id:{"member_list_channels":{channel:[[0,99]]}}}}});
+    for mode in ["new", "removed", "logout"] {
+        engine.set_server(bootstrap("srv", "Alpha"));
+        engine.text(1, &request.to_string(), NOW, &everyone_online);
+        assert!(engine.connections[&1].members.is_some());
+        engine.take_effects();
+        if mode == "logout" {
+            engine.remove_server("srv");
+        } else {
+            if mode == "removed" {
+                let mut next = bootstrap("srv", "Alpha");
+                next.channels.clear();
+                engine.set_server(next);
+            }
+            let snapshot = engine.guild("srv", NOW).unwrap();
+            engine.publish_snapshot(snapshot, mode == "new", NOW, &|_, _| false);
+            let sent = frames(&engine.take_effects());
+            assert_eq!(sent.len(), 1);
+            assert_eq!(
+                sent[0]["t"],
+                if mode == "new" {
+                    "GUILD_CREATE"
+                } else {
+                    "GUILD_SYNC"
+                }
+            );
+        }
+        assert!(engine.connections[&1].members.is_none());
+    }
+}

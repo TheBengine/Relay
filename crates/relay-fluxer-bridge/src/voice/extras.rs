@@ -50,6 +50,7 @@ pub struct Extras {
     pub whisper_ready: bool,
     /// Fluxer user snowflakes marked "Priority speaker" in this call.
     pub priority: Vec<String>,
+    pub hardware_screen: bool,
     /// The share picker's starting values: Relay's saved screen options
     /// (`CaptureOptions.application_audio`, `layered_screen`).
     pub share_application_audio: bool,
@@ -69,6 +70,7 @@ impl Extras {
                 "ready": self.whisper_ready,
             },
             "priority": self.priority,
+            "hardwareScreen": self.hardware_screen,
             "share": {
                 "applicationAudio": self.share_application_audio,
                 "layered": self.share_layered,

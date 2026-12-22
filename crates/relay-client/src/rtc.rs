@@ -588,6 +588,7 @@ struct Publication {
     outbound_mbps: Option<(f64, Instant)>,
     sent_video: Option<crate::adaptive_video::SentVideo>,
     next_frame: Option<Instant>,
+    next_preview_us: Option<i64>,
     rate_bitrate: Option<u64>,
     adaptive_samples: u64,
     #[cfg(test)]
@@ -1004,12 +1005,12 @@ async fn worker(
                             if !visible.load(Ordering::Acquire){continue;}
                             decoded_frames.fetch_add(1,Ordering::Relaxed);
                             let width=frame.buffer.width();let height=frame.buffer.height();
-                            let Some(bytes)=rgba_bytes(width,height) else{continue;};
+                            if rgba_bytes(width,height).is_none(){continue;}
                             if frame.timestamp_us<0{continue;}
                             let Ok(_conversion)=conversion.try_lock() else{continue;};
-                            let mut rgba=vec![0; bytes];
-                            frame.buffer.to_argb(VideoFormatType::ABGR,&mut rgba,width*4,width as i32,height as i32);
-                            let image=Arc::new(ColorImage::from_rgba_unmultiplied([width as usize,height as usize],&rgba));
+                            let mut image=video_image(width,height);
+                            frame.buffer.to_argb(VideoFormatType::ABGR,image.as_raw_mut(),width*4,width as i32,height as i32);
+                            let image=Arc::new(image);
                             if stop.load(Ordering::Acquire){break;}
                             if let Ok(mut cache)=frames.lock(){if visible.load(Ordering::Acquire)&&!stop.load(Ordering::Acquire){
                                 #[cfg(test)] let accepted_image=image.clone();
@@ -1019,7 +1020,7 @@ async fn worker(
                                 // insert that left an older cached image in place.
                                 #[cfg(test)] if let Some(cached)=cache.frames.get_mut(&task_key){if Arc::ptr_eq(&cached.frame.image,&accepted_image){cached.source_sid=Some(source_sid.clone());}}
                             }}
-                            ctx.request_repaint();
+                            notify_video_ready(&ctx);
                         }
                     })});
                 },
@@ -1084,7 +1085,15 @@ async fn worker(
                 for (camera,publication) in publications.iter_mut(){
                     let recovering=jobs.pending.get(camera).is_some_and(|job|job.recovering);
                     if !recovering{update_video_adaptation(publication,state,*camera).await;}
-                    if let Ok(mut diagnostics)=state.diagnostics.lock(){let mut current=publication.capture.diagnostics();current.video_codec=publication.pipeline.name();current.adaptive_output=(publication.options.adaptive_video||publication.adaptation.voice_first()).then(||publication.adaptation.description());current.adaptive_samples=publication.adaptive_samples;current.outbound_sample_at=publication.outbound_mbps.map(|(_,at)|at);current.outbound_mbps=publication.outbound_mbps.filter(|(_,at)|Instant::now().saturating_duration_since(*at)<=Duration::from_secs(5)).map(|(rate,_)|rate);current.sent=publication.sent_video.filter(|_|current.outbound_mbps.is_some());current.sent_options=Some(publication.options);diagnostics.insert(*camera,current);}
+                    if let Ok(mut diagnostics)=state.diagnostics.lock(){let mut current=publication.capture.diagnostics();current.video_codec=publication.pipeline.name();
+                        if !*camera && !publication.pipeline.hardware() && publication.options.layered_screen {
+                            current.video_codec = "Software VP9 (SVC)".into();
+                        }
+                        #[cfg(target_os = "windows")]
+                        if let VideoPipeline::Hardware(encoder) = &publication.pipeline {
+                            current.hardware_latency_ms = encoder.latency_ms();
+                        }
+                        current.adaptive_output=(publication.options.adaptive_video||publication.adaptation.voice_first()).then(||publication.adaptation.description());current.adaptive_samples=publication.adaptive_samples;current.outbound_sample_at=publication.outbound_mbps.map(|(_,at)|at);current.outbound_mbps=publication.outbound_mbps.filter(|(_,at)|Instant::now().saturating_duration_since(*at)<=Duration::from_secs(5)).map(|(rate,_)|rate);current.sent=publication.sent_video.filter(|_|current.outbound_mbps.is_some());current.sent_options=Some(publication.options);diagnostics.insert(*camera,current);}
                     if let Some(error)=publication.capture.take_error(){if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}failed.push(*camera);state.ctx.request_repaint();continue;}
                     if publication.capture.is_active(){set_source_phase(&state.source_states[usize::from(*camera)],publication.generation,3);}
                     let mut latest=None;for _ in 0..2{match publication.receiver.try_recv(){Ok(frame)=>latest=Some(frame),Err(_)=>break}}
@@ -1134,7 +1143,20 @@ async fn worker(
     // SDK close takes its internal handle before awaiting transport teardown.
     // A timeout must retain this same future; retrying can say AlreadyClosed
     // even when the cancelled original has not closed its transport.
-    let close = room.close();
+    let close = async {
+        match room.close().await {
+            Err(livekit::RoomError::AlreadyClosed) => {
+                // On remote disconnect LiveKit can own the close before us.
+                // In the pinned SDK, RoomSession::close clears this original
+                // receiver's only sender after transport and room tasks finish.
+                // A disconnected event alone is insufficient. Keep the same
+                // deadlines below if that close stalls or gets cancelled.
+                wait_for_room_cleanup(&mut events).await;
+                Ok(())
+            }
+            result => result,
+        }
+    };
     tokio::pin!(close);
     let mut close_finished = false;
     let mut close_verified = false;
@@ -2979,7 +3001,11 @@ async fn start_publication(
     } else if camera {
         CaptureSession::start_camera_raw(sender, generation, capture_source, options)
     } else {
-        CaptureSession::start_screen_raw(sender, generation, capture_source, options)
+        #[cfg(windows)]
+        let direct = matches!(&pipeline, VideoPipeline::Hardware(e) if e.accepts_texture());
+        #[cfg(not(windows))]
+        let direct = false;
+        CaptureSession::start_screen_raw(sender, generation, capture_source, options, direct)
     };
     let capture = match capture {
         Ok(capture) => capture,
@@ -3007,6 +3033,7 @@ async fn start_publication(
         outbound_mbps: None,
         sent_video: None,
         next_frame: None,
+        next_preview_us: None,
         rate_bitrate: None,
         adaptive_samples: 0,
         #[cfg(test)]
@@ -3501,6 +3528,11 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
             }
             _ => VideoPressure::Unknown,
         };
+        if pressure == VideoPressure::Bandwidth {
+            if let Some(at) = sampled_at {
+                crate::voice_priority::report_bandwidth_limit(at);
+            }
+        }
         publication.previous_sample_at = sampled_at;
         publication.previous_sample = sample;
         if publication.options.adaptive_video && pressure != VideoPressure::Unknown {
@@ -3555,11 +3587,23 @@ fn profile_dimensions(width: u32, height: u32, profile: VideoProfile) -> (u32, u
     (width & !1, height & !1)
 }
 
-/// Capture to encoder input in libyuv only: RGBA to I420 at capture size (an
-/// odd edge pixel dropped), then a SIMD scale when the profile is smaller.
-/// This replaces a per-frame CPU resize of RGBA in the `image` crate, which
-/// took tens of milliseconds for large screens and delayed every frame.
-fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Buffer, String> {
+#[cfg(target_os = "windows")]
+fn screen_preview(frame: &RawCaptureFrame, width: u32, height: u32) -> ColorImage {
+    // The local tile need not duplicate a full-resolution encoder surface.
+    let stride = width.div_ceil(960).max(height.div_ceil(540));
+    let (w, h) = ((width / stride).max(1), (height / stride).max(1));
+    let mut image = video_image(w, h);
+    for (row, target) in image.as_raw_mut().chunks_exact_mut(w as usize * 4).enumerate() {
+        let start = (row * frame.height as usize / h as usize) * frame.width as usize * 4;
+        for (column, pixel) in target.chunks_exact_mut(4).enumerate() {
+            let at = start + (column * frame.width as usize / w as usize) * 4;
+            pixel.copy_from_slice(&frame.rgba[at..at + 4]);
+        }
+    }
+    image
+}
+
+fn validate_raw_frame(frame: &RawCaptureFrame) -> Result<(), String> {
     if frame.width < 2
         || frame.height < 2
         || !valid_video_dimensions(frame.width, frame.height)
@@ -3568,6 +3612,15 @@ fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Bu
     {
         return Err("Invalid raw RTC frame".into());
     }
+    Ok(())
+}
+
+/// Capture to encoder input in libyuv only: RGBA to I420 at capture size (an
+/// odd edge pixel dropped), then a SIMD scale when the profile is smaller.
+/// This replaces a per-frame CPU resize of RGBA in the `image` crate, which
+/// took tens of milliseconds for large screens and delayed every frame.
+fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Buffer, String> {
+    validate_raw_frame(frame)?;
     let (crop_width, crop_height) = (frame.width & !1, frame.height & !1);
     let (width, height) = profile_dimensions(frame.width, frame.height, profile);
     if rtc_rgba_bytes(crop_width, crop_height).is_none() || rtc_rgba_bytes(width, height).is_none() {
@@ -3594,14 +3647,20 @@ fn profile_i420(frame: &RawCaptureFrame, profile: VideoProfile) -> Result<I420Bu
     Ok(buffer.scale(width as i32, height as i32))
 }
 
+// Video has opaque alpha. Convert directly into the final RGBA storage
+// instead of allocating and copying another full frame for the UI.
+fn video_image(width: u32, height: u32) -> ColorImage {
+    ColorImage::new([width as usize, height as usize], eframe::egui::Color32::TRANSPARENT)
+}
+
 /// The local preview shows what is sent, built from the encoder input.
 fn i420_preview(buffer: &I420Buffer) -> ColorImage {
     let (width, height) = (buffer.width(), buffer.height());
-    let mut rgba = vec![0; width as usize * height as usize * 4];
+    let mut image = video_image(width, height);
     let (sy, su, sv) = buffer.strides();
     let (y, u, v) = buffer.data();
-    yuv_helper::i420_to_abgr(y, sy, u, su, v, sv, &mut rgba, width * 4, width as i32, height as i32);
-    ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
+    yuv_helper::i420_to_abgr(y, sy, u, su, v, sv, image.as_raw_mut(), width * 4, width as i32, height as i32);
+    image
 }
 
 #[cfg(test)]
@@ -3646,11 +3705,66 @@ fn resize_for_profile(
         image
     };
     Ok(RawCaptureFrame {
+        #[cfg(windows)]
+        gpu: None,
         width: image.width(),
         height: image.height(),
         rgba: image.into_raw(),
         timestamp_us: frame.timestamp_us,
     })
+}
+
+async fn wait_for_room_cleanup(events: &mut tokio::sync::mpsc::UnboundedReceiver<RoomEvent>) {
+    while events.recv().await.is_some() {}
+}
+
+#[tokio::test]
+async fn remote_close_requires_dispatcher_shutdown_after_disconnect() {
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    sender.send(RoomEvent::Reconnecting).unwrap();
+    let cleanup = wait_for_room_cleanup(&mut events);
+    tokio::pin!(cleanup);
+    assert!(cleanup.as_mut().now_or_never().is_none());
+    drop(sender);
+    cleanup.await;
+}
+
+fn notify_video_ready(ctx: &Context) {
+    #[cfg(feature = "web-ui")]
+    crate::fluxer_bridge::video_ready(ctx);
+    #[cfg(not(feature = "web-ui"))]
+    ctx.request_repaint();
+}
+
+// Use the capture clock. The 5 ms pump can otherwise turn two consecutive
+// 30 fps frames into a short interval and drop the second preview.
+fn preview_deadline(next: Option<i64>, pts: i64, camera: bool) -> Option<i64> {
+    let interval = if camera { 60_000 } else { 1_000_000 / 30 };
+    let due = next.unwrap_or(pts);
+    if pts.saturating_add(4_000) < due {
+        return None;
+    }
+    // Preserve cadence through jitter without replaying missed frames on resume.
+    let base = if pts.saturating_sub(due) >= interval { pts } else { due };
+    Some(base.saturating_add(interval))
+}
+
+#[test]
+fn preview_budget_leaves_screen_encoding_at_full_rate() {
+    for fps in [15, 24, 30, 60] {
+        let mut next = None;
+        let mut shown = 0;
+        for i in 0..fps {
+            let pts = i * 1_000_000 / fps + (i % 3) * 1_500;
+            if let Some(deadline) = preview_deadline(next, pts, false) {
+                next = Some(deadline);
+                shown += 1;
+            }
+        }
+        assert_eq!(shown, fps.min(30));
+    }
+    assert_eq!(preview_deadline(Some(33_333), 5_000_000, false), Some(5_033_333));
+    assert_eq!(preview_deadline(Some(60_000), 33_333, true), None);
 }
 
 fn pump_video(
@@ -3679,30 +3793,53 @@ fn pump_video(
         publication.next_frame = Some(now + Duration::from_secs_f64(1.0 / f64::from(profile.fps)));
         true
     });
-    let conversion = state.video_conversion.try_lock().ok();
-    let frame = frame.filter(|_| conversion.is_some());
-    if let Some(frame) = frame {
+    // Idle polls and encoder work must not block other streams' conversions.
+    if let Some((frame, conversion)) = frame.and_then(|frame| {
+        // Shared textures never use the CPU conversion workspace. Receiving
+        // another participant's video must not discard an outgoing GPU frame.
+        #[cfg(windows)]
+        if frame.gpu.is_some() {
+            return Some((frame, None));
+        }
+        state.video_conversion.try_lock().ok().map(|guard| (frame, Some(guard)))
+    }) {
         let timestamp_us = frame.timestamp_us;
-        let buffer = profile_i420(&frame, profile)?;
-        drop(frame);
-        let preview = (state.video_visible.load(Ordering::Acquire)
-            && current_source(state, camera, publication.generation))
-        .then(|| i420_preview(&buffer));
-        match &mut publication.pipeline {
+        // Preview conversion competes with the encoder. Keep the published
+        // stream at its negotiated rate and limit only the local thumbnail.
+        let next_preview = preview_deadline(publication.next_preview_us, timestamp_us, camera);
+        let visible = state.video_visible.load(Ordering::Acquire)
+            && current_source(state, camera, publication.generation)
+            && next_preview.is_some();
+        let preview = match &mut publication.pipeline {
             VideoPipeline::Software => {
-                if current_source(state, camera, publication.generation) {
-                    publication.source.capture_frame(&VideoFrame {
-                        rotation: VideoRotation::VideoRotation0,
-                        timestamp_us,
-                        frame_metadata: None,
-                        buffer,
-                    });
+                #[cfg(windows)]
+                if let Some(gpu) = &frame.gpu {
+                    gpu.disabled.store(true, Ordering::Release);
+                    return Ok(());
                 }
+                let buffer = profile_i420(&frame, profile)?;
+                drop(frame);
+                drop(conversion);
+                let outgoing = VideoFrame {
+                    rotation: VideoRotation::VideoRotation0,
+                    timestamp_us,
+                    frame_metadata: None,
+                    buffer,
+                };
+                if current_source(state, camera, publication.generation) {
+                    publication.source.capture_frame(&outgoing);
+                }
+                visible.then(|| i420_preview(&outgoing.buffer))
             }
             #[cfg(target_os = "windows")]
             VideoPipeline::Hardware(encoder) => {
-                let width = buffer.width();
-                let height = buffer.height();
+                if frame.gpu.is_none() {
+                    validate_raw_frame(&frame)?;
+                } else if camera || !valid_video_dimensions(frame.width, frame.height)
+                    || frame.width < 2 || frame.height < 2 || timestamp_us < 0 {
+                    return Err("Invalid shared screen frame".into());
+                }
+                let (width, height) = profile_dimensions(frame.width & !1, frame.height & !1, profile);
                 if rtc_rgba_bytes(width, height).is_none() {
                     return Err("Invalid hardware capture frame".into());
                 }
@@ -3711,10 +3848,9 @@ fn pump_video(
                     width,
                     height,
                     profile.fps,
-                    publication.rate_bitrate,
+                    publication.adaptation.video_budget(publication.rate_bitrate),
                 );
-                if encoder.width != width || encoder.height != height || encoder.fps != profile.fps
-                {
+                if encoder.width != width || encoder.height != height || encoder.fps != profile.fps {
                     *encoder = hardware_reconfiguration(
                         publication.options.codec,
                         HardwareEncoder::new(width, height, profile.fps, bitrate),
@@ -3723,33 +3859,59 @@ fn pump_video(
                     encoder.request_keyframe();
                 }
                 encoder.set_bitrate(u64::from(bitrate));
-                let mut nv12 = vec![0; width as usize * height as usize * 3 / 2];
-                let (y, uv) = nv12.split_at_mut(width as usize * height as usize);
-                let (sy, su, sv) = buffer.strides();
-                let (src_y, src_u, src_v) = buffer.data();
-                yuv_helper::i420_to_nv12(
-                    src_y,
-                    sy,
-                    src_u,
-                    su,
-                    src_v,
-                    sv,
-                    y,
-                    width,
-                    uv,
-                    width,
-                    width as i32,
-                    height as i32,
-                );
-                if current_source(state, camera, publication.generation) {
-                    encoder.submit_nv12(nv12, timestamp_us)?;
+                if let Some(gpu) = &frame.gpu {
+                    drop(conversion);
+                    let mut thumbnail = visible.then(|| {
+                        let stride = width.div_ceil(960).max(height.div_ceil(540));
+                        video_image((width / stride).max(1), (height / stride).max(1))
+                    });
+                    if current_source(state, camera, publication.generation) && hardware_reconfiguration(
+                        publication.options.codec,
+                        encoder.submit_texture(gpu, timestamp_us, thumbnail.as_mut()),
+                        (width, height),
+                    )? {
+                        thumbnail
+                    } else {
+                        None
+                    }
+                } else if !camera && encoder.gpu_conversion() && (frame.width | frame.height) & 1 == 0 {
+                    drop(conversion);
+                    if current_source(state, camera, publication.generation) {
+                        hardware_reconfiguration(
+                            publication.options.codec,
+                            encoder.submit_amf(&frame.rgba, frame.width, frame.height, true, timestamp_us),
+                            (width, height),
+                        )?;
+                    }
+                    visible.then(|| screen_preview(&frame, width, height))
+                } else {
+                    let buffer = profile_i420(&frame, profile)?;
+                    drop(frame);
+                    drop(conversion);
+                    let mut nv12 = vec![0; width as usize * height as usize * 3 / 2];
+                    let (y, uv) = nv12.split_at_mut(width as usize * height as usize);
+                    let (sy, su, sv) = buffer.strides();
+                    let (src_y, src_u, src_v) = buffer.data();
+                    yuv_helper::i420_to_nv12(
+                        src_y, sy, src_u, su, src_v, sv, y, width, uv, width,
+                        width as i32, height as i32,
+                    );
+                    if current_source(state, camera, publication.generation) {
+                        hardware_reconfiguration(
+                            publication.options.codec,
+                            encoder.submit_nv12(nv12, timestamp_us),
+                            (width, height),
+                        )?;
+                    }
+                    visible.then(|| i420_preview(&buffer))
                 }
             }
-        }
+        };
         if let Some(image) = preview.filter(|_| {
             state.video_visible.load(Ordering::Acquire)
                 && current_source(state, camera, publication.generation)
         }) {
+            publication.next_preview_us = next_preview;
             let image = Arc::new(image);
             if let Ok(mut cache) = state.frames.lock() {
                 if current_source(state, camera, publication.generation) {
@@ -3765,7 +3927,7 @@ fn pump_video(
                     );
                 }
             }
-            state.ctx.request_repaint();
+            notify_video_ready(&state.ctx);
         }
     }
     #[cfg(target_os = "windows")]
@@ -3780,10 +3942,15 @@ fn pump_video(
                 encoder.width,
                 encoder.height,
                 profile.fps,
-                publication.rate_bitrate,
+                publication.adaptation.video_budget(publication.rate_bitrate),
             )));
         }
-        for frame in encoder.poll()? {
+        let dimensions = (encoder.width, encoder.height);
+        for frame in hardware_reconfiguration(
+            publication.options.codec,
+            encoder.poll(),
+            dimensions,
+        )? {
             if !current_source(state, camera, publication.generation) {
                 break;
             }
@@ -3870,6 +4037,8 @@ mod tests {
                 <= MAX_VIDEO_BYTES
         );
         assert!(rgba_to_i420(&RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 1921,
             height: 1,
             rgba: vec![],
@@ -3877,6 +4046,8 @@ mod tests {
         })
         .is_err());
         let frame = RawCaptureFrame {
+            #[cfg(windows)]
+            gpu: None,
             width: 16,
             height: 16,
             rgba: [200, 30, 60, 255].repeat(256),

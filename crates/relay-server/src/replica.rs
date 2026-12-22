@@ -396,6 +396,7 @@ pub(crate) const TABLES: &[Table] = &[
     whole("invites", Withheld),
     whole("member_invitations", Withheld),
     whole("linked_identities", Withheld),
+    whole("direct_pins", Withheld),
     whole("friendships", Withheld),
     whole("user_blocks", Withheld),
     whole("group_invitations", Withheld),

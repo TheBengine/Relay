@@ -21,6 +21,13 @@
 	color: var(--status-danger);
 }
 
+.unavailableBody {
+	font-style: italic;
+	font-size: 0.9375rem;
+	line-height: 1.375;
+	color: var(--text-tertiary, var(--text-secondary));
+}
+
 .notices {
 	display: flex;
 	flex-direction: column;

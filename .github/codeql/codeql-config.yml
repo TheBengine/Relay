@@ -9,6 +9,10 @@ paths-ignore:
   - "**/tests/**"
   - "scripts/test-*.py"
   - "vendor/**"
+  # Unchanged upstream code apart from the edits listed in RELAY.md there, like
+  # vendor/. Its one alert, "cleartext transmission" in pkarr.rs, is about an
+  # HTTPS address that ends in the public key.
+  - "iroh-helper/vendor/**"
 
 query-filters:
   # Relay never hard-codes production keys: every key, salt and nonce comes

@@ -50,6 +50,7 @@ describe('relayMediaPort', () => {
 		await port.publishCamera({deviceId: 'cam1', width: 1280});
 		await port.unpublishCamera();
 		await port.setOutputDevice({deviceId: 'out2'});
+		await port.setOutputDevice({deviceId: 'default'});
 		await port.publishScreenAudio({sampleRate: 48000, numChannels: 2});
 		await port.prewarm();
 		expect(r.innerCalls).toEqual([]);

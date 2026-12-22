@@ -17,11 +17,11 @@ Kilden indeholder nu en rigtig TUF-udgiverrod og beta-adresserne
 Rodens SHA-256 er `383afc351bd45cf480be147e2a23f5831be25ec04f179e08acee3bbc188c7770`.
 Den kommende `.7`-pakke og metadata er endnu ikke erklæret offentliggjort.
 
-For metadata med **handoff: in-place-v2** betyder **Update and restart** ét valg:
-hent og kontrollér den præcise installer, luk appen og dens egne lokale servere
-normalt, opdatér den verificerede eksisterende installation uden installationsguide,
-og genåbn Relay. **Download only** henter uden installationssamtykke. Opkald og
-ventende arbejde spærrer fortsat; en lokal vært kan lukkes som del af v2-forløbet.
+Med **in-place-v2** henter og kontrollerer Relay opdateringen først.
+Kun et efterfølgende klik på **Restart** øverst i Relay kan starte installationen.
+Opkald og ventende arbejde spærrer for genstart. En lokal vært skal bekræfte,
+at genstarten afbryder medlemmerne. Relay lukker derefter normalt, opdaterer
+den eksisterende installation og åbner igen.
 Portabel kørsel beholder manuel installation. Den ældre `wait-parent-v1`-sti
 bevarer installationsguiden og kræver, at lokal hosting først stoppes.
 

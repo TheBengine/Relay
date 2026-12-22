@@ -23,7 +23,12 @@ export function isPlace(value: unknown): value is Place {
 	return typeof value === 'object' && value !== null && typeof (value as Place).guild_id === 'string';
 }
 
+let pending: number | undefined;
+
 export function openPlace(place: Place): void {
+	// A slow invitation must not pull the person back from a newer one.
+	window.clearTimeout(pending);
+	pending = undefined;
 	const started = Date.now();
 	const attempt = () => {
 		const guild = Guilds.getGuild(place.guild_id);
@@ -34,7 +39,7 @@ export function openPlace(place: Place): void {
 			RouterUtils.transitionTo(Routes.guildChannel(place.guild_id, channel));
 			return;
 		}
-		if (waited < WAIT_MS) window.setTimeout(attempt, STEP_MS);
+		if (waited < WAIT_MS) pending = window.setTimeout(attempt, STEP_MS);
 	};
 	attempt();
 }

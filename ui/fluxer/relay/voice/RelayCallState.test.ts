@@ -63,12 +63,16 @@ describe('RelayCallState', () => {
 			type: 'extras',
 			whisper: {enabled: true, key: 'F8', targets: ['7', 3], ready: true},
 			priority: ['9'],
+			hardwareScreen: true,
 			share: {applicationAudio: true, layered: false},
 		});
 		expect(state.whisper).toEqual({enabled: true, key: 'F8', targets: ['7'], ready: true});
 		expect(state.isWhisperTarget('7')).toBe(true);
 		expect(state.isPriority('9')).toBe(true);
 		expect(state.share).toEqual({applicationAudio: true, layered: false});
+		expect(state.hardwareScreen).toBe(true);
+		emit('call', {type: 'extras'});
+		expect(state.hardwareScreen).toBe(false);
 		await state.setPriority('9', false);
 		await state.whisperTo('7');
 		await state.shoutToRoom(['7', '8']);

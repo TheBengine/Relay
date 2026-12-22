@@ -199,6 +199,23 @@ fn main() {
         "Relay's Windows package uses the MSVC toolchain"
     );
     verify_native_cryptor();
+    if env::var_os("CARGO_FEATURE_NATIVE_RTC").is_some() {
+        println!("cargo:rerun-if-changed=src/gpu_frames.h");
+        println!("cargo:rerun-if-changed=src/amf.cpp");
+        println!("cargo:rerun-if-changed=src/nvenc.cpp");
+        println!("cargo:rerun-if-changed=../../vendor/nv-codec-headers");
+        println!("cargo:rustc-link-lib=d3d11");
+        println!("cargo:rerun-if-changed=../../vendor/amf-1.5.3");
+        cc::Build::new()
+            .cpp(true)
+            .std("c++17")
+            .flag("/EHsc")
+            .include("../../vendor/amf-1.5.3")
+            .include("../../vendor/nv-codec-headers")
+            .file("src/nvenc.cpp")
+            .file("src/amf.cpp")
+            .compile("relay_amf");
+    }
     let compiler = env::var_os("RC").map(PathBuf::from).unwrap_or_else(|| {
         let sdk = env::var_os("WindowsSdkDir").map(PathBuf::from).or_else(|| {
             env::var_os("ProgramFiles(x86)").map(|root| PathBuf::from(root).join("Windows Kits/10"))

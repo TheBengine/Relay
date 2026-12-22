@@ -10,8 +10,16 @@ use std::{
     thread::JoinHandle,
 };
 
+// Use the same HTTP handlers when a runner cannot connect to loopback.
+// Run the router on the host runtime so its replication tasks outlive requests.
+#[derive(Clone)]
+enum Endpoint {
+    Tcp(String),
+    Local(Router, tokio::runtime::Handle),
+}
+
 struct Host {
-    url: String,
+    endpoint: Endpoint,
     state: AppState,
     runtime: tokio::runtime::Runtime,
 }
@@ -25,25 +33,52 @@ fn serve(data: &std::path::Path) -> Host {
         .unwrap();
     let state = AppState::open(data, "Protected", 0).unwrap();
     state.enable_takeover_protection();
+    let routes = router(state.clone());
+    if std::env::var_os("RELAY_TEST_LOCAL_TAKEOVER").is_some() {
+        return Host {
+            endpoint: Endpoint::Local(routes, runtime.handle().clone()),
+            state,
+            runtime,
+        };
+    }
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
         .unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let routes = router(state.clone());
     runtime.spawn(async move {
         axum::serve(listener, routes.into_make_service_with_connect_info::<SocketAddr>())
             .await
             .unwrap();
     });
     Host {
-        url,
+        endpoint: Endpoint::Tcp(url),
         state,
         runtime,
     }
 }
 
 /// A plain HTTP call from a test thread (the server crate has no blocking client).
-fn send(method: reqwest::Method, url: String, token: Option<&str>, body: Option<Vec<u8>>) -> Result<(u16, Vec<u8>), String> {
+fn send(endpoint: &Endpoint, method: reqwest::Method, path: &str, token: Option<&str>, body: Option<Vec<u8>>) -> Result<(u16, Vec<u8>), String> {
+    let url = match endpoint {
+        Endpoint::Tcp(base) => format!("{base}{path}"),
+        Endpoint::Local(routes, handle) => {
+            use axum::{body::Body, extract::ConnectInfo, http::Request};
+            use tower::ServiceExt;
+            let mut req = Request::builder().method(method).uri(path)
+                .header("host", "127.0.0.1:4580").header("content-type", "application/json")
+                .extension(ConnectInfo("127.0.0.1:50000".parse::<SocketAddr>().unwrap()));
+            if let Some(token) = token {
+                req = req.header("authorization", format!("Bearer {token}"));
+            }
+            let request = req.body(Body::from(body.unwrap_or_default())).unwrap();
+            return handle.block_on(async {
+                let response = routes.clone().oneshot(request).await.unwrap();
+                let status = response.status().as_u16();
+                let data = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024).await.unwrap();
+                Ok((status, data.to_vec()))
+            });
+        }
+    };
     let token = token.map(str::to_owned);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     runtime.block_on(async move {
@@ -66,7 +101,7 @@ fn send(method: reqwest::Method, url: String, token: Option<&str>, body: Option<
 }
 
 fn call(h: &Host, method: reqwest::Method, path: &str, token: Option<&str>, body: Value) -> (u16, Value) {
-    let (status, raw) = send(method, format!("{}{path}", h.url), token, Some(body.to_string().into_bytes())).unwrap();
+    let (status, raw) = send(&h.endpoint, method, path, token, Some(body.to_string().into_bytes())).unwrap();
     (status, serde_json::from_slice(&raw).unwrap_or(Value::Null))
 }
 
@@ -97,18 +132,18 @@ struct Following {
     thread: JoinHandle<Follower>,
 }
 
-fn follow(url: String, mut follower: Follower, feed_key: String) -> Following {
+fn follow(endpoint: Endpoint, mut follower: Follower, feed_key: String) -> Following {
     let stop = Arc::new(AtomicBool::new(false));
     let applied = Arc::new(AtomicU64::new(follower.applied_index()));
     let (s, a) = (stop.clone(), applied.clone());
     let thread = std::thread::spawn(move || {
         while !s.load(Ordering::Acquire) {
-            let Ok((200, reply)) = send(reqwest::Method::POST, format!("{url}/api/hosting/takeover/feed"), None, Some(follower.request(&feed_key))) else {
+            let Ok((200, reply)) = send(&endpoint, reqwest::Method::POST, "/api/hosting/takeover/feed", None, Some(follower.request(&feed_key))) else {
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             };
             if let Ok(answers) = follower.apply(&reply, &feed_key) {
-                let _ = send(reqwest::Method::POST, format!("{url}/api/hosting/takeover/answers"), None, Some(answers));
+                let _ = send(&endpoint, reqwest::Method::POST, "/api/hosting/takeover/answers", None, Some(answers));
             }
             a.store(follower.applied_index(), Ordering::Release);
         }
@@ -195,12 +230,17 @@ fn protected() -> Protected {
     assert_eq!(code, 503, "no change may slip in between the copy and protection");
     let mut feed_keys = Vec::new();
     for ((m, k), accept) in members.iter().zip(&keys).zip(&accepts) {
+        let (code, enrolled) = call(&h, reqwest::Method::POST, "/api/hosting/takeover/enroll", Some(&m.token), serde_json::to_value(k.enroll(&server_id, &m.id).unwrap()).unwrap());
+        assert_eq!(code, 200, "{enrolled}");
+        let mine = enrolled["members"].as_array().unwrap().iter().find(|v| v["user_id"] == m.id).unwrap();
+        assert_eq!(mine["snapshot"]["snapshot_id"], manifest.snapshot_id.as_str());
+        assert!(mine["verified_ms"].is_null());
         let (code, shared) = call(&h, reqwest::Method::POST, "/api/hosting/takeover/snapshot", Some(&m.token), Value::Null);
         assert_eq!(code, 200, "{shared}");
         assert_eq!(shared["snapshot_id"], manifest.snapshot_id.as_str(), "one shared copy");
         let image = k
             .pull(&manifest, |i| {
-                send(reqwest::Method::GET, format!("{}/api/hosting/takeover/snapshot/{}/parts/{i}", h.url, manifest.snapshot_id), Some(&m.token), None)
+                send(&h.endpoint, reqwest::Method::GET, &format!("/api/hosting/takeover/snapshot/{}/parts/{i}", manifest.snapshot_id), Some(&m.token), None)
                     .map(|(_, raw)| raw)
             })
             .unwrap();
@@ -226,7 +266,7 @@ fn start(p: &Protected, followers: Vec<Follower>) -> Vec<Following> {
     followers
         .into_iter()
         .zip(&p.feed_keys)
-        .map(|(f, key)| follow(p.host.url.clone(), f, key.clone()))
+        .map(|(f, key)| follow(p.host.endpoint.clone(), f, key.clone()))
         .collect()
 }
 
@@ -241,18 +281,38 @@ fn host_tip(p: &Protected) -> u64 {
 
 /// Anna is gone: Bo takes over with Clara's vote and starts as the new host.
 fn take_over(p: &Protected, followers: Vec<Follower>) -> AppState {
+    elect_and_open(p, followers, false)
+}
+
+fn elect_and_open(p: &Protected, followers: Vec<Follower>, real_time: bool) -> AppState {
     let mut replicas: Vec<crate::takeover_runtime::Replica> =
         followers.into_iter().map(Follower::into_replica).collect();
     let mut clara = replicas.pop().unwrap();
     let mut bo = replicas.pop().unwrap();
-    let long_ago = Instant::now().checked_sub(Duration::from_secs(300)).unwrap();
-    bo.pretend_silent_since(long_ago);
-    clara.pretend_silent_since(long_ago);
+    if !real_time {
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(300)).unwrap();
+        bo.pretend_silent_since(long_ago);
+        clara.pretend_silent_since(long_ago);
+    }
     struct Direct<'a>(&'a mut crate::takeover_runtime::Replica);
     impl crate::takeover_failover::VotePeers for Direct<'_> {
         fn ask(&mut self, request: &relay_protocol::takeover::VoteRequest) -> Vec<Option<crate::takeover_voter::VoteAnswer>> {
             vec![crate::takeover_failover::answer_vote(self.0, request, Instant::now()).ok(), None]
         }
+    }
+    if real_time {
+        use crate::takeover_failover::{attempt, HOST_SILENCE};
+        // Start the full timeout at the last confirmed contact.
+        bo.heard_live_feed();
+        clara.heard_live_feed();
+        let start = Instant::now();
+        for elapsed in [Duration::ZERO, HOST_SILENCE / 2] {
+            std::thread::sleep(elapsed.saturating_sub(start.elapsed()));
+            let (_, early) = attempt(&mut bo, &p.set, &mut Direct(&mut clara), Duration::ZERO, Instant::now());
+            assert!(early.is_none(), "elected a host before the silence deadline");
+        }
+        std::thread::sleep(HOST_SILENCE.saturating_sub(start.elapsed()));
+        assert!(start.elapsed() >= HOST_SILENCE);
     }
     let (status, mandate) = crate::takeover_failover::attempt(&mut bo, &p.set, &mut Direct(&mut clara), Duration::ZERO, Instant::now());
     assert_eq!(status.state, TakeoverState::TookOver, "{status:?}");
@@ -314,7 +374,7 @@ fn serve_placeholder() -> Host {
     let state = AppState::open(data.path(), "placeholder", 0).unwrap();
     std::mem::forget(data);
     Host {
-        url: String::new(),
+        endpoint: Endpoint::Tcp(String::new()),
         state,
         runtime: tokio::runtime::Builder::new_current_thread().build().unwrap(),
     }
@@ -342,17 +402,80 @@ fn changes_pause_while_no_co_host_confirms_and_resume_when_one_returns() {
     assert_eq!(call(&p.host, reqwest::Method::GET, "/api/bootstrap", Some(&p.anna.token), Value::Null).0, 200);
 
     // Clara comes back alone: with the host that is 2 of 3, so changes resume.
-    let clara = follow(p.host.url.clone(), followers.pop().unwrap(), p.feed_keys[1].clone());
+    let clara = follow(p.host.endpoint.clone(), followers.pop().unwrap(), p.feed_keys[1].clone());
     wait_until("changes to resume", || p.host.state.takeover_status().state == TakeoverState::ProtectedHost);
     assert_eq!(write(&p, "after return"), 200);
     let tip = host_tip(&p);
     wait_until("Clara to apply it", || clara.applied.load(Ordering::Acquire) >= tip);
     // Bo returns later and catches up on what he missed.
-    let bo = follow(p.host.url.clone(), followers.pop().unwrap(), p.feed_keys[0].clone());
+    let bo = follow(p.host.endpoint.clone(), followers.pop().unwrap(), p.feed_keys[0].clone());
     wait_until("Bo to catch up", || bo.applied.load(Ordering::Acquire) >= tip);
     let followers = vec![bo.stop(), clara.stop()];
     let new_host = take_over(&p, followers);
     assert_eq!(count(&new_host, "first"), 1);
     assert_eq!(count(&new_host, "after return"), 1);
     assert_eq!(count(&new_host, "while away"), 0, "a refused change never appears");
+}
+
+#[tokio::test]
+async fn repeated_enrollment_returns_the_shared_arming_copy_without_network() {
+    use crate::tests::{new_invite, request, signup};
+    let data = tempfile::tempdir().unwrap();
+    let computers = tempfile::tempdir().unwrap();
+    let state = AppState::open(data.path(), "Protected", 0).unwrap();
+    state.enable_takeover_protection();
+    let app = router(state.clone());
+    let owner = signup(&app, "Owner", "").await;
+    let server = state.server_id().unwrap();
+    let pin = state.0.handover.route_pin();
+    let mut members = Vec::new();
+    for name in ["Alice", "Bob"] {
+        let m = signup(&app, name, &new_invite(&app, &owner).await).await;
+        let key = CohostKey::open(&computers.path().join(name)).unwrap();
+        let enroll = serde_json::to_value(key.enroll(&server, &m.user.id).unwrap()).unwrap();
+        for (path, token, body) in [
+            ("/api/hosting/offers", &owner.token, json!({"user_id":m.user.id,"roles":["replica"]})),
+            ("/api/hosting/answer", &m.token, json!({"accepted":["replica"]})),
+            ("/api/hosting/takeover/enroll", &m.token, enroll.clone()),
+        ] {
+            let (code, response) = request(&app, "POST", path, Some(token), body).await;
+            assert!(code.is_success(), "{path} {response}");
+        }
+        members.push((m, key, enroll));
+    }
+    for (m, key, _) in &members {
+        let (_, cohort) = request(&app, "GET", "/api/hosting/takeover/cohort", Some(&m.token), Value::Null).await;
+        let set = serde_json::from_value(cohort["set"].clone()).unwrap();
+        let accept = key.consent(&set, &pin).unwrap();
+        let (code, response) = request(&app, "POST", "/api/hosting/takeover/consent", Some(&m.token), json!({"accept":accept})).await;
+        assert!(code.is_success(), "{response}");
+    }
+    let (code, shared) = request(&app, "POST", "/api/hosting/takeover/arm", Some(&owner.token), Value::Null).await;
+    assert!(code.is_success(), "{shared}");
+    assert!(shared["snapshot_id"].is_string());
+    for (m, _, enroll) in members {
+        let (_, status) = request(&app, "GET", "/api/hosting/takeover/cohort", Some(&m.token), Value::Null).await;
+        assert_eq!(status["arming"], true);
+        let (code, reply) = request(&app, "POST", "/api/hosting/takeover/enroll", Some(&m.token), enroll).await;
+        assert!(code.is_success(), "{reply}");
+        let mine = reply["members"].as_array().unwrap().iter().find(|v| v["user_id"] == m.user.id).unwrap();
+        assert_eq!(mine["snapshot"], shared);
+        assert!(mine["verified_ms"].is_null());
+    }
+}
+
+#[test]
+#[ignore = "Waits for the full production host silence timeout"]
+fn stopped_host_real_deadline_preserves_one_confirmed_message() {
+    let mut p = protected();
+    let followers = start(&p, p.keys.iter().map(|k| k.follower().unwrap()).collect());
+    let text = "confirmed before host shutdown";
+    assert_eq!(write(&p, text), 200);
+    let tip = host_tip(&p);
+    wait_until("both copies caught up", || followers.iter().all(|f| f.applied.load(Ordering::Acquire) >= tip));
+    let followers = followers.into_iter().map(Following::stop).collect();
+    drop(std::mem::replace(&mut p.host, serve_placeholder()));
+    let new_host = elect_and_open(&p, followers, true);
+    assert_eq!(count(&new_host, text), 1);
+    assert_eq!(count(&new_host, "during arming"), 0);
 }

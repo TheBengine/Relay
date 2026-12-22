@@ -929,7 +929,9 @@ fn serve_loop(
         // One gateway per LAN: do not start serving where another approved
         // gateway already serves at least as well. This PC then uses it.
         if lan_has_better_gateway(&config, &host_rtt_us, Duration::ZERO) {
-            enabled.wait(alive.as_ref(), Duration::from_secs(30), revision);
+            // Recheck a departed LAN forwarder promptly, staggering contenders.
+            let stagger = config.user_id.bytes().fold(0u64, |n, b| (n * 31 + u64::from(b)) % 1000);
+            enabled.wait(alive.as_ref(), RETRY + Duration::from_millis(stagger), revision);
             continue;
         }
         // Iroh gets its own helper client/voice socket; normal voice keeps its

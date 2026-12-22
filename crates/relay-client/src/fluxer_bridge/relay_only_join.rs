@@ -139,6 +139,7 @@ pub(super) struct Join {
     guest_name: String,
     /// "Use an account instead" on a server that welcomes guests.
     use_account: bool,
+    server_credentials: bool,
     /// The plain-http question came from the only-a-name form.
     guest_pending: bool,
     /// The plain-http question came from the passkey sign-in button.
@@ -196,6 +197,7 @@ pub(super) fn start(params: &Value) -> Join {
         auth_request: None,
         guest_name: String::new(),
         use_account: false,
+        server_credentials: false,
         guest_pending: false,
         passkey_pending: false,
         direct_sign_in: false,
@@ -492,6 +494,10 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
         }
         ("only_a_name", Step::Account) if guests_welcome(join) && !join.own_server => {
             join.use_account = false;
+            join.error = None;
+        }
+        ("server_credentials", Step::Account) => {
+            join.server_credentials = true;
             join.error = None;
         }
         ("relay_account", Step::Account) => with_account(core, join)?,
@@ -812,9 +818,9 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
 /// the one Relay opens next time, and send the invitation's device proof once.
 fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protocol::Bootstrap) {
     let mut saved: Vec<SavedCommunity> = media::prefs_get("communities").unwrap_or_default();
-    // A guest never typed a username; the server chose it.
+    // Remember the server's canonical username regardless of input casing.
     let guest = bootstrap.user.role == relay_protocol::GUEST_ROLE;
-    let username = if guest { bootstrap.user.username.clone() } else { join.form.username.trim().to_owned() };
+    let username = bootstrap.user.username.clone();
     if let Some(entry) = saved.iter_mut().find(|s| s.url == url) {
         entry.guest = guest;
         entry.username = username;
@@ -1230,6 +1236,10 @@ pub(super) fn view(join: &Join) -> FlowView {
 }
 
 fn account_view(join: &Join, view: &mut FlowView) {
+    account_view_for(join, view, super::super::account::relay_account().is_some());
+}
+
+fn account_view_for(join: &Join, view: &mut FlowView, signed_in: bool) {
     let server_name = match &join.form.setup.result {
         Some(Ok(server)) => Some(server.server_name.clone()),
         _ => None,
@@ -1251,6 +1261,23 @@ fn account_view(join: &Join, view: &mut FlowView) {
         } else {
             Block::Success { text: note.clone() }
         });
+    }
+    let signing = matches!(join.step, Step::Signing);
+    if join.via_account && signing {
+        view.blocks.push(Block::Status { text: "Confirm in your browser that it's you…".into(), busy: true });
+        view.blocks.push(Block::Note { text: "Relay opened your Relay account's page. Come back here when it says you're done.".into() });
+        view.actions.push(Action::new("cancel_account", "Cancel", Variant::Secondary));
+        return;
+    }
+    // A verified invitation can use the current profile. Keep older local
+    // credentials accessible without asking everyone for another password.
+    if signed_in && !join.server_credentials && !join.resetting && !signing
+        && !join.own_server && !join.form.invite.trim().is_empty()
+        && crate::community::account_destination(&join.form.url).is_ok()
+    {
+        view.actions.push(Action::new("server_credentials", "Use a server account", Variant::Secondary));
+        view.actions.push(Action::new("relay_account", "Continue with my Relay account", Variant::Primary));
+        return;
     }
     view.blocks.push(Block::Text {
         text: if registering && join.own_server {
@@ -1285,15 +1312,7 @@ fn account_view(join: &Join, view: &mut FlowView) {
         description: None,
         value: join.remember,
     });
-    let signing = matches!(join.step, Step::Signing);
-    if join.via_account && signing {
-        view.fields.clear();
-        view.blocks.push(Block::Status { text: "Confirm in your browser that it's you…".into(), busy: true });
-        view.blocks.push(Block::Note { text: "Relay opened your Relay account's page. Come back here when it says you're done.".into() });
-        view.actions.push(Action::new("cancel_account", "Cancel", Variant::Secondary));
-        return;
-    }
-    if super::super::account::relay_account().is_some() {
+    if signed_in {
         let mut account = Action::new("relay_account", "Continue with my Relay account", Variant::Secondary);
         account.enabled = !signing;
         view.actions.push(account);
@@ -1476,6 +1495,27 @@ mod tests {
             "rtc_enabled": true, "guest_join": guests,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn invited_profile_can_join_without_a_second_password() {
+        let mut j = join(Step::Account);
+        j.form.registering = true;
+        j.form.invite = "invite-code".into();
+        j.form.setup.result = Some(Ok(welcoming(false)));
+        for url in ["https://example.test".to_owned(), format!("http://{}.iroh", "a".repeat(64))] {
+            j.form.url = url;
+            j.server_credentials = false;
+            let mut v = FlowView::default();
+            account_view_for(&j, &mut v, true);
+            assert!(v.fields.is_empty());
+            assert!(v.actions.iter().any(|a| a.id == "relay_account" && a.enabled));
+            assert!(v.actions.iter().any(|a| a.id == "server_credentials"));
+            j.server_credentials = true;
+            let mut legacy = FlowView::default();
+            account_view_for(&j, &mut legacy, true);
+            assert!(legacy.fields.iter().any(|f| f.id() == "password"));
+        }
     }
 
     #[test]

@@ -73,6 +73,7 @@ const PREVIEWS_KEPT: usize = 300;
 enum Waiting {
     History {
         ticket: Ticket,
+        warm_scope: Option<(CommandOrigin, Target)>,
         server_id: String,
         page: Page,
         limit: u32,
@@ -109,6 +110,7 @@ enum Waiting {
     /// Decrypted bytes of an attachment for `/media/attachments/...`.
     Media {
         ticket: Ticket,
+        server_id: String,
         attachment: relay_protocol::Attachment,
     },
     /// The mention inbox of one server.
@@ -143,6 +145,7 @@ enum Waiting {
     /// channel can show as unread.
     Newest {
         server_id: String,
+        user_id: String,
         channel_id: String,
     },
     /// A GIF search or trending list.
@@ -187,6 +190,11 @@ struct Hits {
 
 #[derive(Default)]
 struct State {
+    // Defer unread badges so the visible conversation gets the first request.
+    unread_queue: VecDeque<(String, String, String)>,
+    unread_due: Option<std::time::Instant>,
+    warm: Option<WarmHistory>,
+    last_opened: Option<(CommandOrigin, Target)>,
     waiting: HashMap<u64, Waiting>,
     sends: Vec<Send>,
     edits: HashMap<String, (Ticket, String)>,
@@ -314,6 +322,98 @@ thread_local! {
 
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     STATE.with(|state| f(&mut state.borrow_mut()))
+}
+
+/// Drop cached conversations and cancel their reads before the same community
+/// is displayed for another user. Late replies then have no matching request.
+pub(super) fn forget_history(core: &mut Core, server: &str) {
+    for (ticket, binary) in state(|s| clear_history(s, server)) {
+        if binary {
+            core.complete_bytes(ticket, media_failed(404));
+        } else {
+            core.complete(ticket, not_connected());
+        }
+    }
+}
+
+fn clear_history(s: &mut State, server: &str) -> Vec<(Ticket, bool)> {
+    if s.warm.as_ref().is_some_and(|w| w.owner.server_id == server) {
+        s.warm = None;
+    }
+    if s.last_opened.as_ref().is_some_and(|(owner, _)| owner.server_id == server) {
+        s.last_opened = None;
+    }
+    let prefix = format!("{server}/");
+    let search_prefix = format!("{server}|");
+    s.cache.retain(|key, _| !key.starts_with(&prefix));
+    s.searches.retain(|key, _| !key.starts_with(&search_prefix));
+    s.typing.retain(|key, _| !key.starts_with(&prefix));
+    s.waited.retain(|key| !key.starts_with(&prefix));
+    s.protections.retain(|key, _| !key.starts_with(&prefix));
+    s.sizes.retain(|key, _| !key.starts_with(&prefix));
+    s.pictures.retain(|(key, _)| !key.starts_with(&prefix));
+    s.picture_bytes = s.pictures.iter().map(|(_, data)| data.bytes.len()).sum();
+    s.previews.retain(|(key, _)| !key.starts_with(&prefix));
+    s.preview_queue.retain(|(id, _)| id != server);
+    s.size_queue.retain(|(id, _, _)| id != server);
+    s.unread_queue.retain(|(id, _, _)| id != server);
+    let mut cancelled = Vec::new();
+    s.waiting.retain(|_, pending| {
+        match pending {
+            Waiting::Newest { server_id, .. } | Waiting::SendLookup { server_id }
+                if server_id == server => {}
+            Waiting::History { server_id, ticket, .. }
+            | Waiting::GetMessage { server_id, ticket, .. }
+            | Waiting::Pins { server_id, ticket }
+            | Waiting::Search { server_id, ticket, .. }
+            | Waiting::Mentions { server_id, ticket }
+                if server_id == server => cancelled.push((*ticket, false)),
+            Waiting::Media { server_id, ticket, .. } if server_id == server => {
+                cancelled.push((*ticket, true));
+            }
+            Waiting::Size { server_id, .. } if server_id == server => {
+                s.size_reads = s.size_reads.saturating_sub(1);
+            }
+            Waiting::SavedLoad { server_id, group } if server_id == server => {
+                if let Some(list) = s.saved_lists.remove(group) {
+                    cancelled.push((list.ticket, false));
+                }
+            }
+            Waiting::PostFirst { server_id, group, .. } if server_id == server => {
+                if let Some(post) = s.post_groups.remove(group) {
+                    cancelled.push((post.ticket, false));
+                }
+            }
+            _ => return true,
+        }
+        false
+    });
+    cancelled
+}
+
+#[test]
+fn account_switch_discards_cached_and_inflight_history_for_only_that_community() {
+    let mut s = State::default();
+    for (id, server) in [(1, "home"), (2, "home2")] {
+        s.cache.insert(format!("{server}/c:chat"), vec![Message::default()]);
+        s.cache.insert(format!("{server}/d:friend"), vec![Message::default()]);
+        s.unread_queue.push_back((server.into(), "alice".into(), "chat".into()));
+        s.waiting.insert(id, Waiting::Newest {
+            server_id: server.into(), user_id: "alice".into(), channel_id: "chat".into(),
+        });
+        s.waiting.insert(id + 10, Waiting::History {
+            ticket: Ticket(id), warm_scope: None, server_id: server.into(), page: Page::Newest, limit: 50,
+        });
+    }
+    assert_eq!(clear_history(&mut s, "home"), vec![(Ticket(1), false)]);
+    assert!(s.waiting.remove(&1).is_none());
+    assert!(s.waiting.remove(&11).is_none());
+    assert_eq!(s.waiting.len(), 2);
+    assert_eq!(s.unread_queue.len(), 1);
+    assert_eq!(s.unread_queue[0].0, "home2");
+    assert_eq!(s.cache.len(), 2);
+    assert!(s.cache.keys().all(|key| key.starts_with("home2/")));
+    assert!(clear_history(&mut s, "home").is_empty());
 }
 
 // What the pure layer needs to know, from the servers' last snapshots.
@@ -862,9 +962,22 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 Err(response) => response,
             },
         ),
+        Plan::DirectThread { conversation, root, before } => {
+            let ConversationKind::Direct(peer) = conversation.kind else {
+                return Outcome::Now(unknown_message());
+            };
+            let server_id = conversation.server_id;
+            let Some(origin) = origin(core, &server_id) else {
+                return Outcome::Now(not_connected());
+            };
+            let request_id = core.request_id();
+            let ticket = core.defer();
+            send_waiting(core, request_id, Command::DirectThread {origin, peer, root, before, request_id},
+                Waiting::History {ticket, warm_scope: None, server_id, page: Page::Newest, limit: 51})
+        }
         Plan::Pins { conversation } => {
-            let ConversationKind::Channel(channel_id) = &conversation.kind else {
-                return Outcome::Now(Response::ok(json!({"items": [], "has_more": false})));
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
             };
             let request_id = core.request_id();
             let ticket = core.defer();
@@ -872,7 +985,8 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 core,
                 request_id,
                 Command::FetchPins {
-                    channel_id: channel_id.clone(),
+                    origin,
+                    target: target_of(&conversation),
                     request_id,
                 },
                 Waiting::Pins {
@@ -886,13 +1000,14 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             message_id,
             pinned,
         } => {
-            let ConversationKind::Channel(channel_id) = &conversation.kind else {
-                return Outcome::Now(Response::unsupported("pins in direct messages"));
+            let Some(origin) = origin(core, &conversation.server_id) else {
+                return Outcome::Now(not_connected());
             };
             let request_id = core.request_id();
             let ticket = core.defer();
             let command = Command::SetPin {
-                channel_id: channel_id.clone(),
+                origin,
+                target: target_of(&conversation),
                 message_id: message_id.clone(),
                 pinned,
                 request_id,
@@ -1164,6 +1279,79 @@ fn upload_done(core: &mut Core, operation_id: &str, result: Result<String, Strin
     }
 }
 
+// Only remember a navigation pointer, never message bodies. The first page
+// comes from the authenticated server while the UI initializes.
+const LAST_OPENED: &str = "last_opened_chat_v1";
+
+struct WarmHistory {
+    owner: CommandOrigin,
+    target: Target,
+    request: u64,
+    started: std::time::Instant,
+    messages: Option<Vec<Message>>,
+}
+
+impl WarmHistory {
+    fn matches(&self, owner: &CommandOrigin, target: &Target) -> bool {
+        &self.owner == owner && &self.target == target
+            && self.started.elapsed() < std::time::Duration::from_secs(5)
+    }
+}
+
+fn allowed_chat(server: &Bootstrap, owner: &CommandOrigin, target: &Target) -> bool {
+    server.server_id == owner.server_id && server.user.id == owner.user_id && match target {
+        Target::Channel(id) => server.channels.iter().any(|c| &c.id == id),
+        Target::Direct(id) => server.read_states.iter().any(|r| r.peer_id.as_ref() == Some(id)),
+    }
+}
+
+pub(super) fn save_last_opened() {
+    let last = state(|s| s.last_opened.take());
+    if let Some(last) = last {
+        if super::media::prefs_get::<bool>("remember_session").unwrap_or(true)
+            && super::media::prefs_get::<(CommandOrigin, Target)>(LAST_OPENED).as_ref() != Some(&last)
+        {
+            let _ = super::media::prefs_set(LAST_OPENED, &last);
+        }
+    }
+}
+
+fn prefetch(core: &mut Core, server: &Bootstrap) {
+    state(|s| s.warm = None);
+    if !super::media::prefs_get::<bool>("remember_session").unwrap_or(true) { return; }
+    let Some((owner, target)) = super::media::prefs_get::<(CommandOrigin, Target)>(LAST_OPENED) else { return };
+    if !allowed_chat(server, &owner, &target)
+        || origin(core, &server.server_id).as_ref() != Some(&owner)
+        || core.active_server() != Some(server.server_id.as_str())
+    { return; }
+    let request = core.request_id();
+    if core.send(Command::History { target: target.clone(), before: None, request_id: request }).is_ok() {
+        state(|s| s.warm = Some(WarmHistory {
+            owner, target, request, started: std::time::Instant::now(), messages: None,
+        }));
+    }
+}
+
+#[test]
+fn warm_history_is_bound_to_login_server_target_access_and_time() {
+    let mut server = Bootstrap::default();
+    server.server_id = "room".into();
+    server.user.id = "one".into();
+    server.channels.push(relay_protocol::Channel { id: "a".into(), ..Default::default() });
+    let owner = CommandOrigin { url: "https://example.test".into(), server_id: "room".into(), user_id: "one".into() };
+    let target = Target::Channel("a".into());
+    let mut warm = WarmHistory { owner: owner.clone(), target: target.clone(),
+        request: 5, started: std::time::Instant::now(), messages: None };
+    assert!(warm.matches(&owner, &target) && allowed_chat(&server, &owner, &target));
+    assert!(!warm.matches(&owner, &Target::Direct("a".into())));
+    assert!(!warm.matches(&CommandOrigin { user_id: "two".into(), ..owner.clone() }, &target));
+    assert!(!warm.matches(&CommandOrigin { url: "https://other.test".into(), ..owner.clone() }, &target));
+    server.channels.clear();
+    assert!(!allowed_chat(&server, &owner, &target));
+    warm.started -= std::time::Duration::from_secs(6);
+    assert!(!warm.matches(&owner, &target));
+}
+
 fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) -> Outcome {
     let server_id = conversation.server_id.clone();
     let target = target_of(&conversation);
@@ -1172,6 +1360,25 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
         // The page opened this conversation: Relay's core follows it, which
         // also turns on typing for it.
         let _ = core.on_server(&server_id, Command::SelectConversation(target.clone()));
+        if let Some(owner) = origin(core, &server_id) {
+            let warm = state(|s| {
+                s.last_opened = Some((owner.clone(), target.clone()));
+                s.warm.take()
+            });
+            if let Some(warm) = warm.filter(|w| w.matches(&owner, &target)
+                && core.active_server() == Some(server_id.as_str())
+                && core.server(&server_id).is_some_and(|b| allowed_chat(b, &owner, &target))) {
+                let ticket = core.defer();
+                state(|s| s.waiting.insert(warm.request, Waiting::History {
+                    server_id: server_id.clone(), ticket, warm_scope: Some((owner, target.clone())),
+                    page: Page::Newest, limit,
+                }));
+                if let Some(messages) = warm.messages {
+                    history_arrived(core, warm.request, &messages);
+                }
+                return Outcome::Later(ticket);
+            }
+        }
     }
     let request_id = core.request_id();
     let command = match &page {
@@ -1223,6 +1430,7 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
         command,
         Waiting::History {
             ticket,
+            warm_scope: None,
             server_id,
             page,
             limit,
@@ -1541,7 +1749,7 @@ fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
     state(|state| {
         state
             .waiting
-            .insert(request_id, Waiting::Media { ticket, attachment })
+            .insert(request_id, Waiting::Media { ticket, server_id, attachment })
     });
     Some(Outcome::Later(ticket))
 }
@@ -1594,7 +1802,7 @@ fn media_arrived(
         size_arrived(core, &server_id, attachment, tries, result);
         return;
     }
-    let Waiting::Media { ticket, attachment } = waiting else {
+    let Waiting::Media { ticket, attachment, .. } = waiting else {
         state(|state| state.waiting.insert(request_id, waiting));
         return;
     };
@@ -2679,6 +2887,12 @@ fn clip_sent(
 }
 
 fn tick(core: &mut Core) {
+    state(|s| {
+        if s.warm.as_ref().is_some_and(|w| w.started.elapsed() >= std::time::Duration::from_secs(5)) {
+            s.warm = None;
+        }
+    });
+    load_next_unread(core);
     // The level meter of the voice message window, about 20 times a second.
     let level = state(|state| match &mut state.clip {
         Some(Clip::Recording {
@@ -3091,20 +3305,39 @@ fn ready(core: &mut Core, ready: &mut Value) {
     saved::ready(core, ready);
     let origin = core.origin().to_owned();
     let active = core.active_server().map(str::to_owned);
-    let servers = core.servers().to_vec();
+    let now = core.now_ms();
+    with_local(core, |_| ());
+    let (servers, ids) = core.engine().servers_and_ids();
+    let (entries, loads) = state(|s| ready_reads(s, servers, ids, &origin, active.as_deref(), now));
+    if let Some(list) = ready.get_mut("read_states").and_then(Value::as_array_mut) {
+        list.extend(entries);
+    } else {
+        ready["read_states"] = Value::Array(entries);
+    }
+    state(|s| schedule_unread(s, loads, std::time::Instant::now()));
+}
+
+fn ready_reads(
+    s: &State,
+    servers: &[Bootstrap],
+    ids: &mut relay_fluxer_bridge::ids::IdMap,
+    origin: &str,
+    active: Option<&str>,
+    now_ms: u64,
+) -> (Vec<Value>, Vec<(String, String, String)>) {
     let mut entries = Vec::new();
     let mut loads = Vec::new();
-    for server in &servers {
+    for server in servers {
         let server_id = server.server_id.as_str();
         let lookup = ServerLookup {
             server_id,
             server,
-            origin: &origin,
+            origin,
         };
         let scope = Scope {
             server_id,
             own_user_id: &server.user.id,
-            now_ms: core.now_ms(),
+            now_ms,
         };
         for read in &server.read_states {
             let target = match (&read.channel_id, &read.peer_id) {
@@ -3112,22 +3345,17 @@ fn ready(core: &mut Core, ready: &mut Value) {
                 (None, Some(peer)) => Target::Direct(peer.clone()),
                 (None, None) => continue,
             };
-            let known: Vec<Message> = state(|state| {
-                state
-                    .cache
-                    .get(&target_key(server_id, &target))
-                    .cloned()
-                    .unwrap_or_default()
-            });
-            let last = readstate::last_read(read, &known);
+            let known = s.cache.get(&target_key(server_id, &target))
+                .map(Vec::as_slice).unwrap_or_default();
+            let last = readstate::last_read(read, known);
             let conversation_id = match &target {
                 Target::Channel(id) | Target::Direct(id) => id,
             };
             let pins_key = local::message_key(server_id, conversation_id);
-            let pins_seen = with_local(core, |local| local.pins_seen.get(&pins_key).copied());
+            let pins_seen = s.local.as_ref().and_then(|local| local.pins_seen.get(&pins_key).copied());
             if let Some(entry) = readstate::read_state_json(
                 &scope,
-                core.ids(),
+                ids,
                 &lookup,
                 read,
                 last,
@@ -3136,19 +3364,97 @@ fn ready(core: &mut Core, ready: &mut Value) {
             ) {
                 entries.push(entry);
             }
-            if read.unread_count > 0 && known.is_empty() && active.as_deref() == Some(server_id) {
+            if read.unread_count > 0 && known.is_empty() && active == Some(server_id) {
                 if let Target::Channel(id) = &target {
-                    loads.push((server_id.to_owned(), id.clone()));
+                    loads.push((server_id.to_owned(), server.user.id.clone(), id.clone()));
                 }
             }
         }
     }
-    if let Some(list) = ready.get_mut("read_states").and_then(Value::as_array_mut) {
-        list.extend(entries);
-    } else {
-        ready["read_states"] = Value::Array(entries);
+    (entries, loads)
+}
+
+#[test]
+fn ready_reads_many_channels_without_fetching_inactive_history() {
+    use std::time::Instant;
+    let dir = tempfile::tempdir().unwrap();
+    let mut ids = relay_fluxer_bridge::ids::IdMap::open(dir.path()).unwrap();
+    let mut s = State::default();
+    let mut home = Bootstrap::default();
+    home.server_id = "home".into();
+    home.user.id = "alice".into();
+    for i in 0..500 {
+        let id = i.to_string();
+        home.channels.push(relay_protocol::Channel { id: id.clone(), ..Default::default() });
+        home.read_states.push(relay_protocol::ReadState {
+            channel_id: Some(id.clone()), unread_count: 1, last_read_sequence: 1, ..Default::default()
+        });
+        if i % 2 == 0 {
+            s.cache.insert(format!("home/c:{id}"), (1..=40).map(|sequence| Message {
+                id: format!("{i}-{sequence}"), sequence, content: "x".repeat(256), ..Default::default()
+            }).collect());
+        }
     }
-    for (server_id, channel_id) in loads {
+    let mut away = home.clone();
+    away.server_id = "away".into();
+    let servers = vec![home, away];
+    let start = Instant::now();
+    let (entries, loads) = ready_reads(&s, &servers, &mut ids, "http://localhost", Some("home"), 1800000000000);
+    let elapsed = start.elapsed();
+    assert_eq!(entries.len(), 1000);
+    assert!(entries[0]["last_message_id"].is_string());
+    assert!(entries[1]["last_message_id"].is_null());
+    assert_eq!(loads.len(), 250);
+    assert!(loads.iter().all(|(server, user, _)| server == "home" && user == "alice"));
+    let copied_bytes: usize = s.cache.values().flatten().map(|m| m.content.len()).sum();
+    eprintln!("READY 1000 channels, 10000 messages: {elapsed:?}, {copied_bytes} message body bytes no longer cloned, {} delayed reads", loads.len());
+}
+
+fn schedule_unread(s: &mut State, loads: Vec<(String, String, String)>, now: std::time::Instant) {
+    s.unread_queue = loads.into();
+    s.unread_due = Some(now + std::time::Duration::from_millis(350));
+}
+
+fn next_unread(s: &mut State, now: std::time::Instant) -> Option<(String, String, String)> {
+    if s.unread_queue.is_empty() || s.unread_due.is_some_and(|due| now < due) {
+        return None;
+    }
+    s.unread_due = Some(now + std::time::Duration::from_millis(100));
+    s.unread_queue.pop_front()
+}
+
+#[test]
+fn foreground_history_gets_a_head_start_and_background_reads_are_spaced() {
+    let now = std::time::Instant::now();
+    let mut s = State::default();
+    let at = |ms| now + std::time::Duration::from_millis(ms);
+    let channels = ["one", "two", "three"].into_iter()
+        .map(|id| ("server".to_owned(), "user".to_owned(), id.to_owned())).collect();
+    schedule_unread(&mut s, channels, now);
+    assert!(next_unread(&mut s, at(349)).is_none());
+    assert_eq!(next_unread(&mut s, at(350)).unwrap().2, "one");
+    assert!(next_unread(&mut s, at(449)).is_none());
+    assert_eq!(next_unread(&mut s, at(450)).unwrap().2, "two");
+    // A replacement READY must discard pending reads from the old account.
+    let replacement = ("server".to_owned(), "other".to_owned(), "four".to_owned());
+    schedule_unread(&mut s, vec![replacement.clone()], at(500));
+    assert!(next_unread(&mut s, at(550)).is_none());
+    assert_eq!(next_unread(&mut s, at(850)), Some(replacement));
+    assert!(next_unread(&mut s, at(950)).is_none());
+}
+
+fn load_next_unread(core: &mut Core) {
+    if let Some((server_id, user, channel_id)) = state(|s| next_unread(s, std::time::Instant::now())) {
+        if core.active_server() != Some(server_id.as_str())
+            || !core.server(&server_id).is_some_and(|server| {
+                server.user.id == user && server.channels.iter().any(|c| c.id == channel_id)
+            }) {
+            return;
+        }
+        if newest_cached(&server_id, &Target::Channel(channel_id.clone())).is_some() {
+            channel_newest_changed(core, &server_id, &channel_id);
+            return;
+        }
         let request_id = core.request_id();
         send_waiting(
             core,
@@ -3160,6 +3466,7 @@ fn ready(core: &mut Core, ready: &mut Value) {
             },
             Waiting::Newest {
                 server_id,
+                user_id: user,
                 channel_id,
             },
         );
@@ -3362,6 +3669,7 @@ fn on_update(core: &mut Core, update: &Update) {
             }
         }
         Update::Changes { origin, changes } => {
+            if !changes.is_empty() { state(|s| s.warm = None); }
             for change in changes {
                 changed(core, &origin.server_id, change);
             }
@@ -3373,10 +3681,10 @@ fn on_update(core: &mut Core, update: &Update) {
         }
         Update::PinsLoaded {
             url,
-            channel_id,
+            target,
             pins,
             request_id,
-        } => pins_loaded(core, url, channel_id, pins, *request_id),
+        } => pins_loaded(core, url, target, pins, *request_id),
         Update::PinsChanged { url, channel_id } => {
             if let Some(server_id) = server_by_url(core, url) {
                 let target = Target::Channel(channel_id.clone());
@@ -3386,11 +3694,18 @@ fn on_update(core: &mut Core, update: &Update) {
             }
         }
         Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
-        Update::Bootstrap(bootstrap) => {
+        Update::Bootstrap(bootstrap) | Update::CommunityBootstrap { bootstrap, .. } => {
             protection::sync(core, &bootstrap.server_id);
             send_pending_firsts(core, &bootstrap.server_id)
         }
-        Update::Connected { bootstrap, .. } => send_pending_firsts(core, &bootstrap.server_id),
+        Update::Messages { target, messages } => {
+            messages_refreshed(core, target, messages);
+        }
+        Update::Connected { bootstrap, .. } => {
+            prefetch(core, bootstrap);
+            send_pending_firsts(core, &bootstrap.server_id);
+        }
+        Update::Disconnected => state(|s| s.warm = None),
         Update::MentionInbox {
             request_id,
             messages,
@@ -3405,6 +3720,9 @@ fn on_update(core: &mut Core, update: &Update) {
             ..
         } => search_arrived(core, *request_id, messages, remaining, errors),
         Update::RequestFailed { request_id, error } => {
+            state(|s| {
+                if s.warm.as_ref().is_some_and(|w| w.request == *request_id) { s.warm = None; }
+            });
             if saved::bytes_arrived(core, *request_id, Err(error)) {
                 return;
             }
@@ -3481,16 +3799,31 @@ fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> Stri
 }
 
 fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
+    if state(|s| {
+        let Some(warm) = s.warm.as_mut().filter(|w| w.request == request_id) else { return false };
+        if messages.iter().all(|m| message_target(m, &warm.owner.user_id) == warm.target) {
+            warm.messages = Some(messages.to_vec());
+        } else {
+            s.warm = None;
+        }
+        true
+    }) { return; }
     let Some(waiting) = take_waiting(request_id) else {
         return;
     };
     match waiting {
         Waiting::Newest {
             server_id,
+            user_id,
             channel_id,
         } => {
-            let own = own_user_id(core, &server_id);
-            remember(&server_id, &own, messages);
+            // Access or identity can change while a background request is in flight.
+            if !core.server(&server_id).is_some_and(|server| {
+                server.user.id == user_id && server.channels.iter().any(|c| c.id == channel_id)
+            }) {
+                return;
+            }
+            remember(&server_id, &user_id, messages);
             channel_newest_changed(core, &server_id, &channel_id);
         }
         Waiting::PostFirst {
@@ -3516,10 +3849,20 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
         }
         Waiting::History {
             ticket,
+            warm_scope,
             server_id,
             page,
             limit,
         } => {
+            if let Some((owner, target)) = warm_scope {
+                if origin(core, &server_id).as_ref() != Some(&owner)
+                    || !core.server(&server_id).is_some_and(|b| allowed_chat(b, &owner, &target))
+                    || messages.iter().any(|m| message_target(m, &owner.user_id) != target)
+                {
+                    core.complete(ticket, not_connected());
+                    return;
+                }
+            }
             let own = own_user_id(core, &server_id);
             remember(&server_id, &own, messages);
             let mut list: Vec<Message> = messages.to_vec();
@@ -3725,6 +4068,62 @@ fn edited(core: &mut Core, message_id: &str) {
     core.complete(ticket, response);
 }
 
+fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
+    let Some(server_id) = core.active_server().map(str::to_owned) else {
+        return;
+    };
+    let own = own_user_id(core, &server_id);
+    let had_cache = state(|s| {
+        s.cache
+            .get(&target_key(&server_id, target))
+            .is_some_and(|list| !list.is_empty())
+    });
+    let previous = remember(&server_id, &own, messages);
+    let guild = guild_of(core, &server_id, target);
+    for (message, before) in messages.iter().zip(previous) {
+        match before {
+            Some(before) => {
+                let body_changed = before.content != message.content
+                    || before.edited_at != message.edited_at
+                    || before.pinned_at != message.pinned_at
+                    || before.attachments.len() != message.attachments.len();
+                if body_changed {
+                    if let Some(value) =
+                        to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                    {
+                        core.dispatch(events::message_event(
+                            "MESSAGE_UPDATE",
+                            value,
+                            guild.as_deref(),
+                        ));
+                    }
+                } else if !same_reactions(&before.reactions, &message.reactions) {
+                    reaction_events(
+                        core,
+                        &server_id,
+                        target,
+                        &message.id,
+                        &before.reactions,
+                        &message.reactions,
+                    );
+                }
+            }
+            None if had_cache => {
+                if let Some(value) =
+                    to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                {
+                    core.dispatch(events::message_event(
+                        "MESSAGE_CREATE",
+                        value,
+                        guild.as_deref(),
+                    ));
+                }
+            }
+            None => {}
+        }
+    }
+}
+
 fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageChange) {
     let own = own_user_id(core, server_id);
     if change.deleted {
@@ -3914,7 +4313,7 @@ fn typing(core: &mut Core, server_id: &str, target: &Target, users: &[relay_prot
 fn pins_loaded(
     core: &mut Core,
     url: &str,
-    channel_id: &str,
+    target: &Target,
     pins: &[PinnedMessage],
     request_id: u64,
 ) {
@@ -3925,8 +4324,7 @@ fn pins_loaded(
     let own = own_user_id(core, &server_id);
     let messages: Vec<Message> = pins.iter().map(|p| p.message.clone()).collect();
     remember(&server_id, &own, &messages);
-    let target = Target::Channel(channel_id.to_owned());
-    let guild = guild_of(core, &server_id, &target);
+    let guild = guild_of(core, &server_id, target);
     match waiting {
         Waiting::Pins { ticket, .. } => {
             let values = to_json(core, &server_id, &messages);
@@ -3949,7 +4347,7 @@ fn pins_loaded(
             pinned,
         } => {
             core.complete(ticket, Response::no_content());
-            if let Some(mut message) = cached(&server_id, &target, &message_id) {
+            if let Some(mut message) = cached(&server_id, target, &message_id) {
                 message.pinned_at = if pinned {
                     pins.iter()
                         .find(|p| p.message.id == message_id)

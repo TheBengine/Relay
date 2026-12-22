@@ -171,6 +171,7 @@ fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Opt
         section.blocks.push(Block::Status { text: text.into(), busy: true });
         section.actions.push(Action::new("cancel_sign_in", "Cancel sign-in", Variant::Secondary));
     } else {
+        section.actions.push(Action::new("register", "Create a Relay account", Variant::Secondary).enabled(state.cleaning.is_none()));
         section.actions.push(Action::new("sign_in", "Sign in to Relay account", Variant::Primary).enabled(state.cleaning.is_none()));
     }
     if state.cleaning.is_some() {
@@ -425,6 +426,7 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
     let ctx = core.repaint_context().clone();
     let chosen = selected_bootstrap(core, community);
     match action.as_str() {
+        "register" => with_controller(|controller| controller.start_registration_remembered(ctx, stay_signed_in())),
         "sign_in" | "renew" => with_controller(|controller| controller.start_remembered(ctx, stay_signed_in())),
         "cancel_sign_in" => with_controller(Controller::disconnect),
         "connect_friends" => super::friends::connect(core).map_err(|error| ApiError::field("action", error))?,

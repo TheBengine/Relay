@@ -22,6 +22,8 @@ pub struct Provider {
     community_url: Url,
     #[cfg(test)]
     fixture_http: bool,
+    #[cfg(test)]
+    fixture_router: Option<Router>,
 }
 
 impl Provider {
@@ -49,6 +51,8 @@ impl Provider {
             community_url,
             #[cfg(test)]
             fixture_http: false,
+            #[cfg(test)]
+            fixture_router: None,
         })
     }
 
@@ -125,9 +129,9 @@ fn plain(url: &Url) -> bool {
 }
 fn valid_handle(s: &str) -> bool {
     (3..=24).contains(&s.len())
-        && s.as_bytes()[0].is_ascii_lowercase()
+        && s.as_bytes()[0].is_ascii_alphabetic()
         && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 struct Transport {
@@ -143,6 +147,14 @@ impl<'c> AsyncHttpClient<'c> for Transport {
             let url = Url::parse(&request.uri().to_string()).map_err(|_| fail())?;
             if !self.provider.allows(&url) || request.body().len() > 16 * 1024 {
                 return Err(fail());
+            }
+            #[cfg(test)]
+            if let Some(router) = self.provider.fixture_router.clone() {
+                use tower::ServiceExt;
+                let response = router.oneshot(request.map(axum::body::Body::from)).await.unwrap();
+                let (parts, body) = response.into_parts();
+                let bytes = axum::body::to_bytes(body, MAX_RESPONSE).await.map_err(|_| fail())?;
+                return Ok(HttpResponse::from_parts(parts, bytes.to_vec()));
             }
             let (parts, body) = request.into_parts();
             let mut response = self
@@ -413,7 +425,7 @@ pub(super) async fn change(
                     "This account is already linked. Unlink it before changing its Relay identity.",
                 ));
             }
-            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM linked_identities WHERE issuer=?1 AND (subject=?2 OR handle=?3))",params![provider.issuer.as_str(),subject,handle],|r|r.get(0))?;
+            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM linked_identities WHERE issuer=?1 AND (subject=?2 OR handle=?3 COLLATE NOCASE))",params![provider.issuer.as_str(),subject,handle],|r|r.get(0))?;
             if taken {
                 return Err(ApiError::new(
                     StatusCode::CONFLICT,

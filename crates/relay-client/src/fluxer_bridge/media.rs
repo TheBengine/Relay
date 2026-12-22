@@ -71,8 +71,16 @@ pub(crate) fn prefs_set<T: Serialize>(key: &str, value: &T) -> Result<(), String
         if let Some(error) = &shared.unreadable {
             return Err(error.clone());
         }
-        shared.prefs.insert(key.to_owned(), value);
-        crate::preferences_file::write(&shared.path, &shared.prefs)
+        let previous = shared.prefs.insert(key.to_owned(), value);
+        if let Err(error) = crate::preferences_file::write(&shared.path, &shared.prefs) {
+            if let Some(previous) = previous {
+                shared.prefs.insert(key.to_owned(), previous);
+            } else {
+                shared.prefs.remove(key);
+            }
+            return Err(error);
+        }
+        Ok(())
     })
     .unwrap_or_else(|| Err("Relay's preferences are not open yet.".into()))
 }
@@ -80,7 +88,7 @@ pub(crate) fn prefs_set<T: Serialize>(key: &str, value: &T) -> Result<(), String
 /// The saved sound settings, as the egui app applies them.
 pub(crate) fn audio_settings() -> AudioSettings {
     prefs_get::<AudioSettings>("audio")
-        .unwrap_or_default()
+        .unwrap_or_else(AudioSettings::new_profile)
         .normalized()
 }
 
@@ -121,8 +129,12 @@ pub(crate) fn if_engine<R>(run: impl FnOnce(&mut MediaEngine) -> R) -> Option<R>
 /// Apply and save new sound settings (`audio.*` and the device menus).
 pub(crate) fn apply_audio(settings: AudioSettings) -> Result<(), String> {
     let settings = settings.normalized();
+    prefs_set("audio", &settings)?;
     if_engine(|engine| {
-        engine.configure(settings.clone());
-    });
-    prefs_set("audio", &settings)
+        if engine.configure(settings.clone()) {
+            engine.reopen_voice_devices()?;
+            engine.reopen_microphone_preview(&settings)?;
+        }
+        Ok(())
+    }).unwrap_or(Ok(()))
 }

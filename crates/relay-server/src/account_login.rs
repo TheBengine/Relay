@@ -359,6 +359,17 @@ async fn complete(
                 "INSERT INTO user_profiles(user_id,display_name) VALUES(?1,?2)",
                 params![user.id, handle],
             )?;
+            let handle_taken: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM linked_identities WHERE issuer=?1 AND handle=?2 COLLATE NOCASE)",
+                params![provider.issuer.as_str(), handle],
+                |r| r.get(0),
+            )?;
+            if handle_taken {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "This Relay identity is already linked to another account in this community.",
+                ));
+            }
             tx.execute(
                 "INSERT INTO linked_identities VALUES(?1,?2,?3,?4,?5)",
                 params![user.id, provider.issuer.as_str(), subject, handle, now()],

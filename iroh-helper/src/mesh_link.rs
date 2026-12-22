@@ -33,6 +33,25 @@ struct Peer {
     socket: Arc<UdpSocket>,
     connection: Arc<tokio::sync::Mutex<Option<Connection>>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    retired: std::sync::atomic::AtomicBool,
+}
+impl Peer {
+    async fn stop(&self) {
+        self.retired
+            .store(true, std::sync::atomic::Ordering::Release);
+        // The tasks themselves hold Arc<Peer>. Waiting for Drop here would
+        // leave the dial loop running and let it reopen a removed link.
+        let tasks = std::mem::take(&mut *self.tasks.lock().unwrap());
+        for task in &tasks {
+            task.abort();
+        }
+        for task in tasks {
+            let _ = task.await;
+        }
+        if let Some(connection) = self.connection.lock().await.take() {
+            connection.close(0u32.into(), b"link closed");
+        }
+    }
 }
 impl Drop for Peer {
     fn drop(&mut self) {
@@ -110,7 +129,16 @@ impl MeshLinks {
         }
         let socket = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await?);
         let port = socket.local_addr()?.port();
+        // Recheck after the asynchronous bind, before spawning any workers.
+        let mut peers = self.peers.lock().unwrap();
+        if let Some(existing) = peers.get(&id) {
+            return Ok(existing.socket.local_addr()?.port());
+        }
+        if peers.len() >= MAX_PEERS {
+            bail!("too many mesh links");
+        }
         let peer = Arc::new(Peer {
+            retired: false.into(),
             socket,
             connection: Arc::default(),
             tasks: Mutex::new(Vec::new()),
@@ -133,10 +161,6 @@ impl MeshLinks {
             ));
             peer.tasks.lock().unwrap().push(dial);
         }
-        let mut peers = self.peers.lock().unwrap();
-        if let Some(existing) = peers.get(&id) {
-            return Ok(existing.socket.local_addr()?.port());
-        }
         peers.insert(id, peer);
         Ok(port)
     }
@@ -145,9 +169,7 @@ impl MeshLinks {
     pub async fn remove(&self, id: &EndpointId) {
         let peer = self.peers.lock().unwrap().remove(id);
         if let Some(peer) = peer {
-            if let Some(connection) = peer.connection.lock().await.take() {
-                connection.close(0u32.into(), b"link revoked");
-            }
+            peer.stop().await;
         }
     }
 
@@ -184,9 +206,7 @@ impl MeshLinks {
         self.accept.abort();
         let peers: Vec<Arc<Peer>> = self.peers.lock().unwrap().drain().map(|(_, p)| p).collect();
         for peer in peers {
-            if let Some(connection) = peer.connection.lock().await.take() {
-                connection.close(0u32.into(), b"gateway stopped");
-            }
+            peer.stop().await;
         }
         self.endpoint.close().await;
     }
@@ -217,7 +237,14 @@ async fn accept_loop(
                 connection.close(1u32.into(), b"not a granted mesh link");
                 return;
             };
-            let previous = peer.connection.lock().await.replace(connection.clone());
+            let previous = {
+                let mut slot = peer.connection.lock().await;
+                if peer.retired.load(std::sync::atomic::Ordering::Acquire) {
+                    connection.close(0u32.into(), b"link closed");
+                    return;
+                }
+                slot.replace(connection.clone())
+            };
             if let Some(previous) = previous {
                 previous.close(0u32.into(), b"replaced");
             }
@@ -261,7 +288,15 @@ async fn incoming_datagrams(
     while let Ok(datagram) = connection.read_datagram().await {
         let to = *worker.lock().unwrap();
         if let (Some(to), true) = (to, datagram.len() <= MAX_DATAGRAM) {
-            let _ = peer.socket.send_to(&datagram, to).await;
+            let slot = peer.connection.lock().await;
+            if peer.retired.load(std::sync::atomic::Ordering::Acquire)
+                || slot
+                    .as_ref()
+                    .is_none_or(|current| current.stable_id() != connection.stable_id())
+            {
+                return;
+            }
+            let _ = peer.socket.try_send_to(&datagram, to);
         }
     }
 }
@@ -271,7 +306,14 @@ async fn incoming_datagrams(
 async fn outgoing(peer: Arc<Peer>, worker: Arc<Mutex<Option<SocketAddr>>>) {
     let mut drops = crate::DatagramDrops::default();
     let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
-    while let Ok((length, from)) = peer.socket.recv_from(&mut buffer).await {
+    loop {
+        let (length, from) = match peer.socket.recv_from(&mut buffer).await {
+            Ok(received) => received,
+            Err(_) => {
+                crate::after_udp_error().await;
+                continue;
+            }
+        };
         if Some(from) != *worker.lock().unwrap() || length > MAX_DATAGRAM {
             continue;
         }

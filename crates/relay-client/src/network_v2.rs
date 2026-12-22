@@ -7,6 +7,7 @@ pub(super) type ChatEventInbox = Arc<std::sync::Mutex<VecDeque<Event>>>;
 #[derive(Default)]
 pub(super) struct ChatSession {
     pub(super) authority: Option<relay_protocol::handover::RoutePin>,
+    announced_standbys: Vec<String>,
     /// The host key of an address without an authority, seen or proven when
     /// this session was made; remembered with the login (R7).
     pub(super) host_key: Option<relay_protocol::handover::RoutePin>,
@@ -86,6 +87,12 @@ impl ChatSession {
     }
 
     pub(super) fn update_bootstrap(&mut self, bootstrap: &Bootstrap) {
+        if bootstrap.standby_urls.len() == 2 && self.announced_standbys != bootstrap.standby_urls
+            && bootstrap.host_authority.as_ref().is_some_and(|pin| pin.server_id == bootstrap.server_id)
+            && crate::host_route::takeover::remember(&bootstrap.server_id, &bootstrap.standby_urls).is_ok()
+        {
+            self.announced_standbys = bootstrap.standby_urls.clone();
+        }
         self.host_paused = bootstrap.host_paused;
         self.account_provider = bootstrap.account_provider.clone();
         self.upload_limits = bootstrap.upload_limits.clone();
@@ -313,6 +320,43 @@ pub(super) fn path_id(id: &str) -> Result<(), String> {
         return Err("Invalid channel or message identifier.".into());
     }
     Ok(())
+}
+
+fn pin_route(target: &Target) -> Result<(String, &'static str), String> {
+    let (kind, id, capability) = match target {
+        Target::Channel(id) => ("channels", id, "pins-v1"),
+        Target::Direct(id) => ("direct", id, "direct-pins-v1"),
+    };
+    path_id(id)?;
+    Ok((format!("/api/{kind}/{id}/pins"), capability))
+}
+
+#[test]
+fn dm_pin_validation_keeps_both_directions_and_rejects_another_pair() {
+    let target = Target::Direct("bob".into());
+    let mut m: Message = serde_json::from_value(serde_json::json!({
+        "id":"a","channel_id":null,"recipient_id":"bob","author":{"id":"alice","username":"Alice","role":"member"},
+        "content":"test","created_at":"2026-01-01T00:00:00Z"
+    })).unwrap();
+    assert!(pin_matches(&target,"alice",&m));
+    m.author.id = "bob".into();
+    m.recipient_id = Some("alice".into());
+    assert!(pin_matches(&target,"alice",&m));
+    m.author.id = "eve".into();
+    assert!(!pin_matches(&target,"alice",&m));
+    m.author.id = "bob".into();
+    m.channel_id = Some("channel".into());
+    assert!(!pin_matches(&target,"alice",&m));
+    assert!(pin_route(&Target::Direct("../x".into())).is_err());
+}
+
+fn pin_matches(target: &Target, own: &str, message: &Message) -> bool {
+    match target {
+        Target::Channel(id) => message.channel_id.as_ref() == Some(id) && message.recipient_id.is_none(),
+        Target::Direct(peer) => message.channel_id.is_none() && peer != own &&
+            ((message.author.id == own && message.recipient_id.as_ref() == Some(peer))
+                || (message.author.id == *peer && message.recipient_id.as_deref() == Some(own))),
+    }
 }
 
 impl Worker {
@@ -554,21 +598,22 @@ impl Worker {
         });
     }
 
-    fn fetch_pins(&mut self, channel_id: &str, request_id: u64) -> Result<(), String> {
-        path_id(channel_id)?;
+    fn fetch_pins(&mut self, target: &Target, request_id: u64) -> Result<(), String> {
+        let (path, capability) = pin_route(target)?;
         let c = self
             .connection
             .as_ref()
             .ok_or("Connect to a server first.")?;
-        if !c.chat.supports("pins-v1") {
+        if !c.chat.supports(capability) {
             return Err("Update this server to use pinned messages.".into());
         }
+        let own = c.session.user.id.clone();
         let url = c.url.clone();
         let mut pins: Vec<PinnedMessage> = read_json(
             checked(
                 self.request(
                     reqwest::Method::GET,
-                    &format!("/api/channels/{channel_id}/pins"),
+                    &path,
                 )?
                 .send()
                 .map_err(network_error)?,
@@ -579,21 +624,19 @@ impl Worker {
             return Err("The server returned too many pinned messages.".into());
         }
         if pins.iter().any(|pin| {
-            pin.message.channel_id.as_deref() != Some(channel_id)
-                || pin.message.recipient_id.is_some()
+            !pin_matches(target, &own, &pin.message)
         }) {
             return Err("The server returned pins for another conversation.".into());
         }
-        let target = Target::Channel(channel_id.into());
         if self
             .connection
             .as_ref()
             .is_some_and(|c| c.chat.supports("e2ee_mls_v1") && !c.chat.plain_allowed())
         {
-            let _ = self.ensure_crypto_conversation(&target);
+            let _ = self.ensure_crypto_conversation(target);
         }
         let mut messages: Vec<_> = pins.iter().map(|pin| pin.message.clone()).collect();
-        self.decrypt_messages(&target, &mut messages);
+        self.decrypt_messages(target, &mut messages);
         pins.retain_mut(|pin| {
             if let Some(message) = messages.iter().find(|m| m.id == pin.message.id) {
                 pin.message = message.clone();
@@ -604,7 +647,7 @@ impl Worker {
         });
         self.emit(Update::PinsLoaded {
             url,
-            channel_id: channel_id.to_owned(),
+            target: target.clone(),
             pins,
             request_id,
         });
@@ -987,23 +1030,70 @@ impl Worker {
                     self.emit(Update::JoinSoundFetched { url: origin.url.clone(), user_id, version, result: Err(error) });
                 }
             }
-            Command::FetchPins {
-                channel_id,
-                request_id,
-            } => self.fetch_pins(&channel_id, request_id)?,
+            Command::PrepareStandby { origin, result, automatic } => {
+                let c = self.command_connection(&origin)?;
+                let pin = c.chat.authority.clone().ok_or("Missing verified host identity")?;
+                let dir = crate::takeover_copy::folder(&origin.server_id).ok_or("Missing local profile")?;
+                if !c.chat.supports("takeover-setup-v1") || pin.server_id != origin.server_id
+                    || !origin.url.starts_with("https://") {
+                    return Err("Standby setup requires the protected host's HTTPS address.".into());
+                }
+                if automatic && c.chat.announced_standbys.len() != 2 {
+                    return Err("The host must announce both standby addresses before automatic setup.".into());
+                }
+                let host = crate::takeover_copy::Host {
+                    standbys: c.chat.announced_standbys.clone(),
+                    url: origin.url, token: c.session.token.clone(),
+                    server_id: origin.server_id, user_id: origin.user_id, pin,
+                };
+                std::thread::Builder::new().name("relay-standby-copy".into()).spawn(move || {
+                    let _ = result.send(crate::takeover_copy::run(host, dir, automatic));
+                }).map_err(|_| "Cannot start standby setup".to_string())?;
+            }
+            Command::DirectThread { origin, peer, root, before, request_id } => {
+                let c = self.command_connection(&origin)?;
+                if !c.chat.supports("direct-threads-v1") {
+                    return Err("Update this server to view direct threads.".into());
+                }
+                let own = c.session.user.id.clone();
+                path_id(&peer)?;
+                path_id(&root)?;
+                let target = Target::Direct(peer.clone());
+                let mut url = format!("/api/direct/{peer}/threads/{root}");
+                if let Some(cursor) = before {
+                    path_id(&cursor)?;
+                    url.push_str(&format!("?before={cursor}"));
+                }
+                let mut page: HistoryPage = read_json(
+                    checked(self.request(reqwest::Method::GET, &url)?.send().map_err(network_error)?)?,
+                    8 * 1024 * 1024,
+                )?;
+                if page.messages.len() > 51 || !page.messages.iter().any(|m| m.id == root)
+                    || page.messages.iter().any(|m| !pin_matches(&target, &own, m)
+                        || (m.id != root && m.reply_to_id.as_ref() != Some(&root))) {
+                    return Err("The server returned another conversation.".into());
+                }
+                if c.chat.supports("e2ee_mls_v1") && !c.chat.plain_allowed() {
+                    let _ = self.ensure_crypto_conversation(&target);
+                }
+                self.decrypt_messages(&target, &mut page.messages);
+                self.emit(Update::History {target, page, request_id});
+            }
+            Command::FetchPins {origin, target, request_id} => {
+                self.command_connection(&origin)?;
+                self.fetch_pins(&target, request_id)?;
+            }
             Command::SetPin {
-                channel_id,
+                origin,
+                target,
                 message_id,
                 pinned,
                 request_id,
             } => {
-                path_id(&channel_id)?;
+                let (path, capability) = pin_route(&target)?;
                 path_id(&message_id)?;
-                let c = self
-                    .connection
-                    .as_ref()
-                    .ok_or("Connect to a server first.")?;
-                if !c.chat.supports("pins-v1") {
+                let c = self.command_connection(&origin)?;
+                if !c.chat.supports(capability) {
                     return Err("Update this server to use pinned messages.".into());
                 }
                 checked(
@@ -1013,16 +1103,16 @@ impl Worker {
                         } else {
                             reqwest::Method::DELETE
                         },
-                        &format!("/api/channels/{channel_id}/pins/{message_id}"),
+                        &format!("{path}/{message_id}"),
                     )?
                     .send()
                     .map_err(network_error)?,
                 )?;
-                self.fetch_pins(&channel_id, request_id).map_err(|error| {
+                self.fetch_pins(&target, request_id).map_err(|error| {
                     format!("Pin updated, but the list could not refresh: {error}")
                 })?;
                 if self.connection.as_ref().and_then(|c| c.current.as_ref())
-                    == Some(&Target::Channel(channel_id))
+                    == Some(&target)
                 {
                     if let Err(error) = self.load_messages() {
                         self.emit(Update::Error(error));
@@ -2762,6 +2852,7 @@ impl Worker {
                                 ("mime", upload_mime.as_str()),
                             ])
                             .header("Content-Type", "application/octet-stream")
+                            .timeout(crate::voice_priority::UPLOAD_TIMEOUT)
                             .body(reqwest::blocking::Body::sized(reader, wire_size))
                             .send()
                             .map_err(network_error)
@@ -3797,30 +3888,29 @@ impl Read for ProgressReader {
                 "Upload cancelled",
             ));
         }
-        // Voice first: a byte-rate cap while incoming voice struggles.
+        let mut limit = buffer.len();
         if let Some((window, sent)) = self.paced.as_mut() {
-            loop {
-                if window.elapsed() >= Duration::from_secs(1) {
+            use crate::voice_priority::{pace_upload, upload_wait, UPLOAD_CHUNK, UPLOAD_WINDOW};
+            while pace_upload() {
+                if self.cancel.load(Ordering::SeqCst)
+                    || self.current_epoch.load(Ordering::SeqCst) != self.template.epoch
+                {
+                    return Err(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "Upload cancelled"));
+                }
+                let elapsed = window.elapsed();
+                if elapsed >= UPLOAD_WINDOW {
                     *window = Instant::now();
                     *sent = 0;
                 }
-                let Some(wait) = crate::voice_priority::upload_wait(
-                    crate::voice_priority::pressured(),
-                    *sent,
-                    window.elapsed(),
-                ) else {
-                    break;
-                };
-                if self.cancel.load(Ordering::SeqCst) {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::ConnectionAborted,
-                        "Upload cancelled",
-                    ));
+                if let Some(wait) = upload_wait(true, *sent, elapsed) {
+                    std::thread::sleep(wait);
+                    continue;
                 }
-                std::thread::sleep(wait.min(Duration::from_millis(250)));
+                limit = limit.min(UPLOAD_CHUNK.saturating_sub(*sent) as usize);
+                break;
             }
         }
-        let n = self.reader.read(buffer)?;
+        let n = self.reader.read(&mut buffer[..limit])?;
         if let Some((_, sent)) = self.paced.as_mut() {
             *sent += n as u64;
         }

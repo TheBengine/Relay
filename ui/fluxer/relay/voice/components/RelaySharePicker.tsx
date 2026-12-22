@@ -46,6 +46,7 @@ const LAYERED_DESCRIPTOR = msg({
 	message: 'Layered video (VP9)',
 	comment: 'Relay share picker switch. One layered VP9 stream so slow viewers get a smaller layer.',
 });
+const HARDWARE_HINT = msg({message: 'Choose Automatic encoding in Voice & Video to enable VP9 layers.'});
 const LAYERED_HINT_DESCRIPTOR = msg({
 	message: 'Viewers on slow connections get a smaller picture instead of stutter. Uses the software encoder.',
 	comment: 'Relay share picker switch description.',
@@ -82,8 +83,10 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 	const [tab, setTab] = useState<Tab>('apps');
 	const [selected, setSelected] = useState<string | null>(null);
 	const [applicationAudio, setApplicationAudio] = useState(relayCallState.share.applicationAudio);
+	const hardware = relayCallState.hardwareScreen;
 	const [layered, setLayered] = useState(relayCallState.share.layered);
 	const [starting, setStarting] = useState(false);
+	const [shareError, setShareError] = useState<string | null>(null);
 
 	useEffect(() => {
 		let live = true;
@@ -121,23 +124,28 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 		async (sourceId: string | null) => {
 			if (!sourceId || starting) return;
 			setStarting(true);
+			setShareError(null);
 			try {
 				const choice = {
 					sourceId,
 					applicationAudio: allowsApplicationAudio(sourceId) && applicationAudio,
-					layered,
+					layered: !hardware && layered,
 				};
 				setRelayScreenChoice(choice);
 				// Switching is a new start in Rust: it replaces the running share.
 				await host.call('call.startScreen', choice);
 				ModalCommands.pop();
-			} catch {
-				// Rust sends the reason as a `call` error event; the call view shows it.
+			} catch (error) {
+				const message =
+					error instanceof Error && error.message
+						? error.message
+						: 'Relay could not start screen sharing.';
+				setShareError(message);
 			} finally {
 				setStarting(false);
 			}
 		},
-		[starting, applicationAudio, layered, host],
+		[starting, applicationAudio, layered, hardware, host],
 	);
 	// The card's "Share" starts at once, as in Fluxer and Discord; Go Live
 	// stays for keyboard use.
@@ -191,11 +199,17 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 				/>
 				<Switch
 					label={i18n._(LAYERED_DESCRIPTOR)}
-					description={i18n._(LAYERED_HINT_DESCRIPTOR)}
-					value={layered}
+					description={i18n._(hardware ? HARDWARE_HINT : LAYERED_HINT_DESCRIPTOR)}
+					disabled={hardware}
+					value={!hardware && layered}
 					onChange={setLayered}
 					data-flx="relay.share-picker.layered"
 				/>
+				{shareError && (
+					<p role="alert" data-flx="relay.share-picker.share-error">
+						{shareError}
+					</p>
+				)}
 			</Modal.Content>
 			<Modal.Footer data-flx="relay.share-picker.footer">
 				<Button

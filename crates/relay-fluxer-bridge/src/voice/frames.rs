@@ -98,7 +98,15 @@ impl Frames {
 
     /// A write failed before the page heard of it: free the slot again.
     pub fn abandon(&mut self, stream: &str, slot: u32) {
-        self.ack(stream, slot);
+        // Posting may have failed after the previous buffer was closed.
+        // Recreate the buffer before telling the page to use this slot.
+        if let Some(entry) = self
+            .streams
+            .get_mut(stream)
+            .and_then(|ring| ring.slots.get_mut(slot as usize))
+        {
+            *entry = Slot::default();
+        }
     }
 
     /// The stream ended: forget its slots (the wiring frees the buffers).
@@ -146,4 +154,15 @@ pub fn stream_event(stream: &str, user: &str, camera: bool, active: bool) -> Hos
         "source": if camera { "camera" } else { "screen_share" },
         "active": active,
     }))
+}
+
+#[test]
+fn failed_posts_recreate_buffers_even_after_every_slot_failed() {
+    let mut frames = Frames::default();
+    for _ in 0..2 * SLOTS {
+        let Write::Post { slot, .. } = frames.begin("share", 4096) else {
+            panic!("must post a new buffer after a failed write");
+        };
+        frames.abandon("share", slot);
+    }
 }

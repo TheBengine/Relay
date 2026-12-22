@@ -1343,8 +1343,6 @@ dependencies = [
 [[package]]
 name = "cpal"
 version = "0.15.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "873dab07c8f743075e57f524c583985fbaf745602acbe916a01539364369a779"
 dependencies = [
  "alsa",
  "core-foundation-sys",
@@ -6257,7 +6255,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "relay-audio-models"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "cc",
  "ndarray",
@@ -6268,13 +6266,14 @@ dependencies = [
 
 [[package]]
 name = "relay-client"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "arboard",
  "argon2",
  "audiopus_sys",
  "axum",
  "base64 0.22.1",
+ "cc",
  "chacha20poly1305",
  "chrono",
  "cpal",
@@ -6332,7 +6331,7 @@ dependencies = [
 
 [[package]]
 name = "relay-crypto"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "chacha20poly1305",
  "openmls",
@@ -6372,7 +6371,7 @@ dependencies = [
 
 [[package]]
 name = "relay-fluxer-bridge"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "relay-protocol",
  "serde",
@@ -6384,19 +6383,23 @@ dependencies = [
 
 [[package]]
 name = "relay-fluxer-dev"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "axum",
+ "futures-util",
+ "hyper",
+ "hyper-util",
  "relay-fluxer-bridge",
  "relay-protocol",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.29.0",
 ]
 
 [[package]]
 name = "relay-protocol"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -6406,7 +6409,7 @@ dependencies = [
 
 [[package]]
 name = "relay-server"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "argon2",
  "axum",
@@ -6450,7 +6453,7 @@ dependencies = [
 
 [[package]]
 name = "relay-updater"
-version = "2.0.6"
+version = "2.0.12"
 dependencies = [
  "async-trait",
  "aws-lc-rs",

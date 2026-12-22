@@ -69,8 +69,8 @@ export const DelayBar = observer(({snapshot}: {snapshot: AudioSnapshot}) => {
 });
 
 interface DeviceList {
-	inputs: Array<{name: string; bluetooth?: boolean}>;
-	outputs: Array<{name: string; bluetooth?: boolean}>;
+	inputs: Array<{name: string; label?: string; bluetooth?: boolean}>;
+	outputs: Array<{name: string; label?: string; bluetooth?: boolean}>;
 }
 
 /** R13, R29, R30, R31: devices, volumes, Listen to Myself and guided setup. */
@@ -79,13 +79,36 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 	const [devices, setDevices] = useState<DeviceList | null>(null);
 	useEffect(() => {
 		// The device list belongs to the voice stream (`devices.*`).
-		RelayHost.call<DeviceList>('devices.list').then(setDevices, () => setDevices(null));
-		return RelayHost.subscribe('devices', (value) => setDevices(value as DeviceList));
+		let revision = 0;
+		const refresh = () => {
+			const request = ++revision;
+			RelayHost.call<DeviceList>('devices.list').then(
+				(list) => { if (request === revision) setDevices(list); },
+				() => { if (request === revision) setDevices(null); },
+			);
+		};
+		const unsubscribe = RelayHost.subscribe('devices', (value) => {
+			++revision;
+			setDevices(value as DeviceList);
+		});
+		refresh();
+		window.addEventListener('focus', refresh);
+		navigator.mediaDevices?.addEventListener?.('devicechange', refresh);
+		return () => {
+			++revision;
+			unsubscribe();
+			window.removeEventListener('focus', refresh);
+			navigator.mediaDevices?.removeEventListener?.('devicechange', refresh);
+		};
 	}, []);
 	const deviceOptions = (list: DeviceList['inputs'] | undefined, saved: string | null) => {
 		const options = [{value: '', label: 'Windows default'}];
-		for (const device of list ?? []) options.push({value: device.name, label: device.name});
-		if (saved && !options.some((o) => o.value === saved)) options.push({value: saved, label: `${saved} (not connected)`});
+		for (const device of list ?? []) options.push({value: device.name, label: device.label ?? device.name});
+		if (saved && !options.some((o) => o.value === saved)) {
+			const legacy = options.some((o) => o.label === saved);
+			const label = saved.startsWith('wasapi:') ? 'Selected device (not connected)' : legacy ? saved : `${saved} (not connected)`;
+			options.push({value: saved, label});
+		}
 		return options;
 	};
 	const bluetoothOutput = devices?.outputs.find((d) => d.name === draft.output_device)?.bluetooth;
@@ -105,6 +128,7 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 				options={deviceOptions(devices?.outputs, draft.output_device)}
 				onChange={(value) => set({output_device: value || null})}
 			/>
+			<Note><Trans>Only Windows default follows system changes. A selected device stays selected and pauses while disconnected.</Trans></Note>
 			{bluetoothOutput && (
 				<WarningAlert title={<Trans>Bluetooth headset</Trans>}>
 					<Trans>
@@ -325,6 +349,16 @@ export const ProcessingSection = observer(({snapshot, catalog}: SectionProps) =>
 			description={<Trans>Clean up background noise and speaker echo.</Trans>}
 			data-flx="relay.voice.processing"
 		>
+			<div className={styles.stack}>
+				<Button small variant="secondary" disabled={RelayAudio.busy}
+					onClick={() => void RelayAudio.patch({choices: {headset_natural: true}})}
+					data-flx="relay.voice.headset-natural">
+					<Trans>Natural voice for headphones</Trans>
+				</Button>
+				<Note>
+					<Trans>For a quiet room. Turns off noise suppression and echo cancellation, uses light compression, automatic packets and 128 kbps. Use headphones to avoid echo. Save to apply.</Trans>
+				</Note>
+			</div>
 			<RadioGroup
 				options={catalog.noise.simple.map((o) => ({value: o.value, name: o.label, desc: o.description}))}
 				value={simple}
@@ -518,6 +552,16 @@ export const VoiceChainSection = observer(({snapshot, catalog}: SectionProps) =>
 /** R24, R25: receive latency, packets, loss recovery, bitrate and what you hear. */
 export const QualitySection = observer(({snapshot, catalog}: SectionProps) => {
 	const draft = snapshot.draft;
+	const [live, setLive] = useState<[number, number, number] | null>(null);
+	useEffect(() => RelayHost.subscribe('audio.diagnostics', (value) => {
+		const next = (value as {timing?: [number, number, number] | null}).timing ?? null;
+		setLive((prev) => prev?.[0] === next?.[0] && prev?.[1] === next?.[1] && prev?.[2] === next?.[2] ? prev : next);
+	}), []);
+	const timing = snapshot.dirty ? null : live;
+	const samples = timing?.[0] ?? snapshot.choices.packet_samples;
+	const packet = formatNumber(samples / 48, 'ms');
+	const block = formatNumber(timing ? timing[1] / 48 : snapshot.choices.block_ms, 'ms');
+	const filter = formatNumber(snapshot.choices.filter_ms, 'ms');
 	const custom = catalog.latency_modes.find((m) => m.value === 'custom');
 	return (
 		<>
@@ -568,10 +612,18 @@ export const QualitySection = observer(({snapshot, catalog}: SectionProps) => {
 					id="packet-length"
 					label={<Trans>Audio per packet</Trans>}
 					description={catalog.packet_help}
-					value={snapshot.choices.packet_samples}
+					value={snapshot.choices.automatic_packets ? 0 : snapshot.choices.packet_samples}
 					options={catalog.packet_lengths}
 					onChange={(value) => void RelayAudio.patch({choices: {packet_samples: value as never}})}
 				/>
+				<Note>
+					{timing ? <Trans>Current call</Trans> : <Trans>Starting values</Trans>}
+					{' · '}
+					<Trans>Packet {packet} · Processing block {block} · Filter delay {filter}</Trans>
+					{timing && timing[2] > 0 && (
+						<> · <Trans>Microphone delivers {formatNumber(timing[2] / 48, 'ms')} at a time</Trans></>
+					)}
+				</Note>
 				<div className={styles.sliderLabel}>
 					<Trans>Help others hear me through brief network losses</Trans>
 				</div>
@@ -581,9 +633,9 @@ export const QualitySection = observer(({snapshot, catalog}: SectionProps) => {
 					onChange={(value) => void RelayAudio.patch({choices: {loss_recovery: value}})}
 					data-flx="relay.voice.loss-recovery"
 				/>
-				{snapshot.choices.loss_recovery !== 'off' && snapshot.choices.packet_samples < 480 && (
+				{snapshot.choices.loss_recovery !== 'off' && samples < 480 && (
 					<Note>
-						<Trans>Recovery is inactive with 2.5 or 5 ms packets. Choose 10 or 20 ms packets to use it.</Trans>
+						<Trans>With 2.5 or 5 ms packets, recovery sends copies of the two packets before each packet while it is on, at about 1.5 times the bitrate. Listeners on an older Relay hear the packets as usual, without the copies.</Trans>
 					</Note>
 				)}
 				<SliderRow
@@ -714,11 +766,12 @@ export const ConnectionsSection = observer(({snapshot}: SectionProps) => {
 				data-flx="relay.voice.direct"
 			/>
 			<Switch
-				label={<Trans>Allow approved local voice gateways</Trans>}
+				label={<Trans>Share voice traffic on your local network</Trans>}
 				description={
 					<Trans>
-						Nothing is used until Relay has measured a complete working voice path through the gateway, and it falls
-						back to the normal route if that fails. Voice stays encrypted as usual.
+						Relay can choose your PC or another approved PC on the same network
+						to forward encrypted voice for the group. Relay tests the connection first
+						and switches back to the server if it fails.
 					</Trans>
 				}
 				value={draft.local_voice_gateways}
@@ -737,7 +790,7 @@ export const ConnectionsSection = observer(({snapshot}: SectionProps) => {
 			<Switch
 				label={<Trans>Use TCP voice if UDP is blocked</Trans>}
 				description={
-					<Trans>Account-free connections use this fallback automatically when voice packets cannot get through.</Trans>
+					<Trans>Relay switches to it only while voice packets cannot get through, and back when they can. Account-free connections always have it.</Trans>
 				}
 				value={draft.tcp_fallback_enabled}
 				onChange={(value) => set({tcp_fallback_enabled: value})}
@@ -751,12 +804,18 @@ export const ConnectionsSection = observer(({snapshot}: SectionProps) => {
 export const TroubleshootingSection: React.FC = observer(() => {
 	const [lines, setLines] = useState<Array<string>>([]);
 	useEffect(() => {
-		void RelayHost.call('audio.diagnostics.watch', {on: true}).catch(() => undefined);
 		const stop = RelayHost.subscribe('audio.diagnostics', (value) => {
 			const event = value as {lines?: Array<string>};
-			setLines(event.lines ?? []);
+			const next = event.lines ?? [];
+			setLines((prev) => prev.length === next.length && prev.every((line, i) => line === next[i]) ? prev : next);
 		});
+		const watch = () => {
+			void RelayHost.call('audio.diagnostics.watch', {on: !document.hidden}).catch(() => undefined);
+		};
+		document.addEventListener('visibilitychange', watch);
+		watch();
 		return () => {
+			document.removeEventListener('visibilitychange', watch);
 			stop();
 			void RelayHost.call('audio.diagnostics.watch', {on: false}).catch(() => undefined);
 		};

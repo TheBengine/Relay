@@ -84,14 +84,18 @@ impl Session {
         if self.state == State::Closed {
             return Vec::new();
         }
-        let Ok(frame) = serde_json::from_str::<Value>(text) else {
+        let Ok(mut frame) = serde_json::from_str::<Value>(text) else {
             return vec![self.close(CLOSE_RECONNECT, "frame is not JSON")];
         };
-        let Some(op) = frame.get("op").and_then(Value::as_u64) else {
-            return vec![self.close(CLOSE_RECONNECT, "frame has no op")];
+        let Some(op) = frame
+            .get("op")
+            .and_then(Value::as_u64)
+            .and_then(|n| u8::try_from(n).ok())
+        else {
+            return vec![self.close(CLOSE_RECONNECT, "invalid or missing op")];
         };
-        let data = frame.get("d").cloned().unwrap_or(Value::Null);
-        match op as u8 {
+        let data = frame.get_mut("d").map(Value::take).unwrap_or_default();
+        match op {
             OP_HEARTBEAT => vec![Out::Text(json!({"op": OP_HEARTBEAT_ACK}).to_string())],
             OP_IDENTIFY => {
                 let Some(token) = data.get("token").and_then(Value::as_str) else {
@@ -125,7 +129,7 @@ impl Session {
             return Vec::new();
         }
         self.state = State::Ready;
-        vec![self.frame("READY", ready)]
+        vec![self.frame("READY", &ready)]
     }
 
     /// The token was not accepted: the client signs the account out.
@@ -139,7 +143,7 @@ impl Session {
         if self.state != State::Ready {
             return Vec::new();
         }
-        vec![self.frame(dispatch.event, dispatch.data.clone())]
+        vec![self.frame(dispatch.event, &dispatch.data)]
     }
 
     /// Relay lost its server connection: the client shows "reconnecting".
@@ -150,9 +154,23 @@ impl Session {
         vec![self.close(CLOSE_RECONNECT, "Relay lost the server connection")]
     }
 
-    fn frame(&mut self, event: &str, data: Value) -> Out {
+    fn frame(&mut self, event: &str, data: &Value) -> Out {
         self.sequence += 1;
-        Out::Text(json!({"op": OP_DISPATCH, "t": event, "s": self.sequence, "d": data}).to_string())
+        // Serialize the borrowed payload directly, including for large READY frames.
+        #[derive(serde::Serialize)]
+        struct Frame<'a> {
+            op: u8,
+            t: &'a str,
+            s: u64,
+            d: &'a Value,
+        }
+        let frame = Frame {
+            op: OP_DISPATCH,
+            t: event,
+            s: self.sequence,
+            d: data,
+        };
+        Out::Text(serde_json::to_string(&frame).expect("gateway frame contains only JSON values"))
     }
 
     fn close(&mut self, code: u16, reason: &str) -> Out {
@@ -270,7 +288,16 @@ mod tests {
 
     #[test]
     fn broken_frames_close_resumably_and_never_panic() {
-        for bad in ["", "not json", "[]", r#"{"d":1}"#, r#"{"op":"x"}"#] {
+        for bad in [
+            r#"{"op":257}"#,
+            r#"{"op":258,"d":{"token":"t"}}"#,
+            r#"{"op":18446744073709551615}"#,
+            "",
+            "not json",
+            "[]",
+            r#"{"d":1}"#,
+            r#"{"op":"x"}"#,
+        ] {
             let (mut session, _) = Session::open();
             assert!(
                 matches!(session.on_frame(bad)[0], Out::Close { code: 4000, .. }),

@@ -100,6 +100,23 @@ fn audio_catalog(_: &mut Core, _: &Value) -> Result<Value, ApiError> {
     Ok(audio::catalog(samples))
 }
 
+/// A quick-menu choice must survive the next Save in an already open editor.
+pub(in crate::fluxer_bridge) fn device_selected(core: &mut Core, input: bool) {
+    let saved = media::audio_settings();
+    SETTINGS.with(|state| {
+        if let Some(editor) = state.borrow_mut().draft.as_mut() {
+            if input {
+                editor.saved.input_device = saved.input_device.clone();
+                editor.draft.input_device = saved.input_device;
+            } else {
+                editor.saved.output_device = saved.output_device.clone();
+                editor.draft.output_device = saved.output_device;
+            }
+        }
+    });
+    super::push(core, "audio");
+}
+
 fn audio_save(_: &mut Core, _: &Value) -> Result<Value, ApiError> {
     let saved = SETTINGS.with(|settings| {
         let mut settings = settings.borrow_mut();
@@ -167,6 +184,7 @@ fn connection_patch(core: &mut Core, params: &Value) -> Result<Value, ApiError> 
     let capabilities = Capabilities::current();
     if connections::patch(&mut prefs, capabilities, params)? {
         media::prefs_set("connection", &prefs).map_err(ApiError::failed)?;
+        crate::service_route::set_mode(prefs.mode);
         super::push(core, "connection");
     }
     Ok(connections::get(&prefs, capabilities))

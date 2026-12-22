@@ -49,7 +49,7 @@ mod invites;
 #[path = "relay_only_panels.rs"]
 mod panels;
 #[path = "relay_only_settings.rs"]
-mod settings;
+pub(super) mod settings;
 #[path = "relay_only_sounds.rs"]
 mod sounds;
 #[path = "relay_only_squads.rs"]
@@ -148,10 +148,7 @@ pub(super) fn shutdown() {
     hosts::shutdown();
 }
 
-/// Answers no route; a request from the page counts as the person being
-/// there, which the automatic update restart waits for.
 fn rest(_: &mut Core, _: &super::Request) -> Option<super::Outcome> {
-    updates::note_input();
     None
 }
 
@@ -159,7 +156,6 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
     if methods::owner(method) != Some(Owner::RelayOnly) {
         return false;
     }
-    updates::note_input();
     let reply = match u32::try_from(id) {
         Ok(id) => {
             let params = match params {
@@ -628,6 +624,7 @@ fn drop_guild(core: &mut Core, server_id: &str) {
     if core.engine().remove_server(server_id).is_none() {
         return;
     }
+    super::messaging::forget_history(core, server_id);
     core.urls.remove(server_id);
     if let Some(guild) = core.ids().existing(Kind::Community, server_id) {
         core.engine().dispatch(&relay_fluxer_bridge::Dispatch {

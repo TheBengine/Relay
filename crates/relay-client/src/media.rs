@@ -98,6 +98,9 @@ pub(crate) struct AudioControls {
     recover_packet_loss: AtomicBool,
     automatic_loss_recovery: AtomicBool,
     packet_samples: AtomicU32,
+    automatic_packets: AtomicBool,
+    callback_samples: AtomicUsize,
+    live_packet_samples: AtomicUsize,
     jitter_ms: AtomicU32,
     adaptive_jitter: AtomicBool,
     transmission: AtomicU32,
@@ -135,6 +138,7 @@ pub(crate) struct AudioControls {
     follow_devices: AtomicBool,
     /// A stream reported that its device disappeared.
     device_lost: AtomicBool,
+    device_unavailable: AtomicBool,
     transmitting: AtomicBool,
     peer_volumes: Mutex<HashMap<String, f32>>,
     priority_users: Mutex<BTreeSet<String>>,
@@ -232,6 +236,9 @@ impl AudioControls {
             recover_packet_loss: AtomicBool::new(settings.recover_packet_loss),
             automatic_loss_recovery: AtomicBool::new(settings.automatic_loss_recovery),
             packet_samples: AtomicU32::new(settings.packet_samples() as u32),
+            automatic_packets: AtomicBool::new(settings.automatic_packets),
+            callback_samples: AtomicUsize::new(0),
+            live_packet_samples: AtomicUsize::new(0),
             jitter_ms: AtomicU32::new(settings.jitter_ms),
             adaptive_jitter: AtomicBool::new(settings.adaptive_jitter),
             transmission: AtomicU32::new(settings.transmission as u32),
@@ -262,6 +269,7 @@ impl AudioControls {
             capture_rms: AtomicU32::new(0),
             follow_devices: AtomicBool::new(false),
             device_lost: AtomicBool::new(false),
+            device_unavailable: AtomicBool::new(false),
             transmitting: AtomicBool::new(false),
             peer_volumes: Mutex::new(HashMap::new()),
             priority_users: Mutex::default(),
@@ -376,6 +384,7 @@ impl AudioControls {
             .store(settings.automatic_loss_recovery, Ordering::Relaxed);
         self.packet_samples
             .store(settings.packet_samples() as u32, Ordering::Relaxed);
+        self.automatic_packets.store(settings.automatic_packets, Ordering::Relaxed);
         if self
             .whisper_enabled
             .swap(settings.whisper_enabled, Ordering::AcqRel)
@@ -442,31 +451,72 @@ impl AudioControls {
     }
 }
 
+fn endpoint_key(device: &cpal::Device) -> Option<String> {
+    #[cfg(windows)]
+    match device.as_inner() {
+        cpal::platform::DeviceInner::Wasapi(wasapi) => wasapi.endpoint_id().map(|id| format!("wasapi:{id}")),
+        #[allow(unreachable_patterns)]
+        _ => None,
+    }
+    #[cfg(not(windows))]
+    device.name().ok()
+}
+
+// Legacy names are accepted only when they identify exactly one endpoint.
+// A missing saved ID never resolves by name or by the current default.
+fn selected_endpoint<T>(
+    selected: &str,
+    devices: impl Iterator<Item = (T, String, String)>,
+) -> Result<T, String> {
+    let by_id = cfg!(windows) && selected.starts_with("wasapi:");
+    let mut found = None;
+    for (device, key, label) in devices {
+        if if by_id { key == selected } else { label == selected } {
+            if found.is_some() {
+                return Err("Several devices share this name. Select one again in Voice & video.".into());
+            }
+            found = Some(device);
+        }
+    }
+    found.ok_or_else(|| "Reconnect it or select another device in Voice & video.".into())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn pinned_endpoint_survives_rename_and_never_uses_an_identical_headset() {
+    let list = || [(1, "wasapi:a".into(), "USB".into()), (2, "wasapi:b".into(), "USB".into())].into_iter();
+    assert_eq!(selected_endpoint("wasapi:b", list()).unwrap(), 2);
+    assert!(selected_endpoint("USB", list()).is_err());
+    assert!(selected_endpoint("wasapi:b", list().take(1)).is_err());
+    assert_eq!(selected_endpoint("USB", list().take(1)).unwrap(), 1);
+    assert_eq!(selected_endpoint("wasapi:b", [(2, "wasapi:b".into(), "New name".into())].into_iter()).unwrap(), 2);
+}
+
 /// Device discovery never opens a capture or playback stream.
 pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
     let host = cpal::default_host();
-    let inputs: BTreeSet<_> = host
-        .input_devices()
-        .map_err(|e| format!("List microphones: {e}"))?
-        .filter_map(|device| device.name().ok())
-        .collect();
-    let outputs: BTreeSet<_> = host
-        .output_devices()
-        .map_err(|e| format!("List playback devices: {e}"))?
-        .filter_map(|device| device.name().ok())
-        .collect();
-    let bluetooth = inputs
-        .iter()
-        .filter(|name| is_bluetooth(name, true))
-        .chain(outputs.iter().filter(|name| is_bluetooth(name, false)))
-        .cloned()
-        .collect();
+    let mut labels = std::collections::BTreeMap::new();
+    let mut collect = |devices: Vec<cpal::Device>| {
+        let mut rows: Vec<_> = devices.into_iter().filter_map(|d| Some((d.name().ok()?, endpoint_key(&d)?))).collect();
+        rows.sort();
+        let mut ids = Vec::new();
+        for (index, (name, id)) in rows.iter().enumerate() {
+            let duplicate = rows.iter().filter(|(other, _)| other == name).count() > 1;
+            let number = rows[..index].iter().filter(|(other, _)| other == name).count() + 1;
+            let label = if duplicate { format!("{name} ({number})") } else { name.clone() };
+            labels.insert(id.clone(), label);
+            ids.push(id.clone());
+        }
+        ids
+    };
+    let inputs = collect(host.input_devices().map_err(|e| format!("List microphones: {e}"))?.collect());
+    let outputs = collect(host.output_devices().map_err(|e| format!("List speakers: {e}"))?.collect());
+    let bluetooth = inputs.iter().filter(|key| is_bluetooth(key, true))
+        .chain(outputs.iter().filter(|key| is_bluetooth(key, false))).cloned().collect();
     Ok(AudioDevices {
-        bluetooth,
-        default_input: host.default_input_device().and_then(|d| d.name().ok()),
-        default_output: host.default_output_device().and_then(|d| d.name().ok()),
-        inputs: inputs.into_iter().collect(),
-        outputs: outputs.into_iter().collect(),
+        bluetooth, labels, inputs, outputs,
+        default_input: host.default_input_device().and_then(|d| endpoint_key(&d)),
+        default_output: host.default_output_device().and_then(|d| endpoint_key(&d)),
     })
 }
 
@@ -482,30 +532,20 @@ fn is_bluetooth(name: &str, capture: bool) -> bool {
     }
 }
 
-fn audio_device(
+pub(crate) fn audio_device(
     host: &cpal::Host,
     selected: &Option<String>,
     input: bool,
 ) -> Result<cpal::Device, String> {
     if let Some(name) = selected {
-        let mut devices = if input {
-            host.input_devices()
-        } else {
-            host.output_devices()
-        }
-        .map_err(|e| format!("List audio devices: {e}"))?;
-        return devices
-            .find(|device| device.name().ok().as_ref() == Some(name))
-            .ok_or_else(|| {
-                format!(
-                    "Selected {} is unavailable: {name}. Reconnect it or choose another in Voice & video.",
-                    if input {
-                        "microphone"
-                    } else {
-                        "playback device"
-                    }
-                )
-            });
+        let devices = if input { host.input_devices() } else { host.output_devices() }
+            .map_err(|e| format!("List audio devices: {e}"))?;
+        return selected_endpoint(name, devices.filter_map(|device| {
+            let key = endpoint_key(&device)?;
+            let label = device.name().unwrap_or_default();
+            Some((device, key, label))
+        })).map_err(|reason| format!("Selected {} is unavailable. {reason}",
+            if input { "microphone" } else { "playback device" }));
     }
     if input {
         host.default_input_device()
@@ -1199,6 +1239,10 @@ impl MediaEngine {
         self.shared.controls.follow_devices.store(on, Ordering::Release);
     }
 
+    pub(crate) fn device_unavailable(&self) -> bool {
+        self.shared.controls.device_unavailable.load(Ordering::Acquire)
+    }
+
     /// A call or preview stream lost its device since the last check.
     pub(crate) fn take_device_lost(&mut self) -> bool {
         let call = self.shared.controls.device_lost.swap(false, Ordering::AcqRel);
@@ -1696,6 +1740,14 @@ impl MediaEngine {
         self.counters.gateway_choice.lock().ok()?.clone()
     }
 
+    pub(crate) fn packet_timing(&self) -> Option<(usize, usize, usize)> {
+        let c = &self.shared.controls;
+        let n = c.live_packet_samples.load(Ordering::Relaxed);
+        (self.is_active() && n != 0).then(|| (
+            n, capture_processing_samples(n, c), c.callback_samples.load(Ordering::Relaxed)
+        ))
+    }
+
     pub fn network_stats(&self) -> NetworkStats {
         let mut stats = self.counters.snapshot();
         stats.input_timing = self
@@ -2163,8 +2215,8 @@ impl NativeAudio {
         self.session = Some(VoiceSession {
             stop,
             worker: Some(worker),
-            input: Some(input),
-            output: Some(output),
+            input,
+            output,
             capture,
             playback,
             playback_limit,
@@ -2190,7 +2242,7 @@ impl NativeAudio {
         playback: &SampleQueue,
         playback_limit: &Arc<AtomicUsize>,
         revision: Option<u64>,
-    ) -> Result<(DeviceStream, DeviceStream), String> {
+    ) -> Result<(Option<DeviceStream>, Option<DeviceStream>), String> {
         let current = || -> Result<(), String> {
             ensure_not_cancelled(stop)?;
             if revision.is_some_and(|r| self.controls.device_revision.load(Ordering::Acquire) != r)
@@ -2201,59 +2253,74 @@ impl NativeAudio {
         };
         current()?;
         let host = cpal::default_host();
-        let input_device = audio_device(&host, &settings.input_device, true)?;
-        current()?;
-        let output_device = audio_device(&host, &settings.output_device, false)?;
-        current()?;
-        let input_config = input_device
-            .default_input_config()
-            .map_err(|e| format!("Microphone format: {e}"))?;
-        current()?;
-        let output_config = output_device
-            .default_output_config()
-            .map_err(|e| format!("Playback format: {e}"))?;
-        current()?;
         self.controls
             .low_latency_device
             .store(settings.low_latency_device, Ordering::Release);
         let errors: ErrorSlot = Arc::new(Mutex::new(None));
-        let input = make_input(
-            &input_device,
-            &input_config,
-            InputState {
-                queue: capture.clone(),
-                level: self.level.clone(),
-                muted: self.muted.clone(),
-                deafened: self.deafened.clone(),
-                counters: self.counters.clone(),
-                errors: errors.clone(),
-                controls: self.controls.clone(),
-                stop: stop.clone(),
-            },
-        )?;
+        let output = (|| -> Result<DeviceStream, String> {
+            let output_device = audio_device(&host, &settings.output_device, false)?;
+            let output_config = output_device.default_output_config()
+                .map_err(|e| format!("Playback format: {e}"))?;
+            current()?;
+            let output = make_output(
+                &output_device,
+                &output_config,
+                OutputState {
+                    playback_limit: playback_limit.clone(),
+                    counters: self.counters.clone(),
+                    queue: playback.clone(),
+                    deafened: self.deafened.clone(),
+                    errors: errors.clone(),
+                    controls: self.controls.clone(),
+                    tones: self.tones.clone(),
+                    stop: stop.clone(),
+                },
+            )?;
+            current()?;
+            output.play().map_err(|e| format!("Start Playback: {e}"))?;
+            Ok(output)
+        })();
         current()?;
-        let output = make_output(
-            &output_device,
-            &output_config,
-            OutputState {
-                playback_limit: playback_limit.clone(),
-                counters: self.counters.clone(),
-                queue: playback.clone(),
-                deafened: self.deafened.clone(),
-                errors: errors.clone(),
-                controls: self.controls.clone(),
-                tones: self.tones.clone(),
-                stop: stop.clone(),
-            },
-        )?;
+        let input = (|| -> Result<DeviceStream, String> {
+            let input_device = audio_device(&host, &settings.input_device, true)?;
+            let input_config = input_device.default_input_config()
+                .map_err(|e| format!("Microphone format: {e}"))?;
+            current()?;
+            let input = make_input(
+                &input_device,
+                &input_config,
+                InputState {
+                    queue: capture.clone(),
+                    level: self.level.clone(),
+                    muted: self.muted.clone(),
+                    deafened: self.deafened.clone(),
+                    counters: self.counters.clone(),
+                    errors: errors.clone(),
+                    controls: self.controls.clone(),
+                    stop: stop.clone(),
+                },
+            )?;
+            current()?;
+            input.play().map_err(|e| format!("Start Microphone: {e}"))?;
+            Ok(input)
+        })();
         current()?;
-        output
-            .play()
-            .map_err(|e| format!("Start audio output: {e}"))?;
-        current()?;
-        input
-            .play()
-            .map_err(|e| format!("Start microphone (check device privacy permissions): {e}"))?;
+        // A missing endpoint silences only that side. Neither Windows nor a
+        // previous selection may substitute a different microphone or speaker.
+        let missing = input.is_err() || output.is_err();
+        if self.controls.follow_devices.load(Ordering::Acquire) {
+            if missing && !self.controls.device_unavailable.swap(true, Ordering::AcqRel) {
+                let reason = [input.as_ref().err(), output.as_ref().err()]
+                    .into_iter().flatten().cloned().collect::<Vec<_>>().join(" ");
+                record_error(&self.errors, format!("{reason} Relay will retry your selected devices."));
+            }
+            if !missing {
+                self.controls.device_unavailable.store(false, Ordering::Release);
+            }
+        } else {
+            if let Err(e) = &input { return Err(e.clone()); }
+            if let Err(e) = &output { return Err(e.clone()); }
+        }
         // Activate this pair atomically with its error check. An error from a
         // discarded/retired stream cannot stop the still-running voice worker.
         let mut active = self
@@ -2266,7 +2333,7 @@ impl NativeAudio {
             return Err(error);
         }
         *active = Some((errors, self.errors.clone()));
-        Ok((input, output))
+        Ok((input.ok(), output.ok()))
     }
 
     fn change_voice_devices(
@@ -2320,8 +2387,8 @@ impl NativeAudio {
         ) {
             Ok((input, output)) => {
                 if let Some(session) = self.session.as_mut() {
-                    session.input = Some(input);
-                    session.output = Some(output);
+                    session.input = input;
+                    session.output = output;
                 }
                 self.settings = settings;
                 Ok(DeviceReopen::Applied)
@@ -2329,6 +2396,12 @@ impl NativeAudio {
             Err(error) => {
                 if !current() {
                     return Ok(DeviceReopen::Superseded);
+                }
+                // Never restore a previous microphone or output after the user
+                // has chosen another device, including a previous default.
+                if previous.input_device != settings.input_device
+                    || previous.output_device != settings.output_device {
+                    return Err(error);
                 }
                 // A missing/busy new device need not end a conversation. Retry
                 // the last working selection once, under the same call/session.
@@ -2344,7 +2417,7 @@ impl NativeAudio {
                 match self.open_voice_devices(&previous, &stop, &capture, &playback, &limit, Some(revision)) {
                     Ok((input, output)) => {
                         if let Some(session) = self.session.as_mut() {
-                            session.input = Some(input); session.output = Some(output);
+                            session.input = input; session.output = output;
                         }
                         Ok(DeviceReopen::Retained { settings: Box::new(previous), error })
                     }
@@ -2641,7 +2714,7 @@ fn record_device_error(
     }
     let detail = detail.to_string();
     if controls.follow_devices.load(Ordering::Acquire) && device_gone(&detail) {
-        // The app reopens on the Windows default (and back when replugged).
+        // Retry only the selected endpoint. Keep the network worker alive.
         controls.device_lost.store(true, Ordering::Release);
         controls.wake.notify();
         return;
@@ -2799,7 +2872,7 @@ fn make_input(
     if state.controls.low_latency_device.load(Ordering::Relaxed)
         && config.sample_format() == cpal::SampleFormat::F32
     {
-        if let Ok(name) = device.name() {
+        if let Some(name) = endpoint_key(&device) {
             let errors = state.errors.clone();
             let error_stop = state.stop.clone();
             let error_controls = state.controls.clone();
@@ -2876,6 +2949,7 @@ where
         // Preserve a complete larger hardware callback after fallback.
         let capture_limit = capture_sample_limit(data.len() / channels, sample_rate);
         let batch = ((data.len() / channels) * AUDIO_SAMPLE_RATE as usize).div_ceil(sample_rate as usize);
+        controls.callback_samples.store(batch, Ordering::Relaxed);
         controls.model_capture_batch.fetch_max(batch, Ordering::Relaxed);
         for frame in data.chunks_exact(channels) {
             let mono = frame
@@ -3033,7 +3107,7 @@ fn make_output(
     if state.controls.low_latency_device.load(Ordering::Relaxed)
         && config.sample_format() == cpal::SampleFormat::F32
     {
-        if let Ok(name) = device.name() {
+        if let Some(name) = endpoint_key(&device) {
             let errors = state.errors.clone();
             let error_stop = state.stop.clone();
             let error_controls = state.controls.clone();
@@ -3399,6 +3473,49 @@ struct VoiceWorker {
     errors: ErrorSlot,
     controls: Arc<AudioControls>,
     level: Arc<AtomicU32>,
+}
+
+// The callback can alternate sizes. Require a stable candidate before
+// switching so a single unusual period cannot restart a talkspurt.
+#[derive(Default)]
+struct PacketTiming {
+    current: usize,
+    pending: Option<(usize, Instant)>,
+}
+
+impl PacketTiming {
+    fn choose(&mut self, controls: &AudioControls, protect: bool, now: Instant) -> usize {
+        let configured = controls.packet_samples.load(Ordering::Relaxed) as usize;
+        if !controls.automatic_packets.load(Ordering::Relaxed) {
+            self.pending = None;
+            self.current = 0;
+            return configured;
+        }
+        let rate = controls.bitrate_kbps.load(Ordering::Relaxed);
+        let period = controls.callback_samples.load(Ordering::Relaxed);
+        // Keep header overhead low on constrained links. Under loss, 5 ms
+        // enables two copies even when DSP releases 10 ms together.
+        let candidate = match period {
+            _ if rate < 64 => 480,
+            _ if capture_processing_samples(120, controls) >= 480 => if protect { 240 } else { 480 },
+            1..=120 if rate >= 96 => 120,
+            1..=240 => 240,
+            _ if protect => 240,
+            _ => 480,
+        };
+        if self.current == 0 || self.current == candidate {
+            self.current = candidate;
+            self.pending = None;
+        } else if let Some((next, since)) = self.pending.filter(|(n, _)| *n == candidate) {
+            if now.saturating_duration_since(since) >= Duration::from_secs(1) {
+                self.current = next;
+                self.pending = None;
+            }
+        } else {
+            self.pending = Some((candidate, now));
+        }
+        self.current
+    }
 }
 
 fn capture_processing_samples(packet_samples: usize, controls: &AudioControls) -> usize {
@@ -4388,7 +4505,8 @@ fn voice_worker(mut w: VoiceWorker) {
     let wait = crate::audio_wake::WorkerWait::new(&w.controls.wake, &w.socket);
     let mut sequence = 1u64;
     let mut media_sequence = 1u64;
-    // Voice first: sustained incoming trouble throttles video, uploads and copies.
+    // Ignore bandwidth samples collected before this voice worker joined.
+    let voice_joined = Instant::now();
     let mut voice_first = crate::voice_priority::Detector::default();
     let _clear_voice_first = crate::voice_priority::ClearOnExit;
     let mut sample_clock = 0u64;
@@ -4414,7 +4532,11 @@ fn voice_worker(mut w: VoiceWorker) {
     let mut redundancy_policy = crate::voice_quality::RedundancyPolicy::default();
     let mut copy_history = crate::voice_jitter::redundancy::History::default();
     let mut copy_peers = crate::voice_jitter::redundancy::Peers::default();
+    let local_hash = crate::voice_jitter::redundancy::user_hash(&w.call.keys.local_user_id);
+    // Our loss report for the capability notes, refreshed a few times a second.
+    let mut next_report = Instant::now();
     let mut last_packet_samples = 0;
+    let mut timing = PacketTiming::default();
     let mut last_whisper: Option<Vec<String>> = None;
     let mut last_privacy_generation = w.controls.privacy_generation.load(Ordering::Acquire);
     let mut playout = PlayoutSchedule::default();
@@ -4447,8 +4569,9 @@ fn voice_worker(mut w: VoiceWorker) {
             private_receive_generation = generation;
         }
         wait.begin_receive();
-        // Drain in bounded batches so a busy peer cannot starve capture/playback.
-        for _ in 0..64 {
+        // Drain in bounded batches so a busy peer cannot starve capture/playback,
+        // while still absorbing short-packet catch-up bursts in one worker pass.
+        for _ in 0..128 {
             let tunnel_packet = w
                 .controls
                 .tunnel
@@ -4632,7 +4755,7 @@ fn voice_worker(mut w: VoiceWorker) {
                         w.counters.rejected.fetch_add(1, Ordering::Relaxed);
                         continue;
                     };
-                    copy_peers.heard(&frame.user_id, &frame.opus);
+                    copy_peers.heard(&frame.user_id, &frame.opus, local_hash, Instant::now());
                     let speaker_key = if whisper {
                         format!("whisper:{}", frame.user_id)
                     } else {
@@ -4755,6 +4878,11 @@ fn voice_worker(mut w: VoiceWorker) {
                         && send_tunnel_control(&w, &mut sequence, &probe)
                     {
                         pending_tcp_probes.record(probe_id, now);
+                    }
+                    if !w.counters.udp_reachable() {
+                        // Re-bind the server's UDP remote before probing so an Iroh
+                        // reconnect or WebSocket fallback never leaves UDP pings dropped.
+                        send_packet(&w, &mut sequence, &[0]);
                     }
                     if send_packet(&w, &mut sequence, &probe) {
                         pending_probes.record(probe_id, now);
@@ -4883,14 +5011,6 @@ fn voice_worker(mut w: VoiceWorker) {
         // frame exists. Do not add an unrelated wall-clock frame phase to it.
         // At most one bounded frame is processed per worker iteration.
         {
-            let packet_samples = w.controls.packet_samples.load(Ordering::Relaxed) as usize;
-            if last_packet_samples != packet_samples {
-                speech_preroll.clear();
-                discard_encoder_history(&mut w.encoder, &w.errors, &w.stop);
-                encoded_history = false;
-                microphone = MicrophoneProcessor::new();
-                last_packet_samples = packet_samples;
-            }
             let choice = if w.controls.recover_packet_loss.load(Ordering::Relaxed) {
                 crate::audio_settings::LossRecovery::Always
             } else if w.controls.automatic_loss_recovery.load(Ordering::Relaxed) {
@@ -4898,27 +5018,75 @@ fn voice_worker(mut w: VoiceWorker) {
             } else {
                 crate::audio_settings::LossRecovery::Off
             };
-            // The worst incoming loss over the 5 s window among people with
-            // enough packets to measure it.
+            // Tell the people we hear how their voice reaches us: only
+            // figures, no audio, so it may go wherever the packet goes.
+            if now >= next_report {
+                next_report = now + Duration::from_millis(250);
+                let mut entries: Vec<(u32, crate::voice_quality::Bursts)> = Vec::new();
+                for (key, arrival) in arrivals.iter_mut() {
+                    let user = key.strip_prefix("whisper:").unwrap_or(key);
+                    let Some(bursts) = arrival.bursts(now).filter(|bursts| {
+                        bursts.expected >= crate::voice_quality::LOSS_EVIDENCE_PACKETS
+                            && bursts.loss_percent > 0.0
+                    }) else {
+                        continue;
+                    };
+                    let hash = crate::voice_jitter::redundancy::user_hash(user);
+                    match entries.iter_mut().find(|(known, _)| *known == hash) {
+                        Some((_, known)) if known.loss_percent >= bursts.loss_percent => {}
+                        Some((_, known)) => *known = bursts,
+                        None => entries.push((hash, bursts)),
+                    }
+                }
+                entries.sort_by(|a, b| b.1.loss_percent.total_cmp(&a.1.loss_percent));
+                copy_history.set_report(crate::voice_jitter::redundancy::encode_report(&entries));
+            }
+            // What listeners told us about our own voice: loss on our upload
+            // that our incoming voice cannot show.
+            let reported: Vec<crate::voice_quality::Bursts> = copy_peers.reports(now).collect();
+            // The worst loss over the 5 s window among people with enough
+            // packets to measure it, incoming or reported on ours.
             let high_loss = loss_policy.observe(
                 crate::voice_quality::loss_evidence(
-                    arrivals.values_mut().filter_map(|arrival| arrival.quality(now)),
+                    arrivals
+                        .values_mut()
+                        .filter_map(|arrival| arrival.quality(now))
+                        .chain(reported.iter().map(|bursts| bursts.quality())),
                 ),
                 now,
             );
-            // Copies follow the same choice as recovery (never with Off, never
-            // in packets shorter than 10 ms) but switch on loss runs only.
             let loss_runs = redundancy_policy.observe(
-                arrivals.values_mut().filter_map(|arrival| arrival.bursts(now)),
+                arrivals
+                    .values_mut()
+                    .filter_map(|arrival| arrival.bursts(now))
+                    .chain(reported.iter().copied()),
                 now,
             );
-            let plan = crate::voice_jitter::redundancy::PLAN;
-            let redundant = loss_runs
-                && choice.active(true, packet_samples)
-                && copy_peers.all_decode(
-                    w.call.keys.sender_keys.keys(),
-                    &w.call.keys.local_user_id,
-                );
+            let protect = (high_loss || loss_runs)
+                && choice != crate::audio_settings::LossRecovery::Off
+                && copy_peers.none_known_old(w.call.keys.sender_keys.keys(), &w.call.keys.local_user_id);
+            let packet_samples = timing.choose(&w.controls, protect, now);
+            if last_packet_samples != packet_samples {
+                speech_preroll.clear();
+                copy_history.clear();
+                discard_encoder_history(&mut w.encoder, &w.errors, &w.stop);
+                encoded_history = false;
+                // Keep the learned DSP state when only packet framing changes.
+                last_packet_samples = packet_samples;
+                w.controls.live_packet_samples.store(packet_samples, Ordering::Relaxed);
+            }
+            // Copies follow the same choice as recovery (never with Off). From
+            // 10 ms they switch on loss runs only and wait until everyone else
+            // has said they decode them; below 10 ms they are the recovery
+            // and go out unless someone shows an older Relay.
+            let plan = crate::voice_jitter::redundancy::plan_for(packet_samples);
+            let members = w.call.keys.sender_keys.keys();
+            let redundant = choice.copies(high_loss, loss_runs, packet_samples)
+                && if packet_samples < 480 {
+                    copy_peers.none_known_old(members, &w.call.keys.local_user_id)
+                } else {
+                    copy_peers.all_decode(members, &w.call.keys.local_user_id)
+                };
             let recovery =
                 choice.active(high_loss, packet_samples) && (!redundant || plan.keep_fec);
             let user_bitrate = w.controls.bitrate_kbps.load(Ordering::Relaxed);
@@ -5167,7 +5335,9 @@ fn voice_worker(mut w: VoiceWorker) {
                 );
             }
         }
-        crate::voice_priority::publish(voice_first.observe(incoming, now));
+        crate::voice_priority::set_transmitting(w.controls.transmitting.load(Ordering::Relaxed));
+        let quality = crate::voice_priority::bidirectional_quality(incoming, copy_peers.reports(now));
+        crate::voice_priority::publish(voice_first.observe_live(quality, now, voice_joined));
         let priority_users = w
             .controls
             .priority_users
@@ -5272,7 +5442,7 @@ fn voice_worker(mut w: VoiceWorker) {
             last_keepalive = now;
         }
         let at = Instant::now();
-        let packet_samples = w.controls.packet_samples.load(Ordering::Relaxed) as usize;
+        let packet_samples = last_packet_samples;
         let processing_samples = capture_processing_samples(packet_samples, &w.controls);
         let capture_ready = capture_send_allowed(&w)
             && !w.muted.load(Ordering::Relaxed)
@@ -6596,7 +6766,7 @@ mod tests {
     /// call, its transport and its counters stay.
     #[test]
     fn fake_windows_notifications_reopen_the_microphone_within_500_ms_and_keep_the_call() {
-        use crate::device_follow::{decide, effective, real_default_changes, Change, Follow};
+        use crate::device_follow::{reopen, Change};
         let (mut engine, entered, _release, published) = delayed_audio();
         engine
             .start_voice("ready", voice_ticket(), test_call_keys("local"))
@@ -6607,53 +6777,19 @@ mod tests {
             thread::yield_now();
         }
         let stop = engine.stop.clone().unwrap();
-        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
-        let outputs = names(&["Speakers"]);
-        // One notification as the UI thread handles it; returns the time until
-        // the audio owner reopens the devices, and which input it opened.
-        let notify = |engine: &mut MediaEngine, saved: &AudioSettings, change: Change, inputs: &[String]| {
-            let heard = Instant::now();
-            let running = engine.device_selection();
-            let Follow::Reopen { notice } = decide(change, saved, (&running.0, &running.1), inputs, &outputs) else {
-                return None;
-            };
-            engine.follow_device_change(effective(saved, inputs, &outputs)).unwrap();
-            let opened = entered.recv_timeout(Duration::from_secs(1)).unwrap();
-            Some((heard.elapsed(), opened, notice.unwrap_or_default()))
-        };
-        // "Default" selected: a headset becomes the Windows default microphone.
+        let change = Change { default_input: true, ..Default::default() };
         let default = AudioSettings::default().normalized();
-        let before = (Some("Scarlett".to_string()), Some("Speakers".to_string()));
-        let after = (Some("Headset".to_string()), Some("Speakers".to_string()));
-        let change = real_default_changes(
-            Change { default_input: true, ..Default::default() },
-            (&before.0, &before.1),
-            (&after.0, &after.1),
-        );
-        let (took, opened, notice) = notify(&mut engine, &default, change, &names(&["Scarlett", "Headset"])).unwrap();
-        assert_eq!(opened, "devices:default");
-        assert!(took < Duration::from_millis(500), "reopened after {took:?}");
-        assert!(notice.contains("default"), "{notice}");
-        // Windows repeating the same default is not a change.
-        let same = real_default_changes(change, (&after.0, &after.1), (&after.0, &after.1));
-        assert!(notify(&mut engine, &default, same, &names(&["Scarlett", "Headset"])).is_none());
-        // A named microphone: unplugged, the call falls back to Default; back, it returns.
+        assert!(reopen(change, &default, false));
+        engine.follow_device_change(default).unwrap();
+        assert_eq!(entered.recv_timeout(Duration::from_millis(500)).unwrap(), "devices:default");
         let named = AudioSettings { input_device: Some("USB Headset".into()), ..Default::default() }.normalized();
         engine.configure(named.clone());
         engine.reopen_voice_devices().unwrap();
         assert_eq!(entered.recv_timeout(Duration::from_secs(1)).unwrap(), "devices:USB Headset");
-        let devices = Change { devices: true, ..Default::default() };
-        let (took, opened, notice) = notify(&mut engine, &named, devices, &names(&["Scarlett"])).unwrap();
-        assert_eq!(opened, "devices:default");
-        assert!(took < Duration::from_millis(500), "fell back after {took:?}");
-        assert!(notice.contains("unplugged"), "{notice}");
-        assert_eq!(engine.settings.input_device, None, "running on the default");
-        let (took, opened, notice) = notify(&mut engine, &named, devices, &names(&["Scarlett", "USB Headset"])).unwrap();
-        assert_eq!(opened, "devices:USB Headset");
-        assert!(took < Duration::from_millis(500), "returned after {took:?}");
-        assert!(notice.contains("is back"), "{notice}");
-        // Some other device came or went: nothing reopens.
-        assert!(notify(&mut engine, &named, devices, &names(&["Scarlett", "USB Headset", "Webcam"])).is_none());
+        assert!(!reopen(change, &named, false));
+        assert!(reopen(Change { devices: true, ..Default::default() }, &named, true));
+        engine.follow_device_change(named).unwrap();
+        assert_eq!(entered.recv_timeout(Duration::from_millis(500)).unwrap(), "devices:USB Headset");
         let until = Instant::now() + Duration::from_secs(1);
         while !engine.is_active() && Instant::now() < until {
             thread::yield_now();
@@ -6691,7 +6827,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_device_retains_the_call_and_restores_only_its_selection() {
+    fn a_missing_device_retains_the_call_and_the_named_selection() {
         let (mut engine, entered, _release, published) = delayed_audio();
         engine
             .start_voice("ready", voice_ticket(), test_call_keys("local"))
@@ -6722,12 +6858,12 @@ mod tests {
             .take_device_change_failure()
             .expect("recoverable device error");
         assert_eq!(failure.error, "device unavailable");
-        assert_eq!(engine.active_settings().input_device, None);
+        assert_eq!(engine.active_settings().input_device.as_deref(), Some("missing-device"));
         assert_eq!(engine.active_settings().microphone_gain, 1.8);
         assert_eq!(published.load(Ordering::Relaxed), 1);
         assert!(
             engine.take_error().is_none(),
-            "fallback is not a terminal call failure"
+            "a missing device is not a terminal call failure"
         );
         engine.stop_voice();
     }
@@ -6861,10 +6997,8 @@ mod tests {
         engine.set_deafened(true);
         engine.set_user_volume("friend", 0.4);
         let revision = engine.shared.controls.device_revision.load(Ordering::Acquire);
-        // The headset was unplugged: open the Windows default instead.
-        let fallback = crate::device_follow::effective(&saved, &[], &[]);
-        engine.follow_device_change(fallback).unwrap();
-        assert_eq!(engine.device_selection(), (None, None));
+        engine.follow_device_change(saved.clone()).unwrap();
+        assert_eq!(engine.device_selection(), (saved.input_device.clone(), None));
         assert!(engine.shared.controls.device_revision.load(Ordering::Acquire) > revision);
         assert!(engine.pending_devices.lock().unwrap().as_ref().is_some_and(|r| r.follow), "only the devices reopen");
         assert!(engine.operation == Some(AudioOperation::Voice), "the call keeps running");
@@ -6873,7 +7007,7 @@ mod tests {
         assert_eq!(engine.shared.controls.peer_volumes.lock().unwrap().get("friend"), Some(&0.4));
         // A default change with the same names still forces a reopen.
         let revision = engine.shared.controls.device_revision.load(Ordering::Acquire);
-        engine.follow_device_change(crate::device_follow::effective(&saved, &[], &[])).unwrap();
+        engine.follow_device_change(saved).unwrap();
         assert!(engine.shared.controls.device_revision.load(Ordering::Acquire) > revision);
     }
 
@@ -10099,6 +10233,75 @@ mod tests {
     }
 
     #[test]
+    fn automatic_packets_track_device_loss_and_manual_override() {
+        let mut settings = AudioSettings::new_profile();
+        let c = AudioControls::new(&settings);
+        let mut timing = PacketTiming::default();
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        c.callback_samples.store(120, Ordering::Relaxed);
+        assert_eq!(timing.choose(&c, false, at(0)), 480);
+        assert_eq!(timing.choose(&c, true, at(1)), 480);
+        assert_eq!(timing.choose(&c, true, at(2)), 240);
+        assert_eq!(capture_processing_samples(240, &c), 480);
+        timing.choose(&c, false, at(3));
+        assert_eq!(timing.choose(&c, false, at(4)), 480);
+        settings.noise_suppression = false;
+        settings.echo_cancellation = false;
+        c.apply(&settings);
+        timing.choose(&c, false, at(5));
+        assert_eq!(timing.choose(&c, false, at(6)), 120);
+        c.callback_samples.store(240, Ordering::Relaxed);
+        assert_eq!(timing.choose(&c, false, at(7)), 120);
+        assert_eq!(timing.choose(&c, false, at(8)), 240);
+        c.bitrate_kbps.store(32, Ordering::Relaxed);
+        timing.choose(&c, true, at(9));
+        assert_eq!(timing.choose(&c, true, at(10)), 480);
+        settings.set_packet_samples(960);
+        c.apply(&settings);
+        assert_eq!(timing.choose(&c, true, at(11)), 960);
+    }
+
+    #[test]
+    fn filtered_auto_packets_recover_a_missing_half_block() {
+        use crate::voice_jitter::redundancy::{plan_for, unpack, History};
+        let settings = AudioSettings {
+            transmission: TransmissionMode::Continuous,
+            echo_cancellation: false,
+            ..AudioSettings::new_profile()
+        };
+        let controls = AudioControls::new(&settings);
+        let mut processor = MicrophoneProcessor::new();
+        let size = PacketTiming::default().choose(&controls, true, Instant::now());
+        assert_eq!(size, 240);
+        let plan = plan_for(size);
+        let mut encoder = crate::audio_settings::make_voice_encoder_with_recovery(
+            plan.primary_kbps(128, size), false,
+        ).unwrap();
+        let mut history = History::default();
+        let mut speech = crate::voice_test_signals::talker(0.5, (105.0, 135.0), 13, 0.3);
+        let mut seq = 0u64;
+        for block in speech.chunks_exact_mut(capture_processing_samples(size, &controls)) {
+            assert_eq!(block.len(), 480);
+            assert!(processor.process(block, &controls));
+            let mut lost = Vec::new();
+            for frame in block.chunks_exact(size) {
+                let plain = encoder.encode_vec_float(frame, 1500).unwrap();
+                let sent = history.frame(&plain, seq, seq * size as u64, seq == 0,
+                    Some(plan), MAX_REDUNDANT_PAYLOAD);
+                if seq % 2 == 0 {
+                    lost = plain.clone();
+                } else {
+                    let recovered = unpack(sent).unwrap();
+                    assert!(recovered.copies.contains(&(1, lost.clone())));
+                }
+                seq += 1;
+            }
+        }
+        assert!(seq >= 90);
+    }
+
+    #[test]
     fn short_capture_preserves_dsp_blocks_and_voice_activity_hold_duration() {
         for samples in [120, 240, 480, 960] {
             let controls = AudioControls::new(&AudioSettings {
@@ -10482,8 +10685,7 @@ mod tests {
 
     #[test]
     fn automatic_fallback_survives_settings_changes_and_does_not_follow_a_normal_call() {
-        let settings = AudioSettings::default();
-        assert!(!settings.tcp_fallback_enabled);
+        let settings = AudioSettings { tcp_fallback_enabled: false, ..Default::default() };
         let controls = AudioControls::new(&settings);
         let address = format!("http://{}.iroh:4580", "ab".repeat(32));
         controls.set_voice_connection(&address, true);

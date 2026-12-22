@@ -66,6 +66,7 @@ function decodeBase64(text: string): Uint8Array<ArrayBuffer> {
 export class RelayFrameTracks {
 	private readonly streams = new Map<string, StreamSink>();
 	private readonly pending = new Map<string, Map<number, ArrayBuffer>>();
+	private readonly live = new Set<string>();
 	private readonly disposers: Array<() => void> = [];
 
 	constructor(
@@ -81,8 +82,13 @@ export class RelayFrameTracks {
 		}
 		this.disposers.push(
 			host.subscribe('call', (value) => {
-				const event = value as {type?: unknown};
-				if (event?.type === 'frame') void this.onFrame(value as RelayFrameEvent);
+				const event = value as {type?: unknown; stream?: unknown; active?: unknown};
+				if (event?.type === 'frame') {
+					void this.onFrame(value as RelayFrameEvent);
+				} else if (event?.type === 'stream' && typeof event.stream === 'string') {
+					if (event.active === true) this.live.add(event.stream);
+					else if (event.active === false) this.live.delete(event.stream);
+				}
 			}),
 		);
 	}
@@ -96,10 +102,16 @@ export class RelayFrameTracks {
 		return this.streams.has(stream);
 	}
 
+	/** Streams Rust reported active (`stream {active: true}`), even before the room attached. */
+	liveStreams(): ReadonlySet<string> {
+		return this.live;
+	}
+
 	/** The stream ended: stop its track and forget its slots. */
 	end(stream: string): void {
 		const sink = this.streams.get(stream);
 		this.pending.delete(stream);
+		this.live.delete(stream);
 		if (!sink) return;
 		this.streams.delete(stream);
 		void sink.writer.close().catch(() => undefined);
@@ -110,6 +122,7 @@ export class RelayFrameTracks {
 		for (const dispose of this.disposers.splice(0)) dispose();
 		for (const stream of Array.from(this.streams.keys())) this.end(stream);
 		this.pending.clear();
+		this.live.clear();
 	}
 
 	private sink(stream: string): StreamSink {

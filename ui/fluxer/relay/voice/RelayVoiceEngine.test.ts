@@ -42,8 +42,11 @@ beforeAll(() => {
 		addTransceiver() {}
 		addTrack() {}
 	};
+	g.MediaStreamTrack ??= FakeTrack;
 	g.MediaStream ??= class {
 		constructor(public tracks: Array<unknown> = []) {}
+		addEventListener() {}
+		removeEventListener() {}
 		getTracks() {
 			return this.tracks;
 		}
@@ -227,6 +230,36 @@ describe('RelayVoiceEngine', () => {
 		expect(changes.at(-1)).toEqual([]);
 		expect(speaking).toContainEqual([relayParticipantIdentity('20', 'relay-2'), true]);
 		expect(speaking).toContainEqual([relayParticipantIdentity('20', 'relay-2'), false]);
+		await room.disconnect();
+	});
+
+	it('attaches a remote screen share already live before the room connected and requests call.state', async () => {
+		const {host, calls} = fakeHost();
+		const tracks = new Map<string, FakeTrack>();
+		const room = createRelayVoiceRoom(
+			{},
+			{guildId: '1', channelId: '2', connectionId: 'relay-1', userId: '10'},
+			{
+				host,
+				frames: {
+					track: (stream) => {
+						const track = tracks.get(stream) ?? new FakeTrack();
+						tracks.set(stream, track);
+						return track as unknown as MediaStreamTrack;
+					},
+					end: () => undefined,
+					liveStreams: () => new Set(['20:screen']),
+				},
+				roster: () => [me, alice({selfStream: true})],
+				subscribeRoster: () => () => undefined,
+			},
+		);
+		await room.connect(RELAY_VOICE_ENDPOINT, RELAY_VOICE_TOKEN, {autoSubscribe: false});
+		const participant = room.remoteParticipants.get(relayParticipantIdentity('20', 'relay-2'))!;
+		await vi.waitFor(() =>
+			expect(participant.getTrackPublicationBySid(relayTrackSid('relay-2', 'screen_share'))?.track).toBeDefined(),
+		);
+		expect(calls.some(([method]) => method === 'call.state')).toBe(true);
 		await room.disconnect();
 	});
 

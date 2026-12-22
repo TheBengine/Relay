@@ -4,6 +4,7 @@
 !Cargo.lock
 !.cargo/
 !crates/
+!iroh-helper/
 !vendor/
 !assets/security/
 !deploy/linux/

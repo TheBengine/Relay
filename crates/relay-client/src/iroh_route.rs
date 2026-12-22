@@ -1098,6 +1098,7 @@ pub fn unhost(server_id: &str) -> Result<(), String> {
 }
 
 pub fn shutdown() {
+    crate::service_route::clear();
     LIVENESS.retire();
     if let Ok(mut h) = hosted_slot().lock() {
         *h = None;
@@ -1471,6 +1472,15 @@ mod tests {
         );
 
         assert!(bind_identity(&address, SERVER_ID).is_ok());
+        let origin = "https://accounts.example.test/people";
+        crate::service_route::activate(origin, saved.clone(), SERVER_ID).unwrap();
+        let service = crate::embedded_network::endpoint(&format!("{origin}/api/health"));
+        assert_eq!(service, mapped);
+        assert!(http.get(&service).send().unwrap().status().is_success());
+        let events = crate::embedded_network::endpoint("wss://accounts.example.test/people/api/events");
+        assert_eq!(events, mapped.replace("http://", "ws://").replace("/api/health", "/api/events"));
+        assert_eq!(crate::embedded_network::new_voice_route(origin).unwrap(), new_voice_route(&address).unwrap());
+        assert_eq!(crate::connection_path::transport_for(origin), Transport::Iroh);
         let prepared=PreparedRoute::open(&saved,SERVER_ID).unwrap();
         assert_ne!(prepared.gateway().unwrap(),endpoint(&address).unwrap().trim_end_matches('/'));
         assert!(prepared.signaling(&address.replacen("http://","ws://",1)).is_ok());

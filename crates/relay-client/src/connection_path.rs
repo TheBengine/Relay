@@ -164,6 +164,7 @@ pub fn is_same_network(host: &str) -> bool {
 
 /// The transport an address belongs to.
 pub fn transport_for(address: &str) -> Transport {
+    if crate::service_route::mapped(address).is_some() { return Transport::Iroh; }
     let host = url::Url::parse(address)
         .ok()
         .and_then(|u| u.host_str().map(str::to_owned));
@@ -393,7 +394,7 @@ pub fn sample(address: &str) -> Option<PathSample> {
 
 fn measure(address: &str) -> Result<PathReport, String> {
     match transport_for(address) {
-        Transport::Iroh => crate::iroh_route::path(address),
+        Transport::Iroh => crate::iroh_route::path(crate::service_route::mapped(address).as_deref().unwrap_or(address)),
         Transport::Tailscale => crate::embedded_network::path(address),
         _ => health_round_trip(address).map(|ms| direct_report(address, Some(ms))),
     }

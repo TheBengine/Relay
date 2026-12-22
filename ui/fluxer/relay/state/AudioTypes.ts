@@ -86,6 +86,9 @@ export interface AudioChoices {
 	loss_recovery: LossRecoveryChoice;
 	latency_mode: LatencyModeChoice;
 	packet_samples: 120 | 240 | 480 | 960;
+	automatic_packets: boolean;
+	block_ms: number;
+	filter_ms: number;
 	automatic_sensitivity: boolean;
 	chain_preset: ChainPresetChoice;
 	/** A noise model's serde name, or 'none'. */
@@ -178,5 +181,8 @@ export interface AudioLiveEvent {
 
 export type AudioPatch = {
 	settings?: Partial<Omit<AudioSettings, 'voice_chain'>> & {voice_chain?: Partial<VoiceChainSettings>};
-	choices?: Partial<AudioChoices>;
+	choices?: Partial<Omit<AudioChoices, 'packet_samples' | 'automatic_packets' | 'block_ms' | 'filter_ms'>> & {
+		packet_samples?: 0 | AudioChoices['packet_samples'];
+		headset_natural?: true;
+	};
 };

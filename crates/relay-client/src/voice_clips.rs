@@ -4,7 +4,7 @@
 //! worker thread, so they never touch the call's audio engine. A voice message
 //! is an ordinary attachment: in a protected community it is encrypted on this
 //! PC before upload like any other file.
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use relay_protocol::voice_clip::{self, VoiceClip, FRAME_SAMPLES, SAMPLE_RATE};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -181,32 +181,7 @@ pub(crate) fn join_sound_from_wav(bytes: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn find_device(input: bool, selected: &Option<String>) -> Result<cpal::Device, String> {
-    let host = cpal::default_host();
-    if let Some(name) = selected {
-        let devices = if input {
-            host.input_devices()
-        } else {
-            host.output_devices()
-        }
-        .map_err(|e| format!("List audio devices: {e}"))?;
-        for device in devices {
-            if device.name().ok().as_ref() == Some(name) {
-                return Ok(device);
-            }
-        }
-    }
-    if input {
-        host.default_input_device()
-    } else {
-        host.default_output_device()
-    }
-    .ok_or_else(|| {
-        if input {
-            "No microphone found.".to_string()
-        } else {
-            "No playback device found.".to_string()
-        }
-    })
+    crate::media::audio_device(&cpal::default_host(), selected, input)
 }
 
 /// A recording in progress. Dropping it stops the microphone.

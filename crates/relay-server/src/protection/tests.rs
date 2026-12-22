@@ -76,6 +76,7 @@ async fn a_full_open_room_refuses_a_new_seat_without_breaking_existing_calls() {
                     tunnel_sender: None,
                     tunnel_id: None,
                     in_sequence: None,
+                    udp_in_sequence: None,
                     replay: Default::default(),
                     out_sequence: 0,
                     last_seen: now(),

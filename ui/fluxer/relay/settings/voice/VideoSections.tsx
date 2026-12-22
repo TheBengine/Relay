@@ -8,7 +8,8 @@
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {Button} from '@app/features/ui/button/Button';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
-import {Trans} from '@lingui/react/macro';
+import {msg} from '@lingui/core/macro';
+import {Trans, useLingui} from '@lingui/react/macro';
 import {useCallback, useEffect, useState} from 'react';
 import {ChoiceRow, FieldError, Note, SliderRow} from '../../components/RelayControls';
 import styles from '../../components/RelaySettings.module.css';
@@ -58,16 +59,17 @@ function useRelay<T>(method: 'video.settings.get' | 'lan.profile.get' | 'sounds.
 		reload();
 		return topic ? RelayHost.subscribe(topic, reload) : undefined;
 	}, [reload, topic]);
-	return {value, error, setError, reload};
+	return {value, setValue, error, setError, reload};
 }
 
 /** R32 */
 export function VideoSection() {
-	const {value: video, error, setError, reload} = useRelay<VideoSettings>('video.settings.get');
+	const {i18n} = useLingui();
+	const {value: video, setValue, error, setError} = useRelay<VideoSettings>('video.settings.get');
 	if (!video) return <FieldError error={error} />;
 	const patch = (change: Record<string, unknown>) => {
 		setError(null);
-		RelayHost.call('video.settings.patch', change).then(reload).catch(setError);
+		RelayHost.call<VideoSettings>('video.settings.patch', change).then(setValue).catch(setError);
 	};
 	return (
 		<>
@@ -101,6 +103,39 @@ export function VideoSection() {
 					<Note>
 						<Trans>Choose a display or application window each time you go live.</Trans>
 					</Note>
+					<ChoiceRow
+						id="screen-quality"
+						label={<Trans>Maximum resolution</Trans>}
+						value={video.screen.quality}
+						options={QUALITIES}
+						onChange={(quality) => patch({screen: {quality}})}
+					/>
+					<ChoiceRow
+						id="screen-fps"
+						label={<Trans>Maximum frame rate</Trans>}
+						value={video.screen.fps}
+						options={RATES}
+						onChange={(fps) => patch({screen: {fps}})}
+					/>
+					<Switch
+						label={<Trans>Adapt screen quality automatically</Trans>}
+						description={<Trans>Lower resolution or frame rate when your connection or processor is busy. Restore quality when conditions improve. Applies to your next share.</Trans>}
+						value={video.screen.adaptive_video}
+						onChange={(adaptive_video) => patch({screen: {adaptive_video}})}
+					/>
+					{video.screen.adaptive_video && (
+						<ChoiceRow<Capture['priority']>
+							id="screen-priority"
+							label={<Trans>When screen quality drops</Trans>}
+							value={video.screen.priority}
+							options={[
+								{value: 'Auto', label: i18n._(msg({message: 'Automatic'}))},
+								{value: 'Detail', label: i18n._(msg({message: 'Keep text sharp'}))},
+								{value: 'Motion', label: i18n._(msg({message: 'Keep motion smooth'}))},
+							]}
+							onChange={(priority) => patch({screen: {priority}})}
+						/>
+					)}
 					<Switch
 						label={<Trans>Share Application Audio</Trans>}
 						description={
@@ -123,6 +158,9 @@ export function VideoSection() {
 						value={video.screen.layered_screen}
 						onChange={(layered_screen) => patch({screen: {layered_screen}})}
 					/>
+					{video.screen.layered_screen && video.screen.codec === 'Hardware' && (
+						<Note><Trans>Hardware encoding takes priority. Choose Automatic under Advanced video encoding to send quality layers to viewers.</Trans></Note>
+					)}
 				</div>
 			</SettingsSection>
 			<SettingsSection

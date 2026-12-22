@@ -157,12 +157,11 @@ fn provider_configuration_is_explicit_https_and_same_origin_only() {
     ] {
         assert!(!good.allows(&Url::parse(url).unwrap()));
     }
-    for handle in ["alice_shared", "a12", "very_long_name_123456789"] {
+    for handle in ["alice_shared", "Alice", "Ninja", "ninja", "a12", "very_long_name_123456789"] {
         assert!(handle_valid(handle));
     }
     for handle in [
         "ab",
-        "Alice",
         "1alice",
         "alice.bob",
         "æble",
@@ -383,6 +382,106 @@ struct Fixture {
     worker: Option<thread::JoinHandle<()>>,
 }
 
+// Exercise the same signed issuer responses on test runners without
+// loopback connections. Only an explicitly registered fixture is eligible.
+static ISSUERS: std::sync::LazyLock<Mutex<HashMap<String, Arc<Mutex<Authorization>>>>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(super) fn fixture_response(provider: &Provider, request: &HttpRequest) -> Option<HttpResponse> {
+    let state = ISSUERS.lock().unwrap().get(provider.issuer.as_str())?.clone();
+    let (status, body) = issuer_response(provider, &state, request.uri().path(), request.body());
+    Some(openidconnect::http::Response::builder()
+        .status(status[..3].parse::<u16>().unwrap())
+        .header("content-type", "application/json")
+        .body(body).unwrap())
+}
+
+fn issuer_response(service: &Provider, shared: &Mutex<Authorization>, path: &str, payload: &[u8]) -> (&'static str, Vec<u8>) {
+    let url = service.issuer.as_str();
+    let signing = key(17);
+    let public = signing.as_verification_key();
+    let rotated_signing = key(18);
+    let rotated_public = rotated_signing.as_verification_key();
+    let mut status = "200 OK";
+    let result = if path.ends_with("/.well-known/openid-configuration") {
+        {
+            let mut metadata = json!({"issuer":url,"authorization_endpoint":format!("{url}/authorize"),"token_endpoint":format!("{url}/token"),"jwks_uri":format!("{url}/keys"),"response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["EdDSA"],"code_challenge_methods_supported":["S256"]});
+            if shared.lock().unwrap().offline_supported {
+                metadata["scopes_supported"] =
+                    json!(["openid", "profile", "offline_access"]);
+            }
+            metadata
+        }
+    } else if path.ends_with("/keys") {
+        let mut state = shared.lock().unwrap();
+        state.key_reads += 1;
+        if state.rotate_signing_on_refresh && state.refreshes > 0 {
+            if state.fail_rotated_key_reads > 0 {
+                state.fail_rotated_key_reads -= 1;
+                status = "503 Service Unavailable";
+                json!({"error":"temporarily_unavailable"})
+            } else { json!({"keys":[rotated_public]}) }
+        } else { json!({"keys":[public]}) }
+    } else if path.ends_with("/token") {
+        let params: HashMap<_, _> = url::form_urlencoded::parse(payload)
+            .into_owned()
+            .collect();
+        let mut state = shared.lock().unwrap();
+        assert_eq!(
+            params.get("client_id").map(String::as_str),
+            Some("relay-desktop")
+        );
+        if params["grant_type"] == "authorization_code" {
+            assert_eq!(params["code"], "own-fixture-code");
+            assert_eq!(
+                URL_SAFE_NO_PAD
+                    .encode(Sha256::digest(params["code_verifier"].as_bytes())),
+                state.challenge
+            );
+            state.exchanges += 1;
+        } else {
+            assert_eq!(params["grant_type"], "refresh_token");
+            assert_eq!(
+                params["refresh_token"],
+                state
+                    .expected_refresh
+                    .as_deref()
+                    .unwrap_or("own-fixture-refresh-token")
+            );
+            state.refreshes += 1;
+        }
+        if params["grant_type"] == "refresh_token" && state.reject_refresh {
+            status = "400 Bad Request";
+            json!({"error":"invalid_grant"})
+        } else if params["grant_type"] == "refresh_token" && state.fail_refreshes > 0 {
+            state.fail_refreshes -= 1;
+            status = "503 Service Unavailable";
+            json!({"error":"temporarily_unavailable"})
+        } else {
+            let mut tokens = token_json(
+                claims(
+                    &service,
+                    &state.nonce,
+                    "stable-subject-a",
+                    "alice_shared",
+                    if state.refreshes == 0 || (state.refreshes == 1 && state.short_first_refresh) { 31 } else { 300 },
+                ),
+                if state.rotate_signing_on_refresh && state.refreshes > 0 { &rotated_signing } else { &signing },
+            );
+            if params["grant_type"] == "refresh_token" && state.rotate {
+                let rotated = format!("owned-rotated-refresh-{}", state.refreshes);
+                tokens["refresh_token"] = json!(rotated);
+                state.expected_refresh = Some(rotated);
+            }
+            tokens
+        }
+    } else {
+        panic!("unexpected fixture request")
+    };
+    let body = serde_json::to_vec(&result).unwrap();
+    (status, body)
+}
+
 impl Fixture {
     fn new() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -397,11 +496,10 @@ impl Fixture {
         let stopped = Arc::new(AtomicBool::new(false));
         let quit = stopped.clone();
         let service = provider.clone();
+        if std::env::var_os("RELAY_TEST_IN_PROCESS_ISSUER").is_some() {
+            ISSUERS.lock().unwrap().insert(url, state.clone());
+        }
         let worker = thread::spawn(move || {
-            let signing = key(17);
-            let public = signing.as_verification_key();
-            let rotated_signing = key(18);
-            let rotated_public = rotated_signing.as_verification_key();
             while !quit.load(Ordering::Acquire) {
                 let mut stream = match listener.accept() {
                     Ok((s, _)) => s,
@@ -441,83 +539,7 @@ impl Fixture {
                 }
                 let head = String::from_utf8_lossy(&data[..header_end]);
                 let path = head.split_whitespace().nth(1).unwrap();
-                let mut status = "200 OK";
-                let result = if path.ends_with("/.well-known/openid-configuration") {
-                    {
-                        let mut metadata = json!({"issuer":url,"authorization_endpoint":format!("{url}/authorize"),"token_endpoint":format!("{url}/token"),"jwks_uri":format!("{url}/keys"),"response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["EdDSA"],"code_challenge_methods_supported":["S256"]});
-                        if shared.lock().unwrap().offline_supported {
-                            metadata["scopes_supported"] =
-                                json!(["openid", "profile", "offline_access"]);
-                        }
-                        metadata
-                    }
-                } else if path.ends_with("/keys") {
-                    let mut state = shared.lock().unwrap();
-                    state.key_reads += 1;
-                    if state.rotate_signing_on_refresh && state.refreshes > 0 {
-                        if state.fail_rotated_key_reads > 0 {
-                            state.fail_rotated_key_reads -= 1;
-                            status = "503 Service Unavailable";
-                            json!({"error":"temporarily_unavailable"})
-                        } else { json!({"keys":[rotated_public]}) }
-                    } else { json!({"keys":[public]}) }
-                } else if path.ends_with("/token") {
-                    let params: HashMap<_, _> = url::form_urlencoded::parse(&data[header_end..])
-                        .into_owned()
-                        .collect();
-                    let mut state = shared.lock().unwrap();
-                    assert_eq!(
-                        params.get("client_id").map(String::as_str),
-                        Some("relay-desktop")
-                    );
-                    if params["grant_type"] == "authorization_code" {
-                        assert_eq!(params["code"], "own-fixture-code");
-                        assert_eq!(
-                            URL_SAFE_NO_PAD
-                                .encode(Sha256::digest(params["code_verifier"].as_bytes())),
-                            state.challenge
-                        );
-                        state.exchanges += 1;
-                    } else {
-                        assert_eq!(params["grant_type"], "refresh_token");
-                        assert_eq!(
-                            params["refresh_token"],
-                            state
-                                .expected_refresh
-                                .as_deref()
-                                .unwrap_or("own-fixture-refresh-token")
-                        );
-                        state.refreshes += 1;
-                    }
-                    if params["grant_type"] == "refresh_token" && state.reject_refresh {
-                        status = "400 Bad Request";
-                        json!({"error":"invalid_grant"})
-                    } else if params["grant_type"] == "refresh_token" && state.fail_refreshes > 0 {
-                        state.fail_refreshes -= 1;
-                        status = "503 Service Unavailable";
-                        json!({"error":"temporarily_unavailable"})
-                    } else {
-                        let mut tokens = token_json(
-                            claims(
-                                &service,
-                                &state.nonce,
-                                "stable-subject-a",
-                                "alice_shared",
-                                if state.refreshes == 0 || (state.refreshes == 1 && state.short_first_refresh) { 31 } else { 300 },
-                            ),
-                            if state.rotate_signing_on_refresh && state.refreshes > 0 { &rotated_signing } else { &signing },
-                        );
-                        if params["grant_type"] == "refresh_token" && state.rotate {
-                            let rotated = format!("owned-rotated-refresh-{}", state.refreshes);
-                            tokens["refresh_token"] = json!(rotated);
-                            state.expected_refresh = Some(rotated);
-                        }
-                        tokens
-                    }
-                } else {
-                    panic!("unexpected fixture request")
-                };
-                let body = serde_json::to_vec(&result).unwrap();
+                let (status, body) = issuer_response(&service, &shared, path, &data[header_end..]);
                 write!(stream,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
                 stream.write_all(&body).unwrap();
             }
@@ -532,6 +554,7 @@ impl Fixture {
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
+        ISSUERS.lock().unwrap().remove(self.provider.issuer.as_str());
         self.stopped.store(true, Ordering::Release);
         if let Some(worker) = self.worker.take() {
             let result = worker.join();
@@ -1451,4 +1474,22 @@ fn an_ended_saved_login_releases_waiting_server_identity_requests() {
         thread::sleep(Duration::from_millis(10));
     }
     assert!(store.saved.lock().unwrap().is_none());
+}
+
+#[test]
+fn signup_requests_registration_with_pkce_without_a_community() {
+    let fixture = Fixture::new();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let stop = cancel.clone();
+    let provider = fixture.provider.clone();
+    let (tx, rx) = mpsc::sync_channel(4);
+    let worker = thread::spawn(move || run_flow_with_registration(provider, stop, &tx, 0, None, true));
+    let event = rx.recv_timeout(Duration::from_secs(5));
+    cancel.store(true, Ordering::Release);
+    let _ = worker.join().unwrap();
+    let Event::Browser(url) = event.unwrap() else { panic!("expected registration page") };
+    let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    assert_eq!(params["prompt"], "create");
+    assert_eq!(params["code_challenge_method"], "S256");
+    assert!(params.contains_key("nonce") && params.contains_key("state"));
 }

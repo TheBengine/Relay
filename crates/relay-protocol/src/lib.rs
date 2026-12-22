@@ -526,6 +526,9 @@ pub struct Bootstrap {
     pub host_paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_authority: Option<handover::RoutePin>,
+    /// Public recovery origins, never vote addresses or credentials.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standby_urls: Vec<String>,
     #[serde(default)]
     pub account_login_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,11 +1,10 @@
-//! Voice first under load. When incoming voice shows lateness, loss or rising
-//! jitter, video steps down, uploads slow down and the replica copy waits,
-//! until voice has been healthy for a while. Nothing is cancelled.
+//! Prioritize speech on sustained receive trouble or measured uplink pressure.
+//! File uploads also yield while the microphone sends, even in audio-only calls.
 use crate::voice_quality::Quality;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// Bad samples must persist this long before anything is throttled. The
+/// Incoming trouble must persist this long to activate protection. The
 /// quality figures already cover 5-10 s, so a single dropout stays below the
 /// thresholds below rather than being filtered here.
 const ENTER_AFTER: Duration = Duration::from_secs(3);
@@ -13,6 +12,30 @@ const ENTER_AFTER: Duration = Duration::from_secs(3);
 const EXIT_AFTER: Duration = Duration::from_secs(10);
 
 static PRESSURE: AtomicBool = AtomicBool::new(false);
+static TRANSMITTING: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn set_transmitting(active: bool) {
+    TRANSMITTING.store(active, Ordering::Release);
+}
+
+pub(crate) fn pace_upload() -> bool {
+    upload_should_yield(pressured(), TRANSMITTING.load(Ordering::Acquire))
+}
+
+fn upload_should_yield(pressure: bool, transmitting: bool) -> bool {
+    pressure || transmitting
+}
+
+// A bandwidth-limited WebRTC sender can precede audible packet loss. Keep
+// only the newest observation across camera and screen, never a queue.
+static LIMITED_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "native-rtc")]
+pub(crate) fn report_bandwidth_limit(at: Instant) {
+    if let Ok(mut last) = LIMITED_AT.lock() {
+        *last = Some(last.map_or(at, |old| old.max(at)));
+    }
+}
 
 /// Read by the video, upload and replica workers.
 pub(crate) fn pressured() -> bool {
@@ -28,11 +51,22 @@ pub(crate) fn struggling(quality: &Quality) -> bool {
     quality.late_percent >= 3.0 || quality.loss_percent >= 3.0 || quality.jitter_ms >= 30.0
 }
 
+/// Keep the diagnostics for incoming voice separate. A listener can hear
+/// gaps in our speech even when we hear them perfectly.
+pub(crate) fn bidirectional_quality(
+    incoming: Option<Quality>,
+    reports: impl Iterator<Item = crate::voice_quality::Bursts>,
+) -> Option<Quality> {
+    let outbound = crate::voice_quality::loss_evidence(reports.map(|report| report.quality()));
+    crate::voice_quality::worst(incoming.into_iter().chain(outbound))
+}
+
 /// Clears the flag when the voice worker ends, also by panic.
 pub(crate) struct ClearOnExit;
 
 impl Drop for ClearOnExit {
     fn drop(&mut self) {
+        set_transmitting(false);
         publish(false);
     }
 }
@@ -45,6 +79,21 @@ pub(crate) struct Detector {
 }
 
 impl Detector {
+    /// Only the live voice worker consumes RTC pressure. Ignore samples from
+    /// previous calls and late stats tasks. Silence is not proof of spare uplink.
+    pub(crate) fn observe_live(&mut self, quality: Option<Quality>, now: Instant, joined: Instant) -> bool {
+        let limited = LIMITED_AT.lock().ok().and_then(|mut last| last.take());
+        self.observe_link(quality, now, joined, limited)
+    }
+
+    fn observe_link(&mut self, quality: Option<Quality>, now: Instant, joined: Instant, limited: Option<Instant>) -> bool {
+        if limited.is_some_and(|at| at >= joined && now.saturating_duration_since(at) <= Duration::from_secs(5)) {
+            self.healthy_since = None;
+            self.active = true;
+        }
+        self.observe(quality, now)
+    }
+
     /// Feed the current incoming quality (None: not enough packets, which counts
     /// as healthy so silence never keeps throttling on). Returns the state.
     pub(crate) fn observe(&mut self, quality: Option<Quality>, now: Instant) -> bool {
@@ -65,17 +114,15 @@ impl Detector {
     }
 }
 
-/// Upload rate while voice struggles: 1 MiB/s, so the largest 25 MiB upload
-/// still finishes well inside the 120 s request timeout.
-pub(crate) const UPLOAD_BYTES_PER_SECOND: u64 = 1024 * 1024;
+// Avoid a one-megabyte burst at the beginning of each second. Under
+// pressure, each upload can send 4 KiB per 32 ms (125 KiB/s).
+pub(crate) const UPLOAD_CHUNK: u64 = 4096;
+pub(crate) const UPLOAD_WINDOW: Duration = Duration::from_millis(32);
+pub(crate) const UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Token bucket over one-second windows, independent of the reader's buffer
-/// size: how long to wait before reading more, if at all.
-pub(crate) fn upload_wait(pressured: bool, sent_in_window: u64, window_elapsed: Duration) -> Option<Duration> {
-    if !pressured || window_elapsed >= Duration::from_secs(1) || sent_in_window < UPLOAD_BYTES_PER_SECOND {
-        return None;
-    }
-    Some(Duration::from_secs(1) - window_elapsed)
+pub(crate) fn upload_wait(pressured: bool, sent: u64, elapsed: Duration) -> Option<Duration> {
+    (pressured && sent >= UPLOAD_CHUNK && elapsed < UPLOAD_WINDOW)
+        .then(|| UPLOAD_WINDOW - elapsed)
 }
 
 /// How long a scheduled replica pull may wait for voice before it runs anyway.
@@ -125,14 +172,51 @@ mod tests {
     }
 
     #[test]
+    fn upload_pressure_protects_silent_calls_and_expires() {
+        let start = Instant::now();
+        let now = start + Duration::from_secs(6);
+        let mut detector = Detector::default();
+        assert!(!detector.observe_link(None, now, now, Some(now - Duration::from_secs(1))));
+        assert!(!detector.observe_link(None, now, start, Some(start)));
+        assert!(detector.observe_link(None, now, start, Some(now)));
+        assert!(detector.observe_link(None, now + Duration::from_secs(9), start, None));
+        assert!(detector.observe_link(None, now + Duration::from_secs(9), start, Some(now + Duration::from_secs(9))));
+        assert!(detector.observe_link(None, now + Duration::from_secs(10), start, None));
+        assert!(!detector.observe_link(None, now + Duration::from_secs(19), start, None));
+    }
+
+    #[test]
+    fn one_sided_loss_protects_voice_only_with_enough_reported_packets() {
+        let start = Instant::now();
+        let report = |expected| crate::voice_quality::Bursts {
+            expected, loss_percent: 5.0, burst_lost: 0, loss_events: 5,
+        };
+        let clean = quality(0.0, 0.0, 1.0);
+        let mut detector = Detector::default();
+        assert!(!detector.observe(bidirectional_quality(clean, [report(20)].into_iter()), start));
+        let bad = bidirectional_quality(clean, [report(100)].into_iter());
+        assert!(!detector.observe(bad, start + Duration::from_secs(3)));
+        assert!(detector.observe(bad, start + Duration::from_secs(6)));
+        assert_eq!(clean.unwrap().loss_percent, 0.0);
+    }
+
+    #[test]
+    fn audio_only_uploads_yield_to_local_speech_without_lowering_video() {
+        assert!(upload_should_yield(false, true));
+        assert!(upload_should_yield(true, false));
+        assert!(upload_should_yield(true, true));
+        assert!(!upload_should_yield(false, false));
+    }
+
+    #[test]
     fn throttles_are_bounded_and_released() {
-        let window = Duration::from_millis(300);
-        assert_eq!(upload_wait(false, 10 * UPLOAD_BYTES_PER_SECOND, window), None);
-        assert_eq!(upload_wait(true, UPLOAD_BYTES_PER_SECOND - 1, window), None);
-        assert_eq!(upload_wait(true, UPLOAD_BYTES_PER_SECOND, window), Some(Duration::from_millis(700)));
-        assert_eq!(upload_wait(true, UPLOAD_BYTES_PER_SECOND, Duration::from_secs(1)), None);
-        let largest = 25 * 1024 * 1024;
-        assert!(largest / UPLOAD_BYTES_PER_SECOND < 100, "the largest upload still fits the 120 s timeout");
+        let window = Duration::from_millis(10);
+        assert_eq!(upload_wait(false, UPLOAD_CHUNK, window), None);
+        assert_eq!(upload_wait(true, UPLOAD_CHUNK - 1, window), None);
+        assert_eq!(upload_wait(true, UPLOAD_CHUNK, window), Some(Duration::from_millis(22)));
+        assert_eq!(upload_wait(true, UPLOAD_CHUNK, UPLOAD_WINDOW), None);
+        let chunks = (relay_protocol::MAX_SUPPORTED_UPLOAD_BYTES as u64).div_ceil(UPLOAD_CHUNK);
+        assert!(UPLOAD_WINDOW * (chunks as u32) + Duration::from_secs(60) < UPLOAD_TIMEOUT);
         assert!(defer_replica(true, Duration::from_secs(10), false, false));
         assert!(!defer_replica(true, REPLICA_MAX_DEFER, false, false), "a copy is never postponed long");
         assert!(!defer_replica(true, Duration::ZERO, true, false), "the first copy is not held");

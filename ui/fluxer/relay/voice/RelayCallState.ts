@@ -56,6 +56,7 @@ export class RelayCallState {
 	connection: RelayConnectionLine | null = null;
 	whisper: RelayWhisper = NO_WHISPER;
 	priority: Array<string> = [];
+	hardwareScreen = false;
 	share: RelayShareDefaults = {applicationAudio: false, layered: false};
 	/** Last error text from Rust, shown once by the call view. */
 	error: string | null = null;
@@ -74,6 +75,7 @@ export class RelayCallState {
 			connection: observableRef,
 			whisper: observableRef,
 			priority: observableRef,
+			hardwareScreen: observable,
 			share: observableRef,
 			error: observable,
 			apply: action,
@@ -168,6 +170,7 @@ export class RelayCallState {
 					ready: flag(whisper.ready),
 				};
 				this.priority = ids(event.priority);
+				this.hardwareScreen = flag(event.hardwareScreen);
 				const share = (event.share ?? {}) as Record<string, unknown>;
 				this.share = {applicationAudio: flag(share.applicationAudio), layered: flag(share.layered)};
 				return;

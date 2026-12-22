@@ -91,6 +91,7 @@ impl HostService {
         let endpoint = crate::bind(&config.network, Some(config.secret_key), true).await?;
         let mut connector = HttpConnector::new();
         connector.set_connect_timeout(Some(Duration::from_secs(5)));
+        connector.set_nodelay(true);
         let client = Client::builder(TokioExecutor::new())
             .pool_idle_timeout(Duration::from_secs(30))
             .build(connector);
@@ -347,7 +348,11 @@ async fn voice_bridge(connection: Connection, udp_port: u16) {
         tokio::spawn(async move {
             let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
             let mut drops = crate::DatagramDrops::default();
-            while let Ok(length) = socket.recv(&mut buffer).await {
+            loop {
+                let Ok(length) = socket.recv(&mut buffer).await else {
+                    crate::after_udp_error().await;
+                    continue;
+                };
                 if length > MAX_DATAGRAM {
                     continue;
                 }

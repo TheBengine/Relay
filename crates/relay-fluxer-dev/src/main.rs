@@ -140,6 +140,15 @@ async fn main() {
         .next()
         .and_then(|text| text.parse().ok())
         .unwrap_or(47800);
+    let app = demo_router(files);
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .expect("bind loopback");
+    println!("serving on http://127.0.0.1:{port}");
+    axum::serve(listener, app).await.expect("serve");
+}
+
+fn demo_router(files: PathBuf) -> Router {
     let ids_folder = tempfile::tempdir().expect("temporary folder");
     let mut engine = Engine::new(IdMap::open(ids_folder.path()).expect("id map"));
     engine.set_server(demo_bootstrap());
@@ -153,15 +162,10 @@ async fn main() {
         logged: HashSet::new(),
         _ids_folder: ids_folder,
     };
-    let app = Router::new()
+    Router::new()
         .route(rest::GATEWAY_PATH, get(gateway))
         .fallback(page)
-        .with_state(Arc::new(Mutex::new(demo)));
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-        .await
-        .expect("bind loopback");
-    println!("serving on http://127.0.0.1:{port}");
-    axum::serve(listener, app).await.expect("serve");
+        .with_state(Arc::new(Mutex::new(demo)))
 }
 
 async fn page(
@@ -385,4 +389,75 @@ fn json_reply(response: &Response) -> HttpResponse {
         response.body.to_string(),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use hyper_util::{rt::TokioIo, service::TowerToHyperService};
+    use tokio_tungstenite::{client_async, tungstenite::Message};
+
+    // Exercise the HTTP upgrade and real WebSocket framing without a port,
+    // a built UI, an installed Relay profile or an external server.
+    #[tokio::test]
+    async fn gateway_replies_to_paged_subscriptions() {
+        tokio::time::timeout(std::time::Duration::from_secs(5), exchange())
+            .await
+            .expect("gateway timed out");
+    }
+
+    async fn exchange() {
+        let (client, server) = tokio::io::duplex(8192);
+        let service = TowerToHyperService::new(demo_router(PathBuf::new()));
+        tokio::spawn(async move {
+            hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(server), service)
+                .with_upgrades()
+                .await
+                .unwrap();
+        });
+        let (mut socket, _) = client_async("ws://localhost/gateway", client)
+            .await
+            .unwrap();
+        let decode = |msg: Message| serde_json::from_str::<Value>(msg.to_text().unwrap()).unwrap();
+        let hello = decode(socket.next().await.unwrap().unwrap());
+        assert_eq!(hello["op"], 10);
+        let identify = json!({"op":2,"d":{"token":TOKEN}});
+        socket
+            .send(Message::text(identify.to_string()))
+            .await
+            .unwrap();
+        let ready = decode(socket.next().await.unwrap().unwrap());
+        assert_eq!(ready["t"], "READY");
+        let guild = &ready["d"]["guilds"][0];
+        let id = guild["id"].as_str().unwrap();
+        let channel = guild["channels"][0]["id"].as_str().unwrap();
+        let subscribe = json!({"op":14,"d":{"subscriptions":{id:{
+            "member_list_channels":{channel:[[0,1],[2,99]]}
+        }}}});
+        socket
+            .send(Message::text(subscribe.to_string()))
+            .await
+            .unwrap();
+        for (sequence, length) in [(2, 2), (3, 4)] {
+            let frame = decode(socket.next().await.unwrap().unwrap());
+            assert_eq!(frame["t"], "GUILD_MEMBER_LIST_UPDATE");
+            assert_eq!(frame["s"], sequence);
+            assert_eq!(frame["d"]["channel_id"], channel);
+            assert_eq!(
+                frame["d"]["ops"][0]["items"].as_array().unwrap().len(),
+                length
+            );
+        }
+        socket
+            .send(Message::text(r#"{"op":1,"d":3}"#))
+            .await
+            .unwrap();
+        assert_eq!(
+            decode(socket.next().await.unwrap().unwrap()),
+            json!({"op":11})
+        );
+        socket.close(None).await.unwrap();
+    }
 }

@@ -103,7 +103,13 @@ export function relayMediaPort(inner: LiveKitMediaPort, isRelay: () => boolean, 
 		setOutputDevice: (options: VoiceEngineV2OutputDeviceOptions) =>
 			relay(
 				() => inner.setOutputDevice(options),
-				() => call('devices.select', {kind: 'output', id: options.deviceId}),
+				// The media engine may replay its browser default at join. Only
+				// the device menu may explicitly clear a pinned output.
+				async () => {
+					if (options.deviceId && options.deviceId !== 'default') {
+						await call('devices.select', {kind: 'output', id: options.deviceId});
+					}
+				},
 			),
 		// Relay calls carry no data channel from the page.
 		publishData: (options) => relay(() => inner.publishData(options), async () => undefined),
