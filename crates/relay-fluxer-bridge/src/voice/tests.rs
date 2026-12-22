@@ -626,6 +626,27 @@ fn paused_encryption_stops_media_and_new_keys_restart_it() {
     assert_eq!(host(&out, "state")[0]["phase"], "connected");
 }
 
+#[test]
+fn a_wait_for_call_keys_while_joining_ends_when_the_join_succeeds() {
+    // The second person to enter an encrypted call: the room is asked for,
+    // the keys come a moment later, and only then the seat.
+    let mut c = controller();
+    let request = join_request(&c.on_op4(op(Some("501")), room("v1")));
+    let out = c.on_encryption_paused("v1", "Waiting for call keys".into());
+    assert_eq!(host(&out, "state")[0]["paused"], "Waiting for call keys");
+
+    let out = c.on_joined("v1", request, 7, "ticket", true);
+    let state = host(&out, "state").last().unwrap().clone();
+    assert_eq!(state["phase"], "connected");
+    assert!(state["paused"].is_null());
+    assert!(
+        nets(&out).iter().any(|net| matches!(net, NetOut::VideoTicket { .. })),
+        "video is asked for"
+    );
+    let out = c.set_source(false, Some(&screen()));
+    assert!(host(&out, "error").is_empty(), "the screen can be shared");
+}
+
 fn own_member(session_id: u64) -> VoiceMember {
     VoiceMember { sharing: false, ..member("u1", "v1", session_id) }
 }

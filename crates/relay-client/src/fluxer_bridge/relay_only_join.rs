@@ -580,12 +580,12 @@ fn submit(core: &mut Core, join: &mut Join, allow_plain: bool) -> Result<(), Api
     }
     send(core, Command::RememberNextLogins { enabled: join.remember })?;
     if join.resetting {
-        // The code and new password live only in the open form: cleared once sent.
+        // The code and new password live only in the open form: cleared once accepted.
         send(core, Command::ResetPassword {
             url: join.form.url.trim().to_owned(),
             username: join.form.username.trim().to_owned(),
-            code: std::mem::take(&mut join.form.reset_code),
-            new_password: std::mem::take(&mut join.form.new_password),
+            code: join.form.reset_code.clone(),
+            new_password: join.form.new_password.clone(),
         })?;
         join.error = None;
         join.step = Step::Signing;
@@ -804,21 +804,7 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
             if matches!(join.step, Step::Signing) && join.auth_request == Some(*request_id) =>
         {
             join.auth_request = None;
-            let was_guest = only_a_name(join);
-            if crate::guest_join::refusal_wants_account(error) {
-                // The owner switched guests off since the check: the account
-                // form, with the error above it.
-                join.use_account = true;
-                join.form.registering = true;
-            }
-            join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
-            join.error = Some(if was_guest && error.trim() == "Access denied" {
-                GUEST_REFUSED.into()
-            } else {
-                friendly(error, join.form.registering)
-            });
-            join.form.password.clear();
-            join.step = Step::Account;
+            refused_attempt(join, error);
             (true, false)
         }
         // Only while no request of its own is out (a Relay account sign-in):
@@ -828,7 +814,6 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
             // As `authenticator_ui::required`.
             join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
             join.error = Some(friendly(error, join.form.registering));
-            join.form.password.clear();
             join.step = Step::Account;
             (true, false)
         }
@@ -840,6 +825,27 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
         }
         _ => (false, false),
     }
+}
+
+/// The server refused a sign-in, sign-up or guest name: back to the form with
+/// the reason. What was typed stays, because the page still shows it and only
+/// sends a field again when it changes; it goes when the join succeeds or the
+/// dialog closes.
+fn refused_attempt(join: &mut Join, error: &str) {
+    let was_guest = only_a_name(join);
+    if crate::guest_join::refusal_wants_account(error) {
+        // The owner switched guests off since the check: the account
+        // form, with the error above it.
+        join.use_account = true;
+        join.form.registering = true;
+    }
+    join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
+    join.error = Some(if was_guest && error.trim() == "Access denied" {
+        GUEST_REFUSED.into()
+    } else {
+        friendly(error, join.form.registering)
+    });
+    join.step = Step::Account;
 }
 
 /// What egui does after a successful join: remember the community, make it
@@ -887,6 +893,8 @@ fn joined(core: &mut Core, join: &mut Join, url: &str, bootstrap: &relay_protoco
         url,
     ));
     join.form.password.clear();
+    join.form.reset_code.clear();
+    join.form.new_password.clear();
 }
 
 /// `done.open` for the page: the community's guild id, and the channel's when
@@ -1479,6 +1487,21 @@ mod tests {
         let v = view(&j);
         assert!(v.fields.iter().any(|f| f.id() == "second_factor"));
         assert!(v.actions.iter().any(|a| a.label == "Sign in"));
+    }
+
+    #[test]
+    fn a_refused_attempt_keeps_the_password_the_page_still_shows() {
+        // "Create account", the name is taken, "I already have an account
+        // here", "Sign in": the page sends a field only when it changes.
+        let mut j = join(Step::Account);
+        j.form.registering = true;
+        input(&mut j, "username", &Value::String("mira".into())).unwrap();
+        input(&mut j, "password", &Value::String("copper meadow lantern".into())).unwrap();
+        j.step = Step::Signing;
+        assert!(view(&j).fields.iter().any(|f| f.id() == "password"), "the field stays on the page");
+        refused_attempt(&mut j, "Access denied");
+        assert!(matches!(j.step, Step::Account) && j.error.is_some());
+        assert_eq!((j.form.username.as_str(), j.form.password.as_str()), ("mira", "copper meadow lantern"));
     }
 
     #[test]
