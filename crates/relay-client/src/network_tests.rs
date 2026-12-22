@@ -2136,9 +2136,16 @@ fn attachment_preview_fetch_is_authenticated_bounded_and_keeps_control_worker_fr
         .unwrap();
     let (wire, preview, metadata) = encrypted_attachment(&png.into_inner(), "preview-1");
     let (_, oversized_attachment, oversized_metadata) = encrypted_attachment(&[0; 64], "oversized");
+    // The file is held back until the command has returned, so a command that
+    // waited for it would run into the limit below however slow the machine is.
+    let returned = Arc::new(AtomicBool::new(false));
+    let release = returned.clone();
     let server = MockHttp::new(move |path| match path {
         "/api/uploads/preview-1" => {
-            thread::sleep(Duration::from_millis(80));
+            let held = Instant::now();
+            while !release.load(Ordering::SeqCst) && held.elapsed() < Duration::from_secs(5) {
+                thread::sleep(Duration::from_millis(5));
+            }
             Reply {
                 status: 200,
                 headers: Vec::new(),
@@ -2169,7 +2176,8 @@ fn attachment_preview_fetch_is_authenticated_bounded_and_keeps_control_worker_fr
         client.worker.live.http.get().is_none(),
         "GIFs create no live runtime"
     );
-    assert!(started.elapsed() < Duration::from_millis(60));
+    assert!(started.elapsed() < Duration::from_secs(4));
+    returned.store(true, Ordering::SeqCst);
     assert!(
         client.drain().is_empty(),
         "preview does not mark all chat controls busy"

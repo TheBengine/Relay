@@ -142,7 +142,7 @@ fn bootstrap_owner(
     publisher: &str,
     owner: &Path,
     marker: &serde_json::Value,
-) -> Result<File> {
+) -> Result<Held> {
     if publisher.len() != 64
         || !publisher
             .bytes()
@@ -179,6 +179,7 @@ fn bootstrap_owner(
         .map_err(|e| e.to_string())?;
     fs2::FileExt::try_lock_exclusive(&lock)
         .map_err(|_| "Update storage initialization is already running.")?;
+    let lock = Held(lock);
     separate()?;
     let mut count = 0;
     for entry in fs::read_dir(&intent).map_err(|e| e.to_string())? {
@@ -282,7 +283,16 @@ pub(super) struct Store {
     directory: PathBuf,
     publisher: String,
     head: Option<Head>,
-    _lock: File,
+    _lock: Held,
+}
+/// Lets go of the lock itself, not only of this copy of the file. On Linux a
+/// program started at the same moment briefly holds a copy too, and the next
+/// check would then be told that this one is still running.
+struct Held(File);
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
 }
 impl Store {
     pub fn open(directory: &Path, publisher: &str) -> Result<Self> {
@@ -358,7 +368,7 @@ impl Store {
             directory: directory.into(),
             publisher: publisher.into(),
             head,
-            _lock: lock,
+            _lock: Held(lock),
         };
         store.clean_orphans()?;
         store.sweep_temporary_files();

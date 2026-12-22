@@ -1,5 +1,6 @@
 # Generated builds and task/runtime storage. Preserve source fixtures and JSON.
 /target/
+/iroh-helper/target/
 /data/
 /work/
 /can/work/

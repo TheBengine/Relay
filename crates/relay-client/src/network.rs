@@ -5573,6 +5573,14 @@ fn spawn_events_with_alerts(
                 std::thread::sleep(Duration::from_millis(100));
             }
             failures = failures.saturating_add(1);
+            // Without this a service moved to Iroh would keep asking a helper
+            // or a path that is gone, although its own address still answers.
+            if failures >= crate::service_route::MAX_FAILURES
+                && crate::service_route::fall_back(base.trim_end_matches('/'))
+            {
+                eprintln!("Iroh stopped answering. Using the HTTPS connection again.");
+                failures = 0;
+            }
         }
     });
 }

@@ -74,6 +74,14 @@ pub(crate) async fn bind_alpns(
     Ok(builder.bind().await?)
 }
 
+/// A UDP receive error is about one packet: Windows reports that an earlier one
+/// reached a closed port, or that one was too large. The socket still works, so
+/// the voice loops go on; ending them would leave a call silent for good. The
+/// short pause keeps a socket that does fail every time from using a whole core.
+pub(crate) async fn after_udp_error() {
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+}
+
 pub(crate) const VOICE_SEND_BUFFER_BYTES: usize = 12_000;
 pub(crate) const VOICE_RECEIVE_BUFFER_BYTES: usize = 64 * 1024;
 #[derive(Default)]

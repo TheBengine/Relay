@@ -352,7 +352,14 @@ async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
 async fn voice_out_loop(link: Link) {
     let mut drops = crate::DatagramDrops::default();
     let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
-    while let Ok((length, from)) = link.voice_socket.recv_from(&mut buffer).await {
+    loop {
+        let (length, from) = match link.voice_socket.recv_from(&mut buffer).await {
+            Ok(received) => received,
+            Err(_) => {
+                crate::after_udp_error().await;
+                continue;
+            }
+        };
         if !from.ip().is_loopback() || length > MAX_DATAGRAM {
             continue;
         }
