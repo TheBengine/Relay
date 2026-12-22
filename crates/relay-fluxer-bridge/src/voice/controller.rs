@@ -311,6 +311,8 @@ pub struct CallController<E: CallEngine> {
     good_since: Option<Instant>,
     good_at: Option<Instant>,
     looked_at: Option<Instant>,
+    /// The phase the page was told last.
+    told_phase: &'static str,
     watching: Vec<String>,
     ringing: Option<Ringing>,
     withdraw: Option<Ringing>,
@@ -344,6 +346,7 @@ impl<E: CallEngine> CallController<E> {
             good_since: None,
             good_at: None,
             looked_at: None,
+            told_phase: "idle",
             watching: Vec::new(),
             ringing: None,
             withdraw: None,
@@ -471,10 +474,11 @@ impl<E: CallEngine> CallController<E> {
     }
 
     /// The `call` host event with the whole state; the page keeps the last one.
-    pub fn host_state(&self) -> Out {
+    pub fn host_state(&mut self) -> Out {
+        self.told_phase = self.phase();
         Out::Host(HostEvent::call(json!({
             "type": "state",
-            "phase": self.phase(),
+            "phase": self.told_phase,
             "muted": self.muted,
             "deafened": self.deafened,
             "camera": self.camera.is_some(),
@@ -1074,7 +1078,9 @@ impl<E: CallEngine> CallController<E> {
         if self.channel.is_some() && self.paused.is_none() {
             if self.engine.connected() {
                 self.silent_since = None;
-                if self.rejoin.take().is_some() {
+                // Voice starts before its connection is up, so the page was
+                // told "connecting" and has to hear when that is over.
+                if self.rejoin.take().is_some() || self.told_phase != self.phase() {
                     return vec![self.host_state()];
                 }
                 return Vec::new();
@@ -1210,7 +1216,7 @@ impl<E: CallEngine> CallController<E> {
         }
     }
 
-    fn source_state(&self) -> Vec<Out> {
+    fn source_state(&mut self) -> Vec<Out> {
         vec![
             Out::Net(NetOut::State(self.state_out())),
             self.self_state(self.seated()),
