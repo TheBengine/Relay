@@ -850,7 +850,7 @@ struct HostReply {
     relay_url: Option<String>,
     token: String,
     /// Only the helper's loopback test mode reports this.
-    #[cfg(test)]
+    #[cfg(any(test, all(not(windows), feature = "web-ui-loopback")))]
     #[serde(default)]
     direct: Vec<String>,
 }
@@ -942,6 +942,11 @@ fn host_bound(peer_port:u16,ingress_token:&str,server_id:&str,transport:Option<H
         #[cfg(test)]
         {
             *tests::DIRECT.lock().unwrap() = Some(reply.route.direct.clone());
+        }
+        // A test tells the friend's window with `RELAY_IROH_DIRECT` (`route_body`).
+        #[cfg(all(not(windows), feature = "web-ui-loopback"))]
+        if let Some(file) = std::env::var_os("RELAY_DEV_IROH_HOSTED") {
+            std::fs::write(file, reply.route.direct.join(",")).map_err(|error| error.to_string())?;
         }
         let saved = SavedIroh {
             endpoint_id: reply.route.endpoint_id,

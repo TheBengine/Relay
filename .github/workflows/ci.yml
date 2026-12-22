@@ -111,6 +111,10 @@ jobs:
         run: |
           cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
           xvfb-run -a python3 scripts/test-iroh-join.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots/iroh"
+      # What everyone does first, each from the first click: a new account, an
+      # account from before, joining a server and making one. About a minute.
+      - name: Accounts and servers
+        run: xvfb-run -a python3 scripts/test-accounts-and-servers.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots/accounts"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

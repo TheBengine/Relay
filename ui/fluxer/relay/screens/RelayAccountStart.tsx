@@ -12,6 +12,7 @@ import {useAuthPresentation} from '@app/features/auth/flow/useAuthPresentation';
 import {loginWithPassword} from '@app/features/auth/state/AuthFlow';
 import {AuthCardVariant, AuthLayoutContentMode} from '@app/features/auth/state/AuthLayoutContext';
 import {Button} from '@app/features/ui/button/Button';
+import Modal from '@app/features/ui/state/Modal';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -20,6 +21,7 @@ import {setStartLoginCompleter} from '../RelayStartup';
 import {RelayHost} from '../host/RelayHost';
 import type {PanelView} from '../state/FlowTypes';
 import styles from './RelayAccountStart.module.css';
+import {when} from 'mobx';
 import {observer} from 'mobx-react-lite';
 import RelayConnection from '../state/RelayConnection';
 import {RelayScreens} from './index';
@@ -83,6 +85,8 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		return stop;
 	}, [reloadStartData]);
 
+	/** The login this page is signing in with, or has. */
+	const resumed = useRef<string | null>(null);
 	const finish = useCallback(
 		async (done: Record<string, unknown>) => {
 			const login = typeof done.login === 'string' ? done.login : null;
@@ -91,6 +95,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 				return false;
 			}
 			setError(null);
+			resumed.current = login;
 			try {
 				const result = await loginWithPassword({login, password: RELAY_SESSION, runtimeSnapshot});
 				if (result.type !== 'success') {
@@ -110,12 +115,18 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 
 	// Relay is still signed in to a server, only this page is not: carry on
 	// without asking. Relay says nothing after the person logged out.
-	const resumed = useRef<string | null>(null);
+	// A dialog opened here can be signed in before its last step: a new server
+	// still has to be shared. Entering then would start the dialog over, so
+	// this waits until it has finished or was closed.
+	const [inDialog, setInDialog] = useState(false);
+	const dialog = (opened: Promise<void>) => {
+		setInDialog(true);
+		void opened.finally(() => when(() => !Modal.hasModalOpen(), () => setInDialog(false)));
+	};
 	useEffect(() => {
-		if (!resume || !runtimeSnapshot || resumed.current === resume) return;
-		resumed.current = resume;
+		if (inDialog || !resume || !runtimeSnapshot || resumed.current === resume) return;
 		void finish({login: resume});
-	}, [finish, resume, runtimeSnapshot]);
+	}, [finish, inDialog, resume, runtimeSnapshot]);
 
 	useEffect(() => {
 		setStartLoginCompleter(finish);
@@ -129,16 +140,16 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		setGuest(enabled);
 	};
 	const open = (kind: 'join' | 'host_setup' | 'sign_in') =>
-		void RelayScreens.openFlow(kind, {}, finish);
+		dialog(RelayScreens.openFlow(kind, {}, finish));
 	const accountReady = account === 'available' || account === 'connected';
 	const accountButtons = accountReady && (
 		<>
 			<Button type="button" variant="primary" fitContainer
-				onClick={() => void RelayScreens.openAccount('sign_in', finish)} data-flx="relay.account-start.continue">
+				onClick={() => dialog(RelayScreens.openAccount('sign_in', finish))} data-flx="relay.account-start.continue">
 				{account === 'connected' ? <Trans>Open Relay</Trans> : <Trans>Sign in to Relay</Trans>}
 			</Button>
 			{account === 'available' && (
-				<button type="button" className={styles.link} onClick={() => void RelayScreens.openAccount('register', finish)}
+				<button type="button" className={styles.link} onClick={() => dialog(RelayScreens.openAccount('register', finish))}
 					data-flx="relay.start.register">
 					<Trans>Create a Relay account</Trans>
 				</button>
@@ -161,7 +172,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 			))}
 			{communities.slice(0, 3).map((item) => (
 				<Button key={item.url} type="button" variant={accountReady ? 'secondary' : 'primary'} fitContainer
-					onClick={() => void RelayScreens.openFlow('sign_in', {url: item.url}, finish)}
+					onClick={() => dialog(RelayScreens.openFlow('sign_in', {url: item.url}, finish))}
 					data-flx="relay.start.saved-server">
 					<Trans>Sign in to {item.name || item.url}</Trans>
 				</Button>
@@ -207,7 +218,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 							<div className={styles.actions}>
 								{communities.map((item) => (
 									<Button key={item.url} type="button" variant="secondary" fitContainer
-										onClick={() => void RelayScreens.openFlow('sign_in', {url: item.url}, finish)}>
+										onClick={() => dialog(RelayScreens.openFlow('sign_in', {url: item.url}, finish))}>
 										{item.name || item.url}
 									</Button>
 								))}
