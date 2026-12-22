@@ -36,7 +36,13 @@ enum Invite {
         share_url: String,
         existing_access: bool,
         error: Option<String>,
+        /// This server can also be shared without accounts, right away.
+        can_skip: bool,
     },
+    /// A server on this PC that only this PC can reach.
+    NotShared { error: Option<String> },
+    /// Sharing without accounts (iroh) is being turned on.
+    Sharing,
     Waiting,
     Ready { link: String, local_only: bool },
     Failed(String),
@@ -111,6 +117,7 @@ fn flow_input(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
                 share_url,
                 existing_access,
                 error,
+                ..
             } = &mut invite.state
             else {
                 return Err(ApiError::field("field", "This step has nothing to fill in."));
@@ -355,6 +362,7 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
                     share_url,
                     existing_access,
                     error,
+                    ..
                 } = &mut invite.state
                 else {
                     return Err(ApiError::field("action", "This button is not part of this step."));
@@ -377,6 +385,24 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             if let Some(command) = command {
                 send(core, command)?;
             }
+            redraw(core, &id);
+        }
+        "share_now" => {
+            let server_id = FLOWS.with(|flows| match flows.borrow().open.get(&id) {
+                Some(Flow::Invite(InviteFlow {
+                    origin,
+                    state: Invite::NotShared { .. } | Invite::NeedTailscaleAccess { can_skip: true, .. },
+                    ..
+                })) => Some(origin.server_id.clone()),
+                _ => None,
+            });
+            let server_id = server_id.ok_or_else(|| ApiError::field("action", "This button is not part of this step."))?;
+            super::hosting::share(core, &server_id, false)?;
+            FLOWS.with(|flows| {
+                if let Some(Flow::Invite(invite)) = flows.borrow_mut().open.get_mut(&id) {
+                    invite.state = Invite::Sharing;
+                }
+            });
             redraw(core, &id);
         }
         "again" => {
@@ -505,6 +531,7 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         Flow::Account(_) | Flow::Invite(_) => (false, false),
     });
     finish_account_flows(core, update);
+    finish_sharing(core, update);
     if matches!(update, Update::GuestKept { .. }) {
         // The communities list drops the Guest label.
         super::push(core, "connection");
@@ -535,6 +562,44 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
 }
 
 // ---- invite ----------------------------------------------------------------------
+
+/// Sharing was turned on from an invite dialog: it goes on to the invitation,
+/// or shows why friends still cannot join.
+fn finish_sharing(core: &mut Core, update: &Update) {
+    let waiting = FLOWS.with(|flows| {
+        flows.borrow().open.iter()
+            .find(|(_, flow)| matches!(flow, Flow::Invite(invite) if matches!(invite.state, Invite::Sharing)))
+            .map(|(id, _)| id.clone())
+    });
+    let Some(id) = waiting else { return };
+    let request_id = core.request_id();
+    let command = FLOWS.with(|flows| {
+        let mut flows = flows.borrow_mut();
+        let Some(Flow::Invite(invite)) = flows.open.get_mut(&id) else { return None };
+        match update {
+            Update::IrohReady { route, .. } => {
+                invite.address = Some(route.address());
+                invite.request_id = request_id;
+                invite.state = Invite::Waiting;
+                Some(Some(crate::network::Command::Invite { origin: invite.origin.clone(), request_id: Some(request_id) }))
+            }
+            Update::LocalHostFailed(error) | Update::Error(error) => {
+                invite.state = Invite::NotShared { error: Some(error.clone()) };
+                Some(None)
+            }
+            _ => None,
+        }
+    });
+    let Some(command) = command else { return };
+    if let Some(Err(refused)) = command.map(|command| send(core, command)) {
+        FLOWS.with(|flows| {
+            if let Some(Flow::Invite(invite)) = flows.borrow_mut().open.get_mut(&id) {
+                invite.state = Invite::Failed(refused.message.clone());
+            }
+        });
+    }
+    redraw(core, &id);
+}
 
 /// The Relay channel behind a `channel_id` parameter, as (server id,
 /// channel id). The channel menu's "Copy invitation to this channel" sends it.
@@ -568,15 +633,19 @@ fn start_invite_for(
     // A server on this PC is invited to by the way it is shared: without
     // accounts (iroh) creates the link directly; Tailscale asks for the
     // friend's Tailscale share link first.
+    let server_id = bootstrap.server_id.clone();
+    let can_share = crate::iroh_route::available();
+    let mut not_shared = false;
     let (address, needs_tailscale_access) = if crate::local_host::is_local_url(url) {
         if let Some(route) = crate::iroh_route::hosted_status(&bootstrap.server_id) {
             (Some(route.address()), false)
         } else if let Some(ts_addr) = crate::local_host::shared_address(&bootstrap.server_id) {
             (Some(ts_addr), true)
+        } else if can_share {
+            not_shared = true;
+            (None, false)
         } else {
-            return Err(ApiError::not_available(
-                "Friends cannot reach this server yet. Turn on internet sharing in Host a server on this PC first.",
-            ));
+            return Err(ApiError::not_available(super::super::guild_admin::NOT_SHARED_YET));
         }
     } else {
         (None, false)
@@ -592,7 +661,14 @@ fn start_invite_for(
     };
     let origin = super::origin_of(bootstrap, url);
     let host_authority = bootstrap.host_authority.clone();
+    if not_shared {
+        let state = Invite::NotShared { error: None };
+        return Ok(InviteFlow { origin, address, network_share: None, host_authority, request_id: 0, state, channel, after_done: None });
+    }
     if needs_tailscale_access {
+        // Only next to Relay's own Tailscale address: with the Tailscale app
+        // the server would leave it, which is a choice for the Hosting page.
+        let can_skip = can_share && crate::embedded_network::hosted_status(&server_id).is_some();
         return Ok(InviteFlow {
             origin,
             address,
@@ -603,6 +679,7 @@ fn start_invite_for(
                 share_url: String::new(),
                 existing_access: false,
                 error: None,
+                can_skip,
             },
             channel,
             after_done: None,
@@ -665,7 +742,13 @@ fn invite_view(invite: &InviteFlow) -> FlowView {
             share_url,
             existing_access,
             error,
+            can_skip,
         } => {
+            if *can_skip {
+                view.blocks.push(Block::Note { text: "This server is shared through Tailscale. You can also invite friends without it: they need no extra account, and friends who use Tailscale stay connected.".into() });
+                view.blocks.push(Block::Note { text: crate::server_creation::IROH_DISCLOSURE.into() });
+                view.actions.push(Action::new("share_now", "Invite without Tailscale", Variant::Primary));
+            }
             view.blocks.push(Block::Text {
                 text: "Open the Tailscale sharing page, choose Relay, then the ••• menu, then Share → Copy invite link → Copy share link, then paste the link here.".into(),
             });
@@ -718,6 +801,16 @@ fn invite_view(invite: &InviteFlow) -> FlowView {
                 Action::new("create_invite", "Create invitation", Variant::Primary).enabled(ready),
             );
         }
+        Invite::NotShared { error } => {
+            if let Some(error) = error {
+                view.blocks.push(Block::Error { text: error.clone() });
+            }
+            view.blocks.push(Block::Text { text: "Only this PC can reach this server. Let friends join, and Relay makes the invitation right after. They need no extra account.".into() });
+            view.blocks.push(Block::Note { text: super::hosting::RESTARTS.into() });
+            view.blocks.push(Block::Note { text: crate::server_creation::IROH_DISCLOSURE.into() });
+            view.actions.push(Action::new("share_now", "Let friends join", Variant::Primary));
+        }
+        Invite::Sharing => view.blocks.push(Block::Status { text: "Turning on sharing for friends…".into(), busy: true }),
         Invite::Waiting => view.blocks.push(Block::Status { text: "Creating an invitation…".into(), busy: true }),
         Invite::Ready { link, local_only } => {
             view.blocks.push(Block::Text {
@@ -790,6 +883,7 @@ mod tests {
             share_url: String::new(),
             existing_access: false,
             error: None,
+            can_skip: false,
         });
         f.address = Some("http://100.70.1.2:4580".into());
         let v = invite_view(&f);
@@ -801,7 +895,19 @@ mod tests {
             share_url: String::new(),
             existing_access: true,
             error: None,
+            can_skip: true,
         };
-        assert!(invite_view(&f).actions.iter().any(|a| a.id == "create_invite" && a.enabled));
+        let v = invite_view(&f);
+        assert!(v.actions.iter().any(|a| a.id == "create_invite" && a.enabled));
+        assert!(v.actions.iter().any(|a| a.id == "share_now"));
+    }
+
+    #[test]
+    fn a_server_only_this_pc_reaches_offers_to_let_friends_join() {
+        let v = invite_view(&flow(Invite::NotShared { error: Some("Leave the call first.".into()) }));
+        assert!(matches!(&v.blocks[0], Block::Error { text } if text == "Leave the call first."));
+        assert!(v.blocks.iter().any(|b| matches!(b, Block::Note { text } if text.contains("public directory"))));
+        assert_eq!(v.actions.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["share_now"]);
+        assert!(invite_view(&flow(Invite::Sharing)).actions.is_empty());
     }
 }

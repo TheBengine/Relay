@@ -25,6 +25,10 @@ pub struct AppHost {
     /// local network. Off unless chosen; a private iroh start can apply it too.
     #[serde(default)]
     pub lan_discovery: bool,
+    /// Shared without accounts (iroh) next to the Tailscale address in
+    /// `address`, so friends who joined through Tailscale stay connected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub iroh: bool,
 }
 
 impl AppHost {
@@ -50,6 +54,14 @@ impl AppHost {
             .and_then(|()| std::fs::rename(&temporary, data.join("app-host.json")))
             .map_err(|_| "Cannot remember your server's hosting choice.".into())
     }
+}
+
+/// Saves whether the account-free route runs next to this server's own
+/// Tailscale address. Any other way of sharing has nothing to add it to.
+pub fn set_iroh_alongside(data: &Path, enabled: bool) -> Result<(), String> {
+    let mut plan = AppHost::load(data).ok_or("Cannot read your server's hosting choice.")?;
+    plan.iroh = enabled && plan.mode == "embedded";
+    plan.save(data)
 }
 
 /// Whether this host has chosen to be found on the local network.
@@ -771,17 +783,26 @@ mod tests {
                 mode: mode.into(),
                 address: address.map(str::to_owned),
                 lan_discovery: false,
+                iroh: false,
             };
             plan.save(directory.path()).unwrap();
-            assert_eq!(AppHost::load(directory.path()), Some(plan));
+            assert_eq!(AppHost::load(directory.path()), Some(plan.clone()));
             let saved = std::fs::read_to_string(directory.path().join("app-host.json")).unwrap();
             assert!(!saved.contains("token") && !saved.contains("exe") && !saved.contains("pid"));
+            // Files from before the choice existed load without it, and only a
+            // server on Relay's own Tailscale address can have both.
+            assert!(!saved.contains("iroh\":"));
+            set_iroh_alongside(directory.path(), true).unwrap();
+            let both = AppHost::load(directory.path()).unwrap();
+            assert_eq!(both.iroh, mode == "embedded");
+            assert_eq!((both.mode, both.address), (plan.mode, plan.address));
         }
         let mut plan = AppHost {
             server_id: uuid::Uuid::new_v4().to_string(),
             mode: "iroh".into(),
             address: Some("8.8.8.8".into()),
             lan_discovery: false,
+            iroh: false,
         };
         assert!(plan.validate().is_err());
         plan.mode = "tailscale".into();
@@ -802,6 +823,7 @@ mod tests {
             mode: "local".into(),
             address: None,
             lan_discovery: false,
+            iroh: false,
         };
         let managed = serde_json::json!({"server_id":plan.server_id,"url":"http://127.0.0.1:4580","exe":exe,"data":directory.path()});
         validate_app_host(&plan, &managed, directory.path(), &exe).unwrap();
@@ -838,6 +860,7 @@ mod tests {
         let plan = AppHost {
             server_id: uuid::Uuid::new_v4().to_string(), mode: "local".into(),
             address: None, lan_discovery: false,
+            iroh: false,
         };
         let managed = serde_json::json!({"server_id":plan.server_id,"url":"http://127.0.0.1:4580","exe":old,"data":data});
         let report = serde_json::json!({"ready":true,"owner_initialized":true,"server_id":plan.server_id});
@@ -1072,6 +1095,7 @@ mod tests {
             mode: mode.into(),
             address: address.map(str::to_owned),
             lan_discovery: false,
+            iroh: false,
         }
     }
 
@@ -1242,7 +1266,7 @@ mod tests {
         let seed = |data: &Path, id: &str, name: &str, consent: u64| {
             std::fs::write(data.join("relay.sqlite3"), name).unwrap();
             std::fs::write(data.join("host-key.v1"), id).unwrap();
-            AppHost { server_id: id.into(), mode: "local".into(), address: None, lan_discovery: false }.save(data).unwrap();
+            AppHost { server_id: id.into(), mode: "local".into(), address: None, lan_discovery: false, iroh: false }.save(data).unwrap();
             let saved = crate::community::SavedCommunity {
                 url: "http://127.0.0.1:4580".into(), server_id: id.into(), name: name.into(),
                 username: format!("owner-{name}"), open_protection_accepted: Some(consent), ..Default::default()

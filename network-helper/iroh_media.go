@@ -25,8 +25,10 @@ type iroMediaProvider struct {
 }
 
 func newIrohMediaProvider(gateway, host string, port uint16) (*iroMediaProvider, error) {
-	ip, err := netip.ParseAddr(host)
-	if err != nil || ip.String() != "100.127.255.254" || port == 0 {
+	// A friend's host may also be shared through Tailscale; its video server then
+	// names that address. It only labels packets: they all go to the gateway.
+	ip, err := strictTailIP(host)
+	if err != nil || gateway == "" && host != "100.127.255.254" || port == 0 {
 		return nil, errors.New("fixed account-free video destination required")
 	}
 	if gateway != "" {
@@ -48,6 +50,9 @@ func newIrohMediaProvider(gateway, host string, port uint16) (*iroMediaProvider,
 	}
 	hash := sha256.Sum256([]byte(random))
 	own := netip.AddrFrom4([4]byte{100, 64 + hash[0]%62, hash[1], hash[2]})
+	if own == ip {
+		own = own.Next()
+	}
 	return &iroMediaProvider{gateway: gateway, host: ip, port: port, own: own}, nil
 }
 
@@ -214,7 +219,7 @@ func (h *helper) openIrohMedia(w http.ResponseWriter, r *http.Request) {
 		controlError(w, 409, "Connection helper stopped")
 		return
 	}
-	key := input.Gateway + "/" + strconv.Itoa(int(input.Port))
+	key := input.Gateway + "/" + input.Host + "/" + strconv.Itoa(int(input.Port))
 	if h.irohMedia == nil {
 		h.irohMedia = make(map[string]*LocalTurn)
 	}

@@ -27,12 +27,14 @@ impl Worker {
             .ok_or("Your local server is not ready yet.")?;
         let managed = crate::local_host::read_record(&data.join("managed-instance.json"))
             .map_err(|_| "Cannot confirm your local server's saved identity.")?;
+        let previous = AppHost::load(&data);
         let mut plan = AppHost {
             server_id: identity.server_id.clone(),
             mode: "local".into(),
             address: None,
             // Saving where the server runs now must not undo the member's choice.
             lan_discovery: crate::local_host::lan_choice(&data),
+            iroh: false,
         };
         crate::local_host::validate_app_host(&plan, &managed, &data, &server)?;
         if managed["instance_id"].as_str() != Some(identity.instance_id.as_str())
@@ -59,6 +61,11 @@ impl Worker {
                     } else {
                         plan.mode = "embedded".into();
                         plan.address = Some(address.into());
+                        plan.iroh = previous.is_some_and(|previous| {
+                            previous.iroh
+                                && previous.server_id == plan.server_id
+                                && previous.address == plan.address
+                        });
                     }
                 }
                 Some("tailscale") => {
@@ -106,6 +113,7 @@ impl Worker {
                     mode: "local".into(),
                     address: None,
                     lan_discovery: false,
+                    iroh: false,
                 };
                 if let Ok(stack) = crate::local_host::read_record(&data.join("stack-instance.json"))
                 {
@@ -167,7 +175,13 @@ impl Worker {
                         self.attach_embedded_host(&data, crate::iroh_route::ONLY_ADDRESS, true)
                     }
                     "embedded" => {
-                        self.attach_embedded_host(&data, plan.address.as_deref().unwrap(), false)
+                        let address = plan.address.as_deref().unwrap();
+                        let tailscale = self.attach_embedded_host(&data, address, false);
+                        if plan.iroh {
+                            self.attach_embedded_host(&data, address, true)
+                        } else {
+                            tailscale
+                        }
                     }
                     _ => Ok(()),
                 });
@@ -181,23 +195,37 @@ impl Worker {
             "iroh" => Command::HostIroh {
                 server: server.clone(),
                 data: data.clone(),
+                alone: false,
             },
             "embedded" => Command::HostEmbedded {
                 server: server.clone(),
                 data: data.clone(),
-                address: plan.address.unwrap(),
+                address: plan.address.clone().unwrap(),
             },
             "tailscale" => Command::HostTailscale {
                 server: server.clone(),
                 data: data.clone(),
-                address: plan.address.unwrap(),
+                address: plan.address.clone().unwrap(),
             },
             _ => Command::HostLocal {
                 server: server.clone(),
                 data: data.clone(),
             },
         };
-        let result = self.handle(command);
+        let mut result = self.handle(command);
+        if plan.iroh && plan.mode == "embedded" {
+            // Tailscale may be signed out or away. Friends who joined without it
+            // must still find the server, so it starts and is shared either way.
+            let address = plan.address.as_deref().unwrap_or_default();
+            if result.is_err() && !self.local_server_ready() {
+                result = stack_files(&server).and_then(|(stack, sfu)| {
+                    self.host_stack(server.clone(), data.clone(), stack, sfu, None, Some(address.into()))
+                });
+            }
+            if self.local_server_ready() {
+                result = self.attach_embedded_host(&data, address, true);
+            }
+        }
         self.restoring_local = false;
         if result.is_ok() {
             self.local_restored(&data);
@@ -299,6 +327,7 @@ impl Worker {
             mode: "local".into(),
             address: None,
             lan_discovery: false,
+            iroh: false,
         };
         crate::local_host::validate_app_host(&plan, &managed, &owned.data, &owned.executable)?;
         for record in [&runtime, &managed] {

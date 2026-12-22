@@ -150,8 +150,12 @@ pub fn is_iroh(address: &str) -> bool {
     endpoint_id(address).is_some()
 }
 
+/// The browser-served developer build on Linux (never in a release) runs the
+/// helper named by `RELAY_IROH_HELPER` on loopback only, like the tests do.
+const DEVELOPER: bool = cfg!(all(not(windows), feature = "web-ui-loopback"));
+
 fn helper_path() -> Option<PathBuf> {
-    #[cfg(test)]
+    #[cfg(any(test, all(not(windows), feature = "web-ui-loopback")))]
     if let Some(path) = std::env::var_os("RELAY_IROH_HELPER") {
         return Some(PathBuf::from(path));
     }
@@ -162,7 +166,7 @@ fn helper_path() -> Option<PathBuf> {
 /// This installation includes the helper, so the route can be used.
 pub fn available() -> bool {
     cfg!(windows) && helper_path().is_some_and(|path| path.is_file())
-        || cfg!(test) && helper_path().is_some_and(|path| path.is_file())
+        || (cfg!(test) || DEVELOPER) && helper_path().is_some_and(|path| path.is_file())
 }
 
 /// Remembers a host's route so a later connection can use it.
@@ -298,7 +302,7 @@ fn api_at<T: for<'de> Deserialize<'de>>(
         }
         return Err(match response.status().as_u16() {
             502 => {
-                "Your friend's computer did not accept this connection. Ask for a new invitation."
+                "Your friend's computer did not answer. Ask your friend to open Relay, or to send you a new invitation."
                     .to_owned()
             }
             409 => "The account-free connection is busy. Try again.".to_owned(),
@@ -342,8 +346,9 @@ fn launch() -> Result<Helper, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     // Tests run the helper without relays; the helper honours this in debug builds only.
-    #[cfg(test)]
-    command.env("RELAY_IROH_NETWORK", "loopback");
+    if cfg!(test) || DEVELOPER {
+        command.env("RELAY_IROH_NETWORK", "loopback");
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -436,6 +441,11 @@ fn route_body(saved: &SavedIroh) -> serde_json::Value {
     #[cfg(test)]
     if let Some(direct) = tests::DIRECT.lock().unwrap().clone() {
         body["direct"] = serde_json::json!(direct);
+    }
+    if DEVELOPER {
+        if let Some(direct) = std::env::var("RELAY_IROH_DIRECT").ok().filter(|v| !v.is_empty()) {
+            body["direct"] = serde_json::json!(direct.split(',').collect::<Vec<_>>());
+        }
     }
     body
 }
@@ -747,17 +757,22 @@ pub const ONLY_ADDRESS: &str = "100.127.255.254";
 pub enum HostPlan {
     /// The server is already on the placeholder address: only the route is attached.
     Attach,
-    /// The server is shared through Tailscale, or not through the built-in network
-    /// at all: it restarts on the placeholder, which also lets go of Tailscale.
+    /// The server is on its own Tailscale address: the route is added next to it.
+    Alongside,
+    /// The server is not on the built-in network, or Tailscale is to stop: it
+    /// restarts on the placeholder.
     Restart,
 }
 
 /// `existing` is the private address the running server was started with.
-pub fn host_plan(existing: Option<&str>) -> HostPlan {
-    if existing == Some(ONLY_ADDRESS) {
-        HostPlan::Attach
-    } else {
-        HostPlan::Restart
+/// `alone` asks for this route to be the only way in.
+pub fn host_plan(existing: Option<&str>, alone: bool) -> HostPlan {
+    match existing {
+        Some(ONLY_ADDRESS) => HostPlan::Attach,
+        Some(address) if !alone && crate::tailscale_connect::valid_address(address) => {
+            HostPlan::Alongside
+        }
+        _ => HostPlan::Restart,
     }
 }
 
@@ -1221,16 +1236,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tailscale_server_restarts_on_the_placeholder_and_an_account_free_one_only_attaches() {
-        // Shared through Tailscale: its real address is not the placeholder.
-        assert_eq!(host_plan(Some("100.76.3.4")), HostPlan::Restart);
-        // Not on the built-in network at all (a plain local server).
-        assert_eq!(host_plan(None), HostPlan::Restart);
+    fn a_tailscale_server_keeps_its_friends_and_only_restarts_to_let_go_of_tailscale() {
+        // Shared through Tailscale: the route is added, nobody is cut off.
+        assert_eq!(host_plan(Some("100.76.3.4"), false), HostPlan::Alongside);
+        assert_eq!(host_plan(Some("100.76.3.4"), true), HostPlan::Restart);
         // Already account-free: nothing restarts.
-        assert_eq!(host_plan(Some(ONLY_ADDRESS)), HostPlan::Attach);
-        // Lookalikes are not the placeholder.
-        assert_eq!(host_plan(Some("100.127.255.253")), HostPlan::Restart);
-        assert_eq!(host_plan(Some("")), HostPlan::Restart);
+        assert_eq!(host_plan(Some(ONLY_ADDRESS), false), HostPlan::Attach);
+        assert_eq!(host_plan(Some(ONLY_ADDRESS), true), HostPlan::Attach);
+        // Not on the built-in network at all (a plain local server).
+        for alone in [false, true] {
+            assert_eq!(host_plan(None, alone), HostPlan::Restart);
+            assert_eq!(host_plan(Some(""), alone), HostPlan::Restart);
+            assert_eq!(host_plan(Some("192.168.1.2"), alone), HostPlan::Restart);
+        }
     }
 
     /// Where the test host listens, so the test friend can find it without a relay.

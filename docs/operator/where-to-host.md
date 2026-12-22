@@ -19,8 +19,9 @@ Good for: a friend group where someone already has a box that is always on.
 - In your router, forward **4580/tcp** and **4581/udp** to the box, and give
   the box a fixed local address (a DHCP reservation).
 - Home connections often change their public address. Use a dynamic DNS name
-  (many routers offer one) or Tailscale, so friends have an address that
-  keeps working.
+  (many routers offer one), so friends have an address that keeps working.
+  Relay moves to [iroh](iroh.md) after sign-in. Tailscale also works, but then
+  every friend needs a Tailscale account.
 - Run it from an SSD or a good USB drive rather than an SD card. A database on
   a cheap SD card wears it out.
 

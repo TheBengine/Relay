@@ -369,10 +369,12 @@ pub enum Command {
         data: PathBuf,
         address: String,
     },
-    /// Lets friends in by key, with no account for anyone.
+    /// Lets friends in by key, with no account for anyone. A server on Relay's
+    /// own Tailscale address keeps it, unless this is to be the one way in.
     HostIroh {
         server: PathBuf,
         data: PathBuf,
+        alone: bool,
     },
     RotateIrohToken {
         origin: CommandOrigin,
@@ -2102,6 +2104,18 @@ fn fetch_attachment_plain(
     }
 }
 
+/// The package's launch script and video server, next to `server`.
+fn stack_files(server: &std::path::Path) -> Result<(PathBuf, PathBuf), String> {
+    let bin = server.parent().ok_or("Cannot locate the video server.")?;
+    let package = bin.parent().ok_or("Cannot locate the Relay package.")?;
+    let stack = package.join("scripts/launch-stack.ps1");
+    let sfu = bin.join("livekit-server.exe");
+    if !stack.is_file() || !sfu.is_file() {
+        return Err("Extract the complete Relay package before hosting.".into());
+    }
+    Ok((stack, sfu))
+}
+
 /// Tells this PC's own server another address it is reached at (the
 /// account-free iroh address). Loopback only, with the server's own local
 /// secret from its runtime record; no proxy or DNS is ever involved.
@@ -3058,7 +3072,7 @@ impl Worker {
         }
         let hosting_target = match &command {
             Command::HostLocal { server, data }
-            | Command::HostIroh { server, data }
+            | Command::HostIroh { server, data, .. }
             | Command::HostEmbedded { server, data, .. }
             | Command::HostTailscale { server, data, .. } => Some((server.clone(), data.clone())),
             _ => None,
@@ -3775,27 +3789,17 @@ impl Worker {
                     {
                         self.attach_embedded_host(&data, &address, false)?;
                         // Tailscale is the one way now; the account-free key stops.
+                        let _ = crate::local_host::set_iroh_alongside(&data, false);
                         let _ = crate::iroh_route::unhost(&identity.server_id);
                     } else {
                         self.switch_to_embedded_host(server, data, address)?;
                     }
                 } else {
-                    let package = server
-                        .parent()
-                        .and_then(|p| p.parent())
-                        .ok_or("Cannot locate the Relay package.")?;
-                    let stack = package.join("scripts/launch-stack.ps1");
-                    let sfu = server
-                        .parent()
-                        .ok_or("Cannot locate the video server.")?
-                        .join("livekit-server.exe");
-                    if !stack.is_file() || !sfu.is_file() {
-                        return Err("Extract the complete Relay package before hosting.".into());
-                    }
+                    let (stack, sfu) = stack_files(&server)?;
                     self.host_stack(server, data, stack, sfu, None, Some(address))?;
                 }
             }
-            Command::HostIroh { server, data } => {
+            Command::HostIroh { server, data, alone } => {
                 if !crate::iroh_route::available() {
                     return Err(
                         "This copy of Relay does not include the account-free connection.".into(),
@@ -3811,11 +3815,18 @@ impl Worker {
                                 .ok()
                                 .and_then(|u| u.host_str().map(str::to_owned))
                         });
-                    match crate::iroh_route::host_plan(existing.as_deref()) {
+                    match crate::iroh_route::host_plan(existing.as_deref(), alone) {
                         crate::iroh_route::HostPlan::Attach => {
                             self.attach_embedded_host(&data, crate::iroh_route::ONLY_ADDRESS, true)?
                         }
-                        // Shared through Tailscale (or not shared): the server restarts on
+                        // Friends who joined through Tailscale stay connected: the same
+                        // running server gets the second way in.
+                        crate::iroh_route::HostPlan::Alongside => {
+                            self.attach_embedded_host(&data, &existing.unwrap_or_default(), true)?;
+                            self.remember_local_host(server, data.clone())?;
+                            crate::local_host::set_iroh_alongside(&data, true)?;
+                        }
+                        // Not shared, or Tailscale is to stop: the server restarts on
                         // the placeholder address, which also lets go of Tailscale. The
                         // community, accounts, history and keys are the same data folder.
                         crate::iroh_route::HostPlan::Restart => self.switch_to_embedded_host(
@@ -3825,18 +3836,7 @@ impl Worker {
                         )?,
                     }
                 } else {
-                    let package = server
-                        .parent()
-                        .and_then(|p| p.parent())
-                        .ok_or("Cannot locate the Relay package.")?;
-                    let stack = package.join("scripts/launch-stack.ps1");
-                    let sfu = server
-                        .parent()
-                        .ok_or("Cannot locate the video server.")?
-                        .join("livekit-server.exe");
-                    if !stack.is_file() || !sfu.is_file() {
-                        return Err("Extract the complete Relay package before hosting.".into());
-                    }
+                    let (stack, sfu) = stack_files(&server)?;
                     self.host_stack(
                         server,
                         data,
@@ -4543,10 +4543,20 @@ impl Worker {
                 crate::embedded_network::shared_address(&bootstrap.server_id).is_some()
             };
             let current = (identity.server_id, identity.instance_id);
-            if running && self.local_sharing_instance.as_ref() == Some(&current) {
-                return Ok(());
+            let same = self.local_sharing_instance.as_ref() == Some(&current);
+            let shared = if running && same {
+                Ok(())
+            } else {
+                self.attach_embedded_host(&data, &address, iroh)
+            };
+            // The account-free way next to Tailscale does not wait for it.
+            if !iroh
+                && crate::local_host::AppHost::load(&data).is_some_and(|plan| plan.iroh)
+                && !(same && crate::iroh_route::hosted(&bootstrap.server_id).is_some())
+            {
+                self.attach_embedded_host(&data, &address, true)?;
             }
-            self.attach_embedded_host(&data, &address, iroh)
+            shared
         });
         match result {
             Ok(()) => {

@@ -31,8 +31,10 @@ struct Hosting {
     pending: Option<(u64, Asked)>,
     /// `StopLocal` went to the network worker; its answer is `LocalStopped`.
     stopping_local: bool,
-    /// `HostLocal` or `RestoreHandoverHost` went out; waiting for `LocalReady`.
+    /// `RestoreLocal` or `RestoreHandoverHost` went out; waiting for the server.
     starting_local: bool,
+    /// `HostIroh` went out; waiting for `IrohReady`.
+    sharing: bool,
     /// This PC's server was stopped and can be started again from here.
     stopped_local: bool,
     error: Option<String>,
@@ -50,15 +52,19 @@ fn scope(bootstrap: &Bootstrap) -> String {
 
 /// What this PC knows about a server it hosts: `None` for another machine's.
 struct Local {
-    /// Tailscale sharing is on for it.
+    /// Sharing through Relay's built-in Tailscale is on for it.
     tailscale: bool,
+    /// It was started on the installed Tailscale app's address.
+    tailscale_app: bool,
     /// Sharing without accounts (iroh) is on for it.
     iroh: bool,
+    /// This copy of Relay can share without accounts.
+    can_share: bool,
     /// The local network switch: saved choice and what the running server uses.
     lan: Option<(bool, crate::local_host::LanActual)>,
 }
 
-fn local(url: &str, metadata: Option<&Value>) -> Option<Local> {
+fn local(url: &str, server_id: &str, metadata: Option<&Value>) -> Option<Local> {
     if !crate::local_host::is_local_url(url) {
         return None;
     }
@@ -67,22 +73,72 @@ fn local(url: &str, metadata: Option<&Value>) -> Option<Local> {
         let data = crate::local_host::data_directory().ok()?;
         Some((crate::local_host::lan_choice(&data), crate::local_host::lan_actual(&data, server_id, instance_id)))
     });
-    let server_id = ids.map(|(server_id, _)| server_id).unwrap_or_default();
+    let tailscale = crate::embedded_network::hosted_status(server_id).is_some();
     Some(Local {
-        tailscale: !server_id.is_empty() && crate::embedded_network::hosted_status(server_id).is_some(),
-        iroh: !server_id.is_empty() && crate::iroh_route::hosted_status(server_id).is_some(),
+        tailscale,
+        // A built-in address that is not connected right now is not the app's.
+        tailscale_app: !tailscale
+            && crate::local_host::embedded_address(server_id).is_none()
+            && crate::local_host::shared_address(server_id).is_some(),
+        iroh: crate::iroh_route::hosted_status(server_id).is_some(),
+        can_share: crate::iroh_route::available(),
         lan,
     })
 }
 
 /// The line under the status, as in egui's `sharing_status`.
 fn sharing_line(local: &Local) -> &'static str {
-    match (local.tailscale, local.iroh) {
+    match (local.tailscale || local.tailscale_app, local.iroh) {
         (false, false) => "Only this PC can join.",
         (false, true) => "Friends can join without extra accounts.",
         (true, false) => "Friends can join through Tailscale.",
         (true, true) => "Friends can join through Tailscale and without extra accounts.",
     }
+}
+
+/// Said before a server that nobody else reaches is shared.
+pub(super) const RESTARTS: &str =
+    "Your server restarts for a moment. Leave a call on it first. Messages, accounts and settings are kept.";
+
+/// Turning on the account-free way in, and letting go of Tailscale after it.
+fn sharing_actions(local: &Local, busy: bool) -> Vec<Action> {
+    if !local.can_share {
+        return Vec::new();
+    }
+    let disclosure = crate::server_creation::IROH_DISCLOSURE;
+    let share = |label: &str, what: &str| {
+        Action::new("share", label, Variant::Primary)
+            .enabled(!busy)
+            .confirm("Let friends join without extra accounts?", &format!("{what} {disclosure}"), "Let friends join", None)
+    };
+    match (local.iroh, local.tailscale, local.tailscale_app) {
+        (false, false, false) => vec![share("Let friends join", RESTARTS)],
+        (false, true, _) => vec![share(
+            "Let friends join without Tailscale",
+            "Friends who use Tailscale stay connected. New invitations need no Tailscale account.",
+        )],
+        (false, false, true) => vec![share(
+            "Let friends join without Tailscale",
+            &format!("The server stops using Tailscale. Friends who joined through it need a new invitation from you. {RESTARTS}"),
+        )],
+        (true, true, _) => vec![Action::new("stop_tailscale", "Stop using Tailscale", Variant::Secondary)
+            .enabled(!busy)
+            .confirm(
+                "Stop using Tailscale?",
+                &format!("Friends who joined through Tailscale need a new invitation from you. {RESTARTS}"),
+                "Stop using Tailscale",
+                None,
+            )],
+        (true, false, _) => Vec::new(),
+    }
+}
+
+/// Shares this PC's server without accounts. With `alone`, Tailscale stops.
+pub(super) fn share(core: &mut Core, server_id: &str, alone: bool) -> Result<(), ApiError> {
+    let server = crate::local_host::server_binary()
+        .ok_or_else(|| ApiError::failed("The bundled server is missing. Reinstall Relay to restore it."))?;
+    let data = crate::local_host::data_directory().map_err(ApiError::failed)?;
+    send(core, server_id, Command::HostIroh { server, data, alone })
 }
 
 fn view(bootstrap: &Bootstrap, state: &Hosting, local: Option<&Local>) -> PanelView {
@@ -97,18 +153,28 @@ fn view(bootstrap: &Bootstrap, state: &Hosting, local: Option<&Local>) -> PanelV
     if let Some(notice) = &state.notice {
         status.blocks.push(Block::Success { text: notice.clone() });
     }
-    let busy = state.pending.is_some() || state.stopping_local || state.starting_local;
+    let busy = state.pending.is_some() || state.stopping_local || state.starting_local || state.sharing;
     match (&state.metadata, state.pending) {
         (_, Some((_, Asked::Shutdown))) => status.blocks.push(Block::Status { text: "Stopping the server…".into(), busy: true }),
         _ if state.stopping_local => status.blocks.push(Block::Status { text: "Stopping the server…".into(), busy: true }),
         _ if state.starting_local => status.blocks.push(Block::Status { text: "Starting the server…".into(), busy: true }),
+        _ if state.sharing => status.blocks.push(Block::Status { text: "Turning on sharing for friends…".into(), busy: true }),
         _ if state.stopped_local => status.blocks.push(Block::Status { text: "Server is stopped.".into(), busy: false }),
         (Some(_), _) => status.blocks.push(Block::Status { text: "Server is reachable.".into(), busy: false }),
         (None, Some(_)) => status.blocks.push(Block::Status { text: "Checking server…".into(), busy: true }),
         (None, None) => {}
     }
     if let Some(local) = local {
-        status.blocks.push(Block::Text { text: format!("This server runs on this PC. {}", sharing_line(local)) });
+        // A stopped server is reached by nobody; how it is shared comes back with it.
+        let text = if state.stopped_local {
+            "This server runs on this PC.".into()
+        } else {
+            format!("This server runs on this PC. {}", sharing_line(local))
+        };
+        status.blocks.push(Block::Text { text });
+        if state.metadata.is_some() && !state.stopped_local {
+            status.actions.extend(sharing_actions(local, busy));
+        }
     }
     let managed = state.metadata.as_ref().and_then(|metadata| metadata.get("managed_instance")).and_then(Value::as_bool) == Some(true);
     let can_start_local = local.is_some()
@@ -200,7 +266,7 @@ fn with_state(
     let key = scope(&bootstrap);
     let mut state = HOSTING.with(|all| all.borrow_mut().remove(&key)).unwrap_or_default();
     let result = run(core, &bootstrap, &url, &mut state);
-    let local = local(&url, state.metadata.as_ref());
+    let local = local(&url, &bootstrap.server_id, state.metadata.as_ref());
     let view = view(&bootstrap, &state, local.as_ref());
     HOSTING.with(|all| all.borrow_mut().insert(key, state));
     result.map(|()| view)
@@ -239,7 +305,7 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
 pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
     let action = params.get("action").and_then(Value::as_str).unwrap_or_default().to_owned();
     with_state(core, community, |core, bootstrap, url, state| {
-        if state.pending.is_some() || state.stopping_local || state.starting_local {
+        if state.pending.is_some() || state.stopping_local || state.starting_local || state.sharing {
             return Err(ApiError::field("action", "Wait for the current step."));
         }
         match action.as_str() {
@@ -264,7 +330,8 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
                             )
                         })?;
                         let data = crate::local_host::data_directory().map_err(ApiError::failed)?;
-                        Command::HostLocal { server, data }
+                        // As it was shared before, so friends' links work again.
+                        Command::RestoreLocal { server, data, expected: bootstrap.server_id.clone() }
                     }
                 };
                 core.send(command).map_err(|refused| {
@@ -277,6 +344,13 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
                 })?;
                 state.starting_local = true;
                 state.stopped_local = false;
+                state.error = None;
+                state.notice = None;
+                Ok(())
+            }
+            "share" | "stop_tailscale" if crate::local_host::is_local_url(url) => {
+                share(core, &bootstrap.server_id, action == "stop_tailscale")?;
+                state.sharing = true;
                 state.error = None;
                 state.notice = None;
                 Ok(())
@@ -301,15 +375,26 @@ fn redraw(core: &mut Core, key: &str) {
     let Some(bootstrap) = core.server(&server_id).cloned() else { return };
     let url = core.server_url(&server_id).unwrap_or_default().to_owned();
     let found = HOSTING.with(|all| {
-        all.borrow().get(key).map(|state| (view(&bootstrap, state, local(&url, state.metadata.as_ref()).as_ref()), state.guild_id.clone()))
+        all.borrow().get(key).map(|state| (view(&bootstrap, state, local(&url, &server_id, state.metadata.as_ref()).as_ref()), state.guild_id.clone()))
     });
     if let Some((view, guild_id)) = found {
         crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", super::panels::event(PANEL, guild_id.as_deref(), &view)).to_json());
     }
 }
 
+fn refresh(core: &mut Core, key: &str) {
+    let server_id = key.split('|').next().unwrap_or_default().to_owned();
+    let (Some(bootstrap), Some(url)) = (core.server(&server_id).cloned(), core.server_url(&server_id).map(str::to_owned)) else { return };
+    let Some(mut state) = HOSTING.with(|all| all.borrow_mut().remove(key)) else { return };
+    let notice = state.notice.take();
+    let _ = admin(core, &bootstrap, &url, &mut state, Asked::Metadata);
+    state.notice = notice;
+    HOSTING.with(|all| all.borrow_mut().insert(key.to_owned(), state));
+}
+
 pub(super) fn on_update(core: &mut Core, update: &Update) {
     let mut resume_target: Option<(String, String)> = None;
+    let mut look_again = false;
     let key = HOSTING.with(|all| {
         let mut all = all.borrow_mut();
         let (key, state) = match update {
@@ -317,11 +402,13 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
                 all.iter_mut().find(|(_, state)| state.pending.is_some_and(|(pending, _)| pending == *request_id))?
             }
             Update::LocalStopped => all.iter_mut().find(|(_, state)| state.stopping_local)?,
-            Update::LocalReady { .. } | Update::LocalHostFailed(_) => {
+            Update::LocalReady { .. } | Update::LocalRestored { .. } => {
                 all.iter_mut().find(|(_, state)| state.starting_local)?
             }
-            // A refused StopLocal or HostLocal comes back as a plain error.
-            Update::Error(_) => all.iter_mut().find(|(_, state)| state.stopping_local || state.starting_local)?,
+            Update::IrohReady { .. } => all.iter_mut().find(|(_, state)| state.sharing)?,
+            Update::LocalHostFailed(_) => all.iter_mut().find(|(_, state)| state.starting_local || state.sharing)?,
+            // A refused StopLocal or RestoreLocal comes back as a plain error.
+            Update::Error(_) => all.iter_mut().find(|(_, state)| state.stopping_local || state.starting_local || state.sharing)?,
             _ => return None,
         };
         match update {
@@ -342,7 +429,13 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
                 state.metadata = None;
                 state.notice = Some("The server stopped. Choose Start server to start it again.".into());
             }
-            Update::LocalReady { .. } => {
+            Update::IrohReady { .. } => {
+                state.sharing = false;
+                state.metadata = None;
+                state.notice = Some("Friends can join now. Invite them from the server's menu; they need no extra account.".into());
+                look_again = true;
+            }
+            Update::LocalReady { .. } | Update::LocalRestored { .. } => {
                 state.starting_local = false;
                 state.stopped_local = false;
                 state.notice = Some("The server is running again.".into());
@@ -352,16 +445,14 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
                 }
             }
             Update::LocalHostFailed(error) => {
-                state.starting_local = false;
-                state.stopped_local = true;
+                state.stopped_local |= std::mem::take(&mut state.starting_local);
+                state.sharing = false;
                 state.error = Some(error.clone());
             }
             Update::Error(error) => {
-                if state.starting_local {
-                    state.stopped_local = true;
-                }
+                state.stopped_local |= std::mem::take(&mut state.starting_local);
                 state.stopping_local = false;
-                state.starting_local = false;
+                state.sharing = false;
                 state.error = Some(error.clone());
             }
             _ => {}
@@ -375,6 +466,10 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
         });
     }
     if let Some(key) = key {
+        if look_again {
+            // The server may be a new instance, which Stop has to name.
+            refresh(core, &key);
+        }
         redraw(core, &key);
     }
 }
@@ -387,6 +482,38 @@ mod tests {
         let mut bootstrap = Bootstrap::default();
         bootstrap.user.role = "admin".into();
         bootstrap
+    }
+
+    fn here() -> Local {
+        Local { tailscale: false, tailscale_app: false, iroh: false, can_share: true, lan: None }
+    }
+
+    #[test]
+    fn a_server_here_can_be_shared_without_accounts_and_then_let_go_of_tailscale() {
+        let state = Hosting { metadata: Some(json!({"server_id": "s", "instance_id": "i"})), ..Default::default() };
+        let first = |local: Local, state: &Hosting| view(&admin_bootstrap(), state, Some(&local)).sections.remove(0).actions.remove(0);
+        let asked = |action: &Action| action.confirm.as_ref().unwrap().body.clone();
+
+        let unshared = first(here(), &state);
+        assert_eq!((unshared.id.as_str(), unshared.label.as_str()), ("share", "Let friends join"));
+        assert!(asked(&unshared).contains("restarts") && asked(&unshared).contains("public directory"));
+
+        // Relay's own Tailscale stays on next to it: nobody is cut off.
+        let next_to = first(Local { tailscale: true, ..here() }, &state);
+        assert_eq!(next_to.id, "share");
+        assert!(asked(&next_to).contains("stay connected") && !asked(&next_to).contains("restarts"));
+
+        // With the Tailscale app the server moves, so that is said first.
+        let app = first(Local { tailscale_app: true, ..here() }, &state);
+        assert!(asked(&app).contains("need a new invitation"));
+
+        let both = first(Local { tailscale: true, iroh: true, ..here() }, &state);
+        assert_eq!(both.id, "stop_tailscale");
+        assert!(asked(&both).contains("need a new invitation"));
+
+        assert_eq!(first(Local { iroh: true, ..here() }, &state).id, "refresh");
+        assert_eq!(first(Local { can_share: false, ..here() }, &state).id, "refresh");
+        assert!(!first(here(), &Hosting { sharing: true, metadata: state.metadata.clone(), ..Default::default() }).enabled);
     }
 
     #[test]
@@ -406,8 +533,8 @@ mod tests {
     fn a_saved_lan_choice_is_never_shown_as_running() {
         use crate::local_host::LanActual;
         let state = Hosting { metadata: Some(json!({"server_id": "s", "instance_id": "i"})), ..Default::default() };
-        let here = Local { tailscale: false, iroh: true, lan: Some((true, LanActual::Off)) };
-        let shown = view(&admin_bootstrap(), &state, Some(&here));
+        let local = Local { iroh: true, lan: Some((true, LanActual::Off)), ..here() };
+        let shown = view(&admin_bootstrap(), &state, Some(&local));
         let lan = shown.sections.iter().find(|section| section.id == "relay-hosting-lan").expect("lan section");
         assert!(matches!(&lan.blocks[0], Block::Text { text } if text.starts_with("Saved.")));
         // Another machine's server has no local network switch.
@@ -423,10 +550,10 @@ mod tests {
 
     #[test]
     fn start_is_offered_when_a_local_server_is_stopped_and_never_for_a_remote_server() {
-        let here = Local { tailscale: false, iroh: false, lan: None };
+        let local = here();
         let stopped = Hosting { stopped_local: true, ..Default::default() };
         let ids = |v: &PanelView| v.sections[0].actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
-        let local_view = view(&admin_bootstrap(), &stopped, Some(&here));
+        let local_view = view(&admin_bootstrap(), &stopped, Some(&local));
         assert_eq!(ids(&local_view), ["start", "refresh"]);
         assert!(local_view.sections[0].actions[0].enabled);
 
@@ -434,7 +561,7 @@ mod tests {
         assert_eq!(ids(&remote_view), ["refresh"]);
 
         let starting = Hosting { starting_local: true, stopped_local: false, ..Default::default() };
-        let busy_view = view(&admin_bootstrap(), &starting, Some(&here));
+        let busy_view = view(&admin_bootstrap(), &starting, Some(&local));
         assert!(busy_view.sections[0].actions.iter().all(|a| !a.enabled));
     }
 }

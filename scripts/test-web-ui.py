@@ -21,6 +21,7 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -113,14 +114,20 @@ class Server:
                 time.sleep(1.5)
         raise RuntimeError(f"{method} {path}: too many requests")
 
-    def seed(self):
+    def wait(self):
         for _ in range(150):
             try:
                 self.call("GET", "/health")
                 break
             except (OSError, RuntimeError):
                 time.sleep(0.2)
-        alex = self.call("POST", "/api/register", payload={"username": "Alex", "password": PASSWORD})["token"]
+
+    def owner(self):
+        return self.call("POST", "/api/register", payload={"username": "Alex", "password": PASSWORD})["token"]
+
+    def seed(self):
+        self.wait()
+        alex = self.owner()
         invite = self.call("POST", "/api/invites", alex)["code"]
         mira = self.call(
             "POST", "/api/register", payload={"username": "Mira", "password": PASSWORD, "invite": invite}
@@ -149,8 +156,8 @@ class Server:
 class Walk:
     """The steps, each with a picture, stopping at the first that fails."""
 
-    def __init__(self, page, out):
-        self.page, self.out, self.count = page, out, 0
+    def __init__(self, page, out, count=0):
+        self.page, self.out, self.count = page, out, count
 
     def has(self, text):
         return self.page.evaluate(f"Boolean(document.body && document.body.innerText.includes({json.dumps(text)}))")
@@ -283,6 +290,73 @@ def walk(page, server, address, out):
     steps.done("settings")
 
 
+class Programs:
+    """Starts programs that log to `out`, and stops them all at the end."""
+
+    def __init__(self, out):
+        self.out, self.started = out, []
+
+    def __call__(self, name, command, env=None):
+        with open(os.path.join(self.out, name + ".log"), "a", encoding="utf-8") as log:
+            # Its own group, so what it starts itself ends with it.
+            process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        self.started.append((name, process))
+        return process
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.stop()
+
+    def stop(self, *names):
+        """Stops the named programs, or all of them, the last started first."""
+        ending = [process for name, process in reversed(self.started) if not names or name in names]
+        self.started = [entry for entry in self.started if entry[1] not in ending]
+        for process in ending:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for process in ending:
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+def window(start, binaries, options, folder, env, web=None):
+    """Relay's window in a browser: the page to drive and its address. The
+    page keeps its own notes per port, `web`, as it does per installation."""
+    web, devtools = web or free_port(), free_port()
+    own = {
+        "HOME": folder,
+        "RELAY_CONFIG_DIR": f"{folder}/config",
+        "RELAY_CRYPTO_DIR": f"{folder}/crypto",
+        "RELAY_PROFILE_DIR": f"{folder}/profile",
+    }
+    start(
+        "window",
+        [str(binaries / "relay-web"), "--client", os.path.abspath(options.client), "--loopback", str(web)],
+        {**os.environ, **own, **env},
+    )
+    start(
+        "browser",
+        [browser_path(options.browser), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run"]
+        + ["--lang=en-GB", "--window-size=1440,900", f"--user-data-dir={folder}/browser"]
+        + [f"--remote-debugging-port={devtools}", "about:blank"],
+    )
+    for _ in range(120):
+        try:
+            listed = json.load(urllib.request.urlopen(f"http://127.0.0.1:{devtools}/json", timeout=5))
+            urllib.request.urlopen(f"http://127.0.0.1:{web}/", timeout=5).close()
+            page = next(entry for entry in listed if entry.get("type") == "page")
+            return proof.Page(page["webSocketDebuggerUrl"]), f"http://127.0.0.1:{web}/"
+        except (OSError, StopIteration):
+            time.sleep(0.5)
+    sys.exit(f"the window or the browser did not start; see the logs in {start.out}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--client", required=True, help="folder or web.zip from build-web-ui.sh")
@@ -293,60 +367,18 @@ def main():
     out = os.path.abspath(options.out)
     os.makedirs(out, exist_ok=True)
     binaries = pathlib.Path(options.bin).resolve()
-    browser = browser_path(options.browser)
-    started = []
-
-    def start(name, command, env=None):
-        with open(os.path.join(out, name + ".log"), "w", encoding="utf-8") as log:
-            started.append(subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env))
-
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        try:
-            port, web, devtools = free_port(), free_port(), free_port()
-            server = Server(port)
-            start(
-                "server",
-                [str(binaries / "relay-server"), "--bind", "127.0.0.1", "--port", str(port)]
-                + ["--udp-port", "0", "--data", f"{folder}/server", "--name", COMMUNITY],
-            )
-            server.seed()
-            own = {
-                "HOME": folder,
-                "RELAY_CONFIG_DIR": f"{folder}/config",
-                "RELAY_CRYPTO_DIR": f"{folder}/crypto",
-            }
-            start(
-                "window",
-                [str(binaries / "relay-web"), "--client", os.path.abspath(options.client), "--loopback", str(web)],
-                {**os.environ, **own},
-            )
-            start(
-                "browser",
-                [browser, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=en-GB"]
-                + ["--window-size=1440,900", f"--user-data-dir={folder}/browser"]
-                + [f"--remote-debugging-port={devtools}", "about:blank"],
-            )
-            page = None
-            for _ in range(120):
-                try:
-                    listed = json.load(urllib.request.urlopen(f"http://127.0.0.1:{devtools}/json", timeout=5))
-                    urllib.request.urlopen(f"http://127.0.0.1:{web}/", timeout=5).close()
-                    page = next(entry for entry in listed if entry.get("type") == "page")
-                    break
-                except (OSError, StopIteration):
-                    time.sleep(0.5)
-            if not page:
-                sys.exit(f"the window or the browser did not start; see the logs in {out}")
-            walk(proof.Page(page["webSocketDebuggerUrl"]), server, f"http://127.0.0.1:{web}/", out)
-            print("the window starts, signs in and works")
-        finally:
-            for process in reversed(started):
-                process.terminate()
-            for process in reversed(started):
-                try:
-                    process.wait(10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, Programs(out) as start:
+        port = free_port()
+        server = Server(port)
+        start(
+            "server",
+            [str(binaries / "relay-server"), "--bind", "127.0.0.1", "--port", str(port)]
+            + ["--udp-port", "0", "--data", f"{folder}/server", "--name", COMMUNITY],
+        )
+        server.seed()
+        page, address = window(start, binaries, options, folder, {})
+        walk(page, server, address, out)
+        print("the window starts, signs in and works")
 
 
 if __name__ == "__main__":

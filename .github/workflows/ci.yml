@@ -105,6 +105,12 @@ jobs:
       # starts Relay again later, must not be asked to sign in.
       - name: Update from 2.0.12 and stay signed in
         run: python3 scripts/test-stay-signed-in.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
+      # The standard way in: a friend with nothing but an invitation, through
+      # iroh's loopback mode, and what happens when iroh cannot connect.
+      - name: Join a friend's server through iroh
+        run: |
+          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
+          xvfb-run -a python3 scripts/test-iroh-join.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots/iroh"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
