@@ -709,6 +709,25 @@ fn a_call_that_stays_away_is_given_up_after_five_minutes() {
 }
 
 #[test]
+fn a_join_without_an_answer_is_sent_again() {
+    let (mut c, _) = joined();
+    let now = Instant::now();
+    let later = |seconds| now + Duration::from_secs(seconds);
+    c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, now);
+    let first = join_request(&c.watch_connection(later(1)));
+    assert!(c.watch_connection(later(40)).is_empty());
+    c.watch_connection(later(46));
+    let second = join_request(&c.watch_connection(later(48)));
+    assert_ne!(first, second, "a late answer to the first is not taken");
+    // Silence only: it still ends.
+    let mut errors = 0;
+    for seconds in 49..500 {
+        errors += host(&c.watch_connection(later(seconds)), "error").len();
+    }
+    assert_eq!((errors, c.joining()), (1, None));
+}
+
+#[test]
 fn a_computer_that_slept_does_not_open_the_microphone_again() {
     let (mut c, _) = joined();
     let start = Instant::now();

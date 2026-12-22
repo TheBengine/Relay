@@ -443,13 +443,20 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             request_id,
         } => {
             voice.call_server = Some(server_id.clone());
-            core.on_server(
-                &server_id,
-                Command::JoinVoiceRequest {
-                    channel_id,
-                    request_id,
-                },
-            )
+            let command = Command::JoinVoiceRequest {
+                channel_id: channel_id.clone(),
+                request_id,
+            };
+            let Err(response) = core.on_server(&server_id, command) else {
+                return;
+            };
+            let outs = voice.call.on_join_failed(
+                &channel_id,
+                request_id,
+                refusal(&response),
+                Instant::now(),
+            );
+            return apply(core, voice, outs);
         }
         NetOut::Leave => {
             // egui `stop_media`: answers for the old call are stale now.
@@ -521,12 +528,15 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
         }
     };
     if let Err(response) = result {
-        let message = response.body["message"]
-            .as_str()
-            .unwrap_or("Relay is busy. Try again.")
-            .to_owned();
-        core.deliver(&error_event(&message));
+        core.deliver(&error_event(&refusal(&response)));
     }
+}
+
+fn refusal(response: &Response) -> String {
+    response.body["message"]
+        .as_str()
+        .unwrap_or("Relay is busy. Try again.")
+        .to_owned()
 }
 
 /// A command for the running call: on the call's server, wherever the page is.

@@ -242,6 +242,9 @@ const RESUME_WINDOW: Duration = Duration::from_secs(120);
 /// in it. A microphone never comes back later than this.
 const SOUND_LOST_AFTER: Duration = Duration::from_secs(40);
 const REJOIN_WINDOW: Duration = Duration::from_secs(5 * 60);
+/// A join that must wait for its server is dropped without an answer when the
+/// server stays away (`Core::on_server`, 30 seconds).
+const JOIN_ANSWER: Duration = Duration::from_secs(45);
 const REJOINING: &str = "The connection was lost. Relay is joining the call again.";
 
 /// The call is being joined again after its connection was lost.
@@ -251,6 +254,8 @@ struct Rejoin {
     attempts: u32,
     /// When the next join is sent; `None` while one is on its way.
     next: Option<Instant>,
+    /// When the join that is on its way was sent.
+    sent: Instant,
 }
 
 /// Why the server or the network layer ended a running call.
@@ -1046,6 +1051,7 @@ impl<E: CallEngine> CallController<E> {
             since,
             attempts,
             next: Some(now + Duration::from_secs(wait)),
+            sent: now,
         });
         vec![self.host_state()]
     }
@@ -1081,11 +1087,20 @@ impl<E: CallEngine> CallController<E> {
             return Vec::new();
         }
         self.silent_since = None;
-        let due = self
-            .rejoin
-            .as_mut()
-            .and_then(|rejoin| rejoin.next.take_if(|at| *at <= now))
-            .is_some();
+        let Some(rejoin) = self.rejoin.as_mut().filter(|_| self.channel.is_none()) else {
+            return Vec::new();
+        };
+        let due = match rejoin.next {
+            None if now.saturating_duration_since(rejoin.sent) >= JOIN_ANSWER => {
+                return self.join_again(now, "The server did not answer.".into());
+            }
+            None => false,
+            Some(at) => at <= now,
+        };
+        if due {
+            rejoin.next = None;
+            rejoin.sent = now;
+        }
         match (due, &self.server_id, &self.joining) {
             (true, Some(server_id), Some(channel_id)) => vec![Out::Net(NetOut::Join {
                 server_id: server_id.clone(),
