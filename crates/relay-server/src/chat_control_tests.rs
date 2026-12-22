@@ -189,6 +189,7 @@ async fn actual_typing_events_reach_only_dm_pair_and_private_channel_readers() {
         recipient_id: None,
         typing: Some(true),
         expires_at_ms: Some(lock(&state.0.typing).get(&key).unwrap().expires_at_ms),
+        kbit: None,
     };
     request(
         &app,

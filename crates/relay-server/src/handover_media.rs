@@ -303,6 +303,7 @@ pub(super) async fn media(
                         traffic.from_sfu.fetch_or(1 << index, Ordering::AcqRel);
                     }
                 },
+                |_| {},
                 stopped(p),
             )
             .await;

@@ -5,6 +5,10 @@
 //! seconds, however good our connection is. What we can see of it: a viewer who
 //! cannot go on asks for a key frame, and the server passes that on. Servers and
 //! viewers of every version do so.
+//!
+//! That is late: the viewer has stood still for three seconds by then. A server
+//! which reaches the viewer through iroh sees pictures wait at once, and what
+//! gets through. It says so (`behind`), and nothing has to be left out.
 use std::time::{Duration, Instant};
 
 /// Requests further apart than this have nothing to do with each other.
@@ -17,6 +21,14 @@ const JOINING: Duration = Duration::from_secs(4);
 /// after every time it was too much.
 const TRY_MORE_AFTER: Duration = Duration::from_secs(15);
 const TRY_MORE_AT_MOST: Duration = Duration::from_secs(300);
+/// A higher rate shows nothing while less than this much of it is used. Then a
+/// raise waits longer, but does come: a small picture never uses all it may.
+const USED_PERCENT: u64 = 70;
+const UNUSED_WAIT: Duration = Duration::from_secs(60);
+/// A change reaches the server's queue within this time.
+const QUEUE_SETTLES: Duration = Duration::from_secs(1);
+/// Two reports this close together: the first change was not enough.
+const STILL_BEHIND: Duration = Duration::from_secs(3);
 /// Readable text at a few pictures per second still fits in this.
 const LEAST: u64 = 200_000;
 
@@ -32,6 +44,8 @@ pub(crate) struct ViewerPath {
     ignore_until: Instant,
     clean_since: Instant,
     try_more_after: Duration,
+    /// The last time the server said that pictures wait.
+    behind: Option<Instant>,
 }
 
 impl ViewerPath {
@@ -45,6 +59,7 @@ impl ViewerPath {
             ignore_until: now + JOINING,
             clean_since: now,
             try_more_after: TRY_MORE_AFTER,
+            behind: None,
         }
     }
 
@@ -56,6 +71,33 @@ impl ViewerPath {
     /// Someone joined or keys changed: key frames are asked for either way.
     pub(crate) fn expect_requests(&mut self, now: Instant) {
         self.ignore_until = self.ignore_until.max(now + JOINING);
+    }
+
+    /// The server says pictures wait for a viewer, who gets `takes` bits per
+    /// second. Less than that also empties the queue.
+    pub(crate) fn behind(&mut self, takes: u64, now: Instant) {
+        let last = self.behind.map(|at| now.saturating_duration_since(at));
+        if last.is_some_and(|ago| ago < QUEUE_SETTLES) {
+            return;
+        }
+        self.behind = Some(now);
+        let (at, fits) = (self.limit.unwrap_or(self.chosen), takes * 3 / 4);
+        let limit = if fits < at {
+            fits
+        } else if last.is_some_and(|ago| ago < STILL_BEHIND) {
+            // Something else is on that way too, or the encoder sends more.
+            at * 4 / 5
+        } else {
+            // One large picture, which waits once.
+            return;
+        };
+        if self.worked.take().is_some() {
+            self.try_more_after = (self.try_more_after * 2).min(TRY_MORE_AT_MOST);
+        }
+        self.limit = Some(limit.max(LEAST).min(self.chosen));
+        self.requests.clear();
+        self.ignore_until = self.ignore_until.max(now + SETTLE);
+        self.clean_since = now;
     }
 
     /// Called for every sample: whether key frames were asked for since the
@@ -80,7 +122,10 @@ impl ViewerPath {
             self.alert = true;
             self.ignore_until = now + SETTLE;
             self.clean_since = now + SETTLE;
-        } else if let Some(limit) = self.limit.filter(|_| clean >= self.try_more_after) {
+        } else if let Some(limit) = self.limit.filter(|limit| {
+            let used = sent * 100 >= limit * USED_PERCENT;
+            clean >= if used { self.try_more_after } else { self.try_more_after.max(UNUSED_WAIT) }
+        }) {
             self.worked = Some(limit);
             self.limit = Some(limit * 3 / 2).filter(|more| *more < self.chosen);
             self.alert = true;
@@ -138,6 +183,45 @@ mod tests {
         assert!(after(30) * 100 / (sent.len() - 30) < 8, "too much is sent rarely");
         assert!(after(300) <= after(30) / 2, "and less and less");
         assert!(sent[30..].iter().all(|rate| *rate >= LEAST));
+    }
+
+    /// The share between the two homes on 22 December: 230 kbit/s were sent, and
+    /// the limit rose to four times that until a larger picture was chosen.
+    #[test]
+    fn a_limit_which_is_not_used_does_not_climb() {
+        let start = Instant::now();
+        let mut path = ViewerPath::new(4_000_000, start);
+        for (second, sent) in [(6, 604_000), (8, 604_000)] {
+            path.observe(true, sent, start + Duration::from_secs(second));
+        }
+        assert_eq!(path.limit(), Some(302_000));
+        for second in 9..60 {
+            path.observe(false, 200_000, start + Duration::from_secs(second));
+        }
+        assert_eq!(path.limit(), Some(302_000));
+        for second in 60..90 {
+            path.observe(false, 200_000, start + Duration::from_secs(second));
+        }
+        assert_eq!(path.limit(), Some(453_000), "but it is tried now and then");
+    }
+
+    #[test]
+    fn what_the_server_sees_is_used_at_once() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut path = ViewerPath::new(4_000_000, start);
+        path.behind(6_000_000, after(0));
+        assert_eq!(path.limit(), None, "one large picture on a fast connection");
+        path.behind(400_000, after(5_000));
+        assert_eq!(path.limit(), Some(300_000));
+        path.behind(400_000, after(5_500));
+        assert_eq!(path.limit(), Some(300_000), "the change is still on its way");
+        path.behind(400_000, after(7_000));
+        assert_eq!(path.limit(), Some(240_000), "it was not enough");
+        path.behind(400_000, after(20_000));
+        assert_eq!(path.limit(), Some(240_000), "a single large picture");
+        path.behind(100_000, after(30_000));
+        assert_eq!(path.limit(), Some(LEAST));
     }
 
     #[test]

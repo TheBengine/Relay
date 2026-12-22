@@ -711,8 +711,39 @@ impl AppState {
                 recipient_id: None,
                 typing: None,
                 expires_at_ms: None,
+                kbit: None,
             },
             audience,
+        });
+    }
+
+    /// Pictures wait for `viewer`, who gets `kbit` thousand bits per second.
+    /// Whoever shares in that call lowers what they send.
+    fn tell_viewer_behind(&self, channel: &str, viewer: &str, kbit: u32) {
+        let sharing: Vec<String> = lock(&self.0.voice)
+            .values()
+            .filter(|session| {
+                session.channel_id == channel
+                    && session.user.id != viewer
+                    && (session.state.sharing || session.state.camera)
+                    && session.alive_at(now())
+            })
+            .map(|session| session.user.id.clone())
+            .collect();
+        if sharing.is_empty() || self.takeover_blocked() {
+            return;
+        }
+        let _ = self.0.events.send(Notice {
+            event: Event {
+                kind: relay_protocol::VIEWER_BEHIND_EVENT.into(),
+                channel_id: Some(channel.into()),
+                user_id: None,
+                recipient_id: None,
+                typing: None,
+                expires_at_ms: None,
+                kbit: Some(kbit),
+            },
+            audience: Some(sharing),
         });
     }
 

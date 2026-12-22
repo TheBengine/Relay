@@ -24,7 +24,8 @@ improves the score by 10% (at least 5 ms, at most 25 ms). Reported latency
 excludes these scoring adjustments.
 
 The helper uses the nearest public relay as its home. It measures them over UDP
-and, for a relay that does not answer there, over HTTPS.
+and, for a relay that does not answer there, over HTTPS. One slow HTTPS answer
+does not move it to another relay.
 
 The helper asks the router for a UDP port (UPnP, PCP or NAT-PMP), so a direct
 path also works behind routers where both ends knocking at once fails. Only
@@ -32,9 +33,10 @@ its own encrypted Iroh port is opened; a router with this turned off is left
 alone, and the relay stays available.
 
 Public relays limit how much one connection may send. The sender holds back
-as soon as the round trip grows, and when more than 0.7 seconds of
-picture waits, whole old pictures are left out. A shared screen gets worse there,
-but voice stays on time.
+as soon as the round trip grows. When pictures wait for longer than 0.15 seconds,
+the helper tells the server, and whoever shares sends less. Only when more than
+1.5 seconds of picture waits (0.7 where nobody can be told) are whole old
+pictures left out. A shared screen gets worse there, but voice stays on time.
 
 Each peer chooses its own outbound path. Update the helper on the client
 and host to apply the policy in both directions. The extra API listener is on loopback only.

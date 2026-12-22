@@ -334,15 +334,15 @@ async fn forward(
                     let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
                     return;
                 }
-                let (mut from_client, mut to_client) = tokio::io::split(client);
-                let (from_server, mut to_server) = tokio::io::split(server);
-                let backlog = ShortBacklog::new(connection);
+                let (from_client, mut to_client) = tokio::io::split(client);
+                let (from_server, to_server) = tokio::io::split(server);
+                let backlog = ShortBacklog::told(connection);
+                let (tell, behind) = tokio::sync::mpsc::channel(1);
                 tokio::select! {
-                    _ = tokio::io::copy(&mut from_client, &mut to_server) => {},
-                    _ = crate::media::pass_on(from_server, &mut to_client, Framing::WebSocket, backlog) => {},
+                    _ = crate::media::pass_back(from_client, to_server, behind) => {},
+                    _ = crate::media::pass_on(from_server, &mut to_client, Framing::WebSocket, backlog, Some(&tell)) => {},
                 }
                 let _ = to_client.shutdown().await;
-                let _ = to_server.shutdown().await;
             });
         }
     }

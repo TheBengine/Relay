@@ -12,12 +12,12 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::UdpSocket,
-    sync::{Notify, Semaphore},
+    sync::{mpsc, Notify, Semaphore},
     time::timeout,
 };
 
@@ -32,6 +32,15 @@ const WRITE_DEADLINE: Duration = Duration::from_secs(15);
 const LONGEST_WAIT: Duration = Duration::from_millis(700);
 /// This much may always wait, however slow the connection seems.
 const MAY_WAIT: usize = 16 * 1024;
+/// The same while whoever shares is told to send less. That takes about a second
+/// to help, and leaving out a picture stops all of them until a new key frame.
+const LONGEST_WAIT_TOLD: Duration = Duration::from_millis(1500);
+/// Packets which wait this long, one after the other for `STANDING`, wait
+/// because more comes than goes, not because a picture came in one piece.
+const LATE: Duration = Duration::from_millis(150);
+const STANDING: Duration = Duration::from_millis(300);
+/// The server is told again after this long if that did not help.
+const TELL_AGAIN: Duration = Duration::from_secs(1);
 /// Packets waiting at most, whatever their size.
 const MAX_WAITING: usize = 2048;
 
@@ -48,6 +57,7 @@ fn picture(packet: &[u8]) -> Option<Picture> {
 struct Packet {
     bytes: Vec<u8>,
     picture: Option<Picture>,
+    came: Instant,
 }
 
 impl Packet {
@@ -55,7 +65,7 @@ impl Packet {
         let mut bytes = Vec::with_capacity(2 + packet.len());
         bytes.extend_from_slice(&(packet.len() as u16).to_be_bytes());
         bytes.extend_from_slice(packet);
-        Self { bytes, picture: picture(packet) }
+        Self { bytes, picture: picture(packet), came: Instant::now() }
     }
 }
 
@@ -66,6 +76,33 @@ pub(crate) enum Framing {
     Lengths,
     /// `SERVER_PATH`: the same, each inside a WebSocket message.
     WebSocket,
+}
+
+/// Passes on what the friend's application sends on a WebSocket, and says on the
+/// same one when the friend falls behind.
+pub(crate) async fn pass_back<R, W>(mut from: R, to: W, mut behind: mpsc::Receiver<u32>)
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let to = tokio::sync::Mutex::new(to);
+    let packets = async {
+        while let Some(packet) = Framing::WebSocket.read(&mut from).await {
+            to.lock().await.write_all(&packet.bytes).await.ok()?;
+        }
+        None::<()>
+    };
+    let reports = async {
+        while let Some(kbit) = behind.recv().await {
+            to.lock().await.write_all(&behind_frame(kbit)).await.ok()?;
+        }
+        std::future::pending::<Option<()>>().await
+    };
+    tokio::select! {
+        _ = packets => {},
+        _ = reports => {},
+    }
+    let _ = to.lock().await.shutdown().await;
 }
 
 impl Framing {
@@ -110,7 +147,7 @@ impl Framing {
             start.iter_mut().zip(bytes[header..payload].iter().cycle()).for_each(|(byte, mask)| *byte ^= mask);
         }
         let picture = start.get(2..).filter(|_| whole_binary).and_then(picture);
-        Some(Packet { bytes, picture })
+        Some(Packet { bytes, picture, came: Instant::now() })
     }
 }
 
@@ -148,7 +185,7 @@ impl Waiting {
     }
 
     /// The next packet to send, none after the end. `sending` is the picture the last one was from,
-    /// and `may_wait` the bytes this connection sends in `LONGEST_WAIT`.
+    /// and `may_wait` the bytes this connection sends in the longest wait.
     async fn next(&self, sending: Option<Picture>, may_wait: usize) -> Option<Packet> {
         loop {
             {
@@ -196,20 +233,24 @@ fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait:
 
 /// While pictures are sent, QUIC takes little more than it can send at once.
 /// Otherwise it would accept megabytes, and nothing here could be thrown away.
-pub(crate) struct ShortBacklog(Connection);
+pub(crate) struct ShortBacklog(Connection, Duration);
 
 impl ShortBacklog {
     pub(crate) fn new(connection: Connection) -> Self {
-        Self(connection)
+        Self(connection, LONGEST_WAIT)
     }
-    /// Returns how many bytes the connection sends in `LONGEST_WAIT`.
+    /// For pictures whose sender hears about it when they wait.
+    pub(crate) fn told(connection: Connection) -> Self {
+        Self(connection, LONGEST_WAIT_TOLD)
+    }
+    /// Returns how many bytes the connection sends in the longest wait.
     fn adjust(&self) -> usize {
         let paths = self.0.paths();
         let Some(path) = paths.iter().find(|path| path.is_selected()).map(|path| path.stats()) else {
             return MAY_WAIT;
         };
         self.0.set_send_window(path.cwnd + (path.cwnd / 4).max(3_000));
-        let round_trips = LONGEST_WAIT.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
+        let round_trips = self.1.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
         ((path.cwnd as f64 * round_trips) as usize).max(MAY_WAIT)
     }
 }
@@ -221,25 +262,80 @@ impl Drop for ShortBacklog {
     }
 }
 
+/// Sees when more pictures come than the way to the friend takes, before any
+/// have to be left out.
+#[derive(Default)]
+struct Behind {
+    since: Option<Instant>,
+    bytes: usize,
+    told: Option<(Instant, Duration)>,
+}
+
+impl Behind {
+    /// A packet of `bytes` went out after it `waited`. Returns the thousand bits
+    /// per second which get through, when whoever shares should send less.
+    fn sent(&mut self, now: Instant, waited: Duration, bytes: usize) -> Option<u32> {
+        if waited < LATE {
+            *self = Self::default();
+            return None;
+        }
+        let since = *self.since.get_or_insert(now);
+        self.bytes += bytes;
+        let period = now.saturating_duration_since(since);
+        if period < STANDING {
+            return None;
+        }
+        let shorter = match self.told {
+            Some((at, _)) if now.saturating_duration_since(at) < TELL_AGAIN => return None,
+            Some((_, before)) => waited < before,
+            None => false,
+        };
+        let kbit = (self.bytes as f64 * 8.0 / 1000.0 / period.as_secs_f64()) as u32;
+        *self = Self { since: Some(now), bytes: 0, told: Some((now, waited)) };
+        (!shorter).then_some(kbit)
+    }
+}
+
+/// `relay_protocol::VIEWER_BEHIND_PING` as a friend's application would send it.
+/// The mask of zeros leaves the text as it is.
+pub(crate) fn behind_frame(kbit: u32) -> Vec<u8> {
+    let text = format!("relay-behind {kbit}");
+    [&[0x89, 0x80 | text.len() as u8, 0, 0, 0, 0], text.as_bytes()].concat()
+}
+
 /// Sends packets until there are no more, or the connection ends.
 async fn send_waiting<W: AsyncWrite + Unpin>(
     waiting: &Waiting,
     writer: &mut W,
     write_deadline: Duration,
     backlog: Option<&ShortBacklog>,
+    tell: Option<&mpsc::Sender<u32>>,
 ) -> Option<()> {
     let (mut sending, mut may_wait) = (None, MAY_WAIT);
+    let mut behind = Behind::default();
     while let Some(packet) = waiting.next(sending, may_wait).await {
         sending = packet.picture;
         may_wait = backlog.map_or(usize::MAX, ShortBacklog::adjust);
         timeout(write_deadline, writer.write_all(&packet.bytes)).await.ok()?.ok()?;
+        let (Some(tell), Some(_)) = (tell, packet.picture) else { continue };
+        let now = Instant::now();
+        if let Some(kbit) = behind.sent(now, now.saturating_duration_since(packet.came), packet.bytes.len()) {
+            let _ = tell.try_send(kbit);
+        }
     }
     Some(())
 }
 
 /// Passes packets on from a video connection on this computer to the other
-/// one. Ends when either connection ends or sends something else.
-pub(crate) async fn pass_on<R, W>(mut from: R, to: &mut W, framing: Framing, backlog: ShortBacklog)
+/// one. Ends when either connection ends or sends something else. `tell` hears
+/// what gets through while pictures wait.
+pub(crate) async fn pass_on<R, W>(
+    mut from: R,
+    to: &mut W,
+    framing: Framing,
+    backlog: ShortBacklog,
+    tell: Option<&mpsc::Sender<u32>>,
+)
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -254,7 +350,7 @@ where
     };
     tokio::select! {
         _ = read => {},
-        _ = send_waiting(&waiting, to, WRITE_DEADLINE, Some(&backlog)) => {},
+        _ = send_waiting(&waiting, to, WRITE_DEADLINE, Some(&backlog), tell) => {},
     }
 }
 
@@ -394,7 +490,7 @@ async fn pump<R, W>(
             waiting.put(Packet::new(&packet[..size]));
         }
     };
-    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref());
+    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref(), None);
     tokio::select! {
         _ = outgoing => {},
         _ = incoming_read => {},

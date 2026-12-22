@@ -80,6 +80,9 @@ async fn pump(
     let stopped = state.clone();
     let active = state.clone();
     let checking = state.clone();
+    let telling = state.clone();
+    let viewer = claims["sub"].as_str().unwrap_or_default().to_owned();
+    let channel = claims["attributes"]["relay_channel"].as_str().unwrap_or_default().to_owned();
     forward_packets(
         ws,
         udp,
@@ -96,6 +99,7 @@ async fn pump(
         },
         move || active.0.handover.writes_allowed() && !*active.0.shutdown.borrow(),
         |_| {},
+        move |kbit| telling.tell_viewer_behind(&channel, &viewer, kbit),
         async move {
             tokio::select! {_=authority.changed()=>{},_=stopped.shutdown_requested()=>{}}
         },
@@ -105,24 +109,27 @@ async fn pump(
 
 /// The same bounded fixed-destination framing serves calls and isolated
 /// preflight. Each caller retains its own admission, revocation and lifetime.
-pub(super) async fn forward_packets<C, CF, A, N, S>(
+pub(super) async fn forward_packets<C, CF, A, N, B, S>(
     mut ws: WebSocket,
     udp: UdpSocket,
     validate: C,
     active: A,
     notice: N,
+    behind: B,
     stopped: S,
 ) where
     C: Fn() -> CF + Send + Sync,
     CF: std::future::Future<Output = bool> + Send,
     A: Fn() -> bool + Send + Sync,
     N: Fn(bool) + Send + Sync,
+    B: Fn(u32) + Send + Sync,
     S: std::future::Future<Output = ()> + Send,
 {
     tokio::pin!(stopped);
     let mut packet = [0u8; MAX_PACKET + 1];
     let mut check = tokio::time::interval(Duration::from_secs(1));
     let mut last = std::time::Instant::now();
+    let mut told: Option<std::time::Instant> = None;
     loop {
         if !active() {
             break;
@@ -138,6 +145,13 @@ pub(super) async fn forward_packets<C, CF, A, N, S>(
                             || u16::from_be_bytes([frame[0],frame[1]]) as usize!=frame.len()-2 || !active(){break;}
                         if !matches!(tokio::time::timeout(Duration::from_secs(2),udp.send(&frame[2..])).await,Ok(Ok(_))){break;}
                         notice(true);last=std::time::Instant::now();
+                    }
+                    WsMessage::Ping(bytes) if bytes.starts_with(relay_protocol::VIEWER_BEHIND_PING.as_bytes())=>{
+                        // At most twice a second, whoever says so.
+                        if told.is_some_and(|at|at.elapsed()<Duration::from_millis(500)){continue;}
+                        told=Some(std::time::Instant::now());
+                        let kbit=std::str::from_utf8(&bytes[relay_protocol::VIEWER_BEHIND_PING.len()..]).ok().and_then(|n|n.parse().ok());
+                        if let Some(kbit)=kbit{behind(kbit);}
                     }
                     WsMessage::Ping(bytes)=>{if !matches!(tokio::time::timeout(Duration::from_secs(2),ws.send(WsMessage::Pong(bytes))).await,Ok(Ok(()))){break;}}
                     WsMessage::Pong(_)=>{},_=>break,
@@ -244,6 +258,9 @@ mod tests {
         let claims = config.verify(token).unwrap();
         assert!(claims["exp"].as_u64().unwrap() > now() + 60);
         assert!(claims["exp"].as_u64().unwrap() <= now() + VOICE_LIFETIME);
+        let member = signup(&app, "Member", &crate::tests::new_invite(&app, &user).await).await;
+        let joined = request(&app, "POST", "/api/voice/join", Some(&member.token), json!({"channel_id":channel})).await;
+        assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
         let task = tokio::spawn(async move {
             axum::serve(
                 listener,
@@ -323,6 +340,27 @@ mod tests {
                 .unwrap(),
             Message::Binary(frame.into())
         );
+        // The helper says on this connection that pictures wait for this viewer.
+        // Whoever shares in the call hears it, and the viewer does not.
+        let mut notices = state.0.events.subscribe();
+        let ping = |text: &str| Message::Ping(format!("{}{text}", relay_protocol::VIEWER_BEHIND_PING).into_bytes().into());
+        for session in lock(&state.0.voice).values_mut() {
+            session.state.sharing = true;
+        }
+        ws.send(ping("411")).await.unwrap();
+        ws.send(ping("300")).await.unwrap();
+        let notice = tokio::time::timeout(Duration::from_secs(2), notices.recv()).await.unwrap().unwrap();
+        assert_eq!((notice.event.kind.as_str(), notice.event.kbit), (relay_protocol::VIEWER_BEHIND_EVENT, Some(411)));
+        assert_eq!(notice.event.channel_id.as_deref(), Some(channel));
+        assert_eq!(notice.audience, Some(vec![member.user.id.clone()]));
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert!(notices.try_recv().is_err(), "a second report at once is ignored");
+        ws.send(ping("nonsense")).await.unwrap();
+        ws.send(Message::Ping(b"still here".to_vec().into())).await.unwrap();
+        while tokio::time::timeout(Duration::from_secs(2), ws.next()).await.unwrap().unwrap().unwrap()
+            != Message::Pong(b"still here".to_vec().into())
+        {}
+        assert!(notices.try_recv().is_err());
         lock(&state.0.voice).clear();
         let ended = tokio::time::timeout(Duration::from_secs(3), ws.next())
             .await
