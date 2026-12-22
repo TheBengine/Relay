@@ -45,6 +45,8 @@ jobs:
         with:
           toolchain: "1.100.1"
           targets: wasm32-unknown-unknown
+      # Fluxer's scripts call pnpm themselves, so it has to be on the path.
+      - run: corepack enable pnpm
       # Fluxer's own Rust build tools are compiled for the wasm step.
       - uses: actions/cache@v4
         with:
