@@ -8,6 +8,19 @@ use std::{
 struct Process {
     #[cfg(windows)]
     handle: std::os::windows::io::OwnedHandle,
+    /// Developer runs and tests: the start time keeps a reused id apart.
+    #[cfg(target_os = "linux")]
+    started: (u32, String),
+}
+
+/// The start time of a process that has not ended, from `/proc/<id>/stat`.
+#[cfg(target_os = "linux")]
+fn started(id: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+    // The name in parentheses may itself hold spaces; the state follows it.
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    let state = fields.next()?;
+    (!matches!(state, "Z" | "X")).then(|| fields.nth(18).map(str::to_owned))?
 }
 impl Process {
     fn capture(child: &Child) -> Result<Self, String> {
@@ -21,7 +34,13 @@ impl Process {
                     .map_err(|_| "Cannot observe the private connection process.")?,
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            let id = child.id();
+            let time = started(id).ok_or("Cannot observe the private connection process.")?;
+            Ok(Self { started: (id, time) })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = child;
             Err("Private helper process observation requires Windows.".into())
@@ -37,7 +56,11 @@ impl Process {
             };
             unsafe { WaitForSingleObject(HANDLE(self.handle.as_raw_handle()), 0) == WAIT_TIMEOUT }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            started(self.started.0).as_ref() == Some(&self.started.1)
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             false
         }

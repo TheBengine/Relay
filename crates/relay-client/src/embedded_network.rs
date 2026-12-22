@@ -558,8 +558,13 @@ pub fn prepare_iroh_rtc(
         return Ok(());
     }
     let actual = url::Url::parse(&ticket.url).map_err(|_| "Invalid video address")?;
+    // The address the host's video server calls itself. A server that is also
+    // shared through Tailscale uses its own there; nothing is ever sent to it,
+    // since the media travels through this community's gateway.
+    let host = actual.host_str().unwrap_or_default().to_owned();
     if actual.scheme() != "ws"
-        || actual.host_str() != Some(crate::iroh_route::ONLY_ADDRESS)
+        || !(host == crate::iroh_route::ONLY_ADDRESS
+            || !local && crate::tailscale_connect::valid_address(&host))
         || actual.port_or_known_default() != Some(4580)
         || actual.path() != "/"
         || actual.query().is_some()
@@ -633,7 +638,7 @@ pub fn prepare_iroh_rtc(
             helper,
             "/iroh-media",
             Some(serde_json::json!({
-                "gateway":gateway,"host":crate::iroh_route::ONLY_ADDRESS,"port":port
+                "gateway":gateway,"host":host,"port":port
             })),
         )?;
         if !valid_turn(&turn) {

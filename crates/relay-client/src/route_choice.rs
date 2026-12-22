@@ -48,7 +48,7 @@ impl ConnectionMode {
 
     pub fn explanation(self) -> &'static str {
         match self {
-            Self::PreferIroh => "Use the account-free connection (iroh) when your friend's invitation offers it and it works. Otherwise use an offered direct address. Tailscale is a separate choice.",
+            Self::PreferIroh => "Use the account-free connection (iroh) when your friend's invitation offers it and it works. Otherwise use an offered direct address. Tailscale is only used for an older invitation that offers nothing else, or when you choose it.",
             Self::Automatic => "Use the fastest working route offered by the invitation. If no direct or account-free route works, fall back to Tailscale, which needs a separate sign-in.",
             Self::Tailscale => "Needs a free Tailscale account for you and your friend. Works almost everywhere.",
             Self::Direct => "The fastest when it works: your friend's address on the home network or the internet. It needs your friend's router to allow it.",
@@ -230,9 +230,10 @@ pub fn plan(all: &[Candidate], mode: ConnectionMode, caps: Capabilities) -> Plan
         );
     }
     match wanted.len() {
-        0 if mode == ConnectionMode::PreferIroh && all.iter().any(|c| c.kind == RouteKind::Tailscale) => Plan::Unavailable(
-            "This invitation offers no usable iroh or direct connection. To use its Tailscale connection, choose Tailscale or Automatic in Settings → Connections.".into(),
-        ),
+        // An older invitation, made while the host shared through Tailscale only.
+        0 if mode == ConnectionMode::PreferIroh && all.iter().any(|c| c.kind == RouteKind::Tailscale) => {
+            plan(all, ConnectionMode::Tailscale, caps)
+        }
         0 if matches!(mode, ConnectionMode::Automatic | ConnectionMode::PreferIroh) => Plan::Unavailable(
             "This invitation offers no route this version of Relay can use. Update Relay and try again."
                 .into(),
@@ -701,7 +702,7 @@ mod tests {
     }
 
     #[test]
-    fn default_plans_keep_direct_invitations_and_require_an_explicit_tailscale_choice() {
+    fn default_plans_leave_tailscale_out_unless_an_invitation_offers_nothing_else() {
         let mode = ConnectionMode::default();
         let Plan::Probe(with_iroh) = plan(&all_routes(), mode, Capabilities { iroh: true }) else {
             panic!()
@@ -720,16 +721,17 @@ mod tests {
             Plan::Use(direct)
         );
         let tail = c(RouteKind::Tailscale, TAILNET);
-        let Plan::Unavailable(message) =
-            plan(std::slice::from_ref(&tail), mode, Capabilities { iroh: true })
-        else {
-            panic!()
-        };
-        assert!(message.contains("choose Tailscale or Automatic"));
-        assert_eq!(
-            plan(std::slice::from_ref(&tail), ConnectionMode::Tailscale, Capabilities { iroh: true }),
-            Plan::Use(tail)
-        );
+        for mode in [mode, ConnectionMode::Tailscale] {
+            assert_eq!(
+                plan(std::slice::from_ref(&tail), mode, Capabilities { iroh: true }),
+                Plan::Use(tail.clone())
+            );
+        }
+        // "Account-free only" never turns into Tailscale.
+        assert!(matches!(
+            plan(std::slice::from_ref(&tail), ConnectionMode::Iroh, Capabilities { iroh: true }),
+            Plan::Unavailable(_)
+        ));
     }
 
     #[test]

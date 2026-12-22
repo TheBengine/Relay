@@ -276,7 +276,7 @@ fn create(core: &mut Core, host: &mut HostSetup) {
 fn start_iroh(core: &mut Core, host: &mut HostSetup, server_id: String) {
     let command = crate::local_host::server_binary()
         .ok_or_else(|| "Extract the complete Relay package before hosting.".to_owned())
-        .and_then(|server| Ok(Command::HostIroh { server, data: crate::local_host::data_directory()? }));
+        .and_then(|server| Ok(Command::HostIroh { server, data: crate::local_host::data_directory()?, alone: false }));
     match command.and_then(|command| send(core, command)) {
         Ok(()) => host.step = Step::Sharing { server_id, tailscale: false },
         Err(error) => host.step = Step::ShareFailed { server_id, error },

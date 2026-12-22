@@ -92,7 +92,7 @@ no Electron and no subscription.
 
 **🏠 Your own server**
 - Host from the app on your own PC, or run an always-on Linux server with Docker
-- Invitations over a direct address, LAN or Tailscale
+- Invitations that need no extra account or router setup ([iroh](https://www.iroh.computer)), with a direct address, LAN or Tailscale as alternatives
 - Automatic verified backups, with a snapshot before every upgrade
 - One-command updates that roll back if the new version fails
 - Health report for keeping an eye on your server

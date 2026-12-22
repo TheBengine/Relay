@@ -784,7 +784,7 @@ fn invitation(
 }
 
 pub(crate) const NOT_SHARED_YET: &str =
-    "Friends cannot reach this server yet. Turn on internet sharing in Host a server on this PC first.";
+    "Friends cannot reach this server yet. Open Server settings, Hosting and choose Let friends join.";
 
 /// The address a link names. A server on this PC needs its iroh or Tailscale
 /// address; its local address is refused instead of shared.

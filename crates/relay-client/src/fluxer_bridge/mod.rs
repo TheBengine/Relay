@@ -1457,6 +1457,7 @@ mod tests {
             mode: "local".into(),
             address: None,
             lan_discovery: false,
+            iroh: false,
         };
         plan.save(&dir).unwrap();
         assert_eq!(local_restore_expected(&dir, &[]), Some(own_id.into()));

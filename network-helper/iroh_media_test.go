@@ -56,6 +56,16 @@ func TestIrohMediaFixedDestinationAndLocalRoundTrip(t *testing.T) {
 			t.Fatal("unsafe gateway", gateway)
 		}
 	}
+	// A host also shared through Tailscale names that address in its video
+	// server. Through the gateway it is only a label; without one it would be sent to.
+	if _, err := newIrohMediaProvider("http://127.0.0.1:1234", "100.70.1.2", 7882); err != nil {
+		t.Fatal("Tailscale label refused", err)
+	}
+	for _, target := range [][2]string{{"", "100.70.1.2"}, {"http://127.0.0.1:1234", "192.168.1.2"}, {"http://127.0.0.1:1234", "8.8.8.8"}} {
+		if _, err := newIrohMediaProvider(target[0], target[1], 7882); err == nil {
+			t.Fatal("unsafe video destination", target)
+		}
+	}
 }
 
 func TestIrohMediaFramedStreamAndControlWithoutNetworkLogin(t *testing.T) {

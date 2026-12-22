@@ -38,11 +38,11 @@ With an HTTPS invitation and Relay installed, your friend chooses **Open Relay**
 <details>
 <summary><b>Connection choices</b></summary>
 
-- **Account-free connection (iroh):** experimental source support is included, but this route is disabled in this Windows preview while practical acceptance is completed. Use a reachable HTTPS address, LAN or Tailscale.
-- **With Tailscale:** both friends sign in with their own Tailscale accounts and accept sharing. A separate Tailscale app is not required.
+- **Without extra accounts (iroh, the standard):** friends need only your invitation. Relay finds a direct path between the two homes and falls back to an encrypted relay when there is none. No router setup.
 - **Direct address:** for the same network or a server that is already reachable. Public hosting can require additional network configuration.
+- **With Tailscale (only if you ask for it):** everyone signs in with their own Tailscale account and accepts sharing. A separate Tailscale app is not required.
 
-Use **Invite friends → Change connection** to change the route, then copy a new invitation. Relay can choose between routes included in an invitation. If a browser does not open the app, use **Join with an invitation** and paste the invitation.
+To let friends join a server that only your PC reaches, or one you shared through Tailscale, open **Server settings > Hosting** and choose **Let friends join**. Friends who already use Tailscale stay connected until you choose **Stop using Tailscale**. Relay can choose between routes included in an invitation, and older Tailscale invitations keep working. If a browser does not open the app, use **Join with an invitation** and paste the invitation.
 
 </details>
 

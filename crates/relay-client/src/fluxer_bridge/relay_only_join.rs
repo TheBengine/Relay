@@ -285,6 +285,23 @@ pub(super) fn start_opened(core: &mut Core, saved: &SavedCommunity) -> Join {
 
 pub(super) const LOCAL_URL: &str = "http://127.0.0.1:4580";
 
+/// The invitation that could not be used, when it also offers Tailscale: that
+/// is tried only when the member asks for it.
+fn tailscale_left(join: &Join) -> Option<&Invitation> {
+    let invitation = match &join.step {
+        Step::Refused(refused) => &refused.invitation,
+        // Here the way that failed is the invitation's first address.
+        Step::Checking => {
+            join.form.setup.invitation.as_ref().filter(|i| !crate::invitation::private_address(&i.server))?
+        }
+        _ => return None,
+    };
+    route_choice::candidates(invitation)
+        .iter()
+        .any(|c| c.kind == route_choice::RouteKind::Tailscale)
+        .then_some(invitation)
+}
+
 /// Starts measuring or deciding the route, as `start_joining_with_prefs`.
 fn begin(core: &mut Core, join: &mut Join, invitation: Invitation, prefs: ConnectionPrefs) {
     join.error = None;
@@ -464,6 +481,14 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
                 prefs.allow_plain_public_login = true;
             }
             begin(core, join, refused.invitation, prefs);
+        }
+        ("use_tailscale", Step::Refused(_) | Step::Checking) => {
+            let Some(invitation) = tailscale_left(join).cloned() else {
+                return Err(ApiError::field("action", "This invitation has no Tailscale connection."));
+            };
+            // For this one invitation only; the setting itself is untouched.
+            let prefs = ConnectionPrefs { mode: route_choice::ConnectionMode::Tailscale, ..connection_prefs() };
+            begin(core, join, invitation, prefs);
         }
         ("retry", Step::Checking) => check(core, join, true),
         ("switch_mode", Step::Account) => {
@@ -1013,6 +1038,10 @@ fn text_field(id: &str, label: &str, value: &str, placeholder: Option<&str>, max
     }
 }
 
+fn use_tailscale() -> Action {
+    Action::new("use_tailscale", "Use Tailscale instead", Variant::Secondary)
+}
+
 pub(super) fn view(join: &Join) -> FlowView {
     let title = match (join.own_server, join.account_ok, join.direct_sign_in) {
         (true, true, _) => "Open a server on this PC",
@@ -1082,12 +1111,18 @@ pub(super) fn view(join: &Join) -> FlowView {
             } else {
                 view.blocks.push(Block::Warning { title: "Relay could not connect".into(), text: refused.message.clone() });
                 view.actions.push(another());
+                if tailscale_left(join).is_some() {
+                    view.actions.push(use_tailscale());
+                }
                 view.actions.push(Action::new("retry", "Try again", Variant::Primary));
             }
         }
         Step::Private(state) => {
             view.blocks.push(Block::Text {
-                text: "Your friend shared this server over Tailscale. Connect with your Tailscale account so Relay can reach it.".into(),
+                text: "This invitation uses Tailscale. Connect with your Tailscale account so Relay can reach the server.".into(),
+            });
+            view.blocks.push(Block::Note {
+                text: "Don't want a Tailscale account? Ask your friend to open Server settings, Hosting in Relay, choose to let friends join without Tailscale, and send you a new invitation.".into(),
             });
             let share = join
                 .form
@@ -1209,6 +1244,9 @@ pub(super) fn view(join: &Join) -> FlowView {
                     view.blocks.push(Block::Warning { title: "Relay could not connect".into(), text: error.clone() });
                 }
                 view.actions.push(another());
+                if tailscale_left(join).is_some() {
+                    view.actions.push(use_tailscale());
+                }
                 view.actions.push(Action::new("retry", "Try again", Variant::Primary));
             }
             _ => {
