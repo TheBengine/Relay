@@ -538,7 +538,31 @@ fn communities_list(core: &mut Core, _: &Value) -> Result<Value, ApiError> {
             }));
         }
     }
-    Ok(json!({ "communities": list }))
+    let resume = page_login(
+        super::media::prefs_get::<bool>(PAGE_SIGNED_OUT).unwrap_or(false),
+        signed_in.iter().map(|(bootstrap, url)| (bootstrap.user.username.as_str(), *url, *url == current)),
+    );
+    Ok(json!({ "communities": list, "resume": resume }))
+}
+
+/// Set while the person has logged out of the window on purpose.
+pub(super) const PAGE_SIGNED_OUT: &str = "page_signed_out";
+
+/// The open login the page signs in with by itself. The page can lose its own
+/// sign-in (a cleared browser profile, a start where no server answered) while
+/// Relay is still signed in to servers; then nobody should have to click.
+fn page_login<'a>(signed_out: bool, open: impl Iterator<Item = (&'a str, &'a str, bool)>) -> Option<String> {
+    if signed_out {
+        return None;
+    }
+    let mut open: Vec<_> = open.collect();
+    open.sort_by_key(|(_, _, current)| !current);
+    open.first().map(|(name, url, _)| format!("{name}@{url}"))
+}
+
+/// See [`friends::saved_login`].
+pub(super) fn saved_friends_login() -> Option<(String, String, relay_protocol::User)> {
+    friends::saved_login()
 }
 
 /// The servers that should be connected and are not: `state` is `away` (Relay
@@ -795,6 +819,15 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_signs_in_with_the_open_login_unless_the_person_logged_out() {
+        let open = [("alex", "https://people.example", false), ("Alex", "https://one.example", true)];
+        assert_eq!(page_login(false, open.into_iter()).as_deref(), Some("Alex@https://one.example"));
+        assert_eq!(page_login(false, open.into_iter().take(1)).as_deref(), Some("alex@https://people.example"));
+        assert_eq!(page_login(true, open.into_iter()), None);
+        assert_eq!(page_login(false, std::iter::empty()), None);
+    }
 
     #[test]
     fn every_registered_name_is_a_catalogued_relay_only_method() {

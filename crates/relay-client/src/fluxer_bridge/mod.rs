@@ -1271,6 +1271,13 @@ pub(crate) fn run(
         core.urls.entry(server_id.clone()).or_insert(url);
         saved.push(Saved { server_id, name });
     }
+    // Friends has its own saved login too, and is no community in that list.
+    if let Some((url, server_id, user)) = (!smoke_run).then(relay_only::saved_friends_login).flatten() {
+        if own.is_none() {
+            own = Some((server_id.clone(), user));
+        }
+        core.keep(&url, &server_id);
+    }
     core.engine.set_saved(saved);
     core.engine.set_own(own, core.preferred.clone());
     prepare_startup(&core);
@@ -1407,8 +1414,18 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        // Development runs only: no browser is started here.
+        // Development runs only: no browser is started here. A test reads the
+        // address from this file, since the log leaves addresses out.
         log_line!("bridge", "open in a browser: {url}");
+        if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER") {
+            use std::io::Write;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(file)
+                .and_then(|mut file| writeln!(file, "{url}"))
+                .map_err(|error| error.to_string())?;
+        }
         Ok(())
     }
 }

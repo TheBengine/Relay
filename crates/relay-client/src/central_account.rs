@@ -533,6 +533,9 @@ fn checked_account_at(
 }
 
 type SavedSession = crate::credential_vault::CentralSession;
+/// The account service ended the sign-in. Friends and communities have logins
+/// of their own and stay open.
+pub const SESSION_ENDED: &str = "Your Relay account session ended. Sign in again.";
 const SAVE_WARNING: &str =
     "Relay could not remember your account on this PC. You can stay signed in for this session.";
 const RETRY_WARNING: &str = "Reconnecting to your Relay account. Your saved sign-in is kept; you do not need to enter your password again.";
@@ -1162,7 +1165,7 @@ fn refresh_session(
                 if let Some(persistence) = &persistence {
                     persistence.reject(&cancel)?;
                 }
-                return Err("Your Relay account session ended. Sign in again.");
+                return Err(SESSION_ENDED);
             }
             Err(_) => {
                 if attempt == 0 {
@@ -1593,7 +1596,7 @@ impl Controller {
                 self.warning = Some(RETRY_WARNING);
             } else {
                 self.error
-                    .get_or_insert("Your Relay account session ended. Sign in again.");
+                    .get_or_insert(SESSION_ENDED);
             }
         }
         browser

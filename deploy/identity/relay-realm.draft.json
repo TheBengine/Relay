@@ -3,6 +3,8 @@
   "enabled": false,
   "displayName": "Relay Account",
   "sslRequired": "all",
+  "offlineSessionIdleTimeout": 31536000,
+  "offlineSessionMaxLifespanEnabled": false,
   "registrationAllowed": true,
   "registrationEmailAsUsername": false,
   "loginWithEmailAllowed": false,
@@ -46,7 +48,7 @@
       "redirectUris": ["http://127.0.0.1:4583/relay-account/callback"],
       "webOrigins": [],
       "defaultClientScopes": ["basic", "profile"],
-      "optionalClientScopes": [],
+      "optionalClientScopes": ["offline_access"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "oauth2.device.authorization.grant.enabled": "false"

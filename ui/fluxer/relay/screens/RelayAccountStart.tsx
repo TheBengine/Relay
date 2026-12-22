@@ -14,7 +14,7 @@ import {AuthCardVariant, AuthLayoutContentMode} from '@app/features/auth/state/A
 import {Button} from '@app/features/ui/button/Button';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {setStartLoginCompleter} from '../RelayStartup';
 import {RelayHost} from '../host/RelayHost';
@@ -40,6 +40,8 @@ interface SavedCommunity {
 
 interface CommunitiesResponse {
 	communities: Array<SavedCommunity>;
+	/** A login that is open in Relay's core, to sign the page in with. */
+	resume?: string | null;
 }
 
 export const RelayAccountStart = observer(function RelayAccountStart({
@@ -56,6 +58,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 	const [account, setAccount] = useState<'unknown' | 'unavailable' | 'available' | 'connected'>('unknown');
 	const [guest, setGuest] = useState(false);
 	const [communities, setCommunities] = useState<Array<SavedCommunity>>([]);
+	const [resume, setResume] = useState<string | null>(null);
 
 	const reloadStartData = useCallback(() => {
 		if (!RelayHost.connected) return;
@@ -69,6 +72,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		RelayHost.call<CommunitiesResponse>('communities.list')
 			.then((result) => {
 				setCommunities((result.communities ?? []).filter((item) => !item.guest));
+				setResume(result.resume ?? null);
 			})
 			.catch(() => undefined);
 	}, []);
@@ -103,6 +107,15 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		},
 		[i18n, onLoginComplete, reloadStartData, runtimeSnapshot],
 	);
+
+	// Relay is still signed in to a server, only this page is not: carry on
+	// without asking. Relay says nothing after the person logged out.
+	const resumed = useRef<string | null>(null);
+	useEffect(() => {
+		if (!resume || !runtimeSnapshot || resumed.current === resume) return;
+		resumed.current = resume;
+		void finish({login: resume});
+	}, [finish, resume, runtimeSnapshot]);
 
 	useEffect(() => {
 		setStartLoginCompleter(finish);

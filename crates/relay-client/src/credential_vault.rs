@@ -104,20 +104,40 @@ fn encode_full(
     {
         return Err("Invalid session for remembered login.".into());
     }
-    let bytes = serde_json::to_vec(&StoredSession {
+    let mut stored = StoredSession {
         version: if authority.is_some() { 2 } else { 1 },
         url,
         server_id: server_id.into(),
         session: session.clone(),
         authority: authority.cloned(),
         host: host.cloned(),
-    })
-    .map_err(|_| "Cannot prepare remembered login.")?;
-    if bytes.len() > 4096 {
+    };
+    let pack = |stored: &StoredSession| {
+        serde_json::to_vec(stored).map_err(|_| "Cannot prepare remembered login.".to_string())
+    };
+    let mut bytes = pack(&stored)?;
+    // Windows refuses a larger entry, and then the login is gone after the
+    // next start. A long profile text is not worth that: the server sends the
+    // profile again, and the oldest former addresses matter least.
+    if bytes.len() > VAULT_LIMIT {
+        stored.session.user.profile = Default::default();
+        bytes = pack(&stored)?;
+    }
+    while bytes.len() > VAULT_LIMIT
+        && stored
+            .authority
+            .as_mut()
+            .is_some_and(|authority| authority.previous_urls.pop().is_some())
+    {
+        bytes = pack(&stored)?;
+    }
+    if bytes.len() > VAULT_LIMIT {
         return Err("The remembered login is too large.".into());
     }
     Ok(bytes)
 }
+/// `CRED_MAX_CREDENTIAL_BLOB_SIZE`: the most Windows keeps in one entry.
+const VAULT_LIMIT: usize = 5 * 512;
 fn decode(url: &str, bytes: &[u8]) -> Result<RememberedSession, String> {
     if bytes.len() > 4096 {
         return Err("The remembered login is invalid.".into());
@@ -713,6 +733,30 @@ mod tests {
             pin
         );
         assert!(encode("https://one.example", "", &session).is_err());
+    }
+    #[test]
+    fn a_login_with_much_around_it_still_fits_in_the_windows_vault() {
+        let pin = "6f6087b7-a4a8-4dba-b4c5-58bf76b59d6b";
+        let mut session = Session {
+            token: "x".repeat(43),
+            user: relay_protocol::User {
+                id: "fixture-user".into(),
+                username: "fixture".into(),
+                ..Default::default()
+            },
+        };
+        session.user.profile.display_name = "\u{1f600}".repeat(32);
+        let small = encode("https://one.example", pin, &session).unwrap();
+        assert_eq!(decode("https://one.example", &small).unwrap().session.user, session.user);
+        // The longest texts a server takes, and then some.
+        session.user.profile.bio = "\u{1f600}".repeat(700);
+        let bytes = encode("https://one.example", pin, &session).unwrap();
+        assert!(bytes.len() <= VAULT_LIMIT);
+        let login = decode("https://one.example", &bytes).unwrap();
+        assert_eq!(login.session.token, session.token);
+        assert_eq!(login.session.user.id, "fixture-user");
+        assert_eq!(login.session.user.username, "fixture");
+        assert_eq!(login.server_id.as_deref(), Some(pin));
     }
     #[test]
     fn legacy_login_requires_a_known_pin_and_unknown_versions_never_resume() {
