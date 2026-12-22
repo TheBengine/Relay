@@ -23,6 +23,15 @@ the score, up to 100 ms. The helper reassesses open alternatives every three sec
 improves the score by 10% (at least 5 ms, at most 25 ms). Reported latency
 excludes these scoring adjustments.
 
+The helper asks the router for a UDP port (UPnP, PCP or NAT-PMP), so a direct
+path also works behind routers where both ends knocking at once fails. Only
+its own encrypted Iroh port is opened; a router with this turned off is left
+alone, and the relay stays available.
+
+Public relays limit how much one connection may send. The sender holds back
+as soon as the round trip grows, and picture packets older than 0.7 seconds are
+dropped, so a shared screen gets worse there but voice stays on time.
+
 Each peer chooses its own outbound path. Update the helper on the client
 and host to apply the policy in both directions. The extra API listener is on loopback only.
 No new inbound Docker port is needed. A helper startup failure stops the
