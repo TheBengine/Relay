@@ -5,7 +5,10 @@
 //! token in the invitation, and then reaches only what `policy` allows. The
 //! community sees a friend as a private-network peer with an address the host
 //! assigned, exactly as it does for Tailscale.
-use crate::{policy, protocol, Network};
+use crate::{
+    media::{Framing, ShortBacklog},
+    policy, protocol, Network,
+};
 use anyhow::Result;
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
@@ -30,7 +33,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use tokio::{net::UdpSocket, sync::Semaphore, task::JoinHandle, time::timeout};
+use tokio::{io::AsyncWriteExt, net::UdpSocket, sync::Semaphore, task::JoinHandle, time::timeout};
 
 /// Friends connected at once, and streams each of them may have open.
 const MAX_CONNECTIONS: usize = 64;
@@ -285,6 +288,7 @@ async fn forward(
     if !policy::request_allowed(request.method(), request.uri(), request.headers()) {
         return plain(StatusCode::FORBIDDEN, "Not available");
     }
+    let video = request.uri().path() == crate::media::SERVER_PATH;
     let upgrading = policy::is_upgrade(request.headers());
     let client_upgrade = upgrading.then(|| hyper::upgrade::on(&mut request));
     let (parts, body) = request.into_parts();
@@ -322,15 +326,23 @@ async fn forward(
         if let Some(client_upgrade) = client_upgrade {
             let server_upgrade = hyper::upgrade::on(&mut response);
             tokio::spawn(async move {
-                if let (Ok(mut client), Ok(mut server)) =
-                    (client_upgrade.await, server_upgrade.await)
-                {
-                    let _ = tokio::io::copy_bidirectional(
-                        &mut TokioIo::new(&mut client),
-                        &mut TokioIo::new(&mut server),
-                    )
-                    .await;
+                let (Ok(client), Ok(server)) = (client_upgrade.await, server_upgrade.await) else {
+                    return;
+                };
+                let (mut client, mut server) = (TokioIo::new(client), TokioIo::new(server));
+                if !video {
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+                    return;
                 }
+                let (mut from_client, mut to_client) = tokio::io::split(client);
+                let (from_server, mut to_server) = tokio::io::split(server);
+                let backlog = ShortBacklog::new(connection);
+                tokio::select! {
+                    _ = tokio::io::copy(&mut from_client, &mut to_server) => {},
+                    _ = crate::media::pass_on(from_server, &mut to_client, Framing::WebSocket, backlog) => {},
+                }
+                let _ = to_client.shutdown().await;
+                let _ = to_server.shutdown().await;
             });
         }
     }

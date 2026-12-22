@@ -5,7 +5,7 @@
 //! Tailscale route. Nothing here looks at the traffic; the host decides what a
 //! friend may reach.
 use crate::{
-    media::ShortBacklog,
+    media::{Framing, ShortBacklog},
     path::{self, PathInfo},
     protocol::{self, ALPN},
     Network,
@@ -330,22 +330,39 @@ async fn gateway_loop(listener: TcpListener, link: Link) {
 }
 
 /// One local connection becomes one stream. Only a video connection is looked
-/// at: its packets are thrown away when they are too old to be of use.
+/// at: its old pictures are left out when the way to the host is slow.
 async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
     let connection = ensure_connection(&link).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     let (mut read, mut write) = socket.into_split();
+    let (answered, accepted) = tokio::sync::oneshot::channel();
     let upstream = async {
-        if let Some(rest) = video_request(&mut read, &mut send).await? {
-            let packets = rest.as_slice().chain(read);
-            crate::media::send_from_app(packets, &mut send, ShortBacklog::new(connection.clone())).await;
-        } else {
-            tokio::io::copy(&mut read, &mut send).await?;
+        if let Some((framing, rest)) = video_request(&mut read, &mut send).await? {
+            // The application waits for the same answer before it sends video.
+            if accepted.await.unwrap_or(false) {
+                let packets = rest.as_slice().chain(read);
+                let backlog = ShortBacklog::new(connection.clone());
+                crate::media::pass_on(packets, &mut send, framing, backlog).await;
+                send.finish()?;
+                return Ok(());
+            }
+            send.write_all(&rest).await?;
         }
+        tokio::io::copy(&mut read, &mut send).await?;
         send.finish()?;
         Ok::<_, anyhow::Error>(())
     };
     let downstream = async {
+        const ACCEPTED: &[u8] = b"HTTP/1.1 101 ";
+        let mut start = Vec::new();
+        while start.len() < ACCEPTED.len() {
+            let known = start.len();
+            if recv.read_buf(&mut start).await? == 0 {
+                break;
+            }
+            write.write_all(&start[known..]).await?;
+        }
+        let _ = answered.send(start.starts_with(ACCEPTED));
         tokio::io::copy(&mut recv, &mut write).await?;
         write.shutdown().await?;
         Ok::<_, anyhow::Error>(())
@@ -355,23 +372,25 @@ async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
 }
 
 /// Passes on the start of what the application sends. For a request to open a
-/// video connection that is the whole request, and the answer is whatever came
+/// video connection that is the whole request, and the answer has whatever came
 /// after it. Anything else is left to the caller.
 async fn video_request(
     read: &mut (impl AsyncRead + Unpin),
     send: &mut (impl AsyncWrite + Unpin),
-) -> Result<Option<Vec<u8>>> {
-    const MAX_REQUEST: usize = 4096;
-    let wanted = format!("POST {} ", crate::media::PATH).into_bytes();
+) -> Result<Option<(Framing, Vec<u8>)>> {
+    const MAX_REQUEST: usize = 32 * 1024;
+    let kinds = [Framing::Lengths, Framing::WebSocket].map(|kind| (kind, kind.request().into_bytes()));
     let mut head = Vec::new();
     loop {
-        let compared = head.len().min(wanted.len());
+        let kind = kinds.iter().find(|(_, wanted)| {
+            let compared = head.len().min(wanted.len());
+            head[..compared] == wanted[..compared]
+        });
         let ended = head.windows(4).position(|end| end == b"\r\n\r\n");
-        let video = head[..compared] == wanted[..compared];
-        if !video || ended.is_some() || head.len() > MAX_REQUEST || read.read_buf(&mut head).await? == 0 {
-            let end = ended.filter(|_| video).map(|at| at + 4);
-            send.write_all(&head[..end.unwrap_or(head.len())]).await?;
-            return Ok(end.map(|end| head.split_off(end)));
+        if kind.is_none() || ended.is_some() || head.len() > MAX_REQUEST || read.read_buf(&mut head).await? == 0 {
+            let video = kind.zip(ended).map(|((kind, _), at)| (*kind, at + 4));
+            send.write_all(&head[..video.map_or(head.len(), |(_, end)| end)]).await?;
+            return Ok(video.map(|(kind, end)| (kind, head.split_off(end))));
         }
     }
 }
@@ -437,16 +456,19 @@ mod tests {
     #[tokio::test]
     async fn only_a_video_request_is_taken_apart() {
         let video = format!("POST {} HTTP/1.1\r\nHost: relay\r\n\r\n", crate::media::PATH);
+        let server = "GET /api/rtc/media HTTP/1.1\r\nHost: relay\r\n\r\n".to_owned();
         for (sent, passed_on, rest) in [
-            (format!("{video}\0\x05hello"), video.clone(), Some(&b"\0\x05hello"[..])),
-            (video.clone(), video.clone(), Some(&b""[..])),
+            (format!("{video}\0\x05hello"), video.clone(), Some((Framing::Lengths, &b"\0\x05hello"[..]))),
+            (video.clone(), video.clone(), Some((Framing::Lengths, &b""[..]))),
+            (server.clone(), server.clone(), Some((Framing::WebSocket, &b""[..]))),
+            ("GET /api/rtc/ HTTP/1.1\r\n\r\n".into(), "GET /api/rtc/ HTTP/1.1\r\n\r\n".into(), None),
             ("GET /api/health HTTP/1.1\r\n\r\n".into(), "GET /api/health HTTP/1.1\r\n\r\n".into(), None),
             ("POST /_relay/mediator HTTP/1.1\r\n\r\n".into(), "POST /_relay/mediator HTTP/1.1\r\n\r\n".into(), None),
             ("POST /_rel".into(), "POST /_rel".into(), None),
         ] {
             let mut out = Vec::new();
             let found = video_request(&mut sent.as_bytes(), &mut out).await.unwrap();
-            assert_eq!(found.as_deref(), rest, "{sent}");
+            assert_eq!(found.as_ref().map(|(kind, rest)| (*kind, rest.as_slice())), rest, "{sent}");
             assert_eq!(out, passed_on.as_bytes());
             // The same when it arrives one byte at a time.
             let (mut near, mut far) = tokio::io::duplex(1);
@@ -455,10 +477,10 @@ mod tests {
             let mut out = Vec::new();
             let mut left = video_request(&mut far, &mut out).await.unwrap();
             assert_eq!(left.is_some(), rest.is_some());
-            far.read_to_end(left.as_mut().unwrap_or(&mut out)).await.unwrap();
+            far.read_to_end(left.as_mut().map_or(&mut out, |(_, rest)| rest)).await.unwrap();
             writer.await.unwrap().unwrap();
             assert_eq!(out, passed_on.as_bytes());
-            assert_eq!(left.as_deref(), rest);
+            assert_eq!(left.as_ref().map(|(kind, rest)| (*kind, rest.as_slice())), rest);
         }
     }
 }

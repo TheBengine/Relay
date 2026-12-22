@@ -4,6 +4,10 @@
 mod common;
 
 use common::*;
+use futures_util::{
+    stream::{SplitSink, SplitStream},
+    SinkExt, StreamExt,
+};
 use relay_iroh::{
     client::{Client, RouteSpec},
     host::{HostConfig, HostService},
@@ -14,6 +18,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+use tokio_tungstenite::{tungstenite::Message, WebSocketStream};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream, UdpSocket},
@@ -127,10 +132,95 @@ enum Sharing {
     Friend,
 }
 
+/// The two ways an application reaches the video server.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    /// `/_relay/media`, straight from the host's helper.
+    Helper,
+    /// `/api/rtc/media`, a WebSocket of the community's server.
+    Server,
+}
+
+/// A community whose server offers its own way to the video server.
+async fn with_video(community: u16, sfu: u16) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut head = [0u8; 19];
+                while socket.peek(&mut head).await.unwrap() < head.len() {
+                    sleep(Duration::from_millis(1)).await;
+                }
+                if head != *b"GET /api/rtc/media " {
+                    let mut plain = TcpStream::connect(("127.0.0.1", community)).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut socket, &mut plain).await;
+                    return;
+                }
+                // As relay-server does it: a packet with its length per message.
+                let (mut to, mut from) = tokio_tungstenite::accept_async(socket).await.unwrap().split();
+                let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+                udp.connect(("127.0.0.1", sfu)).await.unwrap();
+                let mut packet = [0u8; 2048];
+                loop {
+                    tokio::select! {
+                        Some(Ok(message)) = from.next() => {
+                            if message.is_binary() {
+                                udp.send(&message.into_data()[2..]).await.unwrap();
+                            }
+                        }
+                        Ok(n) = udp.recv(&mut packet) => {
+                            if to.send(framed(&packet[..n]).into()).await.is_err() {
+                                return;
+                            }
+                        }
+                        else => return,
+                    }
+                }
+            });
+        }
+    });
+    port
+}
+
+fn framed(packet: &[u8]) -> Vec<u8> {
+    [&(packet.len() as u16).to_be_bytes(), packet].concat()
+}
+
+/// The application's end of its video connection.
+enum FromHost {
+    Helper(tokio::net::tcp::OwnedReadHalf),
+    Server(SplitStream<WebSocketStream<TcpStream>>),
+}
+enum ToHost {
+    Helper(tokio::net::tcp::OwnedWriteHalf),
+    Server(SplitSink<WebSocketStream<TcpStream>, Message>),
+}
+impl FromHost {
+    async fn packet(&mut self) -> Vec<u8> {
+        match self {
+            Self::Helper(stream) => {
+                let mut packet = vec![0; stream.read_u16().await.unwrap().into()];
+                stream.read_exact(&mut packet).await.unwrap();
+                packet
+            }
+            Self::Server(stream) => stream.next().await.unwrap().unwrap().into_data()[2..].to_vec(),
+        }
+    }
+}
+impl ToHost {
+    async fn packet(&mut self, packet: &[u8]) {
+        match self {
+            Self::Helper(stream) => stream.write_all(&framed(packet)).await.unwrap(),
+            Self::Server(stream) => stream.send(framed(packet).into()).await.unwrap(),
+        }
+    }
+}
+
 /// One end talks and shares `video` bytes of picture per second, and the other
 /// listens, over a relay which takes `limit` bytes per second from each.
 /// The second second has a picture of at least `key_frame` packets.
-async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured {
+async fn call(way: Way, who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured {
     let (_relay, url) = relay(limit).await;
     let network = Network::OnlyRelay(url.clone());
     let community = community().await;
@@ -140,7 +230,7 @@ async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured 
     let host = HostService::start(HostConfig {
         secret_key: iroh::SecretKey::from_bytes(&token::random_bytes::<32>().unwrap()),
         token: token.clone(),
-        peer_port: community.tcp,
+        peer_port: with_video(community.tcp, sfu.local_addr().unwrap().port()).await,
         ingress_token: INGRESS.into(),
         udp_port: voice.local_addr().unwrap().port(),
         media_udp_port: sfu.local_addr().unwrap().port(),
@@ -160,21 +250,31 @@ async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured 
     let app = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     app.connect(("127.0.0.1", route.voice_udp_port)).await.unwrap();
     let mut tunnel = TcpStream::connect(route.http).await.unwrap();
-    tunnel.write_all(b"POST /_relay/media HTTP/1.1\r\nHost: relay\r\nConnection: upgrade\r\nUpgrade: relay-media-v1\r\nContent-Length: 0\r\n\r\n").await.unwrap();
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        head.push(tunnel.read_u8().await.unwrap());
-    }
-    assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+    let (mut from_host, mut to_host) = match way {
+        Way::Helper => {
+            tunnel.write_all(b"POST /_relay/media HTTP/1.1\r\nHost: relay\r\nConnection: upgrade\r\nUpgrade: relay-media-v1\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(tunnel.read_u8().await.unwrap());
+            }
+            assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+            let (from, to) = tunnel.into_split();
+            (FromHost::Helper(from), ToHost::Helper(to))
+        }
+        Way::Server => {
+            let url = format!("ws://{}/api/rtc/media", route.http);
+            let (socket, _) = tokio_tungstenite::client_async(url, tunnel).await.unwrap();
+            let (to, from) = socket.split();
+            (FromHost::Server(from), ToHost::Server(to))
+        }
+    };
     app.send(b"hello").await.unwrap();
     let mut buffer = [0u8; 2048];
     let (_, voice_peer) = timeout(Duration::from_secs(5), voice.recv_from(&mut buffer)).await.unwrap().unwrap();
-    tunnel.write_u16(5).await.unwrap();
-    tunnel.write_all(b"hello").await.unwrap();
+    to_host.packet(b"hello").await;
     let (_, sfu_peer) = timeout(Duration::from_secs(5), sfu.recv_from(&mut buffer)).await.unwrap().unwrap();
 
     let app = Arc::new(app);
-    let (mut from_host, mut to_host) = tunnel.into_split();
 
     let start = Instant::now();
     let end = start + Duration::from_secs(9);
@@ -197,18 +297,19 @@ async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured 
         let seen = seen.clone();
         let sfu = sfu.clone();
         tokio::spawn(async move {
-            let mut packet = [0u8; 2048];
             loop {
-                let n = match who {
-                    Sharing::Host => {
-                        let n = from_host.read_u16().await.unwrap() as usize;
-                        from_host.read_exact(&mut packet[..n]).await.unwrap()
+                let packet = match who {
+                    Sharing::Host => from_host.packet().await,
+                    Sharing::Friend => {
+                        let mut packet = vec![0; 2048];
+                        let n = sfu.recv(&mut packet).await.unwrap();
+                        packet.truncate(n);
+                        packet
                     }
-                    Sharing::Friend => sfu.recv(&mut packet).await.unwrap(),
                 };
                 let at = u32::from_be_bytes(packet[4..8].try_into().unwrap());
                 let mut seen = seen.lock().unwrap();
-                seen.ms.push(age_ms(start, &packet[12..n]));
+                seen.ms.push(age_ms(start, &packet[12..]));
                 seen.key_frame += usize::from(at == KEY_FRAME);
             }
         })
@@ -246,8 +347,7 @@ async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured 
                             sfu.send_to(&packet, sfu_peer).await.unwrap();
                         }
                         Sharing::Friend => {
-                            to_host.write_u16(1100).await.unwrap();
-                            to_host.write_all(&packet).await.unwrap();
+                            to_host.packet(&packet).await;
                         }
                     }
                     seen.lock().unwrap().sent += 1;
@@ -280,7 +380,7 @@ async fn call(who: Sharing, limit: u32, video: u32, key_frame: u32) -> Measured 
     host.stop().await;
     let take = |ages: Arc<Mutex<Ages>>| std::mem::take(&mut *ages.lock().unwrap());
     let measured = Measured { voice: take(heard), video: take(seen), requests };
-    println!("{who:?} shares, limit {} kbit/s, picture {} kbit/s", limit / 125, video / 125);
+    println!("{way:?}, {who:?} shares, limit {} kbit/s, picture {} kbit/s", limit / 125, video / 125);
     measured.voice.say("voice");
     measured.video.say("picture");
     measured.requests.say("requests");
@@ -304,20 +404,30 @@ fn assert_usable(measured: &Measured) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_shared_screen_does_not_delay_voice_on_a_slow_relay() {
-    assert_usable(&call(Sharing::Host, 62_500, 125_000, 0).await);
+async fn a_shared_screen_stays_fresh_on_a_slow_relay() {
+    assert_usable(&call(Way::Helper, Sharing::Host, 62_500, 125_000, 0).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_friends_shared_screen_does_not_delay_voice_on_a_slow_relay() {
-    assert_usable(&call(Sharing::Friend, 62_500, 125_000, 0).await);
+async fn a_friends_shared_screen_stays_fresh_on_a_slow_relay() {
+    assert_usable(&call(Way::Helper, Sharing::Friend, 62_500, 125_000, 0).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_screen_through_the_server_stays_fresh_on_a_slow_relay() {
+    assert_usable(&call(Way::Server, Sharing::Host, 62_500, 125_000, 0).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friends_shared_screen_through_the_server_stays_fresh_on_a_slow_relay() {
+    assert_usable(&call(Way::Server, Sharing::Friend, 62_500, 125_000, 0).await);
 }
 
 /// A whole new picture takes 2.5 s here. It has to come through complete, or
 /// the other end sees nothing and asks for the next one, for ever.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_picture_gets_through_a_slow_relay_whole() {
-    let measured = call(Sharing::Host, 62_500, 13_200, 140).await;
+    let measured = call(Way::Helper, Sharing::Host, 62_500, 13_200, 140).await;
     assert_eq!(measured.video.key_frame, 140, "the large picture is not whole");
     assert_eq!(measured.video.ms.len(), measured.video.sent, "pictures after it are missing");
     let voice = &measured.voice;
