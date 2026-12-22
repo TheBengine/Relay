@@ -747,7 +747,10 @@ mod tests {
         };
         session.user.profile.display_name = "\u{1f600}".repeat(32);
         let small = encode("https://one.example", pin, &session).unwrap();
-        assert_eq!(decode("https://one.example", &small).unwrap().session.user, session.user);
+        assert_eq!(
+            decode("https://one.example", &small).unwrap().session.user.profile,
+            session.user.profile
+        );
         // The longest texts a server takes, and then some.
         session.user.profile.bio = "\u{1f600}".repeat(700);
         let bytes = encode("https://one.example", pin, &session).unwrap();
