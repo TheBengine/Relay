@@ -51,6 +51,21 @@ pub(crate) fn mapped(address: &str) -> Option<String> {
         .find_map(|r| r.map(address))
 }
 
+/// Attempts in a row that may fail over Iroh before the service goes back to
+/// its own HTTPS address.
+pub(crate) const MAX_FAILURES: u32 = 3;
+
+/// Iroh stopped answering for this service: use its own HTTPS address again.
+/// The account, session and storage always belonged to that address, so nothing
+/// else changes. The next sign-in may choose Iroh again. Returns whether the
+/// service was on Iroh.
+pub(crate) fn fall_back(origin: &str) -> bool {
+    let mut active = ACTIVE.write().unwrap_or_else(|e| e.into_inner());
+    let before = active.len();
+    active.retain(|route| route.origin != origin);
+    active.len() != before
+}
+
 pub(crate) fn clear() {
     ACTIVE.write().unwrap_or_else(|e| e.into_inner()).clear();
 }
@@ -169,6 +184,25 @@ mod tests {
         ] {
             assert!(b.map(other).is_none());
         }
+    }
+    #[test]
+    fn a_service_whose_iroh_route_stops_returns_to_its_own_address() {
+        let bind = |origin: &str, id: &str| {
+            ACTIVE.write().unwrap().push(Binding {
+                origin: origin.into(),
+                endpoint: id.repeat(64),
+                server_id: "service".into(),
+            })
+        };
+        // Names no other test uses: the routes are shared by the whole process.
+        bind("https://falls-back.example/people", "c");
+        bind("https://keeps-iroh.example", "d");
+        assert!(mapped("https://falls-back.example/people/api/events").is_some());
+        assert!(fall_back("https://falls-back.example/people"));
+        assert!(mapped("https://falls-back.example/people/api/events").is_none());
+        assert!(!fall_back("https://falls-back.example/people"));
+        assert!(mapped("https://keeps-iroh.example/api/events").is_some());
+        assert!(fall_back("https://keeps-iroh.example"));
     }
     #[test]
     fn discovery_checks_service_kind_identity_and_route() {
