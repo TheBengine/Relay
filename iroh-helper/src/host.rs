@@ -348,7 +348,11 @@ async fn voice_bridge(connection: Connection, udp_port: u16) {
         tokio::spawn(async move {
             let mut buffer = vec![0u8; MAX_DATAGRAM + 1];
             let mut drops = crate::DatagramDrops::default();
-            while let Ok(length) = socket.recv(&mut buffer).await {
+            loop {
+                let Ok(length) = socket.recv(&mut buffer).await else {
+                    crate::after_udp_error().await;
+                    continue;
+                };
                 if length > MAX_DATAGRAM {
                     continue;
                 }

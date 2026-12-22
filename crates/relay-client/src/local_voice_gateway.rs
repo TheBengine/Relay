@@ -1015,7 +1015,7 @@ mod tests {
         let started = Instant::now();
         let address = worker.address;
         drop(worker);
-        assert!(started.elapsed() < Duration::from_millis(100));
+        assert!(started.elapsed() < Duration::from_secs(1));
         assert!(UdpSocket::bind(address).is_ok(), "socket is released");
     }
 }

@@ -790,7 +790,7 @@ export const ConnectionsSection = observer(({snapshot}: SectionProps) => {
 			<Switch
 				label={<Trans>Use TCP voice if UDP is blocked</Trans>}
 				description={
-					<Trans>Account-free connections use this fallback automatically when voice packets cannot get through.</Trans>
+					<Trans>Relay switches to it only while voice packets cannot get through, and back when they can. Account-free connections always have it.</Trans>
 				}
 				value={draft.tcp_fallback_enabled}
 				onChange={(value) => set({tcp_fallback_enabled: value})}
