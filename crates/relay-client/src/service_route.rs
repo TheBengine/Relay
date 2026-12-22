@@ -205,6 +205,28 @@ mod tests {
         assert!(fall_back("https://keeps-iroh.example"));
     }
     #[test]
+    fn video_keeps_its_public_address_when_a_community_moves_to_iroh() {
+        use crate::embedded_network::{private_rtc_origin, routed};
+        let origin = "https://moves-to-iroh.example:8443";
+        assert_eq!(private_rtc_origin(origin, "service"), None);
+        let endpoint = "e".repeat(64);
+        iroh_route::open_for_test(&endpoint);
+        ACTIVE.write().unwrap().push(Binding {
+            origin: origin.into(),
+            endpoint: endpoint.clone(),
+            server_id: "service".into(),
+        });
+        // Chat and voice travel through Iroh, but the server's tickets still
+        // name its own wss:// address. Asking for a private one refused every
+        // camera and screen share there.
+        assert!(routed(origin));
+        assert_eq!(private_rtc_origin(origin, "service"), None);
+        // A community that has only its Iroh address still has to match it.
+        let private = format!("http://{endpoint}.iroh:4580");
+        assert_eq!(private_rtc_origin(&private, "service"), Some(private));
+        assert!(fall_back(origin));
+    }
+    #[test]
     fn discovery_checks_service_kind_identity_and_route() {
         let mut offer = Offer {
             server_id: "one".into(),

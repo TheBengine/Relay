@@ -2036,14 +2036,10 @@ impl Worker {
                             local_iroh || private_bridge&&crate::local_host::is_local_url(&connection.url),
                         )?;
                     } else {
-                        let private_origin = if crate::embedded_network::routed(&connection.url) {
-                            Some(connection.url.clone())
-                        } else if crate::local_host::is_local_url(&connection.url) {
-                            crate::local_host::embedded_address(&connection.server_id)
-                        } else {
-                            None
-                        };
-                        if let Some(origin) = private_origin {
+                        if let Some(origin) = crate::embedded_network::private_rtc_origin(
+                            &connection.url,
+                            &connection.server_id,
+                        ) {
                             crate::embedded_network::require_rtc_route(
                                 &ticket.url,
                                 &origin,
