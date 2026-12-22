@@ -1934,10 +1934,10 @@ fn slowmode_messages_in_the_fixed_sources_use_a_real_en_dash() {
 
 /// Friends re-login (21 Nov 2026): a session renews while it is used, so a
 /// signed-in person is not asked to sign in again every seven days. Renewal is
-/// sliding (idle limit) under an absolute cap from `created_at`; a row written
-/// before `created_at` existed is never extended.
+/// sliding, without an end while the session is used; a row written before
+/// `created_at` existed is never extended.
 #[tokio::test]
-async fn sessions_slide_while_used_under_an_absolute_cap() {
+async fn a_used_session_never_ends_by_itself() {
     let temp = tempfile::tempdir().unwrap();
     let state = AppState::open(temp.path(), "test", 0).unwrap();
     let app = router(state.clone());
@@ -1963,11 +1963,11 @@ async fn sessions_slide_while_used_under_an_absolute_cap() {
     assert_eq!(bootstrap().await.0, StatusCode::OK);
     assert!(expires() >= now() + crate::SESSION_IDLE - 60, "a used session slides forward");
 
-    // Near the absolute cap: renewal stops at created_at + cap, never beyond.
-    let created = now() - crate::SESSION_ABSOLUTE + 600;
-    set(now() + 60, created);
+    // However old the sign-in is, also one made by a server that ended
+    // sessions after 7, 30 or 180 days.
+    set(now() + 60, now() - 1000 * 24 * 3600);
     assert_eq!(bootstrap().await.0, StatusCode::OK);
-    assert_eq!(expires(), created + crate::SESSION_ABSOLUTE);
+    assert!(expires() >= now() + crate::SESSION_IDLE - 60);
 
     // A legacy row without created_at keeps its fixed expiry.
     let fixed = now() + 3600;

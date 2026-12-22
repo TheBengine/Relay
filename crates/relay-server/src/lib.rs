@@ -126,12 +126,12 @@ use subtle::ConstantTimeEq;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-/// A session lives `SESSION_IDLE` past its last authenticated use, and never
-/// longer than `SESSION_ABSOLUTE` after it was created. The token itself is
-/// unchanged by renewal: it stays bound to this server and was never sent
-/// anywhere else, so renewal adds no replay surface (security review R11).
-const SESSION_IDLE: u64 = 30 * 24 * 3600;
-const SESSION_ABSOLUTE: u64 = 180 * 24 * 3600;
+/// A session lives `SESSION_IDLE` past its last authenticated use: whoever
+/// uses Relay now and then is never asked to sign in again. Signing out, a new
+/// password, "sign out other sessions" and removal end it at once. The token
+/// itself is unchanged by renewal: it stays bound to this server and was never
+/// sent anywhere else, so renewal adds no replay surface (security review R11).
+const SESSION_IDLE: u64 = 365 * 24 * 3600;
 /// Renewal writes at most about once a day per session.
 const SESSION_RENEW_STEP: u64 = 24 * 3600;
 const TOKEN_LIFETIME: u64 = SESSION_IDLE;
@@ -1713,16 +1713,16 @@ fn new_session(db: &Connection, seal: &credential_seal::Seal, user: User) -> Api
     Ok(Session { token, user })
 }
 
-/// Slides a used session's expiry forward under its absolute cap. A row from
-/// before `created_at` existed (0) keeps its fixed expiry.
+/// Slides a used session's expiry forward. A row from before `created_at`
+/// existed (0) keeps its fixed expiry.
 fn renew_session(db: &Connection, hash: &str, expires: u64) -> ApiResult<u64> {
     let at = now();
     if expires.saturating_add(SESSION_RENEW_STEP) > at.saturating_add(SESSION_IDLE) {
         return Ok(expires);
     }
     db.execute(
-        "UPDATE sessions SET expires=MAX(expires,MIN(?2,created_at+?3)) WHERE token_hash=?1 AND created_at>0",
-        params![hash, at.saturating_add(SESSION_IDLE), SESSION_ABSOLUTE],
+        "UPDATE sessions SET expires=MAX(expires,?2) WHERE token_hash=?1 AND created_at>0",
+        params![hash, at.saturating_add(SESSION_IDLE)],
     )?;
     Ok(db.query_row("SELECT expires FROM sessions WHERE token_hash=?1", [hash], |r| r.get(0))?)
 }

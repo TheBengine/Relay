@@ -269,7 +269,12 @@ fn carry_out(core: &mut Core, plan: Plan, before: Option<Local>) -> Outcome {
         } => sign_in(core, username, host, password, invite, true),
         Plan::SecondFactor { ticket, code } => second_factor(core, &ticket, code),
         Plan::SignOut => Outcome::Now(match core.send(Command::Logout) {
-            Ok(()) => Response::no_content(),
+            Ok(()) => {
+                // The other saved servers stay connected, but the page must
+                // not sign in with them until the person does.
+                page_signed_out(true);
+                Response::no_content()
+            }
             Err(response) => response,
         }),
     }
@@ -894,7 +899,17 @@ fn second_factor(core: &mut Core, name: &str, code: String) -> Outcome {
     Outcome::Later(ticket)
 }
 
+fn page_signed_out(signed_out: bool) {
+    let known = super::media::prefs_get::<bool>(super::relay_only::PAGE_SIGNED_OUT).unwrap_or(false);
+    if known != signed_out {
+        if let Err(error) = super::media::prefs_set(super::relay_only::PAGE_SIGNED_OUT, &signed_out) {
+            log_line!("bridge", "could not save that the window is signed in or out: {error}");
+        }
+    }
+}
+
 fn signed_in(core: &mut Core, server: &Bootstrap) -> Response {
+    page_signed_out(false);
     let local = with_state(|state| state.local(core).clone());
     let user = with_view(core, &local, |core, view| {
         users::private(core.ids(), view, server, false)

@@ -96,11 +96,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev xvfb
-          cargo build --locked -p relay-server -p relay-client --no-default-features --features relay-client/web-ui-loopback --bin relay-server --bin relay-web
+          cargo build --locked -p relay-server -p relay-client --no-default-features --features relay-client/web-ui-loopback,relay-client/qa-loopback-identity,relay-server/qa-loopback-identity --bin relay-server --bin relay-web
       # A real browser against a real server: start, sign in, read and send a
       # message, join a call, open the settings. Any error in the page fails it.
       - name: Start, sign in, send a message
         run: xvfb-run -a python3 scripts/test-web-ui.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
+      # The files of the released Relay 2.0.12: whoever updates from it, or
+      # starts Relay again later, must not be asked to sign in.
+      - name: Update from 2.0.12 and stay signed in
+        run: python3 scripts/test-stay-signed-in.py --client "$RUNNER_TEMP/web" --bin target/debug --out "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

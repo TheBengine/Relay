@@ -123,6 +123,12 @@ fn session_urls(core: &Core) -> Vec<String> {
     urls
 }
 
+fn sign_out_action(enabled: bool) -> Action {
+    Action::new("sign_out", "Sign out of Relay", Variant::Secondary)
+        .enabled(enabled)
+        .confirm("Sign out of Relay?", "Relay forgets your Relay account and the saved logins of its servers on this PC.", "Sign out", None)
+}
+
 fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Option<Section> {
     let controller = state.controller.as_ref()?;
     let Some(provider) = controller.provider.as_ref() else {
@@ -139,15 +145,13 @@ fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Opt
         "Remember your Relay account and connected servers in Windows' protected credential storage. Sign out to remove saved logins.",
         stay_signed_in(),
     ));
+    // Friends has a login of its own, which outlives the account's.
+    let friends_open = matches!(friends, super::friends::Status::Connected);
     if let Some(account) = &controller.account {
         let handle = format!("@{}", account.handle);
         section.blocks.push(Block::Code { text: handle.clone(), copy: Some(handle) });
         section.blocks.push(Block::Link { text: "Manage password, authenticator and recovery".into(), url: provider.management_url() });
-        section.actions.push(
-            Action::new("sign_out", "Sign out of Relay", Variant::Secondary)
-                .enabled(state.cleaning.is_none())
-                .confirm("Sign out of Relay?", "Relay forgets your Relay account and the saved logins of its servers on this PC.", "Sign out", None),
-        );
+        section.actions.push(sign_out_action(state.cleaning.is_none()));
         if controller.short_lived_login() {
             section.actions.push(Action::new("renew", "Renew saved login", Variant::Secondary));
         }
@@ -178,13 +182,24 @@ fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Opt
         section.blocks.push(Block::Status { text: text.into(), busy: true });
         section.actions.push(Action::new("cancel_sign_in", "Cancel sign-in", Variant::Secondary));
     } else {
-        section.actions.push(Action::new("register", "Create a Relay account", Variant::Secondary).enabled(state.cleaning.is_none()));
-        section.actions.push(Action::new("sign_in", "Sign in to Relay account", Variant::Primary).enabled(state.cleaning.is_none()));
+        if friends_open {
+            section.actions.push(sign_out_action(state.cleaning.is_none()));
+        } else {
+            section.actions.push(Action::new("register", "Create a Relay account", Variant::Secondary).enabled(state.cleaning.is_none()));
+        }
+        let label = if friends_open { "Confirm your Relay account" } else { "Sign in to Relay account" };
+        section.actions.push(Action::new("sign_in", label, Variant::Primary).enabled(state.cleaning.is_none()));
     }
     if state.cleaning.is_some() {
         section.blocks.push(Block::Status { text: "Removing the previous account's saved logins…".into(), busy: true });
     }
-    for problem in [controller.error.map(str::to_owned), state.cleanup_error.clone()].into_iter().flatten() {
+    let ended = friends_open && controller.error == Some(crate::central_account::SESSION_ENDED);
+    if ended {
+        section.blocks.push(Block::Note {
+            text: "You are still signed in to Friends and your servers. Relay asks you to confirm your Relay account in the browser only when you join another server with it.".into(),
+        });
+    }
+    for problem in [controller.error.filter(|_| !ended).map(str::to_owned), state.cleanup_error.clone()].into_iter().flatten() {
         section.blocks.push(Block::Error { text: problem });
     }
     if let Some(warning) = controller.warning {
