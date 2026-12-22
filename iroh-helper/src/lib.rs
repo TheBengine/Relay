@@ -8,6 +8,7 @@
 //!
 //! It runs as its own small program, like `relay-network`, so its dependencies
 //! stay out of the main application.
+mod calm;
 pub mod client;
 pub mod control;
 pub mod host;
@@ -34,6 +35,10 @@ pub enum Network {
     Internet,
     /// One loopback address, no relay and no directory. Tests and local checks.
     Loopback,
+    /// Only this relay, never a direct path. Tests of a call which has to go
+    /// through a relay.
+    #[doc(hidden)]
+    OnlyRelay(iroh::RelayUrl),
 }
 
 /// Binds one endpoint. A friend binds one with a fresh key; a host with its own.
@@ -64,6 +69,11 @@ pub(crate) async fn bind_alpns(
             .clear_ip_transports()
             .relay_mode(RelayMode::Disabled)
             .bind_addr("127.0.0.1:0")?,
+        Network::OnlyRelay(url) => Endpoint::builder(presets::Minimal)
+            .clear_address_lookup()
+            .portmapper_config(PortmapperConfig::Disabled)
+            .clear_ip_transports()
+            .relay_mode(RelayMode::custom([url.clone()])),
     }
     .path_selector(std::sync::Arc::new(path_selector::AdaptivePaths))
     .alpns(alpns)

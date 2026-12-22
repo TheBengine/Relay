@@ -5,6 +5,7 @@
 //! Tailscale route. Nothing here looks at the traffic; the host decides what a
 //! friend may reach.
 use crate::{
+    media::ShortBacklog,
     path::{self, PathInfo},
     protocol::{self, ALPN},
     Network,
@@ -22,7 +23,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::AsyncWriteExt,
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{TcpListener, TcpStream, UdpSocket},
     task::JoinHandle,
     time::timeout,
@@ -328,13 +329,19 @@ async fn gateway_loop(listener: TcpListener, link: Link) {
     }
 }
 
-/// One local connection becomes one stream. The bytes are not looked at.
+/// One local connection becomes one stream. Only a video connection is looked
+/// at: its packets are thrown away when they are too old to be of use.
 async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
     let connection = ensure_connection(&link).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     let (mut read, mut write) = socket.into_split();
     let upstream = async {
-        tokio::io::copy(&mut read, &mut send).await?;
+        if let Some(rest) = video_request(&mut read, &mut send).await? {
+            let packets = rest.as_slice().chain(read);
+            crate::media::send_from_app(packets, &mut send, ShortBacklog::new(connection.clone())).await;
+        } else {
+            tokio::io::copy(&mut read, &mut send).await?;
+        }
         send.finish()?;
         Ok::<_, anyhow::Error>(())
     };
@@ -345,6 +352,28 @@ async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
     };
     let _ = tokio::try_join!(upstream, downstream);
     Ok(())
+}
+
+/// Passes on the start of what the application sends. For a request to open a
+/// video connection that is the whole request, and the answer is whatever came
+/// after it. Anything else is left to the caller.
+async fn video_request(
+    read: &mut (impl AsyncRead + Unpin),
+    send: &mut (impl AsyncWrite + Unpin),
+) -> Result<Option<Vec<u8>>> {
+    const MAX_REQUEST: usize = 4096;
+    let wanted = format!("POST {} ", crate::media::PATH).into_bytes();
+    let mut head = Vec::new();
+    loop {
+        let compared = head.len().min(wanted.len());
+        let ended = head.windows(4).position(|end| end == b"\r\n\r\n");
+        let video = head[..compared] == wanted[..compared];
+        if !video || ended.is_some() || head.len() > MAX_REQUEST || read.read_buf(&mut head).await? == 0 {
+            let end = ended.filter(|_| video).map(|at| at + 4);
+            send.write_all(&head[..end.unwrap_or(head.len())]).await?;
+            return Ok(end.map(|end| head.split_off(end)));
+        }
+    }
 }
 
 /// The application's voice packets, sent on to the host. Before the first
@@ -397,6 +426,39 @@ async fn voice_in_loop(connection: Connection, link: Link) {
         let to = *link.voice_app.lock().unwrap();
         if let (Some(to), true) = (to, datagram.len() <= MAX_DATAGRAM) {
             let _ = link.voice_socket.send_to(&datagram, to).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_a_video_request_is_taken_apart() {
+        let video = format!("POST {} HTTP/1.1\r\nHost: relay\r\n\r\n", crate::media::PATH);
+        for (sent, passed_on, rest) in [
+            (format!("{video}\0\x05hello"), video.clone(), Some(&b"\0\x05hello"[..])),
+            (video.clone(), video.clone(), Some(&b""[..])),
+            ("GET /api/health HTTP/1.1\r\n\r\n".into(), "GET /api/health HTTP/1.1\r\n\r\n".into(), None),
+            ("POST /_relay/mediator HTTP/1.1\r\n\r\n".into(), "POST /_relay/mediator HTTP/1.1\r\n\r\n".into(), None),
+            ("POST /_rel".into(), "POST /_rel".into(), None),
+        ] {
+            let mut out = Vec::new();
+            let found = video_request(&mut sent.as_bytes(), &mut out).await.unwrap();
+            assert_eq!(found.as_deref(), rest, "{sent}");
+            assert_eq!(out, passed_on.as_bytes());
+            // The same when it arrives one byte at a time.
+            let (mut near, mut far) = tokio::io::duplex(1);
+            let bytes = sent.clone().into_bytes();
+            let writer = tokio::spawn(async move { near.write_all(&bytes).await });
+            let mut out = Vec::new();
+            let mut left = video_request(&mut far, &mut out).await.unwrap();
+            assert_eq!(left.is_some(), rest.is_some());
+            far.read_to_end(left.as_mut().unwrap_or(&mut out)).await.unwrap();
+            writer.await.unwrap().unwrap();
+            assert_eq!(out, passed_on.as_bytes());
+            assert_eq!(left.as_deref(), rest);
         }
     }
 }

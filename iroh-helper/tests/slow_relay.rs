@@ -1,0 +1,286 @@
+//! A call through a relay which lets less through than the call wants to send,
+//! as iroh's public relays do. They lose nothing: they read the connection more
+//! slowly, so whatever is sent too much waits in a queue somewhere on the way.
+mod common;
+
+use common::*;
+use relay_iroh::{
+    client::{Client, RouteSpec},
+    host::{HostConfig, HostService},
+    token, Network,
+};
+use std::{
+    num::NonZeroU32,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream, UdpSocket},
+    time::{sleep, sleep_until, timeout},
+};
+
+/// Bytes on their way over a long line. What waits here is bounded like a
+/// network's own buffer, so a relay that stops reading is still felt.
+const ONE_WAY: Duration = Duration::from_millis(10);
+const LINE_HOLDS: usize = 64 * 1024;
+
+async fn one_way(mut from: tokio::net::tcp::OwnedReadHalf, mut to: tokio::net::tcp::OwnedWriteHalf) {
+    let room = Arc::new(tokio::sync::Semaphore::new(LINE_HOLDS));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
+    let free = room.clone();
+    tokio::spawn(async move {
+        while let Some((due, bytes)) = rx.recv().await {
+            sleep_until(due).await;
+            if to.write_all(&bytes).await.is_err() {
+                return;
+            }
+            free.add_permits(bytes.len());
+        }
+    });
+    let mut buffer = vec![0u8; 16 * 1024];
+    while let Ok(n @ 1..) = from.read(&mut buffer).await {
+        room.acquire_many(n as u32).await.unwrap().forget();
+        if tx.send((tokio::time::Instant::now() + ONE_WAY, buffer[..n].to_vec())).is_err() {
+            return;
+        }
+    }
+}
+
+/// A relay behind a line of 10 ms each way. Returns the address both ends use.
+async fn relay(bytes_per_second: u32) -> (iroh_relay::server::Server, iroh::RelayUrl) {
+    use iroh_relay::server::{ClientRateLimit, RelayConfig, Server, ServerConfig};
+    let mut relay = RelayConfig::new(([127, 0, 0, 1], 0));
+    let mut limit = ClientRateLimit::new(NonZeroU32::new(bytes_per_second).unwrap());
+    limit.max_burst_bytes = NonZeroU32::new(bytes_per_second / 2);
+    relay.limits.client_rx = Some(limit);
+    let mut config = ServerConfig::default();
+    config.relay = Some(relay);
+    let server = Server::spawn(config).await.unwrap();
+    let real = server.http_addr().unwrap();
+    let line = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", line.local_addr().unwrap()).parse().unwrap();
+    tokio::spawn(async move {
+        while let Ok((near, _)) = line.accept().await {
+            let Ok(far) = TcpStream::connect(real).await else { continue };
+            near.set_nodelay(true).unwrap();
+            far.set_nodelay(true).unwrap();
+            let ((a, b), (c, d)) = (near.into_split(), far.into_split());
+            tokio::spawn(one_way(a, d));
+            tokio::spawn(one_way(c, b));
+        }
+    });
+    (server, url)
+}
+
+fn stamp(start: Instant, size: usize) -> Vec<u8> {
+    let mut packet = vec![0u8; size];
+    packet[..8].copy_from_slice(&(start.elapsed().as_micros() as u64).to_le_bytes());
+    packet
+}
+fn age_ms(start: Instant, packet: &[u8]) -> f64 {
+    let sent = u64::from_le_bytes(packet[..8].try_into().unwrap());
+    (start.elapsed().as_micros() as u64 - sent) as f64 / 1000.0
+}
+
+#[derive(Default)]
+struct Ages {
+    sent: usize,
+    ms: Vec<f64>,
+}
+impl Ages {
+    fn at(&self, percent: usize) -> f64 {
+        let mut all = self.ms.clone();
+        all.sort_by(f64::total_cmp);
+        all.get((all.len().max(1) - 1) * percent / 100).copied().unwrap_or(f64::INFINITY)
+    }
+    fn say(&self, what: &str) {
+        println!(
+            "{what:9} {:5} of {:5} arrived, delay median {:5.0} ms, 95 % {:5.0} ms, most {:5.0} ms",
+            self.ms.len(), self.sent, self.at(50), self.at(95), self.at(100)
+        );
+    }
+}
+
+struct Measured {
+    voice: Ages,
+    video: Ages,
+    requests: Ages,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Sharing {
+    Host,
+    Friend,
+}
+
+/// One end talks and shares `video` bytes of picture per second, and the other
+/// listens, over a relay which takes `limit` bytes per second from each.
+async fn call(who: Sharing, limit: u32, video: u32) -> Measured {
+    let (_relay, url) = relay(limit).await;
+    let network = Network::OnlyRelay(url.clone());
+    let community = community().await;
+    let voice = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let sfu = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let token = token::new_token().unwrap();
+    let host = HostService::start(HostConfig {
+        secret_key: iroh::SecretKey::from_bytes(&token::random_bytes::<32>().unwrap()),
+        token: token.clone(),
+        peer_port: community.tcp,
+        ingress_token: INGRESS.into(),
+        udp_port: voice.local_addr().unwrap().port(),
+        media_udp_port: sfu.local_addr().unwrap().port(),
+        network: network.clone(),
+    })
+    .await
+    .unwrap();
+    assert!(host.wait_online(Duration::from_secs(10)).await);
+    let client = Client::new(network).await.unwrap();
+    let route = client
+        .route(RouteSpec { id: host.endpoint_id(), relay: Some(url), token, direct: Vec::new() })
+        .await
+        .unwrap();
+    assert_eq!(client.path(&host.endpoint_id()).await.kind, "relay");
+
+    // The friend's app: one voice socket, one video tunnel.
+    let app = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    app.connect(("127.0.0.1", route.voice_udp_port)).await.unwrap();
+    let mut tunnel = TcpStream::connect(route.http).await.unwrap();
+    tunnel.write_all(b"POST /_relay/media HTTP/1.1\r\nHost: relay\r\nConnection: upgrade\r\nUpgrade: relay-media-v1\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(tunnel.read_u8().await.unwrap());
+    }
+    assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+    app.send(b"hello").await.unwrap();
+    let mut buffer = [0u8; 2048];
+    let (_, voice_peer) = timeout(Duration::from_secs(5), voice.recv_from(&mut buffer)).await.unwrap().unwrap();
+    tunnel.write_u16(5).await.unwrap();
+    tunnel.write_all(b"hello").await.unwrap();
+    let (_, sfu_peer) = timeout(Duration::from_secs(5), sfu.recv_from(&mut buffer)).await.unwrap().unwrap();
+
+    let app = Arc::new(app);
+    let (mut from_host, mut to_host) = tunnel.into_split();
+
+    let start = Instant::now();
+    let end = start + Duration::from_secs(9);
+    let heard: Arc<Mutex<Ages>> = Arc::default();
+    let seen: Arc<Mutex<Ages>> = Arc::default();
+    let listening = {
+        let heard = heard.clone();
+        let ear = match who {
+            Sharing::Host => app.clone(),
+            Sharing::Friend => voice.clone(),
+        };
+        tokio::spawn(async move {
+            let mut packet = [0u8; 2048];
+            while let Ok(n) = ear.recv(&mut packet).await {
+                heard.lock().unwrap().ms.push(age_ms(start, &packet[..n]));
+            }
+        })
+    };
+    let watching = {
+        let seen = seen.clone();
+        let sfu = sfu.clone();
+        tokio::spawn(async move {
+            let mut packet = [0u8; 2048];
+            loop {
+                let n = match who {
+                    Sharing::Host => {
+                        let n = from_host.read_u16().await.unwrap() as usize;
+                        from_host.read_exact(&mut packet[..n]).await.unwrap()
+                    }
+                    Sharing::Friend => sfu.recv(&mut packet).await.unwrap(),
+                };
+                seen.lock().unwrap().ms.push(age_ms(start, &packet[..n]));
+            }
+        })
+    };
+    let talking = {
+        let heard = heard.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(Duration::from_millis(20));
+            while Instant::now() < end {
+                every.tick().await;
+                let packet = stamp(start, 120);
+                match who {
+                    Sharing::Host => voice.send_to(&packet, voice_peer).await.unwrap(),
+                    Sharing::Friend => app.send(&packet).await.unwrap(),
+                };
+                heard.lock().unwrap().sent += 1;
+            }
+        })
+    };
+    let sharing = {
+        let seen = seen.clone();
+        tokio::spawn(async move {
+            // A picture is a burst of packets, 12 times a second.
+            let mut every = tokio::time::interval(Duration::from_millis(83));
+            while Instant::now() < end {
+                every.tick().await;
+                for _ in 0..(video / 12).div_ceil(1100) {
+                    let packet = stamp(start, 1100);
+                    match who {
+                        Sharing::Host => {
+                            sfu.send_to(&packet, sfu_peer).await.unwrap();
+                        }
+                        Sharing::Friend => {
+                            to_host.write_u16(1100).await.unwrap();
+                            to_host.write_all(&packet).await.unwrap();
+                        }
+                    }
+                    seen.lock().unwrap().sent += 1;
+                }
+            }
+            // The connection stays open until everything was counted.
+            to_host
+        })
+    };
+    let mut requests = Ages::default();
+    while Instant::now() < end {
+        let began = Instant::now();
+        requests.sent += 1;
+        let answer = timeout(Duration::from_secs(9), http(route.http, &get("/api/health", ""))).await;
+        if answer.is_ok_and(|(status, _)| status.contains("200")) {
+            requests.ms.push(began.elapsed().as_secs_f64() * 1000.0);
+        }
+        sleep(Duration::from_millis(500)).await;
+    }
+    let (_, open) = tokio::join!(talking, sharing);
+    sleep(Duration::from_millis(500)).await;
+    listening.abort();
+    watching.abort();
+    drop(open);
+    client.close().await;
+    host.stop().await;
+    let take = |ages: Arc<Mutex<Ages>>| std::mem::take(&mut *ages.lock().unwrap());
+    let measured = Measured { voice: take(heard), video: take(seen), requests };
+    println!("{who:?} shares, limit {} kbit/s, picture {} kbit/s", limit / 125, video / 125);
+    measured.voice.say("voice");
+    measured.video.say("picture");
+    measured.requests.say("requests");
+    measured
+}
+
+/// With a sender which only looks at loss, voice came 3 to 6 seconds late here
+/// and half of it was thrown away.
+fn assert_usable(measured: &Measured) {
+    let Measured { voice, video, requests } = measured;
+    assert!(voice.ms.len() * 100 >= voice.sent * 98, "voice was lost");
+    assert!(voice.at(50) < 250.0 && voice.at(95) < 700.0, "voice comes late");
+    // Not all of it fits, so some is left out. What comes is from now.
+    assert!(video.ms.len() * 100 >= video.sent * 20, "hardly any picture");
+    assert!(video.at(95) < 1500.0, "the picture is old");
+    assert_eq!(requests.ms.len(), requests.sent, "a request failed");
+    assert!(requests.at(95) < 1500.0, "requests take long");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_screen_does_not_delay_voice_on_a_slow_relay() {
+    assert_usable(&call(Sharing::Host, 62_500, 125_000).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friends_shared_screen_does_not_delay_voice_on_a_slow_relay() {
+    assert_usable(&call(Sharing::Friend, 62_500, 125_000).await);
+}

@@ -226,9 +226,10 @@ async fn serve_connection(connection: Connection, shared: Arc<Shared>) -> Result
             continue;
         };
         let shared = shared.clone();
+        let connection = connection.clone();
         tokio::spawn(async move {
             let _permit = permit;
-            serve_http(send, recv, shared, peer_ip).await;
+            serve_http(send, recv, shared, peer_ip, connection).await;
         });
     }
     voice.abort();
@@ -240,11 +241,13 @@ async fn serve_http(
     recv: iroh::endpoint::RecvStream,
     shared: Arc<Shared>,
     peer_ip: Ipv4Addr,
+    connection: Connection,
 ) {
     let io = TokioIo::new(tokio::io::join(recv, send));
     let service = service_fn(move |request| {
         let shared = shared.clone();
-        async move { Ok::<_, Infallible>(forward(request, &shared, peer_ip).await) }
+        let connection = connection.clone();
+        async move { Ok::<_, Infallible>(forward(request, &shared, peer_ip, connection).await) }
     });
     let mut http = hyper::server::conn::http1::Builder::new();
     http.timer(TokioTimer::new())
@@ -268,10 +271,16 @@ async fn forward(
     mut request: Request<Incoming>,
     shared: &Shared,
     peer_ip: Ipv4Addr,
+    connection: Connection,
 ) -> Response<Body> {
     if request.uri().path() == crate::media::PATH {
-        return crate::media::handle(request, shared.media_udp_port, shared.media_slots.clone())
-            .await;
+        return crate::media::handle(
+            request,
+            shared.media_udp_port,
+            shared.media_slots.clone(),
+            connection,
+        )
+        .await;
     }
     if !policy::request_allowed(request.method(), request.uri(), request.headers()) {
         return plain(StatusCode::FORBIDDEN, "Not available");
@@ -373,10 +382,15 @@ async fn voice_bridge(connection: Connection, udp_port: u16) {
     outgoing.abort();
 }
 
+/// Bytes QUIC may hold for one friend; `media` lowers it while it sends pictures.
+pub(crate) const SEND_WINDOW: u64 = 10_000_000;
+
 pub fn transport() -> QuicTransportConfig {
     QuicTransportConfig::builder()
         .max_concurrent_bidi_streams(VarInt::from_u32(MAX_STREAMS_PER_CONNECTION + 1))
         .max_concurrent_uni_streams(VarInt::from_u32(0))
+        .send_window(SEND_WINDOW)
+        .congestion_controller_factory(Arc::new(crate::calm::Calm))
         .datagram_send_buffer_size(crate::VOICE_SEND_BUFFER_BYTES)
         .datagram_receive_buffer_size(Some(crate::VOICE_RECEIVE_BUFFER_BYTES))
         .build()

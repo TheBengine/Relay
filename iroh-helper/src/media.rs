@@ -5,11 +5,16 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{body::Incoming, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use std::{sync::Arc, time::Duration};
+use iroh::endpoint::Connection;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::UdpSocket,
-    sync::{mpsc, Semaphore},
+    sync::{Notify, Semaphore},
     time::timeout,
 };
 
@@ -17,7 +22,127 @@ pub const PATH: &str = "/_relay/media";
 const MAX_PACKET: usize = 1600;
 const IDLE: Duration = Duration::from_secs(90);
 const WRITE_DEADLINE: Duration = Duration::from_secs(15);
-const INCOMING_QUEUE: usize = 256;
+/// Pictures older than this are of no use to a call. Shorter would never let a
+/// whole key frame through on a slow connection.
+const TOO_OLD: Duration = Duration::from_millis(700);
+/// What is kept when the rest is thrown away, so the picture goes on from now.
+const STILL_FRESH: Duration = Duration::from_millis(100);
+/// Packets waiting at most, whatever their age.
+const MAX_WAITING: usize = 1024;
+
+/// Packets on their way out. When the connection cannot keep up, the backlog is
+/// thrown away in one piece: what follows is whole again, and nobody watches
+/// pictures from seconds ago.
+#[derive(Default)]
+struct Waiting {
+    packets: Mutex<VecDeque<(Instant, Vec<u8>)>>,
+    more: Notify,
+}
+
+impl Waiting {
+    fn put(&self, packet: Vec<u8>) {
+        let now = Instant::now();
+        let mut packets = self.packets.lock().unwrap();
+        if packets.len() >= MAX_WAITING {
+            Self::forget_old(&mut packets, now);
+            packets.truncate(MAX_WAITING - 1);
+        }
+        packets.push_back((now, packet));
+        drop(packets);
+        self.more.notify_one();
+    }
+
+    async fn next(&self) -> Vec<u8> {
+        loop {
+            {
+                let now = Instant::now();
+                let mut packets = self.packets.lock().unwrap();
+                if packets.front().is_some_and(|(since, _)| now.duration_since(*since) > TOO_OLD) {
+                    Self::forget_old(&mut packets, now);
+                }
+                if let Some((_, packet)) = packets.pop_front() {
+                    return packet;
+                }
+            }
+            self.more.notified().await;
+        }
+    }
+
+    fn forget_old(packets: &mut VecDeque<(Instant, Vec<u8>)>, now: Instant) {
+        packets.retain(|(since, _)| now.duration_since(*since) <= STILL_FRESH);
+    }
+}
+
+/// While pictures are sent, QUIC takes little more than it can send at once.
+/// Otherwise it would accept megabytes, and nothing here could be thrown away.
+pub(crate) struct ShortBacklog(Connection);
+
+impl ShortBacklog {
+    pub(crate) fn new(connection: Connection) -> Self {
+        Self(connection)
+    }
+    fn adjust(&self) {
+        let paths = self.0.paths();
+        let window = paths.iter().find(|path| path.is_selected()).map(|path| path.stats().cwnd);
+        if let Some(window) = window {
+            self.0.set_send_window(window + (window / 4).max(3_000));
+        }
+    }
+}
+
+impl Drop for ShortBacklog {
+    fn drop(&mut self) {
+        // Another call on this connection sets it again with its next packet.
+        self.0.set_send_window(crate::host::SEND_WINDOW);
+    }
+}
+
+/// Sends packets, each with its length in front, until the connection ends.
+async fn send_waiting<W: AsyncWrite + Unpin>(
+    waiting: &Waiting,
+    writer: &mut W,
+    write_deadline: Duration,
+    backlog: Option<&ShortBacklog>,
+) -> Option<()> {
+    loop {
+        let packet = waiting.next().await;
+        if let Some(backlog) = backlog {
+            backlog.adjust();
+        }
+        timeout(write_deadline, async {
+            writer.write_u16(packet.len() as u16).await?;
+            writer.write_all(&packet).await
+        })
+        .await
+        .ok()?
+        .ok()?;
+    }
+}
+
+/// The friend's pictures: from Relay's local video connection to the host.
+/// Ends when that connection ends or sends something which is not a packet.
+pub(crate) async fn send_from_app<R, W>(mut from: R, to: &mut W, backlog: ShortBacklog)
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let waiting = Waiting::default();
+    let read = async {
+        loop {
+            let size = from.read_u16().await.ok()? as usize;
+            if size == 0 || size > MAX_PACKET {
+                return None::<()>;
+            }
+            let mut packet = vec![0; size];
+            from.read_exact(&mut packet).await.ok()?;
+            waiting.put(packet);
+        }
+    };
+    tokio::select! {
+        _ = read => {},
+        _ = send_waiting(&waiting, to, WRITE_DEADLINE, Some(&backlog)) => {},
+    }
+}
 
 fn reply(status: StatusCode, text: String) -> Response<Body> {
     let mut result = Response::new(
@@ -36,6 +161,7 @@ pub async fn handle(
     mut request: Request<Incoming>,
     port: u16,
     slots: Arc<Semaphore>,
+    connection: Connection,
 ) -> Response<Body> {
     if port == 0
         || request.uri().query().is_some()
@@ -92,7 +218,8 @@ pub async fn handle(
             return;
         };
         let (reader, writer) = tokio::io::split(TokioIo::new(stream));
-        pump(reader, writer, socket, IDLE, WRITE_DEADLINE).await;
+        let backlog = ShortBacklog::new(connection);
+        pump(reader, writer, socket, IDLE, WRITE_DEADLINE, Some(backlog)).await;
     });
     let mut result = reply(StatusCode::SWITCHING_PROTOCOLS, String::new());
     result
@@ -110,6 +237,7 @@ async fn pump<R, W>(
     socket: Arc<UdpSocket>,
     idle: Duration,
     write_deadline: Duration,
+    backlog: Option<ShortBacklog>,
 ) where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -133,8 +261,8 @@ async fn pump<R, W>(
             }
         }
     };
-    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INCOMING_QUEUE);
-    let incoming_read = async move {
+    let waiting = Waiting::default();
+    let incoming_read = async {
         let mut packet = [0; MAX_PACKET + 1];
         loop {
             let Ok(size) = timeout(idle, socket.recv(&mut packet)).await.ok()? else {
@@ -147,24 +275,10 @@ async fn pump<R, W>(
             if size > MAX_PACKET {
                 continue;
             }
-            // Drop excess RTP datagrams at the UDP boundary when the QUIC
-            // link is momentarily congested, instead of tearing down the
-            // entire media tunnel or corrupting stream framing.
-            let _ = tx.try_send(packet[..size].to_vec());
+            waiting.put(packet[..size].to_vec());
         }
     };
-    let incoming_write = async move {
-        while let Some(frame) = rx.recv().await {
-            timeout(write_deadline, async {
-                writer.write_u16(frame.len() as u16).await?;
-                writer.write_all(&frame).await
-            })
-            .await
-            .ok()?
-            .ok()?;
-        }
-        None::<()>
-    };
+    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref());
     tokio::select! {
         _ = outgoing => {},
         _ = incoming_read => {},
@@ -190,6 +304,7 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
         ));
         // Nobody listens: the system answers each packet with an error.
         drop(sfu);
@@ -234,12 +349,13 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
         ));
 
-        // Burst more packets than INCOMING_QUEUE while peer is stalled for 450 ms
+        // Burst far more than the pipe holds while peer is stalled for 450 ms
         // (longer than the old 300 ms fatal write timeout).
         let burst = vec![0xABu8; 400];
-        for _ in 0..(INCOMING_QUEUE + 64) {
+        for _ in 0..320 {
             sfu.send_to(&burst, tunnel_addr).await.unwrap();
         }
         tokio::time::sleep(Duration::from_millis(450)).await;
@@ -270,5 +386,32 @@ mod tests {
             .expect("marker packet should arrive with intact framing");
         assert!(seen >= 9);
         handle.abort();
+    }
+
+    #[tokio::test]
+    async fn a_backlog_is_thrown_away_and_the_newest_packets_are_kept() {
+        let waiting = Waiting::default();
+        waiting.put(b"old".to_vec());
+        waiting.put(b"old too".to_vec());
+        tokio::time::sleep(TOO_OLD + Duration::from_millis(50)).await;
+        waiting.put(b"new".to_vec());
+        waiting.put(b"newer".to_vec());
+        assert_eq!(waiting.next().await, b"new");
+        assert_eq!(waiting.next().await, b"newer");
+        assert!(timeout(Duration::from_millis(20), waiting.next()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_short_wait_loses_nothing_and_the_number_waiting_is_bounded() {
+        let waiting = Waiting::default();
+        for n in 0..MAX_WAITING as u32 {
+            waiting.put(n.to_be_bytes().to_vec());
+        }
+        tokio::time::sleep(STILL_FRESH + Duration::from_millis(50)).await;
+        assert_eq!(waiting.next().await, 0u32.to_be_bytes());
+        for _ in 0..3 * MAX_WAITING {
+            waiting.put(b"flood".to_vec());
+        }
+        assert!(waiting.packets.lock().unwrap().len() <= MAX_WAITING);
     }
 }
