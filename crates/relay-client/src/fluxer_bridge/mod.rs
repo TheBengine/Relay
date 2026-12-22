@@ -1007,6 +1007,71 @@ impl Core {
     }
 }
 
+#[cfg(test)]
+impl Core {
+    /// A bridge with one signed-in server and a page that got READY. It opens
+    /// no window and connects nowhere.
+    pub(crate) fn for_test(data_dir: &Path, bootstrap: Bootstrap) -> Self {
+        let repaint = egui::Context::default();
+        let server_id = bootstrap.server_id.clone();
+        let mut core = Core {
+            engine: Engine::new(IdMap::open(data_dir).unwrap()),
+            network: Network::with_call_alerts(repaint.clone(), None),
+            repaint,
+            host: Host {
+                origin: "http://127.0.0.1:1".into(),
+                gateway: String::new(),
+                deliver: Box::new(|_| {}),
+                token: None,
+                close: Box::new(|| {}),
+                show: Box::new(|| {}),
+            },
+            data_dir: data_dir.to_path_buf(),
+            token: "page".into(),
+            urls: HashMap::from([(server_id.clone(), "https://server.example".into())]),
+            active: Some(server_id),
+            switching: None,
+            home: None,
+            quitting: false,
+            invitations: Vec::new(),
+            keeper: keeper::Keeper::default(),
+            preferred: None,
+            greeting: None,
+            offline_ready: false,
+            activate_at: 0,
+            sinks: HashMap::new(),
+            waiting: HashMap::new(),
+            next_request: 1 << 40,
+            unknown: HashSet::new(),
+            revived: Vec::new(),
+        };
+        core.engine.set_server(bootstrap);
+        core.engine.open(1).unwrap();
+        core.engine
+            .text(1, r#"{"op":2,"d":{"token":"page","flags":30}}"#, now_ms(), &|_, _| true);
+        let ready = core.engine.build_ready("s", now_ms()).unwrap();
+        core.engine.ready(1, ready);
+        core.engine.take_effects();
+        core
+    }
+
+    /// The events the page got since the last call: name and content.
+    pub(crate) fn events_for_test(&mut self) -> Vec<(String, Value)> {
+        self.engine
+            .take_effects()
+            .into_iter()
+            .filter_map(|effect| match effect {
+                Effect::Frame { text, .. } => {
+                    let mut frame: Value = serde_json::from_str(&text).unwrap();
+                    let name = frame["t"].as_str()?.to_owned();
+                    Some((name, frame["d"].take()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
