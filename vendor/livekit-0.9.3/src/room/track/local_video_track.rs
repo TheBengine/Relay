@@ -316,6 +316,16 @@ impl LocalVideoTrack {
         self.transceiver().is_some_and(|transceiver| transceiver.sender().request_key_frame())
     }
 
+    /// Relay patch: changes the most this track may send, in bits per second,
+    /// while it is published. For a track with one encoding.
+    pub fn set_max_bitrate(&self, bitrate: u64) -> bool {
+        let Some(transceiver) = self.transceiver() else { return false };
+        let mut parameters = transceiver.sender().parameters();
+        let [encoding] = parameters.encodings.as_mut_slice() else { return false };
+        encoding.max_bitrate = Some(bitrate);
+        transceiver.sender().set_parameters(parameters).is_ok()
+    }
+
     pub(crate) fn on_muted(&self, f: impl Fn(Track) + Send + 'static) {
         self.inner.events.lock().muted.replace(Box::new(f));
     }

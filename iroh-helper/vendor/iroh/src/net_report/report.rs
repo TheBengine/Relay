@@ -141,6 +141,9 @@ pub struct RelayLatencies {
     https: BTreeMap<RelayUrl, Duration>,
 }
 
+/// Relay: connecting, TLS 1.3 and the request itself.
+pub(super) const HTTPS_ROUND_TRIPS: u32 = 3;
+
 impl RelayLatencies {
     /// Updates a relay's latency, if it is faster than before.
     pub(super) fn update_relay(&mut self, url: RelayUrl, latency: Duration, probe: Probe) {
@@ -202,11 +205,23 @@ impl RelayLatencies {
         self.https.is_empty()
     }
 
+    /// Relay: whether this relay has answered over HTTPS and never over UDP.
+    pub(super) fn only_https(&self, url: &RelayUrl) -> bool {
+        #[cfg(not(wasm_browser))]
+        if self.ipv4.contains_key(url) || self.ipv6.contains_key(url) {
+            return false;
+        }
+        self.https.contains_key(url)
+    }
+
     /// Returns the lowest latency across records.
+    ///
+    /// Relay: an HTTPS answer took [`HTTPS_ROUND_TRIPS`] at least, a UDP one
+    /// took one, so only a part of the former compares with the latter.
     pub(super) fn get(&self, url: &RelayUrl) -> Option<Duration> {
         let mut list = Vec::with_capacity(3);
         if let Some(val) = self.https.get(url) {
-            list.push(*val);
+            list.push(*val / HTTPS_ROUND_TRIPS);
         }
         #[cfg(not(wasm_browser))]
         if let Some(val) = self.ipv4.get(url) {

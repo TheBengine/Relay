@@ -222,3 +222,46 @@ async fn actual_share_reaches_the_chosen_quality_on_a_good_connection() {
     assert_eq!(limited, 0, "a good call lowered the share to protect voice");
     assert_eq!(sent.map(|sent| (sent.width, sent.height)), Some((1920, 1080)));
 }
+
+/// Bob's way from the video server takes less than Alice's share wants to send.
+/// Run in a network of its own, which the script makes slow:
+/// `unshare -n python3 scripts/test-rtc-linux.py --viewers-take 400 ...`
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Explicit local SFU behind a slow line; generated frames only"]
+async fn actual_share_comes_down_to_what_a_slow_viewer_takes() {
+    let _serial = SFU_TEST_LOCK.lock().await;
+    let fixture = fixture();
+    let mut alice = RtcSession::connect(enter(&fixture, "alice").await, Context::default(), fixture_call_keys(&fixture, "alice")).unwrap();
+    let mut bob = RtcSession::connect(enter(&fixture, "bob").await, Context::default(), fixture_call_keys(&fixture, "bob")).unwrap();
+    wait_active(&alice).await;
+    wait_active(&bob).await;
+    let options = CaptureOptions {
+        adaptive_video: std::env::var_os("RELAY_TEST_FIXED_SHARE").is_none(),
+        bitrate: crate::capture::VideoBitrate::Mbps1,
+        ..software(CaptureQuality::P480, 15)
+    };
+    alice.start_screen(page("relay-owned-moving-fixture"), options).unwrap();
+    let (mut pictures, mut longest) = (0, Duration::ZERO);
+    for part in 1..=10 {
+        let before = bob.decoded_frames();
+        let gap = longest_gap(&bob, &[&alice, &bob], Duration::from_secs(5)).await;
+        let shown = bob.decoded_frames() - before;
+        let diagnostics = alice.source_diagnostics(false).unwrap_or_default();
+        println!(
+            "measure slow viewer {:>2} s: {:>3} pictures, longest wait {:>4} ms, sent {:.2} Mbit/s, {:?}, {}",
+            part * 5, shown, gap.as_millis(), diagnostics.outbound_mbps.unwrap_or_default(),
+            diagnostics.sent.map(|sent| (sent.width, sent.height)), diagnostics.adaptive_output.unwrap_or_default(),
+        );
+        if part > 7 {
+            pictures += shown;
+            longest = longest.max(gap);
+        }
+    }
+    for session in [&mut alice, &mut bob] {
+        close_controller(session).await;
+    }
+    // Every picture of this page is new all over. Without following the viewer
+    // there is one in the whole minute.
+    assert!(pictures >= 15, "only {pictures} pictures in the last 15 s");
+    assert!(longest < Duration::from_secs(2), "{longest:?} without a new picture");
+}

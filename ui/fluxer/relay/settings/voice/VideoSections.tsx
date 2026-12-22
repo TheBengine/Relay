@@ -119,7 +119,7 @@ export function VideoSection() {
 					/>
 					<Switch
 						label={<Trans>Adapt screen quality automatically</Trans>}
-						description={<Trans>Lower resolution or frame rate when your connection or processor is busy. Restore quality when conditions improve. Applies to your next share.</Trans>}
+						description={<Trans>Lower resolution or frame rate when your connection, your processor or a viewer cannot keep up. Restore quality when conditions improve. Applies to your next share.</Trans>}
 						value={video.screen.adaptive_video}
 						onChange={(adaptive_video) => patch({screen: {adaptive_video}})}
 					/>
