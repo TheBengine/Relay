@@ -1,3 +1,24 @@
+diff --git a/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx b/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx
+index 1d915ce..fedd52f 100644
+--- a/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx
++++ b/fluxer_app/src/features/app/components/dialogs/shared/SettingsHeadingLinkButton.tsx
+@@ -6,6 +6,7 @@ import {stopPropagationOnEnterSpace} from '@app/features/input/utils/KeyboardUti
+ import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
+ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
++import {relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin';
+ import {msg} from '@lingui/core/macro';
+ import {useLingui} from '@lingui/react/macro';
+ import {CheckIcon, LinkIcon} from '@phosphor-icons/react';
+@@ -59,6 +60,8 @@ export const SettingsHeadingLinkButton: React.FC<SettingsHeadingLinkButtonProps>
+ 			}
+ 		};
+ 	}, []);
++	// relay-patch: nothing outside this window can open its page addresses
++	if (!relayOffers('page_links')) return null;
+ 	return (
+ 		<Tooltip text={buttonLabel} data-flx="app.settings-heading-link-button.tooltip">
+ 			<FocusRing offset={-2} data-flx="app.settings-heading-link-button.focus-ring">
 diff --git a/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx b/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
 index 72044e0..bba5ca3 100644
 --- a/fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
@@ -17,6 +38,19 @@ index 72044e0..bba5ca3 100644
  	if (isAdvanced) {
  		return (
  			<Accordion
+diff --git a/fluxer_app/src/features/app/config/I18nDisplayConstants.ts b/fluxer_app/src/features/app/config/I18nDisplayConstants.ts
+index 9926201..5ad9b09 100644
+--- a/fluxer_app/src/features/app/config/I18nDisplayConstants.ts
++++ b/fluxer_app/src/features/app/config/I18nDisplayConstants.ts
+@@ -36,7 +36,7 @@ export const EXAMPLE_CHANNEL_NAME = 'new-channel';
+ export const EXAMPLE_GENERAL_CHANNEL_NAME = 'general';
+ export const EXAMPLE_USERNAME_MENTION = '@username';
+ export const VISIONARY_LIFETIME_BADGE_LABEL = 'Visionary #42';
+-export const LINK_PREVIEW_EXAMPLE_URL = 'https://fluxer.com';
++export const LINK_PREVIEW_EXAMPLE_URL = 'https://example.com';
+ export const EXAMPLE_GIF_URLS = `${EXAMPLE_URL}/gif1.gif\n${EXAMPLE_URL}/gif2.gif`;
+ export const THE_OTHER_PLATFORM_TEMPLATE_EXAMPLE_URL = `https://${THE_OTHER_PLATFORM.toLowerCase()}.new/abcd1234`;
+ const DESKTOP_DOWNLOAD_URLS: Record<string, string> = {
 diff --git a/fluxer_app/src/features/channel/components/MessageActionBar.tsx b/fluxer_app/src/features/channel/components/MessageActionBar.tsx
 index 248db26..95e20e6 100644
 --- a/fluxer_app/src/features/channel/components/MessageActionBar.tsx
@@ -986,6 +1020,33 @@ index 43c92e7..0d8d245 100644
  				<GuildHeaderPopoutItem
  					icon={UserCircleIcon}
  					title={i18n._(EDIT_COMMUNITY_PROFILE_DESCRIPTOR)}
+diff --git a/fluxer_app/src/features/input/state/InputKeybind.ts b/fluxer_app/src/features/input/state/InputKeybind.ts
+index 0e40ba1..c6a0098 100644
+--- a/fluxer_app/src/features/input/state/InputKeybind.ts
++++ b/fluxer_app/src/features/input/state/InputKeybind.ts
+@@ -23,6 +23,7 @@ import {
+ 	type TransmitMode,
+ 	toSyncedKeybindSettings,
+ } from '@app/features/input/state/input_keybind/KeybindSyncCodec';
++import {relayHasShortcut} from '@app/relay/host/RelayKeybinds';
+ import {
+ 	ADD_REACTION_DESCRIPTOR,
+ 	ANSWER_THE_INCOMING_CALL_DESCRIPTOR,
+@@ -1156,12 +1157,13 @@ class Keybind {
+ 	}
+ 
+ 	private get defaultKeybinds(): ReadonlyArray<KeybindConfig> {
++		// relay-patch: no shortcuts for things Relay does not have
+ 		return getDefaultKeybinds(
+ 			this.getLabelI18n(),
+ 			this.keyboardShortcutsOverlayCombo,
+ 			this.startDmCallCombo,
+ 			this.keepsCtrlAltDefaults,
+-		);
++		).filter((entry) => relayHasShortcut(entry.action));
+ 	}
+ 
+ 	private get runtimeDispatchDefaults(): ReadonlyArray<KeybindConfig> {
 diff --git a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx b/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
 index dd43ade..42670d6 100644
 --- a/fluxer_app/src/features/messaging/components/alerts/MessageSendFailedModal.tsx
@@ -1087,6 +1148,23 @@ index 0d05404..039be05 100644
  	if (isElectron()) {
  		try {
  			const outcome = await downloadWithNative({url: unwrapDesktopLocalResourceURL(target), suggestedName});
+diff --git a/fluxer_app/src/features/moderation/components/report_flow/ReportFlowCopy.ts b/fluxer_app/src/features/moderation/components/report_flow/ReportFlowCopy.ts
+index 22b9a8f..30fb9a6 100644
+--- a/fluxer_app/src/features/moderation/components/report_flow/ReportFlowCopy.ts
++++ b/fluxer_app/src/features/moderation/components/report_flow/ReportFlowCopy.ts
+@@ -50,9 +50,10 @@ export const THANK_YOU_BODY_DESCRIPTOR = msg({
+ 		'Report flow: body of the final screen after a report was sent. {productName} is the name of the app. The second sentence promises the reported person is not told who reported them.',
+ });
+ export const THANK_YOU_BODY_SELF_HOSTED_DESCRIPTOR = msg({
+-	message: "The administrators of this instance will review your report. We won't reveal that it came from you.",
++	message:
++		"This community's moderators get your report and see that it came from you. The person you reported is not told, unless they are a moderator.",
+ 	comment:
+-		'Report flow: body of the final screen after a report was sent, on a self-hosted instance whose own administrators handle reports. The second sentence promises the reported person is not told who reported them.',
++		'Report flow: body of the final screen after a report was sent, on a self-hosted instance whose own administrators handle reports.',
+ });
+ export const THANK_YOU_NO_REPORT_BODY_DESCRIPTOR = msg({
+ 	message:
 diff --git a/fluxer_app/src/features/platform/utils/DownloadFile.ts b/fluxer_app/src/features/platform/utils/DownloadFile.ts
 index 922ed5b..1ea34bd 100644
 --- a/fluxer_app/src/features/platform/utils/DownloadFile.ts
@@ -2011,7 +2089,7 @@ index aff5e67..2392a69 100644
  							user={displayUser}
  							onClose={props.onClose}
 diff --git a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
-index ea9fd66..538cc3e 100644
+index ea9fd66..43b58db 100644
 --- a/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
 +++ b/fluxer_app/src/features/user/components/modals/tabs/LanguageTab.tsx
 @@ -1,5 +1,6 @@
@@ -2021,6 +2099,15 @@ index ea9fd66..538cc3e 100644
  import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
  import {
  	SettingsTabContainer,
+@@ -60,7 +61,7 @@ const REGIONAL_FORMAT_EXAMPLE_DESCRIPTOR = msg({
+ 		'Description of the automatic choice in the time format and date format settings. {format} is an example time or date written in the chosen regional format. Preserve {format}.',
+ });
+ const REGIONAL_FORMAT_HELP_DESCRIPTOR = msg({
+-	message: 'Dates, times and numbers follow this format. Prices stay in the currency of your billing country.',
++	message: 'Dates, times and numbers follow this format.',
+ 	comment: 'Help text under the regional format picker in the language settings.',
+ });
+ const SAME_AS_LANGUAGE_DESCRIPTOR = msg({
 @@ -551,7 +552,8 @@ const LanguageTab = observer(() => {
  							onChange={handleLocaleChange}
  							data-flx="user.language-tab.language-selector.locale-change"

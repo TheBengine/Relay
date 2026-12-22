@@ -1069,7 +1069,7 @@ fn own_user_has_the_fields_that_keep_fluxers_account_prompts_quiet() {
     // The media route serves the picture under this hash.
     assert_eq!(me["avatar"], json!("1a"));
     assert_eq!(users::avatar_hash(&f.servers[1].user), json!("1a"));
-    assert_eq!(users::banner_hash(&f.servers[1], "me-fs"), json!("3"));
+    assert_eq!(me["banner"], json!("3"));
     assert_eq!(me["required_actions"], json!([]));
     assert_eq!(me["verified"], true);
     assert_eq!(me["account_tier"], "verified");
