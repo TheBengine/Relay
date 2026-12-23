@@ -3,8 +3,10 @@ const paste = (text) => async (p) => { await p.evaluate((t) => navigator.clipboa
 const grows = ['click #t', 'press End', 'type  cd', 'press Enter', 'type 😀 e', 'press Enter', 'press Enter', 'press Enter', 'type last', 'wait 450',
 	paste('a\tb'), paste('plain'), 'press Control+Z', 'click #f', 'wait 450', 'click #u', 'type more', 'press Enter', 'press Enter', 'press Enter', (p) => p.setViewportSize({width: 500, height: 640}), (p) => p.setViewportSize({width: 900, height: 640})];
 const switches = ['click #a', 'press Space', 'press Enter', 'press Tab', 'press Space', 'click label >> nth=0', 'click #b', 'wait 60', (p) => p.click('#c', {force: true}), 'click #d', 'wait 60'];
-const radios = ['click #x', 'press Tab', 'press ArrowDown', 'press ArrowDown', 'press ArrowDown', 'press ArrowUp', 'press Enter', 'press End', 'press Home', 'press Space', 'press ArrowLeft', 'press Tab', 'press ArrowDown', 'press Space', 'press Shift+Tab', 'press Shift+Tab', 'press Tab',
-	'click [role=radio] >> nth=1', 'click [role=radio] >> nth=1', 'click [role=radio] >> nth=7', 'click #y', 'press Shift+Tab', 'press Shift+Tab'];
+/** Radix picks after an arrow key only while the key is still down a moment later; a press without length is a matter of luck. */
+const hold = (steps) => steps.map((step) => /^press Arrow/.test(step) ? (p) => p.keyboard.press(step.slice(6), {delay: 50}) : step);
+const radios = hold(['click #x', 'press Tab', 'press ArrowDown', 'press ArrowDown', 'press ArrowDown', 'press ArrowUp', 'press Enter', 'press End', 'press Home', 'press Space', 'press ArrowLeft', 'press Tab', 'press ArrowDown', 'press Space', 'press Shift+Tab', 'press Shift+Tab', 'press Tab',
+	'click [role=radio] >> nth=1', 'click [role=radio] >> nth=1', 'click [role=radio] >> nth=7', 'click #y', 'press Shift+Tab', 'press Shift+Tab']);
 /** Presses the nth slider's track at a part of its length, or drags its thumb there. */
 const track = (n, to, thumb, vertical) => async (p) => {
 	const at = p.locator('[data-flx="ui.slider.base-slider.control.pointer-down"]').nth(n), box = await at.boundingBox();
@@ -35,7 +37,7 @@ export default {
 	'forms/checkbox-in-form': ['click label >> nth=0', 'press Enter', 'press Space', 'click label >> nth=1', 'click label >> nth=0', 'click #r'],
 	'forms/radio-shapes': ['hover [role=radio] >> nth=0', 'click [role=radio] >> nth=0'],
 	'forms/radio-use': radios,
-	'forms/radio-in-form': [...radios, 'click #r'],
+	'forms/radio-in-form': hold([...radios, 'click #r']),
 	'forms/inline-use': ['hover button >> nth=0', 'click button >> nth=0', 'type longer than', 'press Enter', 'wait 80', 'click button >> nth=0', 'press Control+A', 'type x', 'press Enter', 'type y', 'press Escape', 'wait 80',
 		'click button >> nth=0', 'press Control+A', 'press Backspace', 'click #x', 'wait 80', 'click button >> nth=0', 'press Enter', 'click button >> nth=1', 'press Control+A', 'press Backspace', 'press Tab', 'wait 80', 'click button >> nth=1', 'press Escape'],
 	'forms/switch-shapes': ['hover label >> nth=0', 'click label >> nth=1'],
