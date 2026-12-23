@@ -9,6 +9,7 @@ mod chat;
 mod keybinds;
 mod language_tab;
 mod settings_preview;
+mod quick_css;
 mod themes;
 
 use state::slots;
