@@ -1,0 +1,492 @@
+#alerts|Alerts & callouts
+--alert-caution-color|color|color-system|hsl(359, calc(75% * var(--saturation-factor)), 60%)|hsl(358, calc(80% * var(--saturation-factor)), 50%)
+--alert-important-color|color|color-system|hsl(278, calc(85% * var(--saturation-factor)), 65%)|hsl(278, calc(85% * var(--saturation-factor)), 50%)
+--alert-note-color|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--alert-tip-color|color|color-system|hsl(152, calc(72% * var(--saturation-factor)), 45%)|hsl(150, calc(80% * var(--saturation-factor)), 35%)
+--alert-warning-color|color|color-system|hsl(45, calc(93% * var(--saturation-factor)), 55%)|hsl(45, calc(90% * var(--saturation-factor)), 45%)
+#borders|Borders & focus
+--active-now-action-radius|dimension|globals|0.5rem
+--active-now-card-radius|dimension|globals|0.375rem
+--background-modifier-accent-focus|color|color-system|hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.22)|hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.32)
+--border-color|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 50%, 0.2)|hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.15)
+--border-color-focus|color|color-system|hsla(198, calc(92% * var(--saturation-factor)), 70%, 0.45)|hsla(210, calc(90% * var(--saturation-factor)), 50%, 0.4)
+--border-color-hover|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 50%, 0.3)|hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.25)
+--focus-primary|color|globals|#00b0f4|#0077c2
+--folder-radius|dimension|globals|calc(3rem * 0.3)
+--footer-box-radius|dimension|globals|0.5rem
+--friend-row-separator-radius|dimension|globals|0.375rem
+--media-border-radius|dimension|globals|0.25rem
+--outline-frame-border-width|dimension|globals|0.0625rem
+--outline-frame-radius-native|dimension|globals|clamp(0.5rem, 1.2vw, 0.875rem)
+--panel-control-border|color|color-system|hsla(258, calc(30% * var(--saturation-factor)), 65%, 0.45)|hsla(220, calc(25% * var(--saturation-factor)), 45%, 0.25)
+--radius-2xl|dimension|globals|1rem
+--radius-full|dimension|globals|624.9375rem
+--radius-lg|dimension|globals|0.5rem
+--radius-md|dimension|globals|0.375rem
+--radius-sm|dimension|globals|0.25rem
+--radius-xl|dimension|globals|0.75rem
+--shadow-lg|shadow|color-system|0 4px 8px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.1)
+--shadow-md|shadow|color-system|0 2px 4px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.1)
+--shadow-sm|shadow|color-system|0 1px 2px rgba(0, 0, 0, 0.1)
+--shadow-xl|shadow|color-system|0 10px 20px rgba(0, 0, 0, 0.15), 0 4px 8px rgba(0, 0, 0, 0.1)
+--skeleton-chrome-border|other|globals|0.0625rem solid color-mix(in srgb, hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.15) 25%, transparent)|0.0625rem solid color-mix(in srgb, hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.22) 25%, transparent)
+--skeleton-chrome-border-color|color|globals|color-mix(in srgb, hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.15) 25%, transparent)|color-mix(in srgb, hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.22) 25%, transparent)
+--theme-border|color|color-system|transparent
+--theme-border-width|dimension|color-system|0px
+#brand|Brand & accents
+--accent-danger|color|color-system|hsl(0, calc(84% * var(--saturation-factor)), 60%)|hsl(359, calc(70% * var(--saturation-factor)), 50%)
+--accent-info|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--accent-primary|color|color-system|hsl(242, calc(70% * var(--saturation-factor)), 55%)
+--accent-purple|color|color-system|hsl(278, calc(85% * var(--saturation-factor)), 65%)
+--accent-success|color|color-system|hsl(152, calc(72% * var(--saturation-factor)), 40%)|hsl(152, calc(70% * var(--saturation-factor)), 40%)
+--accent-warning|color|color-system|hsl(45, calc(93% * var(--saturation-factor)), 50%)|hsl(45, calc(90% * var(--saturation-factor)), 45%)
+--brand-primary|color|color-system|hsl(242, calc(70% * var(--saturation-factor)), 55%)
+--brand-primary-fill|color|color-system|hsl(0, 0%, 100%)
+--brand-primary-foreground|color|color-system|hsl(242, calc(70% * var(--saturation-factor)), 55%)
+--brand-primary-light|color|color-system|hsl(242, calc(100% * var(--saturation-factor)), 84%)
+--brand-primary-light-fill|color|color-system|hsl(0, 0%, 100%)
+--brand-primary-pressed|color|color-system|color-mix(in srgb, hsl(242, calc(70% * var(--saturation-factor)), 55%) 90%, hsl(0, 0%, 0%))
+--brand-primary-shade|color|color-system|hsl(0, 0%, 0%)
+--brand-secondary|color|color-system|hsl(242, calc(60% * var(--saturation-factor)), 49%)
+--brand-tint|color|color-system|color-mix(in srgb, var(--brand-primary) 36%, var(--background-secondary) 64%)|color-mix(in srgb, var(--brand-primary) 12%, var(--background-primary) 88%)
+--brand-tint-border|color|color-system|var(--brand-primary)|color-mix(in srgb, var(--brand-primary) 45%, transparent 55%)
+--brand-tint-hover|color|color-system|color-mix(in srgb, var(--brand-primary) 48%, var(--background-secondary) 52%)|color-mix(in srgb, var(--brand-primary) 18%, var(--background-primary) 82%)
+--plutonium|color|color-system|hsl(242, calc(70% * var(--saturation-factor)), 55%)
+--plutonium-hover|color|color-system|hsl(242, calc(60% * var(--saturation-factor)), 49%)
+--plutonium-icon|color|color-system|hsl(38, calc(92% * var(--saturation-factor)), 50%)|hsl(38, calc(92% * var(--saturation-factor)), 45%)
+--plutonium-text|color|color-system|hsl(0, 0%, 98%)
+#buttons|Buttons
+--button-danger-active-fill|color|color-system|hsl(359, calc(65% * var(--saturation-factor)), 45%)
+--button-danger-fill|color|color-system|hsl(359, calc(70% * var(--saturation-factor)), 54%)
+--button-danger-outline-active-border|color|color-system|transparent
+--button-danger-outline-active-fill|color|color-system|hsl(359, calc(65% * var(--saturation-factor)), 48%)|hsl(359, calc(70% * var(--saturation-factor)), 50%)
+--button-danger-outline-border|other|color-system|1px solid hsl(359, calc(70% * var(--saturation-factor)), 54%)|1px solid hsl(359, calc(70% * var(--saturation-factor)), 50%)
+--button-danger-outline-text|color|color-system|hsl(0, 0%, 100%)|hsl(359, calc(70% * var(--saturation-factor)), 45%)
+--button-danger-text|color|color-system|hsl(0, 0%, 100%)
+--button-ghost-text|color|color-system|hsl(0, 0%, 100%)|hsl(220, calc(10% * var(--saturation-factor)), 20%)
+--button-inverted-fill|color|color-system|hsl(0, 0%, 100%)
+--button-inverted-text|color|color-system|hsl(0, 0%, 0%)|hsl(0, 0%, 10%)
+--button-outline-active-border|other|color-system|1px solid hsla(0, 0%, 100%, 0.4)|1px solid hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.5)
+--button-outline-active-fill|color|color-system|hsla(0, 0%, 100%, 0.15)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.1)
+--button-outline-border|other|color-system|1px solid hsla(0, 0%, 100%, 0.3)|1px solid hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.3)
+--button-outline-text|color|color-system|hsl(0, 0%, 100%)|hsl(220, calc(10% * var(--saturation-factor)), 20%)
+--button-primary-active-fill|color|color-system|hsl(136, calc(60% * var(--saturation-factor)), 38%)
+--button-primary-fill|color|color-system|hsl(139, calc(55% * var(--saturation-factor)), 44%)
+--button-primary-text|color|color-system|hsl(0, 0%, 100%)
+--button-secondary-active-fill|color|color-system|hsla(0, 0%, 100%, 0.15)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.15)
+--button-secondary-active-text|color|color-system|hsl(0, 0%, 100%)|hsl(220, calc(10% * var(--saturation-factor)), 10%)
+--button-secondary-fill|color|color-system|hsla(0, 0%, 100%, 0.1)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.1)
+--button-secondary-text|color|color-system|hsl(0, 0%, 100%)|hsl(220, calc(10% * var(--saturation-factor)), 15%)
+--channel-header-back-button-gap|dimension|globals|0.75rem
+--channel-header-back-button-size|dimension|globals|2rem
+--control-button-active-bg|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 24%)|hsl(220, calc(10% * var(--saturation-factor)), 85%)
+--control-button-active-text|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 96%)|hsl(220, calc(10% * var(--saturation-factor)), 15%)
+--control-button-danger-hover-bg|color|color-system|hsl(1, calc(77% * var(--saturation-factor)), 20%)|hsl(359, calc(70% * var(--saturation-factor)), 95%)
+--control-button-danger-text|color|color-system|hsl(1, calc(77% * var(--saturation-factor)), 60%)|hsl(359, calc(70% * var(--saturation-factor)), 50%)
+--control-button-hover-bg|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 22%)|hsl(220, calc(10% * var(--saturation-factor)), 88%)
+--control-button-hover-text|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 96%)|hsl(220, calc(10% * var(--saturation-factor)), 20%)
+--control-button-normal-bg|color|color-system|transparent
+--control-button-normal-text|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 81.42%)|hsl(220, calc(10% * var(--saturation-factor)), 50%)
+#code|Code & terminal
+--ansi-bg-black|color|color-system|color-mix(in srgb, hsl(0, 0%, 12%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(0, 0%, 0%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-blue|color|color-system|color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-bright-black|color|color-system|color-mix(in srgb, hsl(0, 0%, 50%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(0, 0%, 40%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-blue|color|color-system|color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-cyan|color|color-system|color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-green|color|color-system|color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor)), 44%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-magenta|color|color-system|color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor)), 38%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-red|color|color-system|color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-bright-white|color|color-system|color-mix(in srgb, hsl(0, 0%, 100%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(0, 0%, 90%) 90%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 10%)
+--ansi-bg-bright-yellow|color|color-system|color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 8%)|color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor)), 36%) 88%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 12%)
+--ansi-bg-cyan|color|color-system|color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-green|color|color-system|color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor)), 25%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-magenta|color|color-system|color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor)), 43%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-red|color|color-system|color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-white|color|color-system|color-mix(in srgb, hsl(0, 0%, 83%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(0, 0%, 90%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-bg-yellow|color|color-system|color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 88%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%) 12%)|color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor)), 31%) 86%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%) 14%)
+--ansi-fg-black|color|color-system|color-mix(in srgb, hsl(0, 0%, 12%) 72%, hsl(258, calc(10% * var(--saturation-factor)), 70.4%) 28%)|hsl(220, calc(10% * var(--saturation-factor)), 15%)
+--ansi-fg-blue|color|color-system|color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-fg-bright-black|color|color-system|color-mix(in srgb, hsl(0, 0%, 50%) 86%, hsl(258, calc(10% * var(--saturation-factor)), 70.4%) 14%)|color-mix(in srgb, hsl(0, 0%, 40%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 47.76%) 12%)
+--ansi-fg-bright-blue|color|color-system|color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 94%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 6%)|color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 92%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 8%)
+--ansi-fg-bright-cyan|color|color-system|color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 94%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 6%)|color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 92%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 8%)
+--ansi-fg-bright-green|color|color-system|color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 88%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 12%)|color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor)), 44%) 90%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 10%)
+--ansi-fg-bright-magenta|color|color-system|color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 94%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 6%)|color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor)), 38%) 92%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 8%)
+--ansi-fg-bright-red|color|color-system|color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 94%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 6%)|color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 92%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 8%)
+--ansi-fg-bright-white|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 96%)|color-mix(in srgb, hsl(0, 0%, 65%) 86%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 14%)
+--ansi-fg-bright-yellow|color|color-system|color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 94%, hsl(258, calc(10% * var(--saturation-factor)), 96%) 6%)|color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor)), 36%) 90%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 10%)
+--ansi-fg-cyan|color|color-system|color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-fg-green|color|color-system|color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor)), 25%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-fg-magenta|color|color-system|color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor)), 43%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-fg-red|color|color-system|color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-fg-white|color|color-system|color-mix(in srgb, hsl(0, 0%, 83%) 88%, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 12%)|color-mix(in srgb, hsl(0, 0%, 33%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 12%)
+--ansi-fg-yellow|color|color-system|color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 92%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 8%)|color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor)), 31%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--ansi-inverse-bg|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%)
+--ansi-inverse-text|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%)
+--code-block-bg|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%)
+--code-block-border|color|color-system|color-mix(in srgb, hsla(258, calc(10% * var(--saturation-factor)), 50%, 0.2) 90%, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 10%)|color-mix(in srgb, hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.15) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--code-block-highlight|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 96%) 10%, transparent)|color-mix(in srgb, hsl(0, 0%, 100%) 82%, transparent)
+--code-inline-bg|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 88%, hsl(258, calc(10% * var(--saturation-factor)), 17.16%) 12%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 90.96%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--code-muted|color|color-system|color-mix(in srgb, color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%) 42%, hsl(258, calc(10% * var(--saturation-factor)), 70.4%) 58%)|color-mix(in srgb, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 34%, hsl(220, calc(10% * var(--saturation-factor)), 47.76%) 66%)
+--code-text|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%)
+--text-code|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 90.36%) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%)
+#emoji|Emoji
+--emoji-size-emoji|dimension|globals|1.5em
+--emoji-size-jumbo-emoji|dimension|globals|3rem
+--markup-restricted-inline-emoji-baseline-shift|dimension|globals|-0.18em
+--markup-restricted-inline-emoji-size|dimension|globals|1.25em
+#forms|Forms
+--background-textarea|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 14.69%)|hsl(220, calc(10% * var(--saturation-factor)), 95.68%)
+--form-surface-background|color|globals|hsl(258, calc(10% * var(--saturation-factor)), 17.16%)|hsl(220, calc(10% * var(--saturation-factor)), 98.5%)
+--input-container-min-height|dimension|globals|calc(3.625rem + 0.375rem * 2)
+--input-container-padding|dimension|globals|0.625rem
+--input-wrapper-padding-bottom|dimension|globals|0.5rem
+--input-wrapper-padding-x|dimension|globals|0.5rem
+--textarea-button-compact-height|dimension|globals|2rem
+--textarea-button-compact-icon-size|dimension|globals|1.25rem
+--textarea-button-height|dimension|globals|2rem
+--textarea-button-icon-size|dimension|globals|1.375rem
+--textarea-container-padding-x|dimension|globals|0px
+--textarea-content-offset|dimension|globals|max(0rem, calc((2rem - calc(1rem * 1.375)) / 2))
+--textarea-font-size|dimension|globals|1rem
+--textarea-line-height|dimension|globals|calc(1rem * 1.375)
+--textarea-min-height|dimension|globals|3.625rem
+--textarea-padding-y|dimension|globals|max(0rem, calc((3.625rem - 2rem) / 2))
+--textarea-side-button-padding|dimension|globals|max( 0px, calc((2.5rem - 2rem) / 2) )
+--textarea-top-bar-height|dimension|globals|2.5rem
+--textarea-upload-gap|dimension|globals|0.75rem
+#layering|Layering
+--z-index-base|number|globals|0
+--z-index-contextmenu|number|globals|44000
+--z-index-elevated-1|number|globals|10
+--z-index-elevated-2|number|globals|20
+--z-index-elevated-3|number|globals|30
+--z-index-modal|number|globals|10000
+--z-index-modal-swap|number|globals|25000
+--z-index-overlay|number|globals|40000
+--z-index-popout|number|globals|15000
+--z-index-popout-above-swap|number|globals|30000
+--z-index-titlebar|number|globals|100000
+--z-index-toast|number|globals|50000
+--z-index-tooltip|number|globals|45000
+#layout|Layout
+--active-now-action-gap|dimension|globals|0.375rem
+--active-now-action-height|dimension|globals|2rem
+--active-now-action-padding-block|dimension|globals|0.3125rem
+--active-now-action-padding-inline|dimension|globals|0.625rem
+--active-now-card-gap|dimension|globals|0.75rem
+--active-now-card-padding-block|dimension|globals|0.75rem
+--active-now-card-padding-inline|dimension|globals|0.875rem
+--active-now-context-gap|dimension|globals|0.375rem
+--active-now-sidebar-content-gap|dimension|globals|0.5rem
+--active-now-sidebar-content-padding-block-end|dimension|globals|0.75rem
+--active-now-sidebar-content-padding-inline|dimension|globals|0.75rem
+--active-now-sidebar-header-padding-block-end|dimension|globals|0.75rem
+--active-now-sidebar-header-padding-block-start|dimension|globals|1rem
+--active-now-sidebar-header-padding-inline|dimension|globals|1rem
+--active-now-sidebar-width|dimension|globals|22rem
+--avatar-stack-extra-height|dimension|globals|0.375rem
+--channel-header-action-icon-size|dimension|globals|1.5rem
+--channel-header-action-size|dimension|globals|2rem
+--channel-header-action-size-mobile|dimension|globals|2.5rem
+--channel-header-actions-gap|dimension|globals|0.5rem
+--channel-header-back-icon-size|dimension|globals|1.5rem
+--channel-header-caret-gap|dimension|globals|0.25rem
+--channel-header-caret-size|dimension|globals|1rem
+--channel-header-gap|dimension|globals|1rem
+--channel-header-icon-size|dimension|globals|1.5rem
+--channel-header-name-gap|dimension|globals|0.75rem
+--channel-header-name-gap-group-dm|dimension|globals|0.5rem
+--channel-header-padding-inline|dimension|globals|1rem
+--channel-header-topic-divider-gap|dimension|globals|0.5rem
+--chat-horizontal-padding|dimension|runtime-accessibility|1rem
+--chat-horizontal-padding-default|dimension|globals|1rem
+--chat-mobile-horizontal-padding|dimension|globals|0.75rem
+--composer-action-gap|dimension|globals|0.25rem
+--composer-box-padding-inline|dimension|globals|max( 0rem, calc(1rem - min( 0.375rem, 1rem )) )
+--composer-mobile-box-height|dimension|globals|3rem
+--composer-mobile-padding-y|dimension|globals|max( 0rem, calc((3rem - 2rem) / 2) )
+--composer-status-line-height|dimension|globals|1.125rem
+--composer-status-row-height|dimension|globals|1.5rem
+--composer-status-safe-gap|dimension|globals|0.5rem
+--content-padding|dimension|globals|1rem
+--content-padding-lg|dimension|globals|1.5rem
+--content-padding-sm|dimension|globals|0.75rem
+--count-indicator-gap|dimension|globals|0.25rem
+--discovery-card-description-min-height|dimension|globals|5.25rem
+--dm-sidebar-mobile-header-height|dimension|globals|3.5rem
+--footer-box-height|dimension|globals|3.625rem
+--footer-box-padding-y|dimension|globals|max(0rem, calc((3.625rem - 2rem) / 2))
+--footer-row-height|dimension|globals|calc(3.625rem + 0.375rem * 2)
+--friend-row-action-gap|dimension|globals|0.5rem
+--friend-row-action-size|dimension|globals|2.25rem
+--friend-row-avatar-size|dimension|globals|2.25rem
+--friend-row-content-gap|dimension|globals|0.75rem
+--friend-row-name-line-height|dimension|globals|1.25rem
+--friend-row-padding-block|dimension|globals|0.75rem
+--friend-row-padding-inline|dimension|globals|1rem
+--friend-row-subtext-line-height|dimension|globals|1rem
+--guild-folder-expanded-surface-size|dimension|globals|3rem
+--guild-icon-gap|dimension|globals|0.5rem
+--guild-icon-size|dimension|globals|2.75rem
+--guild-list-divider-base-gap|dimension|globals|0.375rem
+--guild-list-divider-line-size|dimension|globals|0.125rem
+--guild-list-indicator-bar-width|dimension|globals|0.35rem
+--guild-list-indicator-track-width|dimension|globals|0.5rem
+--guild-list-item-box-size|dimension|globals|3rem
+--guild-list-item-gap|dimension|globals|0.375rem
+--guild-list-item-target-size|dimension|globals|calc(3rem + 0.375rem)
+--guild-members-min-width|dimension|globals|calc(15rem + 7.5rem + 7.5rem + 9.375rem + 10rem + 4.5rem)
+--guild-members-select-column-width|dimension|globals|2.75rem
+--guilds-layout-item-bg|color|globals|hsl(258, calc(10% * var(--saturation-factor)), 16.7%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 87.53%) 72%, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 28%)
+--layout-gap|dimension|globals|1rem
+--layout-gap-lg|dimension|globals|1.5rem
+--layout-gap-sm|dimension|globals|0.5rem
+--layout-guild-list-width|dimension|globals|4.5rem
+--layout-header-height|dimension|globals|3.5rem
+--layout-header-height-mobile|dimension|globals|4rem
+--layout-header-popout-width|dimension|globals|calc(20rem - (1rem * 2))
+--layout-member-list-width|dimension|globals|16.5rem
+--layout-mobile-bottom-nav-reserved-height|dimension|globals|0px
+--layout-sidebar-width|dimension|globals|20rem
+--layout-user-area-height|dimension|globals|3.625rem
+--layout-user-area-reserved-height|dimension|globals|0px
+--layout-voice-connection-height|dimension|globals|0px
+--list-row-min-height|dimension|globals|4.5rem
+--member-list-group-spacer-height|dimension|globals|0.25rem
+--member-list-item-content-gap|dimension|globals|0.625rem
+--member-list-item-content-height|dimension|globals|2rem
+--member-list-item-name-line-height|dimension|globals|1.25rem
+--member-list-item-padding-block|dimension|globals|0.25rem
+--member-list-item-padding-inline|dimension|globals|0.5rem
+--member-list-item-status-line-height|dimension|globals|0.875rem
+--member-list-row-gap|dimension|globals|0.125rem
+--member-list-scroller-padding-block-end|dimension|globals|1rem
+--member-list-scroller-padding-block-start|dimension|globals|0.25rem
+--member-list-scroller-padding-inline|dimension|globals|0.5rem
+--mention-badge-medium-size|dimension|globals|1.5rem
+--mention-badge-small-size|dimension|globals|1.25rem
+--mobile-bottom-nav-height|dimension|globals|3.75rem
+--native-titlebar-height|dimension|globals|32px
+--scroller-spacer-height|dimension|globals|1.75rem
+--slowmode-indicator-height|dimension|globals|1rem
+--spacing-0|dimension|globals|0px
+--spacing-1|dimension|globals|0.25rem
+--spacing-1-5|dimension|globals|0.375rem
+--spacing-10|dimension|globals|2.5rem
+--spacing-12|dimension|globals|3rem
+--spacing-16|dimension|globals|4rem
+--spacing-2|dimension|globals|0.5rem
+--spacing-20|dimension|globals|5rem
+--spacing-24|dimension|globals|6rem
+--spacing-3|dimension|globals|0.75rem
+--spacing-4|dimension|globals|1rem
+--spacing-5|dimension|globals|1.25rem
+--spacing-6|dimension|globals|1.5rem
+--spacing-8|dimension|globals|2rem
+--system-message-icon-size|dimension|message-layout|1.125rem
+--user-area-content-height|dimension|globals|2rem
+--user-area-padding-x|dimension|globals|0.5rem
+--user-area-padding-y|dimension|globals|max(0rem, calc((3.625rem - 2rem) / 2))
+--voice-connection-padding-x|dimension|globals|0.5rem
+--voice-connection-padding-y|dimension|globals|0.5rem
+#markup|Markup & mentions
+--markup-everyone-border|color|color-system|hsla(250, calc(80% * var(--saturation-factor)), 75%, 0.3)|hsla(250, calc(70% * var(--saturation-factor)), 45%, 0.4)
+--markup-everyone-fill|color|color-system|color-mix(in srgb, hsl(250, calc(80% * var(--saturation-factor)), 75%) 18%, transparent)|color-mix(in srgb, hsl(250, calc(70% * var(--saturation-factor)), 45%) 12%, transparent)
+--markup-everyone-text|color|color-system|hsl(250, calc(80% * var(--saturation-factor)), 75%)|hsl(250, calc(70% * var(--saturation-factor)), 45%)
+--markup-here-border|color|color-system|hsla(45, calc(90% * var(--saturation-factor)), 70%, 0.3)|hsla(40, calc(85% * var(--saturation-factor)), 40%, 0.4)
+--markup-here-fill|color|color-system|color-mix(in srgb, hsl(45, calc(90% * var(--saturation-factor)), 70%) 18%, transparent)|color-mix(in srgb, hsl(40, calc(85% * var(--saturation-factor)), 40%) 12%, transparent)
+--markup-here-text|color|color-system|hsl(45, calc(90% * var(--saturation-factor)), 70%)|hsl(40, calc(85% * var(--saturation-factor)), 40%)
+--markup-interactive-hover-fill|color|color-system|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 70%) 30%, transparent)|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 45%) 30%, transparent)
+--markup-interactive-hover-text|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--markup-jump-link-fill|color|color-system|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 70%) 12%, transparent)|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 45%) 8%, transparent)
+--markup-jump-link-hover-fill|color|color-system|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 70%) 20%, transparent)|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 45%) 20%, transparent)
+--markup-jump-link-text|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--markup-mention-border|color|color-system|hsla(198, calc(92% * var(--saturation-factor)), 70%, 0.3)|hsla(198, calc(92% * var(--saturation-factor)), 45%, 0.4)
+--markup-mention-fill|color|color-system|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 70%) 20%, transparent)|color-mix(in srgb, hsl(198, calc(92% * var(--saturation-factor)), 45%) 20%, transparent)
+--markup-mention-text|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--markup-restricted-inline-icon-baseline-shift|dimension|globals|-0.125em
+--markup-strikethrough-color|color|runtime-accessibility|currentColor
+--spoiler-border-radius|dimension|globals|0.375rem
+--spoiler-overlay-color|color|color-system|rgba(0, 0, 0, 0.2)|rgba(0, 0, 0, 0.1)
+--spoiler-overlay-hover-color|color|color-system|rgba(0, 0, 0, 0.3)|rgba(0, 0, 0, 0.15)
+#media|Media
+--user-area-avatar-lead|dimension|globals|max( 0.5rem, calc(4.5rem / 2 - 0.375rem - 2rem / 2) )
+#messages|Messages
+--message-action-bar-offset|dimension|message-layout|3rem
+--message-avatar-align-offset|dimension|message-layout|clamp(0px, calc((1.375rem * 2 - 2.5rem) / 2), 0.5rem)
+--message-avatar-size|dimension|message-layout|2.5rem
+--message-avatar-size-compact|dimension|message-layout|1rem
+--message-compact-container-margin|dimension|message-layout|calc(3.5rem + 0.25rem)
+--message-compact-gap|dimension|message-layout|0.25rem
+--message-compact-horizontal-padding|dimension|globals|min( 1rem, 1rem )
+--message-compact-indent|dimension|message-layout|calc(3.5rem + 0.25rem)
+--message-compact-markdown-alert-padding-block|dimension|message-layout|0.35rem
+--message-compact-markdown-alert-padding-inline|dimension|message-layout|0.75rem
+--message-compact-markdown-block-gap|dimension|message-layout|0.5rem
+--message-compact-markdown-blockquote-divider-margin-end|dimension|message-layout|0.35rem
+--message-compact-markdown-blockquote-gap|dimension|message-layout|0.25rem
+--message-compact-table-max-inline-size|other|message-layout|100%
+--message-compact-table-min-cell-width|dimension|message-layout|5rem
+--message-compact-text-indent-from-username|dimension|globals|2rem
+--message-compact-timestamp-width|dimension|message-layout|3.5rem
+--message-compact-username-gap|dimension|message-layout|0.45rem
+--message-container-gap|dimension|message-layout|0.25rem
+--message-container-padding-y|dimension|message-layout|0.125rem
+--message-edited-font-size|dimension|message-layout|0.75rem
+--message-edited-label-font-size|dimension|message-layout|0.625rem
+--message-failed-indicator-font-size|dimension|message-layout|0.75rem
+--message-failed-indicator-gap|dimension|message-layout|0.375rem
+--message-failed-opacity|number|features/theme/styles/Message.module.css|0.5
+--message-filler-padding-bottom|dimension|globals|0.75rem
+--message-group-spacing|dimension|runtime-accessibility|1rem
+--message-gutter|dimension|message-layout|0.75rem
+--message-highlight-bar-width|dimension|features/theme/styles/Message.module.css|0.125rem
+--message-icon-size-lg|dimension|message-layout|1.25rem
+--message-icon-size-md|dimension|message-layout|1rem
+--message-icon-size-sm|dimension|message-layout|0.875rem
+--message-line-height|dimension|message-layout|1.375rem
+--message-mention-bg|color|features/theme/styles/Message.module.css|rgb(234 197 50 / 0.1)
+--message-mention-bg-hover|color|features/theme/styles/Message.module.css|rgb(234 197 50 / 0.14)
+--message-mention-color|color|features/theme/styles/Message.module.css|rgb(234 197 50)
+--message-mobile-margin|dimension|message-layout|0.75rem
+--message-preview-card-background|color|globals|hsla(0, 0%, 100%, 0.022)|hsl(0, 0%, 100%)
+--message-preview-card-border|color|globals|hsla(0, 0%, 100%, 0.07)|hsla(0, 0%, 0%, 0.07)
+--message-preview-card-divider|color|globals|hsla(0, 0%, 100%, 0.05)|hsla(0, 0%, 0%, 0.05)
+--message-replied-username-opacity|number|features/theme/styles/Message.module.css|0.64
+--message-reply-bg|color|features/theme/styles/Message.module.css|rgb(59 130 246 / 0.1)
+--message-reply-color|color|features/theme/styles/Message.module.css|rgb(59 130 246)
+--message-reply-font-size|dimension|message-layout|0.875rem
+--message-reply-height|dimension|message-layout|1.125rem
+--message-reply-spacing|dimension|message-layout|0.25rem
+--message-reply-spine-radius|dimension|message-layout|0.375rem
+--message-reply-spine-width|dimension|message-layout|0.125rem
+--message-search-bar-height|dimension|globals|2.25rem
+--message-search-bar-icon-gap|dimension|globals|0.5rem
+--message-search-bar-icon-size|dimension|globals|1rem
+--message-search-bar-width|dimension|globals|15.25rem
+--message-sending-link-opacity|number|features/theme/styles/Message.module.css|0.7
+--message-sending-opacity|number|features/theme/styles/Message.module.css|0.5
+--message-spacing-y|dimension|message-layout|0.125rem
+--message-timestamp-color|color|features/theme/styles/Message.module.css|hsl(258, calc(10% * var(--saturation-factor)), 81.42%)|hsl(220, calc(10% * var(--saturation-factor)), 42.2%)
+--message-timestamp-compact-font-size|dimension|message-layout|0.6875rem
+--message-timestamp-compact-height|dimension|message-layout|1.25rem
+--message-timestamp-font-size|dimension|message-layout|0.75rem
+--message-transition-highlight|transition|features/theme/styles/Message.module.css|320ms cubic-bezier(0.32, 0.72, 0, 1)
+--message-typing-avatar-margin|dimension|message-layout|0.2rem
+--message-typing-gap|dimension|message-layout|0.35rem
+--message-typing-pill-gap|dimension|message-layout|0.2rem
+--message-typing-pill-padding|dimension|message-layout|0.45rem
+--message-typing-text-font-size|dimension|message-layout|0.6875rem
+--message-unknown-warning-color|color|features/theme/styles/Message.module.css|#ff9933
+--messages-bottom-clearance|dimension|globals|1.5rem
+--typing-avatar-size|dimension|globals|0.75rem
+--typing-indicator-animation-size|dimension|globals|1rem
+--typing-indicator-gap|dimension|globals|0px
+--typing-indicator-height|dimension|globals|1rem
+--typing-pill-height|dimension|globals|1rem
+#motion|Motion
+--transition-fast|transition|color-system|100ms ease
+--transition-normal|transition|color-system|200ms ease
+--transition-slow|transition|color-system|300ms ease
+#other|Other
+--active-now-card-shadow|dimension|globals|0 0.375rem 1.125rem rgba(0, 0, 0, 0.08)
+--composer-box-inset|dimension|globals|max(0rem, calc((calc(3.625rem + 0.375rem * 2) - 3.625rem) / 2))
+--composer-box-inset-inline|dimension|globals|min( 0.375rem, 1rem )
+--composer-status-safe-area|dimension|globals|calc(1.5rem + 0.5rem)
+--footer-box-inner-inset|dimension|globals|0.5rem
+--footer-box-inset|dimension|globals|0.375rem
+--footer-box-inset-inline|dimension|globals|0.375rem
+--friend-row-separator-inset|dimension|globals|0 0.4rem 0 0.5rem
+--friend-row-subtext-offset|dimension|globals|-0.0625rem
+--guild-members-columns|dimension|globals|minmax(15rem, 2.2fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(9.375rem, 1.15fr) minmax(10rem, 1.35fr) 4.5rem
+--interactive-active|color|color-system|color-mix( in oklab, hsl(0, calc(0% * var(--saturation-factor)), 100%) 100%, hsl(245, calc(100% * var(--saturation-factor)), 80%) 40% )
+--interactive-muted|color|color-system|color-mix( in oklab, hsl(228, calc(10% * var(--saturation-factor)), 35%) 100%, hsl(245, calc(100% * var(--saturation-factor)), 80%) 40% )
+--invite-verified-icon-color|color|color-system|hsl(0, 0%, 98%)|hsl(242, calc(70% * var(--saturation-factor)), 55%)
+--link-decoration|other|runtime-accessibility|none
+--macos-traffic-light-inset|dimension|globals|78px
+--panel-control-divider|color|color-system|hsla(258, calc(30% * var(--saturation-factor)), 55%, 0.35)|hsla(220, calc(30% * var(--saturation-factor)), 35%, 0.2)
+--panel-control-highlight|color|color-system|hsla(0, 0%, 100%, 0.04)|hsla(0, 0%, 100%, 0.65)
+--saturation-factor|number|globals|1
+--skeleton-opacity-default|number|globals|0.45
+--skeleton-opacity-muted|number|globals|0.35
+--skeleton-opacity-strong|number|globals|0.55
+--system-message-icon-opacity|number|features/theme/styles/Message.module.css|0.6
+--user-area-box-inset-block-end|dimension|globals|calc(0.375rem + 0.0625rem)
+--user-area-divider-color|color|color-system|color-mix(in srgb, hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.05) 70%, transparent)|hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.2)
+--user-select|other|globals|auto
+#scrolling|Scrolling
+--scrollbar-thumb-bg|color|color-system|rgba(121, 122, 124, 0.4)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 86.5%) 40%, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 60%)
+--scrollbar-thumb-bg-hover|color|color-system|rgba(121, 122, 124, 0.7)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 86.5%) 30%, hsl(220, calc(10% * var(--saturation-factor)), 15%) 70%)
+--scrollbar-track-bg|color|color-system|transparent|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 50%, transparent)
+#status|Status indicators
+--status-danger|color|color-system|hsl(1, calc(77% * var(--saturation-factor)), 55%)
+--status-dnd|color|color-system|hsl(0, calc(84% * var(--saturation-factor)), 60%)|hsl(359, calc(70% * var(--saturation-factor)), 50%)
+--status-idle|color|color-system|hsl(45, calc(93% * var(--saturation-factor)), 50%)|hsl(45, calc(90% * var(--saturation-factor)), 45%)
+--status-offline|color|color-system|hsl(218, calc(11% * var(--saturation-factor)), 65%)|hsl(210, calc(10% * var(--saturation-factor)), 55%)
+--status-online|color|color-system|hsl(152, calc(72% * var(--saturation-factor)), 40%)|hsl(152, calc(70% * var(--saturation-factor)), 40%)
+--status-warning|color|color-system|hsl(45, calc(93% * var(--saturation-factor)), 50%)|hsl(45, calc(90% * var(--saturation-factor)), 45%)
+#surfaces|Surfaces
+--background-channel-header|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 15.72%)|hsl(220, calc(10% * var(--saturation-factor)), 89.13%)
+--background-header-primary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 19.25%)|hsl(220, calc(10% * var(--saturation-factor)), 86.18%)
+--background-header-primary-hover|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 23.57%)|hsl(220, calc(10% * var(--saturation-factor)), 86%)
+--background-header-secondary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 19.25%)|hsl(220, calc(10% * var(--saturation-factor)), 86.5%)
+--background-modifier-accent|color|color-system|hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.15)|hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.22)
+--background-modifier-hover|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.05)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.05)
+--background-modifier-selected|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.1)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.1)
+--background-primary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 5%)|hsl(220, calc(10% * var(--saturation-factor)), 98.5%)
+--background-secondary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 10.59%)|hsl(220, calc(10% * var(--saturation-factor)), 92.84%)
+--background-secondary-alt|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 14.15%)|hsl(220, calc(10% * var(--saturation-factor)), 90.96%)
+--background-secondary-lighter|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 12.44%)|hsl(220, calc(10% * var(--saturation-factor)), 94.61%)
+--background-tertiary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 17.16%)|hsl(220, calc(10% * var(--saturation-factor)), 88.2%)
+--bg-active|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.1)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.1)
+--bg-blockquote|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 14.15%)|hsl(220, calc(10% * var(--saturation-factor)), 90.96%)
+--bg-code|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 88%, hsl(258, calc(10% * var(--saturation-factor)), 17.16%) 12%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 90.96%) 92%, color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 33.78%) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%) 8%)
+--bg-code-block|color|color-system|color-mix(in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 92%, hsl(258, calc(10% * var(--saturation-factor)), 5%) 8%)|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 98.5%) 88%, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 12%)
+--bg-hover|color|color-system|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.05)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.05)
+--bg-primary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 5%)|hsl(220, calc(10% * var(--saturation-factor)), 98.5%)
+--bg-secondary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 10.59%)|hsl(220, calc(10% * var(--saturation-factor)), 92.84%)
+--bg-tertiary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 17.16%)|hsl(220, calc(10% * var(--saturation-factor)), 88.2%)
+--composer-surface-color|color|globals|hsl(258, calc(10% * var(--saturation-factor)), 12.44%)|hsl(220, calc(10% * var(--saturation-factor)), 94.61%)
+--floating-surface-ring-color|color|globals|color-mix(in srgb, hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.15) 20%, transparent)|color-mix(in srgb, hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.22) 20%, transparent)
+--floating-surface-ring-color-strong|color|globals|color-mix(in srgb, hsla(258, calc(13% * var(--saturation-factor)), 80%, 0.15) 45%, transparent)|color-mix(in srgb, hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.22) 45%, transparent)
+--guild-badge-surface|color|globals|hsl(258, calc(10% * var(--saturation-factor)), 10.59%)|hsl(220, calc(10% * var(--saturation-factor)), 92.84%)
+--guild-list-foreground|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 16.7%)|hsl(220, calc(10% * var(--saturation-factor)), 87.53%)
+--guild-list-indicator-inset|dimension|globals|-0.15rem
+--guild-list-item-target-half-extra|dimension|globals|calc((calc(3rem + 0.375rem) - 3rem) / 2)
+--panel-control-bg|color|color-system|color-mix( in srgb, hsl(258, calc(10% * var(--saturation-factor)), 14.15%) 90%, hsl(258, calc(10% * var(--saturation-factor)), 2%) 10% )|color-mix(in srgb, hsl(220, calc(10% * var(--saturation-factor)), 92.84%) 65%, hsl(0, 0%, 100%) 35%)
+--surface-interactive-hover-bg|color|globals|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.05)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.05)
+--surface-interactive-selected-bg|color|globals|hsla(258, calc(10% * var(--saturation-factor)), 100%, 0.1)|hsla(220, calc(10% * var(--saturation-factor)), 10%, 0.1)
+--surface-interactive-selected-color|color|globals|hsl(258, calc(10% * var(--saturation-factor)), 96%)|hsl(220, calc(10% * var(--saturation-factor)), 15%)
+#tables|Tables
+--bg-table-header|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 17.16%)|hsl(220, calc(10% * var(--saturation-factor)), 88.2%)
+--bg-table-row-even|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 10.59%)|hsl(220, calc(10% * var(--saturation-factor)), 92.84%)
+--bg-table-row-odd|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 5%)|hsl(220, calc(10% * var(--saturation-factor)), 98.5%)
+--guild-members-columns-selectable|dimension|globals|2.75rem minmax(15rem, 2.2fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(9.375rem, 1.15fr) minmax(10rem, 1.35fr) 4.5rem
+--guild-members-min-width-selectable|dimension|globals|calc(2.75rem + calc(15rem + 7.5rem + 7.5rem + 9.375rem + 10rem + 4.5rem))
+--guild-members-table-row-border-width|dimension|globals|0.0625rem
+--guild-members-table-row-min-height|dimension|globals|3rem
+#text|Text
+--text-chat|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 93.67%)|hsl(220, calc(10% * var(--saturation-factor)), 20.99%)
+--text-chat-muted|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 81.42%)|hsl(220, calc(10% * var(--saturation-factor)), 42.2%)
+--text-link|color|color-system|hsl(198, calc(92% * var(--saturation-factor)), 70%)|hsl(198, calc(92% * var(--saturation-factor)), 45%)
+--text-on-brand-primary|color|color-system|hsl(0, 0%, 98%)
+--text-on-brand-primary-light|color|color-system|hsl(0, 0%, 98%)
+--text-on-brand-tint|color|color-system|var(--text-on-brand-primary)|var(--brand-primary)
+--text-on-dark|color|color-system|hsl(0, 0%, 98%)
+--text-primary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 96%)|hsl(220, calc(10% * var(--saturation-factor)), 15%)
+--text-primary-muted|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 81.42%)|hsl(220, calc(10% * var(--saturation-factor)), 42.2%)
+--text-secondary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 90.36%)|hsl(220, calc(10% * var(--saturation-factor)), 33.78%)
+--text-selection|color|color-system|hsla(198, calc(92% * var(--saturation-factor)), 70%, 0.35)|hsla(210, calc(90% * var(--saturation-factor)), 50%, 0.2)
+--text-tertiary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 70.4%)|hsl(220, calc(10% * var(--saturation-factor)), 47.76%)
+--text-tertiary-muted|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 62.88%)|hsl(220, calc(10% * var(--saturation-factor)), 53.12%)
+--text-tertiary-secondary|color|color-system|hsl(258, calc(10% * var(--saturation-factor)), 60%)|hsl(220, calc(10% * var(--saturation-factor)), 51.56%)
+--text-warning|color|color-system|hsl(45, calc(93% * var(--saturation-factor)), 55%)
+#typography|Typography
+--font-fallback-mono|other|app/font-fallback.css|'Noto Sans Mono', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Fluxer Fallback', 'Fluxer Symbols', 'Fluxer Math', 'Noto Sans', 'Nirmala UI', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Tibetan', 'Noto Sans Armenian', 'Noto Sans Georgian', 'Noto Sans Ethiopic', 'Noto Sans Cherokee', 'Noto Sans Canadian Aboriginal', 'Noto Sans Mongolian', 'Noto Sans Vai', 'Noto Sans NKo', 'Noto Sans Adlam', 'Noto Sans Yi', 'Noto Sans Osage', 'Noto Sans Thaana', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'Segoe UI Symbol', 'Segoe UI Historic', 'Apple Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Cambria Math'
+--font-fallback-sans|other|app/font-fallback.css|'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Fluxer Fallback', 'Fluxer Symbols', 'Fluxer Math', 'Noto Sans', 'Nirmala UI', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Tibetan', 'Noto Sans Armenian', 'Noto Sans Georgian', 'Noto Sans Ethiopic', 'Noto Sans Cherokee', 'Noto Sans Canadian Aboriginal', 'Noto Sans Mongolian', 'Noto Sans Vai', 'Noto Sans NKo', 'Noto Sans Adlam', 'Noto Sans Yi', 'Noto Sans Osage', 'Noto Sans Thaana', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'Segoe UI Symbol', 'Segoe UI Historic', 'Apple Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Cambria Math'
+--font-keybind|other|globals|-apple-system, BlinkMacSystemFont, 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Bengali', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Fluxer Fallback', 'Fluxer Symbols', 'Fluxer Math', 'Noto Sans', 'Nirmala UI', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Tibetan', 'Noto Sans Armenian', 'Noto Sans Georgian', 'Noto Sans Ethiopic', 'Noto Sans Cherokee', 'Noto Sans Canadian Aboriginal', 'Noto Sans Mongolian', 'Noto Sans Vai', 'Noto Sans NKo', 'Noto Sans Adlam', 'Noto Sans Yi', 'Noto Sans Osage', 'Noto Sans Thaana', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'Segoe UI Symbol', 'Segoe UI Historic', 'Apple Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Cambria Math', sans-serif
+--font-mono|font|app/font-fallback.css|'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', 'Noto Sans Mono', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Fluxer Fallback', 'Fluxer Symbols', 'Fluxer Math', 'Noto Sans', 'Nirmala UI', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Tibetan', 'Noto Sans Armenian', 'Noto Sans Georgian', 'Noto Sans Ethiopic', 'Noto Sans Cherokee', 'Noto Sans Canadian Aboriginal', 'Noto Sans Mongolian', 'Noto Sans Vai', 'Noto Sans NKo', 'Noto Sans Adlam', 'Noto Sans Yi', 'Noto Sans Osage', 'Noto Sans Thaana', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'Segoe UI Symbol', 'Segoe UI Historic', 'Apple Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Cambria Math', monospace
+--font-sans|font|app/font-fallback.css|'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Bengali', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Fluxer Fallback', 'Fluxer Symbols', 'Fluxer Math', 'Noto Sans', 'Nirmala UI', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Tibetan', 'Noto Sans Armenian', 'Noto Sans Georgian', 'Noto Sans Ethiopic', 'Noto Sans Cherokee', 'Noto Sans Canadian Aboriginal', 'Noto Sans Mongolian', 'Noto Sans Vai', 'Noto Sans NKo', 'Noto Sans Adlam', 'Noto Sans Yi', 'Noto Sans Osage', 'Noto Sans Thaana', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', 'Segoe UI Symbol', 'Segoe UI Historic', 'Apple Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Cambria Math', sans-serif
+--font-sans-primary|other|app/font-fallback.css|'Fluxer Sans'
+--font-size|dimension|runtime-accessibility|1rem
+--font-size-xs|dimension|globals|0.75rem
