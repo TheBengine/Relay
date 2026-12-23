@@ -158,7 +158,9 @@ impl Parser<'_> {
         self.at += 1;
     }
     fn problem(&mut self, fault: Fault, from: usize, to: usize) {
-        self.tree.problems.push(Problem { fault, from, to });
+        // The last letter before a place may be longer than one byte.
+        let from = self.text.floor_char_boundary(from);
+        self.tree.problems.push(Problem { fault, from, to: to.max(from) });
     }
     fn wrong(&mut self) {
         let Piece { token, from, to } = self.pieces[self.at];
