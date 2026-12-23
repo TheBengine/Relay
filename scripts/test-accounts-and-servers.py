@@ -382,6 +382,17 @@ def groups(bench, start):
         if "somewhere" in kept or "where" in kept:
             sys.exit("FAILED: the Friends service can read what is written in a group")
 
+        # A reaction reaches the other person, who can see whose it is.
+        other.say("+:thumbsup:")
+        thumb = "document.querySelector('button[aria-label*=\"1 reaction\"]')"
+        spot = f"(b => b && [b.x + b.width / 2, b.y + b.height / 2])({thumb}?.getBoundingClientRect())"
+        one.steps.until("the reaction", lambda: one.steps.page.evaluate(spot))
+        x, y = one.steps.page.evaluate(spot)
+        for off in (3, 0):
+            one.steps.page.call("Input.dispatchMouseEvent", type="mouseMoved", x=x + off, y=y)
+        one.steps.see("reacted by noor")
+        one.steps.done("who-reacted")
+
         steps = one.steps
         steps.click("Open menu")
         steps.click("Create poll")

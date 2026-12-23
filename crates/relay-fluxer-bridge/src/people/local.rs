@@ -35,6 +35,9 @@ pub struct Local {
     pub closed_dms: BTreeSet<String>,
     /// Fluxer user id to the first time a relationship with them was seen (ms).
     pub since: BTreeMap<String, u64>,
+    /// "Reply mention preference" (1 mention, 2 no mention) by Fluxer guild
+    /// id; `"@me"` is the account's own. Relay's servers do not store it.
+    pub reply_mentions: BTreeMap<String, u8>,
     /// The PC's language as a Fluxer locale (`da`, `en-US`), used until the
     /// person picks one. Set by the wiring; never saved.
     #[serde(skip)]
@@ -142,6 +145,19 @@ impl Local {
         Ok(changed)
     }
 
+    /// Fluxer's `mention_flags` for a guild id, or `"@me"` for the account.
+    pub fn reply_mention(&self, guild: &str) -> u8 {
+        self.reply_mentions.get(guild).copied().unwrap_or(0)
+    }
+
+    pub fn set_reply_mention(&mut self, guild: &str, flags: u8) {
+        if flags == 0 {
+            self.reply_mentions.remove(guild);
+        } else {
+            self.reply_mentions.insert(guild.to_owned(), flags);
+        }
+    }
+
     /// The full `UserGuildSettingsResponse` for a guild id, or `"@me"` for DMs.
     pub fn guild_settings(&self, guild: &str) -> Value {
         let mut settings = default_guild_settings(guild);
@@ -201,6 +217,17 @@ impl Local {
         let version = stored.get("version").and_then(Value::as_i64).unwrap_or(0) + 1;
         stored.insert("version".into(), json!(version));
         Ok(self.guild_settings(guild))
+    }
+}
+
+/// A `mention_flags` value the window sent: 0, 1 or 2 (`null` is 0).
+pub fn mention_flags(value: &Value) -> Option<u8> {
+    match value {
+        Value::Null => Some(0),
+        value => value
+            .as_u64()
+            .filter(|flags| *flags <= 2)
+            .map(|flags| flags as u8),
     }
 }
 
