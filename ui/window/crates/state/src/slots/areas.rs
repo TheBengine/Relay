@@ -225,6 +225,10 @@ crate::slots! {
     /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
     pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `GuildNotificationSettingsModal`
+    pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
+    /// `GuildFolderSettingsModal`, by the number of the folder.
+    pub OPEN_GUILD_FOLDER_SETTINGS(i64);
     /// `AccountGateSlate`: what the account needs before it can do this.
     pub ACCOUNT_GATE(AccountGateResult) -> Node;
     /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.

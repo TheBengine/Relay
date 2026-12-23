@@ -19,6 +19,8 @@ pub mod native_drag_region;
 pub mod guild_icon;
 pub mod keybind_sections;
 pub mod mention_badge;
+pub mod permission_components;
+pub mod recipient_list;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;

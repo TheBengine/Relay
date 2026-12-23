@@ -117,6 +117,12 @@
 - "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
 - Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
 - Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
+- Notification settings of a community, folder settings and the cogwheel's menu: compared or tried against a real server (saving, overrides,
+  changing and deleting a folder). Opened by `OPEN_GUILD_NOTIFICATION_SETTINGS` and `OPEN_GUILD_FOLDER_SETTINGS`; no menu calls them yet.
+- "Reply mention preference" there is not kept: Relay answers 404 to `PATCH /guilds/<id>/members/@me`, which the present window sends too.
+- `CHOOSE_IMAGE`, `shared::{permission_components, recipient_list}` and `state::search::{forward_destination_search, search_text_matching}` are
+  written; the search has unit tests, the others were never drawn. The quick switcher needs the same search.
+- Fluxer's own microphone test and voice page are left out: Relay has its own. They only showed in the settings search.
 - Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
 
 ## `ui-base`: what others fill in
