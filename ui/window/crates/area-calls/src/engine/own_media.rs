@@ -3,6 +3,7 @@
 // fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppMediaExecutionAdapter.ts
 
 use super::local_audio::{sync_local_voice_state_with_server, VoiceStatePartial};
+use crate::state::voice_settings::{voice_settings, DeviceSetting};
 use host::log::Logger;
 use host::relay::RelayError;
 use rx::untracked;
@@ -51,8 +52,8 @@ fn apply_camera(enabled: bool, send_update: bool) {
 /// `device`: another camera than the chosen one.
 pub async fn set_camera_enabled(enabled: bool, device: Option<String>, send_update: bool) -> Result<(), RelayError> {
     if enabled {
-        let params = device.map_or(json!({}), |id| json!({ "deviceId": id }));
-        host::relay::invoke::<Value>("call.startCamera", &params).await?;
+        let device = device.unwrap_or_else(|| untracked(|| voice_settings().device(DeviceSetting::Camera)).as_str().to_owned());
+        host::relay::invoke::<Value>("call.startCamera", &json!({ "deviceId": device })).await?;
     } else {
         host::relay::invoke::<Value>("call.stopCamera", &()).await?;
     }

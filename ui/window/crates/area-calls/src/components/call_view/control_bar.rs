@@ -10,6 +10,7 @@ use crate::engine::media_engine::media_engine;
 use crate::engine::own_media::{set_camera_enabled, stop_screen_share};
 use crate::engine::stream_watch::{get_stream_key_for_participant_identity, stream_watch};
 use crate::relay::call_state::relay_call_state;
+use crate::state::voice_settings::{voice_settings, DeviceSetting};
 use crate::state::voice_call_layout::{voice_call_layout, PinnedSource};
 use crate::texts::{voice_deafened_by_moderators_status_label, voice_no_speak_permission_label};
 use base::tr;
@@ -143,7 +144,7 @@ fn toggle_camera(is_on: bool, is_connected: bool) {
         return;
     }
     view::spawn(async move {
-        // Rust opens the camera chosen in Relay's settings; there is no picture of it before.
+        // Relay opens the camera; there is no picture of it before.
         if let Err(error) = set_camera_enabled(!is_on, None, true).await {
             LOGGER.error(format!("Failed to toggle camera: {error}"));
         }
@@ -196,6 +197,18 @@ fn StopWatchingButton() -> Node {
 pub fn VoiceControlBar() -> Node {
     let call = connection().state();
     let relay = relay_call_state();
+    let chosen = voice_settings().device(DeviceSetting::Camera);
+    let previous = use_ref(|| chosen.clone());
+    let is_filming = call.connected && relay.camera();
+    use_effect((chosen.clone(), is_filming), move || {
+        if previous.replace(chosen.clone()) != chosen && is_filming {
+            view::spawn(async {
+                if let Err(error) = set_camera_enabled(true, None, true).await {
+                    LOGGER.error(format!("Failed to switch camera: {error}"));
+                }
+            });
+        }
+    });
     if !call.connected {
         return Node::Empty;
     }
