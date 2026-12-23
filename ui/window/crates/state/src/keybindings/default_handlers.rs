@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts
 
-use super::awaited::{AwaitedMessageEdit, AwaitedReadStates};
+use super::awaited::AwaitedReadStates;
 use super::keybind_manager::{KeybindManager, KeybindPress};
 use super::keybind_navigation::Direction::{self, *};
 use super::runtime_keybinds::HoldAction;
