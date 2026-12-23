@@ -141,8 +141,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           cp target/debug/relay-server target/debug/relay-web target/debug/relay-iroh "$RUNNER_TEMP/bin/"
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target
+          echo "PACKED $(tar -cf - target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
@@ -205,8 +208,11 @@ jobs:
           mkdir -p "$RELAY_TEST_WORK_ROOT"
           cargo test --locked -p relay-updater -p relay-protocol -p relay-crypto
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target iroh-helper/target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target iroh-helper/target
+          echo "PACKED $(tar -cf - target iroh-helper/target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
@@ -249,8 +255,11 @@ jobs:
       - name: New UI bridge tests
         run: cargo test --locked -p relay-fluxer-bridge
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target
+          echo "PACKED $(tar -cf - target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
@@ -291,8 +300,11 @@ jobs:
           cargo test --locked -p relay-client --no-default-features --features web-ui-loopback --bin relay crypto_tests:: -- \
             --ignored --test-threads=4 --skip sixty_four_devices --skip one_use_key_package
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target
+          echo "PACKED $(tar -cf - target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
@@ -334,8 +346,11 @@ jobs:
           cp target/debug/relay-server target/debug/examples/slow_home "$RUNNER_TEMP/bin/"
           cp "$tests" "$RUNNER_TEMP/bin/relay-tests"
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target
+          echo "PACKED $(tar -cf - target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
@@ -432,8 +447,11 @@ jobs:
         shell: pwsh
         run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
       - name: Save the libraries
-        if: steps.rust.outputs.save == 'true'
-        run: python3 scripts/ci-build-cache.py trim target
+        if: success()
+        shell: bash
+        run: |
+          python3 scripts/ci-build-cache.py trim target
+          echo "PACKED $(tar -cf - target | zstd -T0 -q | wc -c) registry $(tar -cf - -C ~/.cargo registry git 2>/dev/null | zstd -T0 -q | wc -c)"
       - uses: actions/cache/save@v4
         if: steps.rust.outputs.save == 'true'
         with:
