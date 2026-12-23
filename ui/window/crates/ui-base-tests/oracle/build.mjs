@@ -9,7 +9,7 @@ await build({
 	entryPoints: [`crates/ui-base-tests/oracle/${area}.tsx`], outfile: `${home}/oracle/${area}.js`, bundle: true, format: 'esm', target: 'es2022', jsx: 'automatic', logLevel: 'error',
 	nodePaths: [home + '/oracle/node_modules', home + '/libs'], define: {'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}'},
 	plugins: [{name: 'source', setup(b) {
-		b.onResolve({filter: /^@(app|fluxer)\//}, ({path: name}) => {
+		b.onResolve({filter: /^@(app|fluxer|lingui)\//}, ({path: name}) => {
 			if (stubs[name]) return {path: name, namespace: 'stub'};
 			if (name.endsWith('.module.css')) return {path: path.basename(name), namespace: 'classes'};
 			const file = find(name.startsWith('@app/') ? app + name.slice(4) : packages + name.slice(7));

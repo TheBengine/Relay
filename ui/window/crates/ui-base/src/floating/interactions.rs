@@ -20,6 +20,8 @@ pub enum Reason {
     EscapeKey,
     OutsidePress,
     FocusOut,
+    /// The button that only screen readers see.
+    HiddenDismiss,
 }
 
 /// What `on_open_change` is told.
@@ -222,10 +224,11 @@ pub fn use_dismiss(floating: &Floating, how: Dismiss) -> Interaction {
     let composing_ends = use_ref(|| None::<Timer>);
     let on_escape = use_latest(with!((floating) move |event: web::KeyboardEvent| {
         if !floating.open || !how.enabled || !how.escape_key || event.key() != "Escape" || composing.get() {
-            return;
+            return false;
         }
         event.stop_propagation();
         floating.change_open(false, Some(&event), Reason::EscapeKey);
+        true
     }));
     let on_press = use_latest(with!((floating) move |event: web::MouseEvent| {
         let inside_tree = floating.shared.update(|shared| std::mem::take(&mut shared.inside_react_tree));
@@ -241,7 +244,9 @@ pub fn use_dismiss(floating: &Floating, how: Dismiss) -> Interaction {
         let document = floating.document();
         let mut listeners = Vec::new();
         if how.escape_key {
-            listeners.push(Listener::new(&document, "keydown", move |event: web::KeyboardEvent| on_escape.call(event)));
+            listeners.push(Listener::new(&document, "keydown", move |event: web::KeyboardEvent| {
+                on_escape.call(event);
+            }));
             listeners.push(Listener::new(&document, "compositionstart", move |_: web::Event| {
                 later(composing_ends.take());
                 composing.set(true);
@@ -259,7 +264,11 @@ pub fn use_dismiss(floating: &Floating, how: Dismiss) -> Interaction {
     if !how.enabled {
         return Interaction::default();
     }
-    let escape = move |e: KeyboardEvent| on_escape.call(e.native().clone());
+    let escape = move |e: KeyboardEvent| {
+        if on_escape.call(e.native().clone()) {
+            e.stop_propagation();
+        }
+    };
     let shared = floating.shared;
     Interaction {
         reference: Attrs::new().on("keydown", escape.clone()),
