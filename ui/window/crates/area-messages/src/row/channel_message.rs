@@ -189,7 +189,9 @@ pub fn ChannelMessage(
                 on_close,
                 inline_media_items: None,
                 inline_sticker_items: None,
+                media_links: None,
                 media_submenu: None,
+                hide_reply: false,
             })
         });
         context_menu_commands::open_from_event(&event, menu, Default::default());
