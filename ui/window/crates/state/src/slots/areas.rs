@@ -245,10 +245,6 @@ crate::slots! {
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
     pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
-    /// `WebSearchMenuItems` for this text; a group of its own.
-    pub WEB_SEARCH_MENU_ITEMS(MenuFor<Str>) -> Node;
-    /// `TranslateMenuItems` for this text; a group of its own.
-    pub TRANSLATE_MENU_ITEMS(MenuFor<Str>) -> Node;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;

@@ -59,7 +59,7 @@ pub fn SearchProviderPickerModal(mode: SearchProviderMode, on_pick: Callback<Str
             <modal::Header title={title} data-flx="search.search-provider-picker-modal.modal-header" />
             <modal::Content data-flx="search.search-provider-picker-modal.modal-content">
                 <modal::ContentLayout data-flx="search.search-provider-picker-modal.modal-content-layout">
-                    <modal::Description data-flx="search.search-provider-picker-modal.modal-description">{description}</modal::Description>
+                    <modal::Description data-flx="search.search-provider-picker-modal.modal-description"><ui::Trans>{description}</ui::Trans></modal::Description>
                     <Combobox label={label} value={Some(selected.get())} options={options}
                         onChange={move |id: Option<Str>| selected.set(id.unwrap_or_default())}
                         data-flx="search.search-provider-picker-modal.select" />
