@@ -81,6 +81,6 @@ pub(super) fn open_entry_menu(event: &MouseEvent, entry: &VoiceParticipantAvatar
     });
 }
 
-pub(super) fn display_name(user: &User, guild: Option<Id>, channel: Option<Id>) -> Str {
+pub(crate) fn display_name(user: &User, guild: Option<Id>, channel: Option<Id>) -> Str {
     get_nickname(user, guild.map_or(NameScope::NoGuild, NameScope::Guild), channel)
 }

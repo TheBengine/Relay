@@ -148,7 +148,7 @@ web-sys = { version = "0.3", features = [
   "NodeList",
   "Notification",
   "Performance",
-  "PointerEvent",
+  "PageTransitionEvent", "PointerEvent",
   "PopStateEvent",
   "ProgressEvent",
   "PromiseRejectionEvent",

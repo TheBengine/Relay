@@ -5,22 +5,28 @@
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
 use crate::components::call_view::compact_call_view::channel_compact_call_surface;
 use crate::components::call_view::stream_header_info::CompactVoiceCallStreamHeaderInfo;
+use crate::components::call_buttons::{VideoCallButton, VoiceCallButton};
 use crate::components::call_view::voice_call_view;
+use crate::components::direct_call::use_direct_call;
+use crate::components::incoming_call::IncomingCallManager;
+use crate::components::voice_reconnection_manager::VoiceReconnectionManager;
 use crate::components::voice_e2ee_indicator::{is_channel_call_encrypted, VoiceE2EEIndicator};
 use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
 use crate::engine::media_engine::{media_engine, ConnectOptions};
 use crate::engine::own_media::set_camera_enabled;
+use crate::hooks::use_call_header_state::{call_header_state, ControlsVariant};
 use crate::hooks::use_channel_call::use_channel_call;
 use crate::participants_list::{CollapsedCategoryVoiceParticipants, CollapsedChannelAvatarStack, VoiceParticipantsList};
-use crate::state::compact_voice_call_height::{compact_voice_call_height, get_guild_voice_call_expansion_key};
+use crate::state::compact_voice_call_height::{compact_voice_call_height, get_compact_voice_call_expansion_key, get_guild_voice_call_expansion_key};
 use crate::state::presented_incoming_call::presented_incoming_call;
 use crate::state::voice_call_fullscreen::voice_call_fullscreen;
 use rx::untracked;
 use ::state::slots::*;
 use view::prelude::*;
-use ::state::{call_state, local_voice_state, voice_states};
+use base::Id;
+use ::state::{call_state, channels, local_voice_state, voice_states};
 
 fn own_audio() -> OwnAudio {
     let state = connection().connection_id().and_then(|id| voice_states().get_voice_state_by_connection_id(&id));
@@ -57,6 +63,27 @@ fn voice_command(command: VoiceCommand) {
     }
 }
 
+/// The call that goes on here without this person.
+fn joinable_call(channel: Id) -> Option<Callback<()>> {
+    let channel = channels().get_channel(channel).filter(|channel| channel.is_private())?;
+    (call_header_state(&channel).controls == ControlsVariant::Join).then(|| Callback::new(move |()| call_commands::join_call(channel.id)))
+}
+
+/// Does the call stand in place of the chat and its text field?
+fn call_hides_textarea(id: Id) -> bool {
+    let Some(channel) = channels().get_channel(id) else { return false };
+    if channel.is_voice_like() {
+        return compact_voice_call_height().get_expanded_for_key(&get_guild_voice_call_expansion_key(id), true);
+    }
+    let own = connection().state();
+    if !channel.is_private() || !own.connected || own.channel != Some(id) {
+        return false;
+    }
+    call_state().get_call(id).is_some_and(|call| {
+        compact_voice_call_height().get_expanded_for_key(&get_compact_voice_call_expansion_key(id, call.message_id), false)
+    })
+}
+
 pub fn fill() {
     VOICE_CONNECTION_STATUS.fill(|()| jsx! { <VoiceConnectionStatus /> });
     VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
@@ -87,5 +114,14 @@ pub fn fill() {
     CALL_STREAM_INFO
         .fill(|(channel, on_open_change)| jsx! { <CompactVoiceCallStreamHeaderInfo channel={channel} onOpenChange={on_open_change} /> });
     VOICE_E2EE_INDICATOR.fill(|channel| jsx! { <VoiceE2EEIndicator channel={channel} /> });
+    USE_DIRECT_CALL.fill(|channel| use_direct_call(&channel));
+    CALL_BUTTONS.fill(|channel| jsx! { <><VoiceCallButton channel={channel.clone()} /><VideoCallButton channel={channel} /></> });
+    CALL_OVERLAYS.fill(|()| jsx! { <><VoiceReconnectionManager /><IncomingCallManager /></> });
+    CALL_PARTICIPANT.fill(|(channel, user)| call_utils::is_user_in_private_call(channel, user));
+    START_CALL.fill(|channel| call_utils::request_start_call(channel, false, call_utils::CallKind::Voice));
+    JOINABLE_CALL.fill(joinable_call);
+    SHOW_CHAT_OF_CALL
+        .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
+    CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
     CALL_ENCRYPTED.fill(|channel| connection().channel() == Some(channel) && is_channel_call_encrypted(channel));
 }
