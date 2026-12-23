@@ -13,23 +13,23 @@ use view::prelude::*;
 
 fn customize() -> Node {
     let settings = accessibility();
-    let item = |label: Str, checked: bool, patch: fn(bool) -> AccessibilityPatch| jsx! {
+    let item = |suffix: &str, label: Str, checked: bool, patch: fn(bool) -> AccessibilityPatch| jsx! {
         <CheckboxItem checked={checked} onCheckedChange={move |on: bool| accessibility().update_settings(patch(on))} closeOnChange={false}
-            data-flx="channel.textarea.textarea-plus-menu.checkbox-item">
+            data-flx={format!("channel.textarea.textarea-plus-menu.checkbox-item{suffix}")}>
             {label}
         </CheckboxItem>
     };
     jsx! {
         <MenuGroup data-flx="channel.textarea.textarea-plus-menu.menu-group--2">
-            {item(tr!("Show GIFs button"), settings.show_gif_button(),
+            {item("", tr!("Show GIFs button"), settings.show_gif_button(),
                 |on| AccessibilityPatch { show_gif_button: Some(on), ..Default::default() })}
-            {item(tr!("Show media button"), settings.show_memes_button(),
+            {item("--2", tr!("Show media button"), settings.show_memes_button(),
                 |on| AccessibilityPatch { show_memes_button: Some(on), ..Default::default() })}
-            {item(tr!("Show stickers button"), settings.show_stickers_button(),
+            {item("--3", tr!("Show stickers button"), settings.show_stickers_button(),
                 |on| AccessibilityPatch { show_stickers_button: Some(on), ..Default::default() })}
-            {item(tr!("Show emoji button"), settings.show_emoji_button(),
+            {item("--4", tr!("Show emoji button"), settings.show_emoji_button(),
                 |on| AccessibilityPatch { show_emoji_button: Some(on), ..Default::default() })}
-            {item(tr!("Show send button"), settings.show_message_send_button(),
+            {item("--5", tr!("Show send button"), settings.show_message_send_button(),
                 |on| AccessibilityPatch { show_message_send_button: Some(on), ..Default::default() })}
         </MenuGroup>
     }

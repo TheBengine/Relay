@@ -29,6 +29,15 @@ pub struct ShownButtons {
     pub send: bool,
 }
 
+fn picker_flx(tab: ExpressionTab) -> &'static str {
+    match tab {
+        ExpressionTab::Gifs => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle",
+        ExpressionTab::Memes => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--2",
+        ExpressionTab::Stickers => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--3",
+        ExpressionTab::Emojis => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--4",
+    }
+}
+
 #[component]
 pub fn TextareaButtons(
     disabled: bool,
@@ -54,7 +63,7 @@ pub fn TextareaButtons(
             <TextareaButton icon={icon} label={label} buttonRef={trigger}
                 isSelected={expression_picker_open && selected_tab == tab}
                 onClick={move || toggle.call(tab)} data-expression-picker-tab={tab_name(tab)} keybindAction={action}
-                data-flx="channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle" />
+                data-flx={picker_flx(tab)} />
         }
     };
     let send_disabled = is_slowmode_active || is_over_limit || (!has_content && !has_attachments);
