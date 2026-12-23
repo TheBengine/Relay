@@ -4,7 +4,7 @@
 use super::use_window_event_listeners;
 use crate::hooks::use_inert_background::use_inert_background;
 use crate::layout::{AppSkipLinks, GlobalOverlays, SkipToContentLink};
-use crate::router::{follow_router, pages};
+use crate::router::pages;
 use css::App as styles;
 use icons::{IconStyle, Weight, ICON_STYLE};
 use router::{use_router, Outlet, RouterProvider};
@@ -126,7 +126,7 @@ fn AuthWrapper(children: Node) -> Node {
 fn AppPages() -> Node {
     let router = use_memo((), || {
         let router = pages::app_router();
-        follow_router(&router);
+        rx::untracked(|| state::navigation().initialize(router.clone()));
         router
     });
     jsx! { <DndContext><RouterProvider router={router}><AppWrapper><Outlet /></AppWrapper></RouterProvider></DndContext> }
@@ -136,7 +136,7 @@ fn AppPages() -> Node {
 fn AuthPages() -> Node {
     let router = use_memo((), || {
         let router = pages::auth_router();
-        follow_router(&router);
+        rx::untracked(|| state::navigation().initialize(router.clone()));
         router
     });
     jsx! { <RouterProvider router={router}><AuthWrapper><Outlet /></AuthWrapper></RouterProvider> }

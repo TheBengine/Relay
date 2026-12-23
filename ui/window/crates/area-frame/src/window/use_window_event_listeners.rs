@@ -14,7 +14,8 @@ fn has_focus() -> bool {
 pub fn use_window_event_listeners() {
     use_effect((), || {
         let (page, document) = (dom::window(), dom::document());
-        let guard = Rc::new(WindowFocusInteractionGuard::with_focus(&page, has_focus()));
+        let guard = Rc::new(WindowFocusInteractionGuard::new(&page));
+        guard.set_focused(has_focus());
         let sync_visible = || window().set_visible(!dom::document().hidden());
         window().set_focused(has_focus());
         sync_visible();

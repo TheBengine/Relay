@@ -28,6 +28,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
+    pub ASK_CHANNEL_GATE(ChannelGate);
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -67,9 +69,13 @@ crate::slots! {
     // P12 area-preferences
     pub QUICK_CSS_EDITOR(()) -> Node;
     pub NEKO(()) -> Node;
+    /// A theme somebody shared, by the code in its address.
+    pub OPEN_SHARED_THEME(Str);
 
     // P13 area-community
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+    /// `InviteAcceptModal`, by the code of the invitation.
+    pub OPEN_INVITE(Str);
 
     // P14 area-calls
     /// "Voice connected" above the user area.
@@ -189,6 +195,12 @@ pub struct OpenChannel {
     /// Opened from a mention: Shift or Ctrl may open a thread beside (`openThreadFromEvent`).
     pub mention: bool,
     pub shift: bool,
+}
+#[derive(Clone, PartialEq)]
+pub struct ChannelGate {
+    pub channel: Id,
+    pub guild: Option<Id>,
+    pub on_confirm: Callback,
 }
 /// `getInAppLinkAction`
 #[derive(Clone, PartialEq)]
