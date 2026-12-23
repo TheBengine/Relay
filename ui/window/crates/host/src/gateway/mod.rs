@@ -2,9 +2,20 @@
 
 //! The live connection.
 
+mod connection;
 pub mod event;
+mod guild_sync;
+mod outgoing;
+mod queue;
+mod socket;
+#[cfg(test)]
+mod socket_tests;
+mod transport;
+mod wakeups;
 
+pub use connection::{connection, Connection, Geo, Live, Problem, Surroundings};
 pub use event::Event;
+pub use outgoing::*;
 
 use crate::listeners::{Listeners, Subscription};
 

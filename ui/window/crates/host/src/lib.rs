@@ -4,6 +4,7 @@
 
 mod abort;
 pub mod account_work;
+pub mod client_info;
 pub mod gateway;
 pub mod http;
 mod listeners;

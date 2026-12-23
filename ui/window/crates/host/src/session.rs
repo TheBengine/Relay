@@ -42,6 +42,10 @@ impl Session {
         self.invalidated.add(move |()| run())
     }
 
+    pub(crate) fn token_refused(&self) {
+        self.invalidated.tell(&());
+    }
+
     /// For tests: somebody is signed in.
     pub fn pretend(&self, user_id: Id, token: &str) {
         rx::batch(|| {
