@@ -129,6 +129,8 @@ pub fn LexicalChannelTextareaContent(
     use_effect((), move || {
         let found = container.get().and_then(|container| container.query_selector("[data-channel-textarea]").ok().flatten());
         editable.set(found.and_then(|found| wasm_bindgen::JsCast::dyn_into(found).ok()));
+        // It rests in memory for a while after this is gone, and would keep the whole page with it.
+        move || editable.set(None)
     });
     use_composer_focus(ComposerFocus {
         composer_key: composer_key.clone(),

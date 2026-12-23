@@ -28,11 +28,19 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # The same sources are built once, however often the steps on Windows change.
+      - id: made
+        uses: actions/cache@v4
+        with:
+          path: ui/window/dist/app
+          key: rust-window-app-${{ hashFiles('ui/window/crates/**', 'ui/window/Cargo.lock', 'ui/window/Cargo.toml', 'ui/window/scripts/build.sh') }}
       - uses: dtolnay/rust-toolchain@master
+        if: steps.made.outputs.cache-hit != 'true'
         with:
           toolchain: "1.97.0"
           targets: wasm32-unknown-unknown
       - uses: actions/cache@v4
+        if: steps.made.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -40,6 +48,7 @@ jobs:
           key: rust-window-${{ hashFiles('ui/window/Cargo.lock') }}
       # The versions of scripts/setup.sh.
       - name: wasm-bindgen and wasm-opt
+        if: steps.made.outputs.cache-hit != 'true'
         run: |
           [ -x ~/.cargo/bin/wasm-bindgen ] || cargo install --locked wasm-bindgen-cli --version 0.2.130
           curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz -o "$RUNNER_TEMP/binaryen.tgz"
@@ -48,7 +57,8 @@ jobs:
           mkdir "$RUNNER_TEMP/binaryen"
           tar xzf "$RUNNER_TEMP/binaryen.tgz" -C "$RUNNER_TEMP/binaryen" --strip-components 1
           echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
-      - run: scripts/build.sh app --release --out dist/app
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: scripts/build.sh app --release --out dist/app
         working-directory: ui/window
         env:
           CARGO_INCREMENTAL: "0"
@@ -97,6 +107,7 @@ jobs:
           }
           'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
       - name: The published Relay
+        id: relay
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -107,28 +118,66 @@ jobs:
           7z x $package "-o$env:RUNNER_TEMP\published" | Out-Null
           7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
           python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
-      - name: Start, sign in, write, open the settings
+      - name: This window
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
-          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\100"
       # The same steps with the present window, to tell a fault of ours from one of the machine.
-      - name: The present window, for comparison
-        if: always()
+      - name: The present window
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
-          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\present"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\100-present"
+      - name: A larger screen
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+      - name: This window at 125 %
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\125" --scale 1.25 --parts none
+      - name: The present window at 125 %
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\125-present" --scale 1.25 --parts none
+      - name: This window at 150 %
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\150" --scale 1.5 --parts none
+      - name: The present window at 150 %
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\150-present" --scale 1.5 --parts none
       - name: How far the pictures are from each other
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
           python -m pip install --quiet pillow
-          python ui/window/scripts/try-compare.py "$env:RUNNER_TEMP\shots" "$env:RUNNER_TEMP\shots\present"
+          foreach ($scale in '100', '125', '150') {
+            "== $scale %"
+            python ui/window/scripts/try-compare.py "$env:RUNNER_TEMP\shots\$scale" "$env:RUNNER_TEMP\shots\$scale-present"
+          }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         with:
           name: rust-window-windows
           path: ${{ runner.temp }}/shots

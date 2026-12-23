@@ -192,4 +192,10 @@ impl ThemeSettingsState {
     pub fn set_write_flusher(&self, flusher: Option<Rc<dyn Fn()>>) {
         self.write_flusher.replace(flusher);
     }
+    /// Unless another one took its place.
+    pub fn forget_write_flusher(&self, flusher: &Rc<dyn Fn()>) {
+        if self.write_flusher.borrow().as_ref().is_some_and(|current| Rc::ptr_eq(current, flusher)) {
+            self.write_flusher.take();
+        }
+    }
 }

@@ -5,6 +5,7 @@
 //! wiring receives Relay's own ids and the server they belong to.
 use super::expressions;
 use super::inbox;
+use super::message::UserPage;
 use super::mentions;
 use super::multipart::{self, FilePart};
 use super::polls::{self, RelayPoll};
@@ -125,20 +126,24 @@ pub enum Plan {
         emoji: String,
         active: bool,
     },
+    /// Answer with `message::reaction_users`.
     ReactionUsers {
         conversation: Conversation,
         message_id: String,
         emoji: String,
+        page: UserPage,
     },
     Vote {
         conversation: Conversation,
         message_id: String,
         answer_ids: Vec<i64>,
     },
+    /// Answer with `message::poll_voters`.
     PollVoters {
         conversation: Conversation,
         message_id: String,
         answer_id: i64,
+        page: UserPage,
     },
     Pins {
         conversation: Conversation,
@@ -336,7 +341,7 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
         (method @ ("PUT" | "DELETE"), ["messages", id, "reactions", emoji, "@me"]) => {
             react(ids, directory, conversation, id, emoji, method == "PUT")
         }
-        ("GET", ["messages", id, "reactions", emoji]) => {
+        ("GET", ["messages", id, "reactions", emoji] | ["messages", id, "reactions", emoji, "users"]) => {
             match (
                 message(ids, &conversation, id),
                 decode_emoji(ids, directory, &conversation, emoji),
@@ -345,6 +350,7 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
                     conversation,
                     message_id,
                     emoji,
+                    page: UserPage::of(request),
                 },
                 (None, _) => Plan::Now(unknown_message()),
                 (_, None) => Plan::Now(bad_emoji()),
@@ -360,6 +366,7 @@ pub fn route(request: &Request, ids: &mut dyn Ids, directory: &dyn Directory) ->
                     conversation,
                     message_id,
                     answer_id,
+                    page: UserPage::of(request),
                 },
                 _ => Plan::Now(unknown_message()),
             }

@@ -21,7 +21,6 @@ const GUILD: i32 = 0;
 const COLLAPSED_FOLDER: i32 = 1;
 const EXPANDED_FOLDER: i32 = 2;
 const ADD_GUILD: u32 = 2;
-const HELP: u32 = 8;
 
 /// Nothing, something unread, somebody was mentioned.
 fn indicator(guild: Id) -> i32 {
@@ -60,7 +59,8 @@ pub fn add(hint: &mut Value, pathname: &str) {
         () if is_favorites && visibility.favorites_visible => 1,
         () => -1,
     };
-    let bottom = if visibility.add_guild_visible { ADD_GUILD } else { 0 } | if visibility.help_visible { HELP } else { 0 };
+    // The button for help has a row, and in Relay nothing in it.
+    let bottom = if visibility.add_guild_visible { ADD_GUILD } else { 0 };
     let scroll_top = ui_base::state::dimension::dimension().guild_list_scroll_top();
     let values = json!({
         "rf": 1,

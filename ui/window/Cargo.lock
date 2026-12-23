@@ -296,6 +296,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde",
  "serde_json",
  "shared",
  "state",
