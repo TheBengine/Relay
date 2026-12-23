@@ -109,3 +109,49 @@ already loaded, no wait for Relay in it. "Shown" is from the click to the second
   rules, of which 2300 belong to something on screen; with only those the style part fell from 24 to 16-18 ms in a trial.
   Not done: a second style file helps only while it is out of the page. Added after the first picture it costs the same
   as today, and added when a window first opens the gain ends there; taking it out again draws the whole page anew.
+
+## Size and start
+
+`python3 scripts/bytes.py target/wasm32-unknown-unknown/release/app.wasm` says what the bytes are: per crate, and per function that is made
+for many types. 23 December, all parts joined, file as relay-web sends it:
+
+| Step | Program |
+| --- | --- |
+| `opt-level = 3`, thin link-time optimisation | 39.9 MB |
+| `opt-level = "s"`, full, one unit | 23.8 MB |
+| structs are read from objects only (`libraries/serde_json`), hooks and handlers without copies | 20.0 MB |
+| the same with what was joined until 22:00 UTC | 20.8 MB, against 24.6 MB of the same day's source without the last step |
+
+Measured in turn, before (24.6 MB), after, before, after; medians of 5 rounds. The container was about half as quick as for
+the first table, so compare only within this one:
+
+| | Before | After |
+| --- | --- | --- |
+| To a channel with a long history: shown | 185, 203 ms | 220, 205 ms |
+| the same, processor time | 192, 210 | 240, 208 |
+| To a channel with a short one: shown | 137, 153 | 148, 135 |
+| To the friends page: shown | 56, 55 | 50, 54 |
+| Back to the community: shown | 141, 172 | 159, 146 |
+| Typing, processor time per key | 9.3, 9.7 | 8.6, 8.4 |
+| Start, nothing cached: something seen | 558, 474 | 460, 468 |
+| Start, nothing cached: usable | 1016, 1075 | 963, 981 |
+| Start, second time: usable | 871, 985 | 852, 956 |
+| Start, third time: usable | 950, 862 | 932, 911 |
+| Opened anew: usable | 1241, 1314 | 1182, 1279 |
+| Memory of the page's process | 169, 168 MB | 158, 156 MB |
+
+So 16 % smaller and 11 MB less memory. The first start is some 70 ms quicker, which is hardly more than the runs differ;
+channel changes are the same within that.
+
+- **What made it large**: `serde_json` made the reader of every struct twice, from an object and from an array, which no
+  server of ours sends. And code around a closure is made again for each closure: `use_effect` 742 times. Keep such
+  functions thin: what does not depend on the type goes into a function of its own, `#[inline(never)]` (`crates/view/src/hooks.rs`).
+- **The page** starts to read and compile the program in its first line and asks for the small files at once (`scripts/page.py`).
+- **The emojis' table** is read with a quicker hash; it took 16 ms of the start in a profile.
+- **Tried and left out: two files.** A start uses 8,400 of 44,000 functions. Binaryen's `wasm-split` with that list gave a first file of
+  10 MB and three parts read afterwards, and it worked. But on Linux it was read no sooner, and joining 29,000 stand-ins cost
+  30 to 45 ms at every start. If the first start on Windows is still held up by reading, this is the next thing to try there.
+- **`wasm-opt -Oz`** gave 19.5 instead of 20.0 MB and showed no clear difference in speed; `-O3` stays.
+- **Left**: about 1 MB is `slice::sort` made for 200 types. The standard library has a small one (`optimize_for_size`), but then it has to be built with
+  the program, which needs `RUSTC_BOOTSTRAP` and `rust-src` everywhere.
+- **Not measured on Windows** by this part.
