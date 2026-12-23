@@ -14,7 +14,8 @@ use crate::{
 use base::constants::channel_constants::GUILD_TEXT_BASED_CHANNEL_TYPES;
 use base::constants::notification_constants::message_notifications;
 use base::constants::thread_constants::{THREAD_CHANNEL_TYPES, THREAD_ONLY_CHANNEL_TYPES};
-use base::Id;
+use base::{wire, Id};
+use host::gateway::event;
 use indexmap::{IndexMap, IndexSet};
 use rx::{Obs, ObsMap, ObsSet};
 use std::cell::RefCell;
@@ -333,14 +334,14 @@ impl GuildReadStateStore {
         });
     }
 
-    pub fn handle_guild_create(&self, guild_id: Id) {
-        self.recompute_all(Some(guild_id), false);
+    pub fn handle_guild_create(&self, guild: &wire::GuildReady) {
+        self.recompute_all(Some(guild.id), false);
     }
 
-    pub fn handle_guild_delete(&self, guild_id: Id) {
+    pub fn handle_guild_delete(&self, event: &event::GuildDelete) {
         rx::batch(|| {
-            self.guild_states.remove(&guild_id);
-            self.unread_guild_ids.remove(&guild_id);
+            self.guild_states.remove(&event.id);
+            self.unread_guild_ids.remove(&event.id);
             self.notify_change();
         });
     }
