@@ -9,6 +9,7 @@ use super::redirects::*;
 use super::root_component::{AuthRootComponent, RootComponent};
 use super::routes;
 use crate::layout::app_layout::AppLayout;
+use crate::window::app_notification_badge::AppBadge;
 use crate::layout::guilds_layout::GuildsLayout;
 use base::constants::channel_constants::channel_types;
 use base::Id;
@@ -29,7 +30,7 @@ fn protected_app_layout(page: Node) -> Node {
     if !host::session::session().is_authenticated() {
         return Node::Empty;
     }
-    jsx! { <AppLayout>{page}</AppLayout> }
+    jsx! { <><AppBadge /><AppLayout>{page}</AppLayout></> }
 }
 
 /// Pages that only phones have.
