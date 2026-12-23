@@ -3,8 +3,8 @@
 
     python scripts/test-real-update.py run --old previous --compiler ISCC.exe --out shots
 
-For a Windows PC without Relay on it, such as GitHub's. It installs, replaces and
-removes the Relay of the Windows user that runs it, and refuses when there is one.
+For a Windows PC without Relay on it, such as GitHub's: it refuses when there is one,
+and leaves the new one installed.
 
 1. The older release is installed with its own installer. A person starts it, makes
    a server on this PC, and writes a message in it.
@@ -46,6 +46,11 @@ import threading
 import time
 import traceback
 import urllib.request
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -277,7 +282,25 @@ class Relay:
         self.env = {name: value for name, value in os.environ.items() if not name.upper().startswith('RELAY_')} | {
             'RELAY_PROFILE_DIR': str(folder), 'RELAY_CONFIG_DIR': str(folder / 'config'),
             'RELAY_CRYPTO_DIR': str(folder / 'encryption'), 'RELAY_SERVER_DATA_DIR': str(self.data),
-            'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': f'--remote-debugging-port={self.port} --lang=en-GB'}
+            'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': self.arguments()}
+
+    def arguments(self):
+        return f'--remote-debugging-port={self.port} --lang=en-GB'
+
+    @contextlib.contextmanager
+    def reachable_window(self):
+        """WebView2 does not listen to the environment of an administrator's program,
+        and on GitHub's machine everything is one. It listens to a policy."""
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            yield
+            return
+        where = r'SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, where, 0, winreg.KEY_ALL_ACCESS) as key:
+            winreg.SetValueEx(key, 'relay.exe', 0, winreg.REG_SZ, self.arguments())
+            try:
+                yield
+            finally:
+                winreg.DeleteValue(key, 'relay.exe')
 
     def start(self):
         self.started = subprocess.Popen(
@@ -418,7 +441,7 @@ def run(options):
         sys.exit('This needs Windows.')
     app = installed_folder()
     if app.exists():
-        sys.exit(f'Relay is installed in {app}. This test would replace and remove it; use a PC without Relay.')
+        sys.exit(f'Relay is installed in {app}. This test would replace it; use a PC without Relay.')
     copies, accounts = beside('test-copy'), beside('test-accounts-and-servers')
     ui, windows, out = accounts.ui, Windows(), pathlib.Path(options.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -441,48 +464,8 @@ def run(options):
     person = object.__new__(accounts.Pc)  # Only its steps inside the window.
     relay = Relay(windows, ui, person, app, work / 'profile', out)
     try:
-        relay.start()
-        steps = relay.steps
-        steps.click('Continue as guest', seconds=90)
-        steps.click('Host a server on this PC')
-        steps.click('Create server')
-        steps.see('Create the first account', 90)
-        person.account('Olga', ui.PASSWORD, 'Create the first account')
-        steps.see('Your server is ready', 90)
-        steps.click('Later')
-        person.inside()
-        person.enter(accounts.OWN_SERVER)
-        person.say(BEFORE)
-        steps.see(BEFORE)
-        relay.hosts()
-        steps.done('older-relay-hosts')
-
-        update(windows, relay, new, out)
-        wrong = [name for name in (*PROGRAMS, 'dist/web.zip', 'scripts/supervise-stack.ps1')
-                 if digest(app / name) != digest(payload / name)]
-        if wrong:
-            sys.exit(f'FAILED: these are not the new ones: {wrong}')
-        relay.find()
-        person.inside()
-        relay.hosts()
-        person.enter(accounts.OWN_SERVER)
-        relay.steps.see(BEFORE)
-        person.say(AFTER)
-        relay.steps.see(AFTER)
-        relay.steps.done('new-relay-hosts-again')
-
-        for number in range(1, options.closes + 1):
-            seconds = relay.leave()
-            # The Relay that closes has already waited for its server.
-            left = relay.left_behind()
-            print(f'close {number}: {seconds:.1f} s; left behind: {left or "nothing"}', flush=True)
-            if left:
-                sys.exit('FAILED: the server had not stopped when Relay was gone; an update would be refused')
-            relay.start()
-            person.inside()
-            relay.hosts()
-        relay.steps.done('hosts-after-every-start')
-        relay.leave()
+        with relay.reachable_window():
+            follow(relay, person, accounts, new, payload, options.closes)
         print('ok everything', flush=True)
     except SystemExit:
         raise
@@ -497,6 +480,51 @@ def run(options):
                 shutil.copy2(source, out)
                 last = source.read_text(encoding='utf-8', errors='replace').splitlines()[-40:]
                 print(f'---- the end of {source.name}', *last, sep='\n', flush=True)
+
+
+def follow(relay, person, accounts, new, payload, closes):
+    relay.start()
+    steps = relay.steps
+    steps.click('Continue as guest', seconds=90)
+    steps.click('Host a server on this PC')
+    steps.click('Create server')
+    steps.see('Create the first account', 90)
+    person.account('Olga', accounts.ui.PASSWORD, 'Create the first account')
+    steps.see('Your server is ready', 90)
+    steps.click('Later')
+    person.inside()
+    person.enter(accounts.OWN_SERVER)
+    person.say(BEFORE)
+    steps.see(BEFORE)
+    relay.hosts()
+    steps.done('older-relay-hosts')
+
+    update(relay.windows, relay, new, relay.out)
+    wrong = [name for name in (*PROGRAMS, 'dist/web.zip', 'scripts/supervise-stack.ps1')
+             if digest(relay.app / name) != digest(payload / name)]
+    if wrong:
+        sys.exit(f'FAILED: these are not the new ones: {wrong}')
+    relay.find()
+    person.inside()
+    relay.hosts()
+    person.enter(accounts.OWN_SERVER)
+    relay.steps.see(BEFORE)
+    person.say(AFTER)
+    relay.steps.see(AFTER)
+    relay.steps.done('new-relay-hosts-again')
+
+    for number in range(1, closes + 1):
+        seconds = relay.leave()
+        # The Relay that closes has already waited for its server.
+        left = relay.left_behind()
+        print(f'close {number}: {seconds:.1f} s; left behind: {left or "nothing"}', flush=True)
+        if left:
+            sys.exit('FAILED: the server had not stopped when Relay was gone; an update would be refused')
+        relay.start()
+        person.inside()
+        relay.hosts()
+    relay.steps.done('hosts-after-every-start')
+    relay.leave()
 
 
 def wanted(_options):
