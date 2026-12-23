@@ -265,3 +265,80 @@ async fn actual_share_comes_down_to_what_a_slow_viewer_takes() {
     assert!(pictures >= 15, "only {pictures} pictures in the last 15 s");
     assert!(longest < Duration::from_secs(2), "{longest:?} without a new picture");
 }
+
+/// Bob is behind a relay which takes 500 kbit/s, voice included, and the page
+/// needs more now and then. scripts/test-rtc-linux.py --friend-behind-relay puts
+/// the real relay-iroh between him and the server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "Explicit local SFU behind relay-iroh; generated frames only"]
+async fn actual_share_does_not_freeze_behind_a_relay() {
+    let _serial = SFU_TEST_LOCK.lock().await;
+    let fixture = fixture();
+    let mut alice = RtcSession::connect(enter(&fixture, "alice").await, Context::default(), fixture_call_keys(&fixture, "alice")).unwrap();
+    wait_active(&alice).await;
+    let options = CaptureOptions { adaptive_video: true, ..software(CaptureQuality::P720, 15) };
+    alice.start_screen(page("relay-owned-busy-fixture"), options).unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    std::fs::write(std::env::var("RELAY_TEST_SLOW_NOW").unwrap(), "").unwrap();
+    // The friend asks for everything through relay-iroh.
+    let mut friends = fixture.clone();
+    friends["base"] = std::fs::read_to_string(std::env::var("RELAY_TEST_ROUTE").unwrap()).unwrap().into();
+    let mut bob = RtcSession::connect(enter(&friends, "bob").await, Context::default(), fixture_call_keys(&fixture, "bob")).unwrap();
+    wait_active(&bob).await;
+    // As the app of the one who shares listens to the server.
+    let listening = {
+        use tungstenite::client::IntoClientRequest;
+        let base = fixture["base"].as_str().unwrap().replacen("http", "ws", 1);
+        let mut request = format!("{base}/api/events").into_client_request().unwrap();
+        let token = fixture["users"]["alice"]["session"]["token"].as_str().unwrap();
+        request.headers_mut().insert("authorization", format!("Bearer {token}").parse().unwrap());
+        std::thread::spawn(move || {
+            let (mut socket, _) = tungstenite::connect(request).unwrap();
+            while let Ok(message) = socket.read() {
+                let tungstenite::Message::Text(text) = message else { continue };
+                let event: relay_protocol::Event = serde_json::from_str(&text).unwrap();
+                if event.kind == relay_protocol::VIEWER_BEHIND_EVENT {
+                    println!("measure event {:?}", event.kbit);
+                    crate::voice_priority::report_viewer_behind(event.kbit.unwrap());
+                }
+            }
+        })
+    };
+    let mut waits = Vec::new();
+    // Everything on the page moves from second 32 to 40.
+    for part in 1..=12 {
+        if part % 4 == 1 {
+            // The server ends calls it hears nothing from for a minute.
+            for name in ["alice", "bob"] {
+                let token = fixture["users"][name]["session"]["token"].as_str().unwrap().to_owned();
+                let url = format!("{}/api/voice/state", fixture["base"].as_str().unwrap());
+                let state = json!({"muted": false, "deafened": false, "sharing": name == "alice", "camera": false});
+                tokio::task::spawn_blocking(move || {
+                    let answer = reqwest::blocking::Client::new().post(url).bearer_auth(token).json(&state).send();
+                    answer.unwrap().error_for_status().unwrap();
+                }).await.unwrap();
+            }
+        }
+        let before = bob.decoded_frames();
+        let gap = longest_gap(&bob, &[&alice, &bob], Duration::from_secs(5)).await;
+        let diagnostics = alice.source_diagnostics(false).unwrap_or_default();
+        println!(
+            "measure {:>3} s: {:>3} pictures, longest wait {:>4} ms, sent {:.2} Mbit/s, {:?}, {}",
+            part * 5, bob.decoded_frames() - before, gap.as_millis(), diagnostics.outbound_mbps.unwrap_or_default(),
+            diagnostics.sent.map(|sent| (sent.width, sent.height)), diagnostics.adaptive_output.unwrap_or_default(),
+        );
+        // While a friend joins, a full picture has to get through the slow line
+        // first. That takes up to 20 s.
+        if part > 5 {
+            waits.push(gap);
+        }
+    }
+    drop(listening);
+    for session in [&mut alice, &mut bob] {
+        close_controller(session).await;
+    }
+    let longest = waits.iter().max().unwrap();
+    // Seen: 0.8 s at most as it is, 1.9 to 4.3 s when the one who shares is not
+    // told that pictures wait.
+    assert!(*longest < Duration::from_millis(1500), "{longest:?} without a new picture");
+}

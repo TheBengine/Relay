@@ -295,6 +295,57 @@ jobs:
             target
           key: ${{ steps.rust.outputs.key }}
 
+  # A minute of screen sharing and a call with a friend who gets no more
+  # than 500 kbit/s through relay-iroh and a relay: the app's own code for calls,
+  # a real LiveKit server and the real server and helper. The picture may not
+  # stand still.
+  slow-friend:
+    name: Sharing with a friend on a slow connection
+    needs: changes
+    if: needs.changes.outputs.client == 'true' || needs.changes.outputs.helpers == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: work/rtc-tools
+          key: rtc-tools-v1-${{ hashFiles('scripts/prepare-linux-rtc.sh') }}
+      - id: rust
+        uses: ./.github/actions/rust-build
+        with:
+          name: slow-friend
+          iroh: true
+      - name: Build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev
+          scripts/prepare-linux-rtc.sh work/rtc-tools
+          . work/rtc-tools/env.sh
+          mkdir -p "$RUNNER_TEMP/bin"
+          cargo build --locked -p relay-server --bin relay-server
+          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target --example slow_home
+          tests=$(cargo test --locked --no-run -p relay-client --bin relay --message-format json | jq -r 'select(.executable and .profile.test) | .executable')
+          cp target/debug/relay-server target/debug/examples/slow_home "$RUNNER_TEMP/bin/"
+          cp "$tests" "$RUNNER_TEMP/bin/relay-tests"
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}
+      - name: Share, talk and watch
+        run: >
+          sudo unshare -n python3 scripts/test-rtc-linux.py --server "$RUNNER_TEMP/bin/relay-server"
+          --sfu work/rtc-tools/livekit-server --test-binary "$RUNNER_TEMP/bin/relay-tests"
+          --friend-behind-relay "$RUNNER_TEMP/bin/slow_home" --viewers-take 500 --timeout 150
+          actual_share_does_not_freeze_behind_a_relay
+
   docker:
     name: Docker image (Linux host)
     needs: changes

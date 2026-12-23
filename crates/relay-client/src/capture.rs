@@ -572,7 +572,8 @@ impl CaptureSession {
         )
     }
     /// A detailed picture that needs real bitrate. `moving` scrolls and changes
-    /// it every frame, like a game; otherwise nothing changes, and it is sent
+    /// it every frame, like a game, or when `busy` a small part of it and now and
+    /// then all; otherwise nothing changes, and it is sent
     /// at the pace `QuietSource` gives a still screen.
     #[cfg(all(test, feature = "native-rtc"))]
     pub(crate) fn synthetic_page(
@@ -580,6 +581,7 @@ impl CaptureSession {
         generation: u64,
         options: CaptureOptions,
         moving: bool,
+        busy: bool,
     ) -> Result<Self, String> {
         let (width, height) = options.quality.dimensions();
         Self::start(
@@ -602,6 +604,7 @@ impl CaptureSession {
                     page.extend_from_slice(&[shade, shade, shade, 255].repeat(4));
                 }
                 let mut index = 0_usize;
+                let begun = std::time::Instant::now();
                 Ok((
                     move || {
                         if !moving && index > 0 {
@@ -612,9 +615,18 @@ impl CaptureSession {
                                 thread::sleep(Duration::from_millis(10));
                             }
                         }
-                        let line = if moving { index * 37 % height as usize } else { 0 };
+                        let scrolls = moving && (!busy || begun.elapsed().as_secs() % 40 >= 32);
+                        let line = if scrolls { index * 37 % height as usize } else { 0 };
                         index += 1;
-                        image::RgbaImage::from_raw(width, height, page[line * row..line * row + bytes].to_vec())
+                        let mut pixels = page[line * row..line * row + bytes].to_vec();
+                        if busy {
+                            // Something small moves all the time.
+                            for y in 40..height as usize / 4 {
+                                let from = ((y + index * 5) % height as usize) * row;
+                                pixels[y * row..y * row + row / 5].copy_from_slice(&page[from..from + row / 5]);
+                            }
+                        }
+                        image::RgbaImage::from_raw(width, height, pixels)
                             .map(DynamicImage::ImageRgba8)
                             .ok_or("Invalid page".into())
                     },

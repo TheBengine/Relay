@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 # The CI jobs that can be left out. "No console windows" always runs.
 PARTS = {
-    'client': 'the Windows app, and encrypted messages with a real server',
+    'client': 'the Windows app, encrypted messages, and sharing with a slow friend',
     'server': 'the server and the bridge to the interface',
     'web': 'the interface',
     'starts': 'app, interface and server together',
@@ -65,6 +65,9 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('scripts/test-iroh-join.py', ('starts',)),
     ('scripts/test-accounts-and-servers.py', ('starts',)),
     ('scripts/test-two-homes.py', ('helpers',)),
+    ('scripts/test-rtc-linux.py', ('client', 'helpers')),
+    ('scripts/test-integration.py', ('client', 'helpers')),
+    ('scripts/prepare-linux-rtc.sh', ('client', 'helpers')),
     # All jobs that build Rust use these.
     ('scripts/ci-build-cache.py', ALL),
     ('scripts/changed-parts.py', ALL),
