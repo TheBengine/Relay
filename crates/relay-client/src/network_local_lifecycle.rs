@@ -346,6 +346,7 @@ impl Worker {
         // The server lets its connections finish (about 3 s) and the
         // supervisor then stops the video server.
         let until = Instant::now() + Duration::from_secs(8);
+        let mut gone_since = None;
         while Instant::now() < until {
             if !owned.data.join("server-runtime.json").exists()
                 && !owned.data.join("stack-instance.json").exists()
@@ -353,6 +354,20 @@ impl Worker {
                 self.local_server = None;
                 self.owned_local = None;
                 return Ok(());
+            }
+            // The supervisor removes the stack's record last. When it could not,
+            // the record says nothing: look at the programs themselves, and
+            // give a supervisor that is only slow two seconds to finish.
+            if !owned.data.join("server-runtime.json").exists()
+                && crate::local_host::stack_gone(&owned.data, &live.instance_id)
+            {
+                let since: &mut Instant = gone_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= Duration::from_secs(2) {
+                    log_line!("close", "the server on this PC has stopped, but its record was left behind");
+                    self.local_server = None;
+                    self.owned_local = None;
+                    return Ok(());
+                }
             }
             std::thread::sleep(Duration::from_millis(80));
         }
@@ -428,6 +443,13 @@ mod tests {
                     assert!(request.contains("synthetic-shutdown-proof"));
                     if step == 1 { (503, "{}".into()) } else {
                         std::fs::remove_file(server_data.join("server-runtime.json")).unwrap();
+                        // Its programs have ended, but the record is left behind.
+                        let ended = 0x7fff_fffcu32;
+                        let stack = serde_json::json!({
+                            "instance_id": health["instance_id"], "relay_pid": ended, "relay_exe": "relay-server.exe",
+                            "sfu_pid": ended, "sfu_exe": "livekit-server.exe",
+                        });
+                        std::fs::write(server_data.join("stack-instance.json"), stack.to_string()).unwrap();
                         (200, "{}".into())
                     }
                 };
