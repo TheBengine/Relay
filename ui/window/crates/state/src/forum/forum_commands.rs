@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/forum/commands/ForumCommands.ts
 
+use crate::emoji::sent_expression_usage::{record_sent_expression_usage, SentExpressions};
 use crate::app::endpoints;
 use crate::messaging::message_queue::multipart;
 use crate::messaging::message_request_utils::normalize_message_content;
@@ -142,6 +143,8 @@ pub async fn create_forum_post(forum: &Channel, input: ForumPostInput) -> Result
             if input.has_attachments {
                 cloud_upload().remove_message_upload(input.nonce);
             }
+            let sent = SentExpressions { content: input.content.clone(), sticker_ids: input.sticker_ids.clone(), favorite_meme_id: None };
+            record_sent_expression_usage(forum.id, &sent);
             if let Some(first_message) = &first_message {
                 forum_posts().set_first_message(first_message);
             }

@@ -11,7 +11,6 @@ use super::interaction_request_utils::{handle_interaction_access_error, retry_wi
 use super::tasks::spawn;
 use crate::app::endpoints;
 #[allow(unused_imports)] // the store's own method goes first
-use crate::live::awaited::AwaitedEmoji as _;
 use crate::slots::{self, ErrorDialog};
 use crate::user::account_limit_utils::block_if_account_limited;
 use crate::{forum_posts, message_reactions, messaging_messages, users};
@@ -155,7 +154,7 @@ pub fn add_reaction(channel_id: Id, message_id: Id, emoji: &ReactionEmoji) {
     if block_if_account_limited() {
         return;
     }
-    crate::emoji().record_reaction_emoji_use(emoji);
+    crate::emoji().record_reaction_emoji_use(emoji.id.value().copied(), &emoji.name);
     LOGGER.debug(format!("Adding reaction {} to message {message_id}", emoji.name));
     let request = with_session_query(http::put(own_url(channel_id, message_id, emoji, None)));
     perform_reaction_action(ReactionOptimisticType::Add, request, channel_id, message_id, emoji, None);

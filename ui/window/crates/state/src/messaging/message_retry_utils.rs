@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/MessageRetryUtils.ts
 
-//! `recordRetriedExpressionUsageWhenSent` belongs to the emoji; it can wait for the promise that is answered here.
-
+use crate::emoji::sent_expression_usage::record_retried_expression_usage_when_sent;
 use crate::messaging::message_commands::{self as commands, SendMessageParams};
 use crate::messaging::tasks::Shared;
 use crate::messaging::upload::cloud_upload;
@@ -23,7 +22,7 @@ pub fn retry_failed_message(message: &Message) -> Option<Shared<Option<wire::Mes
     };
     commands::retry_local(message.channel_id, message.id);
     commands::create_optimistic(message.channel_id, &optimistic);
-    Some(commands::send(
+    let sending = commands::send(
         message.channel_id,
         SendMessageParams {
             content: message.content.clone(),
@@ -37,5 +36,7 @@ pub fn retry_failed_message(message: &Message) -> Option<Shared<Option<wire::Mes
             poll: message.poll_request.clone(),
             tts: false,
         },
-    ))
+    );
+    record_retried_expression_usage_when_sent(nonce, sending.clone());
+    Some(sending)
 }
