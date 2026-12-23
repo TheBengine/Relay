@@ -8,8 +8,6 @@ use host::http::{self, with_relay_reason, Error};
 use serde_json::{json, Value};
 use shared::confirm_modal::ConfirmModal;
 use state::app::endpoints;
-use state::messaging::favorites::FavoritesStore;
-use state::read_state::read_states::ReadStatesStore;
 use state::slots::{self, Toast};
 use state::users;
 use std::future::Future;
@@ -17,25 +15,6 @@ use ui::commands::modal_commands;
 use ui::components::form::{FieldError, FormHandle};
 use ui::utils::{work, Work};
 use view::prelude::*;
-
-/// read_state/state/ReadStates.ts and read_state/commands/ReadStateCommands.ts
-pub trait AwaitedReadStates {
-    fn has_unread(&self, _channel_id: Id) -> bool {
-        false
-    }
-    fn ack(&self, _channel_id: Id, _immediate: bool, _force: bool) {}
-}
-impl AwaitedReadStates for ReadStatesStore {}
-
-/// messaging/state/Favorites.ts
-pub trait AwaitedFavorites {
-    fn has_channel(&self, _channel_id: Id) -> bool {
-        false
-    }
-    fn add_channel(&self, _channel_id: Id, _guild_id: Id, _parent_id: Option<Id>) {}
-    fn remove_channel(&self, _channel_id: Id) {}
-}
-impl AwaitedFavorites for FavoritesStore {}
 
 /// ui/commands/ToastCommands.ts
 pub fn toast_success(text: Str) {

@@ -76,7 +76,7 @@ pub fn MentionBadgeAnimated(mention_count: u32, #[default("medium")] size: &'sta
     });
     jsx! { <>{badge}</> }
 }
-fn format_mention_count(count: u32) -> String {
+pub fn format_mention_count(count: u32) -> String {
     match count {
         100..=999 => "99+".into(),
         1000.. => {

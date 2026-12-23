@@ -4,7 +4,7 @@
 //! What Relay does not offer (`relayOffers`) is not here: deleting all own messages and copying ids.
 //! Nor is the line that opens the mute sheet, which phones have.
 
-use crate::group::awaiting::{show_generic_error_modal, toast_success, AwaitedFavorites, AwaitedReadStates};
+use crate::group::awaiting::{show_generic_error_modal, toast_success};
 use crate::group::close_dm_confirmation::show_close_dm_confirmation;
 use crate::group::edit_group_modal::open_edit_group;
 use crate::group::group_invites_modal::GroupInvitesModal;
@@ -13,6 +13,7 @@ use base::constants::account_tier_constants::tier_gated_actions;
 use base::constants::user_constants::{public_user_flags, relationship_types};
 use base::{tr, Id};
 use host::log::Logger;
+use state::read_state::read_state_commands;
 use state::channel::private_channel_commands as commands;
 use state::slots::{self, ChangeRelationship, RecordDebug, RelationshipChange, UserProfileWindow};
 use state::user::account_gates::can_perform;
@@ -79,7 +80,7 @@ pub fn use_dm_menu_data(channel: &Rc<Channel>, recipient: Option<Rc<User>>, on_c
     let id = channel.id;
     let is_group = channel.is_group_dm();
     let has_unread = use_memo(id, || rx::untracked(|| read_states().has_unread(id)));
-    let is_favorited = favorites().has_channel(id);
+    let is_favorited = favorites().get_channel(id).is_some();
     let is_owner = is_group && channel.owner_id.is_some() && channel.owner_id == users().current_user_id();
     // Each line closes the menu first.
     let on_close = on_close.clone();
@@ -92,7 +93,7 @@ pub fn use_dm_menu_data(channel: &Rc<Channel>, recipient: Option<Rc<User>>, on_c
     let mut menu: MenuData = Vec::new();
     if has_unread {
         let mark = with!((on_close) move || {
-            read_states().ack(id, true, true);
+            read_state_commands::ack(id, true, true);
             on_close.call(());
         });
         menu.push(menu_group![MenuEntry::action(tr!("Mark as read"), mark).icon(jsx! { <MarkAsReadIcon size={20} /> })]);

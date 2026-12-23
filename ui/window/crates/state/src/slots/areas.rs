@@ -126,6 +126,7 @@ crate::slots! {
     pub CHANGE_RELATIONSHIP(ChangeRelationship);
     pub CHANGE_FRIEND_NICKNAME(Id);
     /// A line about a person that several menus have.
+    pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
 
     // P11 area-settings
@@ -503,6 +504,8 @@ pub enum UserMenuItemKind {
     MentionUser,
     MessageUser,
     StartVoiceCall,
+    StartVideoCall,
+    RemoveFriend,
     AddNote,
     ChangeFriendNickname,
     InviteToCommunity,
