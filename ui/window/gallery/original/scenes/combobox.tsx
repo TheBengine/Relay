@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
+import {resolveNearestNumericOption} from '@app/features/ui/components/form/ComboboxNumericInput';
 import {Form} from '@app/features/ui/components/form/Form';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
 import {ChoiceRow} from '@app/relay/components/RelayControls';
@@ -67,6 +68,7 @@ scene('combobox/from input', () => (
 		<Other />
 	</div>
 ));
+scene('combobox/numeric', () => <div style={{width: 300}}><Kept options={[10, 250, 1000, 48000].map((value) => ({value, label: `${value} Hz`}))} start={10} autoSelectValueFromInput={resolveNearestNumericOption} /><Other /></div>);
 scene('combobox/many', () => <div style={{width: 200}}><Kept options={MANY} start={30} menuMinWidth={320} /></div>);
 scene('combobox/many small', () => <div style={{width: 200}}><Kept options={MANY} start={0} maxMenuHeight={120} density="compact" wrapMenuText /></div>);
 scene('combobox/many tall', () => <div style={{width: 200}}><Kept options={MANY} start={39} maxMenuHeight={null} density="compactOverlay" /></div>);
@@ -82,7 +84,7 @@ scene('combobox/later', () => {
 	return <div style={{width: 300}}><Kept options={options} /><button id="other" type="button" style={{marginTop: 340, display: 'block'}} onClick={() => setOptions(FRUITS)}>Load</button></div>;
 });
 scene('combobox/refuses', () => <div style={{width: 300}}><Combobox id="a" value="banana" options={FRUITS} onChange={(v) => log('change', v)} /></div>);
-scene('combobox/two', () => <div style={{width: 300}}><Kept /><Kept id="b" start="apple" /></div>);
+scene('combobox/two', () => <div style={{width: 300}}><Kept id="b" start="apple" /><Kept /></div>);
 scene('combobox/scrolls', () => (
 	<div id="box" style={{width: 300, height: 200, overflow: 'auto'}}><div style={{height: 100}} /><Kept /><div style={{height: 600}} /></div>
 ));

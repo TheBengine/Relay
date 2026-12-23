@@ -3,7 +3,7 @@
 
 use super::form_combobox::ComboboxMenuPlacement;
 use super::hide_others::hide_others;
-use super::input::{close_by_escape, visually_hidden, DismissButton};
+use super::input::{active_item, close_by_escape, visually_hidden, DismissButton};
 use super::root::{click_item, Reason, Root, Transition};
 use ui_base::floating::{
     arrow, custom, offset, size, use_floating, AutoUpdate, CrossAxis, Flip, FloatingOptions, Limit, Middleware, Overflow,
@@ -307,7 +307,8 @@ pub(super) fn ComboboxList(root: Root, children: Node, #[rest] rest: Attrs) -> N
     });
     let navigation = root.navigation.clone();
     jsx! {
-        <div {..rest} ref={place} id={&root.list_id} role="listbox" tabIndex={-1} data-empty={flag(root.is_empty())}
+        <div {..rest} ref={place} id={&root.list_id} role="listbox" tabIndex={-1}
+            aria-activedescendant={active_item(&root).filter(|_| root.trigger_is_reference.get())} data-empty={flag(root.is_empty())}
             onKeyDown={on_key_down} onPointerMove={move |_: PointerEvent| navigation.pointer_moved()}>
             {children}
         </div>

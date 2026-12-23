@@ -47,7 +47,8 @@ pub fn CompactComboboxRow(
     render_value: Option<Callback<ComboboxOption, Node>>,
     class_name: Option<Str>,
     data_flx: Str,
-    aria_label: Option<Str>,
+    /// `aria-label`.
+    #[rest] rest: Attrs,
 ) -> Node {
     let id = use_id();
     let selected = options.iter().find(|option| option.value == value).map(|option| option.label.clone());
@@ -89,7 +90,7 @@ pub fn CompactComboboxRow(
                     wrapMenuText
                     renderOption={render_option}
                     renderValue={render_value}
-                    aria-label={aria_label}
+                    aria-label={rest.text("aria-label")}
                     data-flx={data_flx}
                 />
             </div>

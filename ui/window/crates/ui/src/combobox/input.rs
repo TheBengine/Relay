@@ -25,6 +25,11 @@ fn aria_controls(root: &Root) -> Option<Str> {
     (root.open && root.list.with(Option::is_some)).then(|| root.list_id.clone())
 }
 
+/// The id of what is highlighted.
+pub(super) fn active_item(root: &Root) -> Option<String> {
+    root.active.get().filter(|_| root.open && !root.disabled).map(|active| format!("{}-{active}", root.id))
+}
+
 pub(super) fn visually_hidden(is_input: bool) -> Style {
     style! {
         "clip-path" => "inset(50%)", "overflow" => "hidden", "white-space" => "nowrap", "border" => "0", "padding" => "0",
@@ -62,7 +67,7 @@ pub(super) fn group_attributes(root: &Root) -> Attrs {
 
 /// The field. What the owner wants to hear of it comes in `rest` and is told first.
 #[component]
-pub(super) fn ComboboxInput(root: Root, search: &'static str, class_name: Str, #[rest] rest: Attrs) -> Node {
+pub(super) fn ComboboxInput(root: Root, class_name: Str, #[rest] rest: Attrs) -> Node {
     let composing = use_state(|| None::<Str>);
     let input = root.input;
     let place = use_callback((), move |element: Option<Element>| input.set(element));
@@ -108,7 +113,6 @@ pub(super) fn ComboboxInput(root: Root, search: &'static str, class_name: Str, #
             root.set_open_by(true, Reason::InputPress, &event);
         }
     });
-    let active = root.active.get().filter(|_| root.open && !is_disabled);
     jsx! {
         <>
             {root.open.then(|| jsx!(<DismissButton root={&root} target={root.start_dismiss} />))}
@@ -116,8 +120,8 @@ pub(super) fn ComboboxInput(root: Root, search: &'static str, class_name: Str, #
                 {..state_attributes(&root)}
                 autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none"
                 role="combobox" aria-expanded={if root.open { "true" } else { "false" }} aria-haspopup="listbox"
-                aria-controls={aria_controls(&root)} aria-autocomplete={search}
-                aria-activedescendant={active.map(|active| format!("{}-{active}", root.id))}
+                aria-controls={aria_controls(&root)} aria-autocomplete="list"
+                aria-activedescendant={active_item(&root)}
                 ref={place} id={&root.id} className={class_name} disabled={is_disabled}
                 value={composing.get().unwrap_or_else(|| root.input_value.get())}
                 onChange={on_change} onKeyDown={on_key_down} onMouseDown={on_mouse_down}

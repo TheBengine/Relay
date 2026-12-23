@@ -130,8 +130,8 @@ pub fn Combobox(
     render_value: Option<Callback<ComboboxOption, Node>>,
     #[default(ComboboxDensity::Default)] density: ComboboxDensity,
     dir: Option<Str>,
-    aria_label: Option<Str>,
-    #[default("ui.form.combobox.container")] data_flx: Str,
+    /// `aria-label` and `data-flx`.
+    #[rest] rest: Attrs,
 ) -> Node {
     let resolves_input = auto_select_value_from_input.is_some();
     let portal_host = use_portal_host();
@@ -321,7 +321,7 @@ pub fn Combobox(
     let popup_class = cx![styles::popup, density.pick([styles::popupDefault, styles::popupCompact, styles::popupCompactOverlay])];
     let form_auto_complete = if is_searchable { "list" } else { "none" };
     jsx! {
-        <div className={styles::container} data-flx={data_flx}>
+        <div className={styles::container} data-flx={rest.text("data-flx").unwrap_or("ui.form.combobox.container".into())}>
             {(!label.is_empty()).then(|| jsx! {
                 <label htmlFor={&input_id} className={cx![styles::label, (disabled, styles::disabled)]} data-flx="ui.form.combobox.label">
                     {label}
@@ -331,11 +331,11 @@ pub fn Combobox(
                 <FocusRing focusTarget={input_ref} ringTarget={control_ref} offset={-2} enabled={!disabled} within
                     data-flx="ui.form.combobox.focus-ring">
                     <div {..group_attributes(&root)} ref={control_ref} className={group_class} data-flx="ui.form.combobox.input-group">
-                        <ComboboxInput root={&root} search={form_auto_complete} className={input_class}
+                        <ComboboxInput root={&root} className={input_class}
                             ref={input_ref} placeholder={placeholder.unwrap_or_else(|| tr!("Select…").into())}
                             readOnly={!is_searchable} tabIndex={tab_index}
                             onBlur={handle_blur} onFocus={handle_focus} onClick={select_selected_label}
-                            onPointerDown={handle_input_pointer_down} aria-label={aria_label}
+                            onPointerDown={handle_input_pointer_down} aria-label={rest.text("aria-label")}
                             {..password_manager_ignore_attributes()} data-flx="ui.form.combobox.input" />
                         {should_show_value_overlay.then(|| jsx! {
                             <div className={cx![

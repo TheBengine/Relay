@@ -2,7 +2,7 @@
 
 use crate::{log, Scene};
 use ui::combobox::{
-    Combobox, ComboboxDensity, ComboboxMenuPlacement, ComboboxOption, CompactComboboxRow, CompactComboboxWidth, MaxMenuHeight,
+    resolve_nearest_numeric_option, Combobox, ComboboxDensity, ComboboxMenuPlacement, ComboboxOption, CompactComboboxRow, CompactComboboxWidth, MaxMenuHeight,
 };
 use ui::components::form::{use_form, Form, Rules};
 use ui::field;
@@ -27,6 +27,7 @@ pub const SCENES: &[Scene] = &[
     ("combobox/exact", || narrow(300, jsx!(<><Kept autoSelectExactMatch options={many()} start="3" /><Other low /></>))),
     ("combobox/exact filter", exact_filter),
     ("combobox/from input", from_input),
+    ("combobox/numeric", numeric),
     ("combobox/many", || narrow(200, jsx!(<Kept options={many()} start="30" menuMinWidth={320.0} />))),
     ("combobox/many small", many_small),
     ("combobox/many tall", many_tall),
@@ -39,7 +40,7 @@ pub const SCENES: &[Scene] = &[
     ("combobox/loading", || narrow(300, jsx!(<Kept options={vec![]} start="" isLoading />))),
     ("combobox/later", later),
     ("combobox/refuses", refuses),
-    ("combobox/two", || narrow(300, jsx!(<><Kept /><Kept id="b" start="apple" /></>))),
+    ("combobox/two", || narrow(300, jsx!(<><Kept id="b" start="apple" /><Kept /></>))),
     ("combobox/scrolls", scrolls),
     ("combobox/rtl", rtl),
     ("combobox/changes", changes),
@@ -160,6 +161,11 @@ fn exact_filter() -> Node {
 fn from_input() -> Node {
     let twice = |(input, _): (Str, Vec<ComboboxOption>)| input.parse::<u32>().ok().map(|n| Str::from((n * 2).to_string()));
     narrow(300, jsx!(<><Kept options={many()} start="3" autoSelectValueFromInput={twice} /><Other low /></>))
+}
+fn numeric() -> Node {
+    let options = ["10", "250", "1000", "48000"].map(|value| ComboboxOption::new(value, format!("{value} Hz"))).to_vec();
+    let nearest = |(input, options): (Str, Vec<ComboboxOption>)| resolve_nearest_numeric_option(&input, &options);
+    narrow(300, jsx!(<><Kept options={options} start="10" autoSelectValueFromInput={nearest} /><Other low /></>))
 }
 fn many_small() -> Node {
     narrow(200, jsx!(<Kept options={many()} start="0" maxMenuHeight={MaxMenuHeight::Px(120.0)} density={ComboboxDensity::Compact} wrapMenuText />))
