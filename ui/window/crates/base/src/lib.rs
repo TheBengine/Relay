@@ -13,6 +13,9 @@ pub mod numbers;
 pub mod perm;
 #[path = "generated/permission_texts.rs"]
 pub mod permission_texts;
+#[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
+pub mod random_text;
 mod remove_accents;
 pub mod rules;
 pub mod text;

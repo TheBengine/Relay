@@ -100,3 +100,18 @@ mod tests {
         assert_eq!(found, ["general", "My general", "agenera", "garden"]);
     }
 }
+
+#[cfg(test)]
+mod random_texts {
+    use super::{match_sorter, rank};
+    use base::random_text::survives;
+
+    #[test]
+    fn any_name_and_query() {
+        survives(4_000, &["general", "Ge", "gen-eral", "GE", "-", "_", "ﬁ", "é"], 5, |text, random| {
+            let query = random.text(&["ge", "g", "ral", "é"], 2);
+            rank(text, &query);
+            match_sorter([text.to_owned(), query.clone()], &query, |name| vec![view::Str::from(name.clone())]);
+        });
+    }
+}

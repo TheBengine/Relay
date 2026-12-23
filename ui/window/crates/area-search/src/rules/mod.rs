@@ -12,3 +12,6 @@ pub mod search_query_tokens;
 pub mod search_scope_options;
 pub mod search_token_replacement;
 pub mod search_utils;
+
+#[cfg(test)]
+mod random_texts;
