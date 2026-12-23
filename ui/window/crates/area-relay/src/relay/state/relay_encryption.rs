@@ -5,6 +5,7 @@
 //! person's decisions. The core tells topic `e2ee` when anything changes, and everything is asked for again.
 
 use super::e2ee_types::{BackupEvent, E2eeOwnDevices, E2eePerson, E2eeStatus, ProtectionState, TransferState};
+use ui_base::utils::futures::both;
 use host::relay::{self, RelayError};
 use host::Subscription;
 use rx::{Obs, ObsSet};
@@ -86,13 +87,14 @@ impl RelayEncryption {
 
     async fn ask(&self) -> Result<(), RelayError> {
         let status = relay::invoke::<Rc<E2eeStatus>>("e2ee.status", &()).await?;
-        let (mut people, mut devices, mut protection) = (People::default(), None, None);
-        if status.connected {
-            people = relay::invoke("e2ee.people", &()).await?;
-            devices = Some(relay::invoke("e2ee.devices", &()).await?);
-            protection = relay::invoke("protection.get", &()).await?;
-        }
-        let transfer = relay::invoke("e2ee.transfer.get", &()).await?;
+        let transfer = relay::invoke("e2ee.transfer.get", &());
+        let (people, devices, protection, transfer) = if status.connected {
+            let people = both(relay::invoke("e2ee.people", &()), relay::invoke("e2ee.devices", &()));
+            let ((people, devices), (protection, transfer)) = both(people, both(relay::invoke("protection.get", &()), transfer)).await;
+            (people?, Some(devices?), protection?, transfer?)
+        } else {
+            (People::default(), None, None, transfer.await?)
+        };
         rx::batch(|| {
             self.status.set(Some(status));
             self.people.set(Rc::new(people.people));
