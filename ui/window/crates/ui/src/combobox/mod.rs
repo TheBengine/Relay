@@ -9,7 +9,9 @@ mod input;
 mod list_navigation;
 mod popup;
 mod root;
+mod search_combobox;
 
 pub use combobox_numeric_input::{parse_numeric_input, resolve_nearest_numeric_option};
 pub use compact_combobox_row::{CompactComboboxRow, CompactComboboxWidth};
+pub use search_combobox::{SearchCombobox, SearchComboboxClasses};
 pub use form_combobox::{Combobox, ComboboxDensity, ComboboxMenuPlacement, ComboboxOption, MaxMenuHeight};

@@ -3,11 +3,13 @@
 //! What stands below the messages of `gallery/texts/media.json`, one scene for each.
 
 use base::wire;
+use area_media::embeds::poll::Poll;
 use area_media::message::message_attachments::MessageAttachments;
 use area_media::viewer::media_viewer_modal::MediaViewerModal;
 use serde_json::{json, Map, Value};
 use state::Message;
 use std::rc::Rc;
+use ui::action_menu::ContextMenu;
 use view::prelude::*;
 
 fn all() -> Map<String, Value> {
@@ -51,6 +53,7 @@ fn fill_stores() {
 pub fn Shown(name: Str) -> Node {
     let message = use_memo(name.clone(), move || {
         area_media::register();
+        crate::menus::start();
         crate::markdown::fill();
         fill_stores();
         Rc::new(message(&name))
@@ -58,5 +61,6 @@ pub fn Shown(name: Str) -> Node {
     // What is open is kept outside of the scene.
     use_effect((), || || area_media::media::media_viewer::media_viewer().close());
     let delete = Callback::new(|_: bool| crate::log("delete"));
-    jsx! { <><MessageAttachments message={message} handleDelete={Some(delete)} /><MediaViewerModal /></> }
+    let poll = message.poll.clone().map(|poll| jsx!(<Poll message={&message} poll={poll} />));
+    jsx! { <>{poll}<MessageAttachments message={message} handleDelete={Some(delete)} /><MediaViewerModal /><ContextMenu /></> }
 }

@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/components/channel_view/DMChannelView.tsx and useVoiceCallChromePinState.ts
 
 use crate::members::use_document_title;
-use crate::members::use_member_list_visible::use_member_list_visible;
+use shared::use_member_list_visible::use_member_list_visible;
 use base::constants::account_tier_constants::tier_gated_actions;
 use base::{tr, Id};
 use css::{ChannelIndexPage as styles, DMChannelView as dm_styles};

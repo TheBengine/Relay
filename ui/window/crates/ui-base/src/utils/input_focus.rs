@@ -34,6 +34,11 @@ pub(crate) fn is_blocked(by: impl Fn(&FocusBlockers) -> Rc<dyn Fn() -> bool>) ->
     ask.is_some_and(|ask| rx::untracked(|| ask()))
 }
 
+/// `QuickSwitcher.getIsOpen()`.
+pub fn is_quick_switcher_open() -> bool {
+    is_blocked(|by| by.is_quick_switcher_open.clone())
+}
+
 fn is_field(element: &Element) -> bool {
     matches!(element.tag_name().as_str(), "INPUT" | "TEXTAREA")
 }

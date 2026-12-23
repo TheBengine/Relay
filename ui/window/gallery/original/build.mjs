@@ -37,6 +37,8 @@ const result = await esbuild.build({
 		b.onResolve({filter: /^@lingui\/(core|react)\/macro$/}, () => ({path: here + '/macro.tsx'}));
 		b.onResolve({filter: /^all-scenes$/}, (a) => ({path: a.path, namespace: 'all'}));
 		b.onLoad({filter: /.*/, namespace: 'all'}, () => ({resolveDir: here + '/scenes', contents: fs.readdirSync(here + '/scenes').filter((f) => f.endsWith('.tsx')).map((f) => `import './${f}';`).join('\n')}));
+		// The library that colours code is the one of our side, in its own worker.
+		b.onResolve({filter: /^@arborium\/arborium$/}, () => ({path: '/assets/highlight/arborium.js', external: true}));
 		// One React for all, and nothing but a stand-in for what is not installed (LiveKit, formulas, ...).
 		b.onResolve({filter: /^[^./]/}, async (a) => {
 			if (a.pluginData?.done || a.kind === 'entry-point') return;
@@ -44,6 +46,8 @@ const result = await esbuild.build({
 			return own.errors.length ? gone(a.path) : own;
 		});
 		b.onLoad({filter: /.*/, namespace: 'gone'}, () => ({loader: 'js', contents: 'module.exports = new Proxy(function(){}, {get: (t, k) => k === "__esModule" ? false : k === "prototype" ? t.prototype : module.exports, apply: () => module.exports, construct: () => module.exports, getPrototypeOf: () => module.exports});'}));
+		b.onLoad({filter: /ArboriumHighlightWorkerClient\.ts$/}, (a) => ({loader: 'ts', contents: fs.readFileSync(a.path, 'utf8')
+			.replace(/new URL\([^)]*ArboriumHighlightWorker\.ts'[^)]*\)/, "'/assets/highlight/worker.js'").replace("{name: 'arborium", "{type: 'module', name: 'arborium").replaceAll('highlightedHtml', 'html')}));
 		// The parser is needed at once; other wasm stays out.
 		b.onLoad({filter: /markdown_parser\.wasm$/}, (a) => ({contents: `export default 'data:application/wasm;base64,${fs.readFileSync(a.path, 'base64')}'`}));
 		b.onLoad({filter: /\.module\.css$/}, (a) => ({loader: 'js', contents: 'export default ' + JSON.stringify(classes['src/' + path.relative(app, a.path)] ?? {})}));

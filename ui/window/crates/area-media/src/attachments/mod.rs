@@ -7,7 +7,11 @@ pub mod attachment_layout_grid;
 pub mod attachment_mosaic;
 pub mod attachment_single_media;
 pub mod attachment_utils;
+mod csv_attachment_preview_utils;
+mod textual_attachment_panels;
 pub mod textual_attachment_preview;
+mod textual_attachment_preview_footer;
+mod textual_attachment_preview_utils;
 
 use base::constants::channel_constants::message_attachment_flags::{CONTAINS_EXPLICIT_MEDIA, IS_SPOILER};
 use base::wire::Attachment;

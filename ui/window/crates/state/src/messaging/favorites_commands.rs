@@ -7,7 +7,7 @@ use std::rc::Rc;
 use ui_base::accessibility::{accessibility, AccessibilityPatch};
 
 pub fn confirm_hide_favorites(on_confirm: Option<Rc<dyn Fn()>>) {
-    let path = [tr!("User settings"), tr!("Advanced"), tr!("Appearance"), tr!("Enable favorites")];
+    let path = [tr!("User settings"), tr!("Advanced"), tr!("Appearance"), tr!("Enable favourites")];
     slots::CONFIRM_HIDE_FAVORITES.call(ConfirmHideFavorites {
         settings_path: path.join(" > ").into(),
         on_primary: Rc::new(move || {

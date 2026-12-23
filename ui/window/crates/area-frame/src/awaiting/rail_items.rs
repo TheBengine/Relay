@@ -264,14 +264,14 @@ pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) 
     ui::commands::context_menu_commands::open_from_event(e, menu, Default::default());
 }
 /// `FluxerButtonContextMenu`, `FavoritesGuildContextMenu`, `GuildFolderContextMenu`: slots are missing.
-pub fn fluxer_button_context_menu(_on_close: Callback<()>) -> Node {
-    Node::Empty
+pub fn fluxer_button_context_menu(on_close: Callback<()>) -> Node {
+    slots::FAVORITES_CONTEXT_MENU.call(slots::MenuFor { about: (), on_close })
 }
 pub fn favorites_guild_context_menu(_on_close: Callback<()>) -> Node {
     Node::Empty
 }
-pub fn guild_folder_context_menu(_folder: &state::user::user_settings::GuildFolder, _guilds: &[Rc<Guild>], _on_close: Callback<()>) -> Node {
-    Node::Empty
+pub fn guild_folder_context_menu(folder: &state::user::user_settings::GuildFolder, guilds: &[Rc<Guild>], on_close: Callback<()>) -> Node {
+    slots::GUILD_FOLDER_CONTEXT_MENU.call(slots::MenuFor { about: (folder.id, guilds.to_vec()), on_close })
 }
 
 /// `AddGuildModalView`
