@@ -8,7 +8,10 @@ import {IconContext} from '@phosphor-icons/react';
 import {createRoot, type Root} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {scenes} from './scene';
+import {running} from './runtime';
 import 'all-scenes';
+
+running.put();
 
 i18n.setMessagesCompiler(compileMessage);
 i18n.loadAndActivate({locale: 'en-GB', messages: {}});

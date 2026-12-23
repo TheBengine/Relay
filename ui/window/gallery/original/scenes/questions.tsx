@@ -23,7 +23,7 @@ import {Page} from './dialogs';
 const push = (window: () => ReactElement) => () => ModalCommands.push(modal(window));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-scene('dialogs/confirm', () => (
+scene('questions/confirm', () => (
 	<Page
 		all={{
 			says: push(() => <ConfirmModal title="Only so you know" description="Nothing to choose." />),
@@ -39,7 +39,7 @@ scene('dialogs/confirm', () => (
 ));
 const error = (code: string, message?: string) => new HttpError({method: 'GET', path: '/x', status: 400, body: {code, message}} as any);
 const all = (codes: Array<string>, show: (error: unknown) => void) => () => { for (const code of codes) show(error(code)); };
-scene('dialogs/alerts', () => (
+scene('questions/alerts', () => (
 	<Page
 		all={{
 			generic: () => showGenericErrorModal({message: 'Failed to save'}),
@@ -61,14 +61,14 @@ scene('dialogs/alerts', () => (
 		}}
 	/>
 ));
-scene('dialogs/slate', () => (
+scene('questions/slate', () => (
 	<>
 		<StatusSlate Icon={CrownIcon} title="Nothing here" description="There is nothing to see." />
 		<StatusSlate Icon={CrownIcon} title="It failed" description={<i>Try</i>} iconClassName="mine" iconStyle={{color: 'gold'}} actions={[{text: 'Again', onClick: () => log('again')}, {text: 'Wide', onClick: () => log('wide'), variant: 'danger', fitContent: false}, {text: 'Busy', onClick: () => log('busy'), submitting: true}]} />
 		<div style={{height: 200}}><StatusSlate Icon={CrownIcon} title="High" description="x" fullHeight /></div>
 	</>
 ));
-scene('dialogs/copy-link', () => {
+scene('questions/copy-link', () => {
 	const [value, setValue] = useState('https://relay.example/abc');
 	return (
 		<>
@@ -81,7 +81,7 @@ scene('dialogs/copy-link', () => {
 		</>
 	);
 });
-scene('dialogs/tab-layout', () => (
+scene('questions/tab-layout', () => (
 	<SettingsTabContainer className="a">
 		<SettingsTabContent className="b">
 			<SettingsTabSection id="one" title="One" description="About one" actions={<button type="button">Do</button>} className="c">Content</SettingsTabSection>

@@ -3,8 +3,8 @@
 
 use crate::relay::screens::open_group_invitations;
 use crate::relay::state::relay_group_invitations::relay_group_invitations;
+use shared::mention_badge::MentionBadge;
 use css::DirectMessageList as styles;
-use css::MentionBadge as badge_styles;
 use icons::{EnvelopeSimpleIcon, Weight};
 use state::slots::RelayRow;
 use ui::Trans;
@@ -24,10 +24,7 @@ pub fn RelayGroupInvitationsRow(item: Callback<(Callback<()>, Node), Node>) -> N
                 <div className={styles::clickableItemIcon}><EnvelopeSimpleIcon weight={Weight::Fill} className={styles::iconSize5} /></div>
                 <span className={styles::clickableItemText}><Trans>"Group invitations"</Trans></span>
             </div>
-            // TODO: ui's MentionBadge when it is there.
-            <div className={cx![badge_styles::badge, badge_styles::badgeMedium]} data-flx="ui.mention-badge.badge">
-                {if count > 99 { "99+".to_string() } else { count.to_string() }}
-            </div>
+            <MentionBadge mentionCount={u32::try_from(count).unwrap_or(u32::MAX)} />
         </div>
     };
     item.call((Callback::new(|()| open_group_invitations()), inner))

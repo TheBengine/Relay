@@ -3,11 +3,11 @@
 
 use super::stepped_carousel_state_machine::{resolve_height, Event, Given, Height, Snapshot};
 use css::SteppedCarousel as styles;
-use ui_base::motion::{self, AnimatePresence, Ease, PresenceMode, Target, Transition, Val};
+use ui_base::motion::{self, AnimatePresence, Ease, PresenceMode, Target, Transition, Val, Variants};
 use ui_base::target;
 use view::prelude::*;
 
-const SLIDE_DISTANCE_PX: i32 = 24;
+const SLIDE_DISTANCE_PX: f64 = 24.0;
 const FOCUSABLE: &str = "[data-step-focus=\"true\"],\
     input:not([type=\"hidden\"]):not([disabled]):not([tabindex=\"-1\"]),\
     button:not([disabled]):not([tabindex=\"-1\"]),\
@@ -25,11 +25,27 @@ fn is_right_to_left() -> bool {
     dom::document().document_element().and_then(|html| html.get_attribute("dir")).as_deref() == Some("rtl")
 }
 
+fn away(direction: f64) -> Target {
+    let x = if direction == 0.0 { 0.0 } else { direction.signum() * SLIDE_DISTANCE_PX };
+    target! { "opacity" => 0, "x" => x }
+}
+
+fn slide_variants(reduced_motion: bool) -> Variants {
+    let center = target! { "opacity" => 1, "x" => 0 };
+    if reduced_motion {
+        return Variants::new([("enter", away(0.0)), ("center", center), ("exit", away(0.0))]);
+    }
+    let leaves = Transition::tween(0.08).ease(Ease::EaseIn);
+    Variants::new([("center", center.with_transition(Transition::spring(520.0, 42.0).mass(0.7)))])
+        .with("enter", away)
+        .with("exit", move |direction| away(-direction).with_transition(leaves.clone()))
+}
+
 /// Meeting a request for focus and measuring belong to the pane that is there, so each step is a pane of its own.
 #[component]
 fn Pane(
     step: Str,
-    slide_direction: i32,
+    slide_direction: f64,
     reduced_motion: bool,
     focus_on_step_change: bool,
     /// The last request for focus, and the last one that was met.
@@ -56,23 +72,16 @@ fn Pane(
         let watched = element.clone();
         Some(ResizeWatch::new(&[&watched], move |_| on_measure.call(element.clone())))
     });
-    let away = |direction: i32| -> Target {
-        let x = if reduced_motion { 0 } else { direction.signum() * SLIDE_DISTANCE_PX };
-        target! { "opacity" => 0, "x" => x }
-    };
-    let (enter, mut center, mut exit) =
-        (away(slide_direction), target! { "opacity" => 1, "x" => 0 }, away(-slide_direction));
-    if !reduced_motion {
-        center = center.with_transition(Transition::spring(520.0, 42.0).mass(0.7));
-        exit = exit.with_transition(Transition::tween(0.08).ease(Ease::EaseIn));
-    }
+    let variants = use_memo(reduced_motion, || slide_variants(reduced_motion));
     jsx! {
         <motion::Div
             ref={pane}
             className={styles::pane}
-            initial={enter}
-            animate={center}
-            exit={exit}
+            custom={slide_direction}
+            variants={variants}
+            initial="enter"
+            animate="center"
+            exit="exit"
             transition={reduced_motion.then(Transition::none)}
             tabIndex={focus_on_step_change.then_some(-1)}
             data-flx="ui.stepped-carousel.pane"
@@ -102,7 +111,7 @@ pub fn SteppedCarousel(
         shown = shown.after(Event::PropsChanged(given));
         snapshot.set(shown.clone());
     }
-    let slide_direction = if is_right_to_left() { -shown.direction } else { shown.direction };
+    let slide_direction = f64::from(if is_right_to_left() { -shown.direction } else { shown.direction });
     let focus_request = use_ref(|| (0, 0));
     focus_request.update(|request| request.0 = shown.focus_request_id);
     let tell = use_latest(move |step: Str| {
@@ -133,9 +142,7 @@ pub fn SteppedCarousel(
             data-flx="ui.stepped-carousel.container"
             {..rest}
         >
-            // TODO: the source gives `custom={slideDirection}`, so that the step that leaves knows the way
-            // of the one that comes. `AnimatePresence` has no `custom` yet: it leaves the way it came.
-            <AnimatePresence mode={PresenceMode::Wait} initial={false} data-flx="ui.stepped-carousel.stepped-carousel.animate-presence">
+            <AnimatePresence mode={PresenceMode::Wait} initial={false} custom={slide_direction} data-flx="ui.stepped-carousel.stepped-carousel.animate-presence">
                 <Pane
                     key={&shown.step}
                     step={shown.step.clone()}

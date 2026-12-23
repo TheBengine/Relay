@@ -92,6 +92,7 @@ pub fn GifPickerView(on_close: Option<Callback>, select_gif: Option<Callback<Rc<
             view::spawn(refresh_favorite_gif_previews());
         }
     });
+    let on_content_size_change = use_callback((), move |size: Option<f64>| estimated_content_size.set(size));
     let is_own = select_gif.is_none();
     let header = jsx! {
         <GifPickerHeader store={store.clone()} inputRef={search_input}
@@ -163,7 +164,7 @@ pub fn GifPickerView(on_close: Option<Callback>, select_gif: Option<Callback<Rc<
     let size = viewport.size();
     let grid = (size.width > 0.0 && size.height > 0.0).then(|| jsx! {
         <GifPickerGrid store={store} onClose={on_close} selectGif={select_gif} viewport={size} scrollTop={viewport.scroll_top()}
-            onContentSizeChange={use_callback((), move |size: Option<f64>| estimated_content_size.set(size))} />
+            onContentSizeChange={on_content_size_change} />
     });
     page(
         "channel.pickers.gif.gif-picker-view.gif-picker-container--4",
