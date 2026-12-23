@@ -225,13 +225,17 @@ dependencies = [
  "js-sys",
  "markdown",
  "router",
+ "rustc-hash",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
