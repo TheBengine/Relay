@@ -181,6 +181,8 @@ crate::slots! {
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
     /// `getMessagePermissions`; the channel when it is not the one the store knows.
     pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `MessageReactionsModal`: who reacted, the first reaction chosen.
+    pub OPEN_MESSAGE_REACTIONS(Rc<Message>);
     /// `requestMessageReply`
     pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
     /// `requestMessageForward`: opens the window that asks where to.
@@ -234,12 +236,19 @@ crate::slots! {
     pub EMOJI_MENU(EmojiMenu);
     /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
     pub EMOJI_PICKER(EmojiPick) -> Node;
+    // P7 area-composer
+    /// `LexicalRichInput` for the words beside something that is sent, with its `MessageCharacterCounter`.
+    pub COMMENT_INPUT(CommentInput) -> Node;
     /// `GifPickerSelectModal`: a GIF to use as a picture.
     pub GIF_PICKER(GifPick);
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
     pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
+    /// `WebSearchMenuItems` for this text; a group of its own.
+    pub WEB_SEARCH_MENU_ITEMS(MenuFor<Str>) -> Node;
+    /// `TranslateMenuItems` for this text; a group of its own.
+    pub TRANSLATE_MENU_ITEMS(MenuFor<Str>) -> Node;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
@@ -324,6 +333,8 @@ crate::slots! {
     pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
+    /// `TtsUtils.hasVoices()` and `isSpeaking()`; asked again and again, not followed.
+    pub SPEECH(()) -> Speech;
     /// "Voice connected" above the user area.
     pub VOICE_CONNECTION_STATUS(()) -> Node;
     pub VOICE_AUDIO_SETTINGS_MENU(MenuFor<()>) -> Node;
@@ -520,6 +531,30 @@ pub struct ExpressionPicker {
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,
 }
+/// `LexicalRichInputHandle`
+#[derive(Clone)]
+pub struct RichInputHandle {
+    pub focus: Callback<()>,
+    /// Whether there was room for it.
+    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
+}
+#[derive(Clone)]
+pub struct CommentInput {
+    pub channel: Option<Rc<Channel>>,
+    pub disabled: bool,
+    pub class_name: Str,
+    /// The suggestions stand above this.
+    pub autocomplete_anchor: ElementRef,
+    pub max_length: i32,
+    pub on_exceed_max_length: Callback<()>,
+    pub aria_label: Str,
+    pub aria_described_by: Option<Str>,
+    pub placeholder: Str,
+    pub handle: Ref<Option<RichInputHandle>>,
+    /// The text as it is sent, without empty quoted lines at its end.
+    pub on_change: Callback<Str>,
+    pub on_submit: Callback<()>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceChannel {
     pub guild: Id,
@@ -571,6 +606,11 @@ pub struct EmojiPick {
     pub channel: Option<Id>,
     /// Those used as reactions stand first (`usageHistory`).
     pub as_reaction: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Speech {
+    pub is_ready: bool,
+    pub is_speaking: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {

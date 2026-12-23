@@ -2,14 +2,13 @@
 // From fluxer_app/src/features/messaging/utils/ReactionUtils.ts
 
 use base::unicode_emojis::unicode_emojis;
-use base::wire::{Field, ReactionEmoji};
+use base::wire::ReactionEmoji;
 use base::{time, tr, Id, Str};
 use shared::use_should_animate::{use_should_animate, ShouldAnimateKind};
-use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::expressions::emoji_utils::get_emoji_url;
-use state::expressions::skin_tone_utils::get_skin_toned_surrogate;
 use state::messaging::reaction_utils::emoji_equals;
+pub use state::messaging::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
 use state::user::locale_utils::get_current_locale;
 use state::user::nickname_utils::get_nickname;
 use state::{channels, message_reactions, Message};
@@ -36,14 +35,6 @@ pub fn get_reaction_tooltip(message: &Message, emoji: &ReactionEmoji) -> Str {
     )
 }
 
-/// What is sent for an emoji of the picker.
-pub fn to_reaction_emoji(emoji: &FlatEmoji) -> ReactionEmoji {
-    match emoji.id {
-        Some(id) => ReactionEmoji { id: Field::Is(id), name: emoji.unique_name.clone(), animated: Field::Is(emoji.animated), ..Default::default() },
-        None => ReactionEmoji { name: get_skin_toned_surrogate(emoji).into(), ..Default::default() },
-    }
-}
-
 pub fn get_reaction_key(message_id: Id, emoji: &ReactionEmoji) -> Str {
     format!("{message_id}:{}:{}", emoji.name, emoji.id.value().map(Id::to_string).unwrap_or_default()).into()
 }
@@ -54,14 +45,6 @@ pub fn get_emoji_name(emoji: &ReactionEmoji) -> Str {
     }
     let surrogate = unicode_emojis().normalize_name_to_surrogate(&emoji.name);
     unicode_emojis().surrogate_name(&surrogate).map_or_else(|| surrogate.clone().into(), Str::from)
-}
-
-pub fn get_emoji_name_with_colons(emoji: &ReactionEmoji) -> Str {
-    if emoji.id.value().is_some() {
-        return format!(":{}:", emoji.name).into();
-    }
-    let surrogate = unicode_emojis().normalize_name_to_surrogate(&emoji.name);
-    unicode_emojis().surrogate_name(&surrogate).map_or_else(|| surrogate.clone(), |name| format!(":{name}:")).into()
 }
 
 pub fn use_emoji_url(emoji: &ReactionEmoji, is_hovering: bool) -> Option<Str> {
