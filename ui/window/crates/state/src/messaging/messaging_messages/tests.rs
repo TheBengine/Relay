@@ -93,7 +93,7 @@ fn messages_change_and_go() {
     assert!(!store.handle_message_update(&wire::Message { id: Id(7), ..edit }));
 
     users().handle_user_update(&wire::User { id: Id(1), username: Field::Is("b".into()), ..Default::default() }, false);
-    assert!(store.handle_user_update(&wire::User { id: Id(1), ..Default::default() }));
+    assert!(store.handle_user_update(Id(1)));
     assert_eq!(store.get_message(CHANNEL, Id(3)).unwrap().author.username, "b");
 
     let emoji = wire::ReactionEmoji { name: "x".into(), ..Default::default() };

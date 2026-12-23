@@ -34,7 +34,7 @@ use std::rc::Rc;
 /// `jump_types`
 pub type JumpType = &'static str;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct JumpOptions {
     pub message_id: Option<Id>,
     /// Not that message but the one so many places further.
