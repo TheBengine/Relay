@@ -1,7 +1,11 @@
 // The original libraries and hooks, used as src/dragging.rs uses the new ones.
 import {DndContext} from '@app/features/app/components/layout/DndContext';
 import {isKeyboardDragActive} from '@app/features/app/components/layout/dnd/KeyboardDragMode';
-import {type ReactNode, useCallback, useEffect, useState} from 'react';
+import {useDragTargetRect} from '@app/features/app/components/layout/dnd/useDragTargetRect';
+import {useStaleDragRecovery} from '@app/features/app/components/layout/dnd/useStaleDragRecovery';
+import {resolveVerticalDropZone} from '@app/features/ui/dnd/DropGeometry';
+import {useDragAutoScroll} from '@app/features/ui/hooks/useDragAutoScroll';
+import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {type DragDropMonitor, DndProvider, type DragSourceMonitor, type DropTargetMonitor, useDrag, useDragLayer, useDrop} from 'react-dnd';
 import {getEmptyImage, HTML5Backend} from 'react-dnd-html5-backend';
 import {flushSync} from 'react-dom';
@@ -37,7 +41,7 @@ const Box = ({id, kind = 'box', accept = 'box', locked = false, refuse, silent =
 			type: kind,
 			item: (m: DragSourceMonitor): Thing => (log(`begin ${id} ${source(m)}`), gone && setTimeout(gone, 50), {id}),
 			canDrag: () => (log(`canDrag ${id}`), !locked),
-			end: (item: Thing, m: DragSourceMonitor) => log(`end ${id} ${item.id} ${source(m)}`),
+			end: (item: Thing, m: DragSourceMonitor) => log(`end ${id} ${item.id} ${m.isDragging()} ${all(m)}`),
 			collect: (m: DragSourceMonitor) => ({dragging: m.isDragging(), type: m.getItemType()}),
 		}),
 		[id, kind, locked, gone],
@@ -96,13 +100,31 @@ const Files = () => {
 	}), []);
 	return <><Layer /><div id="files" ref={(node) => void dropRef(node)} data-over={String(over)} style={{height: '200px'}}>files</div></>;
 };
+const Row = ({n}: {n: number}) => {
+	const node = useRef<HTMLDivElement>(null);
+	const rect = useDragTargetRect(node);
+	const [, dropRef] = useDrop(() => ({accept: 'box', hover: (_: Thing, m: DropTargetMonitor) => {
+		const [box, at] = [rect(), m.getClientOffset()];
+		if (box && at) log(`row ${n} ${Math.round(box.top)} ${resolveVerticalDropZone(at, box, 0.25)} ${resolveVerticalDropZone(at, box, 0.5)}`);
+	}}), [n]);
+	const ref = useCallback((e: HTMLDivElement | null) => { node.current = e; dropRef(e); }, [dropRef]);
+	return <div ref={ref} id={`row${n}`} style={{height: '40px', width: '150px', flex: 'none'}}>{n}</div>;
+};
+const Scrolling = ({axis}: {axis: 'vertical' | 'horizontal'}) => {
+	const node = useRef<HTMLDivElement>(null);
+	const dragging = useDragLayer((m) => m.isDragging());
+	useDragAutoScroll({active: dragging, axis, getScrollElement: useCallback(() => node.current, [])});
+	useStaleDragRecovery(dragging);
+	return <><Box id="a" /><div id="scroll" ref={node} style={{height: '300px', width: '300px', overflow: 'auto', display: axis === 'horizontal' ? 'flex' : undefined}}>{Array.from({length: 30}, (_, n) => <Row key={n} n={n} />)}</div></>;
+};
 
 const pages = {
+	scroll_down: () => <DndContext><Scrolling axis="vertical" /></DndContext>,
+	scroll_across: () => <DndContext><Scrolling axis="horizontal" /></DndContext>,
 	mouse: () => <DndContext><Boxes /></DndContext>,
 	keyboard: () => <DndContext><Boxes /></DndContext>,
 	going: () => <DndContext><Going /></DndContext>,
 	files: () => <DndContext><Files /></DndContext>,
 	only_html5: () => <DndProvider backend={HTML5Backend}><Boxes /></DndProvider>,
-	nested: () => <DndContext><Box id="first" /><DndProvider backend={HTML5Backend}><Box id="second" /></DndProvider></DndContext>,
 };
 export const keyboard_active = () => isKeyboardDragActive();

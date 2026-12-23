@@ -66,7 +66,7 @@ enum Preview {
 fn Box(
     id: Str,
     #[default("box")] kind: ItemType,
-    #[default(&["box"])] accept: &'static [ItemType],
+    #[default(&["box"][..])] accept: &'static [ItemType],
     locked: bool,
     refuse: Option<Str>,
     silent: bool,
@@ -90,7 +90,7 @@ fn Box(
                 say(format!("canDrag {id}"));
                 !locked
             }))
-            .end(with!((id) move |item, m| say(format!("end {id} {} {}", item.id, source(m)))))
+            .end(with!((id) move |item, m| say(format!("end {id} {} {} {}", item.id, m.is_dragging(), all(m)))))
             .collect(|m| (m.is_dragging(), m.get_item_type()))
     });
     let seen = hovers.get();
@@ -177,18 +177,53 @@ fn Files() -> Node {
     }
 }
 
+#[component]
+fn Row(n: i32) -> Node {
+    let node = use_ref(|| None::<web::Element>);
+    let rect = use_drag_target_rect(node);
+    let ((), drop_ref) = use_drop(n, || {
+        DropSpec::new(["box"]).hover(move |_: Rc<Thing>, m| {
+            if let (Some(rect), Some(at)) = (rect.get(), m.get_client_offset()) {
+                let zone = |threshold| resolve_vertical_drop_zone(at.y, (&rect).into(), threshold).as_str();
+                say(format!("row {n} {} {} {}", rect.top().round(), zone(0.25), zone(0.5)));
+            }
+        })
+    });
+    let refer = use_callback(drop_ref.clone(), move |element: Option<web::Element>| {
+        node.set(element.clone());
+        drop_ref.call(element);
+    });
+    jsx! {
+        <div ref={refer} id={format!("row{n}")} style={style! { "height" => "40px", "width" => "150px", "flex" => "none" }}>{n}</div>
+    }
+}
+
+#[component]
+fn Scrolling(axis: DragAutoScrollAxis) -> Node {
+    let node = use_ref(|| None::<HtmlElement>);
+    let dragging = use_drag_layer(|m| m.is_dragging());
+    use_drag_auto_scroll(dragging, axis, use_callback((), move |()| node.get()));
+    use_stale_drag_recovery(dragging);
+    let display = (axis == DragAutoScrollAxis::Horizontal).then_some("flex");
+    jsx! {
+        <>
+            <Box id="a" />
+            <div id="scroll" ref={node}
+                style={style! { "height" => "300px", "width" => "300px", "overflow" => "auto", "display" => display }}>
+                {(0..30).map(|n| jsx! { <Row key={n} n={n} /> }).collect::<Vec<_>>()}
+            </div>
+        </>
+    }
+}
+
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "mouse" | "keyboard" => jsx! { <DndContext><Boxes /></DndContext> },
         "going" => jsx! { <DndContext><Going /></DndContext> },
         "files" => jsx! { <DndContext><Files /></DndContext> },
         "only_html5" => jsx! { <DndProvider backend={HTML5_BACKEND}><Boxes /></DndProvider> },
-        "nested" => jsx! {
-            <DndContext>
-                <Box id="first" />
-                <DndProvider backend={HTML5_BACKEND}><Box id="second" /></DndProvider>
-            </DndContext>
-        },
+        "scroll_down" => jsx! { <DndContext><Scrolling axis={DragAutoScrollAxis::Vertical} /></DndContext> },
+        "scroll_across" => jsx! { <DndContext><Scrolling axis={DragAutoScrollAxis::Horizontal} /></DndContext> },
         _ => return None,
     })
 }
