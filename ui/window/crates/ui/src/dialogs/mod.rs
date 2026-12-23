@@ -13,6 +13,8 @@
 //! ```
 //! `commands::modal_commands::push(|| jsx! { <ThatModal/> })` opens one.
 
+/// `app/components/dialogs/components`: what the settings windows share.
+pub mod components;
 pub mod alerts;
 mod confirm_modal;
 pub mod modal;

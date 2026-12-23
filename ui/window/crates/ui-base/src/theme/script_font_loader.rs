@@ -10,6 +10,7 @@ use view::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Script {
+    NonLatin,
     Jp,
     Sc,
     Tc,
@@ -20,19 +21,11 @@ impl Script {
     /// In the order in which a loaded font is preferred for Han characters.
     const ALL: [Self; 4] = [Self::Jp, Self::Sc, Self::Tc, Self::Kr];
 
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Jp => "jp",
-            Self::Sc => "sc",
-            Self::Tc => "tc",
-            Self::Kr => "kr",
-        }
-    }
-
     /// The file of the present window with the font "Fluxer Sans JP" and so on. The names
     /// change with the pinned client; `run/look.mjs` (`fonts`) says when.
     const fn file(self) -> &'static str {
         match self {
+            Self::NonLatin => "/assets/523c53f22b5e4503.css",
             Self::Jp => "/assets/6ae1020494ac24d5.css",
             Self::Sc => "/assets/96a06aa98a274c66.css",
             Self::Tc => "/assets/40e3666f2d52bfe5.css",
@@ -43,13 +36,6 @@ impl Script {
 
 thread_local! {
     static REQUESTED: RefCell<Vec<Script>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Brings the font faces in, by the name of the script: `sc`, `tc`, `jp` or `kr`. (`non-latin` is there already.)
-pub fn load(name: &str) {
-    if let Some(script) = Script::ALL.into_iter().find(|script| script.name() == name) {
-        request(script);
-    }
 }
 
 fn request(script: Script) {
@@ -69,6 +55,19 @@ fn request(script: Script) {
     }
     if let Some(head) = head() {
         let _ = head.append_child(&link);
+    }
+}
+
+/// The faces for `non-latin` (Arabic, Hebrew, Thai and others), `sc`, `tc`, `jp` or `kr`, each once.
+/// For whoever finds the script of a text itself.
+pub fn load_script_faces(name: &str) {
+    match name {
+        "non-latin" => request(Script::NonLatin),
+        "sc" => request(Script::Sc),
+        "tc" => request(Script::Tc),
+        "jp" => request(Script::Jp),
+        "kr" => request(Script::Kr),
+        _ => {}
     }
 }
 

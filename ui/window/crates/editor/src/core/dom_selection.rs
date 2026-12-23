@@ -10,6 +10,7 @@ use super::node::{Key, ROOT};
 use super::selection::{Point, PointKind, RangeSel};
 use super::update::tag;
 use super::{caret, mutations, scroll};
+use std::cell::Cell;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Event, HtmlElement, KeyboardEvent, Node, Selection, UiEvent};
 
@@ -150,6 +151,17 @@ pub(super) fn resolve(points: &Points, editor: &Editor, last: Option<&RangeSel>)
     Some(selection)
 }
 
+thread_local!(static DRAWN: Cell<bool> = const { Cell::new(false) });
+
+/// For a change that comes from drawing a component. React draws in a `message` event of its own unless
+/// another event asked for it, and then the field keeps its selection. Ours draws without one.
+pub fn while_drawn<R>(f: impl FnOnce() -> R) -> R {
+    let before = DRAWN.replace(true);
+    let result = f();
+    DRAWN.set(before);
+    result
+}
+
 /// `$internalCreateRangeSelection`: read from the page when the present event may have moved it.
 pub fn from_page(editor: &Editor, event: Option<&Event>) -> Option<RangeSel> {
     from_page_after(editor.state().selection(), editor, event)
@@ -165,6 +177,7 @@ pub(super) fn from_page_after(last: Option<RangeSel>, editor: &Editor, event: Op
                 && dom::target_node(event.target()).is_some_and(|target| dom::editor_near(&target) == editor.id())
         });
     let from_dom = !mutations::is_processing()
+        && !(kind.is_none() && DRAWN.get())
         && match kind.as_deref() {
             None | Some("selectionchange" | "beforeinput" | "compositionstart" | "compositionend" | "drop") => true,
             Some("keydown") => is_selection_key,

@@ -20,6 +20,7 @@ pub mod profile_guild_membership;
 pub mod profile_utils;
 pub mod recovery_kit_commands;
 pub mod recovery_kit_status;
+pub mod settings_utils;
 pub mod status_expiry;
 pub mod status_page;
 pub mod unread_inbox_visibility;

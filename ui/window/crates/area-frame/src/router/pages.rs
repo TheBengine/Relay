@@ -62,8 +62,9 @@ fn user_profile_page(props: RouteProps) -> Node {
     Node::Empty
 }
 
-fn channels_layout(props: RouteProps, page: Node) -> Node {
-    match id(&props, "guildId") {
+/// The address of the page inside: as in the source, the pattern of a layout answers only its own address.
+fn channels_layout(_: RouteProps, page: Node) -> Node {
+    match router::use_params().get("guildId").and_then(|id| Id::parse(id)) {
         Some(Id::ME) => slots::DM_LAYOUT.call(page),
         Some(guild) => jsx! { <GuildChannelRouter guild={guild}>{page}</GuildChannelRouter> },
         None => Node::Empty,
@@ -161,7 +162,7 @@ fn emails_only(context: &RouteContext) -> Entered {
 }
 
 fn open_invite(code: &str) {
-    slots::OPEN_INVITE.call(code.to_owned().into());
+    slots::ACCEPT_INVITE.call(code.to_owned().into());
 }
 fn open_theme(id: &str) {
     slots::OPEN_SHARED_THEME.call(id.to_owned().into());

@@ -20,3 +20,6 @@ ui-base.workspace = true
 view.workspace = true
 wasm-bindgen.workspace = true
 web-sys.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

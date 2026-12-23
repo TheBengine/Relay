@@ -3,20 +3,24 @@
 
 //! Relay's voice settings: the saved profile, the draft being edited and the live readings. All audio runs in the core.
 
-use super::audio_types::{AudioCatalog, AudioLiveEvent, AudioSnapshot, Meter};
+use super::audio_types::{AudioCatalog, AudioLiveEvent, AudioSnapshot, Meter, Route};
 use host::relay::{self, RelayError};
 use host::Subscription;
 use rx::Obs;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
+use view::Str;
 
 pub struct RelayAudioSettings {
     snapshot: Obs<Option<Rc<AudioSnapshot>>>,
     catalog: Obs<Option<Rc<AudioCatalog>>>,
     meter: Obs<Option<Meter>>,
+    chain_meters: Obs<Rc<BTreeMap<Str, f64>>>,
     listening: Obs<bool>,
+    route: Obs<Option<Route>>,
     /// The last refusal, shown under the control that caused it.
     error: Obs<Option<RelayError>>,
     busy: Obs<bool>,
@@ -28,7 +32,9 @@ rx::store! {
         snapshot: Obs::new(None),
         catalog: Obs::new(None),
         meter: Obs::new(None),
+        chain_meters: Obs::new(Rc::default()),
         listening: Obs::new(false),
+        route: Obs::new(None),
         error: Obs::new(None),
         busy: Obs::new(false),
         live: RefCell::new(None),
@@ -80,6 +86,12 @@ impl RelayAudioSettings {
             if let Some(meter) = event.meter {
                 self.meter.set(Some(meter));
             }
+            if let Some(meters) = event.chain_meters {
+                self.chain_meters.set(Rc::new(meters));
+            }
+            if let Some(route) = event.route {
+                self.route.set(route);
+            }
             if let Some(listening) = event.listening {
                 self.listening.set(listening);
             }
@@ -89,6 +101,21 @@ impl RelayAudioSettings {
     /// Changes the draft: `{"microphone_gain": 1.5}`.
     pub fn set(&'static self, settings: Value) {
         view::spawn(async move { self.run("audio.settings.patch", json!({"settings": settings})).await });
+    }
+
+    /// Chooses for the draft what stands for several settings, see `AudioChoices`.
+    pub fn choose(&'static self, choices: Value) {
+        view::spawn(async move { self.run("audio.settings.patch", json!({"choices": choices})).await });
+    }
+    pub fn choose_preset(&'static self, preset: Str) {
+        view::spawn(async move { self.run("audio.chain.preset", json!({"preset": preset})).await });
+    }
+    pub fn discard(&'static self) {
+        view::spawn(self.run("audio.settings.discard", Value::Null));
+    }
+    /// Everything as in a new profile.
+    pub fn reset(&'static self) {
+        view::spawn(self.run("audio.settings.reset", Value::Null));
     }
 
     pub async fn save(&self) {
@@ -139,6 +166,12 @@ impl RelayAudioSettings {
     }
     pub fn meter(&self) -> Option<Meter> {
         self.meter.get()
+    }
+    pub fn chain_meters(&self) -> Rc<BTreeMap<Str, f64>> {
+        self.chain_meters.get()
+    }
+    pub fn route(&self) -> Option<Route> {
+        self.route.get()
     }
     pub fn listening(&self) -> bool {
         self.listening.get()

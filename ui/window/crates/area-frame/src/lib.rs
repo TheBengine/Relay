@@ -13,5 +13,6 @@ pub mod window;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    state::slots::OPEN_LOGOUT.fill(alerts::logout_modal::open_logout);
     router::register();
 }

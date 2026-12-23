@@ -3,7 +3,7 @@ import fs from 'node:fs'; import path from 'node:path'; import {createRequire} f
 const T = process.env.EDITOR_TOOLS ?? '/tmp/ed', esbuild = createRequire(T + '/')('esbuild');
 const K = process.env.RW_HOME ?? '/tmp/rw/kit', S = K + '/src/fluxer_app/src', P = K + '/src/packages', L = K + '/libs';
 const real = [/^features\/lexical\/(?!composer\/(useAutocomplete|useLexicalAutocomplete|LexicalRichInput|LexicalMessageCommand|ComposerInsertion|nodes\/(ComposerMentionPill|ComposerStandardEmoji$|ComposerCustomEmoji$)))/,
-	/^features\/messaging\/utils\/(markdown\/|TextareaSegmentManager|IMEComposition|SilentMessage|ReactionShorthand|AutocompleteTriggerPolicy|SlashCommandUtils)/, /^lib\/(list|react)/, /^features\/platform\/utils\/(RandomUuid|PlatformHelpers)/, /^features\/expressions\/utils\/(EmojiCodepointUtils|UnicodeEmojis|EmojiUtils)/, /^features\/messaging\/utils\/RegexUtils/, /^media\/data/];
+	/^features\/messaging\/utils\/(markdown\/|TextareaSegmentManager|IMEComposition|SilentMessage|ReactionShorthand|AutocompleteTriggerPolicy|SlashCommandUtils)/, /^lib\/(list|react)/, /^features\/platform\/utils\/(RandomUuid|PlatformHelpers)/, /^features\/expressions\/utils\/(EmojiCodepointUtils|UnicodeEmojis|EmojiUtils)/, /^features\/messaging\/utils\/RegexUtils/, /^features\/search\/utils\/Search(QueryParser|TextMatching)/, /^media\/data/];
 const stub = {
 	'features/app/state/RuntimeConfig': `export default {getSnapshotOrNull: () => ({staticCdnEndpoint: 'https://cdn'})};`,
 	'features/platform/types/Env': `export const MODE = 'production';`,
@@ -41,6 +41,6 @@ const plugin = {name: 'relay', setup(b) {
 	b.onLoad({filter: /.*/, namespace: 'none'}, a => ({contents: 'module.exports = new Proxy({}, {get: (_, k) => k === "__esModule" ? true : undefined});', loader: 'js'}));
 }};
 const out = process.argv[2] ?? 'dist';
-const r = await esbuild.build({entryPoints: [path.join(import.meta.dirname, 'entry.tsx')], bundle: true, format: 'esm', outdir: out, plugins: [plugin], nodePaths: [T + '/node_modules'], jsx: 'automatic', target: 'es2022', define: {'process.env.NODE_ENV': '"production"', __DEV__: 'false', 'process.env.LEXICAL_VERSION': '"0"'}, treeShaking: true, metafile: true, logLevel: 'warning', ignoreAnnotations: false, tsconfigRaw: {compilerOptions: {useDefineForClassFields: true, experimentalDecorators: true}}});
+const r = await esbuild.build({entryPoints: ['entry.tsx', 'tokenize.ts'].map(name => path.join(import.meta.dirname, name)), bundle: true, format: 'esm', outdir: out, plugins: [plugin], nodePaths: [T + '/node_modules'], jsx: 'automatic', target: 'es2022', define: {'process.env.NODE_ENV': '"production"', __DEV__: 'false', 'process.env.LEXICAL_VERSION': '"0"'}, treeShaking: true, metafile: true, logLevel: 'warning', ignoreAnnotations: false, tsconfigRaw: {compilerOptions: {useDefineForClassFields: true, experimentalDecorators: true}}});
 console.log([...missing].join('\n'));
-const o = Object.values(r.metafile.outputs)[0].inputs; console.log(Object.entries(o).filter(([f]) => !/react|node_modules/.test(f)).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 70).map(([f, v]) => String(v.bytesInOutput).padStart(7) + ' ' + f.replace(/.*kit\//, '')).join('\n'));
+const o = r.metafile.outputs[Object.keys(r.metafile.outputs).find(name => name.endsWith('entry.js'))].inputs; console.log(Object.entries(o).filter(([f]) => !/react|node_modules/.test(f)).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 70).map(([f, v]) => String(v.bytesInOutput).padStart(7) + ' ' + f.replace(/.*kit\//, '')).join('\n'));

@@ -17,6 +17,12 @@ pub fn LongPressable(on_long_press: Option<Callback>, disabled: bool, children: 
     jsx! { <div {..rest} data-long-press-owner={owns.then_some("true")}>{children}</div> }
 }
 
+/// `MentionBadge size="small"`
+#[component]
+pub fn SmallMentionBadge(mention_count: u32) -> Node {
+    jsx! { <crate::mention_badge::MentionBadge mentionCount={mention_count} size="small" /> }
+}
+
 /// area-community: features/guild/components/GuildAcronym.tsx; state: GuildAcronymUtils.ts (without measuring wide letters)
 #[component]
 pub fn GuildAcronym(name: Str, #[rest] rest: Attrs) -> Node {

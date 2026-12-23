@@ -36,6 +36,15 @@ fn use_foreign_portal_host_clearing() {
     });
 }
 
+/// `useKeybindManager`
+fn use_keybind_manager() {
+    use_effect((), || {
+        let manager = state::keybindings::keybind_manager::keybind_manager();
+        manager.init();
+        move || manager.destroy()
+    });
+}
+
 /// Everything on `<html>` and in the head that the settings and the server decide.
 fn use_look(is_auth_layout: bool) {
     let brand = get_instance_brand_style();
@@ -75,6 +84,7 @@ fn AppWrapper(children: Node) -> Node {
     let container_ref = use_ref(|| None::<HtmlElement>);
     use_inert_background(container_ref, has_modal_open() || popouts().requires_backdrop(&dom::document()));
     use_foreign_portal_host_clearing();
+    use_keybind_manager();
     use_look(is_auth_layout);
     let session = host::gateway::connection().session_id.get();
     use_effect(session.clone(), move || state::member_sidebar().synchronize_gateway_session(session));

@@ -19,6 +19,7 @@ use ui_base::overlay::dismiss_guard::was_pointer_down_inside;
 use ui_base::overlay::use_portal_host;
 use ui_base::scroller::Scroller;
 use ui_base::state::live_resize::is_live_resizing;
+use ui_base::state::popouts;
 use view::prelude::*;
 
 static MODAL_CONTEXT: Context<Option<ModalContextValue>> = Context::new(|| None);
@@ -62,7 +63,12 @@ pub fn Root(
     let ModalLogic { context, handle_close, is_click_left_over } = use_modal_logic(on_close, &document);
     use_modal_resize_pin(floating.refs.floating, is_live_resizing(), still);
     use_modal_back_handler(handle_close.clone(), disable_history_management);
-    // TODO: the first window closes every popout, once they are in this crate (PopoutCommands.closeAllForDocument).
+    let is_first = place.stack_index == 0;
+    use_effect((is_first, document.clone()), with!((document) move || {
+        if is_first {
+            popouts().close_all_for_document(&document);
+        }
+    }));
     let should_animate_root = !still && transition_preset != ModalTransitionPreset::Instant;
     let is_root_animating = use_state(|| should_animate_root);
     let motion_spec = resolve_modal_motion_spec(transition_preset, still);

@@ -139,7 +139,7 @@ pub fn handle_deep_link(url: &str) -> bool {
     let is_signed_in = rx::untracked(|| session().is_authenticated());
     match target {
         DeepLink::Invite { code, .. } if is_signed_in => {
-            slots::OPEN_INVITE.call(code);
+            slots::ACCEPT_INVITE.call(code);
             router::transition_to(routes::ME);
         }
         DeepLink::Invite { code, prefers_login } => {
@@ -195,7 +195,7 @@ pub fn get_in_app_link_action(link: InAppLink) -> Option<Callback> {
         }));
     }
     if let Some(code) = app_links::find_invite(&url) {
-        return does(Rc::new(move || slots::OPEN_INVITE.call(code.clone())));
+        return does(Rc::new(move || slots::ACCEPT_INVITE.call(code.clone())));
     }
     if let Some(theme) = named_place(&url, "theme") {
         return does(Rc::new(move || slots::OPEN_SHARED_THEME.call(theme.clone())));

@@ -12,4 +12,5 @@ pub mod text;
 
 pub use markdown_ast::MarkdownContext;
 pub use render::{MarkdownOptions, SafeMarkdown};
+pub use pending::{is_activation_key, open_external_url};
 pub use stores::start;
