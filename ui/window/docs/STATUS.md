@@ -256,6 +256,9 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - Scroll thumbs in the settings differ by up to 2 %, in the present window from one run to the next too: it measures while the window is still growing.
 - Appearance, chat, accessibility, language, shortcuts and advanced settings: the same too. In the settings search the voice part is
   Relay's own page instead of Fluxer's, as chosen under `area-settings`. Choosing Danish leaves the window English.
+- Files of these packages without a counterpart hold only texts and search lists that stand elsewhere in Rust, single sign-on, or
+  system-wide shortcuts through a Linux desktop (`SystemShortcutsSection`, `SystemShortcutRowHint`), which Relay for Windows never shows.
+- The list beside the settings may stand scrolled in one picture and not in the other: the test's own click scrolls it.
 - Not compared: themes and the CSS editor, which were still being written.
 
 ## Choices in `area-profiles`
