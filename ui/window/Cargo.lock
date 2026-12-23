@@ -439,6 +439,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "icons",
  "indexmap",
  "js-sys",
  "markdown_ast",
