@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From @lexical/lexical 0.54.0 src/LexicalUtils.ts (scrollIntoViewIfNeeded)
+// From @lexical/lexical 0.54.0 src/LexicalUtils.ts (scrollIntoViewIfNeeded) and @lexical/utils src/getScrollParent.ts
 
 //! Keeps the caret in sight.
 
@@ -93,6 +93,22 @@ fn sideways(element: &Element, left: f64, right: f64) -> f64 {
     }
     element.set_scroll_left(next);
     (element.scroll_left() - now) as f64 * scale
+}
+
+/// The element around this one that scrolls.
+pub fn scroll_parent(element: &HtmlElement) -> HtmlElement {
+    let position = |element: &Element| style_of(element).map_or_else(String::new, |style| value(&style, "position"));
+    let own = position(element);
+    let mut at = if own == "fixed" { None } else { element.parent_element() };
+    while let Some(parent) = at {
+        let is_skipped = own == "absolute" && position(&parent) == "static";
+        let style = style_of(&parent).filter(|_| !is_skipped);
+        if style.is_some_and(|style| scrolls(&style, "overflow-x") || scrolls(&style, "overflow-y")) {
+            return parent.unchecked_into();
+        }
+        at = parent.parent_element();
+    }
+    body()
 }
 
 pub fn into_view(rect: &DomRect, root: &HtmlElement, node: &Node) {

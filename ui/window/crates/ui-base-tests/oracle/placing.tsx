@@ -1,4 +1,11 @@
 // The present window's own components, shown as src/placing/pages.rs shows the new ones.
+import {Popout} from '@app/features/ui/popover/PopoverPopout';
+import {Popouts} from '@app/features/ui/popover/PopoverPopouts';
+import {usePopoutResizePositionController} from '@app/features/ui/popover/PopoutResizePositionContext';
+import {usePopout} from '@app/features/ui/hooks/usePopout';
+import LayerManager from '@app/features/ui/state/LayerManager';
+import PopoutState from '@app/features/ui/state/Popout';
+import * as PopoutCommands from '@app/features/ui/commands/PopoutCommands';
 import {menu} from '@app/features/ui/state/ContextMenu';
 import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import {HoverFloatingTooltipSurface} from '@app/features/ui/tooltip/HoverFloatingTooltipSurface';
@@ -152,4 +159,57 @@ const Dialogs = () => (
 	</div>
 );
 
-const pages = {dialogs: Dialogs, tooltips: Tooltips, hovers: observer(Hovers)};
+function Menu({name, onClose}: {name: string; onClose: () => void}) {
+	const {begin} = usePopoutResizePositionController();
+	const session = useRef<ReturnType<typeof begin>>(null);
+	return (
+		<div role="menu" id={`${name}-menu`} style={{width: 150, height: 120}}>
+			<button type="button" role="menuitem" id={`${name}-1`} onClick={onClose} />
+			<button type="button" role="menuitem" disabled />
+			<button type="button" role="menuitem" id={`${name}-3`} />
+			<Popout uniqueId={`${name}-sub`} position="right-start" render={() => <i style={{display: 'block', width: 50, height: 50}} id={`${name}-deep`} />}>
+				<button type="button" id={`${name}-more`}>
+					more
+				</button>
+			</Popout>
+			<button type="button" id={`${name}-drag`} onClick={() => { session.current = begin(); session.current.updateOffset({x: -20, y: 15}); }} />
+			<button type="button" id={`${name}-drop`} onClick={() => session.current?.finish({x: -2000, y: 25})} />
+		</div>
+	);
+}
+
+const PopoutPage = observer(() => {
+	const [there, setThere] = useState(true);
+	const {isOpen} = usePopout('a');
+	const told = (name: string) => ({onOpen: () => log(name + ' opens'), onClose: () => log(name + ' closes')});
+	return (
+		<div style={{height: 1500}}>
+			<p>{isOpen ? 'a is open' : 'a is closed'}</p>
+			<Popout uniqueId="a" position="bottom-start" {...told('a')} tooltip="What a does" tooltipPosition="left" render={({onClose}) => <Menu name="a" onClose={onClose} />}>
+				<button type="button" id="a" style={at(300, 100)} aria-haspopup="menu" onClick={() => log('click')} onKeyDown={(e) => log(e.key)}>
+					<b>a</b>
+				</button>
+			</Popout>
+			<Popout uniqueId="b" position="top" animationType="none" disableBackdrop {...told('b')} onCloseRequest={(e) => (log('may close ' + e?.type), true)} render={() => <input id="b-in" />}>
+				<div id="b" tabIndex={0} style={at(400, 100)}>
+					words
+				</div>
+			</Popout>
+			<Popout uniqueId="c" position="right-start" animationType="profile-slide" hoverDelay={100} zIndexBoost={5} containerClass="mine" {...told('c')} render={() => <div id="c-in" style={{width: 100, height: 60}} />}>
+				<button type="button" id="c" style={at(500, 100)} />
+			</Popout>
+			{there && (
+				<Popout uniqueId="d" position="left" freezePosition constrainHeight={false} shouldOpenOnClick={(e) => !e.shiftKey} {...told('d')} render={() => <p id="d-in">text only</p>}>
+					<button type="button" id="d" style={at(600, 400)} />
+				</Popout>
+			)}
+			<button type="button" id="gone" onClick={() => setThere(false)} />
+			<Popouts />
+		</div>
+	);
+});
+export const init = () => LayerManager.init();
+export const close_popouts = () => PopoutCommands.closeAll();
+export const popout_facts = () => [PopoutState.isOpen('a'), PopoutState.hasDependents('a'), PopoutState.isDependentOn('a-sub', 'a'), PopoutState.requiresBackdrop(), LayerManager.isTopLayer('popout', 'a')].join(' ');
+
+const pages = {popouts: PopoutPage, dialogs: Dialogs, tooltips: Tooltips, hovers: observer(Hovers)};

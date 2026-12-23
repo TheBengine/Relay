@@ -8,6 +8,7 @@ import {initializeEmojiParser} from '@app/features/messaging/utils/markdown/Emoj
 import {loadMarkdownParserWasm} from '@app/features/messaging/utils/markdown/parser/MarkdownParserWasm';
 import {SpoilerSyncProvider} from '@app/features/messaging/utils/SpoilerUtils';
 import styles from '@app/features/theme/styles/Markup.module.css';
+import TrustedDomain from '@app/features/trusted_domain/state/TrustedDomain';
 import Users from '@app/features/user/state/Users';
 import texts from '../../texts/markdown.json';
 import {scene} from '../scene';
@@ -32,6 +33,7 @@ const runtime = {
 };
 answer(RuntimeConfig, 'getSnapshotOrNull', () => runtime);
 answer(RuntimeConfig, 'readableSnapshot', () => runtime);
+answer(TrustedDomain, 'isTrustedDomain', () => false);
 answer(Users, 'getUser', (id) => (id === user.id ? user : undefined));
 answer(Channels, 'getChannel', (id) => channels[id]);
 answer(Guilds, 'getGuild', (id) => (id === guild ? {id, name: 'Home', icon: null, roles} : undefined));

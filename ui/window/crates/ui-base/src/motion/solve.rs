@@ -63,6 +63,9 @@ impl Ease {
             Ease::Anticipate if p * 2.0 < 1.0 => 0.5 * back_in(p * 2.0),
             Ease::Anticipate => 0.5 * (2.0 - 2f64.powf(-10.0 * (p * 2.0 - 1.0))),
             Ease::Bezier(a, b, c, d) => bezier(a, b, c, d, p),
+            Ease::In(power) => p.powf(power),
+            Ease::Out(power) => 1.0 - (1.0 - p).powf(power),
+            Ease::InOut(power) => mirror(p, |p| p.powf(power)),
         }
     }
 

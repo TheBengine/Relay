@@ -4,7 +4,8 @@
 #[allow(unused_imports)]
 use crate::channel::awaited::*;
 use crate::navigation::navigation::{navigation, NavigationMode};
-use crate::{channels, favorites, slots};
+use crate::navigation::router_utils;
+use crate::{channels, favorites};
 use base::constants::channel_constants::channel_types;
 use base::{wire, Id};
 use host::storage::UNAUTHENTICATED_SCOPE;
@@ -191,9 +192,7 @@ impl SelectedChannelStore {
     pub fn reset(&self) {
         self.viewed_channel_history.borrow_mut().clear();
         self.viewed_channel_history_index.set(None);
-        if slots::MARK_HISTORY_BOUNDARY.is_filled() {
-            slots::MARK_HISTORY_BOUNDARY.call(());
-        }
+        router_utils::mark_history_boundary();
     }
 }
 

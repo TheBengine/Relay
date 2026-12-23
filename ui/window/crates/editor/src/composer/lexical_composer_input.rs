@@ -22,8 +22,11 @@ use super::composer_serialization::{hydrate_composer_from_draft, project_compose
 use super::composer_soft_wrap_deletion::register_composer_soft_wrap_deletion;
 use super::composer_special_mention::register_composer_special_mention;
 use super::composer_typeahead_modifier_guard::*;
+use super::composer_typeahead_plugin::{ComposerSuggestions, ComposerTypeaheadPlugin};
 use super::markdown_spans::DEFAULT_COMPOSER_MARKDOWN_FLAGS;
 use super::nodes::pills::COMPOSER_PLAIN_TEXT;
+use super::selection_formatting_toolbar::SelectionFormattingToolbarPlugin;
+use super::slash_slot_autocomplete_plugin::SlashSlotAutocompletePlugin;
 use super::slash_slot_focus::{register_slash_slot_focus, SlashCommandComposerState};
 use super::slash_slot_plugin::{register_slash_slot_plugin, SlotResolvers};
 use super::textarea_segment_manager::MentionSegment;
@@ -93,7 +96,9 @@ pub fn LexicalComposerInput(
     aria_described_by: Option<Str>,
     aria_error_message: Option<Str>,
     aria_invalid: Option<Str>,
-    autocomplete_enabled: bool,
+    suggestions: Option<ComposerSuggestions>,
+    /// The buttons above a selected text; not on a phone.
+    #[default(true)] selection_toolbar: bool,
     on_change: Callback<ComposerProjection>,
     on_hydrated: Option<Callback<Wide>>,
     on_cursor_move: Callback,
@@ -134,9 +139,10 @@ pub fn LexicalComposerInput(
     };
     let latest = use_ref(|| told.clone());
     latest.set(told);
-    let typeahead: Rc<[Cell<bool>; 2]> = use_memo((), Rc::default);
+    // Whether the menu for words, and the one for a command's arguments, is open.
+    let [typeahead, slot_typeahead]: [Rc<Cell<bool>>; 2] = use_memo((), Default::default);
     let typeahead_active: ComposerTypeaheadActiveState =
-        use_memo((), with!((typeahead) move || Rc::new(move || typeahead.iter().any(Cell::get)) as _));
+        use_memo((), with!((typeahead, slot_typeahead) move || Rc::new(move || typeahead.get() || slot_typeahead.get()) as _));
     let previous_plain_text = use_ref(|| plain_text);
     let hydration_reported = use_ref(|| false);
     let pointer_focus = use_ref(|| false);
@@ -290,7 +296,20 @@ pub fn LexicalComposerInput(
         pointer_focus.set(true);
         pointer_down(&event, &editor);
     });
-    let list = |text: &'static str| autocomplete_enabled.then_some(text);
+    let suggests = suggestions.as_ref().is_some_and(|suggestions| suggestions.enabled);
+    let menus = suggestions.map(|suggestions| {
+        let of = |slot: bool| ComposerSuggestions {
+            enabled: suggests && suggestions.slot_menu_active == slot,
+            ..suggestions.clone()
+        };
+        jsx! {
+            <>
+                <ComposerTypeaheadPlugin editor={&editor} suggestions={of(false)} active={typeahead} />
+                <SlashSlotAutocompletePlugin editor={&editor} suggestions={of(true)} active={slot_typeahead} />
+            </>
+        }
+    });
+    let list = |text: &'static str| suggests.then_some(text);
     COMPOSER_PLAIN_TEXT.provide(plain_text, jsx! {
         <>
             <FocusRing
@@ -334,6 +353,8 @@ pub fn LexicalComposerInput(
                 />
             </FocusRing>
             <Decorators editor={&editor} />
+            {menus}
+            <SelectionFormattingToolbarPlugin editor={&editor} enabled={selection_toolbar && !plain_text} />
         </>
     })
 }

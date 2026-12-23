@@ -2249,7 +2249,7 @@ fn control_ack_sequence(
     }
     Ok(end)
 }
-fn reaction_updates(c: &Connection, target: &Target, delivered: &[String]) -> Vec<Update> {
+pub(super) fn reaction_updates(c: &Connection, target: &Target, delivered: &[String]) -> Vec<Update> {
     let Some(crypto) = &c.crypto else {
         return Vec::new();
     };
