@@ -7,7 +7,7 @@ mod storage;
 mod transport;
 mod worker;
 
-pub use publisher_policy::bundled_publisher;
+pub use publisher_policy::{bundled_early_publisher, bundled_publisher};
 pub use worker::{Outcome, Poll, Worker};
 
 use chrono::NaiveDateTime;
@@ -41,6 +41,9 @@ pub struct DownloadProgress {
     pub received: u64,
     pub total: u64,
 }
+/// The feed offers less than what already runs here: a version still being tried
+/// before everybody gets it, or a test build.
+const OLDER_RELEASE: &str = "An older release was refused.";
 pub const APP_ID: &str = "3bed570c-afb7-4f36-8a88-8c6f1772d6af";
 const MAX_METADATA: u64 = 2 * 1024 * 1024;
 const MAX_RELEASE: u64 = 16 * 1024;
@@ -98,7 +101,7 @@ impl Publisher {
     ) -> Result<Self> {
         if root.is_empty()
             || root.len() as u64 > MAX_METADATA
-            || !matches!(channel, "stable" | "beta")
+            || !matches!(channel, "stable" | "beta" | "early")
         {
             return Err("The publisher configuration is incomplete.".into());
         }
@@ -240,7 +243,7 @@ impl Release {
             return Err("The update does not match this app, platform or release channel.".into());
         }
         if version < current || self.sequence < installed.sequence {
-            return Err("An older release was refused.".into());
+            return Err(OLDER_RELEASE.into());
         }
         if self.sequence == installed.sequence && self.version != installed.version {
             return Err("The installed build identifier has a different version.".into());

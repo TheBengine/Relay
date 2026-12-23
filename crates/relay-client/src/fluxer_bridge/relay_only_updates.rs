@@ -41,6 +41,10 @@ fn automatic_checks() -> bool {
     media::prefs_get::<bool>("automatic_update_checks").unwrap_or(true)
 }
 
+fn early_updates() -> bool {
+    media::prefs_get::<bool>("early_updates").unwrap_or(false)
+}
+
 /// A call that is being joined again has no running sound engine, and its
 /// connection is the last place for an update check or a download.
 fn in_call() -> bool {
@@ -63,17 +67,17 @@ fn with<R>(core: &Core, run: impl FnOnce(&mut Updates, bool) -> R) -> R {
 }
 
 fn view(updates: &Updates, busy: bool) -> PanelView {
-    updates.controller.web_panel_with_auto(in_call(), updates.hosting, busy, automatic_checks())
+    updates.controller.web_panel_with_auto(in_call(), updates.hosting, busy, automatic_checks(), early_updates())
 }
 
 pub(super) fn get(core: &Core) -> PanelView {
     with(core, |updates, busy| view(updates, busy))
 }
 
-/// `panel.input`: only the automatic-check switch.
+/// `panel.input`: the panel's two switches.
 pub(super) fn input(core: &Core, params: &Value) -> Result<PanelView, ApiError> {
     let field = params.get("field").and_then(Value::as_str).unwrap_or_default();
-    if field != "automatic_update_checks" {
+    if !matches!(field, "automatic_update_checks" | "early_updates") {
         return Err(ApiError::field("field", "This setting cannot be changed here."));
     }
     let value = params
@@ -155,10 +159,12 @@ pub(super) fn tick(core: &mut Core) {
         let busy = updates.busy || busy_core;
         let calling = in_call();
         let automatic = automatic_checks();
+        let early = early_updates();
+        updates.controller.set_follow_early(early);
         let exit = updates.controller.tick(&ctx, calling, updates.hosting, busy, automatic, || {
             core.network.poll_shutdown()
         });
-        let current = updates.controller.web_panel_with_auto(calling, updates.hosting, busy, automatic);
+        let current = updates.controller.web_panel_with_auto(calling, updates.hosting, busy, automatic, early);
         crate::page_watch::set_update(updates.controller.recovery_step());
         let changed = (updates.last.as_ref() != Some(&current)).then(|| {
             updates.last = Some(current.clone());
