@@ -2,6 +2,7 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
+use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
 use base::wire::{self, ProfileBadgeResponse, VoiceState};
@@ -111,6 +112,12 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
+    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
+    /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
+    pub MESSAGE_RESULTS(MessageResults) -> Node;
+    /// `BarrierBase`: any sentence in place of the composer.
+    pub BARRIER_BASE(BarrierShown) -> Node;
     /// `Messages`: everything said in a channel.
     pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
@@ -163,6 +170,8 @@ crate::slots! {
     /// Takes files dropped on or pasted into the messages of a channel.
     pub UPLOAD_MANAGER(UploadManager) -> Node;
     /// `ChannelTextarea`; `true`: a call covers it.
+    /// A composer inside something else, with the channel its rules come from and whether it is switched off.
+    pub EMBEDDED_COMPOSER((Rc<Channel>, bool, EmbeddedComposer)) -> Node;
     pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
     /// `TypingUsers`, told in what it may overflow.
     pub TYPING_USERS_LINE((Rc<Channel>, ElementRef)) -> Node;
@@ -368,6 +377,65 @@ crate::slots! {
     pub OPEN_RELAY_SOUND_SETUP(Callback<()>);
     /// Once, after the first page is shown.
     pub START_RELAY(());
+}
+
+#[derive(Clone)]
+pub struct MessagePreview {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+}
+#[derive(Clone, PartialEq)]
+pub struct MessageResults {
+    pub channel: Rc<Channel>,
+    pub messages: Vec<Rc<Message>>,
+    /// The first messages of the folded groups that are open.
+    pub revealed: Vec<Id>,
+    pub on_reveal: Callback<(Id, bool)>,
+    pub render_message: Callback<Rc<Message>, Node>,
+    pub collapsed_class_name: Option<Str>,
+}
+#[derive(Clone)]
+pub struct BarrierShown {
+    pub icon: Node,
+    pub message: Node,
+    pub action: Node,
+}
+#[derive(Clone, Debug, Default)]
+pub struct OutgoingMessage {
+    pub content: Str,
+    pub has_attachments: bool,
+    pub stickers: Vec<wire::MessageSticker>,
+    pub favorite_meme_id: Option<Id>,
+    pub tts: bool,
+    /// Shown until the server has it; not files of the composer.
+    pub attachments: Vec<wire::Attachment>,
+    /// `sendOptimisticMessage`: from a picker. The text and the files in the field stay there.
+    pub beside_the_draft: bool,
+}
+
+/// What another part does with a composer inside it.
+#[derive(Clone)]
+pub struct ChannelTextareaControls {
+    pub submit: Callback<()>,
+    pub insert_emoji: Callback<Rc<FlatEmoji>>,
+    pub upload_files: Callback<()>,
+    pub focus: Callback<()>,
+}
+
+/// A composer for something that is no channel yet: a post in a forum, a new thread. No replies, no commands and no
+/// editing of the last message there.
+#[derive(Clone, PartialEq)]
+pub struct EmbeddedComposer {
+    pub draft_key: ComposerKey,
+    /// Answers whether it was taken; the field is emptied then.
+    pub on_submit: Callback<OutgoingMessage, bool>,
+    pub placeholder: Str,
+    pub submit_on_enter: bool,
+    /// Only the field and the files.
+    pub bare: bool,
+    pub controls: Option<Ref<Option<ChannelTextareaControls>>>,
+    pub on_value_change: Option<Callback<Str>>,
+    pub on_focus: Option<Callback<()>>,
 }
 
 #[derive(Clone)]

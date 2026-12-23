@@ -12,6 +12,11 @@ use crate::constants::channel_constants::channel_types::{
 };
 use crate::perm::{thread_view, with_implicit_thread_bits, Permissions};
 
+/// The kind of a public thread in a channel of this kind.
+pub fn public_thread_type_for(parent_type: u32) -> u32 {
+    if parent_type == GUILD_ANNOUNCEMENT { ANNOUNCEMENT_THREAD } else { PUBLIC_THREAD }
+}
+
 pub type Allowed = Result<(), &'static str>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

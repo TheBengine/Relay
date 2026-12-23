@@ -19,5 +19,10 @@ pub fn register() {
         jsx! { <GuildLayout>{page}</GuildLayout> }
     });
     slots::CHANNEL_ICON.fill(channel::channel_icon::channel_icon);
+    slots::SIDEBAR_THREADS.fill(|shown| {
+        use layout::sidebar_thread_list::SidebarThreadList;
+        jsx! { <SidebarThreadList shown={shown} /> }
+    });
+    slots::SIDEBAR_THREAD_ACTIVITY.fill(state::threads::sidebar_thread_activity::get_sidebar_thread_activity);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }
