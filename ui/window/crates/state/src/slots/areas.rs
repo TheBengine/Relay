@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What areas offer each other; keep it sorted by owner.
 
+use crate::emoji::emoji_types::FlatEmoji;
 use crate::{Channel, Guild, Message, User};
+use base::wire::ProfileBadgeResponse;
 use base::{Id, Str};
 use std::rc::Rc;
 use view::{Callback, Node};
@@ -85,6 +87,10 @@ crate::slots! {
     pub TOGGLE_MEDIA_FAVORITE(MediaFavorite);
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
+    /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
+    pub EMOJI_PICKER(EmojiPick) -> Node;
+    /// `GifPickerSelectModal`: a GIF to use as a picture.
+    pub GIF_PICKER(GifPick);
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
@@ -95,6 +101,9 @@ crate::slots! {
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
+
+    /// What others see of me, beside the fields that change it.
+    pub PROFILE_PREVIEW(ProfilePreview) -> Node;
 
     // P11 area-settings
     /// The tab, or the one open last.
@@ -166,9 +175,9 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
-    /// "Check access", at the end of a channel's permissions.
     /// The Sounds part of Voice & video, with the name the menu scrolls to.
     pub RELAY_SOUNDS_SECTION(Str) -> Node;
+    /// "Check access", at the end of a channel's permissions.
     pub RELAY_ACCESS_CHECK(Id) -> Node;
     /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
     pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
@@ -202,6 +211,32 @@ pub struct SidebarThreads {
     pub parent: Id,
     pub collapsed: bool,
 }
+/// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
+#[derive(Clone)]
+pub struct EmojiPick {
+    pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
+    pub on_close: Callback,
+}
+#[derive(Clone)]
+pub struct GifPick {
+    pub title: Str,
+    pub on_select: Callback<web_sys::File>,
+}
+/// My profile as it will be; what is `None` is as it is saved.
+#[derive(Clone, PartialEq)]
+pub struct ProfilePreview {
+    pub user: Rc<User>,
+    pub avatar_url: Option<Str>,
+    pub banner_url: Option<Str>,
+    pub has_cleared_avatar: bool,
+    pub has_cleared_banner: bool,
+    pub bio: Str,
+    pub pronouns: Option<Str>,
+    pub accent_color: Option<u32>,
+    pub global_name: Option<Str>,
+    pub badges: Option<Vec<ProfileBadgeResponse>>,
+}
+
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {

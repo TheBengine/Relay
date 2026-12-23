@@ -101,6 +101,17 @@
   stands behind it is left out.
 - Saving files (`relay/host/RelayFiles.ts`) and the reports page wait for toasts and the settings window.
 
+## Choices in `area-settings`
+
+- Profile page and the windows for choosing and cutting a picture (`shared::expressions`): same elements as the saved screens; a real
+  picture turned, cut and saved against a real server. `EMOJI_PICKER`, `GIF_PICKER` and `PROFILE_PREVIEW` are empty until those areas fill them.
+- Moving pictures (GIF, WebP, APNG) cannot be cut: the source does it with 1,300 lines of worker code. "Skip cropping" uses them as they
+  are; saving a cut shows an error. Moving AVIF is always refused. Whether a picture can be cut is tried on the file, not read from its format.
+- "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
+- Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
+- Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
+- Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
+
 ## `ui-base`: what others fill in
 
 - At the start: `layer_manager().init()`, `overlay::dismiss_guard::install()`, `migrate_theme_profiles().await`, `theme_library().init().await`,

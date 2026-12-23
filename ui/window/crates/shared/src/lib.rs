@@ -8,6 +8,7 @@ pub mod controls;
 pub mod direct_selection_origin;
 pub mod dnd_types;
 pub mod guild_acronym;
+pub mod expressions;
 pub mod guild_banner_collapse;
 pub mod guild_icon;
 pub mod spoiler_overlay;
