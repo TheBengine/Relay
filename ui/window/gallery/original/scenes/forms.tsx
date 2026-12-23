@@ -290,10 +290,16 @@ scene('forms/slider-shapes', () => (
 		<div style={{height: 120}}><Slider defaultValue={30} factoryDefaultValue={1} orientation="vertical" /></div>
 	</div>
 ));
+scene('forms/slider-tooltip', () => (
+	<div style={{...wide, paddingTop: 60}}>
+		<Slider defaultValue={0} factoryDefaultValue={0} step={1} onValueRender={(v) => <b>{v} and more words</b>} />
+		<Slider defaultValue={50} factoryDefaultValue={0} step={1} onValueRender={(v) => `${v}%`} />
+		<Slider defaultValue={1} factoryDefaultValue={2} markers={[1, 2, 5]} stickToMarkers onValueRender={(v) => v} />
+		<div style={{position: 'fixed', top: 0, left: 300, width: 200}}><Slider defaultValue={50} factoryDefaultValue={0} step={1} onValueRender={(v) => `high ${v}`} /></div>
+	</div>
+));
 scene('forms/slider-use', () => {
 	const [a, setA] = useState(20);
-	// The empty place for tooltips comes with the tooltips.
-	useState(() => new MutationObserver(() => document.querySelector('[data-tooltip-portal-root]:empty')?.remove()).observe(document.body, {childList: true}));
 	useState(() => { for (const kind of ['slider-drag-start', 'slider-drag-end']) document.addEventListener(kind, () => log(kind)); });
 	return (
 		<div style={wide} onClick={() => log('outside')} onPointerDown={() => log('down')} onKeyDown={(e) => log('key', e.key)}>

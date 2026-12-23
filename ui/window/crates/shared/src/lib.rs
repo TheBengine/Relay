@@ -7,6 +7,7 @@ pub mod channel_chat_layout;
 pub mod channel_header_icon;
 pub mod channel_view_scaffold;
 pub mod avatar;
+pub mod avatars;
 pub mod avatar_stack;
 pub mod avatar_with_presence;
 pub mod confirm_modal;

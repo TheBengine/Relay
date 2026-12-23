@@ -15,11 +15,11 @@ use ui::ButtonVariant;
 use view::prelude::*;
 
 pub const SCENES: &[Scene] = &[
-    ("dialogs/confirm", confirm),
-    ("dialogs/alerts", alerts),
-    ("dialogs/slate", slate),
-    ("dialogs/copy-link", copy_link),
-    ("dialogs/tab-layout", tab_layout),
+    ("questions/confirm", confirm),
+    ("questions/alerts", alerts),
+    ("questions/slate", slate),
+    ("questions/copy-link", copy_link),
+    ("questions/tab-layout", tab_layout),
 ];
 
 fn push(window: fn() -> Node) -> Box<dyn Fn()> {

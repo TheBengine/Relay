@@ -700,8 +700,16 @@ pub struct VoiceActivity {
 pub struct UserPopout {
     pub user: Id,
     pub guild: Option<Id>,
+    pub channel: Option<Id>,
     pub position: &'static str,
+    pub tooltip: Option<Str>,
+    pub disable_context_menu: bool,
     pub child: Node,
+}
+impl UserPopout {
+    pub fn new(user: Id, guild: Option<Id>, child: Node) -> Self {
+        Self { user, guild, channel: None, position: "right-start", tooltip: None, disable_context_menu: false, child }
+    }
 }
 #[derive(Clone)]
 pub enum InviteListPart {

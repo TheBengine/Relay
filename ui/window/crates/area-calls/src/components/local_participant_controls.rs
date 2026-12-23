@@ -74,7 +74,7 @@ pub fn LocalParticipantControls() -> Node {
     let camera = MediaControl::new(call.connected, can_stream, camera_on, is_camera_user_cap_blocked(camera_on));
     let screen = MediaControl::new(call.connected, can_stream, sharing, false);
     let camera_label = match camera {
-        MediaControl::Waiting => tr!("Waiting for connection..."),
+        MediaControl::Waiting => tr!("Waiting for connection…"),
         MediaControl::PermissionBlocked => tr!("You can't turn on your camera in this channel"),
         MediaControl::CapBlocked => tr!(
             "This channel is at its camera limit. Up to {voiceChannelCameraUserLimit} people can share video in it.",
@@ -84,7 +84,7 @@ pub fn LocalParticipantControls() -> Node {
         MediaControl::Ready => tr!("Turn on camera"),
     };
     let screen_label = match screen {
-        MediaControl::Waiting => tr!("Waiting for connection..."),
+        MediaControl::Waiting => tr!("Waiting for connection…"),
         MediaControl::PermissionBlocked => tr!("You can't share your screen in this channel"),
         MediaControl::Active => tr!("Configure or end screen share"),
         MediaControl::CapBlocked | MediaControl::Ready => tr!("Share your screen"),

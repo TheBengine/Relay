@@ -85,7 +85,7 @@ pub fn TextareaPlusMenu(
                     {tr!("Send voice message")}
                 </MenuItem>
             })}
-            <SubMenu label={tr!("Customize")} render={|(): ()| customize()}
+            <SubMenu label={tr!("Customise")} render={|(): ()| customize()}
                 data-flx="channel.textarea.textarea-plus-menu.menu-item-submenu" />
         </MenuGroup>
     }

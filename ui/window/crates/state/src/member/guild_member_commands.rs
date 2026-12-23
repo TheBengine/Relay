@@ -69,7 +69,7 @@ pub fn show_voice_member_moderation_failed_modal(error: &Error, fallback_title: 
             (tr!("You can't do that"), tr!("You don't have permission to do this to this member."))
         }
         Some(api_error_codes::USER_NOT_IN_VOICE) => {
-            (tr!("They left the call"), tr!("This member isn't connected to voice anymore."))
+            (tr!("They left the call"), tr!("This member isn't connected to voice any more."))
         }
         Some(api_error_codes::UNKNOWN_MEMBER) => {
             (tr!("Member not found"), tr!("This member is no longer in the community. Refresh and try again."))

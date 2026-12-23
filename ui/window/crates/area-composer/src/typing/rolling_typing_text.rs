@@ -13,7 +13,7 @@ use view::prelude::*;
 
 pub fn get_typing_tier_text(typing_user_count: usize) -> Str {
     if typing_user_count <= 4 || !matches!(&*get_formatting_locale(), "en-US" | "en-GB") {
-        return tr!("Several people are typing...");
+        return tr!("Several people are typing…");
     }
     Str::Static(match typing_user_count {
         ..10 => "A handful of keyboard warriors are assembling...",
@@ -58,7 +58,7 @@ pub fn get_rolling_typing_text(
         return Node::Empty;
     }
     if overflowing {
-        let text = tr!("{count, plural, one {# person is typing...} other {# people are typing...}}", count = count);
+        let text = tr!("{count, plural, one {# person is typing…} other {# people are typing…}}", count = count);
         return text.into_node();
     }
     if count > TYPING_ROLLING_MAX_NAMES {
@@ -74,8 +74,8 @@ pub fn get_rolling_typing_announcement(typing_users: &[Rc<User>], channel: &Chan
     let names: Vec<Str> = typing_users.iter().map(|user| get_typist_name(user, channel)).collect();
     match names.as_slice() {
         [] => Str::EMPTY,
-        [a] => tr!("{a} is typing...", a),
-        [a, b] => tr!("{a} and {b} are typing...", a, b),
-        [a, b, c, ..] => tr!("{a}, {b} and {c} are typing...", a, b, c),
+        [a] => tr!("{a} is typing…", a),
+        [a, b] => tr!("{a} and {b} are typing…", a, b),
+        [a, b, c, ..] => tr!("{a}, {b} and {c} are typing…", a, b, c),
     }
 }
