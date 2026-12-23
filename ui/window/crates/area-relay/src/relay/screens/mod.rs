@@ -9,9 +9,11 @@ mod relay_account_start;
 pub use open_place::{open_place, Place};
 pub use relay_account_start::RelayAccountStart;
 
-use super::modals::FlowModal;
+use super::modals::{FlowModal, GroupInvitationsModal, SquadsModal, VerifySecurityCodeModal};
 use super::state::account_entry::AccountIntent;
 use super::state::flow_types::{FlowKind, Params};
+use base::Id;
+use state::slots::{self, RelayVerify};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -59,4 +61,24 @@ fn show_flow(kind: FlowKind, params: Params, on_done: Option<OnDone>, account_in
     modal_commands::push(move || jsx! {
         <FlowModal kind={kind.clone()} params={params.clone()} onDone={on_done.clone()} accountIntent={account_intent} />
     });
+}
+
+/// The Encryption page of the settings.
+pub fn open_encryption() {
+    slots::OPEN_USER_SETTINGS.call(Some("relay_encryption"));
+}
+
+/// Compare security codes with one person.
+pub fn open_verify(asked: RelayVerify) {
+    modal_commands::push(move || jsx! { <VerifySecurityCodeModal userId={asked.user} guildId={asked.guild} /> });
+}
+
+/// Named whisper groups. With a person, their add and remove choices are shown first.
+pub fn open_squads(user: Option<Id>) {
+    modal_commands::push(move || jsx! { <SquadsModal user={user} /> });
+}
+
+/// Accept or decline invitations to groups of the Friends service.
+pub fn open_group_invitations() {
+    modal_commands::push(|| jsx! { <GroupInvitationsModal/> });
 }

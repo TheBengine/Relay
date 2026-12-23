@@ -17,7 +17,7 @@
 //! jsx! { <main>{MESSAGES.call(props)}</main> }
 //! ```
 
-use crate::{Channel, Guild, User};
+use crate::{Channel, Guild, Message, User};
 use base::Id;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -148,6 +148,26 @@ slots! {
     /// Rows above the window that say which community cannot be reached.
     pub RELAY_CONNECTION_BAR(()) -> Node;
     pub RELAY_CONNECTION_ROWS(()) -> usize;
+    /// Stands in the middle of a community that shows no channels because Relay is not connected to it.
+    pub RELAY_GUILD_NOTICE(Id) -> Option<RelayGuildNotice>;
+    /// "Group invitations" under Friends, nothing without any; the props draw the row around it.
+    pub RELAY_GROUP_INVITATIONS_ROW(RelayRow) -> Node;
+    /// Bars above the composer: a waiting message, the choice about encryption.
+    pub RELAY_COMPOSER_NOTICES((Id, Option<Id>)) -> Node;
+    /// Beside a message's time, when it was not protected the usual way.
+    pub RELAY_PROTECTION_MARK(Rc<Message>) -> Node;
+    /// Instead of the text that cannot be decrypted; `true`: inside a line.
+    pub RELAY_UNAVAILABLE_BODY((Rc<Message>, bool)) -> Node;
+    /// The lock before a community's name, and its size.
+    pub RELAY_KIND_MARK((Id, u32)) -> Node;
+    /// The same in words; with the space below it in pixels.
+    pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
+    pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
+    /// Compare security codes with one person.
+    pub OPEN_RELAY_VERIFY(RelayVerify);
+    /// Named whisper groups, with this person's choices first.
+    pub OPEN_RELAY_SQUADS(Option<Id>);
     /// Once, after the first page is shown.
     pub START_RELAY(());
 }
@@ -198,4 +218,23 @@ pub struct VoiceConnection {
     pub connected: bool,
     pub guild: Option<Id>,
     pub channel: Option<Id>,
+}
+
+#[derive(Clone)]
+pub struct RelayGuildNotice {
+    pub title: view::Str,
+    pub body: view::Str,
+    /// Given when a new sign-in opens the community again.
+    pub action: Option<Node>,
+}
+/// Draws a row of the list of direct messages around what it is given, with what a click does.
+#[derive(Clone)]
+pub struct RelayRow {
+    pub item: view::Callback<(view::Callback<()>, Node), Node>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RelayVerify {
+    pub user: Id,
+    /// Which community, when the person is in several.
+    pub guild: Option<Id>,
 }
