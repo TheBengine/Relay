@@ -72,7 +72,7 @@ pub(super) fn handle_message_delete(data: &event::MessageDelete) {
     message_references().handle_message_delete(channel_id, id);
     message_reactions().handle_message_delete(id);
     message_poll_votes().handle_message_delete(id);
-    // LATER message_reply().handle_message_delete(channel_id, id);
+    message_reply().handle_message_delete(channel_id, id);
     read_states().handle_message_delete(channel_id);
     mention_feed().handle_message_delete(id);
     tell(News::MessagesDeleted { channel_id, ids: vec![id] });
@@ -92,7 +92,7 @@ pub(super) fn handle_message_delete_bulk(data: &event::MessageDeleteBulk) {
             message_poll_votes().handle_message_delete(*id);
         }
     });
-    // LATER message_reply().handle_message_delete_bulk(channel_id, ids);
+    message_reply().handle_message_delete_bulk(channel_id, ids);
     read_states().handle_message_delete(channel_id);
     tell(News::MessagesDeleted { channel_id, ids: data.ids.clone() });
 }

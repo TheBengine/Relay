@@ -104,9 +104,8 @@ fn small_events_change_what_is_there() {
 #[test]
 fn messages_marks_and_reactions() {
     begin();
-    // What READY counted stays.
-    assert_eq!((read_states().get_mention_count(GENERAL), read_states().has_unread(GENERAL)), (1, true));
-    assert!(guild_read_state().guild_is_unread(COMMONS));
+    // What READY counted stays; the messages themselves are from before Alex joined, so they are not new.
+    assert_eq!((read_states().get_mention_count(GENERAL), read_states().has_unread(GENERAL)), (1, false));
     messaging_messages().handle_channel_select(Some(COMMONS), Some(GENERAL), None);
     let known: Vec<base::wire::Message> = serde_json::from_value(fixture()["messages"].clone()).unwrap();
     let page = crate::messaging::channel_messages::LoadCompleteOptions { window_messages: &known, ..Default::default() };
@@ -121,7 +120,7 @@ fn messages_marks_and_reactions() {
     let kept = || messaging_messages().get_message(GENERAL, id);
     assert_eq!(kept().unwrap().content.as_str(), "Hello");
     assert_eq!(read_states().get_mention_count(GENERAL), 2);
-    assert_eq!(read_states().last_message_id(GENERAL), Some(id));
+    assert_eq!((read_states().last_message_id(GENERAL), read_states().has_unread(GENERAL)), (Some(id), true));
 
     let mut edited = message.clone();
     edited["content"] = json!("Hello there");

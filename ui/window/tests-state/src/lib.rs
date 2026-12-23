@@ -77,9 +77,13 @@ pub async fn load(id: String) -> bool {
     match host::http::get(format!("/channels/{id}/messages")).query("limit", 50).send::<Vec<base::wire::Message>>().await {
         Ok(page) => {
             let page = LoadCompleteOptions { window_messages: &page, ..Default::default() };
-            messaging_messages().handle_load_messages_success(id, &page)
+            messaging_messages().handle_load_messages_success(id, &page);
+            true
         }
-        Err(_) => messaging_messages().handle_load_messages_failure(id),
+        Err(_) => {
+            messaging_messages().handle_load_messages_failure(id);
+            false
+        }
     }
 }
 

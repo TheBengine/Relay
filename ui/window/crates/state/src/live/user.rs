@@ -12,7 +12,7 @@ pub(super) fn handle_user_update(data: &wire::User) {
     if cfg!(target_arch = "wasm32") && users().current_user().is_some_and(|me| me.id == data.id) {
         own_profile_badges_commands::refresh_if_settings_changed();
     }
-    messaging_messages().handle_user_update(data);
+    messaging_messages().handle_user_update(data.id);
     permission().handle_user_update(data.id);
     tell(News::PlacesChanged);
     guild_verification().handle_user_update();

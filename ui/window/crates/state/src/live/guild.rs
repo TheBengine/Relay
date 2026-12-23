@@ -43,7 +43,7 @@ pub(super) fn handle_guild_create(data: &Rc<GuildReady>, is_sync: bool) {
         channel_threads().ingest_guild_threads(id, threads);
     }
     guild_members().handle_guild_create(data, is_sync);
-    guild_read_state().handle_guild_create(id);
+    guild_read_state().handle_guild_create(data);
     presence().handle_guild_create(data);
     tell(News::GuildCreated(data.clone()));
     messaging_messages().handle_guild_create(data);
@@ -93,7 +93,7 @@ pub(super) fn handle_guild_delete(data: &event::GuildDelete) {
     guild_members().handle_guild_delete(id);
     guild_count().handle_guild_delete(id);
     channel_member_count().handle_guild_delete(id);
-    guild_read_state().handle_guild_delete(id);
+    guild_read_state().handle_guild_delete(data);
     guild_verification().handle_guild_delete(id);
     thread_guilds().handle_guild_delete(id, unavailable);
     channels().handle_guild_delete(id);
