@@ -128,7 +128,6 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
-    /// `Message` as a list outside its channel shows it.
     /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
     pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
@@ -406,11 +405,6 @@ pub struct PostMedia {
     pub message: Rc<Message>,
     pub attachments: Vec<wire::Attachment>,
     pub first: Id,
-}
-#[derive(Clone)]
-pub struct MessagePreview {
-    pub message: Rc<Message>,
-    pub channel: Rc<Channel>,
 }
 #[derive(Clone, PartialEq)]
 pub struct MessageResults {
