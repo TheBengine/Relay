@@ -35,14 +35,21 @@ line in the release notes, which the GitHub release check reads.
    `python scripts/publish-updates.py check-source` in the folder you build from
    says whether it is `main` without other changes. Publishing refuses a program
    built from anything else.
-2. Build, sign and stage the update as described in
+2. Write `docs/releases/<version>.md` (the GitHub release) and
+   `docs/releases/<version>-update.txt` (shown in the app, at most 4096 bytes),
+   and run `python scripts/generate-notices.py`.
+3. Build `relay-iroh.exe` and `relay-network.exe` from the same commit, with
+   their notices (`generate-notices.py --helper iroh` and `--helper network`).
+   Do not take them from an earlier release unless `git log` shows that
+   `iroh-helper` and `network-helper` have not changed since.
+4. Build, sign and stage the update as described in
    [publisher-setup.md](publisher-setup.md). The installer is named
    `Relay-<version>-<build identifier>-Setup.exe`.
-3. Tag the release `v<version>`, for example `v1.0.1`. A test build that goes
+5. Tag the release `v<version>`, for example `v1.0.1`. A test build that goes
    out ahead of a release may be tagged `v1.1.0-beta.1` or `v1.1.0-rc.1` and
    marked as a prerelease on GitHub. Any other suffix is ignored by the client's
    release check.
-4. Publish a full release (not a prerelease) as GitHub's *Latest* release.
+6. Publish a full release (not a prerelease) as GitHub's *Latest* release.
    The download links in the README and GUIDE point at
    `releases/latest/download/...`, which GitHub serves only from the newest full
    release.

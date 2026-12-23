@@ -1,0 +1,15 @@
+Relay 2.1.0. You stay signed in, calls keep running, and friends in another home get better sound and picture.
+
+- You stay signed in when Relay updates or starts again.
+- Calls, cameras and screen shares go on when somebody joins or leaves, and come back by themselves after a lost connection.
+- A muted microphone stays muted in the next call.
+- Voice no longer waits behind a shared screen on a slow connection.
+- Iroh is the standard way for friends to reach your server. Relay asks your router to open a port so that more calls go directly.
+- A message you write while the server is away is sent when it is back.
+- You can write again in an encrypted conversation after its newest messages were deleted.
+- Saving pictures and files works, and so do custom emoji, stickers, threads and the Members page.
+- If the window stays empty or crashes, Relay loads it again.
+
+If an older version has already lost your sign-in, you sign in one last time.
+For the best calls everybody needs this version.
+This update is about 290 MB. Relay can be gone for up to a minute while it installs.
