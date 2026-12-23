@@ -152,6 +152,7 @@ dependencies = [
  "markdown",
  "markdown_ast",
  "router",
+ "rustc-hash",
  "rx",
  "shared",
  "state",
