@@ -2,7 +2,7 @@
 
 //! When components render again and when their effects run.
 
-use crate::dom;
+use crate::{dom, events};
 use crate::instance::Instance;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -26,6 +26,8 @@ struct Schedule {
     layout: RefCell<Vec<Waiting>>,
     passive: RefCell<Vec<Waiting>>,
     asked: Cell<bool>,
+    /// Asked for while the browser told of a key or a click, outside of our own handlers.
+    asked_by_input: Cell<bool>,
     asked_passive: Cell<bool>,
     flushing: Cell<bool>,
     /// The page is being changed; events that causes are not for anyone.
@@ -38,7 +40,12 @@ thread_local! {
     static SCHEDULE: Schedule = Schedule::default();
     static FLUSH: Closure<dyn FnMut(JsValue)> = Closure::new(|_| {
         SCHEDULE.with(|s| s.asked.set(false));
-        flush();
+        // As in React, whose effects then do not wait for the next picture either.
+        if SCHEDULE.with(|s| s.asked_by_input.replace(false)) {
+            flush_with_effects();
+        } else {
+            flush();
+        }
     });
     static PASSIVE: Closure<dyn Fn()> = Closure::new(|| {
         SCHEDULE.with(|s| s.asked_passive.set(false));
@@ -60,6 +67,7 @@ pub(crate) fn mark_dirty(instance: Weak<Instance>) {
     SCHEDULE.with(|s| {
         s.dirty.borrow_mut().push(instance);
         if !s.flushing.get() && !s.asked.replace(true) {
+            s.asked_by_input.set(dom::window().event().dyn_ref::<web_sys::Event>().is_some_and(|event| events::is_discrete(&event.type_())));
             FLUSH.with(|flush| {
                 let _ = js_sys::Promise::resolve(&JsValue::UNDEFINED).then(flush);
             });

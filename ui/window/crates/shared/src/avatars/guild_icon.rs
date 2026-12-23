@@ -39,7 +39,7 @@ pub fn GuildIcon(
     let attrs = Attrs::new().refer(hover_ref).set("data-flx", "guild.guild-icon.container").merge(rest);
     jsx! {
         <div className={cx![styles::container, class_name, (painted_url.is_none(), styles::containerNoIcon)]} {..attrs} style={style}>
-            {painted_url.is_none().then(|| jsx! { <GuildAcronym name={name} data-flx="guild.guild-icon.acronym" /> })}
+            {painted_url.is_none().then(|| jsx! { <GuildAcronym name={name} dataFlx={Some(Str::Static("guild.guild-icon.acronym"))} /> })}
         </div>
     }
 }

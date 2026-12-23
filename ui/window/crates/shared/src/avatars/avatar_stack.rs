@@ -16,14 +16,14 @@ use ui::{FocusRing, Tooltip};
 use view::prelude::*;
 
 /// Which person, how large, and where in the stack.
-pub type StackedAvatar = (Rc<User>, f64, usize);
+pub type StackedAvatar = (Rc<User>, u32, usize);
 
 /// Pictures one over the other: of `users`, or whatever stands in it.
 #[component]
 pub fn AvatarStack(
     children: Node,
     users: Option<Vec<Rc<User>>>,
-    #[default(AVATAR_STACK_DEFAULT_SIZE_PX)] size: f64,
+    #[default(AVATAR_STACK_DEFAULT_SIZE_PX)] size: u32,
     #[default(AVATAR_STACK_DEFAULT_MAX_VISIBLE)] max_visible: usize,
     overlap: Option<f64>,
     class_name: Option<Str>,

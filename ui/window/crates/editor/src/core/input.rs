@@ -14,7 +14,7 @@ use super::wide::Wide;
 use super::{dom_selection, mutations};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use web_sys::{CompositionEvent, InputEvent, MouseEvent, Node};
+use web_sys::{InputEvent, MouseEvent, Node};
 
 /// How the next text was to look, and where, when the caret was last shown.
 struct Noted {
@@ -42,6 +42,7 @@ pub struct InputState {
     pub(super) breaks_line: Cell<bool>,
     pub(super) from_mouse_down: Cell<bool>,
     pub(super) last_before_input: Cell<f64>,
+    pub(super) last_key_down: Cell<f64>,
     pub(super) last_key: RefCell<Option<String>>,
     pub(super) last_pointer: RefCell<String>,
     pub(super) drag: RefCell<Option<Drag>>,
@@ -221,7 +222,7 @@ fn target_points(event: &InputEvent) -> Option<Points> {
     // A static range answers to the same names as a live one.
     (!range.is_undefined()).then(|| Points::of_range(wasm_bindgen::JsCast::unchecked_ref(&range)))
 }
-fn data_of(event: &web_sys::Event) -> Option<Wide> {
+pub(super) fn data_of(event: &web_sys::Event) -> Option<Wide> {
     dom::event_data(event).map(|data| Wide::from_js(&data))
 }
 fn plain_text_of(event: &InputEvent) -> Option<Wide> {
@@ -395,89 +396,8 @@ fn is_in_dom(selection: &RangeSel, data: &Wide) -> bool {
     !selection.is_collapsed() && node.is_text() && shown == Some(wanted)
 }
 
-pub(super) fn composition_start(_event: &CompositionEvent) -> bool {
-    let Some((editor, selection)) = Active::editor().zip(update::selection()) else { return true };
-    if editor.is_composing() {
-        return true;
-    }
-    let anchor = &selection.anchor;
-    let node = anchor.key();
-    update::set_composition_key(Some(node));
-    update::add_tag(tag::COMPOSITION_START);
-    let is_text = anchor.is_text();
-    let offset = anchor.offset();
-    let other_look = is_text && (node.format() != selection.format() || node.style() != selection.style());
-    let takes_none = is_text
-        && (node.is_token_or_segmented()
-            || (offset == 0 && !node.can_insert_text_before())
-            || (offset == node.text_size() && !node.can_insert_text_after()));
-    if !is_text || !selection.is_collapsed() || other_look || takes_none {
-        editor.dispatch(CONTROLLED_TEXT_INSERTION, Insertion::Text(COMPOSITION_SUFFIX.into()));
-        if let Some(selection) = update::selection() {
-            update::set_composition_key(Some(selection.anchor.key()));
-        }
-    }
-    true
-}
-
-pub(super) fn composition_end(event: &CompositionEvent) -> bool {
-    if let Some(editor) = Active::editor() {
-        finish_composition(&editor, data_of(event).as_ref());
-        update::add_tag(tag::COMPOSITION_END);
-    }
-    true
-}
-
-fn finish_composition(editor: &Editor, data: Option<&Wide>) {
-    let composed = editor.0.composition_key.get();
-    update::set_composition_key(None);
-    if let Some((key, data)) = composed.zip(data) {
-        if data.is_empty() {
-            let dom = editor.element_of(key).filter(|_| key.is_text()).and_then(|dom| dom::first_text(&dom));
-            if let Some(text) = dom {
-                let points = dom::selection().map(|selection| Points::of(&selection));
-                let points = points.filter(|points| points.anchor.as_ref() == Some(text.as_ref()));
-                let offsets = points.map(|points| (points.anchor_offset, points.focus_offset));
-                update_text(key, Wide::from_js(&dom::text_data(&text)), offsets, true);
-            }
-            return unsegment(editor, composed);
-        }
-        if data.ends_with("\n") {
-            if let Some(selection) = update::selection() {
-                selection.anchor.set_place(selection.focus.place());
-                editor.dispatch(KEY_ENTER, None);
-                return unsegment(editor, composed);
-            }
-        }
-        if key.is_text() && key.is_token_or_segmented() {
-            key.mark_dirty();
-            let selection = update::selection().filter(|selection| selection.anchor.key() == key);
-            let offset = Some(selection.map_or(key.text_size(), |selection| selection.anchor.offset()));
-            return key.select(offset, offset).insert_text(data.clone());
-        }
-    }
-    read_written(true, data);
-    unsegment(editor, composed);
-}
-
-/// `$cleanupComposedSubclass`: a word that was written into is an ordinary text from then on.
-fn unsegment(editor: &Editor, composed: Option<Key>) {
-    let segmented = editor.0.input.composed_segmented.take();
-    let Some(node) = composed.filter(|key| segmented == Some(*key) && key.is_text()) else { return };
-    if node.is::<super::node::Text>() || node.is_token_or_segmented() || !node.is_attached() {
-        return;
-    }
-    let selection = update::selection().filter(|selection| selection.anchor.key() == node);
-    let plain = Key::text(node.text_content()).set_format(node.format()).set_style(node.style());
-    node.replace(plain, false);
-    if let Some(selection) = selection {
-        let offset = Some(selection.anchor.offset().min(plain.text_size()));
-        plain.select(offset, offset);
-    }
-}
-
 /// `$updateSelectedTextFromDOM`: takes over what stands on the page where the caret is.
-fn read_written(composition_ended: bool, data: Option<&Wide>) {
+pub(super) fn read_written(composition_ended: bool, data: Option<&Wide>) {
     let Some(native) = dom::selection() else { return };
     let points = Points::of(&native);
     let Some((anchor, editor)) = points.anchor.zip(Active::editor()) else { return };

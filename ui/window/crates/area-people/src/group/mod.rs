@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+pub mod add_friends_to_group_modal;
+pub mod add_friends_to_group_modal_utils;
+mod awaiting;
+pub mod base_change_nickname_modal;
+pub mod change_group_dm_nickname_modal;
+pub mod close_dm_confirmation;
+pub mod copy_link_section;
+pub mod create_dm_modal;
+pub mod create_dm_modal_utils;
+pub mod duplicate_group_confirm_modal;
+pub mod edit_group_modal;
+pub mod friend_selector;
+pub mod group_dm_avatar;
+pub mod group_dm_color_utils;
+pub mod group_invites_modal;
+pub mod leave_confirm_modal;
+pub mod menus;
+pub mod unaddable_recipients_confirm_modal;
+pub mod use_edit_group_form;
+pub mod use_leave_group;
+
+pub use create_dm_modal::CreateDMModal;
+pub use create_dm_modal_utils::get_create_dm_restriction;
+pub use group_dm_avatar::GroupDMAvatar;
+pub use menus::personal_notes_context_menu::PersonalNotesContextMenu;
+pub use use_leave_group::leave_group;
+
+use menus::dm_context_menu::DMContextMenu;
+use menus::group_dm_context_menu::{GroupDMContextMenu, GroupDMMemberContextMenu};
+use state::slots;
+use view::prelude::*;
+
+pub fn register() {
+    slots::GROUP_DM_AVATAR.fill(|asked| jsx! { <GroupDMAvatar channel={asked.channel} size={asked.size} /> });
+    slots::DM_CONTEXT_MENU.fill(|asked| jsx! { <DMContextMenu channel={asked.about.0} recipient={asked.about.1} onClose={asked.on_close} /> });
+    slots::GROUP_DM_CONTEXT_MENU.fill(|asked| jsx! { <GroupDMContextMenu channel={asked.about} onClose={asked.on_close} /> });
+    slots::GROUP_DM_MEMBER_CONTEXT_MENU
+        .fill(|asked| jsx! { <GroupDMMemberContextMenu userId={asked.about.0} channelId={asked.about.1} onClose={asked.on_close} /> });
+    slots::EDIT_GROUP.fill(edit_group_modal::open_edit_group);
+    slots::ADD_FRIENDS_TO_GROUP.fill(add_friends_to_group_modal::open_add_friends_to_group);
+    slots::CHANGE_GROUP_NICKNAME.fill(|(group, user)| change_group_dm_nickname_modal::open_change_group_dm_nickname(group, user));
+    slots::LEAVE_GROUP.fill(leave_group);
+}

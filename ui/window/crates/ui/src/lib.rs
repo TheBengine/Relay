@@ -5,6 +5,7 @@
 
 pub mod accordion;
 pub mod action_menu;
+pub mod alt_text_tooltip;
 pub mod button;
 pub mod character_counter;
 pub mod checkbox;

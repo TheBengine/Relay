@@ -76,6 +76,8 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -97,6 +99,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -146,6 +149,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -184,12 +188,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -199,10 +205,12 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "shared",
@@ -225,13 +233,17 @@ dependencies = [
  "js-sys",
  "markdown",
  "router",
+ "rustc-hash",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -348,12 +360,15 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -513,10 +528,14 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-media",
+ "area-messages",
  "base",
  "css",
  "icons",
+ "js-sys",
  "markdown",
+ "router",
  "serde",
  "serde_json",
  "shared",
@@ -667,6 +686,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -704,7 +725,6 @@ dependencies = [
  "markdown_ast",
  "rx",
  "serde_json",
- "shared",
  "state",
  "ui",
  "ui-base",
@@ -934,6 +954,8 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "state",
@@ -941,6 +963,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -968,6 +991,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "indexmap",
@@ -1046,12 +1070,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-keys"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "serde_json",
+ "state",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "tests-page"
 version = "0.0.0"
 dependencies = [
  "router",
  "view",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "tests-state"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "router",
+ "serde_json",
+ "state",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

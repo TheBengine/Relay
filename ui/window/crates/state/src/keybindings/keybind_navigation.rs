@@ -97,7 +97,7 @@ impl KeybindManager {
         let guilds = ordered_guilds();
         let current = self.current_guild_id();
         let place = guilds.iter().position(|guild| Some(guild.id) == current).map_or(0, |place| place + 1);
-        ui::state::popouts().close_all_for_document(&view::dom::document());
+        ui_base::state::popouts().close_all_for_document(&view::dom::document());
         self.navigate_to_guild_like_slot(direction.step(place, guilds.len() + 1));
     }
 

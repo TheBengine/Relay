@@ -47,7 +47,7 @@ fn call_tooltip(display_name: &Str, voice_rows: &[SidebarVoiceRow], channel: Id)
         jsx! {
             <div key={row.key.as_str()} className={guild_styles::guildVoiceInfo} data-flx="app.sidebar-nav.guild-list-dm-item.tooltip-content.div--3">
                 {icon}
-                <AvatarStack size={28.0} maxVisible={3} users={row.users.clone()} channelId={channel}
+                <AvatarStack size={28} maxVisible={3} users={row.users.clone()} channelId={channel}
                     data-flx="app.sidebar-nav.guild-list-dm-item.tooltip-content.avatar-stack" />
             </div>
         }
@@ -138,7 +138,7 @@ fn ResolvedDMListItem(
     } else {
         jsx! {
             <>{recipient.map(|recipient| jsx! {
-                <StatusAwareAvatar disablePresence={true} user={recipient} size={44.0} className={styles::fullSize} />
+                <StatusAwareAvatar disablePresence={true} user={recipient} size={44} className={styles::fullSize} />
             })}</>
         }
     };

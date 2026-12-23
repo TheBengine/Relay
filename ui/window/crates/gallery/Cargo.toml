@@ -9,10 +9,14 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+area-media.workspace = true
+area-messages.workspace = true
 base.workspace = true
 css.workspace = true
 icons.workspace = true
+js-sys.workspace = true
 markdown.workspace = true
+router.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shared.workspace = true

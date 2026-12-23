@@ -2,7 +2,7 @@
 # the shipped app, and the main workspace never builds it.
 [workspace]
 resolver = "2"
-members = ["crates/*", "tests-page", "tests-host"]
+members = ["crates/*", "tests-page", "tests-host", "tests-keys", "tests-state"]
 
 [workspace.package]
 version = "0.0.0"
@@ -42,7 +42,7 @@ view = { path = "crates/view" }
 css = { path = "crates/css" }
 icons = { path = "crates/icons" }
 view-macro = { path = "crates/view-macro" }
-indexmap = "2"
+indexmap = { version = "2", features = ["serde"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -75,6 +75,7 @@ web-sys = { version = "0.3", features = [
   "DataTransferItemList",
   "Document",
   "DocumentFragment",
+  "DomException",
   "DomParser",
   "DomRect",
   "DomRectList",
@@ -88,6 +89,7 @@ web-sys = { version = "0.3", features = [
   "EventInit",
   "EventTarget",
   "File",
+  "FilePropertyBag",
   "FileList",
   "FileReader",
   "FocusEvent",
@@ -116,6 +118,7 @@ web-sys = { version = "0.3", features = [
   "HtmlTemplateElement",
   "HtmlTextAreaElement",
   "HtmlVideoElement",
+  "MediaError",
   "IdleDeadline",
   "IdleRequestOptions",
   "ImageBitmap",

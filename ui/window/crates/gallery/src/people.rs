@@ -107,18 +107,18 @@ fn in_all() -> Node {
     let [plain, still, moving, ..] = &people[..] else { return Node::Empty };
     jsx! { <>
         <SVGMasks />
-        {each(&people, |p| jsx! { <Avatar key={p.id} user={p} size={40.0} /> })}
+        {each(&people, |p| jsx! { <Avatar key={p.id} user={p} size={40} /> })}
         {each(&people, |p| jsx! {
-            <Avatar key={p.id} user={p} size={48.0} guildId={GUILD} status="online" isClickable data-flx={format!("own-{}", p.username)} />
+            <Avatar key={p.id} user={p} size={48} guildId={GUILD} status="online" isClickable data-flx={format!("own-{}", p.username)} />
         })}
         {row(vec![
-            jsx! { <Avatar user={plain} size={32.0} status="strange" isTyping isMobileStatus className="mine" mediaSize={512.0} /> },
-            jsx! { <Avatar user={still} size={32.0} mediaSize={512.0} avatarUrl={state::user::avatar_utils::get_default_avatar_url(still.id)} /> },
-            jsx! { <Avatar user={still} size={32.0} avatarUrl={GIVEN} hoverAvatarUrl={GIVEN_MOVING} status="dnd" disableStatusTooltip showOffline={false} /> },
-            jsx! { <Avatar user={moving} size={32.0} hoverAvatarUrl="" /> },
-            jsx! { <Avatar user={still} size={32.0} style={style! { "width" => px(60), "height" => px(20) }} /> },
+            jsx! { <Avatar user={plain} size={32} status="strange" isTyping isMobileStatus className="mine" mediaSize={512} /> },
+            jsx! { <Avatar user={still} size={32} mediaSize={512} avatarUrl={state::user::avatar_utils::get_default_avatar_url(still.id)} /> },
+            jsx! { <Avatar user={still} size={32} avatarUrl={GIVEN} hoverAvatarUrl={GIVEN_MOVING} status="dnd" disableStatusTooltip showOffline={false} /> },
+            jsx! { <Avatar user={moving} size={32} hoverAvatarUrl="" /> },
+            jsx! { <Avatar user={still} size={32} style={style! { "width" => px(60), "height" => px(20) }} /> },
         ])}
-        {row(vec![jsx! { <Avatar user={moving} size={80.0} forceAnimate={force.get()} forceAnimateIgnoringSettings={ignoring.get()} status="idle" animateStatusCutout data-flx="moves" /> }])}
+        {row(vec![jsx! { <Avatar user={moving} size={80} forceAnimate={force.get()} forceAnimateIgnoringSettings={ignoring.get()} status="idle" animateStatusCutout data-flx="moves" /> }])}
         {toggle("force", force)}{toggle("ignoring", ignoring)}
     </> }
 }
@@ -128,16 +128,16 @@ fn status_aware() -> Node {
     let [plain, still, moving, ..] = &people[..] else { return Node::Empty };
     jsx! { <>
         <SVGMasks />
-        <StatusAwareAvatar user={None::<Rc<User>>} size={40.0} />
-        {each(&people, |p| jsx! { <StatusAwareAvatar key={p.id} user={p.clone()} size={40.0} /> })}
-        {each(&people, |p| jsx! { <StatusAwareAvatar key={p.id} user={p.clone()} size={40.0} guildId={GUILD} showOffline={false} isClickable className="mine" animateStatusCutout /> })}
+        <StatusAwareAvatar user={None::<Rc<User>>} size={40} />
+        {each(&people, |p| jsx! { <StatusAwareAvatar key={p.id} user={p.clone()} size={40} /> })}
+        {each(&people, |p| jsx! { <StatusAwareAvatar key={p.id} user={p.clone()} size={40} guildId={GUILD} showOffline={false} isClickable className="mine" animateStatusCutout /> })}
         {row(vec![
-            jsx! { <StatusAwareAvatar user={still.clone()} size={40.0} disablePresence /> },
-            jsx! { <StatusAwareAvatar user={still.clone()} size={40.0} status="dnd" /> },
-            jsx! { <StatusAwareAvatar user={still.clone()} size={40.0} isMobile={false} disableStatusTooltip /> },
-            jsx! { <StatusAwareAvatar user={plain.clone()} size={40.0} status="online" isMobile={true} isTyping /> },
-            jsx! { <StatusAwareAvatar user={moving.clone()} size={40.0} forceAnimate mediaSize={256.0} avatarUrl={GIVEN} hoverAvatarUrl="" /> },
-            jsx! { <StatusAwareAvatar user={moving.clone()} size={40.0} forceAnimateIgnoringSettings /> },
+            jsx! { <StatusAwareAvatar user={still.clone()} size={40} disablePresence /> },
+            jsx! { <StatusAwareAvatar user={still.clone()} size={40} status="dnd" /> },
+            jsx! { <StatusAwareAvatar user={still.clone()} size={40} isMobile={false} disableStatusTooltip /> },
+            jsx! { <StatusAwareAvatar user={plain.clone()} size={40} status="online" isMobile={true} isTyping /> },
+            jsx! { <StatusAwareAvatar user={moving.clone()} size={40} forceAnimate mediaSize={256} avatarUrl={GIVEN} hoverAvatarUrl="" /> },
+            jsx! { <StatusAwareAvatar user={moving.clone()} size={40} forceAnimateIgnoringSettings /> },
         ])}
     </> }
 }
@@ -184,14 +184,14 @@ fn stack() -> Node {
         <SVGMasks />
         {row(vec![
             jsx! { <AvatarStack users={people.clone()} /> },
-            jsx! { <AvatarStack users={people.clone()} guildId={GUILD} size={40.0} maxVisible={8} /> },
+            jsx! { <AvatarStack users={people.clone()} guildId={GUILD} size={40} maxVisible={8} /> },
             jsx! { <AvatarStack users={few(&[still, still, moving])} showTooltips={false} className="mine" overlap={-4.0} /> },
         ])}
         {row(vec![
             jsx! { <AvatarStack users={people.clone()} enableProfileModal={false} maxVisible={2} remainingContent={jsx! { <b>"more"</b> }} /> },
             jsx! { <AvatarStack users={few(&[plain, still])} enableProfileModal={false} showTooltips={false} /> },
             jsx! {
-                <AvatarStack users={people.clone()} maxVisible={6} size={16.0}
+                <AvatarStack users={people.clone()} maxVisible={6} size={16}
                     renderAvatar={|(user, size, index): StackedAvatar| if index == 1 { Node::Empty } else { jsx! { <i>{user.username.clone()}" "{size}</i> } }}
                     onUserContextMenu={|(e, user, index): (MouseEvent, Rc<User>, usize)| { e.prevent_default(); log(format!("menu {} {index}", user.username)); }} />
             },
@@ -199,8 +199,8 @@ fn stack() -> Node {
             jsx! { <AvatarStack /> },
         ])}
         {row(vec![
-            jsx! { <AvatarStack size={32.0} maxVisible={3}>{mocks(5, 32.0, true)}</AvatarStack> },
-            jsx! { <AvatarStack size={12.0} maxVisible={5}>{mocks(2, 12.0, false)}<b>"x"</b>{Node::Empty}</AvatarStack> },
+            jsx! { <AvatarStack size={32} maxVisible={3}>{mocks(5, 32.0, true)}</AvatarStack> },
+            jsx! { <AvatarStack size={12} maxVisible={5}>{mocks(2, 12.0, false)}<b>"x"</b>{Node::Empty}</AvatarStack> },
         ])}
     </> }
 }

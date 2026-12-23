@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// From fluxer_app/src/features/user/components/settings_utils/section_registry/AccessibilitySections.ts
+// Written by scripts/settings_tables.mjs. Do not edit.
+
+use crate::user::settings_utils::settings_metadata::Section;
+
+#[rustfmt::skip]
+pub const ROWS: &[Section] = &[
+    Section { id: "visual", tab: "accessibility", label: "Visual", description: None, keywords: &["Contrast", "High contrast", "Visibility", "Accessibility", "Saturation", "Colour", "Colours", "Vibrancy", "Screen reader", "A11y", "ARIA", "Underline", "Underline links", "Link underline", "Dim strikethrough text", "Strikethrough", "Strike through", "Deleted text", "Grey text", "Markdown", "Text selection", "Select text", "Copy text", "Enable text selection", "DM preview", "DM previews", "Message preview", "Message previews", "DM message preview", "Inbox preview"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "screen-reader", tab: "accessibility", label: "Screen reader", description: Some("Control which chat updates are announced by assistive technology."), keywords: &["Screen reader", "A11y", "Accessibility", "Announce", "Announcements", "Live region", "ARIA live", "Read messages", "Read aloud", "Auto read", "Autoread", "Automatic message reading", "Message announcements", "New messages"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "tts", tab: "accessibility", label: "Text-to-speech", description: None, keywords: &["TTS", "Text-to-speech", "Speech", "Narration", "Read aloud", "Speech rate", "Playback speed", "TTS speed", "Reading speed", "Speed", "Rate"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "keyboard", tab: "accessibility", label: "Keyboard", description: None, keywords: &["Keyboard", "Navigation", "Keybinds", "Shortcuts", "Focus", "Focus ring", "Tab", "Call", "Calls", "Start call", "Voice call", "Video call", "Confirm calls", "Call confirmation", "Keyboard mode", "Context menu", "Context menu keybinds", "Right-click menu", "Text area", "Message input", "Composer", "Text area focus ring"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "animation", tab: "accessibility", label: "Animation", description: None, keywords: &["Stickers", "Animation", "Animated stickers", "GIF", "Emoji", "Animated emoji", "Autoplay", "Autoplay"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "motion", tab: "accessibility", label: "Motion", description: None, keywords: &["Motion", "Animation", "Reduced motion", "Accessibility", "Animations", "Sync motion", "Sync reduced motion", "System motion", "System reduced motion", "Prefers reduced motion", "Smooth scrolling", "Autoscrolling", "Middle-click scrolling", "Scroll animation", "Scrolling"], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+];

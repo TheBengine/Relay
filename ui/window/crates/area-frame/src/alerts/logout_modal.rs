@@ -3,15 +3,22 @@
 
 // Without the two texts for unclaimed accounts, which Relay does not have.
 
-use crate::awaiting::user_area::{logout, ConfirmModal};
 use base::{texts, tr};
+use ui::commands::modal_commands;
+use ui::dialogs::ConfirmModal;
+use ui::utils::work;
+use ui::Trans;
 use view::prelude::*;
 
 #[component]
 pub fn LogoutModal() -> Node {
     jsx! {
-        <ConfirmModal title={tr!("Sign out?")} description={tr!("You can sign back in at any time.")}
-            primaryText={tr!(texts::SIGN_OUT)} secondaryText={tr!("Stay signed in")} onPrimary={logout}
-            data-flx="app.logout-modal.confirm-modal" />
+        <ConfirmModal title={tr!("Sign out?")} description={jsx! { <Trans>"You can sign back in at any time."</Trans> }}
+            primaryText={tr!(texts::SIGN_OUT)} secondaryText={tr!("Stay signed in")}
+            onPrimary={|_: bool| work(host::session::session().logout(true))} />
     }
+}
+
+pub fn open_logout(_: ()) {
+    modal_commands::push(modal_commands::modal(|| jsx! { <LogoutModal /> }));
 }

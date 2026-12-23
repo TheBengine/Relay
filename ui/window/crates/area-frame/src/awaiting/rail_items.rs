@@ -2,9 +2,7 @@
 
 //! What the rows of the rail and the hooks beside them still wait for.
 
-pub use shared::avatars::{AvatarStack, GuildAcronym, StatusAwareAvatar};
 pub use shared::controls::*;
-pub use shared::mention_badge::MentionBadgeAnimated;
 pub use shared::use_hover::use_hover;
 
 use crate::rail_preferences::{guild_folder_expanded, sidebar_preferences};
@@ -119,24 +117,24 @@ pub fn clamp_wide_asset_aspect_ratio(aspect_ratio: f64) -> f64 {
 // ---- unread ----
 
 /// state: GuildReadState.guildIsUnread
-pub fn guild_is_unread(_guild: Id) -> bool {
-    false
+pub fn guild_is_unread(guild: Id) -> bool {
+    state::guild_read_state().guild_is_unread(guild)
 }
 /// state: GuildReadState.mentionCountForGuild
-pub fn mention_count_for_guild(_guild: Id) -> u32 {
-    0
+pub fn mention_count_for_guild(guild: Id) -> u32 {
+    state::guild_read_state().mention_count_for_guild(Some(guild))
 }
 /// state: ReadStates.hasUnread
-pub fn has_unread(_channel: Id) -> bool {
-    false
+pub fn has_unread(channel: Id) -> bool {
+    state::read_states().has_unread(channel)
 }
 /// state: ReadStates.getUnreadCount
-pub fn unread_count(_channel: Id) -> u32 {
-    0
+pub fn unread_count(channel: Id) -> u32 {
+    state::read_states().get_unread_count(channel)
 }
 /// state: ReadStates.getMentionCount
-pub fn mention_count(_channel: Id) -> u32 {
-    0
+pub fn mention_count(channel: Id) -> u32 {
+    state::read_states().get_mention_count(channel)
 }
 /// state: Relationships.getRelationships, those of `INCOMING_REQUEST`
 pub fn incoming_friend_request_count() -> u32 {
@@ -211,53 +209,21 @@ pub fn single_community_enabled() -> bool {
 pub fn is_light_theme() -> bool {
     ui_base::theme::theme().effective_theme() == ui_base::theme::ThemeType::Light
 }
-/// state: UserSettings.getGifAutoPlay
-pub fn get_gif_auto_play() -> bool {
-    state::user_settings().get_gif_auto_play()
-}
-/// state: UserSettings.getAnimateEmoji
-pub fn get_animate_emoji() -> bool {
-    state::user_settings().get_animate_emoji()
-}
-/// state: UserSettings.getAnimateStickers
-pub fn get_animate_stickers() -> u32 {
-    state::user_settings().get_animate_stickers()
-}
 /// state: InputKeybind.getByAction(action).combo
-pub fn combo_of_action(_action: &str) -> Option<KeyCombo> {
-    None
+pub fn combo_of_action(action: &str) -> Option<KeyCombo> {
+    super::user_area::shortcut(action)
 }
 /// state: KeyboardUtils.isKeyboardActivationKey
 pub fn is_keyboard_activation_key(key: &str) -> bool {
     matches!(key, "Enter" | " " | "Space" | "Spacebar")
 }
-/// state: LocaleUtils.getFormattingLocale
-pub fn formatting_locale() -> Str {
-    state::user::locale_utils::get_formatting_locale()
-}
 /// state: DateFormatting.getFormattedDateTime, which follows the chosen clock
 pub fn formatted_date_time(at: f64) -> Str {
     state::user::date_formatting::get_formatted_date_time(at)
 }
-/// ui-base: features/app/hooks/useSaveData.ts, without following a change
-pub fn use_save_data() -> bool {
-    use_memo((), || {
-        let read = |from: &JsValue, name: &str| js_sys::Reflect::get(from, &name.into()).ok();
-        read(&dom::window().navigator(), "connection")
-            .filter(|connection| connection.is_object())
-            .and_then(|connection| read(&connection, "saveData"))
-            .is_some_and(|save| save.is_truthy())
-    })
-}
-
 // ---- messages ----
 
-/// state: MessagingMessages.preloadLatestPage; false when they are there already
-pub fn preload_latest_page(_channel: Id, _guild: Option<Id>) -> bool {
-    true
-}
-/// state: MessageCommands.ensureMembersForMessages(MessagingMessages.getCachedMessages(channelId))
-pub fn ensure_members_for_cached_channel_messages(_channel: Id) {}
+pub use shared::use_channel_hover_preload::{ensure_members_for_cached_channel_messages, preload_latest_page};
 
 // ---- calls ----
 

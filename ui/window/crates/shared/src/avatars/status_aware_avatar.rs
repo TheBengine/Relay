@@ -18,7 +18,7 @@ fn status_with_transient_fallback(user: Id) -> Str {
 #[component]
 pub fn StatusAwareAvatar(
     user: Option<Rc<User>>,
-    size: f64,
+    size: u32,
     force_animate: bool,
     force_animate_ignoring_settings: bool,
     is_typing: bool,
@@ -30,7 +30,7 @@ pub fn StatusAwareAvatar(
     avatar_url: Option<Str>,
     hover_avatar_url: Option<Str>,
     guild_id: Option<Id>,
-    media_size: Option<f64>,
+    media_size: Option<u32>,
     status: Option<Str>,
     is_mobile: Option<bool>,
     animate_status_cutout: bool,

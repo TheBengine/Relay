@@ -5,6 +5,7 @@
 pub mod alerts;
 pub mod awaiting;
 pub mod hooks;
+pub mod input;
 pub mod layout;
 pub mod rail_preferences;
 pub mod router;
@@ -12,6 +13,6 @@ pub mod window;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    state::slots::OPEN_LOGOUT.fill(alerts::logout_modal::open_logout);
     router::register();
-    state::slots::CLOSE_MENUS.fill(|()| ui_base::state::popouts().close_all());
 }

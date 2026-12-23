@@ -80,6 +80,8 @@ pub const USER_CHECK_TAG: &str = "/users/check-tag";
 pub const USER_PROFILE_BADGES_PREVIEW: &str = "/users/@me/profile-badges/preview";
 pub const USER_RELATIONSHIPS: &str = "/users/@me/relationships";
 pub const USER_THEMES: &str = "/users/@me/themes";
+pub const DISCOVERY_CATEGORIES: &str = "/discovery/categories";
+pub const DISCOVERY_GUILDS: &str = "/discovery/guilds";
 pub const USER_SAVED_MESSAGES: &str = "/users/@me/saved-messages";
 pub const USER_ENTRANCE_SOUNDS: &str = "/users/@me/entrance-sounds";
 pub const USER_ENTRANCE_SOUND_SELECTIONS: &str = "/users/@me/entrance-sound-selections";
@@ -401,4 +403,10 @@ pub fn report_flow_submissions(target_type: impl Display) -> Str {
 }
 pub fn guild_discovery(guild_id: impl Display) -> Str {
     format!("/guilds/{guild_id}/discovery").into()
+}
+pub fn discovery_join(guild_id: impl Display) -> Str {
+    format!("/discovery/guilds/{guild_id}/join").into()
+}
+pub fn discovery_channel_preview(guild_id: impl Display, channel_id: impl Display) -> Str {
+    format!("/discovery/guilds/{guild_id}/channels/{channel_id}").into()
 }

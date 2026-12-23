@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts
 
-use super::awaited::{AwaitedMessageEdit, AwaitedReadStates};
 use super::keybind_manager::{KeybindManager, KeybindPress};
 use super::keybind_navigation::Direction::{self, *};
 use super::runtime_keybinds::HoldAction;
@@ -212,7 +211,7 @@ fn mark_guild_read(guild_id: Id) {
         }));
     }
     if !unread.is_empty() {
-        read_states().bulk_ack_channels(&unread);
+        view::spawn(async move { crate::read_state::read_state_commands::bulk_ack_channels(&unread).await });
     }
 }
 
