@@ -27,6 +27,7 @@ area-sharing.workspace = true
 base.workspace = true
 css.workspace = true
 host.workspace = true
+markdown.workspace = true
 icons.workspace = true
 markdown.workspace = true
 rx.workspace = true
