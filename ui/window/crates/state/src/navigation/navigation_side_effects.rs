@@ -127,6 +127,11 @@ impl NavigationSideEffectsStore {
             return;
         }
         let (Some(guild_id), Some(thread_id)) = (guild_id, thread_id) else { return };
+        // At once when it is known: the list of messages is drawn before a task runs, and would ask for them itself.
+        if untracked(|| channels().get_channel(thread_id)).is_some() {
+            select_channel_messages(Some(guild_id), thread_id, message_id);
+            return;
+        }
         view::spawn(async move {
             if !ensure_thread_loaded(guild_id, thread_id).await || navigation().thread_id() != Some(thread_id) {
                 return;

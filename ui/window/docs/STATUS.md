@@ -370,6 +370,33 @@ What still differs:
 - The live connection sends the person's presence twice at the start, the present window once (`state/src/live/connection.rs`).
 - Not synced with the account, though the source does: `nagbars`, `localSpamOverrides`, `sudoPrompt`, `dismissedUpsells`.
 - Not tried: a backup or transfer with the real core, creating a server to the end, all of it in WebView2.
+## Keyboard and traffic beside the present window (23 Dec 2026)
+
+Both windows, each with its own server and the same messages (`compare/rig/up.sh`), driven by the same script on Linux in Chromium.
+
+- `node compare/keys.js --base URL --out F [--only tab/,menu]`: Tab and Shift+Tab, arrows, Escape, focus after a dialog or menu closes, every shortcut
+  of the cheat sheet, message keys, and the names a screen reader gets (`ariaSnapshot`). Compare the two outputs with `diff`.
+- `node compare/traffic.js --base URL --mira URL --out F.json [--only voice/]`, then `--diff present.json ours.json`: every request, live-connection
+  command and `relay.invoke`, with its time after the screen was begun.
+
+Keyboard: about 450 presses, 60 shortcuts and 14 message keys do the same; names compared on about 115 screens. What differs and stays:
+
+- The first time a popout or menu is opened the present window fetches its code and puts the focus on the popout itself; from the second time as ours.
+- It leaves an empty "Typeahead menu" list (of its text field library) in the tree. After Enter on Close in "Create DM" it loses the focus to the page;
+  ours goes back to the button.
+
+Traffic: over 230 of about 290 screens, calls included. Repaired: our status went out twice at the start; a forum post was fetched twice; a sound being tried
+went on after Notifications was left. What differs and stays:
+
+- Not sent by ours, as Relay does not answer or use it: `/experiments`, `/premium/state`, `/users/@me/recovery-kit`, `/api/ip`, `/version.json`.
+- The present window connects twice at its start, because its first connection is thrown away (repaired in the shipped app by PR 100/101).
+- Messages and profiles are fetched at other moments, as the two windows keep different things from the last visit.
+- In a call our op 4 leaves `viewer_stream_keys` out when nothing about watching changed; Relay then keeps what it had. Muting also sends
+  `call.setMicrophoneEnabled {enabled: false}`, which the present window sends only when unmuting (then twice).
+- `audio.ptt_key.get` was asked by ours only once push-to-talk is chosen.
+- Notifications of Windows are not taken away when their channel is opened, in either window: the present one can do that only in Electron.
+
+Once in more than 60 tries the search field got "nacks" for "snacks" (typed without any pause). Cause not found.
 
 ## people/ and settings/ beside the present window
 
