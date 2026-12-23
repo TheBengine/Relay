@@ -2,5 +2,14 @@
 
 //! P4: message list and channel view.
 
+pub mod list;
+pub mod page;
+pub mod pending;
+pub mod row;
+
 /// Fills the slots this area owns. Runs once, before anything is drawn.
-pub fn register() {}
+pub fn register() {
+    row::register();
+    list::register();
+    page::register();
+}
