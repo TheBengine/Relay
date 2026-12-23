@@ -999,6 +999,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-keys"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "serde_json",
+ "state",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "tests-page"
 version = "0.0.0"
 dependencies = [
