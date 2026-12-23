@@ -140,6 +140,9 @@ class Server:
         if not voice:
             voice = "Lounge"
             self.call("POST", "/api/channels", alex, {"name": voice, "kind": "voice"})
+        # A second one, to move to while in a call.
+        self.other_voice = "Second room"
+        self.call("POST", "/api/channels", alex, {"name": self.other_voice, "kind": "voice"})
         self.voice = voice
         self.mira = mira
         self.general = next(c["id"] for c in boot["channels"] if c["name"] == "general")
@@ -147,6 +150,15 @@ class Server:
     def say(self, text):
         message = {"content": text, "client_id": uuid.uuid4().hex, "channel_id": self.general}
         self.call("POST", "/api/messages", self.mira, message)
+
+    def seat(self):
+        """Alex in a call as others see it: the room, muted, deafened."""
+        boot = self.call("GET", "/api/bootstrap", self.mira)
+        rooms = {channel["id"]: channel["name"] for channel in boot["channels"]}
+        for member in boot.get("voice_members", []):
+            if member["user"]["username"] == "Alex":
+                return rooms.get(member["channel_id"]), member["muted"], member["deafened"]
+        return None
 
     def heard(self, text):
         found = self.call("GET", f"/api/messages?channel_id={self.general}", self.mira)
@@ -193,6 +205,22 @@ class Walk:
 
     def click(self, text, last=False, seconds=30):
         self.until(f'a click on "{text}"', lambda: self.try_click(text, last), seconds)
+
+    def in_call(self, server, room, muted, deafened=False):
+        """In `room`, and the microphone stays as the person left it. The
+        server sees a new seat as open until the first state arrives, so it
+        is watched from there on."""
+        wanted = (room, muted, deafened)
+        deadline = time.time() + 20
+        while server.seat() != wanted:
+            if time.time() > deadline:
+                self.stop(f"the call should be {wanted}, but is {server.seat()} (room, muted, deafened)")
+            time.sleep(0.25)
+        for _ in range(12):
+            time.sleep(0.25)
+            seat = server.seat()
+            if seat != wanted:
+                self.stop(f"the call went from {wanted} to {seat} by itself")
 
     def write(self, field, text):
         """Types into the last such field of the open dialog, over what is there."""
@@ -281,6 +309,36 @@ def walk(page, server, address, out):
     steps.done("call")
     steps.click("Disconnect")
     steps.until("the end of the call", lambda: not steps.has("In voice chat"))
+
+    # What the person muted stays muted: in the next call, in another room and
+    # while deafened.
+    steps.click(server.voice)
+    steps.in_call(server, server.voice, False)
+    steps.click("Mute microphone")
+    steps.in_call(server, server.voice, True)
+    steps.done("muted")
+    steps.click("Disconnect")
+    steps.until("the end of the muted call", lambda: server.seat() is None)
+    time.sleep(2)
+    steps.click(server.voice)
+    steps.in_call(server, server.voice, True)
+    steps.done("still-muted")
+    steps.click(server.other_voice)
+    steps.in_call(server, server.other_voice, True)
+    steps.click("Deafen")
+    steps.in_call(server, server.other_voice, True, True)
+    steps.click("Disconnect")
+    steps.until("the end of the deafened call", lambda: server.seat() is None)
+    time.sleep(2)
+    steps.click(server.voice)
+    steps.in_call(server, server.voice, True, True)
+    steps.click("Undeafen")
+    steps.in_call(server, server.voice, True)
+    steps.click("Unmute microphone")
+    steps.in_call(server, server.voice, False)
+    steps.done("mute-kept")
+    steps.click("Disconnect")
+    steps.until("the end of the last call", lambda: server.seat() is None)
 
     steps.click("User settings")
     steps.see("Profile customisation")

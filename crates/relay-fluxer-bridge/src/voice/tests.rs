@@ -458,6 +458,32 @@ fn the_chosen_mute_is_applied_before_voice_starts() {
     assert!(mute < start, "{:?}", c.engine.log);
 }
 
+/// Whether the microphone was closed at the moment voice last started.
+fn started_muted(c: &CallController<Fake>) -> bool {
+    let start = c.engine.log.iter().rposition(|line| line.starts_with("start ")).unwrap();
+    let mute = c.engine.log[..start].iter().rfind(|line| line.starts_with("muted="));
+    mute.is_some_and(|line| line == "muted=true")
+}
+
+#[test]
+fn a_private_call_and_a_call_joined_again_start_muted_too() {
+    let mut c = controller();
+    c.on_op4(Op4 { self_mute: true, ..op(Some("700")) }, peer_target(None));
+    c.on_private_call_reply(&call("k1", "u1", "u2", "ringing"));
+    let out = c.on_calls(&[call("k1", "u1", "u2", "accepted")], NOW);
+    c.on_joined("call1", join_request(&out), 9, "ticket", false);
+    assert!(started_muted(&c), "{:?}", c.engine.log);
+
+    let (mut c, _) = joined();
+    c.on_op4(Op4 { self_mute: true, ..op(Some("501")) }, room("v1"));
+    let now = Instant::now();
+    c.on_call_failed("v1", 2, "The call disconnected.".into(), Ending::Lost, now);
+    let request = join_request(&c.watch_connection(now + Duration::from_secs(1)));
+    c.on_joined("v1", request, 99, "again", false);
+    assert!(c.engine.log.contains(&"start again".to_string()));
+    assert!(started_muted(&c), "{:?}", c.engine.log);
+}
+
 #[test]
 fn leaving_stops_media_plays_the_end_sound_and_clears_our_state() {
     let (mut c, _) = joined();
