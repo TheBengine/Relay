@@ -682,6 +682,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ui-base-tests"
+version = "0.0.0"
+dependencies = [
+ "css",
+ "js-sys",
+ "rx",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
