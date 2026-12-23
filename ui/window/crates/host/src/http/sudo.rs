@@ -41,7 +41,7 @@ pub fn install_captcha(solve: impl Fn(&Reply) -> Option<Later<Option<String>>> +
     CAPTCHA.replace(Some(Rc::new(solve)));
 }
 
-pub(super) fn sudo() -> Option<Rc<dyn Sudo>> {
+pub(crate) fn sudo() -> Option<Rc<dyn Sudo>> {
     SUDO.with_borrow(Clone::clone)
 }
 
