@@ -76,6 +76,8 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -359,10 +361,12 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "serde_json",
@@ -529,6 +533,7 @@ dependencies = [
  "area-messages",
  "base",
  "css",
+ "host",
  "icons",
  "js-sys",
  "markdown",
@@ -960,6 +965,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

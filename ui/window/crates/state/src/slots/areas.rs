@@ -4,7 +4,7 @@
 use crate::emoji::emoji_types::FlatEmoji;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
-use base::wire::{self, VoiceState};
+use base::wire::{self, ProfileBadgeResponse, VoiceState};
 use base::{Id, Str};
 use std::rc::Rc;
 use view::{Callback, ElementRef, Node, Ref};
@@ -95,6 +95,8 @@ crate::slots! {
     // P5 area-media
     /// `MessageAttachments`: everything of a message below its text.
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+    /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
+    pub MEDIA_VIEWER(()) -> Node;
 
     // P6 area-actions
     /// `MessageReactions`: the row of reactions below a message.
@@ -107,6 +109,8 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Messages`: everything said in a channel.
+    pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
     pub CHANNEL_BARRIER(Barrier) -> Node;
     /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.
@@ -140,6 +144,12 @@ crate::slots! {
     pub THREAD_STARTER_DIVIDER(Rc<Message>) -> Node;
     /// Below the first message of a post in a forum.
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
+    /// `getMessagePermissions`; the channel when it is not the one the store knows.
+    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `requestMessageReply`
+    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
+    /// `requestMessageForward`: opens the window that asks where to.
+    pub FORWARD_MESSAGE(MessageForward);
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
     /// `openCreateThread`: a new thread in this channel, or on this message of it.
@@ -177,6 +187,10 @@ crate::slots! {
     pub EMOJI_LOCK((Id, Rc<Channel>)) -> Option<Option<Str>>;
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
+    /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
+    pub EMOJI_PICKER(EmojiPick) -> Node;
+    /// `GifPickerSelectModal`: a GIF to use as a picture.
+    pub GIF_PICKER(GifPick);
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
@@ -191,6 +205,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
     /// The same beside the member list, where it slides the other way.
     pub MEMBER_POPOUT(MemberPopout) -> Node;
     pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
@@ -198,6 +214,8 @@ crate::slots! {
     /// `PreloadableUserPopout` around a message's name or avatar, with the menu of a right click.
     pub AUTHOR_POPOUT(AuthorPopout) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
+    /// `UserProfileBadges`
+    pub PROFILE_BADGES(ProfileBadges) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
@@ -210,6 +228,9 @@ crate::slots! {
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
 
+    /// What others see of me, beside the fields that change it.
+    pub PROFILE_PREVIEW(ProfilePreview) -> Node;
+
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
@@ -218,6 +239,10 @@ crate::slots! {
     /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
     pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `GuildNotificationSettingsModal`
+    pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
+    /// `GuildFolderSettingsModal`, by the number of the folder.
+    pub OPEN_GUILD_FOLDER_SETTINGS(i64);
     /// `AccountGateSlate`: what the account needs before it can do this.
     pub ACCOUNT_GATE(AccountGateResult) -> Node;
     /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.
@@ -260,6 +285,8 @@ crate::slots! {
     pub CALL_PARTICIPANT((Id, Id)) -> bool;
     /// Rings, in a direct conversation or a group.
     pub START_CALL(Id);
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     pub JOIN_VOICE(JoinVoice);
     /// How many are in a voice channel. Followed while drawing.
     pub VOICE_USER_COUNT(VoiceChannel) -> u32;
@@ -273,14 +300,14 @@ crate::slots! {
     pub SHOW_CHAT_OF_CALL(Id);
     /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
     pub CALL_ENCRYPTED(Id) -> bool;
-    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
-    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
     pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
     pub CALL_BUTTONS(Rc<Channel>) -> Node;
     /// What a voice or stage channel needs to know of its call, a hook. Called for every channel of a community.
     pub USE_CHANNEL_CALL(Rc<Channel>) -> ChannelCall;
+    /// The same for a direct conversation or a group, with what shows while this computer is not in the call.
+    pub USE_DIRECT_CALL(Rc<Channel>) -> DirectCall;
     /// `ChannelCompactCallSurface`
     pub COMPACT_CALL_SURFACE(CompactCallSurface) -> Node;
     /// `VoiceCallView` over the whole page.
@@ -323,9 +350,9 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
-    /// "Check access", at the end of a channel's permissions.
     /// The Sounds part of Voice & video, with the name the menu scrolls to.
     pub RELAY_SOUNDS_SECTION(Str) -> Node;
+    /// "Check access", at the end of a channel's permissions.
     pub RELAY_ACCESS_CHECK(Id) -> Node;
     /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
     pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
@@ -376,6 +403,32 @@ pub struct SidebarThreads {
     pub parent: Id,
     pub collapsed: bool,
 }
+/// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
+#[derive(Clone)]
+pub struct EmojiPick {
+    pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
+    pub on_close: Callback,
+}
+#[derive(Clone)]
+pub struct GifPick {
+    pub title: Str,
+    pub on_select: Callback<web_sys::File>,
+}
+/// My profile as it will be; what is `None` is as it is saved.
+#[derive(Clone, PartialEq)]
+pub struct ProfilePreview {
+    pub user: Rc<User>,
+    pub avatar_url: Option<Str>,
+    pub banner_url: Option<Str>,
+    pub has_cleared_avatar: bool,
+    pub has_cleared_banner: bool,
+    pub bio: Str,
+    pub pronouns: Option<Str>,
+    pub accent_color: Option<u32>,
+    pub global_name: Option<Str>,
+    pub badges: Option<Vec<ProfileBadgeResponse>>,
+}
+
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {
@@ -434,10 +487,29 @@ pub struct MessageMenu {
     pub link_url: Option<Str>,
     /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
     pub inline_media_items: Option<Node>,
+    /// `mediaHandlers`: copying and opening the address, before the submenu; only where there is one.
+    pub media_links: Option<Node>,
     /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
     pub inline_sticker_items: Option<Node>,
-    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu "More media actions".
     pub media_submenu: Option<Node>,
+    pub hide_reply: bool,
+}
+/// What the media viewer offers to do with a message (`getMessagePermissions`).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct MessageAbilities {
+    pub can_reply: bool,
+    pub can_forward: bool,
+}
+#[derive(Clone)]
+pub struct MessageForward {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// Only these files and previews of it; both empty: the whole message.
+    pub attachment_ids: Vec<Id>,
+    pub embed_indices: Vec<usize>,
+    /// Told whether the window goes to where it was sent.
+    pub on_success: Option<Callback<bool>>,
 }
 #[derive(Clone)]
 pub struct StickerPopout {
@@ -626,6 +698,10 @@ pub struct InvitableCommunity {
 pub enum RelationshipChange {
     SendRequest,
     AcceptRequest,
+    /// Takes one's own request back, unasked.
+    CancelRequest,
+    /// Turns down somebody's request, unasked.
+    IgnoreRequest,
     RemoveFriend,
     Block,
     Unblock,
@@ -745,6 +821,23 @@ pub struct ChannelCallCommands {
     pub open_fullscreen: Callback,
     pub close_fullscreen: Callback,
     pub set_expanded: Callback<bool>,
+}
+/// `useCallHeaderState` and the surfaces of `DMChannelView`.
+#[derive(Clone, Default)]
+pub struct DirectCall {
+    /// There is a call, and its controls are not hidden.
+    pub ongoing: bool,
+    pub call: ChannelCall,
+    /// The bar with `CallParticipantsRow` and `CallControls`, that can be made higher, for who is not in the call.
+    pub banner: Node,
+    /// `CallParticipantsRow`, of the class it is given in the small call view.
+    pub participants: Node,
+}
+#[derive(Clone)]
+pub struct ProfileBadges {
+    pub badges: Rc<[base::wire::ProfileBadgeResponse]>,
+    pub max_visible: usize,
+    pub is_modal: bool,
 }
 #[derive(Clone)]
 pub struct CompactCallSurface {

@@ -128,6 +128,7 @@ pub fn AttachmentGridItem(index: usize, media_attachments: Rc<[Attachment]>, pla
         default_alt_text: Some(attachment.filename.clone()),
         natural_width: attachment.width.or(0).into(),
         natural_height: attachment.height.or(0).into(),
+        hide_reply: false,
     };
     let fade = Transition::tween(if accessibility().use_reduced_motion() { 0.0 } else { 0.3 });
     let placeholder_url = picture.thumb_hash_url.as_ref().filter(|_| picture.error || !picture.loaded);

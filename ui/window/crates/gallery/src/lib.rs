@@ -14,6 +14,7 @@ mod list;
 mod markdown;
 mod media;
 mod menus;
+mod messages;
 mod page;
 mod questions;
 mod toasts;
@@ -35,6 +36,7 @@ const SCENES: &[&[Scene]] = &[
     forms::SCENES,
     list::SCENES,
     menus::SCENES,
+    messages::SCENES,
     page::SCENES,
     questions::SCENES,
     toasts::SCENES,
@@ -71,7 +73,7 @@ pub fn take_log() -> String {
 pub fn show(name: &str, element: web::Element) {
     let shown = match all().find(|(known, _)| *known == name) {
         Some((_, scene)) => jsx! { <Shown scene={*scene} /> },
-        None if name.starts_with("media/") => jsx! { <media::Shown name={Str::from(name.to_owned())} /> },
+        None if name.starts_with("media/") || name.starts_with("viewer/") => jsx! { <media::Shown name={Str::from(name.to_owned())} /> },
         None => jsx! { <markdown::Texts name={Str::from(name.to_owned())} /> },
     };
     let style = IconStyle { color: "currentColor".into(), weight: Weight::Fill, size: None };

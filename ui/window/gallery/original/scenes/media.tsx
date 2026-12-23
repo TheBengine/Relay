@@ -2,12 +2,20 @@
 import {MessageAttachments} from '@app/features/channel/components/MessageAttachments';
 import {MessageViewContextProvider} from '@app/features/channel/components/MessageViewContext';
 import Channels from '@app/features/channel/state/Channels';
+import {MediaViewerModal} from '@app/features/messaging/components/modals/MediaViewerModal';
 import {Message} from '@app/features/messaging/models/MessagingMessage';
+import * as MediaViewerCommands from '@app/features/ui/commands/MediaViewerCommands';
+import {useEffect} from 'react';
 import './markdown';
 import texts from '../../texts/media.json';
 import {log, scene} from '../scene';
 
 const all = JSON.parse(JSON.stringify(texts).replaceAll('"@/', `"${location.origin}/`));
+// What is open is kept outside of the scene.
+const Closes = () => {
+	useEffect(() => () => MediaViewerCommands.closeMediaViewer(), []);
+	return null;
+};
 for (const [name, more] of Object.entries(all as Record<string, any>)) {
 	scene(name, () => {
 		const message = new Message({
@@ -16,6 +24,6 @@ for (const [name, more] of Object.entries(all as Record<string, any>)) {
 			author: {id: '1000000000000000001', username: 'alex', discriminator: '0001', flags: 0}, ...more,
 		} as any);
 		const value = {channel: Channels.getChannel('3000000000000000001'), message, handleDelete: () => log('delete')} as any;
-		return <MessageViewContextProvider value={value}><MessageAttachments /></MessageViewContextProvider>;
+		return <MessageViewContextProvider value={value}><MessageAttachments /><MediaViewerModal /><Closes /></MessageViewContextProvider>;
 	});
 }

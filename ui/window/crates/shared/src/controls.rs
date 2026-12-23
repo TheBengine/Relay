@@ -3,7 +3,6 @@
 pub use crate::{avatar::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
 use state::guild::guild_count::GuildCounts;
 pub use crate::avatar_stack::AvatarStack;
-use state::user::locale_utils::get_formatting_locale;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel};
 use std::rc::Rc;
@@ -121,5 +120,33 @@ mod tests {
         {
             assert_eq!(guild_acronym(name), short, "{name}");
         }
+    }
+}
+
+/// `AvatarStack` with `children` in place of users: any small round pictures, half over each other.
+#[component]
+pub fn PictureStack(pictures: Vec<Node>, size: f64, max_visible: usize) -> Node {
+    use css::AvatarStack as styles;
+    use ui_base::theme::rem_from_px;
+    let remaining = pictures.len().saturating_sub(max_visible);
+    let visible = pictures.len().min(max_visible);
+    let pictures = pictures.into_iter().take(max_visible).enumerate().map(|(index, picture)| {
+        let masked = index + 1 < visible || remaining > 0;
+        jsx! {
+            <div key={index} className={cx![styles::avatar, (masked, styles::withMask)]} data-flx="ui.avatars.avatar-stack.avatar--2">{picture}</div>
+        }
+    });
+    let geometry = style! {
+        "--avatar-size" => rem_from_px(size),
+        "--avatar-overlap" => rem_from_px((size * -0.35).round()),
+        "--avatar-outline" => rem_from_px((size * 0.05).round().clamp(1.0, 3.0)),
+    };
+    jsx! {
+        <div className={styles::container} style={geometry} data-flx="ui.avatars.avatar-stack.container">
+            {pictures.collect::<Vec<_>>()}
+            {(remaining > 0).then(|| jsx! {
+                <div className={styles::remainingCount} data-flx="ui.avatars.avatar-stack.remaining-count">{format!("+{remaining}")}</div>
+            })}
+        </div>
     }
 }
