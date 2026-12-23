@@ -11,6 +11,7 @@ pub mod mention_frecency;
 pub mod mention_reply_preference_utils;
 pub mod message_notification_level;
 pub mod message_notification_preview;
+pub mod notification;
 pub mod notification_auto_ack;
 pub mod notification_auto_ack_state_machine;
 pub mod notification_tracker;

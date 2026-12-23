@@ -5,7 +5,7 @@
 use crate::lookup::{lookup, Settings};
 use base::constants::user_constants::{time_format_types, timestamp_format_types};
 use base::time::{self, Preset, DAY, HOUR, MINUTE, SECOND};
-use markdown_ast::TimestampStyle;
+pub use markdown_ast::TimestampStyle;
 
 /// The last millisecond a date of JavaScript can stand for.
 const LAST_DATE: f64 = 8.64e15;

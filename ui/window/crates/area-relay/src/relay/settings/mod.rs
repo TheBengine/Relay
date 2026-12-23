@@ -37,6 +37,10 @@ pub fn access_check(channel: base::Id) -> Node {
     jsx! { <access_check_section::AccessCheckSection channel={channel} /> }
 }
 
+pub fn sounds_section(id: Str) -> Node {
+    jsx! { <voice::sounds_section::SoundsSection id={id} /> }
+}
+
 /// Instead of a page while there is no core to ask.
 fn not_connected(title: &'static str) -> Node {
     jsx! {
