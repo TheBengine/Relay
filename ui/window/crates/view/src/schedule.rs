@@ -122,6 +122,8 @@ pub fn flush() {
     if SCHEDULE.with(|s| s.flushing.replace(true)) {
         return;
     }
+    // A root was just drawn: its refs and layout effects come before any ordinary effect of it.
+    run_layout();
     let mut rounds = 0;
     // Rendering itself asked for more (a context changed): still the same change of the page.
     let mut goes_on = false;
@@ -151,17 +153,21 @@ pub fn flush() {
             }
         });
         goes_on = SCHEDULE.with(|s| !s.dirty.borrow().is_empty());
-        let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
-        rx::batch(|| {
-            run_effects(&insertion);
-            run_effects(&layout);
-        });
+        run_layout();
     }
     SCHEDULE.with(|s| s.flushing.set(false));
 }
 
 fn names(dirty: &[Rc<Instance>]) -> String {
     dirty.iter().map(|instance| instance.name()).collect::<Vec<_>>().join(", ")
+}
+
+fn run_layout() {
+    let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
+    rx::batch(|| {
+        run_effects(&insertion);
+        run_effects(&layout);
+    });
 }
 
 fn run_passive() {

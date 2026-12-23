@@ -328,6 +328,11 @@ impl Editor {
         self.select_without_scroll(Selection::one(from.min(length), to.min(length)));
         self.page.borrow().scroll_into_view(from.min(length), true);
     }
+    /// As `go_to`, no further than needed.
+    pub fn go_near(&self, from: usize) {
+        self.select_without_scroll(Selection::cursor(from.min(self.buffer.borrow().text.len())));
+        self.show_cursor();
+    }
     pub(super) fn show_cursor(&self) {
         let head = self.selection().main().head;
         self.page.borrow().scroll_into_view(head, false);
@@ -512,6 +517,16 @@ impl Editor {
         for fold in folds {
             self.set_fold(fold, true);
         }
+    }
+
+    pub fn open_search(&self) {
+        self.panels.open_search(self);
+    }
+    pub fn open_go_to_line(&self) {
+        self.panels.open_go_to_line(self);
+    }
+    pub fn open_problems(&self) {
+        self.panels.open_problems(self);
     }
 
     // Problems

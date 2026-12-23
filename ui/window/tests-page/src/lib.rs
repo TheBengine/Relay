@@ -138,6 +138,19 @@ fn Even() -> Node {
     log("even");
     jsx! { <em>{if even { "even" } else { "odd" }}</em> }
 }
+/// Reads a store that a child changes while the page is first made.
+#[component]
+fn First() -> Node {
+    let node = use_ref(|| None::<HtmlElement>);
+    use_effect((), move || log(if node.get().is_some() { "ref" } else { "noref" }));
+    let n = store(Obs::get);
+    jsx! { <p ref={node}>{n}<Changes /></p> }
+}
+#[component]
+fn Changes() -> Node {
+    use_memo((), || store(|n| n.update(|n| *n += 1)));
+    Node::Empty
+}
 #[component]
 fn Store() -> Node {
     log("store");
@@ -211,6 +224,7 @@ pub fn show(name: &str, element: web::Element) {
         "portals" => jsx!(<Portals/>),
         "inside" => jsx!(<Inside/>),
         "inputs" => jsx!(<Inputs/>),
+        "first" => jsx!(<First/>),
         "store" => jsx!(<Store/>),
         "cloned" => jsx!(<Cloned/>),
         "order" => jsx!(<Order/>),
