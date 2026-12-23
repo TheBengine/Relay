@@ -8,7 +8,7 @@ use crate::accessibility::accessibility_store::accessibility;
 use crate::constants::avatar_status_geometry::AVATAR_SIZES;
 use crate::constants::typing_constants::{TYPING_DOT_GAP_RATIO, TYPING_DOT_SIZE_RATIO};
 use crate::theme::rem_from_px;
-use crate::utils::image_cache_utils::{has_image, remember_image};
+use crate::utils::image_cache_utils::{has_image, remember_image, was_shown_before_restart};
 use crate::utils::status_types::{normalize_status, status_type_label};
 use crate::utils::use_image_recovery::{use_image_recovery, ImageRecovery};
 use crate::Tooltip;
@@ -19,11 +19,6 @@ use view::prelude::*;
 use view::web::HtmlImageElement;
 
 const PLACEHOLDER_DELAY_MS: i32 = 200;
-
-/// `BootViewport`: was the picture on the screen when the window was closed? The Rust window keeps no such record yet.
-fn was_shown_before_restart(_url: &str) -> bool {
-    false
-}
 
 /// The picture that stands on the screen, and whether what stood in its place goes at once.
 #[derive(Clone, PartialEq)]

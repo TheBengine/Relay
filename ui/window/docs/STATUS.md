@@ -166,7 +166,7 @@
   picture turned, cut and saved against a real server. `EMOJI_PICKER`, `GIF_PICKER` and `PROFILE_PREVIEW` are empty until those areas fill them.
 - Moving pictures (GIF, WebP, APNG) cannot be cut: the source does it with 1,300 lines of worker code. "Skip cropping" uses them as they
   are; saving a cut shows an error. Moving AVIF is always refused. Whether a picture can be cut is tried on the file, not read from its format.
-- "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
+- Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
 - Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
 - Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
 - Notification settings of a community, folder settings and the cogwheel's menu: compared or tried against a real server (saving, overrides,
@@ -175,7 +175,7 @@
 - `CHOOSE_IMAGE`, `shared::{permission_components, recipient_list}` and `state::search::{forward_destination_search, search_text_matching}` are
   written; the search has unit tests, the others were never drawn. The quick switcher needs the same search.
 - Fluxer's own microphone test and voice page are left out: Relay has its own. They only showed in the settings search.
-- Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
+- Community-side panels, Reports and Access check were never drawn.
 
 ## `ui-base`: what others fill in
 
@@ -218,6 +218,9 @@
 - Dismissed bars above the channels come back after a reload.
 - "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
 - Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
+- "Follow this channel" (`OPEN_CHANNEL_FOLLOW`) is written, because the button in the header of an announcement channel is there in the present window too. Relay's core always refuses, so the window that says it worked is left out, and so are the two warnings about mature channels.
+- Nobody fills `ACCOUNT_GATE`, `ACCOUNT_GATE_FLOW`, `ASK_CHANNEL_GATE` and `OPEN_MATURE_MEDIA_GATE_DETAILS`, on purpose: the core always sends `account_tier: verified`, `nsfw: false`, warning level 0 and no mature pictures (`crates/relay-fluxer-bridge/src`, `world.rs`, `people/users.rs`, `guild_admin/model.rs`). They are needed the day the core sends something else.
+- Tried in both windows with one script on 23 December 2026: joining two further communities, one with 60 members, switching, mentions, dragging channels and communities, and folders (made, named, opened, reordered, emptied, marked as read, deleted). Same answers and requests. A window opened from another window gives Tab back when it closes (`ui-base`, `portal.rs`).
 
 ## Choices in `area-pickers`
 
@@ -255,7 +258,12 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - The menu of the microphone button focuses its slider at once. The present window does so from the second opening on; at the first its content is still being loaded.
 - With the password window open, what lies behind it is out of the Tab order already; in the present window it is only behind the window's focus trap. Nobody can notice.
 - Scroll thumbs in the settings differ by up to 2 %, in the present window from one run to the next too: it measures while the window is still growing.
-- Not compared: appearance, themes, chat, accessibility, language, shortcuts and advanced settings, which were still being written.
+- Appearance, chat, accessibility, language, shortcuts and advanced settings: the same too. In the settings search the voice part is
+  Relay's own page instead of Fluxer's, as chosen under `area-settings`. Choosing Danish leaves the window English.
+- Files of these packages without a counterpart hold only texts and search lists that stand elsewhere in Rust, single sign-on, or
+  system-wide shortcuts through a Linux desktop (`SystemShortcutsSection`, `SystemShortcutRowHint`), which Relay for Windows never shows.
+- The list beside the settings may stand scrolled in one picture and not in the other: the test's own click scrolls it.
+- Not compared: themes and the CSS editor, which were still being written.
 
 ## Choices in `area-profiles`
 
@@ -334,8 +342,16 @@ three of a direct call.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
+- Picture in picture (`state/pip.rs`, `components/pip_overlay/`): opening, dragging, throwing, resizing by hand and keys, its menu and dialog
+  gave the same places as in the present window. The 15 s until "Watching failed" start again when a shared screen moves between the call
+  and the small pane; in the source they go on. Watching again on its own (`ScreenShareVideoSubscriptionRecovery`) is left to Relay's core.
+- The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
+  so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
 ## Choices in `area-composer`
+
+- Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.
+- Slots taken away because nothing needs them: `WINDOW` (`app` draws the page itself), `CHANNEL_CONTENT_RENDERED` (the source waits with loading the call engine, which is part of this program), `POLL_RESULT_MESSAGE` (no poll ends in Relay), `CONTENT_BLOCKED` (now an ordinary dialog).
 
 - Forwarding a message is left out: the present window never offers it (`relayOffers('forward')`, `RelayKeybinds.ts`), so nothing can open that window. It was written before this was seen and stands in commit 99bbf016 (`area-composer/src/forward`, not tried in a window), should Relay get forwarding. The slot `FORWARD_MESSAGE` stays empty.
 - The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.

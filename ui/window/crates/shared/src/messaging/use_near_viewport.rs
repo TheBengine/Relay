@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/hooks/useNearViewport.ts
 
-//! Pictures and films are fetched only once they come near what is shown. Left out: what was shown before the window
-//! was started again (`wasShownBeforeRestart`).
+//! Pictures and films are fetched only once they come near what is shown, or were on the screen before the restart.
 
 use super::attachment_urls;
 use markdown_ast::Lru;
 use std::cell::RefCell;
+use ui::utils::image_cache_utils::was_shown_before_restart;
 use ui_base::utils::shared_observers::{observe_intersection, ObserverOptions};
 use view::prelude::*;
 use view::web::Element;
@@ -66,7 +66,8 @@ pub fn use_near_viewport(options: NearViewportOptions) -> NearViewport {
     let surface = use_context(&NEAR_VIEWPORT_SURFACE);
     let key = remember_key.as_ref().map(|key| attachment_urls::strip_signature(key));
     let element = use_state(|| None::<Element>);
-    let near = use_state(|| disabled || key.as_ref().is_some_and(is_remembered));
+    let was_shown = remember_key.as_ref().is_some_and(|key| was_shown_before_restart(key));
+    let near = use_state(|| disabled || was_shown || key.as_ref().is_some_and(is_remembered));
     let node = use_callback((), move |node| element.set(node));
     let is_near = near.get();
     use_effect(disabled, move || {

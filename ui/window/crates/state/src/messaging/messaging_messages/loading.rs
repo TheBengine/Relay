@@ -13,6 +13,32 @@ use host::gateway::connection;
 const STALE_WINDOW_REFETCH_INTERVAL_MS: f64 = 10_000.0;
 
 impl MessagingMessagesStore {
+    /// Shows messages of the last visit until the server gives its own.
+    pub fn seed_from_boot_state(&self, channel_id: Id, page: &LoadCompleteOptions) {
+        let loaded = ChannelMessages::get_or_create(channel_id).apply_loaded_window(page);
+        self.commit_messages(loaded);
+        self.seeded.borrow_mut().insert(channel_id);
+        self.notify_change();
+    }
+
+    pub fn is_seeded(&self, channel_id: Id) -> bool {
+        self.seeded.borrow().contains(&channel_id)
+    }
+
+    /// `refetchSeededWindow`: what is shown stays until the answer is there. A window that does not reach the newest
+    /// message is asked for around the one that was read.
+    fn refetch_seeded_window(&self, channel_id: Id) -> bool {
+        if !self.seeded.borrow_mut().remove(&channel_id) {
+            return false;
+        }
+        let Some(messages) = self.get_cached_messages(channel_id).filter(|messages| messages.length() > 0) else { return false };
+        self.commit_messages(messages.with_patch(|patch| patch.cached = true));
+        if !messages.has_more_after {
+            commands::fetch_messages(channel_id, MAX_MESSAGES_PER_CHANNEL, None, false);
+        }
+        true
+    }
+
     pub fn should_preload_latest_page(&self, channel_id: Id) -> bool {
         if !connection().connected.get() || channels().get_channel(channel_id).is_none() {
             return false;
@@ -59,7 +85,11 @@ impl MessagingMessagesStore {
         let mut did_hydrate_selected = false;
         for messages in ChannelMessages::all() {
             let channel_id = messages.channel_id;
-            if selected == Some(channel_id) && channels().get_channel(channel_id).is_some() {
+            if self.is_seeded(channel_id) && !full {
+                if selected == Some(channel_id) && channels().get_channel(channel_id).is_some() {
+                    did_hydrate_selected = self.refetch_seeded_window(channel_id);
+                }
+            } else if selected == Some(channel_id) && channels().get_channel(channel_id).is_some() {
                 self.start_channel_hydration(channel_id, full);
                 did_hydrate_selected = true;
             } else {
