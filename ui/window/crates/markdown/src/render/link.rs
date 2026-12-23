@@ -4,7 +4,7 @@
 
 use super::{jump_link, Drawing};
 use crate::lookup::{lookup, AppLink};
-use crate::pending::{open_external_url, Tooltip};
+use crate::pending::open_external_url;
 use base::tr;
 use css::{LinkRenderer, Markup as styles};
 use icons::WarningIcon;
@@ -12,6 +12,7 @@ use markdown_ast::web::{self as address, decode_non_ascii_for_display};
 use state::slots::{self, InAppLink};
 use std::rc::Rc;
 use ui::FocusRing;
+use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
 use view::prelude::*;
 
 fn is_trusted(url: &str) -> bool {
@@ -120,5 +121,5 @@ pub(super) fn Link(url: Str, text: Option<Node>, drawing: Rc<Drawing>) -> Node {
     if !has_text {
         return element;
     }
-    jsx! { <Tooltip text={destination(url, is_untrusted)} position="bottom" maxWidth="xl">{element}</Tooltip> }
+    jsx! { <Tooltip text={destination(url, is_untrusted)} position={TooltipPosition::Bottom} maxWidth={TooltipMaxWidth::Xl}>{element}</Tooltip> }
 }

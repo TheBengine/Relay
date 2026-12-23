@@ -688,6 +688,7 @@ dependencies = [
  "serde_json",
  "state",
  "ui",
+ "ui-base",
  "view",
  "wasm-bindgen",
  "wasm-bindgen-futures",
