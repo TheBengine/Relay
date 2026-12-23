@@ -220,7 +220,7 @@ fn component(element: &NodeElement<Infallible>, name: &NodeName, problems: &mut 
             // In its place among the others: what stands later wins.
             other => {
                 let more = attribute(other);
-                setters.push(quote!(.more(|attrs| attrs #more)));
+                setters.push(quote!(.more(|__given| __given #more)));
             }
         }
     }
