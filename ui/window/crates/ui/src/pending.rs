@@ -28,3 +28,10 @@ pub fn FocusRing(
     }
     child.with_attrs(more)
 }
+
+/// Shows its child only.
+#[component]
+pub fn Tooltip(text: Node, children: Node, #[rest] rest: Attrs) -> Node {
+    let _ = text;
+    children.only().with_attrs(rest)
+}
