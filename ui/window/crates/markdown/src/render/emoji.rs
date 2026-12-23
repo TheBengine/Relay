@@ -4,13 +4,13 @@
 
 use super::Drawing;
 use crate::lookup::lookup;
-use crate::pending::Tooltip;
 use base::tr;
 use base::unicode_emojis::unicode_emojis;
 use markdown_ast::EmojiKind;
 use state::slots::{self, EmojiMenu, EmojiPopout};
 use std::rc::Rc;
 use ui::FocusRing;
+use ui_base::tooltip::Tooltip;
 use view::prelude::*;
 
 /// Whether the pointer is on the message around this text; the message list provides it.

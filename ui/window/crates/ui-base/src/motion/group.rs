@@ -49,6 +49,14 @@ impl Group {
             moving.regroup();
         }
     }
+    /// Goes on by script.
+    pub(crate) fn demote(&self, moving: &Rc<Moving>) {
+        let native = self.native.take();
+        self.by_script.set(true);
+        if native.is_some() {
+            moving.build();
+        }
+    }
     pub(crate) fn end(&self) {
         drop(self.native.take());
     }

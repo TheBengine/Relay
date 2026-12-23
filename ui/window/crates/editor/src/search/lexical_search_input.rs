@@ -7,6 +7,7 @@ use super::search_editor_model::*;
 use super::search_token_node::SearchTokenizer;
 use crate::composer::composer_ime::is_ime_composing;
 use crate::core::commands::*;
+use crate::core::dom_selection;
 use crate::core::editor::Editor;
 use crate::core::field::{use_editor, ContentEditable};
 use crate::core::history;
@@ -315,7 +316,7 @@ pub fn LexicalSearchInput(
     }));
     use_layout_effect((), with!((field) move || Cleanup::new(field.register_updates())));
     use_effect((), with!((field) move || Cleanup::new(field.register_keys())));
-    use_layout_effect(value.clone(), with!((field) move || field.accept(value)));
+    use_layout_effect(value.clone(), with!((field) move || dom_selection::while_drawn(|| field.accept(value))));
     use_layout_effect((), with!((field) move || Cleanup::new(field.register_composition_end())));
 
     let pressed = with!((field) move |event: PointerEvent| {

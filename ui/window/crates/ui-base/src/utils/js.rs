@@ -77,3 +77,8 @@ pub fn replace(text: &str, pattern: &str, mut f: impl FnMut(&Match) -> String) -
 pub fn now() -> f64 {
     view::dom::window().performance().map_or(0.0, |performance| performance.now())
 }
+
+/// `["a", "b"]`.
+pub fn strings(all: &[&str]) -> js_sys::Array {
+    all.iter().copied().map(wasm_bindgen::JsValue::from_str).collect()
+}

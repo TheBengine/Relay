@@ -8,6 +8,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 #[wasm_bindgen(start)]
 fn start() {
     dom::show_panics();
+    markdown::start();
     area_frame::register();
     area_channels::register();
     area_people::register();

@@ -8,7 +8,7 @@ pub mod commands;
 pub mod delete;
 mod composition;
 pub mod dom;
-mod dom_selection;
+pub(crate) mod dom_selection;
 pub mod editor;
 mod events;
 pub mod field;

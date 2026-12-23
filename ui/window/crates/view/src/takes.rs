@@ -63,6 +63,7 @@ pub trait TakesAttrs: Sized {
         on_pointer_down on_pointer_down_capture "pointerdown", on_pointer_up on_pointer_up_capture "pointerup",
         on_pointer_move on_pointer_move_capture "pointermove", on_pointer_cancel on_pointer_cancel_capture "pointercancel",
         on_key_down on_key_down_capture "keydown", on_key_up on_key_up_capture "keyup",
+        on_reset on_reset_capture "reset",
         on_focus on_focus_capture "focusin", on_blur on_blur_capture "focusout",
         on_input on_input_capture "input", on_change on_change_capture "change", on_submit on_submit_capture "submit",
         on_before_input on_before_input_capture "beforeinput", on_paste on_paste_capture "paste",

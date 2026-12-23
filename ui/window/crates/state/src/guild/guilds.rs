@@ -87,7 +87,7 @@ impl GuildsStore {
     pub fn handle_guild_delete(&self, event: &event::GuildDelete) {
         self.guilds.remove(&event.id);
         if !event.unavailable && shown_guild() == Some(event.id) {
-            crate::slots::NAVIGATE.call("/channels/@me".into());
+            crate::navigation::router_utils::transition_to(crate::navigation::routes::ME);
         }
     }
 
