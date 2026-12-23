@@ -15,7 +15,7 @@ pub fn UnreadDividerSlot(before_id: Option<Id>, after_id: Option<Id>, visible: b
             data-after-id={after_id.map(|id| id.to_string())}>
             <div className={divider::unreadContainer} data-flx="channel.unread-divider-slot.div">
                 <div className={divider::unreadLine} data-flx="channel.unread-divider-slot.div--2" />
-                <span className={divider::unreadBadge} data-flx="channel.unread-divider-slot.span">{tr!("New")}</span>
+                <span className={divider::unreadBadge} data-flx="channel.unread-divider-slot.span"><ui::Trans>{tr!("New")}</ui::Trans></span>
             </div>
         </div>
     }

@@ -111,7 +111,7 @@ pub(super) fn ColorArea(
         let id = use_id();
         jsx! {
             <input ref={own_ref} id={id} type="range" min="0" max="100" step="1" value={base::numbers::plain(value)}
-                style={input_style()} aria-label="Color picker" aria-roledescription="2D slider" aria-valuetext={text}
+                style={input_style()} aria-label="Colour picker" aria-roledescription="2D slider" aria-valuetext={text}
                 aria-orientation={if is_x { "horizontal" } else { "vertical" }}
                 aria-hidden={(!is_shown && !changed_by_key.get()).then_some("true")}
                 tabIndex={(!is_shown).then_some(-1)}

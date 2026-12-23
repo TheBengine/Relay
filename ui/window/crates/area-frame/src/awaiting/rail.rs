@@ -64,16 +64,16 @@ pub fn guild_is_unread(guild: Id) -> bool {
     super::rail_items::guild_is_unread(guild)
 }
 // features/read_state/state/ReadStates.ts: `privateChannelVersion`
-pub fn private_channel_version() -> u64 {
-    0
+pub fn private_channel_version() -> u32 {
+    state::read_states().private_channel_version()
 }
 // features/read_state/state/ReadStates.ts: `hasUnreadPrivateChannel(id)`
-pub fn has_unread_private_channel(_channel: Id) -> bool {
-    false
+pub fn has_unread_private_channel(channel: Id) -> bool {
+    state::read_states().has_unread_private_channel(channel)
 }
 // features/read_state/state/ReadStates.ts: `getPrivateChannelMentionCount(id)`
-pub fn private_channel_mention_count(_channel: Id) -> u32 {
-    0
+pub fn private_channel_mention_count(channel: Id) -> u32 {
+    state::read_states().get_private_channel_mention_count(channel)
 }
 // features/user/state/UserGuildSettings.ts: `isChannelDirectlyMuted(null, id)`
 pub fn is_private_channel_muted(channel: Id) -> bool {
