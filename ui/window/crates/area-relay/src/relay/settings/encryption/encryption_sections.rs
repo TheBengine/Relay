@@ -186,7 +186,7 @@ fn DeviceRow(user: Str, device: E2eeDevice) -> Node {
     };
     jsx! {
         <div className={styles::stack} data-flx="relay.e2ee.device">
-            <div className={styles::listRowTitle}>{format!("Device {}", device.index)}</div>
+            <div className={styles::listRowTitle}>{said(format!("Device {}", device.index))}</div>
             <div className={tone_class(device.tone)}>{device.label}</div>
             {device.note.map(|note| jsx! { <Note>{note}</Note> })}
             <div className={styles::mono}>{group_code(device.security_code.as_ref())}</div>
@@ -240,7 +240,7 @@ pub fn PeopleSection() -> Node {
                     <div className={styles::listRowMain}>
                         <span className={styles::listRowTitle}>{person.name.clone()}</span>
                         <span className={tone_class(person.tone)}>{person.label.clone()}</span>
-                        <span className={styles::listRowMeta}>{count}</span>
+                        <span className={styles::listRowMeta}>{said(count)}</span>
                     </div>
                     <Button small variant={ButtonVariant::Secondary} onClick={with!((user) move || e2ee.toggle(&user))}>{person.action.clone()}</Button>
                 </div>

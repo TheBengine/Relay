@@ -32,7 +32,7 @@ pub fn ProcessingSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>)
     let model = models.iter().find(|model| model.value == noise).map(|model| jsx! {
         <>
             <Note>{model.description.clone()}</Note>
-            <Note>{format!("Estimated added filter delay: {} ms. Includes model buffering and worker handoff; your audio devices add more delay.", model.delay_ms)}</Note>
+            <Note>{said(format!("Estimated added filter delay: {} ms. Includes model buffering and worker handoff; your audio devices add more delay.", model.delay_ms))}</Note>
         </>
     });
     let strength = draft.text("noise_strength");
@@ -48,7 +48,7 @@ pub fn ProcessingSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>)
             </div>
             <RadioGroup options={radio_options(&catalog.noise.simple)} value={simple.clone()} onChange={choose_noise} data-flx="relay.voice.noise.radio" />
             {removed.map(|removed| jsx! {
-                <Note>{format!("{removed} is no longer included in Relay, so your saved choice now uses Enhanced.")}</Note>
+                <Note>{said(format!("{removed} is no longer included in Relay, so your saved choice now uses Enhanced."))}</Note>
             })}
             {enhanced.then(|| jsx! {
                 <ChoiceRow id="noise-strength" label={said("Enhanced strength")} description={description_of(&catalog.noise_strength, strength.as_ref())}
@@ -108,7 +108,7 @@ fn chain_stage(stage: &ChainStage, chain: &AudioSettings, defaults: &AudioSettin
         <div key={id.clone()} className={styles::card} data-flx={format!("relay.voice.chain.{id}")}>
             <Switch label={stage.label.clone()} description={stage.description.clone()} value={on}
                 onChange={move |on: bool| set_chain(&switch, on.into())} data-flx={format!("relay.voice.chain.{id}.switch")} />
-            {working.map(|text| jsx! { <Note>{text}</Note> })}
+            {working.map(|text| jsx! { <Note>{said(text)}</Note> })}
             {on.then(|| jsx! {
                 <SettingsSection id={format!("relay-voice-chain-{id}-adjust")} title={said("Adjust")} isAdvanced>
                     {stage.sliders.iter().map(|slider| chain_slider(slider, chain, defaults)).collect::<Vec<_>>()}
