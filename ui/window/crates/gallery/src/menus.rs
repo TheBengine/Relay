@@ -39,7 +39,7 @@ pub const SCENES: &[Scene] = &[
     ("menus/sliders", || page(|| jsx! { <Sliders /> })),
 ];
 
-fn start() {
+pub fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         ui::state::layer_manager().init();

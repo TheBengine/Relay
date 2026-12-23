@@ -3,6 +3,7 @@
 
 //! Opens and closes windows: `modal_commands::push(|| jsx! { <CreateGuildModal/> })`.
 
+use super::context_menu_commands;
 use crate::state::modal::{modals, ModalRender, ModalType};
 use std::cell::Cell;
 use ui_base::overlay::portal_host::active_portal_host;
@@ -28,7 +29,7 @@ fn portal_host_for(is_background: bool) -> Option<HtmlElement> {
 }
 
 fn push_modal(modal: ModalRender, key: Option<Str>, portal_host: Option<HtmlElement>) {
-    // TODO: an open context menu closes here, once it is in this crate (ContextMenuCommands.close).
+    context_menu_commands::close();
     let duplicate = |modal_type| rx::untracked(|| modals().has_modal_of_modal_type(modal_type));
     if modal.modal_type.is_some_and(duplicate) {
         return;
@@ -54,6 +55,7 @@ pub fn push_to_portal_host(modal: impl Into<ModalRender>, portal_host: HtmlEleme
 /// A window with this key that is open already is drawn anew instead.
 pub fn push_with_key(modal: impl Into<ModalRender>, key: impl Into<Str>) {
     let (modal, key) = (modal.into(), key.into());
+    context_menu_commands::close();
     if rx::untracked(|| modals().has_modal(&key)) && modal.modal_type.is_none() {
         modals().update(&key, |_| modal, Some(false), None);
         return;
