@@ -265,6 +265,9 @@ pub fn Popup(children: Node, #[rest] rest: Attrs) -> Node {
     use_layout_effect(hover_enabled, with!((menu) move || {
         let popup = node.get().filter(|_| hover_enabled)?;
         if menu.was_opened_by_hover() {
+            // The ref of the element around this one is told only after this effect.
+            let around = popup.parent_element().and_then(|around| around.dyn_into().ok());
+            menu.positioner.borrow_mut().get_or_insert_with(|| around.unwrap_or_else(|| popup.clone()));
             menu.raise_shield();
         }
         Some(hover::watch_popup(&menu, &popup))

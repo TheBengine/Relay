@@ -124,7 +124,7 @@ web-sys = { version = "0.3", features = [
   "HtmlSpanElement",
   "HtmlTemplateElement",
   "HtmlTextAreaElement",
-  "HtmlVideoElement",
+  "HtmlVideoElement", "MediaStream", "MediaStreamTrack",
   "MediaError",
   "IdleDeadline",
   "IdleRequestOptions",

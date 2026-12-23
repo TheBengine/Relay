@@ -1,42 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From the small parts of LexicalChannelTextareaContent.tsx
 
-use crate::hooks::use_message_submission::OutgoingMessage;
 use base::tr;
 use css::InputWrapper as wrapper_styles;
 use editor::composer::slash_slot_plugin::SlotResolvers;
 use shared::controls::FLX;
 use state::channel::channel_utils::get_dm_display_name;
-use state::emoji::emoji_types::FlatEmoji;
-use state::messaging::composer_key::ComposerKey;
-use state::{channels, guilds, users, Channel};
+pub use state::slots::{ChannelTextareaControls, EmbeddedComposer};
 use std::rc::Rc;
+use state::{channels, guilds, users, Channel};
 use view::prelude::*;
-
-/// What another part does with a composer inside it.
-#[derive(Clone)]
-pub struct ChannelTextareaControls {
-    pub submit: Callback<()>,
-    pub insert_emoji: Callback<Rc<FlatEmoji>>,
-    pub upload_files: Callback<()>,
-    pub focus: Callback<()>,
-}
-
-/// A composer for something that is no channel yet: a post in a forum, a new thread. No replies, no commands and no
-/// editing of the last message there.
-#[derive(Clone, PartialEq)]
-pub struct EmbeddedComposer {
-    pub draft_key: ComposerKey,
-    /// Answers whether it was taken; the field is emptied then.
-    pub on_submit: Callback<OutgoingMessage, bool>,
-    pub placeholder: Str,
-    pub submit_on_enter: bool,
-    /// Only the field and the files.
-    pub bare: bool,
-    pub controls: Option<Ref<Option<ChannelTextareaControls>>>,
-    pub on_value_change: Option<Callback<Str>>,
-    pub on_focus: Option<Callback<()>>,
-}
 
 pub fn section(content: Node, class_name: &'static str) -> Node {
     jsx! {

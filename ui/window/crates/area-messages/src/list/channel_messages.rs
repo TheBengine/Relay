@@ -12,7 +12,7 @@ use super::new_message_announcer::NewMessageAnnouncer;
 use super::new_messages_bar::NewMessagesBar;
 use super::placeholder_specs::{remember_viewport_height, use_message_list_placeholder_specs, PlaceholderSpecs};
 use super::scroll_filler_skeleton::ScrollFillerSkeleton;
-use super::use_message_list_keyboard_navigation::{use_message_list_keyboard_navigation, MessageListKeyboardNavigation};
+use super::{use_message_list_keyboard_navigation, MessageListKeyboardNavigation};
 use crate::row::{
     create_channel_stream, get_collapsed_group_version, get_collapsed_message_group_key, CollapsedMessageVisibility,
     StreamJump, StreamOptions, COLLAPSED_MESSAGE_VISIBILITY,

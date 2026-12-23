@@ -13,7 +13,7 @@ pub mod duplicate_group_confirm_modal;
 pub mod edit_group_modal;
 pub mod friend_selector;
 pub mod group_dm_avatar;
-pub mod group_dm_color_utils;
+pub use shared::group_dm_color_utils;
 pub mod group_invites_modal;
 pub mod leave_confirm_modal;
 pub mod menus;

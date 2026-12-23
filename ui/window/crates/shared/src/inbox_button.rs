@@ -3,7 +3,7 @@
 // and features/ui/components/icons/InboxIcon.tsx (Apache-2.0, Google LLC)
 
 use base::{texts, tr};
-use shared::ChannelHeaderIcon;
+use crate::ChannelHeaderIcon;
 use state::component_bus::INBOX_OPEN;
 use state::input::keybind_commands::KeybindCommand;
 use state::slots;

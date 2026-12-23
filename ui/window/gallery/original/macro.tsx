@@ -2,13 +2,15 @@
 // Lingui's compile step, done while running: enough for English texts.
 import {i18n} from '@lingui/core';
 import {useLingui as base} from '@lingui/react';
+// The window speaks British English: what differs from the texts in the source.
+import british from 'british-texts';
 import {TranslationSafeMessage} from '@app/features/i18n/components/TranslationSafeMessage';
 import {Children, cloneElement, isValidElement} from 'react';
 
 const text = (s, v) =>
-	typeof s === 'string' ? s : s.reduce((a, p, i) => a + p + (i < v.length ? String(v[i]) : ''), '');
+	british[s] ?? (typeof s === 'string' ? s : british[s[0]] && s.length === 1 ? british[s[0]] : s.reduce((a, p, i) => a + p + (i < v.length ? String(v[i]) : ''), ''));
 export const msg = (d, ...v) =>
-	Array.isArray(d) ? {id: text(d, v), message: text(d, v)} : {id: d.id ?? d.message, ...d};
+	Array.isArray(d) ? {id: text(d, v), message: text(d, v)} : {id: d.id ?? d.message, ...d, message: british[d.message] ?? d.message};
 export const defineMessage = msg;
 export const t = (d, ...v) => (Array.isArray(d) || typeof d === 'string' ? text(d, v) : i18n._(msg(d)));
 /** As Lingui leaves it: texts beside each other are one text, also inside elements of the message. */
@@ -20,7 +22,7 @@ const joined = (children) => {
 		else if (is) all.push(String(child));
 		else all.push(isValidElement(child) && typeof child.type === 'string' && child.props.children != null ? cloneElement(child, undefined, joined(child.props.children)) : child);
 	}
-	return all.length === 1 ? all[0] : all;
+	return all.length === 1 ? (british[all[0]] ?? all[0]) : all;
 };
 export const Trans = ({children}) => <TranslationSafeMessage>{joined(children)}</TranslationSafeMessage>;
 export const plural = (value, o) => { const n = typeof value === 'object' ? Object.values(value)[0] : value; return String(o[`=${n}`] ?? o[n === 1 ? 'one' : 'other'] ?? o.other).replace('#', n); };

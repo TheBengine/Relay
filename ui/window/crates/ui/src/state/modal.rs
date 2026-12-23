@@ -77,6 +77,8 @@ pub struct StackedModal {
 
 #[derive(Default)]
 pub struct Modals {
+    /// How often the windows were drawn.
+    pub(crate) drawn: Cell<u32>,
     modals: Obs<Vec<ModalEntry>>,
 }
 
@@ -243,7 +245,16 @@ impl Modals {
 fn schedule_focus(closed: ModalEntry) {
     if let Some(target) = closed.focus_return_target {
         let ids = closed.focus_return_fallback_ids;
-        view::queue_microtask(move || restore_focus(target, ids, closed.keyboard_mode_enabled, 0));
+        let before = modals().drawn.get();
+        view::queue_microtask(move || {
+            let restore = move || restore_focus(target, ids, closed.keyboard_mode_enabled, 0);
+            // As in React: once the windows are drawn, the one below looks where the focus is before it returns.
+            if modals().drawn.get() == before {
+                restore();
+            } else {
+                view::queue_microtask(restore);
+            }
+        });
     }
 }
 

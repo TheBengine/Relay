@@ -49,5 +49,10 @@ pub fn register() {
     });
     slots::INVITABLE_COMMUNITIES.fill(invite::invite_to_community::invitable_communities);
     slots::INVITE_TO_COMMUNITY.fill(invite::invite_to_community::invite_to_community);
+    slots::SIDEBAR_THREADS.fill(|shown| {
+        use layout::sidebar_thread_list::SidebarThreadList;
+        jsx! { <SidebarThreadList shown={shown} /> }
+    });
+    slots::SIDEBAR_THREAD_ACTIVITY.fill(state::threads::sidebar_thread_activity::get_sidebar_thread_activity);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }

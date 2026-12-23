@@ -7,7 +7,7 @@
 use crate::engine::connection::connection;
 use crate::engine::voice_participant_identity::build_voice_participant_identity;
 use base::{Id, Str};
-use rx::{batch, Obs, ObsSet};
+use rx::{batch, Obs, ObsMap, ObsSet};
 use serde_json::Value;
 use ::state::{users, voice_states};
 use std::cell::Cell;
@@ -41,6 +41,7 @@ pub struct Participants {
     /// Streams Relay decodes now.
     live: ObsSet<Str>,
     thumbnails: Obs<u32>,
+    last_spoke_at: ObsMap<Id, f64>,
     started: Cell<bool>,
 }
 
@@ -48,13 +49,22 @@ impl Participants {
     pub fn start(&'static self) {
         if !self.started.replace(true) {
             host::relay::on_topic("call", |event| self.apply(event)).forever();
+            super::frame_tracks::frame_tracks().start();
         }
     }
     fn apply(&self, event: &Value) {
         match event.get("type").and_then(Value::as_str) {
             Some("speaking") => {
                 let users = event.get("users").and_then(Value::as_array);
-                self.speaking.replace(users.into_iter().flatten().filter_map(|id| id.as_str()?.parse().ok()).collect::<Vec<Id>>());
+                let users: Vec<Id> = users.into_iter().flatten().filter_map(|id| id.as_str()?.parse().ok()).collect();
+                let now = host::timers::now();
+                rx::untracked(|| self.speaking.values())
+                    .iter()
+                    .chain(&users)
+                    .for_each(|user| {
+                        self.last_spoke_at.insert(*user, now);
+                    });
+                self.speaking.replace(users);
             }
             Some("stream") => {
                 let Some(stream) = event.get("stream").and_then(Value::as_str) else { return };
@@ -70,10 +80,17 @@ impl Participants {
         }
     }
     pub fn clear(&self) {
+        super::frame_tracks::frame_tracks().end_all();
         batch(|| {
             self.speaking.clear();
             self.live.clear();
+            self.last_spoke_at.clear();
         });
+    }
+
+    /// 0: not in this call yet.
+    pub fn last_spoke_at(&self, user: Id) -> f64 {
+        self.last_spoke_at.get(&user).unwrap_or(0.0)
     }
 
     pub fn is_speaking(&self, user: Id) -> bool {

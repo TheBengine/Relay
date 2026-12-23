@@ -66,7 +66,7 @@ pub fn ExpressionInfoPopout(
             freezePosition keepOpenOnTargetUnmount tooltip={tooltip} tooltipDelay={EXPRESSION_TOOLTIP_DELAY_MS}
             tooltipNudge={EXPRESSION_TOOLTIP_NUDGE_PX} render={card} shouldOpenOnClick={should_open_on_click}
             data-flx="expressions.expression-info-popout.popout">
-            <FocusRing offset={Offset::all(-2.0)}>{children}</FocusRing>
+            <FocusRing offset={Offset::all(-2.0)} data-flx="expressions.expression-info-popout.focus-ring">{children}</FocusRing>
         </Popout>
     }
 }
