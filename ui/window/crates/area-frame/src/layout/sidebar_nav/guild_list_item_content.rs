@@ -8,9 +8,11 @@ use super::guild_list_item_tooltip::GuildListItemTooltip;
 use super::use_guild_list_item_drag_and_drop::GuildListItemDragAndDrop;
 use super::use_guild_list_item_interaction::use_guild_list_item_interaction;
 use super::use_guild_list_item_state::use_guild_list_item_state;
-use crate::awaiting::rail_items::{peek_direct_selection, DirectSelectionSurface, Tooltip, TooltipText};
+use crate::layout::direct_selection_origin::{peek_direct_selection, DirectSelectionSurface};
 use ui_base::focus_ring::{FocusRing, Offset};
+use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 #[component]
 pub fn GuildListItemContent(
@@ -58,8 +60,7 @@ pub fn GuildListItemContent(
         }
     });
     jsx! {
-        <Tooltip position="right" maxWidth="xl" size="large" text={TooltipText::Render(Callback::new(render_tooltip))}
-            data-flx="app.sidebar-nav.guild-list-item-content.tooltip">
+        <Tooltip position={TooltipPosition::Right} maxWidth={TooltipMaxWidth::Xl} size={TooltipSize::Large} text={LazyText::Make(Callback::new(render_tooltip))}>
             <FocusRing
                 focusTarget={focusable_ref}
                 ringTarget={focus_ring_target_ref}

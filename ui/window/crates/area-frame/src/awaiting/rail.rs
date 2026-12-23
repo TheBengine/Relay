@@ -2,29 +2,16 @@
 
 //! What the rail asks of stores and controls that are still being written.
 
-use crate::layout::guilds_layout::rows::GuildDragItem;
+pub use base::wire::GuildFolder;
 use base::Id;
 use state::{Channel, Guild};
 use std::rc::Rc;
 use ui::hooks_shared::Shared;
-use view::prelude::*;
-
-/// features/user/state/UserSettings.ts
-#[derive(Clone, PartialEq, Debug)]
-pub struct GuildFolder {
-    /// `UNCATEGORIZED_FOLDER_ID` holds those in no folder.
-    pub id: Option<i64>,
-    pub name: Option<Str>,
-    pub color: Option<u32>,
-    pub flags: u32,
-    pub icon: Str,
-    pub guild_ids: Vec<Id>,
-}
 
 /// features/guild/state/GuildList.ts
 #[derive(Clone)]
 pub enum OrganizedItem {
-    Folder { folder: Rc<GuildFolder>, guilds: Rc<[Rc<Guild>]> },
+    Folder { folder: Rc<GuildFolder>, guilds: Vec<Rc<Guild>> },
     Guild(Rc<Guild>),
 }
 
@@ -33,7 +20,6 @@ thread_local! {
     static NO_ITEMS: Shared<OrganizedItem> = Shared::default();
     static NO_GUILDS: Shared<Rc<Guild>> = Shared::default();
     static NO_CHANNELS: Shared<Rc<Channel>> = Shared::default();
-    static GUILD_LIST_SCROLL_TOP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
 // features/guild/state/GuildList.ts: `getOrganizedGuildList()`
@@ -58,13 +44,9 @@ pub fn update_guild_folders(_folders: Vec<GuildFolder>) {}
 pub fn total_unavailable_guilds() -> usize {
     0
 }
-// features/guild/state/GuildFolderExpanded.ts: `isExpanded(id)`
-pub fn is_folder_expanded(_folder: i64) -> bool {
-    false
-}
 // features/guild/state/GuildFolderExpanded.ts: `expandedFolderIds`
 pub fn expanded_folder_ids() -> Vec<i64> {
-    Vec::new()
+    super::rail_items::expanded_folder_ids()
 }
 // features/guild/state/GuildReadState.ts: `mentionCountForGuild(id)`
 pub fn mention_count_for_guild(_guild: Id) -> u32 {
@@ -109,38 +91,4 @@ pub fn help_button_hidden() -> bool {
 // features/app/state/Initialization.ts: `isStale`, the page is drawn from the last visit's state
 pub fn is_restored_view() -> bool {
     false
-}
-// features/ui/state/Dimension.ts: `currentGuildListDimensions().scrollTop`
-pub fn guild_list_scroll_top() -> f64 {
-    GUILD_LIST_SCROLL_TOP.with(std::cell::Cell::get)
-}
-// features/ui/commands/DimensionCommands.ts: `updateGuildListScroll(scrollTop)`
-pub fn update_guild_list_scroll(scroll_top: f64) {
-    GUILD_LIST_SCROLL_TOP.with(|kept| kept.set(scroll_top));
-}
-
-// react-dnd's `useDragLayer`: is a community or a folder being dragged?
-pub fn use_is_dragging_guild_item() -> bool {
-    false
-}
-
-/// What `useDrop` answers.
-pub struct GuildDropTarget {
-    pub is_over: bool,
-    pub can_drop: bool,
-    pub drop_ref: Callback<Option<web::Element>>,
-}
-// react-dnd's `useDrop` for `GUILD_ITEM` and `GUILD_FOLDER`; `dropped` only after `can_drop` said yes
-pub fn use_guild_drop(
-    can_drop: impl Fn(&GuildDragItem) -> bool + 'static,
-    dropped: impl Fn(GuildDragItem) + 'static,
-) -> GuildDropTarget {
-    let _ = (can_drop, dropped);
-    GuildDropTarget { is_over: false, can_drop: false, drop_ref: use_callback((), |_| ()) }
-}
-
-// features/ui/tooltip/Tooltip.tsx, with position="right" type="error" maxWidth="xl" size="large"
-#[component]
-pub fn OutageTooltip(text: Str, children: Node, #[rest] rest: Attrs) -> Node {
-    jsx! { <ui::Tooltip text={text} {..rest}>{children}</ui::Tooltip> }
 }

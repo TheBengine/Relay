@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/GuildListActionButton.tsx
 
-use crate::awaiting::rail_items::{use_hover, Tooltip, TooltipText};
+use crate::awaiting::rail_items::{use_hover};
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use css::{GuildListActionButton as styles, GuildsLayout as guild_styles};
 use ui_base::accessibility::accessibility;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::motion::{self, Ease, Transition};
+use ui_base::tooltip::{Tooltip, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 #[component]
 pub fn GuildListActionButton(
@@ -30,7 +32,7 @@ pub fn GuildListActionButton(
     jsx! {
         <div className={cx![guild_styles::createGuildButton, (context_menu_open, guild_styles::contextMenuHover)]}
             data-flx={format!("{data_flx}.div")}>
-            <Tooltip position="right" size="large" text={TooltipText::Render(tooltip)} data-flx={format!("{data_flx}.tooltip")}>
+            <Tooltip position={TooltipPosition::Right} size={TooltipSize::Large} text={LazyText::Make(tooltip)}>
                 <FocusRing offset={Offset::all(-2.0)} focusTarget={button_ref} ringTarget={icon_ref} data-flx={format!("{data_flx}.focus-ring")}>
                     <button
                         type="button"

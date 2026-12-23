@@ -62,7 +62,7 @@ pub struct GuildNavigationRowsRequest<'a> {
 
 pub fn organized_item_key(item: &OrganizedItem) -> Str {
     match item {
-        OrganizedItem::Folder { folder, .. } => folder_key(folder.id),
+        OrganizedItem::Folder { folder, .. } => folder_key(folder.id.value().copied()),
         OrganizedItem::Guild(guild) => guild.id.to_string().into(),
     }
 }

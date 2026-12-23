@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Every use the rail makes of `sidebar_nav` and `dnd_types`, in one place. `standing_in`
-//! goes when those are there; then the names come from them and nothing else changes.
+//! Every use the rail makes of `sidebar_nav`, in one place.
 
 use crate::awaiting::rail::GuildFolder;
+use crate::layout::sidebar_nav::{
+    AddGuildButton, FavoritesButton, FluxerButton, GuildFolderItem, GuildListDMItem, GuildListItem,
+};
 use base::Id;
 use rustc_hash::FxHashMap;
-use standing_in::{AddGuildButton, DMListItem, FavoritesButton, FluxerButton, GuildFolderItem, GuildListItem};
-pub use standing_in::{GuildDragItem, GuildDropPosition, GuildDropResult};
 use state::{Channel, Guild};
 use std::rc::Rc;
 use view::prelude::*;
 use view::web::Element;
 
 pub type ScrollTargetRef = Callback<Option<Element>>;
+pub use crate::layout::dnd::dnd_types::{DragItemType, GuildDragItem, GuildDropPosition, GuildDropResult};
 pub type OnGuildDrop = Callback<(GuildDragItem, GuildDropResult)>;
 
 pub fn fluxer_button() -> Node {
@@ -63,7 +64,7 @@ pub fn guild_list_item(item: GuildItem) -> Node {
 
 pub struct FolderItem {
     pub folder: Rc<GuildFolder>,
-    pub guilds: Rc<[Rc<Guild>]>,
+    pub guilds: Vec<Rc<Guild>>,
     pub is_selected: bool,
     pub is_sorting_list: bool,
     pub on_guild_drop: OnGuildDrop,
@@ -98,104 +99,12 @@ pub struct DMItem {
 
 pub fn dm_list_item(item: DMItem) -> Node {
     jsx! {
-        <DMListItem
+        <GuildListDMItem
             channel={item.channel}
             isSelected={item.is_selected}
             onHoverStart={item.on_hover_start}
             onHoverEnd={item.on_hover_end}
             voiceCallActive={item.voice_call_active}
         />
-    }
-}
-
-mod standing_in {
-    use super::*;
-
-    /// layout/dnd/dnd_types.rs
-    #[derive(Clone, PartialEq, Debug)]
-    pub struct GuildDragItem {
-        /// The id of a community, or `folder-<id>`.
-        pub id: Str,
-        pub is_folder: bool,
-        pub folder_id: Option<i64>,
-    }
-
-    /// layout/dnd/dnd_types.rs, with `RelativePosition` and `DropPlacement`
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub enum GuildDropPosition {
-        Before,
-        After,
-        Inside,
-        Combine,
-    }
-
-    /// layout/dnd/dnd_types.rs
-    #[derive(Clone, PartialEq, Debug)]
-    pub struct GuildDropResult {
-        pub target_id: Str,
-        pub position: GuildDropPosition,
-        pub target_is_folder: bool,
-        pub target_folder_id: Option<i64>,
-    }
-
-    #[component]
-    pub fn FluxerButton() -> Node {
-        Node::Empty
-    }
-
-    #[component]
-    pub fn FavoritesButton() -> Node {
-        Node::Empty
-    }
-
-    #[component]
-    pub fn AddGuildButton() -> Node {
-        Node::Empty
-    }
-
-    #[component]
-    pub fn GuildListItem(
-        is_sorting_list: bool,
-        guild: Rc<Guild>,
-        is_selected: bool,
-        guild_index: Option<usize>,
-        selected_guild_index: Option<usize>,
-        on_guild_drop: Option<OnGuildDrop>,
-        disable_drag: bool,
-        inside_folder_id: Option<i64>,
-        is_last_inside_folder: bool,
-        scroll_target_ref: Option<ScrollTargetRef>,
-    ) -> Node {
-        let _ = (is_sorting_list, is_selected, guild_index, selected_guild_index, on_guild_drop);
-        let _ = (disable_drag, inside_folder_id, is_last_inside_folder);
-        jsx! { <div ref={scroll_target_ref} data-guild-id={guild.id.to_string()} /> }
-    }
-
-    #[component]
-    pub fn GuildFolderItem(
-        folder: Rc<GuildFolder>,
-        guilds: Rc<[Rc<Guild>]>,
-        is_selected: bool,
-        is_sorting_list: bool,
-        on_guild_drop: OnGuildDrop,
-        guild_navigation_indexes: Rc<FxHashMap<Id, usize>>,
-        selected_guild_index: Option<usize>,
-        register_scroll_target: Callback<Str, ScrollTargetRef>,
-    ) -> Node {
-        let _ = (folder, guilds, is_selected, is_sorting_list, on_guild_drop);
-        let _ = (guild_navigation_indexes, selected_guild_index, register_scroll_target);
-        Node::Empty
-    }
-
-    #[component]
-    pub fn DMListItem(
-        channel: Rc<Channel>,
-        is_selected: bool,
-        on_hover_start: Callback<Id>,
-        on_hover_end: Callback<Id>,
-        voice_call_active: bool,
-    ) -> Node {
-        let _ = (channel, is_selected, on_hover_start, on_hover_end, voice_call_active);
-        Node::Empty
     }
 }

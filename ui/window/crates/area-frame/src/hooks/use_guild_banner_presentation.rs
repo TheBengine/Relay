@@ -4,10 +4,11 @@
 use super::guild_banner_collapse::*;
 use super::use_animated_image_url::use_animated_image_url;
 use super::use_should_animate::ShouldAnimateKind;
-use crate::awaiting::rail_items::{clamp_wide_asset_aspect_ratio, guild_banner_url, SIDEBAR_WIDTH_DEFAULT};
+use crate::awaiting::rail_items::{clamp_wide_asset_aspect_ratio, guild_banner_url};
 use base::constants::guild_constants::guild_features;
 use state::Guild;
 use ui_base::motion::{use_motion_value, use_transform, MotionValue};
+use ui_base::state::sidebar_width::SIDEBAR_WIDTH_DEFAULT;
 use view::prelude::*;
 
 const HEADER_FALLBACK_HEIGHT: f64 = 56.0;

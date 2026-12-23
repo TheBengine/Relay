@@ -11,7 +11,7 @@ use super::voice_badge::VoiceBadge;
 use crate::awaiting::rail_items::{
     guild_folder_context_menu, guild_is_unread, is_folder_expanded, is_keyboard_activation_key, is_light_theme,
     mention_count_for_guild, open_context_menu_from_event, toggle_folder_expanded, use_hover, AnimeFlx,
-    MentionBadgeAnimated, Tooltip, TooltipText, FLX,
+    MentionBadgeAnimated, FLX,
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use crate::layout::dnd::dnd_types::{DragItemType, GuildDragItem};
@@ -21,13 +21,15 @@ use base::wire::GuildFolder;
 use base::{tr, Id};
 use css::{GuildFolderItem as styles, GuildsLayout as guild_styles};
 use router::use_location;
+use rustc_hash::FxHashMap;
 use state::Guild;
-use std::collections::HashMap;
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::motion::{self, AnimatePresence, Initial, Transition};
+use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 fn yes(is: bool) -> Option<&'static str> {
     is.then_some("true")
@@ -41,7 +43,7 @@ pub fn GuildFolderItem(
     is_selected: bool,
     is_sorting_list: bool,
     on_guild_drop: OnGuildDrop,
-    guild_navigation_indexes: Rc<HashMap<Id, usize>>,
+    guild_navigation_indexes: Rc<FxHashMap<Id, usize>>,
     selected_guild_index: Option<usize>,
     register_scroll_target: Option<Callback<Str, Callback<Option<web::Element>>>>,
 ) -> Node {
@@ -233,8 +235,7 @@ pub fn GuildFolderItem(
             data-hovered={yes(should_show_hover_state)}
         >
             <AnimatePresence initial={false}>{expanded_folder_background}</AnimatePresence>
-            <Tooltip position="right" maxWidth="xl" size="large" text={TooltipText::Render(Callback::new(tooltip))}
-                data-flx="app.sidebar-nav.guild-folder-item.tooltip">
+            <Tooltip position={TooltipPosition::Right} maxWidth={TooltipMaxWidth::Xl} size={TooltipSize::Large} text={LazyText::Make(Callback::new(tooltip))}>
                 <FocusRing
                     focusTarget={focusable_ref}
                     ringTarget={focus_ring_target_ref}

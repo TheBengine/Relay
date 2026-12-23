@@ -5,8 +5,10 @@
 use base::Id;
 use state::User;
 use std::rc::Rc;
+use ui::commands::modal_commands;
 use ui::components::BaseAvatar;
 use ui::keybind_hint::KeyCombo;
+use ui_base::theme::windows_font;
 use view::prelude::*;
 
 // ---- people, status, names ----
@@ -126,11 +128,6 @@ pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("va
 
 // ---- layers ----
 
-/// features/app/components/dialogs/Modals.tsx
-#[component]
-pub fn Modals() -> Node {
-    Node::Empty
-}
 /// features/ui/popover/PopoverPopouts.tsx
 #[component]
 pub fn Popouts() -> Node {
@@ -152,7 +149,9 @@ pub fn VoiceOverlays() -> Node {
     Node::Empty
 }
 /// features/ui/state/LayerManager.ts `init`
-pub fn start_layer_manager() {}
+pub fn start_layer_manager() {
+    ui::state::layer_manager().init();
+}
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
 pub fn show_info_toast(text: Str, _timeout_ms: u32) {
     web::console::info_1(&text.as_str().into());
@@ -164,7 +163,7 @@ pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Opti
 }
 /// features/ui/state/Modal.ts `hasModalOpen`
 pub fn has_modal_open() -> bool {
-    false
+    ui::commands::modal_commands::has_modal_open()
 }
 /// features/ui/state/Popout.ts `getPopouts().length > 0`
 pub fn has_popouts_open() -> bool {
@@ -192,12 +191,12 @@ pub fn focus_composer(enter_keyboard_mode: bool) {
 // ---- dialogs ----
 
 /// features/ui/commands/ModalCommands.ts `push(modal(...))`
-pub fn push_modal(_render: impl Fn() -> Node + 'static) {
-    web::console::warn_1(&"dialogs cannot be opened yet".into());
+pub fn push_modal(render: impl Fn() -> Node + 'static) {
+    modal_commands::push(modal_commands::modal(render));
 }
 /// features/ui/commands/ModalCommands.ts `pushToPortalHost`
-pub fn push_modal_to_portal_host(render: impl Fn() -> Node + 'static, _portal_host: &HtmlElement) {
-    push_modal(render);
+pub fn push_modal_to_portal_host(render: impl Fn() -> Node + 'static, portal_host: &HtmlElement) {
+    modal_commands::push_to_portal_host(modal_commands::modal(render), portal_host.clone());
 }
 /// features/app/components/dialogs/ConfirmModal.tsx
 #[component]
@@ -215,7 +214,7 @@ pub fn ConfirmModal(
 }
 /// features/auth/commands/AuthenticationCommands.ts `logout`
 pub fn logout() {
-    web::console::warn_1(&"signing out is not there yet".into());
+    wasm_bindgen_futures::spawn_local(host::session::session().logout(true));
 }
 
 // ---- the bars ----
@@ -279,10 +278,12 @@ pub fn set_custom_css_off(_off: bool) {}
 
 /// features/theme/state/WindowsFont.ts `useFluxerSans || nagbarDismissed`
 pub fn windows_font_settled() -> bool {
-    true
+    windows_font().use_fluxer_sans() || windows_font().nagbar_dismissed()
 }
 /// features/theme/state/WindowsFont.ts `dismissNagbar`
-pub fn dismiss_windows_font_bar() {}
+pub fn dismiss_windows_font_bar() {
+    windows_font().dismiss_nagbar();
+}
 /// UserSettingsModal on `advanced_settings`, at the row `advanced-windows-fluxer-sans`
 pub fn open_windows_font_setting() {
     state::slots::OPEN_USER_SETTINGS.call(Some("advanced_settings"));
@@ -348,69 +349,4 @@ pub trait SubmittedForm<T>: Copy + 'static {
     fn is_submitting(self) -> bool;
     /// lib/forms `handleError`: shows the server's errors at their fields; `path_map` renames them.
     fn handle_error(self, error: &host::http::Error, default_error_field: &'static str, path_map: &[(&'static str, &'static str)]);
-}
-
-// ---- features/ui/state/SidebarWidth.ts, whole ----
-
-pub const SIDEBAR_WIDTH_MIN: f64 = 200.0;
-pub const SIDEBAR_WIDTH_MAX: f64 = 480.0;
-pub const SIDEBAR_WIDTH_DEFAULT: f64 = 320.0;
-
-pub fn clamp_sidebar_width(value: f64) -> f64 {
-    // `Math.round`
-    (value + 0.5).floor().clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
-}
-fn parse_sidebar_width(value: Option<Str>) -> Option<f64> {
-    value?.trim().parse::<f64>().ok().filter(|width| width.is_finite()).map(clamp_sidebar_width)
-}
-fn stored_sidebar_width() -> Option<f64> {
-    parse_sidebar_width(host::storage::app().get(host::storage::keys::UI_SIDEBAR_WIDTH))
-}
-
-rx::store! {
-    pub fn sidebar_width() -> SidebarWidth = SidebarWidth {
-        width: Obs::new(stored_sidebar_width()),
-        _outside: host::storage::app().on_change(|change| {
-            if change.external && change.key.as_deref() == Some(host::storage::keys::UI_SIDEBAR_WIDTH) {
-                sidebar_width().width.set(stored_sidebar_width());
-            }
-        }),
-    };
-}
-pub struct SidebarWidth {
-    width: Obs<Option<f64>>,
-    _outside: host::Subscription,
-}
-impl SidebarWidth {
-    pub fn width(&self) -> Option<f64> {
-        self.width.get()
-    }
-    pub fn css_value(&self) -> Option<Str> {
-        self.width().map(ui::theme::rem_from_px)
-    }
-    pub fn set_width(&self, width: f64, persist: bool) -> f64 {
-        let clamped = clamp_sidebar_width(width);
-        self.width.set(Some(clamped));
-        if persist {
-            host::storage::app().set(host::storage::keys::UI_SIDEBAR_WIDTH, clamped.to_string());
-        }
-        clamped
-    }
-    pub fn reset(&self) {
-        self.width.set(None);
-        host::storage::app().remove(host::storage::keys::UI_SIDEBAR_WIDTH);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stored_width() {
-        let read = |text: &'static str| parse_sidebar_width(Some(text.into()));
-        assert_eq!(parse_sidebar_width(None), None);
-        assert_eq!((read(""), read("wide")), (None, None));
-        assert_eq!((read("12"), read("333.5"), read("9000")), (Some(200.0), Some(334.0), Some(480.0)));
-    }
 }

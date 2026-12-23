@@ -3,8 +3,6 @@
 //! What the rows of the rail and the hooks beside them still wait for.
 
 mod controls;
-pub mod dnd;
-pub mod drop_geometry;
 mod hover;
 
 pub use controls::*;
@@ -16,7 +14,6 @@ use base::perm::Permissions;
 use base::wire::VoiceState;
 use base::Id;
 use state::{slots, Channel, Guild, User};
-use std::cell::RefCell;
 use std::rc::Rc;
 use ui::keybind_hint::keybind_utils::KeyCombo;
 use view::prelude::*;
@@ -41,33 +38,6 @@ pub fn select_channel(guild: Id, channel: Option<Id>) {
 /// state: NavigationCommands.selectGuild, without looking for the community's first channel.
 pub fn select_guild(guild: Id, channel: Option<Id>) {
     select_channel(guild, channel);
-}
-
-/// `components/layout/DirectSelectionOrigin.ts`, which the channel lists use too.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DirectSelectionSurface {
-    GuildRail,
-}
-thread_local! {
-    static MARKED_SURFACES: RefCell<Vec<DirectSelectionSurface>> = const { RefCell::new(Vec::new()) };
-}
-pub fn mark_direct_selection(surface: DirectSelectionSurface) {
-    MARKED_SURFACES.with_borrow_mut(|marked| {
-        if !marked.contains(&surface) {
-            marked.push(surface);
-        }
-    });
-}
-pub fn peek_direct_selection(surface: DirectSelectionSurface) -> bool {
-    MARKED_SURFACES.with_borrow(|marked| marked.contains(&surface))
-}
-/// For the list, which scrolls to a community chosen elsewhere.
-pub fn consume_direct_selection(surface: DirectSelectionSurface) -> bool {
-    MARKED_SURFACES.with_borrow_mut(|marked| {
-        let before = marked.len();
-        marked.retain(|known| *known != surface);
-        marked.len() != before
-    })
 }
 
 // ---- channels, communities, people ----
@@ -129,6 +99,10 @@ rx::store!(fn expanded_folders() -> ObsSet<i64> = ObsSet::new(););
 /// state: GuildFolderExpanded.isExpanded, which is also kept between two starts.
 pub fn is_folder_expanded(folder: i64) -> bool {
     expanded_folders().contains(&folder)
+}
+/// state: GuildFolderExpanded.expandedFolderIds
+pub fn expanded_folder_ids() -> Vec<i64> {
+    expanded_folders().values()
 }
 /// state: GuildFolderExpanded.toggleExpanded
 pub fn toggle_folder_expanded(folder: i64) {
@@ -229,8 +203,6 @@ pub fn show_collapsed_unread_dms_badge() -> bool {
 pub fn show_incoming_friend_request_badge() -> bool {
     true
 }
-/// ui: SidebarWidth.SIDEBAR_WIDTH_DEFAULT
-pub const SIDEBAR_WIDTH_DEFAULT: f64 = 320.0;
 /// state: RuntimeConfig.directMessagesDisabled
 pub fn direct_messages_disabled() -> bool {
     false
@@ -249,7 +221,7 @@ pub fn single_community_enabled() -> bool {
 }
 /// state: Theme.effectiveTheme === ThemeTypes.LIGHT
 pub fn is_light_theme() -> bool {
-    false
+    ui_base::theme::theme().effective_theme() == ui_base::theme::ThemeType::Light
 }
 /// state: UserSettings.getGifAutoPlay
 pub fn get_gif_auto_play() -> bool {

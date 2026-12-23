@@ -7,6 +7,7 @@ use super::navigation_rows::organized_item_key;
 use super::rows::{GuildDragItem, GuildDropPosition, GuildDropResult};
 use crate::awaiting::rail::{GuildFolder, OrganizedItem};
 use base::constants::user_constants::{DEFAULT_GUILD_FOLDER_ICON, UNCATEGORIZED_FOLDER_ID};
+use base::wire::Field;
 use base::Id;
 
 /// One place in the rail.
@@ -21,18 +22,29 @@ fn folder_id_of_key(key: &str) -> Option<i64> {
     key.strip_prefix("folder-")?.parse().ok()
 }
 
+fn id_of(folder: &GuildFolder) -> Option<i64> {
+    folder.id.value().copied()
+}
+
 fn next_folder_id(folders: &[GuildFolder]) -> i64 {
-    folders.iter().filter_map(|folder| folder.id).fold(0, i64::max) + 1
+    folders.iter().filter_map(id_of).fold(0, i64::max) + 1
 }
 
 fn new_folder(id: i64, guild_ids: Vec<Id>) -> GuildFolder {
-    GuildFolder { id: Some(id), name: None, color: None, flags: 0, icon: DEFAULT_GUILD_FOLDER_ICON.into(), guild_ids }
+    GuildFolder {
+        id: Field::Is(id),
+        name: Field::Null,
+        color: Field::Null,
+        flags: Field::Is(0),
+        icon: Field::Is(DEFAULT_GUILD_FOLDER_ICON.into()),
+        guild_ids,
+    }
 }
 
 fn top_level_items(folders: &[GuildFolder]) -> Vec<TopLevelItem> {
     let mut items = Vec::new();
     for folder in folders {
-        if folder.id == Some(UNCATEGORIZED_FOLDER_ID) {
+        if id_of(folder) == Some(UNCATEGORIZED_FOLDER_ID) {
             items.extend(folder.guild_ids.iter().copied().map(TopLevelItem::Guild));
         } else if !folder.guild_ids.is_empty() {
             items.push(TopLevelItem::Folder(folder.clone()));
@@ -80,7 +92,7 @@ fn insert_index(position: GuildDropPosition, target: usize) -> usize {
 
 fn move_guild_into_folder(folders: &[GuildFolder], source: Id, target_folder: Option<i64>) -> Vec<GuildFolder> {
     let mut folders = without_guild(folders, source);
-    for folder in folders.iter_mut().filter(|folder| folder.id == target_folder) {
+    for folder in folders.iter_mut().filter(|folder| id_of(folder) == target_folder) {
         folder.guild_ids.push(source);
     }
     folders
@@ -94,7 +106,7 @@ fn move_guild_within_folder(
     position: GuildDropPosition,
 ) -> Vec<GuildFolder> {
     let mut folders = without_guild(folders, source);
-    for folder in folders.iter_mut().filter(|folder| folder.id == Some(target_folder)) {
+    for folder in folders.iter_mut().filter(|folder| id_of(folder) == Some(target_folder)) {
         let index = folder.guild_ids.iter().position(|id| Some(*id) == target);
         let index = index.map_or(folder.guild_ids.len(), |index| insert_index(position, index));
         folder.guild_ids.insert(index, source);
@@ -117,7 +129,7 @@ fn move_guild_beside_folder(
     position: GuildDropPosition,
 ) -> Option<Vec<GuildFolder>> {
     let place = |items: &[TopLevelItem]| {
-        items.iter().position(|item| matches!(item, TopLevelItem::Folder(folder) if folder.id == target_folder))
+        items.iter().position(|item| matches!(item, TopLevelItem::Folder(folder) if id_of(folder) == target_folder))
     };
     let original = place(&top_level_items(folders))?;
     let mut items = top_level_items(&without_guild(folders, source));

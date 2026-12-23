@@ -22,19 +22,19 @@ use crate::hooks::navigation_list::{
     use_navigation_list, NavigationAlignment, NavigationList, NavigationListOptions, NavigationRow,
 };
 use crate::layout::direct_selection_origin::{consume_direct_selection, DirectSelectionSurface};
-use crate::layout::dnd::use_stale_drag_recovery::use_stale_drag_recovery;
+use crate::layout::dnd::dnd_types::DragItemType;
 use base::{tr, Id};
 use css::GuildsLayout as styles;
 use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use ui::accessibility::accessibility;
 use ui::hooks_shared::{
-    use_drag_auto_scroll, use_hover_deferred_ordered_items, use_roving_focus_list, DragAutoScroll, DragAutoScrollAxis,
-    HoverDeferredOrder, RovingFocus, Shared,
+    use_hover_deferred_ordered_items, use_roving_focus_list, HoverDeferredOrder, RovingFocus, Shared,
 };
 use ui::scroller::{use_scroller, Reveal, Scroller, ScrollerHandle};
 use ui::unread_indicators::{use_floating_unread_target_registry, FloatingUnreadTarget, VerticalEdge};
 use ui::utils::later;
+use ui_base::dnd::{use_drag_auto_scroll, use_drag_layer, use_stale_drag_recovery, DragAutoScrollAxis};
 use ui_base::state::keyboard_mode;
 use view::prelude::*;
 
@@ -144,7 +144,10 @@ fn reveal(scroller: ScrollerHandle, node: &HtmlElement, edge: VerticalEdge) {
 /// The rail at the left: direct messages, communities and folders.
 #[component]
 pub fn GuildList(inert: bool) -> Node {
-    let is_dragging = rail::use_is_dragging_guild_item();
+    let is_dragging = use_drag_layer(|monitor| {
+        let dragged = monitor.get_item_type().filter(|_| monitor.is_dragging());
+        dragged.is_some_and(|kind| [DragItemType::GuildItem.as_str(), DragItemType::GuildFolder.as_str()].contains(&kind))
+    });
     use_stale_drag_recovery(is_dragging);
     let reduced_motion = accessibility().use_reduced_motion();
     let visibility = guild_navigation_visibility();
@@ -158,11 +161,8 @@ pub fn GuildList(inert: bool) -> Node {
     let visible_unavailable_count = use_visible_unavailable_count();
     let has_unavailable_guilds = visible_unavailable_count > 0;
     let registry = use_floating_unread_target_registry();
-    use_drag_auto_scroll(DragAutoScroll {
-        active: is_dragging,
-        axis: DragAutoScrollAxis::default(),
-        get_scroll_element: use_callback((), move |()| scroller.viewport()),
-    });
+    let get_scroll_element = use_callback((), move |()| scroller.viewport());
+    use_drag_auto_scroll(is_dragging, DragAutoScrollAxis::Vertical, get_scroll_element);
     let dms = use_inline_dms(is_dragging, reduced_motion);
     let revision = |row: &DMListRow| format!("{}:{}", row.channel.id, row.pending_removal);
     let dm_layout_revision: Str = dms.rows.iter().map(revision).collect::<Vec<_>>().join("|").into();

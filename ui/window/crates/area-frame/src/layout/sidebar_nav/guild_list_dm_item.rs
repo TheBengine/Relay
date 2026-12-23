@@ -7,8 +7,7 @@ use super::voice_badge::{VoiceBadge, VoiceBadgeActivity};
 use crate::awaiting::rail_items::{
     channel_unread_state, dm_display_name, group_dm_avatar, has_active_call, has_unread, is_dm_directly_muted,
     mention_count, nickname, open_context_menu_from_event, select_channel, use_hover, voice_channel_icon,
-    voice_states_in_dm, AvatarStack, ChannelUnreadState, LongPressable, MentionBadgeAnimated, StatusAwareAvatar, Tooltip,
-    TooltipText,
+    voice_states_in_dm, AvatarStack, ChannelUnreadState, LongPressable, MentionBadgeAnimated, StatusAwareAvatar,
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use crate::hooks::use_sidebar_voice_summary::{
@@ -24,7 +23,9 @@ use ui_base::accessibility::accessibility;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::motion::{self, AnimatePresence, Ease, Transition};
 use ui_base::state::keyboard_mode;
+use ui_base::tooltip::{Tooltip, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 pub fn resolve_dm_list_item_unread_state(channel: Id) -> ChannelUnreadState {
     let shows_faded = accessibility().show_faded_unread_on_muted_channels();
@@ -124,9 +125,9 @@ fn ResolvedDMListItem(
     let should_show_hover_state = is_hovering || context_menu_open;
     let indicator_target = resolve_guild_list_indicator_bar_target(is_selected, should_show_hover_state);
     let tooltip_content = if voice.has_voice_activity {
-        TooltipText::Render(Callback::new(move |()| call_tooltip(&display_name, &voice.voice_rows, id)))
+        LazyText::Make(Callback::new(move |()| call_tooltip(&display_name, &voice.voice_rows, id)))
     } else {
-        TooltipText::Text(display_name)
+        LazyText::Text(display_name)
     };
     let show_controls = should_show_hover_state || (keyboard_mode_enabled && is_focused.get());
     let reduced = accessibility().use_reduced_motion();
@@ -142,7 +143,7 @@ fn ResolvedDMListItem(
         }
     };
     jsx! {
-        <Tooltip position="right" size="large" text={tooltip_content} data-flx="app.sidebar-nav.guild-list-dm-item.dm-list-item.tooltip">
+        <Tooltip position={TooltipPosition::Right} size={TooltipSize::Large} text={tooltip_content}>
             <LongPressable
                 className={cx![
                     guild_styles::dmListItem,

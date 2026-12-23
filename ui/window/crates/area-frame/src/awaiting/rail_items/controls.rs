@@ -2,7 +2,6 @@
 
 use super::{formatting_locale, media_url, GuildCounts};
 use base::constants::channel_constants::channel_types;
-use base::wire;
 use state::{slots, Channel, User};
 use std::rc::Rc;
 use ui::components::BaseAvatar;
@@ -11,31 +10,6 @@ use view::prelude::*;
 
 /// `flxElementClassName` puts it before the classes of every element of our own.
 pub const FLX: &str = "flx-element";
-
-/// ui-base: features/ui/tooltip/Tooltip.tsx. Only names its child; nothing appears yet.
-#[derive(Clone, PartialEq)]
-pub enum TooltipText {
-    Text(Str),
-    /// Drawn when the tooltip opens.
-    Render(Callback<(), Node>),
-}
-#[component]
-pub fn Tooltip(
-    text: TooltipText,
-    position: &'static str,
-    #[default("default")] size: &'static str,
-    #[default("default")] max_width: &'static str,
-    children: Node,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (position, size, max_width);
-    let child = children.only();
-    let mut more = rest.without(&["data-flx"]);
-    if let (TooltipText::Text(text), None) = (text, child.attrs().get("aria-label")) {
-        more = more.set("aria-label", text);
-    }
-    child.with_attrs(more)
-}
 
 /// ui: features/app/components/LongPressable.tsx. Without the press of a finger, which only opens mobile sheets.
 #[component]

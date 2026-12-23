@@ -7,7 +7,7 @@ use crate::awaiting::rail_items::{
     direct_messages_disabled, dm_channels, fluxer_button_context_menu, friends_disabled, has_unread,
     incoming_friend_request_count, inline_dms_collapsed, open_context_menu_from_event, personal_notes_enabled,
     selected_channel_id, show_collapsed_unread_dms_badge, show_incoming_friend_request_badge, use_hover,
-    MentionBadgeAnimated, Tooltip, TooltipText,
+    MentionBadgeAnimated, 
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use base::{tr, Id};
@@ -16,7 +16,9 @@ use icons::ChatCircleIcon;
 use router::use_location;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::motion::{self, AnimatePresence, Ease, Transition};
+use ui_base::tooltip::{Tooltip, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 /// `Routes.isHomeRoute`, without the pages Relay has not.
 fn is_home_route(pathname: &str) -> bool {
@@ -75,7 +77,7 @@ pub fn FluxerButton() -> Node {
     let indicator_target = resolve_guild_list_indicator_bar_target(is_selected, should_show_hover_state);
     let is_active = should_show_hover_state || is_selected;
     jsx! {
-        <Tooltip position="right" size="large" text={TooltipText::Text(home)} data-flx="app.sidebar-nav.fluxer-button.tooltip">
+        <Tooltip position={TooltipPosition::Right} size={TooltipSize::Large} text={LazyText::Text(home)}>
             <FocusRing offset={Offset::all(-2.0)} focusTarget={button_ref} ringTarget={icon_ref} data-flx="app.sidebar-nav.fluxer-button.focus-ring">
                 <button
                     type="button"

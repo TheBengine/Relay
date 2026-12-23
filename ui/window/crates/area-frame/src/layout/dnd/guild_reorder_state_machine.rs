@@ -2,8 +2,9 @@
 // From fluxer_app/src/features/app/components/layout/dnd/GuildReorderStateMachine.ts
 
 use super::dnd_types::{GuildDragItem, GuildDropPosition, GuildDropResult};
-use crate::awaiting::rail_items::drop_geometry::{
-    resolve_vertical_drop_edge, resolve_vertical_drop_zone, VerticalDropRect, VerticalDropZone,
+use ui_base::dnd::{
+    get_vertical_drop_target_height, resolve_vertical_drop_edge, resolve_vertical_drop_zone, RelativePosition,
+    ResolvedVerticalDropZone, VerticalDropRect,
 };
 use view::Str;
 
@@ -64,11 +65,11 @@ pub fn select_intent(
     client_y: f64,
     target_rect: VerticalDropRect,
 ) -> Option<GuildReorderIntent> {
-    if !can_drop(item, target) || target_rect.height() <= 0.0 {
+    if !can_drop(item, target) || get_vertical_drop_target_height(target_rect) <= 0.0 {
         return None;
     }
     let is_before =
-        || item.is_folder || resolve_vertical_drop_zone(client_y, target_rect, 0.25) == VerticalDropZone::Before;
+        || item.is_folder || resolve_vertical_drop_zone(client_y, target_rect, 0.25) == ResolvedVerticalDropZone::Before;
     Some(match target {
         GuildReorderTarget::Folder { .. } if is_before() => target.before(),
         GuildReorderTarget::Folder { .. } => target.intent(GuildReorderIndicator::Inside, GuildDropPosition::Inside),
@@ -78,7 +79,7 @@ pub fn select_intent(
             ..target.intent(GuildReorderIndicator::Combine, GuildDropPosition::Combine)
         },
         GuildReorderTarget::FolderGuild { is_terminal, .. } => {
-            if *is_terminal && resolve_vertical_drop_edge(client_y, target_rect) == VerticalDropZone::After {
+            if *is_terminal && resolve_vertical_drop_edge(client_y, target_rect) == RelativePosition::After {
                 target.intent(GuildReorderIndicator::Bottom, GuildDropPosition::After)
             } else {
                 target.before()

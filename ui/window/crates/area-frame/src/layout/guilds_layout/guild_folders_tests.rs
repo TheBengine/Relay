@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
+use crate::layout::dnd::dnd_types::DragItemType;
 use state::Guild;
 use std::rc::Rc;
 
@@ -37,7 +38,7 @@ fn organized(folders: &[GuildFolder]) -> Vec<OrganizedItem> {
 
 fn drop_on(item: (&'static str, Option<i64>), target: (&'static str, Option<i64>), position: GuildDropPosition) -> Option<String> {
     let folders = folders();
-    let item = GuildDragItem { id: item.0.into(), is_folder: item.0.starts_with("folder-"), folder_id: item.1 };
+    let item = GuildDragItem { kind: DragItemType::GuildItem, id: item.0.into(), is_folder: item.0.starts_with("folder-"), folder_id: item.1 };
     let result = GuildDropResult {
         target_id: target.0.into(),
         position,
@@ -47,7 +48,7 @@ fn drop_on(item: (&'static str, Option<i64>), target: (&'static str, Option<i64>
     let after = apply_guild_folder_drop(&folders, &organized(&folders), &item, &result)?;
     let shown = |folder: &GuildFolder| {
         let guilds: Vec<_> = folder.guild_ids.iter().map(Id::to_string).collect();
-        format!("{}[{}]", folder.id.unwrap(), guilds.join(" "))
+        format!("{}[{}]", id_of(folder).unwrap(), guilds.join(" "))
     };
     Some(after.iter().map(shown).collect::<Vec<_>>().join(" "))
 }

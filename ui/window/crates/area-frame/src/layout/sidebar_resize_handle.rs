@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/SidebarResizeHandle.tsx
 
-use crate::awaiting::user_area::{
+use ui_base::state::sidebar_width::{
     clamp_sidebar_width as clamp_width, sidebar_width, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
 };
 use base::tr;

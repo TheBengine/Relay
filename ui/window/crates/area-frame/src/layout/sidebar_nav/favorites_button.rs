@@ -4,7 +4,7 @@
 use super::guild_list_indicator::resolve_guild_list_indicator_bar_target;
 use crate::awaiting::rail_items::{
     favorites_guild_context_menu, open_context_menu_from_event, select_channel, use_hover, validated_favorites_channel,
-    Tooltip, TooltipText,
+    
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use base::{tr, Id};
@@ -14,7 +14,9 @@ use router::use_location;
 use ui_base::accessibility::accessibility;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::motion::{self, AnimatePresence, Ease, Transition};
+use ui_base::tooltip::{Tooltip, TooltipPosition, TooltipSize};
 use view::prelude::*;
+use view::LazyText;
 
 const FAVORITES_ROUTE: &str = "/channels/@favorites";
 
@@ -32,7 +34,7 @@ pub fn FavoritesButton(class_name: Option<Str>) -> Node {
         return Node::Empty;
     }
     jsx! {
-        <Tooltip position="right" size="large" text={TooltipText::Text(tr!("Favourites"))} data-flx="app.sidebar-nav.favorites-button.tooltip">
+        <Tooltip position={TooltipPosition::Right} size={TooltipSize::Large} text={LazyText::Text(tr!("Favourites"))}>
             <FocusRing offset={Offset::all(-2.0)} focusTarget={button_ref} ringTarget={icon_ref} data-flx="app.sidebar-nav.favorites-button.focus-ring">
                 <button
                     type="button"

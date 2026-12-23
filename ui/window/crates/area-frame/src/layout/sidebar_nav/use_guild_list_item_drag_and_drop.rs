@@ -2,13 +2,13 @@
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/UseGuildListItemDragAndDrop.ts
 
 use super::guild_list_item_props::{GuildListItemProps, OnGuildDrop};
-use crate::awaiting::rail_items::dnd::{use_drag, use_drop, DragSpec, DropMonitor, DropSpec};
-use crate::awaiting::rail_items::drop_geometry::VerticalDropRect;
 use crate::layout::dnd::dnd_types::{DragItemType, GuildDragItem};
 use crate::layout::dnd::guild_reorder_state_machine::{
     can_drop, select_intent, GuildReorderIndicator, GuildReorderIntent, GuildReorderTarget,
 };
-use crate::layout::dnd::use_drag_target_rect::use_drag_target_rect;
+use ui_base::dnd::{
+    get_empty_image, use_drag, use_drag_target_rect, use_drop, DragPreviewOptions, DragSpec, DropSpec, VerticalDropRect,
+};
 use view::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -31,7 +31,7 @@ pub fn use_rail_drag_and_drop(
 ) -> GuildListItemDragAndDrop {
     // The indicator, and the community that would become a folder together with this one.
     let shown = use_state(|| (None::<GuildReorderIndicator>, None::<Str>));
-    let get_drop_target_rect = use_drag_target_rect(item_ref);
+    let target_rect = use_drag_target_rect(item_ref);
     let reset = move || shown.set((None, None));
     // The one that cannot be shown on this kind of row.
     let foreign = match target {
@@ -39,45 +39,51 @@ pub fn use_rail_drag_and_drop(
         _ => GuildReorderIndicator::Inside,
     };
     let intent_at = with!((target) move |item: &GuildDragItem, y: f64, rect: web::DomRect| -> Option<GuildReorderIntent> {
-        select_intent(item, &target, y, VerticalDropRect { top: rect.top(), bottom: rect.bottom() })
+        select_intent(item, &target, y, VerticalDropRect::from(&rect))
     });
-    let drag = use_drag(DragSpec {
-        kind: item.kind,
-        item,
-        can_drag: !disable_drag,
-        end: Callback::new(move |()| reset()),
-        empty_preview: true,
+    let (is_dragging, drag_connector_ref, preview) = use_drag((item.clone(), disable_drag), || {
+        DragSpec::new(item.kind.as_str())
+            .item(item)
+            .can_drag(!disable_drag)
+            .end(move |_, _| reset())
+            .collect(|monitor| monitor.is_dragging())
     });
-    let drop = use_drop(DropSpec {
-        accept: &[DragItemType::GuildItem, DragItemType::GuildFolder],
-        can_drop: Callback::new(with!((target) move |item: GuildDragItem| can_drop(&item, &target))),
-        hover: Callback::new(with!((target, intent_at) move |(item, monitor): (GuildDragItem, DropMonitor)| {
-            if !can_drop(&item, &target) {
-                return reset();
-            }
-            let Some((_, y)) = monitor.client_offset else { return };
-            let Some(rect) = get_drop_target_rect.call(()) else { return };
-            match intent_at(&item, y, rect).filter(|intent| intent.indicator != foreign) {
-                Some(intent) => shown.set((Some(intent.indicator), intent.combine_source_guild_id)),
-                None => reset(),
-            }
-        })),
-        drop: Callback::new(move |(item, monitor): (GuildDragItem, DropMonitor)| {
-            if !monitor.can_drop {
+    use_effect(preview.clone(), move || {
+        preview.connect_with(
+            &get_empty_image(),
+            DragPreviewOptions { capture_dragging_state: true, ..DragPreviewOptions::default() },
+        );
+    });
+    let (is_over, drop_connector_ref) = use_drop((target.clone(), on_guild_drop.clone()), || {
+        DropSpec::<GuildDragItem>::new([DragItemType::GuildItem.as_str(), DragItemType::GuildFolder.as_str()])
+            .can_drop(with!((target) move |item, _| can_drop(&item, &target)))
+            .hover(with!((target, intent_at) move |item, monitor| {
+                if !can_drop(&item, &target) {
+                    return reset();
+                }
+                let Some(at) = monitor.get_client_offset() else { return };
+                let Some(rect) = target_rect.get() else { return };
+                match intent_at(&item, at.y, rect).filter(|intent| intent.indicator != foreign) {
+                    Some(intent) => shown.set((Some(intent.indicator), intent.combine_source_guild_id)),
+                    None => reset(),
+                }
+            }))
+            .drop(move |item, monitor| {
+                if !monitor.can_drop() {
+                    reset();
+                    return None;
+                }
+                let node = item_ref.get()?;
+                let at = monitor.get_client_offset()?;
+                let result = intent_at(&item, at.y, node.get_bounding_client_rect()).map(|intent| intent.result);
+                if let (Some(result), Some(on_guild_drop)) = (&result, &on_guild_drop) {
+                    on_guild_drop.call((GuildDragItem::clone(&item), result.clone()));
+                }
                 reset();
-                return None;
-            }
-            let node = item_ref.get()?;
-            let (_, y) = monitor.client_offset?;
-            let result = intent_at(&item, y, node.get_bounding_client_rect()).map(|intent| intent.result);
-            if let (Some(result), Some(on_guild_drop)) = (&result, &on_guild_drop) {
-                on_guild_drop.call((item, result.clone()));
-            }
-            reset();
-            result
-        }),
+                result
+            })
+            .collect(|monitor| monitor.is_over_shallow())
     });
-    let is_over = drop.is_over;
     use_effect(is_over, move || {
         if !is_over {
             reset();
@@ -87,9 +93,9 @@ pub fn use_rail_drag_and_drop(
     GuildListItemDragAndDrop {
         combine_source_guild_id,
         drop_indicator,
-        is_dragging: drag.is_dragging,
-        drag_connector_ref: drag.drag_ref,
-        drop_connector_ref: drop.drop_ref,
+        is_dragging,
+        drag_connector_ref,
+        drop_connector_ref,
     }
 }
 

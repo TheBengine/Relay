@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/GuildsLayout.tsx (wheel while dragging, remembered place)
 
-use crate::awaiting::rail::{guild_list_scroll_top, update_guild_list_scroll};
 use ui::scroller::ScrollerHandle;
 use ui::utils::later;
+use ui_base::state::dimension;
 use view::prelude::*;
 use view::web::{Node as WebNode, WheelEvent as WebWheelEvent};
 
@@ -58,7 +58,7 @@ impl ScrollMemory {
     fn persist(self) {
         if let Some(scroll_top) = self.pending.take() {
             self.armed.set(None);
-            update_guild_list_scroll(scroll_top);
+            dimension().update_guild_list(scroll_top);
         }
     }
 
@@ -110,12 +110,12 @@ pub fn use_guild_list_scroll(
             memory.persist();
         }
     });
-    let initial_scroll_top = use_ref(guild_list_scroll_top);
+    let initial_scroll_top = use_ref(|| dimension().guild_list_scroll_top());
     use_effect((), move || {
         let initial = initial_scroll_top.get();
         if let Some(node) = scroller.viewport().filter(|_| initial > 0.0) {
             dom::set_scroll_top(&node, initial);
-            update_guild_list_scroll(initial);
+            dimension().update_guild_list(initial);
         }
     });
     (on_scroll, on_wheel)

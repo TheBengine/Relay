@@ -8,7 +8,7 @@ use super::navigation_rows::{
 };
 use super::rows::{self, FolderItem, GuildItem, OnGuildDrop};
 use super::scroll_targets::{dm_target, guild_target};
-use crate::awaiting::rail::{OrganizedItem, OutageTooltip};
+use crate::awaiting::rail::OrganizedItem;
 use base::{tr, Id};
 use css::GuildsLayout as styles;
 use icons::ExclamationMarkIcon;
@@ -17,6 +17,7 @@ use std::rc::Rc;
 use ui::accessibility::accessibility;
 use ui::hooks_shared::Shared;
 use ui::unread_indicators::FloatingUnreadTargetRegistry;
+use ui_base::tooltip::{Tooltip, TooltipKind, TooltipMaxWidth, TooltipPosition, TooltipSize};
 use view::prelude::*;
 
 /// What the rows need of the rail around them.
@@ -128,7 +129,7 @@ impl RowContents {
         item_slot(
             "app.guilds-layout.render-guild-navigation-row.guild-list-item-slot",
             jsx! {
-                <OutageTooltip text={text} data-flx="app.guilds-layout.render-guild-navigation-row.tooltip">
+                <Tooltip position={TooltipPosition::Right} kind={TooltipKind::Error} maxWidth={TooltipMaxWidth::Xl} size={TooltipSize::Large} text={text}>
                     <flx-app-guild-list-unavailable className={cx!["flx-element", styles::unavailableContainer]}
                         data-flx="app.guilds-layout.render-guild-navigation-row.unavailable-container">
                         <flx-app-guild-list-unavailable-badge className={cx!["flx-element", styles::unavailableBadge]}
@@ -137,7 +138,7 @@ impl RowContents {
                                 data-flx="app.guilds-layout.render-guild-navigation-row.unavailable-icon" />
                         </flx-app-guild-list-unavailable-badge>
                     </flx-app-guild-list-unavailable>
-                </OutageTooltip>
+                </Tooltip>
             },
         )
     }

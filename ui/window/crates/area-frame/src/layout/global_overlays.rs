@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/GlobalOverlays.tsx
-// with features/platform/hooks/useAppStorageDegradedNotice.ts and `handleContextMenu` of lib/overlay/OverlayContextMenu.tsx
+// with features/app/components/dialogs/Modals.tsx (without the media viewer, which area-media draws),
+// features/platform/hooks/useAppStorageDegradedNotice.ts and `handleContextMenu` of lib/overlay/OverlayContextMenu.tsx
 
 use crate::awaiting::user_area::{
-    open_person_context_menu, show_info_toast, start_layer_manager, ContextMenu, Modals, Popouts, Toasts, VoiceOverlays,
+    open_person_context_menu, show_info_toast, start_layer_manager, ContextMenu, Popouts, Toasts, VoiceOverlays,
 };
 use base::{tr, Id};
 use css::GlobalOverlays as styles;
 use std::cell::Cell;
+use ui::dialogs::ModalStack;
 use view::prelude::*;
 
 pub const MEDIA_VIEWER_PORTAL_ROOT_ID: &str = "media-viewer-portal-root";
@@ -79,7 +81,9 @@ pub fn GlobalOverlays() -> Node {
     });
     jsx! {
         <>
-            <Modals />
+            <div className={css::Modals::modals} data-overlay-pass-through="true" data-flx="app.modals.modals">
+                <ModalStack />
+            </div>
             <Popouts />
             <div id={MEDIA_VIEWER_PORTAL_ROOT_ID} className={styles::mediaViewerPortal} data-overlay-pass-through="true"
                 data-media-viewer-portal-root="true" data-flx="app.global-overlays.media-viewer-portal" />

@@ -3,8 +3,8 @@
 
 use super::use_guild_list_item_preload::use_guild_list_item_preload;
 use crate::awaiting::rail_items::{
-    guild_rail_icon_url, is_keyboard_activation_key, mark_direct_selection, open_context_menu_from_event, select_guild,
-    use_hover, DirectSelectionSurface,
+    guild_rail_icon_url, is_keyboard_activation_key, open_context_menu_from_event, select_guild,
+    use_hover,
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use state::slots::{self, MenuFor};
@@ -12,6 +12,7 @@ use state::Guild;
 use std::rc::Rc;
 use ui::utils::image_cache_utils::load_image;
 use ui::utils::use_image_recovery::use_recovering_background_image_url;
+use crate::layout::direct_selection_origin::{mark_direct_selection, DirectSelectionSurface};
 use view::prelude::*;
 
 pub struct GuildListItemInteraction {
