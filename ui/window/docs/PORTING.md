@@ -122,7 +122,7 @@ impl Guilds {
 
 - `guilds().get(id)` anywhere; `&'static`, so closures may keep it. `computed` getters: a field `Computed<T>`.
 - Records are `Rc<Record>`, changed by making a new one (`Rc::new(Guild { name, ..(*old).clone() })`).
-- Ids are `base::Id`: `Copy`, a number; `Id::ME`, `Id::FAVORITES` for `@me`, `@favorites`), sorted as the source sorts them.
+- Ids are `base::Id`: `Copy`, a number; `Id::ME`, `Id::FAVORITES` for `@me`, `@favorites`, sorted as the source sorts them.
 - Several changes together: `rx::batch(|| { ... })`. Handlers, timers and listeners of `view` are batches already.
 - Never write to a store inside `with(...)` of the same value: it panics.
 
