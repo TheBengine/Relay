@@ -124,3 +124,23 @@ impl From<Cow<'static, str>> for Str {
         }
     }
 }
+impl serde::Serialize for Str {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self)
+    }
+}
+impl<'de> serde::Deserialize<'de> for Str {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Text;
+        impl serde::de::Visitor<'_> for Text {
+            type Value = Str;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a text")
+            }
+            fn visit_str<E>(self, text: &str) -> Result<Str, E> {
+                Ok(if text.is_empty() { Str::EMPTY } else { Str::Shared(text.into()) })
+            }
+        }
+        from.deserialize_str(Text)
+    }
+}
