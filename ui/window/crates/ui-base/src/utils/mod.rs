@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod app_zoom;
+pub mod debounce;
 pub mod document_placement;
 pub mod js;
 pub mod json;
@@ -12,4 +13,5 @@ pub mod slider_math;
 pub mod window_focus_interaction_guard;
 
 pub use app_zoom::{app_zoom_css_px, app_zoom_viewport_size};
+pub use debounce::Debounced;
 pub use later::later;
