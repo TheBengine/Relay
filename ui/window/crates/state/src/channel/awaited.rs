@@ -3,14 +3,10 @@
 //! Stand-ins for what other stores do not have yet. A method of the store itself goes before one of these,
 //! so each goes out of use when the store gets its own; then its lines here can go.
 
-use crate::forum::forum_read_state::ForumReadStateStore;
-use crate::guild::guild_read_state::GuildReadStateStore;
 use crate::messaging::favorites::FavoritesStore;
 use crate::messaging::messaging_drafts::MessagingDraftsStore;
 use crate::messaging::messaging_messages::{MessagingMessagesStore, PendingJumpDispatch};
 use crate::messaging::saved_messages::SavedMessagesStore;
-use crate::notification::mention_feed::MentionFeedStore;
-use crate::read_state::read_states::ReadStatesStore;
 use crate::Message;
 use base::{wire, Id};
 use std::rc::Rc;
@@ -41,30 +37,6 @@ pub trait AwaitedChannelDelete {
     fn handle_channel_delete(&self, _channel: &wire::Channel) {}
 }
 impl AwaitedChannelDelete for SavedMessagesStore {}
-impl AwaitedChannelDelete for MentionFeedStore {}
-
-// STUB
-pub trait AwaitedReadStates {
-    fn ack_message_id(&self, _channel_id: Id) -> Option<Id> {
-        None
-    }
-    fn handle_channel_create(&self, _channel: &wire::Channel) {}
-    fn handle_channel_delete(&self, _channel: &wire::Channel) {}
-}
-impl AwaitedReadStates for ReadStatesStore {}
-
-// STUB
-pub trait AwaitedGuildReadState {
-    fn handle_generic_update(&self, _channel_id: Id) {}
-    fn handle_channel_delete(&self, _channel_id: Id) {}
-}
-impl AwaitedGuildReadState for GuildReadStateStore {}
-
-// STUB
-pub trait AwaitedForumReadState {
-    fn purge_guild(&self, _guild_id: Id) {}
-}
-impl AwaitedForumReadState for ForumReadStateStore {}
 
 pub struct AwaitedMessages;
 impl AwaitedMessages {
@@ -72,6 +44,12 @@ impl AwaitedMessages {
         None
     }
 }
+
+// STUB
+pub trait AwaitedMessageReferences {
+    fn handle_messages_fetch_success(&self, _messages: &[wire::Message]) {}
+}
+impl AwaitedMessageReferences for crate::messaging::message_references::MessageReferencesStore {}
 
 // STUB
 pub trait AwaitedMessagingMessages {

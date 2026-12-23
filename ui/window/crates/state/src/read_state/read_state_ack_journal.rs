@@ -9,7 +9,6 @@ use std::cell::RefCell;
 const JOURNAL_STORAGE_KEY: &str = "ReadStates:ackJournal";
 const JOURNAL_LIMIT: usize = 200;
 const JOURNAL_MAX_AGE_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
-#[cfg(target_arch = "wasm32")]
 const PERSIST_DELAY_MS: i32 = 250;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -44,7 +43,6 @@ fn load<R>(f: impl FnOnce(&mut Journal) -> R) -> R {
     JOURNAL.with_borrow_mut(|journal| f(journal.get_or_insert_default()))
 }
 
-#[cfg(target_arch = "wasm32")]
 fn persist_soon() {
     if PERSIST_TIMER.with_borrow(Option::is_some) {
         return;
@@ -55,14 +53,10 @@ fn persist_soon() {
     });
     PERSIST_TIMER.set(Some(timer));
 }
-/// There are no timers outside a browser.
-#[cfg(not(target_arch = "wasm32"))]
-fn persist_soon() {
-    persist();
-}
 
 fn persist() {
-    let entries = load(|journal| journal.clone());
+    let entry = |(id, entry): (&Id, &JournalEntry)| Some((id.to_string(), serde_json::to_value(entry).ok()?));
+    let entries: serde_json::Map<String, serde_json::Value> = load(|journal| journal.iter().filter_map(entry).collect());
     if entries.is_empty() {
         host::storage::app().remove(JOURNAL_STORAGE_KEY);
     } else {
@@ -115,6 +109,7 @@ mod tests {
         assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(50))), Some(JournaledAck { ack: Some(Id(20)) }));
         assert_eq!(journaled_ack_newer_than(Id(2), None), None);
         // Read again from the storage.
+        host::timers::pass(250.0);
         JOURNAL.take();
         assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(50))), Some(JournaledAck { ack: Some(Id(20)) }));
         for id in 100..300 {
