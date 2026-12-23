@@ -2,6 +2,7 @@
 
 pub mod app_zoom;
 pub mod document_placement;
+pub mod futures;
 pub mod js;
 pub mod json;
 pub mod later;
