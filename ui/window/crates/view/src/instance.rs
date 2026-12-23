@@ -44,6 +44,13 @@ pub(crate) struct ComponentState {
     observer: OnceCell<rx::Observer>,
     pub hooks: RefCell<Vec<Hook>>,
     pub next_hook: Cell<usize>,
+    /// Where each hook was called in the first render, and how many there were.
+    #[cfg(debug_assertions)]
+    pub called_at: RefCell<Vec<&'static std::panic::Location<'static>>>,
+    #[cfg(debug_assertions)]
+    pub first_count: Cell<Option<usize>>,
+    #[cfg(debug_assertions)]
+    pub is_told: Cell<bool>,
     /// Effects this render asked for: hook number, when it runs.
     pub asked: RefCell<Vec<(usize, When)>>,
     dirty: Cell<bool>,
@@ -170,6 +177,12 @@ impl Instance {
                     observer: OnceCell::new(),
                     hooks: RefCell::default(),
                     next_hook: Cell::new(0),
+                    #[cfg(debug_assertions)]
+                    called_at: RefCell::default(),
+                    #[cfg(debug_assertions)]
+                    first_count: Cell::new(None),
+                    #[cfg(debug_assertions)]
+                    is_told: Cell::new(false),
                     asked: RefCell::default(),
                     dirty: Cell::new(false),
                     alive: Cell::new(true),
@@ -310,6 +323,8 @@ impl Instance {
         let observer = state.observer.get().expect("set when made");
         let shown = observer.run(|| (node.def.render)(&*node.props, &node.rest));
         RENDERING.with(|stack| stack.borrow_mut().pop());
+        #[cfg(debug_assertions)]
+        crate::hooks::rendered(self);
         self.apply_children(std::slice::from_ref(&shown), host, before, self.svg);
         // Children first: theirs were put in line while they were made.
         let asked = state.asked.take();

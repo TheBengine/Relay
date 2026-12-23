@@ -63,6 +63,7 @@ pub fn MemesPickerView(on_close: Option<Callback>) -> Node {
     let estimated_content_size = use_state(|| None::<f64>);
     use_search_input_autofocus(search_input);
     let viewport = use_scroller_viewport(scroller);
+    let (on_scroll, on_resize) = (viewport.use_scroll_handler(), viewport.use_resize_handler());
     use_window_focus_video_control(scroller, pool);
     let (term, filter) = (search_term.get(), selected_filter.get());
     use_effect((filter, term.clone()), move || viewport.jump_to_start_edge());
@@ -85,6 +86,7 @@ pub fn MemesPickerView(on_close: Option<Callback>) -> Node {
                 inputRef={search_input} />
         </ExpressionPickerHeaderPortal>
     };
+    let set_content_size = use_callback((), move |size: Option<f64>| estimated_content_size.set(size));
     if !fetched {
         return jsx! {
             <div className={gif_styles::gifPickerContainer} data-flx="channel.pickers.memes.memes-picker-view.div">
@@ -130,13 +132,13 @@ pub fn MemesPickerView(on_close: Option<Callback>) -> Node {
             {header}
             <div className={gif_styles::gifPickerMain} data-flx="channel.pickers.memes.memes-picker-view.div--8">
                 <div className={gif_styles::autoSizerWrapper} data-flx="channel.pickers.memes.memes-picker-view.div--9">
-                    <Scroller handle={scroller} className={gif_styles::virtualList} onScroll={viewport.handle_scroll()}
-                        onResize={viewport.handle_resize()} estimatedContentSize={estimated_content_size.get()} fade={false}
+                    <Scroller handle={scroller} className={gif_styles::virtualList} onScroll={on_scroll}
+                        onResize={on_resize} estimatedContentSize={estimated_content_size.get()} fade={false}
                         key="memes-picker-grid-scroller" style={style! { "height" => "100%", "width" => "100%" }}
                         data-flx="channel.pickers.memes.memes-picker-view.scroller">
                         {(size.width > 0.0 && size.height > 0.0).then(|| jsx! {
                             <MemesGrid memes={filtered} onClose={on_close} viewport={size} scrollTop={viewport.scroll_top()}
-                                onContentSizeChange={use_callback((), move |size: Option<f64>| estimated_content_size.set(size))} />
+                                onContentSizeChange={set_content_size} />
                         })}
                     </Scroller>
                 </div>
