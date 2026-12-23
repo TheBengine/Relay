@@ -1,0 +1,48 @@
+diff --git a/fluxer_app/inline_scripts/preboot-gateway.js b/fluxer_app/inline_scripts/preboot-gateway.js
+--- a/fluxer_app/inline_scripts/preboot-gateway.js
++++ b/fluxer_app/inline_scripts/preboot-gateway.js
+@@ -62,16 +62,15 @@
+ 		const url = new URL(gatewayUrl);
+ 		url.searchParams.set('v', '1');
+ 		url.searchParams.set('encoding', 'json');
+-		url.searchParams.set('compress', 'zstd-stream');
+-		url.searchParams.set('stream', '1');
++		// relay-patch: the address the client asks for (PooledGatewayConnection.ts),
++		// or it closes this connection and opens another.
++		url.searchParams.set('compress', 'none');
+ 		const socket = new WebSocket(url.toString());
+ 		socket.binaryType = 'arraybuffer';
+ 
+ 		const HEARTBEAT_INTERVAL_MS = 20_000;
+ 		const UNCLAIMED_AFTER_LOAD_MS = 15_000;
+-		const HEARTBEAT_FRAME_ZSTD = new Uint8Array([
+-			40, 181, 47, 253, 32, 17, 137, 0, 0, 123, 34, 111, 112, 34, 58, 49, 44, 34, 100, 34, 58, 110, 117, 108, 108, 125,
+-		]);
++		const HEARTBEAT_FRAME = '{"op":1,"d":null}';
+ 		let heartbeatTimer = 0;
+ 		let unclaimedTimer = 0;
+ 
+@@ -101,7 +100,7 @@
+ 			gateway.open = true;
+ 			heartbeatTimer = setInterval(() => {
+ 				if (preboot.gateway === gateway && socket.readyState === WebSocket.OPEN) {
+-					socket.send(HEARTBEAT_FRAME_ZSTD);
++					socket.send(HEARTBEAT_FRAME);
+ 				}
+ 			}, HEARTBEAT_INTERVAL_MS);
+ 		};
+diff --git a/fluxer_app/src/features/gateway/transport/PooledGatewayConnection.ts b/fluxer_app/src/features/gateway/transport/PooledGatewayConnection.ts
+--- a/fluxer_app/src/features/gateway/transport/PooledGatewayConnection.ts
++++ b/fluxer_app/src/features/gateway/transport/PooledGatewayConnection.ts
+@@ -466,7 +466,10 @@
+ 	): GatewaySocket {
+ 		LocalPresence.updatePresence();
+ 		const presence = LocalPresence.getGatewayPresence();
+-		const compression: CompressionType = 'zstd-stream';
++		// relay-patch: the bridge is in the same program, so there is nothing to
++		// compress for. Its HELLO came before the decoder had loaded, and every
++		// start then dropped the first connection.
++		const compression: CompressionType = 'none';
+ 		logger.debug(`Using gateway compression: ${compression}`);
+ 		let identifyFlags = 0;
+ 		identifyFlags |= GatewayIdentifyFlags.DEBOUNCE_MESSAGE_REACTIONS;

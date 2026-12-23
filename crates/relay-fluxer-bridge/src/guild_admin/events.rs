@@ -190,6 +190,9 @@ pub fn fill_guild(ids: &mut dyn Ids, view: &CommunityView, guild: &mut Value) {
             };
             if let Some(user) = view.member(&relay) {
                 member["roles"] = json!(model::member_roles(ids, view, user));
+                if relay == view.bootstrap.user.id {
+                    member["mention_flags"] = json!(view.reply_mention);
+                }
             }
         }
     }

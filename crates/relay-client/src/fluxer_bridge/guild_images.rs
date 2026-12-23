@@ -158,6 +158,7 @@ fn expression(core: &mut Core, kind: &str, id: &str) -> Option<(String, MediaAss
             categories: &[],
             channel_rules: &HashMap::new(),
             admin_members: None,
+            reply_mention: 0,
             now_ms,
         };
         model::asset_by_snowflake(core.ids(), &view, kind, id)

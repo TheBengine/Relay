@@ -541,9 +541,27 @@ fn reactions_decode_the_emoji_and_refuse_poll_votes() {
         Plan::ReactionUsers {
             conversation: general(&f),
             message_id: "m1".into(),
-            emoji: "👍".into()
+            emoji: "👍".into(),
+            page: UserPage::default(),
         }
     );
+    // The window asks for the people at `/users`, one page at a time.
+    let mut page = |query: &str| {
+        let path = format!("{base}/%F0%9F%91%8D/users{query}");
+        match plan(&mut f.ids, "GET", &path, Value::Null) {
+            Plan::ReactionUsers { emoji, page, .. } if emoji == "👍" => page,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        page("?limit=2&after=77"),
+        UserPage {
+            after: Some(77),
+            limit: 2
+        }
+    );
+    assert_eq!(page("?limit=5000"), UserPage::default());
+    assert_eq!(page(""), UserPage::default());
     assert_eq!(
         status(plan(
             &mut f.ids,
@@ -610,7 +628,8 @@ fn polls_pins_and_typing() {
         Plan::PollVoters {
             conversation: general(&f),
             message_id: "m1".into(),
-            answer_id: 2
+            answer_id: 2,
+            page: UserPage::default(),
         }
     );
     assert_eq!(

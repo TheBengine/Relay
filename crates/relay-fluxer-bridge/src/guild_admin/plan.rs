@@ -107,6 +107,9 @@ pub enum Plan {
     Join { handle: String },
     /// A per-community notification setting change, stored on this PC.
     NotificationSettings { server_id: String, body: Value },
+    /// "Reply mention preference" for this community, stored on this PC;
+    /// answer with the person's own member.
+    ReplyMention { server_id: String, flags: u8 },
     /// `POST /api/reports` with evidence filled by the wiring.
     Report { server_id: String, report: Report },
 }

@@ -972,6 +972,22 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             }
             react(core, &conversation, &message_id, changes)
         }
+        Plan::ReactionUsers {
+            conversation,
+            message_id,
+            emoji,
+            page,
+        } => people_of(core, &conversation, &message_id, |scope, ids, lookup, message| {
+            Some(message::reaction_users(scope, ids, lookup, message, &emoji, &page))
+        }),
+        Plan::PollVoters {
+            conversation,
+            message_id,
+            answer_id,
+            page,
+        } => people_of(core, &conversation, &message_id, |scope, ids, lookup, message| {
+            message::poll_voters(scope, ids, lookup, message, answer_id, &page)
+        }),
         Plan::Typing { conversation } => Outcome::Now(
             match core.on_server(
                 &conversation.server_id,
@@ -1172,6 +1188,34 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             )))
         }
     }
+}
+
+/// Who reacted to or voted on a message the page shows.
+fn people_of(
+    core: &mut Core,
+    conversation: &Conversation,
+    message_id: &str,
+    list: impl FnOnce(&Scope, &mut dyn Ids, &dyn Lookup, &Message) -> Option<Value>,
+) -> Outcome {
+    let server_id = &conversation.server_id;
+    let found = cached(server_id, &target_of(conversation), message_id);
+    let (Some(message), Some(server)) = (found, core.server(server_id).cloned()) else {
+        return Outcome::Now(unknown_message());
+    };
+    let scope = Scope {
+        server_id,
+        own_user_id: &server.user.id,
+        now_ms: core.now_ms(),
+    };
+    let lookup = ServerLookup {
+        server_id,
+        server: &server,
+        origin: "",
+    };
+    Outcome::Now(match list(&scope, core.ids(), &lookup, &message) {
+        Some(value) => Response::ok(value),
+        None => unknown_message(),
+    })
 }
 
 fn unknown_message() -> Response {
@@ -4844,6 +4888,38 @@ mod live_tests {
 
     fn event(name: &str, text: &str) -> (String, String) {
         (name.into(), text.into())
+    }
+
+    #[test]
+    fn the_window_gets_the_names_of_who_reacted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        let mut message = row(1, "me");
+        message.reactions = vec![Reaction {
+            emoji: "👍".into(),
+            user_ids: vec!["friend".into()],
+        }];
+        page_opens_room(&mut core, &[message]);
+        let scope = Scope {
+            server_id: SERVER,
+            own_user_id: "me",
+            now_ms: 1,
+        };
+        let channel = scope.channel_id(core.ids(), "room");
+        let id = Ids::snowflake(core.ids(), Kind::Message, &scope.key("m1"), 1);
+        let request = Request {
+            method: "GET".into(),
+            path: format!("/channels/{channel}/messages/{id}/reactions/%F0%9F%91%8D/users"),
+            query: vec![("limit".into(), "100".into())],
+            raw: Default::default(),
+            body: Value::Null,
+        };
+        let Some(Outcome::Now(answer)) = rest(&mut core, &request) else {
+            panic!("no answer at once")
+        };
+        assert_eq!(answer.status, 200, "{:?}", answer.body);
+        assert_eq!(answer.body["items"][0]["username"], "alice");
+        assert_eq!(answer.body["has_more"], false);
     }
 
     #[test]

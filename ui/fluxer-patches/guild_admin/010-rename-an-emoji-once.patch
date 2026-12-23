@@ -1,0 +1,26 @@
+diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
+--- a/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
++++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
+@@ -198,17 +198,11 @@
+ 	const handleEmojiDelete = useCallback((emojiId: string) => {
+ 		setEmojis((prev) => prev.filter((e) => e.id !== emojiId));
+ 	}, []);
+-	const handleEmojiRename = useCallback(
+-		async (emojiId: string, newName: string) => {
+-			try {
+-				await GuildEmojiCommands.update(guildId, emojiId, {name: newName});
+-				setEmojis((prev) => prev.map((e) => (e.id === emojiId ? {...e, name: newName} : e)));
+-			} catch (error) {
+-				logger.error('Failed to rename emoji', error);
+-			}
+-		},
+-		[guildId],
+-	);
++	// relay-patch: EmojiListItem saves the name itself, and calls this again with
++	// the old name when that fails. Saving here too sent every name twice.
++	const handleEmojiRename = useCallback((emojiId: string, newName: string) => {
++		setEmojis((prev) => prev.map((e) => (e.id === emojiId ? {...e, name: newName} : e)));
++	}, []);
+ 	const renderEmojiFailureDescription = useCallback(
+ 		(intro: React.ReactNode, failures: ReadonlyArray<EmojiUploadFailure>) => (
+ 			<div className={styles.modalErrorContainer} data-flx="guild.guild-tabs.guild-emoji-tab.emoji-failures">

@@ -1116,6 +1116,31 @@ fn profiles_answer_from_the_persons_server_with_no_mutual_friends() {
 }
 
 #[test]
+fn the_reply_mention_preference_is_kept_and_checked() {
+    let mut f = Fixture::new();
+    let (saved, dispatches, changed) =
+        answered(f.route("PATCH", "/users/@me", json!({"mention_flags": 1})));
+    assert_eq!((saved.status, changed), (200, true));
+    assert_eq!(saved.body["mention_flags"], 1);
+    assert_eq!(dispatches[0].event, "USER_UPDATE");
+    let (me, ..) = answered(f.route("GET", "/users/@me", Value::Null));
+    assert_eq!(me.body["mention_flags"], 1);
+
+    let dir = tempfile::tempdir().unwrap();
+    f.local.save(dir.path()).unwrap();
+    assert_eq!(local::Local::open(dir.path()).unwrap().reply_mention("@me"), 1);
+
+    for refused in [
+        json!({"mention_flags": 3}),
+        json!({"mention_flags": "1"}),
+        json!({"mention_flags": 1, "bio": "x"}),
+    ] {
+        let (response, ..) = answered(f.route("PATCH", "/users/@me", refused));
+        assert_eq!(response.status, 400);
+    }
+}
+
+#[test]
 fn a_profile_edit_becomes_one_save_for_every_server() {
     let mut f = Fixture::new();
     let png = "data:image/png;base64,iVBORw0KGgo=";
