@@ -23,7 +23,7 @@ const joined = (children) => {
 	return all.length === 1 ? all[0] : all;
 };
 export const Trans = ({children}) => <TranslationSafeMessage>{joined(children)}</TranslationSafeMessage>;
-export const plural = (value, o) => { const n = typeof value === 'object' ? Object.values(value)[0] : value; return String(o[`=${n}`] ?? o[n === 1 ? 'one' : 'other'] ?? o.other).replace('#', n); };
+export const plural = (value, o) => { const n = typeof value === 'object' ? Object.values(value)[0] : value; return String(o[`=${n}`] ?? o[n === 1 ? 'one' : 'other'] ?? o.other).replace('#', n).replaceAll('...', '…'); }; // As the British texts have it.
 export const Plural = ({value, ...o}) => <>{plural(value, o)}</>;
 export const selectOrdinal = plural;
 export const SelectOrdinal = Plural;
