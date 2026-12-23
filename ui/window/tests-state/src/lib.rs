@@ -8,6 +8,7 @@ use host::session::session;
 use router::{Route, Router};
 use serde_json::{json, Value};
 use state::live::{on_news, News};
+use state::messaging::channel_messages::LoadCompleteOptions;
 use state::permissions::permission::On;
 use state::*;
 use std::cell::RefCell;
@@ -45,6 +46,56 @@ pub fn go(path: &str) {
     router::transition_to(path);
 }
 
+/// The messages that are kept of a channel, and what the marks say about it.
+#[wasm_bindgen]
+pub fn channel(id: &str) -> String {
+    let id = Id::parse(id).unwrap_or_default();
+    let messages: Vec<Value> = messaging_messages()
+        .get_messages(id)
+        .messages()
+        .iter()
+        .map(|message| {
+            let reactions = message_reactions().get_message_reactions(message.id);
+            let reactions: Vec<_> = reactions.iter().map(|reaction| json!([reaction.emoji.name, reaction.count, reaction.me.or(false)])).collect();
+            json!([message.id.to_string(), message.author.username, message.content, reactions])
+        })
+        .collect();
+    json!({
+        "messages": messages,
+        "unread": read_states().has_unread(id),
+        "mentions": read_states().get_mention_count(id),
+        "last": ids(read_states().last_message_id(id)),
+    })
+    .to_string()
+}
+
+/// The newest page of a channel, as the page of the channel asks for it.
+#[wasm_bindgen]
+pub async fn load(id: String) -> bool {
+    let id = Id::parse(&id).unwrap_or_default();
+    messaging_messages().handle_load_messages(id, None);
+    match host::http::get(format!("/channels/{id}/messages")).query("limit", 50).send::<Vec<base::wire::Message>>().await {
+        Ok(page) => {
+            let page = LoadCompleteOptions { window_messages: &page, ..Default::default() };
+            messaging_messages().handle_load_messages_success(id, &page)
+        }
+        Err(_) => messaging_messages().handle_load_messages_failure(id),
+    }
+}
+
+/// Sends something to the server; the answer comes as an event.
+#[wasm_bindgen]
+pub async fn request(method: String, path: String, body: String) -> Option<String> {
+    let request = match &*method {
+        "POST" => host::http::post(path),
+        "PATCH" => host::http::patch(path),
+        "PUT" => host::http::put(path),
+        _ => host::http::delete(path),
+    };
+    let body = serde_json::from_str::<Value>(&body).unwrap_or_default();
+    request.json(&body).done().await.err().map(|error| error.to_string())
+}
+
 #[wasm_bindgen]
 pub async fn logout() {
     session().logout(true).await;
@@ -80,6 +131,7 @@ pub fn state() -> String {
         "hydrated": user_settings().is_hydrated(),
         "theme_of_product": runtime_config().product_name(),
         "status": local_presence().status(),
+        "status_setting": user_settings().status(),
         "selected": [ids(selected_guild().selected_guild_id()), ids(selected_channel().current_channel_id())],
         "news": NEWS.with_borrow(|news| json!(news)),
     })
