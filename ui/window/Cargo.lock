@@ -462,6 +462,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "router"
+version = "0.0.0"
+dependencies = [
+ "host",
+ "js-sys",
+ "rx",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "rstml"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -628,6 +640,7 @@ dependencies = [
 name = "tests-page"
 version = "0.0.0"
 dependencies = [
+ "router",
  "view",
  "wasm-bindgen",
 ]
