@@ -2,10 +2,11 @@
 // From fluxer_app/src/features/messaging/components/markdown/renderers/TimestampRenderer.tsx
 
 use crate::lookup::lookup;
-use crate::pending::{keep_ticking, now_second, Tooltip};
+use crate::pending::{keep_ticking, now_second};
 use crate::text::{date_from_unix_seconds, date_time_with_seconds, format_timestamp, relative_to_now};
 use css::{Markup as styles, TimestampRenderer};
 use markdown_ast::TimestampStyle;
+use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
 use view::prelude::*;
 
 #[component]
@@ -45,7 +46,7 @@ pub(super) fn Timestamp(timestamp: u64, style: TimestampStyle) -> Node {
     });
     let iso = js_sys::Date::new(&at.into()).to_iso_string();
     jsx! {
-        <Tooltip text={text} position="top" delay={200} maxWidth="xl">
+        <Tooltip text={text} position={TooltipPosition::Top} delay={200} maxWidth={TooltipMaxWidth::Xl}>
             <time
                 className={styles::timestamp}
                 dateTime={String::from(iso)}

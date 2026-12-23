@@ -6,6 +6,7 @@ mod theme;
 
 use crate::log;
 use ui_base::accessibility::{self, accessibility, AccessibilityPatch, JumpSection, ScreenReaderAnnouncer};
+use ui_base::state::keyboard_mode::keyboard_mode;
 use ui_base::focus_ring::{FocusRing, FocusRingScope, Offset};
 use ui_base::utils::json;
 use view::prelude::*;
@@ -15,6 +16,9 @@ pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "focus_ring" => jsx! { <Rings /> },
         "jump" => jsx! { <JumpPage /> },
+        "keyboard_mode" => jsx! { <KeyboardPage path="/channels/@me" /> },
+        "keyboard_mode_auth" => jsx! { <KeyboardPage path="/login" /> },
+        "theme_exists" => jsx! { <theme::ExistsPage /> },
         "theme" => jsx! { <theme::ThemePage /> },
         _ => return None,
     })
@@ -81,6 +85,7 @@ pub fn settings(patch: &str) -> String {
             keep_neko_still: flag("keepNekoStill"),
             show_video_seek_preview_thumbnails: flag("showVideoSeekPreviewThumbnails"),
             sync_reduced_motion_with_system: flag("syncReducedMotionWithSystem"),
+            stay_interactive_when_unfocused: flag("stayInteractiveWhenUnfocused"),
             reduced_motion_override: json::field(data, "reducedMotionOverride").map(|value| value.as_bool()),
             ..Default::default()
         }
@@ -187,4 +192,33 @@ pub fn act(what: &str) {
         _ => accessibility::focus_jump_section(JumpSection::UserArea).to_string(),
     };
     log(format!("{what}={result} {}", id(dom::document().active_element().map(|x| x.unchecked_into()))));
+}
+
+#[component]
+fn KeyboardPage(path: Str) -> Node {
+    let area = use_ref(|| None::<HtmlElement>);
+    keyboard_mode().on_show_intro(|| {
+        log("intro");
+        false
+    });
+    ui_base::theme::use_page_classes();
+    let focus = use_latest(move |()| {
+        log("message box");
+        area.with(|area| area.as_ref().map(|area| area.focus()));
+    });
+    accessibility::use_keyboard_mode_listener(accessibility::is_auth_path(&path), focus);
+    let keep = move |event: KeyboardEvent| {
+        if event.key() == "Tab" && area.with(|x| x.as_ref().is_some_and(|x| !x.unchecked_ref::<web::HtmlTextAreaElement>().value().is_empty())) {
+            event.prevent_default();
+        }
+    };
+    let now = format!("{} {}", keyboard_mode().enabled(), ui_base::focus_ring::rings_enabled());
+    jsx! {
+        <div>
+            <i>{now}</i>
+            <button id="b1" type="button">"b1"</button><p id="p">"text"</p><input id="i1" /><input id="k1" type="checkbox" />
+            <div role="dialog"><button id="d1" type="button">"d1"</button></div>
+            <textarea id="box" ref={area} data-channel-textarea="" onKeyDown={keep} />
+        </div>
+    }
 }

@@ -9,6 +9,7 @@ base.workspace = true
 css.workspace = true
 host.workspace = true
 icons.workspace = true
+rustc-hash.workspace = true
 router.workspace = true
 rx.workspace = true
 serde.workspace = true

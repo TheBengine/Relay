@@ -221,3 +221,20 @@ pub async fn themes(step: String) -> String {
     ]);
     serde_json::to_string(&now).unwrap_or_default()
 }
+
+/// Every variable a theme can set.
+#[wasm_bindgen]
+pub fn variables() -> String {
+    let all: Vec<_> = theme_variables()
+        .iter()
+        .filter(|one| theme_variable(one.name) == Some(one))
+        .map(|one| [one.name, one.kind, one.group_id, one.group_label, one.source, one.dark, one.light])
+        .collect();
+    serde_json::to_string(&all).unwrap_or_default()
+}
+#[component]
+pub fn ExistsPage() -> Node {
+    let states = ["there", "gone"].map(|id| use_theme_exists(id, "https://media.example/x/"));
+    let nowhere = use_theme_exists("there", "");
+    jsx! { <i>{format!("{states:?} {nowhere:?}").to_lowercase()}</i> }
+}

@@ -22,7 +22,8 @@ pub fn connect_user_settings(link: UserSettingsLink) {
     USER_SETTINGS.set(Some(link));
 }
 
-fn context() -> MotionPreferencesContext {
+/// What the settings come to now; also `UserSettings.getAnimateEmoji()` and its like: `motion_preferences().effective_animate_emoji()`.
+pub fn motion_preferences() -> MotionPreferencesContext {
     let link = USER_SETTINGS.with_borrow(Clone::clone);
     MotionPreferencesContext::now(link.map(|link| link.animated_media.run()).unwrap_or_default())
 }
@@ -40,11 +41,11 @@ fn apply(write: MotionPreferencesWrite) {
 }
 
 pub fn request_animate_emoji(value: bool) {
-    apply(context().resolve_animate_emoji(value));
+    apply(motion_preferences().resolve_animate_emoji(value));
 }
 pub fn request_gif_auto_play(value: bool) {
-    apply(context().resolve_gif_auto_play(value));
+    apply(motion_preferences().resolve_gif_auto_play(value));
 }
 pub fn request_animate_stickers(value: StickerAnimation) {
-    apply(context().resolve_animate_stickers(value));
+    apply(motion_preferences().resolve_animate_stickers(value));
 }

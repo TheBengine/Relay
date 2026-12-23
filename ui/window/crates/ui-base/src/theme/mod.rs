@@ -3,8 +3,9 @@
 //! Colours, sizes and the user's own CSS.
 //!
 //! At the start, once `host::storage` has the account's values: `migrate_theme_profiles().await`. Then, in the
-//! window's outermost component, in this order: [`use_rem_scale_tracking`], [`use_theme_css_variables`],
-//! [`use_instance_custom_css`], [`use_custom_theme_style`]; [`use_holiday_classes`] in the one with the pages.
+//! window's outermost component, in this order: [`use_rem_scale_tracking`], [`use_page_classes`],
+//! [`use_theme_css_variables`], [`use_instance_custom_css`], [`use_custom_theme_style`]; [`use_holiday_classes`]
+//! in the one with the pages.
 
 mod account_theme;
 mod attachment_cdn_url;
@@ -24,9 +25,12 @@ mod theme_library_db;
 mod theme_profile;
 mod theme_profile_commands;
 mod theme_profile_migration;
+mod theme_variables;
 mod use_custom_theme_style;
 mod use_holiday_classes;
+mod use_page_classes;
 mod use_theme_css_variables;
+mod use_theme_exists;
 mod windows_font;
 
 pub use account_theme::{account_theme, AccountTheme, ThemeType};
@@ -49,12 +53,15 @@ pub use theme_library::{
 pub use theme_profile::{theme_profile, ThemePreview, ThemeProfile};
 pub use theme_profile_commands::*;
 pub use theme_profile_migration::migrate_theme_profiles;
+pub use theme_variables::{theme_variable, theme_variables, ThemeVariable};
 pub use use_custom_theme_style::{
     is_user_stylesheet, refresh_attachment_urls_with, use_custom_theme_style, use_instance_custom_css,
     CustomThemeStyle,
 };
 pub use use_holiday_classes::use_holiday_classes;
+pub use use_page_classes::{guess_platform, use_document_class, use_page_classes};
 pub use use_theme_css_variables::{use_theme_css_variables, ThemeCssVariables};
+pub use use_theme_exists::{theme_css_url, use_theme_exists, ThemeExistsStatus};
 pub use windows_font::{windows_font, WindowsFont, WINDOWS_FONT_CHANGED_AT_MS};
 
 /// Follows the page's text size, which sizes in script are worked out from (`useRemScaleTracking`).

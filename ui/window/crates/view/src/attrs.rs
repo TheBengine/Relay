@@ -358,6 +358,10 @@ impl Style {
         self
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &(Str, Str)> + Clone {
+        self.0.iter()
+    }
+
     pub fn get(&self, name: &str) -> Option<&Str> {
         self.0.iter().find(|(known, _)| known == name).map(|(_, value)| value)
     }

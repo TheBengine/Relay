@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import DeveloperOptions from '@app/features/devtools/state/DeveloperOptions';
 import {CharacterCountAnnouncer} from '@app/features/ui/character_counter/CharacterCountAnnouncer';
+import {Checkbox} from '@app/features/ui/checkbox/Checkbox';
 import {CharacterCounter} from '@app/features/ui/character_counter/CharacterCounter';
+import {Form} from '@app/features/ui/components/form/Form';
 import {Input, Textarea} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
+import {InlineEdit} from '@app/features/ui/components/InlineEdit';
+import {Slider} from '@app/features/ui/components/Slider';
+import {SwitchGroup, SwitchGroupCustomItem, SwitchGroupItem} from '@app/features/ui/components/SwitchGroup';
+import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {MagnifyingGlassIcon, PlusIcon, XIcon} from '@phosphor-icons/react';
+import {useRemoteFormReset} from '@app/lib/forms/RemoteFormReset';
 import {useRef, useState} from 'react';
+import {Controller, useForm} from 'react-hook-form';
 import {log, scene} from '../scene';
 
 scene('forms/input-shapes', () => (
@@ -74,10 +82,10 @@ scene('forms/counter', () => {
 	const [n, setN] = useState(40);
 	return (
 		<>
+			<button id="a" type="button" onClick={() => setN(n === 40 ? 60 : n === 60 ? 99 : 1130)}>More</button>
 			<CharacterCounter currentLength={n} maxLength={100} canUpgrade={false} premiumMaxLength={0} onUpgradeClick={() => {}} className="mine" />
 			<CharacterCounter currentLength={n} maxLength={5000} canUpgrade={true} premiumMaxLength={9000} onUpgradeClick={() => {}} />
 			<CharacterCountAnnouncer currentLength={n} maxLength={0} />
-			<button id="a" type="button" onClick={() => setN(n === 40 ? 60 : n === 60 ? 99 : 1130)}>More</button>
 		</>
 	);
 });
@@ -115,5 +123,186 @@ scene('forms/switch-in-form', () => {
 			<button id="d" type="button" onClick={() => setA((a) => !a)}>Turn</button>
 			<button id="r" type="reset">Back</button>
 		</form>
+	);
+});
+
+scene('forms/switch-group', () => {
+	const [a, setA] = useState(false);
+	return (
+		<SwitchGroup>
+			<SwitchGroupItem label="First" value={a} onChange={(v) => { log('first', v); setA(v); }} shortcut={<kbd>K</kbd>} />
+			<SwitchGroupItem label={<b>Off</b>} value disabled onChange={(v) => log('off', v)} />
+			<SwitchGroupCustomItem label="Own" value={a} onChange={(v) => { log('own', v); setA(v); }} extraContent={<button id="x" type="button">Extra</button>} />
+			<SwitchGroupCustomItem label="Own off" value={!a} disabled onChange={(v) => log('own off', v)} />
+		</SwitchGroup>
+	);
+});
+
+scene('forms/checkbox-shapes', () => (
+	<>
+		<Checkbox>Plain</Checkbox>
+		<Checkbox checked aria-describedby="more" className="mine">Ticked</Checkbox>
+		<Checkbox checked type="round" size="small" aria-label="Round" />
+		<Checkbox size={30} aria-label="Large" aria-invalid aria-required noFocus />
+		<Checkbox checked variant="menu"><b>Menu</b></Checkbox>
+		<Checkbox checked variant="menu" disabled>Menu off</Checkbox>
+		<Checkbox checked disabled>Off</Checkbox>
+		<Checkbox readOnly>Read</Checkbox>
+		<Checkbox checked aria-hidden className="mine" />
+		<Checkbox disabled variant="menu" type="round" size={15} aria-hidden />
+		<Checkbox disabled aria-hidden={true} />
+	</>
+));
+scene('forms/checkbox-use', () => {
+	const [a, setA] = useState(false);
+	const [b, setB] = useState(true);
+	return (
+		<div onClick={() => log('outside')}>
+			<Checkbox checked={a} onChange={(v) => { log('first', v); setA(v); }} onFocus={() => log('focus')} onBlur={() => log('blur')}>First</Checkbox>
+			<Checkbox checked={b} onChange={(v) => log('stays', v)} noFocus onFocus={() => log('never')} onBlur={() => log('blur 2')}>Stays</Checkbox>
+			<Checkbox checked={b} readOnly onChange={(v) => log('read', v)} onFocus={() => log('never')}>Read</Checkbox>
+			<Checkbox checked={b} disabled onChange={(v) => log('never', v)}>Off</Checkbox>
+			<button id="d" type="button" onClick={() => { setA(true); setB(false); }}>Set</button>
+		</div>
+	);
+});
+scene('forms/checkbox-in-form', () => {
+	const [a, setA] = useState(false);
+	return (
+		<form onChange={(e) => log('change', (e.target as HTMLInputElement).checked)} onSubmit={(e) => { e.preventDefault(); log('submit'); }}>
+			<Checkbox checked={a} onChange={(v) => { log('first', v); setA(v); }}>First</Checkbox>
+			<Checkbox checked onChange={(v) => log('stays', v)}>Stays</Checkbox>
+			<button id="r" type="reset">Back</button>
+		</form>
+	);
+});
+
+const three = [{value: 'a', name: 'First'}, {value: 'b', name: <b>Second</b>, desc: 'What it is'}, {value: 'c', name: 'Third', desc: <i>why</i>, disabled: true}, {value: 'd', name: 'Fourth'}];
+scene('forms/radio-shapes', () => (
+	<>
+		<RadioGroup options={three} value="b" onChange={() => {}} aria-label="Kinds" className="mine" />
+		<RadioGroup options={three} value={null} disabled onChange={() => {}} optionAlign="center" />
+		<RadioGroup options={three.slice(0, 2)} value="a" onChange={() => {}} renderContent={(o, checked) => <u>{o.name} {String(checked)}</u>} />
+		<RadioGroup options={[]} value={null} onChange={() => {}} />
+	</>
+));
+const Radios = () => {
+	const [a, setA] = useState<string | null>(null);
+	return (
+		<>
+			<button id="x" type="button">Before</button>
+			<RadioGroup options={three} value={a} onChange={(v) => { log('picked', v); setA(v); }} aria-label="One" />
+			<RadioGroup options={three} value="b" onChange={(v) => log('stays', v)} aria-label="Two" />
+			<button id="y" type="button" onClick={() => setA('d')}>After</button>
+		</>
+	);
+};
+scene('forms/radio-use', () => <div onClick={() => log('outside')}><Radios /></div>);
+scene('forms/radio-in-form', () => (
+	<form onClick={(e) => log('click', (e.target as Element).nodeName)} onChange={(e) => log('change', (e.target as HTMLInputElement).value)}><Radios /><button id="r" type="reset">Back</button></form>
+));
+
+scene('forms/inline-shapes', () => (
+	<>
+		<InlineEdit value="name" onSave={() => {}} prefix=":" suffix=":" width="100%" className="mine" inputClassName="in" buttonClassName="but" />
+		<InlineEdit value="" onSave={() => {}} placeholder="Write" />
+		<InlineEdit value=" " onSave={() => {}} width={200} />
+	</>
+));
+scene('forms/inline-use', () => {
+	const [text, setText] = useState('name');
+	return (
+		<>
+			<InlineEdit value={text} maxLength={8} prefix=":" suffix=":" getValidationError={(v) => (v.length === 1 ? 'Too short' : null)}
+				onSave={async (v) => { log('save', v); await new Promise((r) => setTimeout(r, 40)); setText(v); }} />
+			<InlineEdit value={text} allowEmpty onSave={(v) => log('kept', v)} placeholder="Write" />
+			<button id="x" type="button">After</button>
+		</>
+	);
+});
+
+interface Person { name: string; code: string; about: string; isOpen: boolean }
+scene('forms/form', () => {
+	const form = useForm<Person>({defaultValues: {name: 'Ada', code: '', about: '', isOpen: false}});
+	const {errors, dirtyFields, isDirty, isSubmitting} = form.formState;
+	const submit = async (values: Person) => {
+		log('send', JSON.stringify(values));
+		await new Promise((r) => setTimeout(r, 40));
+		if (values.code === 'bad') form.setError('code', {type: 'server', message: 'Not known'});
+	};
+	return (
+		<>
+			<Form form={form} onSubmit={submit} aria-label="Person" id="form" style={{color: 'red'}} onReset={() => log('reset')} onKeyDown={(e) => log('key', e.key)}>
+				<Input {...form.register('name', {required: 'Name it', maxLength: {value: 6, message: 'Too long'}, pattern: {value: /^\D*$/, message: 'No digits'}, validate: (v, all) => (v === all.code ? 'Same' : true)})} label="Name" error={errors.name?.message} />
+				<Input {...form.register('code', {minLength: {value: 2, message: 'Too short'}})} label="Code" error={errors.code?.message} />
+				<Input {...form.register('about')} label="About" error={errors.about?.message} />
+				<Controller name="isOpen" control={form.control} render={({field}) => <Switch label="Open" value={field.value} onChange={field.onChange} />} />
+			</Form>
+			<p>{[form.watch('name'), String(isDirty), Object.keys(dirtyFields).sort().join(), String(isSubmitting)].join(' ')}</p>
+			<button id="send" type="button" onClick={() => form.handleSubmit(submit)()}>Send</button>
+			<button id="set" type="button" onClick={() => form.setValue('name', 'x1', {shouldDirty: true, shouldValidate: true})}>Set</button>
+			<button id="quiet" type="button" onClick={() => form.setValue('code', 'quiet')}>Quiet</button>
+			<button id="error" type="button" onClick={() => { form.setError('about', {message: 'Hm'}); form.setError('root', {message: 'All'}); }}>Error</button>
+			<button id="clear" type="button" onClick={() => form.clearErrors('about')}>Clear</button>
+			<button id="field" type="button" onClick={() => form.resetField('name', {keepError: true})}>Field</button>
+			<button id="to" type="button" onClick={() => form.reset({name: 'New', code: '1', about: 'b', isOpen: true})}>To</button>
+			<button id="back" type="button" onClick={() => form.reset()}>Back</button>
+		</>
+	);
+});
+scene('forms/form-remote', () => {
+	const [remote, setRemote] = useState<{id: string; name: string} | null>(null);
+	const form = useForm<{name: string}>({defaultValues: {name: ''}});
+	const {resetToRemoteValues, commitRemoteValues} = useRemoteFormReset({form, identityKey: remote?.id, remoteValues: remote, getFormValues: (r) => ({name: r.name}), onApply: (r, why) => log('apply', r.name, why)});
+	return (
+		<>
+			<Input {...form.register('name')} label="Name" />
+			<p>{String(form.formState.isDirty)}</p>
+			<button id="a" type="button" onClick={() => setRemote({id: '1', name: 'one'})}>One</button>
+			<button id="b" type="button" onClick={() => setRemote({id: '1', name: 'other'})}>Other</button>
+			<button id="c" type="button" onClick={() => setRemote({id: '2', name: 'two'})}>Two</button>
+			<button id="d" type="button" onClick={resetToRemoteValues}>Back</button>
+			<button id="e" type="button" onClick={() => commitRemoteValues({id: '2', name: form.getValues('name')})}>Keep</button>
+		</>
+	);
+});
+scene('forms/form-textarea', () => {
+	const form = useForm<{text: string}>({defaultValues: {text: 'one'}});
+	return (
+		<Form form={form} onSubmit={(v) => log('send', v.text)}>
+			<Textarea {...form.register('text', {required: true})} label="Text" error={form.formState.errors.text?.message} />
+			<button id="set" type="button" onClick={() => form.setValue('text', 'a\nb', {shouldDirty: true})}>Set</button>
+			<button id="send" type="submit">Send</button>
+		</Form>
+	);
+});
+
+const wide = {width: 400, margin: '20px 0'};
+scene('forms/slider-shapes', () => (
+	<div style={wide}>
+		<Slider defaultValue={10} factoryDefaultValue={50} className="mine" ariaLabel="Named" ariaValueText="ten" />
+		<Slider defaultValue={30} factoryDefaultValue={50} disabled mini ariaLabelledBy="other" barStyles={{backgroundColor: 'red', height: 9}} fillStyles={{backgroundColor: 'blue'}}><i>in</i></Slider>
+		<Slider defaultValue={50} factoryDefaultValue={50} minValue={-20} maxValue={120} step={5} showResetButton markers={[0, 50, 100]} value={33} />
+		<Slider defaultValue={2} factoryDefaultValue={2} markers={[8, 1, 2, 4]} equidistant stickToMarkers markerPosition="below" value={3.2} showResetButton resetTooltip="Back" onMarkerRender={(m) => (m === 4 ? null : <b>{m}x</b>)} />
+		<Slider defaultValue={1.5} factoryDefaultValue={1} minValue={0.5} maxValue={3} step={0.1} showResetButton resetButtonPlacement="below" resetLabel="Go back" resetAccessory={<u>more</u>} />
+		<Slider defaultValue={1} factoryDefaultValue={1} minValue={1} maxValue={1} showResetButton resetButtonPlacement="below" />
+		<Slider defaultValue={1} factoryDefaultValue={1} markers={[5]} />
+		<div style={{height: 120}}><Slider defaultValue={30} factoryDefaultValue={1} orientation="vertical" /></div>
+	</div>
+));
+scene('forms/slider-use', () => {
+	const [a, setA] = useState(20);
+	// The empty place for tooltips comes with the tooltips.
+	useState(() => new MutationObserver(() => document.querySelector('[data-tooltip-portal-root]:empty')?.remove()).observe(document.body, {childList: true}));
+	useState(() => { for (const kind of ['slider-drag-start', 'slider-drag-end']) document.addEventListener(kind, () => log(kind)); });
+	return (
+		<div style={wide} onClick={() => log('outside')} onPointerDown={() => log('down')} onKeyDown={(e) => log('key', e.key)}>
+			<Slider defaultValue={20} factoryDefaultValue={40} value={a} step={1} onValueChange={(v) => { log('a', v); setA(v); }} showResetButton onPointerInteractionChange={(v) => log('held', v)} />
+			<Slider defaultValue={1} factoryDefaultValue={2} markers={[1, 2, 4, 8]} equidistant step={0.1} asValueChanges={(v) => log('as', v)} onValueChange={(v) => log('b', v)} stopEventPropagation showResetButton />
+			<Slider defaultValue={1} factoryDefaultValue={2} markers={[1, 2, 5]} stickToMarkers onValueChange={(v) => log('c', v)} />
+			<Slider defaultValue={a} factoryDefaultValue={2} minValue={0} maxValue={50} step={0.5} onValueChange={(v) => log('d', v)} onReset={() => log('reset')} showResetButton resetButtonPlacement="below" />
+			<Slider defaultValue={a} factoryDefaultValue={2} disabled={a > 50} onValueChange={(v) => log('e', v)} />
+			<div style={{height: 120}}><Slider defaultValue={30} factoryDefaultValue={1} orientation="vertical" onValueChange={(v) => log('f', v)} /></div>
+		</div>
 	);
 });

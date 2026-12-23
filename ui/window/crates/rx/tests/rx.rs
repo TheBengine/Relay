@@ -105,3 +105,21 @@ fn a_reader_of_two_computed_values_that_change_together_goes_on_hearing() {
     (2..5).for_each(|n| source.set(n));
     assert_eq!(*heard.borrow(), [(2, 3, 5), (4, 5, 9), (6, 7, 13), (8, 9, 17)]);
 }
+
+/// Told of a value that was read before one worked out from it: both are behind when the observer runs again.
+#[test]
+fn an_observer_stays_told_after_a_computed_changed_while_it_ran() {
+    let told = Rc::new(Cell::new(0));
+    let observer = { let told = told.clone(); Observer::new(move || told.set(told.get() + 1)) };
+    let (open, active) = (Obs::new(true), Rc::new(Obs::new(1)));
+    let is_active = { let active = active.clone(); Computed::new(move || active.get() == 1) };
+    let read = || observer.run(|| (open.get(), is_active.get()));
+    assert_eq!(read(), (true, true));
+    batch(|| {
+        open.set(false);
+        active.set(2);
+    });
+    assert_eq!((told.get(), read()), (1, (false, false)));
+    active.set(1);
+    assert_eq!((told.get(), read()), (2, (false, true)));
+}

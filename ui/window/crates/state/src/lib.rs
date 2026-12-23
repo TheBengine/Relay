@@ -24,6 +24,7 @@ pub mod permissions;
 pub mod presence;
 pub mod read_state;
 pub mod relationship;
+pub mod relay;
 pub mod search;
 pub mod slots;
 pub mod slowmode;

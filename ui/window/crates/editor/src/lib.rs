@@ -7,4 +7,4 @@
 
 pub mod composer;
 pub mod core;
-pub mod search;
+pub mod lexical_undo_redo_registry;
