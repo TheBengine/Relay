@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 
 thread_local! {
     static EVENTS: RefCell<BTreeMap<String, u32>> = RefCell::default();
+    static CHANNELS: RefCell<Vec<(Id, Id, String)>> = RefCell::default();
     static LOG: RefCell<Vec<String>> = RefCell::default();
 }
 fn log(text: impl Into<String>) {
@@ -60,6 +61,13 @@ pub fn relative(number: f64, unit: &str, locale: &str) -> String {
 #[wasm_bindgen]
 pub async fn boot() -> String {
     on_event(|event| {
+        if let Event::Ready(ready) = event {
+            let all = ready.guilds.iter().flat_map(|guild| {
+                let channels = guild.channels.value().cloned().unwrap_or_default();
+                channels.into_iter().map(|channel| (guild.id, channel.id, channel.name.value().map(|name| name.to_string()).unwrap_or_default()))
+            });
+            CHANNELS.with(|channels| *channels.borrow_mut() = all.collect());
+        }
         let name = match event {
             Event::Unknown(name, _) => format!("UNKNOWN {name}"),
             known => known.name().to_string(),
@@ -127,7 +135,7 @@ pub async fn request(method: String, path: String, body: Option<String>) -> Stri
     };
     match request.reply().await {
         Ok(reply) => json!({ "ok": reply.json() }).to_string(),
-        Err(error) => json!({ "error": error.to_string() }).to_string(),
+        Err(error) => json!({ "error": error.to_string(), "why": error.message.as_deref() }).to_string(),
     }
 }
 
@@ -152,9 +160,19 @@ pub async fn logout() -> String {
     state()
 }
 
+/// The channels of `READY`: community, id, name.
 #[wasm_bindgen]
-pub fn members(guild: &str) -> bool {
-    let Some(guild) = Id::parse(guild) else { return false };
-    connection().request_guild_members(gateway::MemberRequest { guild_ids: vec![guild], query: Some("".into()), limit: Some(10), ..Default::default() });
-    true
+pub fn channels() -> String {
+    CHANNELS.with(|channels| {
+        json!(channels.borrow().iter().map(|(guild, id, name)| json!([guild.to_string(), id.to_string(), name])).collect::<Vec<_>>()).to_string()
+    })
+}
+
+/// Asks for a community as it does when somebody opens one.
+#[wasm_bindgen]
+pub fn open_guild(guild: &str) {
+    if let Some(guild) = Id::parse(guild) {
+        let wanted = gateway::GuildSubscription { active: Some(true), typing: Some(true), threads: Some(true), sync: Some(true), ..Default::default() };
+        connection().update_subscriptions(&BTreeMap::from([(guild, wanted)]));
+    }
 }
