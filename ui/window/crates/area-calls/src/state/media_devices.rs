@@ -19,6 +19,7 @@ const INTERNAL_VIRTUAL_AUDIO_DEVICE_LABELS: [&str; 4] =
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DeviceRole {
     Default,
+    WindowsDefault,
     Communications,
 }
 #[derive(Clone, PartialEq, Debug)]
@@ -27,6 +28,15 @@ pub struct MediaDevice {
     pub label: Str,
     /// Of microphones and speakers only.
     role: Option<DeviceRole>,
+}
+impl MediaDevice {
+    pub fn named(id: Str, label: Str) -> Self {
+        Self { id, label, role: None }
+    }
+    /// What Windows uses, `label` being that device's name.
+    pub fn windows_default(id: Str, label: Str) -> Self {
+        Self { id, label, role: Some(DeviceRole::WindowsDefault) }
+    }
 }
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct MediaDevices {
@@ -249,19 +259,18 @@ rx::store!(pub fn media_devices() -> MediaDevicesStore = MediaDevicesStore::defa
 pub fn effective_device<'a>(stored: &str, devices: &'a [MediaDevice]) -> Option<&'a MediaDevice> {
     devices.iter().find(|device| device.id == stored).or(devices.first())
 }
-/// A page without permission hears no names.
-pub fn has_labels(devices: &[MediaDevice]) -> bool {
-    devices.iter().any(|device| !device.label.trim().is_empty())
-}
-
 /// `formatVoiceAudioDeviceLabel`
 pub fn audio_device_label(device: &MediaDevice, fallback: Str) -> Str {
-    if device.role == Some(DeviceRole::Default) {
-        let browser = tr!("Browser default");
+    let default = match device.role {
+        Some(DeviceRole::Default) => Some(tr!("Browser default")),
+        Some(DeviceRole::WindowsDefault) => Some(tr!("Windows default")),
+        _ => None,
+    };
+    if let Some(default) = default {
         if device.label.is_empty() {
-            return browser;
+            return default;
         }
-        return tr!("{defaultDeviceLabel} ({endpointLabel})", defaultDeviceLabel = browser, endpointLabel = device.label.clone());
+        return tr!("{defaultDeviceLabel} ({endpointLabel})", defaultDeviceLabel = default, endpointLabel = device.label.clone());
     }
     if device.label.is_empty() { fallback } else { device.label.clone() }
 }
@@ -295,6 +304,5 @@ mod tests {
         assert!(shape_audio_devices(&[raw("", "", "")]).is_empty());
         let cameras = shape_video_devices(&[raw("cam", "", "{0f8fad5b-d9cb-469f-a165-70867728950e}")]);
         assert_eq!(seen(&cameras), [("default", ""), ("cam", "")]);
-        assert!(!has_labels(&cameras));
     }
 }

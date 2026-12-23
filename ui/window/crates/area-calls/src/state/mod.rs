@@ -5,6 +5,7 @@ pub mod compact_voice_call_height;
 pub mod media_devices;
 pub mod participant_volume;
 pub mod presented_incoming_call;
+pub mod relay_devices;
 pub mod voice_call_fullscreen;
 pub mod voice_call_layout;
 pub mod voice_prompts;

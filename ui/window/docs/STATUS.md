@@ -301,7 +301,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | What | Same? | How we know |
 |---|---|---|
 | Server connection as frames over IPC (`web_shell_init.js` replaces `WebSocket`) | yes | read: we open an ordinary `WebSocket`, which the script replaces |
-| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared. The present window has the code for `devices.select`, but nothing in it ever calls it, so it never sends it either: what the menus of the control bar choose as microphone and speaker is only stored in both windows (the device pages in the settings do work, through `audio.settings.patch`) |
+| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared |
 | Program to page: `__relayHost.deliver`, answers and all topics | yes | read: every topic the present page subscribes to has a subscriber |
 | `page.up`, `page.down`, `page.error` (`page_health.js`) | yes | the script reads the page itself; our crash screens carry the names it looks for, compared with the present ones |
 | Crash screen, "Reload app", "Reset app data" | yes | driven: same elements; both buttons bring the window back |
@@ -440,8 +440,10 @@ three of a direct call.
 - Sheets for telephones and the pretended call of the developer menu are left out.
 - Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
   of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
-- Menus on devices: as in the present window a chosen microphone or speaker is only kept (nothing there calls `devices.select`; a fault of the present window, not
-  repaired here), a chosen camera goes along with `call.startCamera`. The input meter stays at 0, "Automatic" is the only region, and the sound
+- Menus on devices (`state/relay_devices.rs`): Relay's own list, and the choice goes to Relay (`devices.select`), as in PR 103 of the shipped app, which is newer than the
+  published window this one is compared with. Seen in a call with an imitated list of devices. A chosen camera goes along with `call.startCamera`.
+- **Not repaired, the same in both windows**: "Input volume", "Output volume" and "Input profile" in those menus are only stored and reach Relay in no way (moved in both windows,
+  no message). Relay has its own values for the two volumes (`microphone_gain`, `playback_volume`, by `audio.settings.patch` and `audio.settings.save`). The input meter stays at 0, "Automatic" is the only region, and the sound
   groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with

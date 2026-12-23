@@ -10,7 +10,8 @@ use crate::commands::voice_state_commands::toggle_self_deaf;
 use crate::components::relay_camera_preview;
 use crate::engine::connection::connection;
 use crate::engine::local_audio::reconcile_local_audio_state;
-use crate::state::media_devices::{audio_device_label, effective_device, has_labels, media_devices, MediaDevice};
+use crate::state::media_devices::{audio_device_label, effective_device, media_devices};
+use crate::state::relay_devices::relay_devices;
 use crate::state::voice_call_layout::{voice_call_layout, LayoutMode};
 use crate::state::voice_prompts::voice_prompts;
 use crate::state::voice_settings::{voice_settings, DeviceSetting, ViewSetting, VolumeSetting, VOICE_VOLUME_MAX_PERCENT};
@@ -47,33 +48,27 @@ pub fn percent(value: f64) -> Str {
 }
 
 #[component]
-fn VoiceAudioDeviceSubmenu(devices: Vec<MediaDevice>, which: DeviceSetting) -> Node {
+fn VoiceAudioDeviceSubmenu(which: DeviceSetting) -> Node {
+    use_effect((), || relay_devices().refresh());
     let is_input = which == DeviceSetting::Input;
     let fallback = if is_input { tr!("Microphone") } else { tr!("Speaker") };
-    let stored = voice_settings().device(which);
-    let effective = effective_device(&stored, &devices);
+    let devices = relay_devices().list(which);
+    let effective = effective_device(&relay_devices().selected(which), &devices);
     let hint = effective.map_or_else(|| tr!("Default"), |device| audio_device_label(device, fallback.clone()));
     let label = if is_input { tr!("Input device") } else { tr!("Output device") };
-    let options = with!((devices) move || {
-        let stored = voice_settings().device(which);
-        if !has_labels(&devices) {
-            return jsx! {
-                <MenuItemRadio selected={stored == "default"} onSelect={move || voice_settings().set_device(which, &"default".into())}>
-                    {tr!("Default")}
-                </MenuItemRadio>
-            };
-        }
-        let effective = effective_device(&stored, &devices).map(|device| device.id.clone());
+    let options = move || {
+        let devices = relay_devices().list(which);
+        let effective = effective_device(&relay_devices().selected(which), &devices).map(|device| device.id.clone());
         devices.iter().map(|device| {
             let id = device.id.clone();
             jsx! {
                 <MenuItemRadio key={&device.id} selected={effective.as_ref() == Some(&device.id)}
-                    onSelect={move || voice_settings().set_device(which, &id)}>
+                    onSelect={move || relay_devices().select(which, &id)}>
                     {audio_device_label(device, fallback.clone())}
                 </MenuItemRadio>
             }
         }).collect::<Vec<_>>().into_node()
-    });
+    };
     jsx! { <SubMenu label={label} hint={hint} render={options} /> }
 }
 
@@ -138,7 +133,6 @@ fn VoiceSettingsMenuItem(on_close: Callback) -> Node {
 /// Of the caret beside the microphone in the user area.
 #[component]
 pub fn VoiceAudioSettingsMenu(on_close: Callback) -> Node {
-    let devices = media_devices().get();
     use_effect((), || media_devices().ensure());
     let state = connection().connection_id().and_then(|id| voice_states().get_voice_state_by_connection_id(&id));
     let is_guild_deafened = state.as_ref().is_some_and(|state| state.deaf.or(false));
@@ -153,9 +147,9 @@ pub fn VoiceAudioSettingsMenu(on_close: Callback) -> Node {
     jsx! {
         <>
             <MenuGroup>
-                <VoiceAudioDeviceSubmenu devices={devices.inputs} which={DeviceSetting::Input} />
+                <VoiceAudioDeviceSubmenu which={DeviceSetting::Input} />
                 <VoiceInputProfileSubmenu />
-                <VoiceAudioDeviceSubmenu devices={devices.outputs} which={DeviceSetting::Output} />
+                <VoiceAudioDeviceSubmenu which={DeviceSetting::Output} />
             </MenuGroup>
             <MenuGroup>
                 <VoiceVolumeItem which={VolumeSetting::Input} />
@@ -179,12 +173,11 @@ pub fn VoiceAudioSettingsMenu(on_close: Callback) -> Node {
 #[component]
 pub fn VoiceDeviceSettingsMenu(which: DeviceSetting, on_close: Callback) -> Node {
     let is_input = which == DeviceSetting::Input;
-    let devices = media_devices().get();
     use_effect((), || media_devices().ensure());
     jsx! {
         <>
             <MenuGroup>
-                <VoiceAudioDeviceSubmenu devices={if is_input { devices.inputs } else { devices.outputs }} which={which} />
+                <VoiceAudioDeviceSubmenu which={which} />
                 {is_input.then(|| jsx! { <VoiceInputProfileSubmenu /> })}
             </MenuGroup>
             <MenuGroup>
@@ -198,24 +191,15 @@ pub fn VoiceDeviceSettingsMenu(which: DeviceSetting, on_close: Callback) -> Node
 
 #[component]
 fn VoiceCameraDeviceSubmenu() -> Node {
-    let devices = media_devices().get().cameras;
+    // Ids that `call.startCamera` knows.
+    use_effect((), || relay_devices().refresh());
+    let devices = relay_devices().list(DeviceSetting::Camera);
     let stored = voice_settings().device(DeviceSetting::Camera);
     let hint = effective_device(&stored, &devices).map(|device| device.label.clone()).filter(|label| !label.is_empty());
     let options = move || {
+        let devices = relay_devices().list(DeviceSetting::Camera);
         let stored = voice_settings().device(DeviceSetting::Camera);
         let effective = effective_device(&stored, &devices).map(|device| device.id.clone());
-        let icon = |which: &'static str| jsx! {
-            <icons::CameraIcon weight={Weight::Fill} className={styles::icon}
-                data-flx={format!("voice.voice-settings-menus.voice-camera-device-submenu.icon{which}")} />
-        };
-        if !has_labels(&devices) {
-            return jsx! {
-                <MenuItemRadio icon={icon("--2")} selected={stored == "default"}
-                    onSelect={|| voice_settings().set_device(DeviceSetting::Camera, &"default".into())}>
-                    {tr!("Default")}
-                </MenuItemRadio>
-            };
-        }
         devices.iter().map(|device| {
             let id = device.id.clone();
             let label = match device.id.as_str() {
@@ -224,7 +208,8 @@ fn VoiceCameraDeviceSubmenu() -> Node {
                 _ => device.label.clone(),
             };
             jsx! {
-                <MenuItemRadio key={&device.id} icon={icon("")} selected={effective.as_ref() == Some(&device.id)}
+                <MenuItemRadio key={&device.id} icon={jsx! { <icons::CameraIcon weight={Weight::Fill} className={styles::icon}
+                        data-flx="voice.voice-settings-menus.voice-camera-device-submenu.icon" /> }} selected={effective.as_ref() == Some(&device.id)}
                     onSelect={move || voice_settings().set_device(DeviceSetting::Camera, &id)}>
                     {label}
                 </MenuItemRadio>
