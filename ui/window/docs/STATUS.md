@@ -21,6 +21,7 @@
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen): 32 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | viewer, menus, invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P13 | Relay's screens | `area-community`: community settings (overview, roles, activity log, emojis, stickers, webhooks, invites, bans), channel, forum and category settings, the window that accepts an invitation. the 36 screens of `community-settings/` and `channel-settings/` that show these differ in at most 0.82 % of the pixels, mostly times and log entries of the test itself | not tried: files dragged in, the invitation window against the present one, uploading against a real server |
 | P1 to P15 | | | |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
 | The other areas | | | |
@@ -173,6 +174,18 @@
 - Where a library throws, ours writes to the console and goes on.
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
+
+## Choices in `area-community`
+
+- Every community is Relay's, so what the source hides for those is not there: role icons, hoisting and mentioning by role, roles people
+  give themselves, voice settings of a channel, vanity addresses, a sticker's description and tags, "Purge", "Allow cloning".
+- The activity log: Relay sends neither changes, options nor reasons, so no line opens. Of the 3,000 lines that word changes only the
+  sentences remain that come out of who, what and which. When Relay starts to send changes, those have to be written.
+- Emojis are always a list; nothing in the source sets the grid. A new name is sent once (the source sends it twice).
+- Settings windows are pushed `of_type`, which keeps them drawn behind the windows they open.
+- The slots of the age gates (`MATURE_CONTENT_GATE`, `ASK_CHANNEL_GATE`, `CHANNEL_ACCESS_GATE`, `OPEN_MATURE_MEDIA_GATE_DETAILS`) and
+  `SELF_ASSIGNABLE_ROLES_PAGE` stay empty: Relay marks nothing as mature and has no such roles.
+- The window that accepts an invitation does not offer accounts on other servers, a look before joining, or reporting the community.
 
 ## Choices in `area-channels`
 

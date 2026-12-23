@@ -193,6 +193,8 @@ crate::slots! {
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
+    /// `StickerContextMenuItems` of a sticker of this community.
+    pub STICKER_MENU(MenuFor<(Id, base::wire::Sticker)>) -> Node;
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.

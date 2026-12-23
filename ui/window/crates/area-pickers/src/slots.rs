@@ -8,7 +8,7 @@ use crate::expressions::expression_picker_popout::{ExpressionPickerPopout, ALL_T
 use state::component_bus::ExpressionTab;
 use crate::expressions::use_media_favorite::{is_favorite, toggle_favorite};
 use crate::menus::emoji_context_menu_items::{EmojiContextMenuItems, EmojiInlineMenuItems};
-use crate::menus::sticker_context_menu_items::StickerInlineMenuItems;
+use crate::menus::sticker_context_menu_items::{StickerContextMenuItems, StickerInlineMenuItems};
 use base::{Id, Str};
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
@@ -71,6 +71,10 @@ fn sticker_menu_items(MenuFor { about, on_close }: MenuFor<base::wire::MessageSt
     jsx! { <StickerInlineMenuItems sticker={sticker} onClose={on_close} /> }
 }
 
+fn sticker_menu(MenuFor { about: (guild, sticker), on_close }: MenuFor<(Id, base::wire::Sticker)>) -> Node {
+    jsx! { <StickerContextMenuItems sticker={Rc::new(GuildSticker::new(guild, &sticker))} onClose={on_close} /> }
+}
+
 /// With the menu of its message around it, where there is one.
 fn open_emoji_menu(asked: EmojiMenu) {
     let id = Id::parse(&asked.emoji);
@@ -119,6 +123,7 @@ pub fn register() {
     slots::EMOJI_MENU.fill(open_emoji_menu);
     slots::STICKER_POPOUT.fill(sticker_popout);
     slots::STICKER_MENU_ITEMS.fill(sticker_menu_items);
+    slots::STICKER_MENU.fill(sticker_menu);
     slots::MEDIA_IS_FAVORITE.fill(is_favorite);
     slots::TOGGLE_MEDIA_FAVORITE.fill(toggle_favorite);
 }
