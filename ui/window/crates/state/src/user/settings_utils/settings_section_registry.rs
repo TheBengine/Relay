@@ -8,7 +8,7 @@ pub fn get_all_section_definitions() -> impl Iterator<Item = &'static Section> {
     ALL.iter().copied().flatten()
 }
 
-pub(super) fn is_section_visible(section: &Section) -> bool {
+pub fn is_section_visible(section: &Section) -> bool {
     section.is_visible.is_none_or(|visible| visible())
 }
 

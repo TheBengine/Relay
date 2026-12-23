@@ -2,11 +2,12 @@
 // From fluxer_app/src/features/expressions/components/modals/AddFavoriteMemeModal.tsx, EditFavoriteMemeModal.tsx
 // and meme_form/MemeFormFields.tsx
 
-use super::tag_list_field::TagListField;
+
 use base::constants::limit_constants::MAX_FAVORITE_MEME_TAGS;
 use base::wire::Field;
 use base::{tr, Id};
 use css::EditFavoriteMemeModal as styles;
+use shared::expressions::tag_list_field::TagListField;
 use state::expressions::favorite_meme::FavoriteMeme;
 use state::expressions::favorite_meme_commands::*;
 use state::users;

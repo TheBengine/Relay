@@ -35,7 +35,7 @@ fn get_typing_names(typing_users: &[Rc<User>], channel: &Channel, display_names:
         jsx! {
             <span key={user.id} className={styles::username} style={style! { "color" => color }}
                 data-flx="channel.typing-users.get-typing-text.username">
-                {shown.unwrap_or_else(|| get_typist_name(user, channel))}
+                <Trans>{shown.unwrap_or_else(|| get_typist_name(user, channel))}</Trans>
             </span>
         }
     };

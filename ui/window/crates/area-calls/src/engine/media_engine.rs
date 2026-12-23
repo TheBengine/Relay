@@ -40,6 +40,7 @@ use ::state::{channels, guild_mature_content_agree, guild_members, guilds, input
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::commands::toast_commands;
+use view::{web, Listen, Listener};
 use ui::dialogs::alerts::show_generic_error_modal;
 
 const LOGGER: Logger = Logger::new("MediaEngine");
@@ -496,7 +497,23 @@ pub(super) fn migrate_pinned_screen_share_identity(user: Id, previous: Option<&S
     }
 }
 
+/// The browser says up to three times that the page goes away; the first is enough.
+fn watch_for_the_end() {
+    let window = view::dom::window();
+    Listener::with(&window, "pagehide", Listen::CAPTURE, |event: web::PageTransitionEvent| {
+        if !event.persisted() {
+            media_engine().disconnect_voice_for_terminal_unload();
+        }
+    })
+    .forever();
+    for kind in ["beforeunload", "unload"] {
+        Listener::with(&window, kind, Listen::CAPTURE, |_: web::Event| media_engine().disconnect_voice_for_terminal_unload()).forever();
+    }
+}
+
 pub fn start() {
+    ::state::app::resettable_states::register("MediaEngine", || media_engine().handle_logout());
+    watch_for_the_end();
     input_keybind().set_voice_activity_denied_resolver(|| {
         let call = connection().state();
         ::state::voice::voice_permission_utils::is_voice_activity_permission_denied(call.guild, call.channel)

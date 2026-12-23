@@ -5,6 +5,7 @@ use super::user_settings_modal::UserSettingsModal;
 use base::Str;
 use state::user_settings;
 use ui::commands::modal_commands;
+use ui::state::modal::ModalType;
 use view::prelude::*;
 
 /// Without a tab: the first one, or "Privacy" until its choices have been looked through once.
@@ -21,5 +22,5 @@ pub fn push(tab: Option<&'static str>, subtab: Option<Str>) {
         let subtab = subtab.clone();
         jsx! { <UserSettingsModal initialTab={tab} initialSubtab={subtab} /> }
     });
-    modal_commands::push_with_key(window, "user-settings");
+    modal_commands::push_with_key(window.of_type(ModalType::UserSettings), "user-settings");
 }

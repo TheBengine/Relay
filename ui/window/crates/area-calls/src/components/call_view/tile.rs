@@ -280,7 +280,7 @@ pub fn VoiceParticipantTile(
     } else {
         let animate = shown.speaking && !accessibility().use_reduced_motion();
         jsx! {
-            <div style={style! { "backgroundColor" => &background }} className={call_styles::lkParticipantPlaceholder}
+            <div style={style! { "background-color" => &background }} className={call_styles::lkParticipantPlaceholder}
                 data-flx="voice.voice-participant-tile.media-node.div">
                 <TileAvatar user={user.clone()} guild={guild} isSpeaking={shown.speaking} animate={animate}
                     flx="voice.voice-participant-tile.media-node" />
@@ -289,7 +289,8 @@ pub fn VoiceParticipantTile(
     };
     let failed_title = tr!("Watching failed :(");
     let failed_subtext = tr!("error code {code}", code = if is_live { FIRST_FRAME_TIMEOUT_CODE } else { SUBSCRIPTION_ATTACH_TIMEOUT_CODE });
-    let muted = participant.muted || (is_local && shown.self_mute);
+    // Relay's engine publishes no track the page can see, so the present window says "muted" for this device always.
+    let muted = is_local || participant.muted;
     let watch_click = Callback::new(with!((start_watching) move |e: MouseEvent| {
         e.stop_propagation();
         start_watching.run();
