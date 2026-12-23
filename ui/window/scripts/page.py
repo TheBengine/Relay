@@ -91,7 +91,7 @@ def kept_script(mark, changes):
         assert script.count(old) == 1, f'{old} stands {script.count(old)} times in the script with {mark}'
         script = script.replace(old, new)
     return '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + script + '</script>'
-build = own.strip('/').split('-')[-1] if crate != 'none' else 'none'
+build = own.removeprefix('/assets/own-').strip('/')
 last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), ('M="2.1.0"', f'M="{build}"')])
 # `__FLUXER_BOOT_SHELL__()`: the same grey window, drawn by the live one while it connects.
 grey_window = kept_script('const mr=()=>', [
@@ -105,5 +105,5 @@ theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.docu
 crash = open(os.path.join(os.path.dirname(libraries), 'crates/app/src/crash.js')).read()
 crash = f'<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{crash}</script>'
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"><link rel="modulepreload" href="{own}{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="{own}{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import("{own}{crate}.js").then((made)=>made.default({{module_or_path:"{own}{crate}_bg.wasm"}})).catch((error)=>window.__relayCrash(error,false))</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + crash + last_screen + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"><link rel="modulepreload" href="{own}{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="{own}{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import("{own}{crate}.js").then((made)=>made.default({{module_or_path:"{own}{crate}_bg.wasm"}})).catch((error)=>window.__relayCrash(error,false))</script></body></html>\n')
 print(out, 'with', len(STYLES), 'style files joined')

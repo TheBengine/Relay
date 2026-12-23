@@ -37,6 +37,10 @@ pub fn register() {
     });
     slots::FEATURE_TEMPORARILY_DISABLED.fill(|()| modal_commands::push(|| jsx! { <FeatureTemporarilyDisabledModal /> }));
     slots::DOCUMENT_TITLE_PRODUCT_NAME.fill(|_| super::document_title::refresh_document_title());
+<<<<<<< HEAD
+=======
+    slots::USE_DOCUMENT_TITLE.fill(super::document_title::use_document_title);
+>>>>>>> b06e49ffec78cd89fa6d2527633cc1bd001f8425
     slots::POPOUT_IS_OPEN.fill(|key| popouts().is_open(key));
     slots::CLOSE_POPOUT.fill(|key| popouts().request_close(&key.into()));
     slots::COPY_TEXT.fill(|text| {
@@ -45,7 +49,10 @@ pub fn register() {
         });
     });
     slots::WARN_OF_LINK.fill(|url| modal_commands::push(move || jsx! { <ExternalLinkWarningModal url={url.clone()} /> }));
+<<<<<<< HEAD
     slots::USE_DOCUMENT_TITLE.fill(super::document_title::use_document_title);
+=======
+>>>>>>> b06e49ffec78cd89fa6d2527633cc1bd001f8425
     slots::KEYBOARD_SHORTCUTS_CHEATSHEET.fill(|()| jsx! { <KeyboardShortcutsCheatsheetModal /> });
 }
 
