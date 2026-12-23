@@ -104,6 +104,8 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Messages`: everything said in a channel.
+    pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
     pub CHANNEL_BARRIER(Barrier) -> Node;
     /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.
@@ -190,6 +192,8 @@ crate::slots! {
     /// `PreloadableUserPopout` around a message's name or avatar, with the menu of a right click.
     pub AUTHOR_POPOUT(AuthorPopout) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
+    /// `UserProfileBadges`
+    pub PROFILE_BADGES(ProfileBadges) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
@@ -267,6 +271,8 @@ crate::slots! {
     pub CALL_BUTTONS(Rc<Channel>) -> Node;
     /// What a voice or stage channel needs to know of its call, a hook. Called for every channel of a community.
     pub USE_CHANNEL_CALL(Rc<Channel>) -> ChannelCall;
+    /// The same for a direct conversation or a group, with what shows while this computer is not in the call.
+    pub USE_DIRECT_CALL(Rc<Channel>) -> DirectCall;
     /// `ChannelCompactCallSurface`
     pub COMPACT_CALL_SURFACE(CompactCallSurface) -> Node;
     /// `VoiceCallView` over the whole page.
@@ -589,6 +595,10 @@ pub struct InvitableCommunity {
 pub enum RelationshipChange {
     SendRequest,
     AcceptRequest,
+    /// Takes one's own request back, unasked.
+    CancelRequest,
+    /// Turns down somebody's request, unasked.
+    IgnoreRequest,
     RemoveFriend,
     Block,
     Unblock,
@@ -708,6 +718,23 @@ pub struct ChannelCallCommands {
     pub open_fullscreen: Callback,
     pub close_fullscreen: Callback,
     pub set_expanded: Callback<bool>,
+}
+/// `useCallHeaderState` and the surfaces of `DMChannelView`.
+#[derive(Clone, Default)]
+pub struct DirectCall {
+    /// There is a call, and its controls are not hidden.
+    pub ongoing: bool,
+    pub call: ChannelCall,
+    /// The bar with `CallParticipantsRow` and `CallControls`, that can be made higher, for who is not in the call.
+    pub banner: Node,
+    /// `CallParticipantsRow`, of the class it is given in the small call view.
+    pub participants: Node,
+}
+#[derive(Clone)]
+pub struct ProfileBadges {
+    pub badges: Rc<[base::wire::ProfileBadgeResponse]>,
+    pub max_visible: usize,
+    pub is_modal: bool,
 }
 #[derive(Clone)]
 pub struct CompactCallSurface {
