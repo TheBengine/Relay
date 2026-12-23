@@ -32,6 +32,6 @@ pub fn FocusRing(
 /// Shows its child only.
 #[component]
 pub fn Tooltip(text: Node, children: Node, #[rest] rest: Attrs) -> Node {
-    let _ = text;
-    children.only().with_attrs(rest.without(&["data-flx"]))
+    let _ = (text, rest);
+    children.only()
 }

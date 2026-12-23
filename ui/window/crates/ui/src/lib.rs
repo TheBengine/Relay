@@ -15,6 +15,7 @@ pub mod color_picker;
 pub mod combobox;
 pub mod commands;
 pub mod components;
+pub mod constants;
 pub mod dialogs;
 pub mod emoji_tooltip;
 pub mod floating_pane;
