@@ -378,6 +378,16 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - Filmed in the cloud (release, headless Chromium), this window and the present one: reload in a channel, picture 282 and
   279 ms, live 706 and 1207 ms; sign-in page 592 and 939 ms; new browser at `/` 963 and 1064 ms. Not measured in WebView2.
 
+## The message list in motion (`compare/motion`)
+
+23 Dec 2026, release build dcf094a8 beside the present window, 4000 messages, 1440x900, headless Chromium on Linux.
+
+- Same painted positions in both: messages arriving at the bottom and while scrolled up, edits and deletions above, jumps from a reply, a pin, search and a mention, page after page forward after a jump, window size and text size.
+- No worse than the present window: slow and fast scrolling, pictures that arrive late, the server gone for five seconds and back.
+- "New messages" bar and marking as read: the same. When messages arrive within about 0.2 s of opening a channel, both windows count some of the unread ones as read; kept as it is.
+- Fault outside this folder: after a jump one cannot scroll forward to the present, in either window. `history_arrived` in `crates/relay-client/src/fluxer_bridge/messaging.rs` gives 24 newer messages of 50 where the window asks for 25 before it believes there are more. With one line changed both windows scroll on and "Jump to present" works; tried with a relay-web built that way.
+- Not tried: link previews that arrive late (no internet in the test), WebView2, a real touchpad.
+
 ## Choices in `area-messages`
 
 - `node compare/compare.js <reference> <out> channel/ --all` prints every line that differs, not only the first four.

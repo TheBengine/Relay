@@ -1,6 +1,7 @@
 /target
 /dist
 /compare/runs
+__pycache__
 /compare/rig/run
 /compare/rig/shots
 /compare/rig/run-account
