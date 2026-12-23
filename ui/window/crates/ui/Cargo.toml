@@ -14,4 +14,5 @@ ui-base.workspace = true
 view.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 web-sys.workspace = true

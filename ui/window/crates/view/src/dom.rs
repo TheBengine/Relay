@@ -18,7 +18,16 @@ const TEXT = new Set(['color','date','datetime','datetime-local','email','month'
 export function is_text_input(node) { return node.nodeName === 'TEXTAREA' || (node.nodeName === 'INPUT' && TEXT.has(node.type)); }
 export function is_tick(node) { return node.nodeName === 'INPUT' && (node.type === 'checkbox' || node.type === 'radio'); }
 export function is_form_control(node) { const n = node.nodeName; return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT'; }
-export function set_value(node, value) { if (node.nodeName === 'INPUT' && node.type === 'number' ? node.value != value : node.value !== value) node.value = value; }
+// As React does it: the default, which is the attribute or the text inside, follows the value.
+export function set_value(node, value) {
+	const number = node.nodeName === 'INPUT' && node.type === 'number';
+	// A new textarea starts with the cursor before its text, an input with it behind.
+	if (node.nodeName === 'TEXTAREA' && !node.__rt) node.defaultValue = value;
+	if (number ? node.value != value : node.value !== value) node.value = value;
+	if (node.nodeName === 'SELECT') return;
+	const known = number && node.value == value ? node.value : value;
+	if (node.defaultValue !== known || (!known && node.nodeName === 'INPUT' && !node.hasAttribute('value'))) node.defaultValue = known;
+}
 export function set_default_value(node, value) { node.defaultValue = value; }
 export function set_checked(node, value) { if (node.checked !== value) node.checked = value; }
 // As React's value tracker: knows what the field held when a program last set it.

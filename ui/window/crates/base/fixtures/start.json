@@ -1,0 +1,2378 @@
+{
+ "events": [
+  {
+   "op": 0,
+   "t": "READY",
+   "s": 1,
+   "d": {
+    "favorite_memes": [],
+    "guilds": [
+     {
+      "channels": [
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847810",
+        "last_message_id": "1585189335559307264",
+        "name": "general",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": "The place for everything",
+        "type": 0
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847811",
+        "last_message_id": null,
+        "name": "clips",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": "Share what you are playing",
+        "type": 0
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847812",
+        "last_message_id": null,
+        "name": "Lounge",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": "Join the conversation",
+        "type": 2
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847814",
+        "last_message_id": null,
+        "name": "planning",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": "Plans for our next game night",
+        "type": 0
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847815",
+        "last_message_id": null,
+        "name": "ideas",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": null,
+        "type": 15
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847816",
+        "last_message_id": null,
+        "name": "news",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": null,
+        "type": 5
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847817",
+        "last_message_id": "1585189309865000960",
+        "name": "workshop",
+        "nsfw": false,
+        "parent_id": "1585189363027804160",
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": null,
+        "type": 0
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847818",
+        "last_message_id": null,
+        "name": "Workbench",
+        "nsfw": false,
+        "parent_id": "1585189363027804160",
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": null,
+        "type": 2
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847820",
+        "last_message_id": null,
+        "name": "staff-only",
+        "nsfw": false,
+        "parent_id": "1585189363027804160",
+        "permission_overwrites": [
+         {
+          "allow": "0",
+          "deny": "1024",
+          "id": "1585189362553847808",
+          "type": 0
+         }
+        ],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": "Only for moderators",
+        "type": 0
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847821",
+        "last_message_id": null,
+        "name": "Town hall",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "topic": null,
+        "type": 13
+       },
+       {
+        "guild_id": "1585189362553847808",
+        "id": "1585189363027804160",
+        "name": "Projects",
+        "nsfw": false,
+        "parent_id": null,
+        "permission_overwrites": [],
+        "position": 1,
+        "type": 4
+       }
+      ],
+      "emojis": [
+       {
+        "animated": false,
+        "id": "1585189362566430723",
+        "name": "gg",
+        "nsfw": false,
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       },
+       {
+        "animated": false,
+        "id": "1585189362566430724",
+        "name": "party",
+        "nsfw": false,
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       },
+       {
+        "animated": false,
+        "id": "1585189362566430725",
+        "name": "relay_heart",
+        "nsfw": false,
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       }
+      ],
+      "id": "1585189362553847808",
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "member_count": 5,
+      "members": [
+       {
+        "deaf": false,
+        "joined_at": "2026-12-23T06:56:35.427Z",
+        "mute": false,
+        "nick": null,
+        "roles": [
+         "1585189362566430721"
+        ],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       },
+       {
+        "deaf": false,
+        "joined_at": "2026-12-23T06:56:35.427Z",
+        "mute": false,
+        "nick": null,
+        "roles": [
+         "1585189362553847827"
+        ],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847829",
+         "username": "Jonas"
+        }
+       },
+       {
+        "deaf": false,
+        "joined_at": "2026-12-23T06:56:35.427Z",
+        "mute": false,
+        "nick": null,
+        "roles": [
+         "1585189362553847826"
+        ],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847830",
+         "username": "Mira"
+        }
+       },
+       {
+        "deaf": false,
+        "joined_at": "2026-12-23T06:56:35.427Z",
+        "mute": false,
+        "nick": null,
+        "roles": [],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847831",
+         "username": "Nora"
+        }
+       },
+       {
+        "deaf": false,
+        "joined_at": "2026-12-23T06:56:35.427Z",
+        "mute": false,
+        "nick": null,
+        "roles": [],
+        "user": {
+         "avatar": null,
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847832",
+         "username": "Troll"
+        }
+       }
+      ],
+      "properties": {
+       "afk_channel_id": null,
+       "afk_timeout": 0,
+       "badge_ids": [],
+       "banner": null,
+       "content_warning_level": 0,
+       "default_message_notifications": 1,
+       "disabled_operations": 0,
+       "embed_splash": null,
+       "explicit_content_filter": 0,
+       "features": [
+        "RELAY_OPEN",
+        "RELAY_WEBHOOKS"
+       ],
+       "icon": "v1",
+       "id": "1585189362553847808",
+       "mfa_level": 0,
+       "name": "The Commons",
+       "nsfw": false,
+       "nsfw_level": 0,
+       "owner_id": "1585189362553847808",
+       "relay_accent": 5793266,
+       "relay_description": "",
+       "rules_channel_id": null,
+       "self_assignable_role_sections": [],
+       "splash": null,
+       "splash_card_alignment": 0,
+       "system_channel_flags": 0,
+       "system_channel_id": null,
+       "vanity_url_code": null,
+       "verification_level": 0
+      },
+      "roles": [
+       {
+        "color": 0,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362553847808",
+        "mentionable": false,
+        "name": "@everyone",
+        "permissions": "18577662032318016",
+        "position": 0,
+        "unicode_emoji": null
+       },
+       {
+        "color": 9807270,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362553847828",
+        "mentionable": false,
+        "name": "Guest list",
+        "permissions": "18577657700650048",
+        "position": 1,
+        "unicode_emoji": null
+       },
+       {
+        "color": 3066993,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362553847827",
+        "mentionable": false,
+        "name": "Builder",
+        "permissions": "18577662032318017",
+        "position": 2,
+        "unicode_emoji": null
+       },
+       {
+        "color": 15105570,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362553847826",
+        "mentionable": false,
+        "name": "Moderator",
+        "permissions": "25342976136949463",
+        "position": 3,
+        "unicode_emoji": null
+       },
+       {
+        "color": 0,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362566430720",
+        "mentionable": false,
+        "name": "Moderator",
+        "permissions": "25334160985009863",
+        "position": 1001,
+        "unicode_emoji": null
+       },
+       {
+        "color": 0,
+        "hoist": false,
+        "icon": null,
+        "id": "1585189362566430721",
+        "mentionable": false,
+        "name": "Administrator",
+        "permissions": "25342976136949503",
+        "position": 1002,
+        "unicode_emoji": null
+       }
+      ],
+      "stickers": [
+       {
+        "animated": false,
+        "description": "",
+        "id": "1585189362566430726",
+        "name": "nope",
+        "nsfw": false,
+        "tags": [],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       },
+       {
+        "animated": false,
+        "description": "",
+        "id": "1585189362566430727",
+        "name": "wave",
+        "nsfw": false,
+        "tags": [],
+        "user": {
+         "avatar": "1",
+         "avatar_color": null,
+         "discriminator": "0000",
+         "flags": 0,
+         "global_name": null,
+         "id": "1585189362553847809",
+         "username": "Alex"
+        }
+       }
+      ],
+      "threads": [
+       {
+        "applied_tags": [],
+        "flags": 0,
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847825",
+        "last_message_id": null,
+        "name": "Name for the robot",
+        "nsfw": false,
+        "owner_id": "1585189362553847830",
+        "parent_id": "1585189362553847815",
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "thread_metadata": {
+         "archive_timestamp": "2026-12-23T06:56:35.427Z",
+         "archived": false,
+         "auto_archive_duration": 10080,
+         "create_timestamp": "2026-12-23T06:56:35.427Z",
+         "locked": false
+        },
+        "topic": null,
+        "type": 11
+       },
+       {
+        "applied_tags": [],
+        "flags": 0,
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847824",
+        "last_message_id": null,
+        "name": "Build a second table",
+        "nsfw": false,
+        "owner_id": "1585189362553847830",
+        "parent_id": "1585189362553847815",
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "thread_metadata": {
+         "archive_timestamp": "2026-12-23T06:56:35.427Z",
+         "archived": false,
+         "auto_archive_duration": 10080,
+         "create_timestamp": "2026-12-23T06:56:35.427Z",
+         "locked": false
+        },
+        "topic": null,
+        "type": 11
+       },
+       {
+        "applied_tags": [],
+        "flags": 0,
+        "guild_id": "1585189362553847808",
+        "id": "1585189362553847823",
+        "last_message_id": null,
+        "name": "Snack planning",
+        "nsfw": false,
+        "owner_id": "1585189362553847809",
+        "parent_id": "1585189362553847810",
+        "permission_overwrites": [],
+        "position": 0,
+        "rate_limit_per_user": 0,
+        "thread_metadata": {
+         "archive_timestamp": "2026-12-23T06:56:35.427Z",
+         "archived": false,
+         "auto_archive_duration": 10080,
+         "create_timestamp": "2026-12-23T06:56:35.427Z",
+         "locked": false
+        },
+        "topic": null,
+        "type": 11
+       }
+      ],
+      "voice_states": []
+     }
+    ],
+    "notes": {},
+    "pinned_dms": [],
+    "presences": [
+     {
+      "afk": false,
+      "custom_status": null,
+      "mobile": false,
+      "status": "online",
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847829",
+       "username": "Jonas"
+      }
+     },
+     {
+      "afk": false,
+      "custom_status": null,
+      "mobile": false,
+      "status": "online",
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847830",
+       "username": "Mira"
+      }
+     },
+     {
+      "afk": false,
+      "custom_status": null,
+      "mobile": false,
+      "status": "online",
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847831",
+       "username": "Nora"
+      }
+     }
+    ],
+    "private_channels": [
+     {
+      "icon": null,
+      "id": "1585189388273319936",
+      "last_message_id": null,
+      "name": null,
+      "owner_id": null,
+      "recipients": [
+       {
+        "avatar": "1",
+        "avatar_color": null,
+        "discriminator": "0000",
+        "flags": 0,
+        "global_name": null,
+        "id": "1585189362553847830",
+        "username": "Mira"
+       }
+      ],
+      "type": 1
+     }
+    ],
+    "read_states": [
+     {
+      "id": "1585189362553847810",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 1,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847811",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847812",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847814",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847815",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847816",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847817",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847818",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847820",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847821",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847823",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847824",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847825",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847834",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189362553847833",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     },
+     {
+      "id": "1585189388273319936",
+      "last_message_id": null,
+      "last_pin_timestamp": null,
+      "mention_count": 0,
+      "version": "0"
+     }
+    ],
+    "relationships": [
+     {
+      "id": "1585189362553847830",
+      "nickname": null,
+      "since": "2026-12-23T06:56:41.559Z",
+      "type": 1,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847830",
+       "username": "Mira"
+      }
+     },
+     {
+      "id": "1585189362553847829",
+      "nickname": null,
+      "since": "2026-12-23T06:56:41.559Z",
+      "type": 3,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847829",
+       "username": "Jonas"
+      }
+     },
+     {
+      "id": "1585189362553847831",
+      "nickname": null,
+      "since": "2026-12-23T06:56:41.559Z",
+      "type": 4,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847831",
+       "username": "Nora"
+      }
+     }
+    ],
+    "session_id": "relay-1a7aa2b5cea54bc485adb91baaa149ba",
+    "user": {
+     "accent_color": 5793266,
+     "account_tier": "verified",
+     "acls": [],
+     "authenticator_types": [],
+     "avatar": "1",
+     "avatar_color": null,
+     "banner": null,
+     "banner_color": 2303016,
+     "bio": null,
+     "discriminator": "0000",
+     "email": null,
+     "email_bounced": false,
+     "flags": 0,
+     "global_name": null,
+     "has_dismissed_premium_onboarding": true,
+     "has_ever_purchased": false,
+     "has_password": true,
+     "has_unread_gift_inventory": false,
+     "has_verified_phone": false,
+     "id": "1585189362553847809",
+     "is_staff": false,
+     "mfa_enabled": false,
+     "nsfw_allowed": true,
+     "password_last_changed_at": null,
+     "pending_bulk_message_deletion": null,
+     "premium_badge_hidden": true,
+     "premium_badge_masked": false,
+     "premium_badge_sequence_hidden": true,
+     "premium_badge_timestamp_hidden": true,
+     "premium_billing_cycle": null,
+     "premium_enabled_override": false,
+     "premium_lifetime_sequence": null,
+     "premium_perks_disabled": true,
+     "premium_purchase_disabled": true,
+     "premium_since": null,
+     "premium_type": null,
+     "premium_until": null,
+     "premium_will_cancel": false,
+     "pronouns": null,
+     "required_actions": [],
+     "traits": [],
+     "unread_gift_inventory_count": 0,
+     "username": "Alex",
+     "verified": true
+    },
+    "user_guild_settings": [
+     {
+      "channel_overrides": {},
+      "guild_id": null,
+      "hide_muted_channels": false,
+      "message_notifications": 0,
+      "mobile_push": false,
+      "mute_config": null,
+      "muted": false,
+      "suppress_everyone": false,
+      "suppress_roles": false,
+      "unread_badges": null,
+      "version": 0
+     }
+    ],
+    "user_settings": {
+     "afk_timeout": 600,
+     "allow_mature_content_on_ios": false,
+     "animate_emoji": true,
+     "animate_stickers": 0,
+     "bot_default_guilds_restricted": false,
+     "bot_restricted_guilds": [],
+     "custom_status": null,
+     "default_guilds_restricted": false,
+     "default_hide_muted_channels": false,
+     "default_share_voice_activity": false,
+     "developer_mode": false,
+     "friend_source_flags": 7,
+     "gif_auto_play": true,
+     "group_dm_add_permission_flags": 8,
+     "guild_folders": [
+      {
+       "color": null,
+       "flags": 0,
+       "guild_ids": [],
+       "icon": "folder",
+       "id": -1,
+       "name": null
+      }
+     ],
+     "incoming_call_flags": 8,
+     "inline_attachment_media": true,
+     "inline_embed_media": true,
+     "locale": "en-GB",
+     "message_display_compact": false,
+     "privacy_setup_completed_at": "2026-01-01T00:00:00.000Z",
+     "privacy_setup_version": 1,
+     "profile_privacy": 0,
+     "regional_format": null,
+     "render_embeds": true,
+     "render_reactions": true,
+     "render_spoilers": 1,
+     "restricted_guilds": [],
+     "sensitive_content_friend_dm_filter": 0,
+     "sensitive_content_guild_filter": 1,
+     "sensitive_content_non_friend_dm_filter": 2,
+     "staff_dm_access_user_ids": [],
+     "status": "online",
+     "status_resets_at": null,
+     "status_resets_to": null,
+     "synced_preferences": "",
+     "theme": "dark",
+     "time_format": 0,
+     "timestamp_format": 0,
+     "trusted_domains": []
+    },
+    "users": [
+     {
+      "avatar": "1",
+      "avatar_color": null,
+      "discriminator": "0000",
+      "flags": 0,
+      "global_name": null,
+      "id": "1585189362553847829",
+      "username": "Jonas"
+     },
+     {
+      "avatar": "1",
+      "avatar_color": null,
+      "discriminator": "0000",
+      "flags": 0,
+      "global_name": null,
+      "id": "1585189362553847830",
+      "username": "Mira"
+     },
+     {
+      "avatar": "1",
+      "avatar_color": null,
+      "discriminator": "0000",
+      "flags": 0,
+      "global_name": null,
+      "id": "1585189362553847831",
+      "username": "Nora"
+     }
+    ]
+   }
+  },
+  {
+   "op": 0,
+   "t": "GUILD_SYNC",
+   "s": 2,
+   "d": {
+    "channels": [
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847810",
+      "last_message_id": "1585189335559307264",
+      "name": "general",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": "The place for everything",
+      "type": 0
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847811",
+      "last_message_id": null,
+      "name": "clips",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": "Share what you are playing",
+      "type": 0
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847812",
+      "last_message_id": null,
+      "name": "Lounge",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": "Join the conversation",
+      "type": 2
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847814",
+      "last_message_id": null,
+      "name": "planning",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": "Plans for our next game night",
+      "type": 0
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847815",
+      "last_message_id": null,
+      "name": "ideas",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": null,
+      "type": 15
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847816",
+      "last_message_id": null,
+      "name": "news",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": null,
+      "type": 5
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847817",
+      "last_message_id": "1585189309865000960",
+      "name": "workshop",
+      "nsfw": false,
+      "parent_id": "1585189363027804160",
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": null,
+      "type": 0
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847818",
+      "last_message_id": null,
+      "name": "Workbench",
+      "nsfw": false,
+      "parent_id": "1585189363027804160",
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": null,
+      "type": 2
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847820",
+      "last_message_id": null,
+      "name": "staff-only",
+      "nsfw": false,
+      "parent_id": "1585189363027804160",
+      "permission_overwrites": [
+       {
+        "allow": "0",
+        "deny": "1024",
+        "id": "1585189362553847808",
+        "type": 0
+       }
+      ],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": "Only for moderators",
+      "type": 0
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847821",
+      "last_message_id": null,
+      "name": "Town hall",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "topic": null,
+      "type": 13
+     },
+     {
+      "guild_id": "1585189362553847808",
+      "id": "1585189363027804160",
+      "name": "Projects",
+      "nsfw": false,
+      "parent_id": null,
+      "permission_overwrites": [],
+      "position": 1,
+      "type": 4
+     }
+    ],
+    "emojis": [
+     {
+      "animated": false,
+      "id": "1585189362566430723",
+      "name": "gg",
+      "nsfw": false,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     },
+     {
+      "animated": false,
+      "id": "1585189362566430724",
+      "name": "party",
+      "nsfw": false,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     },
+     {
+      "animated": false,
+      "id": "1585189362566430725",
+      "name": "relay_heart",
+      "nsfw": false,
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     }
+    ],
+    "id": "1585189362553847808",
+    "joined_at": "2026-12-23T06:56:35.427Z",
+    "member_count": 5,
+    "members": [
+     {
+      "deaf": false,
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "mute": false,
+      "nick": null,
+      "roles": [
+       "1585189362566430721"
+      ],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     },
+     {
+      "deaf": false,
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "mute": false,
+      "nick": null,
+      "roles": [
+       "1585189362553847827"
+      ],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847829",
+       "username": "Jonas"
+      }
+     },
+     {
+      "deaf": false,
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "mute": false,
+      "nick": null,
+      "roles": [
+       "1585189362553847826"
+      ],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847830",
+       "username": "Mira"
+      }
+     },
+     {
+      "deaf": false,
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "mute": false,
+      "nick": null,
+      "roles": [],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847831",
+       "username": "Nora"
+      }
+     },
+     {
+      "deaf": false,
+      "joined_at": "2026-12-23T06:56:35.427Z",
+      "mute": false,
+      "nick": null,
+      "roles": [],
+      "user": {
+       "avatar": null,
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847832",
+       "username": "Troll"
+      }
+     }
+    ],
+    "properties": {
+     "afk_channel_id": null,
+     "afk_timeout": 0,
+     "badge_ids": [],
+     "banner": null,
+     "content_warning_level": 0,
+     "default_message_notifications": 1,
+     "disabled_operations": 0,
+     "embed_splash": null,
+     "explicit_content_filter": 0,
+     "features": [
+      "RELAY_OPEN",
+      "RELAY_WEBHOOKS"
+     ],
+     "icon": "v1",
+     "id": "1585189362553847808",
+     "mfa_level": 0,
+     "name": "The Commons",
+     "nsfw": false,
+     "nsfw_level": 0,
+     "owner_id": "1585189362553847808",
+     "relay_accent": 5793266,
+     "relay_description": "",
+     "rules_channel_id": null,
+     "self_assignable_role_sections": [],
+     "splash": null,
+     "splash_card_alignment": 0,
+     "system_channel_flags": 0,
+     "system_channel_id": null,
+     "vanity_url_code": null,
+     "verification_level": 0
+    },
+    "roles": [
+     {
+      "color": 0,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362553847808",
+      "mentionable": false,
+      "name": "@everyone",
+      "permissions": "18577662032318016",
+      "position": 0,
+      "unicode_emoji": null
+     },
+     {
+      "color": 9807270,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362553847828",
+      "mentionable": false,
+      "name": "Guest list",
+      "permissions": "18577657700650048",
+      "position": 1,
+      "unicode_emoji": null
+     },
+     {
+      "color": 3066993,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362553847827",
+      "mentionable": false,
+      "name": "Builder",
+      "permissions": "18577662032318017",
+      "position": 2,
+      "unicode_emoji": null
+     },
+     {
+      "color": 15105570,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362553847826",
+      "mentionable": false,
+      "name": "Moderator",
+      "permissions": "25342976136949463",
+      "position": 3,
+      "unicode_emoji": null
+     },
+     {
+      "color": 0,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362566430720",
+      "mentionable": false,
+      "name": "Moderator",
+      "permissions": "25334160985009863",
+      "position": 1001,
+      "unicode_emoji": null
+     },
+     {
+      "color": 0,
+      "hoist": false,
+      "icon": null,
+      "id": "1585189362566430721",
+      "mentionable": false,
+      "name": "Administrator",
+      "permissions": "25342976136949503",
+      "position": 1002,
+      "unicode_emoji": null
+     }
+    ],
+    "stickers": [
+     {
+      "animated": false,
+      "description": "",
+      "id": "1585189362566430726",
+      "name": "nope",
+      "nsfw": false,
+      "tags": [],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     },
+     {
+      "animated": false,
+      "description": "",
+      "id": "1585189362566430727",
+      "name": "wave",
+      "nsfw": false,
+      "tags": [],
+      "user": {
+       "avatar": "1",
+       "avatar_color": null,
+       "discriminator": "0000",
+       "flags": 0,
+       "global_name": null,
+       "id": "1585189362553847809",
+       "username": "Alex"
+      }
+     }
+    ],
+    "threads": [
+     {
+      "applied_tags": [],
+      "flags": 0,
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847825",
+      "last_message_id": null,
+      "name": "Name for the robot",
+      "nsfw": false,
+      "owner_id": "1585189362553847830",
+      "parent_id": "1585189362553847815",
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "thread_metadata": {
+       "archive_timestamp": "2026-12-23T06:56:35.427Z",
+       "archived": false,
+       "auto_archive_duration": 10080,
+       "create_timestamp": "2026-12-23T06:56:35.427Z",
+       "locked": false
+      },
+      "topic": null,
+      "type": 11
+     },
+     {
+      "applied_tags": [],
+      "flags": 0,
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847824",
+      "last_message_id": null,
+      "name": "Build a second table",
+      "nsfw": false,
+      "owner_id": "1585189362553847830",
+      "parent_id": "1585189362553847815",
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "thread_metadata": {
+       "archive_timestamp": "2026-12-23T06:56:35.427Z",
+       "archived": false,
+       "auto_archive_duration": 10080,
+       "create_timestamp": "2026-12-23T06:56:35.427Z",
+       "locked": false
+      },
+      "topic": null,
+      "type": 11
+     },
+     {
+      "applied_tags": [],
+      "flags": 0,
+      "guild_id": "1585189362553847808",
+      "id": "1585189362553847823",
+      "last_message_id": null,
+      "name": "Snack planning",
+      "nsfw": false,
+      "owner_id": "1585189362553847809",
+      "parent_id": "1585189362553847810",
+      "permission_overwrites": [],
+      "position": 0,
+      "rate_limit_per_user": 0,
+      "thread_metadata": {
+       "archive_timestamp": "2026-12-23T06:56:35.427Z",
+       "archived": false,
+       "auto_archive_duration": 10080,
+       "create_timestamp": "2026-12-23T06:56:35.427Z",
+       "locked": false
+      },
+      "topic": null,
+      "type": 11
+     }
+    ],
+    "voice_states": []
+   }
+  },
+  {
+   "op": 0,
+   "t": "USER_SETTINGS_UPDATE",
+   "s": 3,
+   "d": {
+    "afk_timeout": 600,
+    "allow_mature_content_on_ios": false,
+    "animate_emoji": true,
+    "animate_stickers": 0,
+    "bot_default_guilds_restricted": false,
+    "bot_restricted_guilds": [],
+    "custom_status": null,
+    "default_guilds_restricted": false,
+    "default_hide_muted_channels": false,
+    "default_share_voice_activity": false,
+    "developer_mode": false,
+    "friend_source_flags": 7,
+    "gif_auto_play": true,
+    "group_dm_add_permission_flags": 8,
+    "guild_folders": [
+     {
+      "color": null,
+      "flags": 0,
+      "guild_ids": [],
+      "icon": "folder",
+      "id": -1,
+      "name": null
+     }
+    ],
+    "incoming_call_flags": 8,
+    "inline_attachment_media": true,
+    "inline_embed_media": true,
+    "locale": "en-GB",
+    "message_display_compact": false,
+    "privacy_setup_completed_at": "2026-01-01T00:00:00.000Z",
+    "privacy_setup_version": 1,
+    "profile_privacy": 0,
+    "regional_format": null,
+    "render_embeds": true,
+    "render_reactions": true,
+    "render_spoilers": 1,
+    "restricted_guilds": [],
+    "sensitive_content_friend_dm_filter": 0,
+    "sensitive_content_guild_filter": 1,
+    "sensitive_content_non_friend_dm_filter": 2,
+    "staff_dm_access_user_ids": [],
+    "status": "online",
+    "status_resets_at": null,
+    "status_resets_to": null,
+    "synced_preferences": "ogHwAgouChB1bmljb2RlOnRodW1ic3VwEhoIARChrcCNqjQZAAAAAAAAWUAiBqGtwI2qNAotCg91bmljb2RlOm9rX2hhbmQSGggBEKGtwI2qNBkAAAAAAABZQCIGoa3Ajao0CioKDHVuaWNvZGU6dGFkYRIaCAEQoa3Ajao0GQAAAAAAAFlAIgahrcCNqjQKKwoNdW5pY29kZTpoZWFydBIaCAEQoa3Ajao0GQAAAAAAAFlAIgahrcCNqjQiLgoQdW5pY29kZTp0aHVtYnN1cBIaCAEQoa3Ajao0GQAAAAAAAFlAIgahrcCNqjQiLQoPdW5pY29kZTpva19oYW5kEhoIARChrcCNqjQZAAAAAAAAWUAiBqGtwI2qNCIqCgx1bmljb2RlOnRhZGESGggBEKGtwI2qNBkAAAAAAABZQCIGoa3Ajao0IisKDXVuaWNvZGU6aGVhcnQSGggBEKGtwI2qNBkAAAAAAABZQCIGoa3Ajao0",
+    "theme": "dark",
+    "time_format": 0,
+    "timestamp_format": 0,
+    "trusted_domains": []
+   }
+  },
+  {
+   "op": 0,
+   "t": "GUILD_MEMBER_LIST_UPDATE",
+   "s": 5,
+   "d": {
+    "channel_id": "1585189362553847810",
+    "groups": [
+     {
+      "count": 4,
+      "id": "online"
+     },
+     {
+      "count": 1,
+      "id": "offline"
+     }
+    ],
+    "guild_id": "1585189362553847808",
+    "id": "everyone",
+    "member_count": 5,
+    "online_count": 4,
+    "ops": [
+     {
+      "items": [
+       {
+        "group": {
+         "count": 4,
+         "id": "online"
+        }
+       },
+       {
+        "member": {
+         "deaf": false,
+         "joined_at": "2026-12-23T06:56:35.427Z",
+         "mute": false,
+         "nick": null,
+         "presence": {
+          "status": "online"
+         },
+         "roles": [],
+         "user": {
+          "avatar": "1",
+          "avatar_color": null,
+          "discriminator": "0000",
+          "flags": 0,
+          "global_name": null,
+          "id": "1585189362553847809",
+          "username": "Alex"
+         }
+        }
+       },
+       {
+        "member": {
+         "deaf": false,
+         "joined_at": "2026-12-23T06:56:35.427Z",
+         "mute": false,
+         "nick": null,
+         "presence": {
+          "status": "online"
+         },
+         "roles": [
+          "1585189362553847827"
+         ],
+         "user": {
+          "avatar": "1",
+          "avatar_color": null,
+          "discriminator": "0000",
+          "flags": 0,
+          "global_name": null,
+          "id": "1585189362553847829",
+          "username": "Jonas"
+         }
+        }
+       },
+       {
+        "member": {
+         "deaf": false,
+         "joined_at": "2026-12-23T06:56:35.427Z",
+         "mute": false,
+         "nick": null,
+         "presence": {
+          "status": "online"
+         },
+         "roles": [
+          "1585189362553847826"
+         ],
+         "user": {
+          "avatar": "1",
+          "avatar_color": null,
+          "discriminator": "0000",
+          "flags": 0,
+          "global_name": null,
+          "id": "1585189362553847830",
+          "username": "Mira"
+         }
+        }
+       },
+       {
+        "member": {
+         "deaf": false,
+         "joined_at": "2026-12-23T06:56:35.427Z",
+         "mute": false,
+         "nick": null,
+         "presence": {
+          "status": "online"
+         },
+         "roles": [],
+         "user": {
+          "avatar": "1",
+          "avatar_color": null,
+          "discriminator": "0000",
+          "flags": 0,
+          "global_name": null,
+          "id": "1585189362553847831",
+          "username": "Nora"
+         }
+        }
+       },
+       {
+        "group": {
+         "count": 1,
+         "id": "offline"
+        }
+       },
+       {
+        "member": {
+         "deaf": false,
+         "joined_at": "2026-12-23T06:56:35.427Z",
+         "mute": false,
+         "nick": null,
+         "presence": {
+          "status": "offline"
+         },
+         "roles": [],
+         "user": {
+          "avatar": null,
+          "avatar_color": null,
+          "discriminator": "0000",
+          "flags": 0,
+          "global_name": null,
+          "id": "1585189362553847832",
+          "username": "Troll"
+         }
+        }
+       }
+      ],
+      "op": "SYNC",
+      "range": [
+       0,
+       99
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": 0,
+   "t": "MESSAGE_UPDATE",
+   "s": 7,
+   "d": {
+    "attachments": [
+     {
+      "content_hash": "relay-attachment:e11ff022-9e63-4368-ae46-23faa2e980a8",
+      "content_type": "image/png",
+      "filename": "sunset.png",
+      "flags": 0,
+      "height": 400,
+      "id": "1585189309957275649",
+      "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189309957275649",
+      "size": 1961,
+      "url": "http://127.0.0.1:53101/media/attachments/1585189309957275649",
+      "width": 640
+     }
+    ],
+    "author": {
+     "avatar": "1",
+     "avatar_color": null,
+     "discriminator": "0000",
+     "flags": 0,
+     "global_name": null,
+     "id": "1585189362553847830",
+     "username": "Mira"
+    },
+    "channel_id": "1585189362553847810",
+    "content": "Look at this picture",
+    "edited_timestamp": null,
+    "embeds": [],
+    "flags": 0,
+    "guild_id": "1585189362553847808",
+    "id": "1585189309957275648",
+    "mention_everyone": false,
+    "mention_roles": [],
+    "mentions": [],
+    "nonce": "20a201190b904299900524b44994d31a",
+    "pinned": true,
+    "reactions": [
+     {
+      "count": 2,
+      "emoji": {
+       "id": null,
+       "name": "👍"
+      },
+      "me": true
+     },
+     {
+      "count": 1,
+      "emoji": {
+       "id": null,
+       "name": "🔥"
+      },
+      "me": false
+     }
+    ],
+    "relay": {
+     "protection": "legacy"
+    },
+    "timestamp": "2026-12-23T06:56:22.887Z",
+    "tts": false,
+    "type": 0
+   }
+  },
+  {
+   "op": 0,
+   "t": "MESSAGE_UPDATE",
+   "s": 8,
+   "d": {
+    "attachments": [
+     {
+      "content_hash": "relay-attachment:0ec5ad6c-ee39-450c-8002-2e81bc97769d",
+      "content_type": "image/png",
+      "filename": "p0.png",
+      "flags": 0,
+      "height": 200,
+      "id": "1585189310091493377",
+      "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493377",
+      "size": 756,
+      "url": "http://127.0.0.1:53101/media/attachments/1585189310091493377",
+      "width": 300
+     },
+     {
+      "content_hash": "relay-attachment:0f8d5dc9-79b4-4134-9396-522f0f8562ea",
+      "content_type": "image/png",
+      "filename": "p1.png",
+      "flags": 0,
+      "id": "1585189310091493378",
+      "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493378",
+      "size": 885,
+      "url": "http://127.0.0.1:53101/media/attachments/1585189310091493378"
+     },
+     {
+      "content_hash": "relay-attachment:97f78f55-db2d-4dd1-af4a-7f7de0b38ecc",
+      "content_type": "image/png",
+      "filename": "p2.png",
+      "flags": 0,
+      "id": "1585189310091493379",
+      "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493379",
+      "size": 1017,
+      "url": "http://127.0.0.1:53101/media/attachments/1585189310091493379"
+     }
+    ],
+    "author": {
+     "avatar": "1",
+     "avatar_color": null,
+     "discriminator": "0000",
+     "flags": 0,
+     "global_name": null,
+     "id": "1585189362553847829",
+     "username": "Jonas"
+    },
+    "channel_id": "1585189362553847810",
+    "content": "Three pictures",
+    "edited_timestamp": null,
+    "embeds": [],
+    "flags": 0,
+    "guild_id": "1585189362553847808",
+    "id": "1585189310091493376",
+    "mention_everyone": false,
+    "mention_roles": [],
+    "mentions": [],
+    "nonce": "3295e02e251b4ee4a1dd9bbdb0cc0b08",
+    "pinned": false,
+    "reactions": [],
+    "relay": {
+     "protection": "legacy"
+    },
+    "timestamp": "2026-12-23T06:56:22.919Z",
+    "tts": false,
+    "type": 0
+   }
+  },
+  {
+   "op": 0,
+   "t": "GUILD_COUNTS_UPDATE",
+   "s": 11,
+   "d": {
+    "counts": [
+     {
+      "guild_id": "1585189362553847808",
+      "member_count": 5,
+      "online_count": 4
+     }
+    ]
+   }
+  }
+ ],
+ "messages": [
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "<@1585189362553847809> are you there?",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189335559307264",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [
+    {
+     "avatar": "1",
+     "avatar_color": null,
+     "discriminator": "0000",
+     "flags": 0,
+     "global_name": null,
+     "id": "1585189362553847809",
+     "username": "Alex"
+    }
+   ],
+   "nonce": "661c72253779443db207420507e18d65",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:28.991Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189335538335744",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "d4617a5142b84b159c5bc8dcfc93333d",
+   "pinned": false,
+   "poll": {
+    "allow_multiselect": false,
+    "anonymous_voting": false,
+    "answers": [
+     {
+      "answer_id": 1,
+      "poll_media": {
+       "text": "Friday"
+      }
+     },
+     {
+      "answer_id": 2,
+      "poll_media": {
+       "text": "Saturday"
+      }
+     },
+     {
+      "answer_id": 3,
+      "poll_media": {
+       "text": "Sunday"
+      }
+     }
+    ],
+    "expiry": "9999-12-31T23:59:59.000Z",
+    "layout_type": 1,
+    "question": {
+     "text": "When do we play?"
+    },
+    "results": {
+     "answer_counts": [],
+     "is_finalized": false
+    }
+   },
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:28.986Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847809",
+    "username": "Alex"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "I do.",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189310267654144",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "message_reference": {
+    "channel_id": "1585189362553847810",
+    "message_id": "1585189310250876928",
+    "type": 0
+   },
+   "nonce": "821a86bf00694519aa0eeb6201df10ee",
+   "pinned": false,
+   "reactions": [],
+   "referenced_message": {
+    "attachments": [],
+    "author": {
+     "avatar": "1",
+     "avatar_color": null,
+     "discriminator": "0000",
+     "flags": 0,
+     "global_name": null,
+     "id": "1585189362553847829",
+     "username": "Jonas"
+    },
+    "channel_id": "1585189362553847810",
+    "content": "Who brings snacks?",
+    "edited_timestamp": null,
+    "embeds": [],
+    "flags": 0,
+    "id": "1585189310250876928",
+    "mention_everyone": false,
+    "mention_roles": [],
+    "mentions": [],
+    "nonce": "55d1bff2093c4576bd2b3e085c75f8fa",
+    "pinned": true,
+    "reactions": [],
+    "timestamp": "2026-12-23T06:56:22.957Z",
+    "tts": false,
+    "type": 0
+   },
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.961Z",
+   "tts": false,
+   "type": 19
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847829",
+    "username": "Jonas"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Who brings snacks?",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189310250876928",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "55d1bff2093c4576bd2b3e085c75f8fa",
+   "pinned": true,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.957Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [
+    {
+     "content_hash": "relay-attachment:5e05c463-e279-4dea-bd4e-d5f66267cb3f",
+     "content_type": "audio/wav",
+     "filename": "tone.wav",
+     "flags": 0,
+     "id": "1585189310229905409",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310229905409",
+     "size": 96044,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310229905409"
+    }
+   ],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "A sound",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189310229905408",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "59127d58d5dc461695a3f70daefd989f",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.952Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [
+    {
+     "content_hash": "relay-attachment:491cafb4-50b6-4a28-b67e-bcfeab931554",
+     "content_type": "text/plain",
+     "filename": "notes.txt",
+     "flags": 0,
+     "id": "1585189310137630721",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310137630721",
+     "size": 360,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310137630721"
+    },
+    {
+     "content_hash": "relay-attachment:34614c8f-304a-4860-a2b6-93835297b12d",
+     "content_type": "application/zip",
+     "filename": "data.zip",
+     "flags": 0,
+     "id": "1585189310137630722",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310137630722",
+     "size": 22,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310137630722"
+    }
+   ],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847809",
+    "username": "Alex"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Notes and code",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189310137630720",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "895f217c21bd4cdab2c2e49573c2618b",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.930Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [
+    {
+     "content_hash": "relay-attachment:0ec5ad6c-ee39-450c-8002-2e81bc97769d",
+     "content_type": "image/png",
+     "filename": "p0.png",
+     "flags": 0,
+     "id": "1585189310091493377",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493377",
+     "size": 756,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310091493377"
+    },
+    {
+     "content_hash": "relay-attachment:0f8d5dc9-79b4-4134-9396-522f0f8562ea",
+     "content_type": "image/png",
+     "filename": "p1.png",
+     "flags": 0,
+     "id": "1585189310091493378",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493378",
+     "size": 885,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310091493378"
+    },
+    {
+     "content_hash": "relay-attachment:97f78f55-db2d-4dd1-af4a-7f7de0b38ecc",
+     "content_type": "image/png",
+     "filename": "p2.png",
+     "flags": 0,
+     "id": "1585189310091493379",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189310091493379",
+     "size": 1017,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189310091493379"
+    }
+   ],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847829",
+    "username": "Jonas"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Three pictures",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189310091493376",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "3295e02e251b4ee4a1dd9bbdb0cc0b08",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.919Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [
+    {
+     "content_hash": "relay-attachment:e11ff022-9e63-4368-ae46-23faa2e980a8",
+     "content_type": "image/png",
+     "filename": "sunset.png",
+     "flags": 0,
+     "id": "1585189309957275649",
+     "proxy_url": "http://127.0.0.1:53101/media/attachments/1585189309957275649",
+     "size": 1961,
+     "url": "http://127.0.0.1:53101/media/attachments/1585189309957275649"
+    }
+   ],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Look at this picture",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189309957275648",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "20a201190b904299900524b44994d31a",
+   "pinned": true,
+   "reactions": [
+    {
+     "count": 2,
+     "emoji": {
+      "id": null,
+      "name": "👍"
+     },
+     "me": true
+    },
+    {
+     "count": 1,
+     "emoji": {
+      "id": null,
+      "name": "🔥"
+     },
+     "me": false
+    }
+   ],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.887Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847809",
+    "username": "Alex"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Custom :party: and unicode 🎉 😀",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189309902749696",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "844c7edd8da7412f8d04c3381ce9e3e5",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.874Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "# Heading\n## Smaller\n- one\n- two\n  - nested\n1. first\n2. second\n> a quote\n\n**bold** *italic* __underline__ ~~gone~~ ||spoiler|| `inline` <t:1766000000:R>\n```rust\nfn main() { println!(\"hi\"); }\n```\n-# small print",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189309885972480",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "d7d1635bb9fa4401b97ff11a87637f61",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:56:22.870Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "I like having the server on our own PC. @Alex",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189206722871296",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "5206c763034d49988743a36ee80accfa",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:55:58.274Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847809",
+    "username": "Alex"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Sounds good. Text channels and **voice rooms** are ready. https://example.com",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189206706094080",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "eea343b4940f41d2ab534fcf9a02976c",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:55:58.270Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847829",
+    "username": "Jonas"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "I am in. I will jump into the Lounge when I get home.",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189206693511168",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "ccf2f924310d48c880cd6af06a4b2af7",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:55:58.267Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847830",
+    "username": "Mira"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Game night at eight? I have a couple of maps we could try.",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189206676733952",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "b20736b5a418482692300183754feed1",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:55:58.263Z",
+   "tts": false,
+   "type": 0
+  },
+  {
+   "attachments": [],
+   "author": {
+    "avatar": "1",
+    "avatar_color": null,
+    "discriminator": "0000",
+    "flags": 0,
+    "global_name": null,
+    "id": "1585189362553847809",
+    "username": "Alex"
+   },
+   "channel_id": "1585189362553847810",
+   "content": "Welcome to The Commons. This is our little place to hang out.",
+   "edited_timestamp": null,
+   "embeds": [],
+   "flags": 0,
+   "guild_id": "1585189362553847808",
+   "id": "1585189206651568128",
+   "mention_everyone": false,
+   "mention_roles": [],
+   "mentions": [],
+   "nonce": "b69de340e5714a23ba114feda1147199",
+   "pinned": false,
+   "reactions": [],
+   "relay": {
+    "protection": "legacy"
+   },
+   "timestamp": "2026-12-23T06:55:58.257Z",
+   "tts": false,
+   "type": 0
+  }
+ ]
+}

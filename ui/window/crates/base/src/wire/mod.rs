@@ -78,10 +78,18 @@ mod tests {
 
     #[test]
     fn missing_null_and_there() {
-        let user: User = serde_json::from_str(r#"{"id":"5","username":"a","avatar":null,"new_key":[1]}"#).unwrap();
+        let user: User =
+            serde_json::from_str(r#"{"id":"5","username":"a","avatar":null,"new_key":[1]}"#)
+                .unwrap();
         assert_eq!((user.id, user.username.or("".into())), (Id(5), "a".into()));
-        assert_eq!((&user.avatar, &user.global_name), (&Field::Null, &Field::Absent));
-        assert_eq!(serde_json::to_string(&user).unwrap(), r#"{"id":"5","username":"a","avatar":null}"#);
+        assert_eq!(
+            (&user.avatar, &user.global_name),
+            (&Field::Null, &Field::Absent)
+        );
+        assert_eq!(
+            serde_json::to_string(&user).unwrap(),
+            r#"{"id":"5","username":"a","avatar":null}"#
+        );
     }
 
     #[test]
@@ -97,8 +105,93 @@ mod tests {
             "relay":{"protection":"protected"}}"#;
         let message: Message = serde_json::from_str(text).unwrap();
         assert_eq!(message.timestamp.value().unwrap().ms(), 1_798_005_600_250.0);
-        assert_eq!(message.referenced_message.value().unwrap().content.or("".into()), "y");
-        let again: Message = serde_json::from_str(&serde_json::to_string(&message).unwrap()).unwrap();
+        assert_eq!(
+            message
+                .referenced_message
+                .value()
+                .unwrap()
+                .content
+                .or("".into()),
+            "y"
+        );
+        let again: Message =
+            serde_json::from_str(&serde_json::to_string(&message).unwrap()).unwrap();
         assert_eq!(message, again);
+    }
+
+    fn lost(
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+        at: &str,
+        out: &mut std::collections::BTreeSet<String>,
+    ) {
+        use serde_json::Value::*;
+        match (from, to) {
+            (Object(a), Object(b)) => {
+                for (key, value) in a {
+                    match b.get(key) {
+                        Some(other) => lost(value, other, &format!("{at}.{key}"), out),
+                        None => {
+                            out.insert(format!("{at}.{key}"));
+                        }
+                    }
+                }
+            }
+            (Array(a), Array(b)) => a
+                .iter()
+                .zip(b)
+                .for_each(|(a, b)| lost(a, b, &format!("{at}[]"), out)),
+            (Number(a), Number(b)) if a.as_f64() == b.as_f64() => {}
+            (a, b) if a == b => {}
+            (a, b) => {
+                out.insert(format!("{at}: {a} -> {b}"));
+            }
+        }
+    }
+    /// `start.json`: what a seeded server sent to a window that opened.
+    #[test]
+    fn no_key_is_missed() {
+        let all: serde_json::Value =
+            serde_json::from_str(include_str!("../../fixtures/start.json")).unwrap();
+        let mut out = std::collections::BTreeSet::new();
+        macro_rules! check {
+            ($ty:ty, $value:expr, $name:expr) => {{
+                let v: &serde_json::Value = &$value;
+                let x: $ty = serde_json::from_value(serde_json::Value::clone(v)).expect($name);
+                lost(v, &serde_json::to_value(&x).unwrap(), $name, &mut out);
+            }};
+        }
+        for m in all["messages"].as_array().unwrap() {
+            check!(Message, *m, "message");
+        }
+        for e in all["events"].as_array().unwrap() {
+            let d = &e["d"];
+            match e["t"].as_str().unwrap() {
+                "READY" => {
+                    check!(User, d["user"], "user");
+                    check!(Vec<GuildReady>, d["guilds"], "guilds");
+                    check!(Vec<Channel>, d["private_channels"], "dms");
+                    check!(Vec<ReadState>, d["read_states"], "read");
+                    check!(Vec<UserGuildSettings>, d["user_guild_settings"], "ugs");
+                    check!(UserSettings, d["user_settings"], "settings");
+                    check!(Vec<Relationship>, d["relationships"], "rel");
+                    check!(Vec<Presence>, d["presences"], "presence");
+                    check!(Vec<User>, d["users"], "users");
+                }
+                "MESSAGE_UPDATE" => check!(Message, *d, "message"),
+                "USER_SETTINGS_UPDATE" => check!(UserSettings, *d, "settings"),
+                _ => {}
+            }
+        }
+        // Premium and gifts, which Relay does not have.
+        out.retain(|key| {
+            !["premium", "purchase", "gift", "phone"]
+                .iter()
+                .any(|left_out| key.contains(left_out))
+        });
+        assert!(
+            out.is_empty(),
+            "keys of the server that no struct names, or read wrongly: {out:#?}"
+        );
     }
 }
