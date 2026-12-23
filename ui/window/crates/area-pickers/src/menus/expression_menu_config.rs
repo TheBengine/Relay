@@ -76,10 +76,10 @@ impl ExpressionItem {
         Str::from(if self.kind() == ExpressionKind::Emoji { emoji } else { sticker })
     }
     pub fn favorite_label(&self) -> Str {
-        self.of("Favorite emoji", "Favorite sticker")
+        self.of("Favourite emoji", "Favourite sticker")
     }
     pub fn unfavorite_label(&self) -> Str {
-        self.of("Unfavorite emoji", "Unfavorite sticker")
+        self.of("Unfavourite emoji", "Unfavourite sticker")
     }
     pub fn copy_id_label(&self) -> Str {
         self.of("Copy emoji ID", "Copy sticker ID")
@@ -96,7 +96,7 @@ impl ExpressionItem {
 
     // Cloning
     pub fn clone_label(&self) -> Str {
-        self.of("Clone emoji to...", "Clone sticker to…")
+        self.of("Clone emoji to…", "Clone sticker to…")
     }
     pub fn slots_full_label(&self) -> Str {
         self.of("Emoji slots full", "Sticker slots full")

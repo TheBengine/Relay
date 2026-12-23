@@ -88,12 +88,7 @@ pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback) -> Node +
     context_menu_commands::open_from_event(event, render, ContextMenuConfig::default());
 }
 
-/// features/ui/components/NotificationDot.tsx
-#[component]
-pub fn NotificationDot(class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
-    jsx! { <span className={cx![css::NotificationDot::dot, class_name]} aria-hidden="true" data-flx="ui.notification-dot.dot" {..rest} /> }
-}
-
+pub use shared::notification_dot::NotificationDot;
 pub use shared::typing::Typing;
 
 // ---- layers ----

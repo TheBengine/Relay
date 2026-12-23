@@ -69,7 +69,7 @@ pub fn with_stream_watch_hover(enabled: bool, stream_key: Str, guild: Option<Id>
 
 /// `PreloadableUserPopout`: a click on the child opens the person's card. `on_change` hears whether it is open.
 pub fn with_user_popout(user: Id, guild: Option<Id>, position: &'static str, on_change: Option<Callback<bool>>, child: Node) -> Node {
-    let popout = UserPopout { user, guild, position, child };
+    let popout = UserPopout { position, ..UserPopout::new(user, guild, child) };
     match on_change {
         Some(on_change) if slots::USER_POPOUT_FOLLOWED.is_filled() => slots::USER_POPOUT_FOLLOWED.call((popout, on_change)),
         _ if slots::USER_POPOUT.is_filled() => slots::USER_POPOUT.call(popout),

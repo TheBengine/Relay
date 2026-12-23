@@ -50,11 +50,17 @@ pub fn TextareaButtons(
     }
     let picker_button = |icon: IconRef, label: Str, tab: ExpressionTab, action: KeybindCommand, trigger: Option<Ref<Option<HtmlElement>>>| {
         let toggle = on_expression_picker_toggle.clone();
+        let data_flx = match tab {
+            ExpressionTab::Gifs => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle",
+            ExpressionTab::Memes => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--2",
+            ExpressionTab::Stickers => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--3",
+            ExpressionTab::Emojis => "channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle--4",
+        };
         jsx! {
             <TextareaButton icon={icon} label={label} buttonRef={trigger}
                 isSelected={expression_picker_open && selected_tab == tab}
                 onClick={move || toggle.call(tab)} data-expression-picker-tab={tab_name(tab)} keybindAction={action}
-                data-flx="channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle" />
+                data-flx={data_flx} />
         }
     };
     let send_disabled = is_slowmode_active || is_over_limit || (!has_content && !has_attachments);

@@ -4,7 +4,7 @@
 //! Names that are not translated.
 
 pub use super::product_constants::PRODUCT_NAME;
-pub const PRODUCT_LABS_COMMUNITY_NAME: &str = "Fluxer Labs";
+pub const PRODUCT_LABS_COMMUNITY_NAME: &str = "Relay Labs";
 pub const OPERATOR_PASS_NAME: &str = "Operator Pass";
 pub const OPERATOR_PASS_SELLER_ADDRESS: &str = "c/o Embassy House, Östgötagatan 12, 116 25 Stockholm";
 pub const DESKTOP_ENTRY_NAME: &str = "Fluxer";

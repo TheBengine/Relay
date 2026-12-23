@@ -9,6 +9,9 @@ use ui::components::pagination::Pagination;
 use ui::components::spinner::{Spinner, SpinnerSize};
 use ui::emoji_tooltip::EmojiTooltipContent;
 use ui::floating_pane::{Corner, FloatingPaneResizeHandles, ResizeEdge};
+use ui::floating::Placement;
+use ui::focus_ring::FocusRingScope;
+use ui::popover::{Popout, PopoutRender, Popouts};
 use ui::keybind_hint::{KeyCombo, KeybindHint, TooltipWithKeybind};
 use ui::relay_dialogs::{Block, Field, FieldError, FlowBlock, FlowField, FlowFieldKind, FlowNumber, FlowOption, FlowText, FlowValue, LevelMeter, Refusal, SliderRow};
 use ui::resizable_pane::{ResizablePaneHandles, SidePanelResizeHandle};
@@ -38,9 +41,12 @@ pub const SCENES: &[Scene] = &[
     ("controls/timeline-list", timeline_list),
     ("controls/emoji-tooltip", emoji_tooltip),
     ("controls/accordion", accordion),
+    ("controls/accordion-anchor", accordion_anchor),
     ("controls/stepped-carousel", stepped_carousel),
     ("controls/floating-pane", floating_pane),
+    ("controls/floating-pane-ring", floating_pane_ring),
     ("controls/resizable-pane", resizable_pane),
+    ("controls/resizable-pane-popout", resizable_pane_popout),
     ("controls/relay-blocks", relay_blocks),
     ("controls/relay-fields", relay_fields),
     ("controls/helpers", helpers),
@@ -202,6 +208,21 @@ fn accordion() -> Node {
     }
 }
 
+fn accordion_anchor() -> Node {
+    let open = use_state(|| "a");
+    let one = |id: &'static str| jsx! {
+        <Accordion key={id} id={id} title={id} expanded={open.get() == id} onExpandedChange={move |next: bool| open.set(if next { id } else { "" })}>
+            <div style={style! { "height" => px(300) }}>"Inside "{id}</div>
+        </Accordion>
+    };
+    jsx! {
+        <div data-settings-scroll-container="" id="box" style={style! { "height" => px(200), "overflow-y" => "auto", "overflow-anchor" => "none" }}>
+            {["a", "b", "c"].map(one).to_vec()}
+            <div style={style! { "height" => px(400) }} />
+        </div>
+    }
+}
+
 fn stepped_carousel() -> Node {
     let steps = ["first", "second", "third"];
     let step = use_state(|| "first");
@@ -237,6 +258,42 @@ fn floating_pane() -> Node {
         </div>
     });
     Node::fragment(panes.to_vec())
+}
+
+fn floating_pane_ring() -> Node {
+    let container = use_ref(|| None::<HtmlElement>);
+    let size = use_state(|| 100);
+    let key_down = move |e: KeyboardEvent| if e.key() == "ArrowRight" { size.set(size.get() + 20) };
+    let at = style! {
+        "position" => "absolute", "left" => px(50 + size.get()), "top" => px(size.get()),
+        "width" => px(200), "height" => px(90), "background" => "#444",
+    };
+    jsx! {
+        <div ref={container} style={style! { "position" => "relative", "height" => px(400) }}>
+            <FocusRingScope containerRef={container}>
+                <div style={at}>
+                    <FloatingPaneResizeHandles onResizeStart={|_: (ResizeEdge, PointerEvent)| ()} label="Resize" gripCorner={Corner::BottomRight}
+                        onGripKeyDown={key_down} onGripDoubleClick={|_: MouseEvent| ()} />
+                </div>
+            </FocusRingScope>
+        </div>
+    }
+}
+
+fn resizable_pane_popout() -> Node {
+    crate::menus::start();
+    let render = |_: PopoutRender| jsx! {
+        <div style={style! { "position" => "relative", "width" => px(200), "height" => px(120), "background" => "#444" }}>
+            <ResizablePaneHandles labels={|_: ResizeEdge| Str::EMPTY} getHandleProps={|_: ResizeEdge| Attrs::new()} />
+        </div>
+    };
+    let places = [("bottom-start", Placement::BOTTOM_START), ("right-end", Placement::RIGHT_END), ("bottom", Placement::BOTTOM)];
+    jsx! { <>
+        <Popouts />
+        {places.map(|(id, place)| jsx! {
+            <Popout key={id} position={place} render={render}><button type="button" id={id} style={style! { "margin" => px(80) }}>{id}</button></Popout>
+        }).to_vec()}
+    </> }
 }
 
 fn resizable_pane() -> Node {

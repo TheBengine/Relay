@@ -78,7 +78,7 @@ fn asking(text: State<Str>) -> (Node, Node) {
     let field = if is_at_limit {
         jsx! {
             <p className={styles::danger} data-flx="channel.pickers.gif.import-favorite-gifs-modal.danger">
-                {tr!("You're at the favorite GIF limit.")}
+                {tr!("You're at the favourite GIF limit.")}
             </p>
         }
     } else {
@@ -130,7 +130,7 @@ pub fn ImportFavoriteGifsModal() -> Node {
     };
     jsx! {
         <modal::Root size={ModalSize::Small} data-flx="channel.pickers.gif.import-favorite-gifs-modal.modal-root">
-            <modal::Header title={tr!("Import favorite GIFs")} onClose={modal_commands::pop}
+            <modal::Header title={tr!("Import favourite GIFs")} onClose={modal_commands::pop}
                 data-flx="channel.pickers.gif.import-favorite-gifs-modal.modal-header" />
             <modal::Content data-flx="channel.pickers.gif.import-favorite-gifs-modal.modal-content">{body}</modal::Content>
             <modal::Footer data-flx="channel.pickers.gif.import-favorite-gifs-modal.modal-footer">{actions}</modal::Footer>

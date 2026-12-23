@@ -2,11 +2,13 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod audio_waveform;
 pub mod add_override_member_search;
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
 pub mod channel_view_scaffold;
 pub mod avatar;
+pub mod avatars;
 pub mod avatar_stack;
 pub mod avatar_with_presence;
 pub mod confirm_modal;
@@ -16,9 +18,11 @@ pub mod dnd_types;
 pub mod form_errors;
 pub mod expressions;
 pub use markdown::guild_acronym;
+pub mod group_dm_color_utils;
 pub mod guild_banner_collapse;
 pub mod messaging;
 pub mod native_drag_region;
+pub mod notification_dot;
 pub mod guild_icon;
 pub mod guild_settings_tabs;
 pub mod leave_confirm_modal;
