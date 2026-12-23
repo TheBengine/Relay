@@ -209,6 +209,8 @@ pub fn select_slash_slot_value_end(node: Key) {
 }
 
 fn ensure_placeholder(node: Key) -> Key {
+    // A step of its own in the history, also when nothing is missing.
+    node.mark_dirty();
     let mut placeholder = None;
     for child in node.children() {
         if placeholder.is_none() && is_slash_slot_placeholder_node(child) {

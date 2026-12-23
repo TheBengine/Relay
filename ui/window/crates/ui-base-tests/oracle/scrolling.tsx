@@ -2,6 +2,7 @@
 import {ScrollManager, useScrollManager} from '@app/features/platform/utils/ScrollManager';
 import {Scroller} from '@app/features/ui/components/Scroller';
 import Dimension from '@app/features/ui/state/Dimension';
+import {HooksPage} from './scrolling_hooks';
 import {useState} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
@@ -10,9 +11,9 @@ let root: Root | undefined;
 const g = globalThis as any;
 g.lines = [];
 export const take_log = () => g.lines.splice(0).join(' ');
-export const show = (_name: string, into: Element) => {
+export const show = (name: string, into: Element) => {
 	root = createRoot(into);
-	flushSync(() => root!.render(<Page />));
+	flushSync(() => root!.render(name === 'hooks' ? <HooksPage /> : <Page />));
 };
 export const clear = () => root?.unmount();
 
@@ -22,6 +23,7 @@ g.addEventListener('cmd', (event: any) => {
 	const [name, ...rest] = event.detail.split(' ');
 	const argument = rest.join(' ');
 	const m = manager!;
+	if (!m) return;
 	switch (name) {
 		case 'model': g.model = JSON.parse(argument); return flushSync(() => setModel(g.model));
 		case 'to': return void (m.ref.current!.getViewportElement()!.scrollTop = Number(argument));

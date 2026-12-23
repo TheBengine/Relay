@@ -32,7 +32,9 @@ struct Schedule {
     changing: Cell<bool>,
 }
 
+type Watcher = Rc<dyn Fn()>;
 thread_local! {
+    static BEFORE: RefCell<Vec<Watcher>> = RefCell::default();
     static SCHEDULE: Schedule = Schedule::default();
     static FLUSH: Closure<dyn FnMut(JsValue)> = Closure::new(|_| {
         SCHEDULE.with(|s| s.asked.set(false));
@@ -42,6 +44,12 @@ thread_local! {
         SCHEDULE.with(|s| s.asked_passive.set(false));
         flush_with_effects();
     });
+}
+
+/// Runs `run` each time just before components change the page: the last moment to read where
+/// things are, as `getSnapshotBeforeUpdate`. For good; it must be cheap.
+pub fn before_changes(run: impl Fn() + 'static) {
+    BEFORE.with(|before| before.borrow_mut().push(Rc::new(run)));
 }
 
 pub(crate) fn events_on() -> bool {
@@ -107,6 +115,8 @@ pub fn flush() {
         return;
     }
     let mut rounds = 0;
+    // Rendering itself asked for more (a context changed): still the same change of the page.
+    let mut goes_on = false;
     loop {
         let mut dirty: Vec<Rc<Instance>> =
             SCHEDULE.with(|s| s.dirty.take()).iter().filter_map(Weak::upgrade).filter(|i| i.is_dirty()).collect();
@@ -119,6 +129,10 @@ pub fn flush() {
             // As in React, effects of the last picture run before the next one is made, also
             // when a layout effect asked for it.
             run_passive();
+            if !goes_on {
+                let before = BEFORE.with(|before| before.borrow().clone());
+                before.iter().for_each(|run| run());
+            }
         }
         dirty.sort_by_key(|instance| instance.depth());
         change_page(|| {
@@ -128,6 +142,7 @@ pub fn flush() {
                 }
             }
         });
+        goes_on = SCHEDULE.with(|s| !s.dirty.borrow().is_empty());
         let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
         rx::batch(|| {
             run_effects(&insertion);
