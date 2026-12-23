@@ -111,7 +111,10 @@ impl<'de> Deserialize<'de> for ChannelOverrides {
             Named(BTreeMap<Id, ChannelOverride>),
         }
         Ok(Self(match Either::deserialize(from)? {
-            Either::List(list) => list.into_iter().filter_map(|one| Some((one.channel_id.cloned()?, one))).collect(),
+            Either::List(list) => list
+                .into_iter()
+                .filter_map(|one| Some((one.channel_id.cloned()?, one)))
+                .collect(),
             Either::Named(map) => map,
         }))
     }

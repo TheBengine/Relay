@@ -59,7 +59,8 @@ impl<'de> serde::Deserialize<'de> for Id {
                 f.write_str("an id")
             }
             fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Id, E> {
-                Id::parse(text).ok_or_else(|| E::invalid_value(serde::de::Unexpected::Str(text), &self))
+                Id::parse(text)
+                    .ok_or_else(|| E::invalid_value(serde::de::Unexpected::Str(text), &self))
             }
             fn visit_u64<E>(self, id: u64) -> Result<Id, E> {
                 Ok(Id(id))
@@ -78,7 +79,15 @@ mod tests {
         for text in ["1", "1523948712345678901", "@me", "@favorites"] {
             assert_eq!(Id::parse(text).unwrap().to_string(), text);
         }
-        for text in ["", "+1", " 1", "1a", "@you", "18446744073709551615", "99999999999999999999"] {
+        for text in [
+            "",
+            "+1",
+            " 1",
+            "1a",
+            "@you",
+            "18446744073709551615",
+            "99999999999999999999",
+        ] {
             assert_eq!(Id::parse(text), None, "{text}");
         }
     }

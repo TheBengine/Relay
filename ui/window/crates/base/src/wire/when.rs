@@ -19,9 +19,12 @@ impl When {
     pub fn parse(text: &str) -> Option<Self> {
         let number = |from: usize, to: usize| -> Option<i64> {
             let part = text.get(from..to)?;
-            part.bytes().all(|b| b.is_ascii_digit()).then(|| part.parse().ok())?
+            part.bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| part.parse().ok())?
         };
-        let mark = |at: usize, marks: &[u8]| text.as_bytes().get(at).is_some_and(|b| marks.contains(b));
+        let mark =
+            |at: usize, marks: &[u8]| text.as_bytes().get(at).is_some_and(|b| marks.contains(b));
         if !mark(4, b"-") || !mark(7, b"-") {
             return None;
         }
@@ -43,7 +46,11 @@ impl When {
             rest = &seconds[2..];
             if let Some(fraction) = rest.strip_prefix('.') {
                 let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
-                let thousandths: String = fraction[..digits].chars().chain("000".chars()).take(3).collect();
+                let thousandths: String = fraction[..digits]
+                    .chars()
+                    .chain("000".chars())
+                    .take(3)
+                    .collect();
                 ms += thousandths.parse::<i64>().ok()?;
                 rest = &fraction[digits..];
             }
@@ -51,10 +58,20 @@ impl When {
         let zone = match rest.as_bytes() {
             b"" | b"Z" | b"z" => 0,
             [sign @ (b'+' | b'-'), digits @ ..] => {
-                let digits: Vec<i64> = digits.iter().filter(|b| **b != b':').map(|b| i64::from(*b) - 48).collect();
-                let [h1, h2, m1, m2] = digits[..] else { return None };
+                let digits: Vec<i64> = digits
+                    .iter()
+                    .filter(|b| **b != b':')
+                    .map(|b| i64::from(*b) - 48)
+                    .collect();
+                let [h1, h2, m1, m2] = digits[..] else {
+                    return None;
+                };
                 let minutes = (h1 * 10 + h2) * 60 + m1 * 10 + m2;
-                if *sign == b'-' { -minutes } else { minutes }
+                if *sign == b'-' {
+                    -minutes
+                } else {
+                    minutes
+                }
             }
             _ => return None,
         };
@@ -66,7 +83,12 @@ impl When {
         let ms = self.0 as i64;
         let (day, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
         let (y, m, d) = date(day);
-        let (h, min, s, milli) = (rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000);
+        let (h, min, s, milli) = (
+            rest / 3_600_000,
+            rest / 60_000 % 60,
+            rest / 1000 % 60,
+            rest % 1000,
+        );
         format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{s:02}.{milli:03}Z")
     }
 }
@@ -87,7 +109,11 @@ fn date(days: i64) -> (i64, i64, i64) {
     let of_year = of_era - (365 * year + year / 4 - year / 100);
     let m = (5 * of_year + 2) / 153;
     let month = if m < 10 { m + 3 } else { m - 9 };
-    (year + era * 400 + i64::from(month <= 2), month, of_year - (153 * m + 2) / 5 + 1)
+    (
+        year + era * 400 + i64::from(month <= 2),
+        month,
+        of_year - (153 * m + 2) / 5 + 1,
+    )
 }
 
 impl fmt::Debug for When {
@@ -134,15 +160,39 @@ mod tests {
     fn reads_and_writes() {
         for (text, ms, iso) in [
             ("1970-01-01T00:00:00Z", 0.0, "1970-01-01T00:00:00.000Z"),
-            ("2026-12-23T06:50:09.123456Z", 1_798_008_609_123.0, "2026-12-23T06:50:09.123Z"),
-            ("2024-02-29T23:59:59.5+01:00", 1_709_247_599_500.0, "2024-02-29T22:59:59.500Z"),
-            ("2026-12-23", 1_797_984_000_000.0, "2026-12-23T00:00:00.000Z"),
-            ("2026-12-23T06:50", 1_798_008_600_000.0, "2026-12-23T06:50:00.000Z"),
+            (
+                "2026-12-23T06:50:09.123456Z",
+                1_798_008_609_123.0,
+                "2026-12-23T06:50:09.123Z",
+            ),
+            (
+                "2024-02-29T23:59:59.5+01:00",
+                1_709_247_599_500.0,
+                "2024-02-29T22:59:59.500Z",
+            ),
+            (
+                "2026-12-23",
+                1_797_984_000_000.0,
+                "2026-12-23T00:00:00.000Z",
+            ),
+            (
+                "2026-12-23T06:50",
+                1_798_008_600_000.0,
+                "2026-12-23T06:50:00.000Z",
+            ),
         ] {
             let when = When::parse(text).unwrap();
             assert_eq!((when.ms(), when.iso().as_str()), (ms, iso), "{text}");
         }
-        for text in ["", "x", "2026-13-01", "2026-12-23T", "2026-12-23T06:50:0", "2026-12-23T06:50:09+1", "æøåæøåæøå"] {
+        for text in [
+            "",
+            "x",
+            "2026-13-01",
+            "2026-12-23T",
+            "2026-12-23T06:50:0",
+            "2026-12-23T06:50:09+1",
+            "æøåæøåæøå",
+        ] {
             assert_eq!(When::parse(text), None, "{text}");
         }
     }
