@@ -2,7 +2,7 @@
 # the shipped app, and the main workspace never builds it.
 [workspace]
 resolver = "2"
-members = ["crates/*", "tests-page"]
+members = ["crates/*", "tests-page", "tests-host"]
 
 [workspace.package]
 version = "0.0.0"
@@ -10,6 +10,22 @@ edition = "2021"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+area-actions = { path = "crates/area-actions" }
+area-calls = { path = "crates/area-calls" }
+area-channels = { path = "crates/area-channels" }
+area-community = { path = "crates/area-community" }
+area-composer = { path = "crates/area-composer" }
+area-frame = { path = "crates/area-frame" }
+area-media = { path = "crates/area-media" }
+area-messages = { path = "crates/area-messages" }
+area-people = { path = "crates/area-people" }
+area-pickers = { path = "crates/area-pickers" }
+area-preferences = { path = "crates/area-preferences" }
+area-profiles = { path = "crates/area-profiles" }
+area-relay = { path = "crates/area-relay" }
+area-search = { path = "crates/area-search" }
+area-settings = { path = "crates/area-settings" }
+area-sharing = { path = "crates/area-sharing" }
 base = { path = "crates/base" }
 editor = { path = "crates/editor" }
 host = { path = "crates/host" }
@@ -19,6 +35,7 @@ markdown_ast = { path = "crates/markdown_ast" }
 state = { path = "crates/state" }
 ui = { path = "crates/ui" }
 ui-base = { path = "crates/ui-base" }
+router = { path = "crates/router" }
 rx = { path = "crates/rx" }
 view = { path = "crates/view" }
 css = { path = "crates/css" }
@@ -29,6 +46,180 @@ js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
+  "AbortController",
+  "AbortSignal",
+  "AddEventListenerOptions",
+  "Animation",
+  "AnimationEvent",
+  "Attr",
+  "BinaryType",
+  "Blob",
+  "BlobPropertyBag",
+  "CanvasRenderingContext2d",
+  "CharacterData",
+  "Clipboard",
+  "ClipboardEvent",
+  "ClipboardItem",
+  "CloseEvent",
+  "Comment",
+  "CompositionEvent",
+  "ComputedEffectTiming",
+  "console",
+  "Crypto",
+  "CssStyleDeclaration",
+  "CustomEvent",
+  "CustomEventInit",
+  "DataTransfer",
+  "DataTransferItem",
+  "DataTransferItemList",
+  "Document",
+  "DocumentFragment",
+  "DomParser",
+  "DomRect",
+  "DomRectList",
+  "DomRectReadOnly",
+  "DomStringMap",
+  "DomTokenList",
+  "DragEvent",
+  "Element",
+  "ErrorEvent",
+  "Event",
+  "EventInit",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FileReader",
+  "FocusEvent",
+  "FocusOptions",
+  "FormData",
+  "Headers",
+  "History",
+  "HtmlAnchorElement",
+  "HtmlAudioElement",
+  "HtmlButtonElement",
+  "HtmlCanvasElement",
+  "HtmlCollection",
+  "HtmlDivElement",
+  "HtmlDocument",
+  "HtmlElement",
+  "HtmlFormElement",
+  "HtmlImageElement",
+  "HtmlInputElement",
+  "HtmlLabelElement",
+  "HtmlMediaElement",
+  "HtmlOptionElement",
+  "HtmlSelectElement",
+  "HtmlSpanElement",
+  "HtmlTemplateElement",
+  "HtmlTextAreaElement",
+  "HtmlVideoElement",
+  "IdleDeadline",
+  "IdleRequestOptions",
+  "ImageBitmap",
+  "ImageData",
+  "InputEvent",
+  "InputEventInit",
+  "IntersectionObserver",
+  "IntersectionObserverEntry",
+  "IntersectionObserverInit",
+  "KeyboardEvent",
+  "KeyboardEventInit",
+  "KeyframeAnimationOptions",
+  "KeyframeEffect",
+  "Location",
+  "MediaQueryList",
+  "MediaQueryListEvent",
+  "MessageChannel",
+  "MessageEvent",
+  "MessagePort",
+  "MouseEvent",
+  "MouseEventInit",
+  "MutationObserver",
+  "MutationObserverInit",
+  "MutationRecord",
+  "Navigator",
+  "Node",
+  "NodeList",
+  "Notification",
+  "Performance",
+  "PointerEvent",
+  "PopStateEvent",
+  "ProgressEvent",
+  "PromiseRejectionEvent",
+  "Range",
+  "Request",
+  "RequestCredentials",
+  "RequestInit",
+  "ResizeObserver",
+  "ResizeObserverBoxOptions",
+  "ResizeObserverEntry",
+  "ResizeObserverOptions",
+  "ResizeObserverSize",
+  "Response",
+  "ScrollBehavior",
+  "ScrollIntoViewOptions",
+  "ScrollLogicalPosition",
+  "ScrollRestoration",
+  "ScrollToOptions",
+  "Selection",
+  "ShadowRoot",
+  "StaticRange",
+  "Storage",
+  "StorageEvent",
+  "StyleSheet",
+  "StyleSheetList",
+  "SubmitEvent",
+  "SvgElement",
+  "SvggElement",
+  "Text",
+  "TextMetrics",
+  "TimeRanges",
+  "Touch",
+  "TouchEvent",
+  "TouchList",
+  "TransitionEvent",
+  "TreeWalker",
+  "UiEvent",
+  "Url",
+  "UrlSearchParams",
+  "VisibilityState",
+  "WebSocket",
+  "WheelEvent",
+  "Window",
+  "Worker",
+  "WorkerOptions",
+  "WorkerType",
+  "XmlHttpRequest",
+  "XmlHttpRequestResponseType",
+  "XmlHttpRequestUpload",
+  "AbortController", "AbortSignal", "AddEventListenerOptions", "Animation", "AnimationEvent", "Attr", "BinaryType",
+  "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "CharacterData", "Clipboard", "ClipboardEvent",
+  "ClipboardItem", "CloseEvent", "Comment", "CompositionEvent", "ComputedEffectTiming", "console", "Crypto",
+  "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList",
+  "Document", "DocumentFragment", "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap",
+  "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit", "EventTarget", "File", "FileList",
+  "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement",
+  "HtmlAudioElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument",
+  "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement",
+  "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement",
+  "HtmlVideoElement", "IdleDeadline", "IdleRequestOptions", "ImageBitmap", "ImageData", "InputEvent",
+  "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent",
+  "KeyboardEventInit", "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList",
+  "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort", "MouseEvent", "MouseEventInit",
+  "MutationObserver", "MutationObserverInit", "MutationRecord", "Navigator", "Node", "NodeList", "Notification",
+  "Performance", "PointerEvent", "PopStateEvent", "ProgressEvent", "PromiseRejectionEvent", "Range", "Request",
+  "RequestCredentials", "RequestInit", "ResizeObserver", "ResizeObserverBoxOptions", "ResizeObserverEntry",
+  "ResizeObserverOptions", "ResizeObserverSize", "Response", "ScrollBehavior", "ScrollIntoViewOptions",
+  "ScrollLogicalPosition", "ScrollRestoration", "ScrollToOptions", "Selection", "ShadowRoot", "StaticRange", "Storage", "StorageEvent",
+  "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text", "TextMetrics", "TimeRanges",
+  "Touch", "TouchEvent", "TouchList", "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams",
+  "VisibilityState", "WebSocket", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType", "XmlHttpRequest",
+  "XmlHttpRequestResponseType", "XmlHttpRequestUpload",
+  "ScrollLogicalPosition", "ScrollRestoration", "ScrollToOptions", "Selection", "ShadowRoot", "StaticRange",
+  "Storage", "StorageEvent", "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text",
+  "TextMetrics", "TimeRanges", "Touch", "TouchEvent", "TouchList", "TransitionEvent", "TreeWalker", "UiEvent", "Url",
+  "UrlSearchParams", "VisibilityState", "WebSocket", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType",
+  "XmlHttpRequest", "XmlHttpRequestResponseType", "XmlHttpRequestUpload",
   "AbortController", "AbortSignal", "AddEventListenerOptions", "Animation", "AnimationEvent", "Attr", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d",
   "CharacterData", "Clipboard", "ClipboardEvent", "ClipboardItem", "Comment", "CompositionEvent", "ComputedEffectTiming", "Crypto", "CssStyleDeclaration",
   "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",

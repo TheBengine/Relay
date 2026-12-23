@@ -11,6 +11,7 @@ mod guild;
 mod message;
 mod other;
 mod people;
+mod profile;
 mod settings;
 mod when;
 
@@ -20,6 +21,7 @@ pub use guild::*;
 pub use message::*;
 pub use other::*;
 pub use people::*;
+pub use profile::*;
 pub use settings::*;
 pub(crate) use when::days;
 pub use when::When;

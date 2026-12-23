@@ -108,3 +108,63 @@ pub fn date_time_with_seconds(at: f64) -> String {
         Some(preset) => time::preset_date_time(at, preset, &locale, hour12, true),
     }
 }
+
+/// Luxon's `DateTime.toRelative()`: whole units, years, months and days counted in the calendar.
+pub fn relative_to_now(at: f64, locale: &str) -> String {
+    let now = time::now();
+    let (earlier, later) = if at < now { (at, now) } else { (now, at) };
+    let distance = later - earlier;
+    let (count, unit) = match () {
+        _ if months_between(earlier, later) >= 12.0 => ((months_between(earlier, later) / 12.0).floor(), "year"),
+        _ if months_between(earlier, later) >= 1.0 => (months_between(earlier, later), "month"),
+        _ if days_between(earlier, later) >= 1.0 => (days_between(earlier, later), "day"),
+        _ if distance >= HOUR => ((distance / HOUR).floor(), "hour"),
+        _ if distance >= MINUTE => ((distance / MINUTE).floor(), "minute"),
+        _ => ((distance / SECOND).floor(), "second"),
+    };
+    time::relative(if at < now { -count } else { count }, unit, locale, r#"{"numeric":"always","style":"long"}"#)
+}
+
+fn date(at: f64) -> js_sys::Date {
+    js_sys::Date::new(&at.into())
+}
+
+/// The same clock time `months` later; the 31st becomes the last day of a shorter month.
+fn plus_months(at: f64, months: f64) -> f64 {
+    let moved = date(at);
+    let day = moved.get_date();
+    moved.set_date(1);
+    moved.set_month((f64::from(moved.get_month()) + months) as u32);
+    let first = moved.get_time();
+    let last = date(first);
+    last.set_month(last.get_month() + 1);
+    last.set_date(0);
+    moved.set_date(day.min(last.get_date()));
+    moved.get_time()
+}
+
+fn months_between(earlier: f64, later: f64) -> f64 {
+    let (a, b) = (date(earlier), date(later));
+    let years = f64::from(b.get_full_year()) - f64::from(a.get_full_year());
+    let mut months = years * 12.0 + f64::from(b.get_month()) - f64::from(a.get_month());
+    while months > 0.0 && plus_months(earlier, months) > later {
+        months -= 1.0;
+    }
+    months
+}
+
+fn days_between(earlier: f64, later: f64) -> f64 {
+    let noon = |date: &js_sys::Date| {
+        js_sys::Date::utc(f64::from(date.get_full_year()), f64::from(date.get_month())) + f64::from(date.get_date()) * DAY
+    };
+    let mut days = (noon(&date(later)) - noon(&date(earlier))) / DAY;
+    while days > 0.0 {
+        let moved = date(earlier);
+        moved.set_date((f64::from(moved.get_date()) + days) as u32);
+        if moved.get_time() <= later {
+            break;
+        }
+        days -= 1.0;
+    }
+    days
+}

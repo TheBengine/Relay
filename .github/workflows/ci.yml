@@ -400,6 +400,10 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # With the PowerShell that Relay itself uses.
+      - name: Stopping a server leaves nothing behind
+        shell: powershell
+        run: .\scripts\test-supervisor-stop.ps1 -WorkDirectory $env:RUNNER_TEMP
       # Before the Rust build: Cargo compares its times with the files here.
       - id: sdk
         uses: actions/cache@v4

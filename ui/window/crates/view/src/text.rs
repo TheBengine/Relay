@@ -91,6 +91,12 @@ impl Hash for Str {
         self.as_str().hash(state)
     }
 }
+impl From<Str> for String {
+    fn from(text: Str) -> String {
+        (*text).to_string()
+    }
+}
+
 impl From<&'static str> for Str {
     fn from(text: &'static str) -> Self {
         Str::Static(text)

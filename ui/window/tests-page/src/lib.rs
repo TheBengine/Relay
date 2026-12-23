@@ -3,6 +3,8 @@
 //! Small components that `run.mjs` drives in a real browser to check that
 //! `view` behaves like React. One per behaviour.
 
+mod pages;
+
 use std::cell::RefCell;
 use view::prelude::*;
 use wasm_bindgen::prelude::*;
@@ -197,6 +199,7 @@ pub fn show(name: &str, element: web::Element) {
         "order" => jsx!(<Order/>),
         "wrapped" => jsx!(<Wrapped/>),
         "svg" => jsx!(<Svg/>),
+        "pages" => jsx!(<pages::Pages/>),
         "many" => jsx!(<Many n={1000usize}/>),
         _ => panic!("no such test"),
     };

@@ -9,5 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+editor.workspace = true
+js-sys.workspace = true
 view.workspace = true
 wasm-bindgen.workspace = true

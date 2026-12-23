@@ -4,9 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git diff --quiet && git diff --cached --quiet || { echo "commit your own changes first" >&2; exit 2; }
+git fetch -q origin main:refs/remotes/origin/main
 for branch in "$@"; do
 	git fetch -q origin "$branch"
-	outside=$(git diff --name-only "HEAD...FETCH_HEAD" -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' | head)
+	# Against the main it stands on: a branch that started from a newer main brings that along.
+	outside=$(git diff --name-only "$(git merge-base FETCH_HEAD origin/main)" FETCH_HEAD -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' | head)
 	[ -z "$outside" ] || { echo "$branch changes files outside ui/window:" "$outside" >&2; exit 3; }
 	git merge --no-edit -q FETCH_HEAD && git log -1 --format='%h %s'
 done
