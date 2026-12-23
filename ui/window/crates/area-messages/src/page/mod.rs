@@ -10,6 +10,7 @@ pub mod channel_layout;
 pub mod channel_origin_icon;
 pub mod channel_page_header_title;
 pub mod channel_view;
+pub mod in_app_link_utils;
 pub mod mature_content_channel_gate;
 pub mod modals;
 pub mod verification_barrier;
@@ -20,6 +21,7 @@ use view::prelude::*;
 pub use channel_header::ChannelHeader;
 
 pub(crate) fn register() {
+    in_app_link_utils::register();
     slots::CHANNEL_PAGE.fill(|()| jsx! {
         <channel_layout::ChannelLayout>
             <channel_index_page::ChannelIndexPage />

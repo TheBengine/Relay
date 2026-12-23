@@ -8,15 +8,14 @@ mod title;
 mod use_channel_header_data;
 
 use crate::page::channel_header_components::{is_updater_icon_visible, InboxButton, UpdaterIcon};
-use crate::pending::{
-    confirm_hide_favorites, has_threads_button, is_thread_panel_open, member_list, success_toast, use_can_fit_member_list,
-};
+use crate::pending::{has_threads_button, is_thread_panel_open, member_list, use_can_fit_member_list};
 use base::constants::user_constants::relationship_types;
 use base::{texts, tr, Id};
 use css::ChannelHeader as styles;
 use icons::{DotsThreeIcon, EyeSlashIcon, ListIcon, MagnifyingGlassIcon, StarIcon, UserPlusIcon, UsersIcon, Weight};
 use overflow::{Overflow, OverflowMenu, Slot, SlotElements};
 use router::{transition_to, use_location};
+use shared::confirm_modal::{ConfirmModal, Work};
 use shared::{ChannelHeaderIcon, NativeDragRegion};
 use state::channel::group_dm_utils::is_group_dm_full;
 use state::component_bus::CHANNEL_MEMBER_LIST_TOGGLE;
@@ -29,8 +28,10 @@ use state::{favorites, guilds, relationships, runtime_config, slots, thread_memb
 use std::rc::Rc;
 use ui::action_menu::{use_context_menu_trigger, MenuGroup, MenuItem};
 use ui::commands::context_menu_commands::{open_from_element_bottom_right, open_from_event};
+use ui::commands::{modal_commands, toast_commands};
 use ui::state::context_menu::context_menu;
-use ui_base::accessibility::accessibility;
+use ui::ButtonVariant;
+use ui_base::accessibility::{accessibility, AccessibilityPatch};
 use ui_base::focus_ring::FocusRing;
 use ui_base::state::popouts;
 use ui_base::tooltip::{Tooltip, TooltipPosition};
@@ -58,11 +59,35 @@ fn go_back(channel: Option<&Channel>, data: &ChannelHeaderData, pathname: &str) 
 fn toggle_favorite(channel: &Channel, is_favorited: bool) {
     if is_favorited {
         favorites().remove_channel(channel.id);
-        success_toast(tr!("Channel removed from favourites"));
+        toast_commands::success(tr!("Channel removed from favourites"));
     } else {
         favorites().add_channel(channel.id, channel.guild_id.unwrap_or(Id::ME), None);
-        success_toast(tr!("Channel added to favourites"));
+        toast_commands::success(tr!("Channel added to favourites"));
     }
+}
+
+/// features/messaging/commands/FavoritesCommands.tsx
+fn confirm_hide_favorites() {
+    modal_commands::push(|| {
+        let path = [tr!("User settings"), tr!("Advanced"), tr!("Appearance"), tr!("Enable favourites")].join(" > ");
+        jsx! {
+            <ConfirmModal
+                title={tr!("Hide favourites")}
+                description={jsx! {
+                    <div data-flx="messaging.favorites-commands.confirm-hide-favorites.div">
+                        {tr!("This will hide all favourites-related UI elements including buttons and menu items. Your existing favourites will be preserved and can be re-enabled anytime from")}
+                        {" "}<strong data-flx="messaging.favorites-commands.confirm-hide-favorites.strong">{path}</strong>{"."}
+                    </div>
+                }}
+                primaryText={tr!("Hide favourites")}
+                primaryVariant={ButtonVariant::Danger}
+                onPrimary={Callback::new(|_: bool| {
+                    accessibility().update_settings(AccessibilityPatch { show_favorites: Some(false), ..Default::default() });
+                    None::<Work>
+                })}
+            />
+        }
+    });
 }
 
 fn open_favorite_menu(event: MouseEvent) {

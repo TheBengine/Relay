@@ -5,12 +5,12 @@ use super::use_channel_header_data::ChannelHeaderData;
 use crate::page::channel_header_components::ChannelFollowButton;
 use crate::page::channel_icon;
 use crate::page::modals::channel_topic_modal::ChannelTopicModal;
-use crate::pending::user_tag;
 use base::tr;
 use css::{ChannelHeader as styles, Markup as markup_styles};
 use icons::PencilIcon;
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
 use shared::controls::StatusAwareAvatar;
+use shared::user_tag::UserTag;
 use state::slots::{self, GroupAvatar, MenuFor};
 use state::user::user_profile_commands::open_user_profile;
 use state::Channel;
@@ -71,7 +71,7 @@ fn dm_title(channel: &Rc<Channel>, data: &ChannelHeaderData) -> Option<Node> {
                 <StatusAwareAvatar user={user.clone()} size={DM_AVATAR_SIZE} />
                 <span className={styles::dmNameWrapper} data-flx="channel.channel-header.dm-name-wrapper--2">
                     <Name name={name} dataFlx="channel.channel-header.channel-name--4" />
-                    {(user.bot || user.system).then(|| user_tag(user.system, styles::userTag, "channel.channel-header.user-tag--2"))}
+                    {(user.bot || user.system).then(|| jsx! { <UserTag className={styles::userTag} system={user.system} data-flx="channel.channel-header.user-tag--2" /> })}
                 </span>
             </button>
         </FocusRing>
