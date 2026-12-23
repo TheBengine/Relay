@@ -33,6 +33,7 @@ pub fn register() {
     slots::ERROR_DIALOG.fill(|error: slots::ErrorDialog| show_generic_error_modal(Some(error.title), error.message));
     slots::FEATURE_TEMPORARILY_DISABLED.fill(|()| modal_commands::push(|| jsx! { <FeatureTemporarilyDisabledModal /> }));
     slots::DOCUMENT_TITLE_PRODUCT_NAME.fill(|_| super::document_title::refresh_document_title());
+    slots::USE_DOCUMENT_TITLE.fill(super::document_title::use_document_title);
     slots::KEYBOARD_SHORTCUTS_CHEATSHEET.fill(|()| jsx! { <KeyboardShortcutsCheatsheetModal /> });
 }
 

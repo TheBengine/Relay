@@ -3,6 +3,7 @@
 mod app;
 mod boot;
 pub mod connect;
+pub mod app_notification_badge;
 pub mod document_title;
 pub mod use_window_event_listeners;
 #[allow(clippy::module_inception)]

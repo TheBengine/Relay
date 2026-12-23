@@ -105,7 +105,7 @@ pub fn ChannelIcon(
     let state = ChannelIconState { live, ..derive_state(channel.as_deref()) };
     let (icon, weight) = resolve_channel_icon(ChannelIconSource { kind, channel: channel.as_deref() }, state);
     jsx! {
-        <Sign icon={icon} weight={weight} className={class_name} size={size}
+        <Sign icon={icon} weight={weight} className={class_name.filter(|name| !name.is_empty())} size={size}
             style={style! { "color" => live.then_some("var(--status-online)") }} aria-hidden="true" data-flx={data_flx} />
     }
 }

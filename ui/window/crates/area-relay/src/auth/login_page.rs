@@ -8,7 +8,7 @@ use view::prelude::*;
 /// Only Relay's own start screen stands in the card, so there is one step.
 #[component]
 pub fn LoginPage() -> Node {
-    use_effect((), || dom::document().set_title("Relay | Sign in"));
+    state::slots::USE_DOCUMENT_TITLE.call(vec![base::tr!("Sign in")]);
     jsx! {
         <SteppedCarousel step="default" steps={vec!["default".into(), "mfa".into()]} focusOnStepChange ariaLabel="Sign in" data-flx="auth.login-page.container-carousel">
             <RelayAccountStart />
