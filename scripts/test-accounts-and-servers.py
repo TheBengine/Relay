@@ -25,7 +25,9 @@ join            A dead address, a wrong server and a used invitation each say
 make-a-server   Host a server on this PC, make its first account, invite a
                 friend. The friend joins with that link alone, and they write to
                 each other in the encrypted channel. Then both PCs lose power:
-                the server, the accounts and the messages are all back.
+                the server, the accounts and the messages are all back. Another
+                PC loses it while "Your server is ready" is still open, and
+                nobody has to sign in there either.
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes.
 
@@ -518,14 +520,28 @@ def make_a_server(bench, start):
     script = package / "scripts" / "launch-stack.ps1"
     script.write_text(STACK.replace("PYTHON", sys.executable, 1).replace('"NAME"', json.dumps(OWN_SERVER)))
     script.chmod(0o755)
-    data, listening = pathlib.Path(bench.folder) / "own-server", pathlib.Path(bench.folder) / "iroh-listens-on"
+    listening = pathlib.Path(bench.folder) / "iroh-listens-on"
     helper = {"RELAY_IROH_HELPER": str(bench.binaries / "relay-iroh")}
-    env = {
-        **helper,
-        "RELAY_SERVER_PATH": str(package / "dist" / "relay-server"),
-        "RELAY_SERVER_DATA_DIR": str(data),
-        "RELAY_DEV_IROH_HOSTED": str(listening),
-    }
+
+    def settings(data):
+        return {
+            **helper,
+            "RELAY_SERVER_PATH": str(package / "dist" / "relay-server"),
+            "RELAY_SERVER_DATA_DIR": str(data),
+            "RELAY_DEV_IROH_HOSTED": str(listening),
+        }
+
+    def host(owner):
+        steps = owner.steps
+        steps.click("Continue as guest", seconds=60)
+        steps.click("Host a server on this PC")
+        steps.click("Create server")
+        steps.see("Create the first account", 60)
+        steps.done("server-started")
+        owner.account("Olga", ui.PASSWORD, "Create the first account")
+        steps.see("Your server is ready.", 90)
+        steps.done("server-ready")
+        return steps
 
     def power_cut():
         try:
@@ -533,17 +549,24 @@ def make_a_server(bench, start):
         except (OSError, ValueError):
             pass
 
+    data = pathlib.Path(bench.folder) / "hurried-server"
     try:
-        with Pc(bench, "owner", env) as owner:
-            steps = owner.steps
-            steps.click("Continue as guest", seconds=60)
-            steps.click("Host a server on this PC")
-            steps.click("Create server")
-            steps.see("Create the first account", 60)
-            steps.done("server-started")
-            owner.account("Olga", ui.PASSWORD, "Create the first account")
-            steps.see("Your server is ready.", 90)
-            steps.done("server-ready")
+        with Pc(bench, "owner-in-a-hurry", settings(data)) as owner:
+            host(owner)
+            owner.start.stop()
+            power_cut()
+            owner.on()
+            owner.inside()
+            owner.enter(OWN_SERVER)
+            owner.steps.done("still-signed-in")
+    finally:
+        power_cut()
+    listening.unlink(missing_ok=True)
+
+    data = pathlib.Path(bench.folder) / "own-server"
+    try:
+        with Pc(bench, "owner", settings(data)) as owner:
+            steps = host(owner)
             steps.click("Invite friends")
             steps.see("Send this link to a friend")
             link = steps.page.evaluate(
