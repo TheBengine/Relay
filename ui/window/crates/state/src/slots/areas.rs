@@ -323,7 +323,19 @@ crate::slots! {
     /// "started the stage" and what else happens on a stage.
     pub STAGE_SYSTEM_MESSAGE(Rc<Message>) -> Node;
 
+    /// `useUserVoiceActivityAggregates`: the calls somebody is in, one for each channel, screen sharing first. Followed
+    /// while drawing.
+    pub USER_VOICE_ACTIVITIES(Id) -> Vec<VoiceActivity>;
+    /// `useVoiceJoinEligibility` with `usePendingVoiceConnection`, a hook.
+    pub USE_VOICE_JOIN(VoiceJoinAsked) -> VoiceJoin;
+
+    /// `copyVoiceDiagnostics`
+    pub COPY_VOICE_DIAGNOSTICS(());
+
     // P15 area-sharing
+    /// `useStreamPreview`, `useStreamWatchState` and `VoiceStreamWatchCommands` of the screen that is shared, a hook. It is
+    /// called also when nothing is shared (`stream_key` is `None`).
+    pub USE_STREAM_WATCH(StreamWatchAsked) -> StreamWatch;
     /// `VoiceParticipantMenuItems` in the menus of a person: the last three kinds of `UserMenuItemKind`.
     pub VOICE_PARTICIPANT_MENU_ITEM(UserMenuItem) -> Node;
 
@@ -783,6 +795,36 @@ pub struct MessageSearchBar {
 pub struct ChannelSearch {
     pub query: Str,
     pub is_active: bool,
+}
+#[derive(Clone)]
+pub struct VoiceJoinAsked {
+    pub guild: Option<Id>,
+    pub channel: Id,
+    /// Once this computer is in the call that `join` asked for.
+    pub on_connected: Callback,
+}
+#[derive(Clone, Default)]
+pub struct VoiceJoin {
+    pub can_join: bool,
+    pub is_pending: bool,
+    pub join: Option<Callback>,
+}
+#[derive(Clone)]
+pub struct StreamWatchAsked {
+    pub activity: VoiceActivity,
+    /// Once the call is there and shows the screen.
+    pub on_connected: Callback,
+}
+#[derive(Clone, Default)]
+pub struct StreamWatch {
+    pub preview_url: Option<Str>,
+    pub is_preview_loading: bool,
+    pub is_watching: bool,
+    /// The call is being joined, or the start is on its way.
+    pub is_pending_join: bool,
+    pub is_submitting: bool,
+    pub can_watch: bool,
+    pub watch: Option<Callback>,
 }
 /// The call of a voice or stage channel as its page sees it.
 #[derive(Clone, PartialEq, Default)]

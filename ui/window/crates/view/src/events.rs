@@ -39,6 +39,12 @@ impl<T: JsCast + Clone + 'static> EventArg for Ev<T> {
         Self { native: fired.event.clone().unchecked_into(), fired: fired.clone() }
     }
 }
+/// For a handler that may hand the event on to another: `Handler::call`.
+impl EventArg for Fired {
+    fn from_fired(fired: &Fired) -> Self {
+        fired.clone()
+    }
+}
 impl<T> Deref for Ev<T> {
     type Target = T;
     fn deref(&self) -> &T {

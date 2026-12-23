@@ -23,7 +23,7 @@ pub mod message_timeout_indicator;
 pub mod message_username;
 pub mod message_view_context;
 pub mod reply_preview;
-pub mod role_icon;
+pub use shared::role_icon;
 pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
