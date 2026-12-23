@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/permissions/state/Permission.ts
 
+#[allow(unused_imports)]
+use crate::guild::pending::*;
 use crate::channel::channel::Channel;
 use crate::guild::guild::Guild;
 use crate::permissions::permission_utils::{self, NONE};

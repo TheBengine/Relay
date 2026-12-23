@@ -4,7 +4,7 @@
 use crate::guild::guild::Guild;
 use crate::guild::self_assignable_roles::{get_self_assignable_role_ids, holds_role_outside};
 use crate::member::guild_member::GuildMember;
-use crate::user::account_gates::{can_perform, AccountGateResult, TierGateDenial};
+use crate::guild::pending::{can_perform, AccountGateResult, TierGateDenial};
 use crate::user::user::User;
 use base::constants::account_tier_constants::tier_gated_actions;
 use base::constants::guild_constants::{guild_features, guild_operations, guild_verification_level};

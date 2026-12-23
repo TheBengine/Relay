@@ -3,6 +3,8 @@
 
 mod specs;
 
+#[allow(unused_imports)]
+use crate::guild::pending::*;
 use crate::channel::channel::Channel;
 use crate::guild::guild::Guild;
 use crate::guild::guild_role::GuildRole;

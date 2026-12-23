@@ -3,6 +3,8 @@
 
 //! Vanity addresses and discovery are left out: Relay has neither.
 
+#[allow(unused_imports)]
+use crate::guild::pending::*;
 use crate::guild::guild_role_order_utils::{create_role_hoist_order_payload, create_role_order_payload};
 use base::wire::{self, Field, When};
 use base::{Id, Permissions, Str};
@@ -17,7 +19,7 @@ static LOGGER: Logger = Logger::new("GuildCommands");
 fn noted<T>(result: Result<T, Error>, done: impl FnOnce() -> String, failed: impl FnOnce() -> String) -> Result<T, Error> {
     match &result {
         Ok(_) => LOGGER.debug(done()),
-        Err(error) => LOGGER.error(format!("{}: {error}", failed())),
+        Err(error) => LOGGER.error(format!("{}: {error:?}", failed())),
     }
     result
 }
@@ -314,7 +316,7 @@ pub async fn fetch_guild_invites(guild_id: Id) -> Result<Vec<wire::Invite>, Erro
     match &answer {
         Ok(invites) => crate::invites().handle_guild_invites_fetch_success(guild_id, invites),
         Err(error) => {
-            LOGGER.error(format!("Failed to fetch invites for guild {guild_id}: {error}"));
+            LOGGER.error(format!("Failed to fetch invites for guild {guild_id}: {error:?}"));
             crate::invites().handle_guild_invites_fetch_error(guild_id);
         }
     }
