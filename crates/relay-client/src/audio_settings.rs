@@ -495,27 +495,6 @@ impl AudioSettings {
         *self = Self::new_profile();
     }
 
-    /// Relay 2.0.1 to 2.0.7 gave every new profile 2.5 ms packets and a fixed
-    /// 10 ms receive buffer. Over the internet that drops voice which arrives a
-    /// little unevenly, and sends 400 packets a second. Moves a profile that
-    /// still has exactly those values to today's automatic ones, and says
-    /// whether it did. Everything else in the profile stays as it is.
-    pub(crate) fn leave_first_timing(&mut self) -> bool {
-        let first = self.packet_samples() == 120
-            && !self.automatic_packets
-            && !self.adaptive_jitter
-            && self.jitter_ms == 10
-            && self.bitrate_kbps == 128;
-        if first {
-            let new = Self::new_profile();
-            self.packet_ms = new.packet_ms;
-            self.ultra_short_packets = new.ultra_short_packets;
-            self.automatic_packets = new.automatic_packets;
-            self.adaptive_jitter = new.adaptive_jitter;
-        }
-        first
-    }
-
     pub fn automatic_sensitivity(&self) -> bool {
         self.automatic_sensitivity
             .unwrap_or(self.activation_threshold == 0.02)
@@ -1327,39 +1306,6 @@ mod tests {
         assert_eq!(invalid.jitter_ms, 25);
         assert_eq!(invalid.bitrate_kbps, 128);
         assert_eq!(invalid.activation_hold_ms, 1000);
-    }
-
-    #[test]
-    fn only_the_whole_first_timing_is_replaced() {
-        let new = AudioSettings::new_profile();
-        // What Relay 2.0.1 to 2.0.7 saved for a new profile.
-        let mut first = AudioSettings { automatic_packets: false, microphone_gain: 2.0, ..new.clone() };
-        first.set_packet_samples(120);
-        first.set_latency_mode(LatencyMode::LowLatency);
-        let mut moved = first.clone();
-        assert!(moved.leave_first_timing());
-        assert_eq!(moved, AudioSettings { microphone_gain: 2.0, ..new.clone() });
-        assert!(!moved.leave_first_timing());
-        // One value of it chosen by the person: all of it is theirs.
-        let changes: [fn(&mut AudioSettings); 5] = [
-            |s| s.set_latency_mode(LatencyMode::Balanced),
-            |s| s.set_latency_mode(LatencyMode::Adaptive),
-            |s| s.set_packet_samples(480),
-            |s| s.bitrate_kbps = 96,
-            |s| s.automatic_packets = true,
-        ];
-        for change in changes {
-            let mut chosen = first.clone();
-            change(&mut chosen);
-            let before = chosen.clone();
-            assert!(!chosen.leave_first_timing());
-            assert_eq!(chosen, before);
-        }
-        // "Low latency" chosen in a profile of any other version.
-        for mut other in [AudioSettings::default(), new] {
-            other.set_latency_mode(LatencyMode::LowLatency);
-            assert!(!other.leave_first_timing());
-        }
     }
 
     #[test]
