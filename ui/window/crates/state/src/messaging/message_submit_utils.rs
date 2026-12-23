@@ -42,7 +42,7 @@ fn build_optimistic_poll(request: &PollRequest) -> wire::Poll {
     wire::Poll {
         question: request.question.clone(),
         answers: request.answers.iter().enumerate().map(answer).collect(),
-        expiry: When(base::time::now() + f64::from(hours) * HOUR_MS),
+        expiry: When::from_ms(base::time::now() + f64::from(hours) * HOUR_MS),
         allow_multiselect: request.allow_multiselect.or(false),
         anonymous_voting: request.anonymous_voting.or(false),
         layout_type: request.layout_type.or(poll_layout_types::DEFAULT),
@@ -64,7 +64,7 @@ pub fn create_optimistic_message(data: &MessageSubmitData, attachments: Vec<wire
         pinned: Field::Is(false),
         mention_everyone: Field::Is(false),
         content: Field::Is(normalized.content),
-        timestamp: Field::Is(When(base::time::now())),
+        timestamp: Field::Is(When::from_ms(base::time::now())),
         mentions: Field::Is(mentioned.into_iter().collect()),
         message_reference: prepare_message_reference(data.channel_id, referenced).map_or(Field::Absent, Field::Is),
         state: Field::Is(message_states::SENDING.into()),

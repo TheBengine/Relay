@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::{forum, guild, notification, read_state};
+
 /// What these stores begin when the page starts: persistence, reactions, listeners.
-pub fn start() {}
+pub fn start() {
+    read_state::read_state_ack_journal::start();
+    guild::guild_read_state::start();
+    forum::forum_read_state::start();
+    notification::notification_auto_ack::start();
+    notification::mention_feed::start();
+    notification::mention_frecency::start();
+    crate::app::resettable_states::register("Dimension", || crate::channel::dimension::dimension().reset());
+}

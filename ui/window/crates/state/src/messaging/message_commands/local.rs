@@ -4,7 +4,6 @@
 //! What changes only here, without asking the server.
 
 use super::LOGGER;
-use crate::messaging::awaited::*;
 use crate::messaging::tasks::spawn;
 use crate::messaging::textarea_focus::{focus_textarea, FocusTextarea};
 use crate::{message_edit, message_reply, messaging_messages};
@@ -51,7 +50,7 @@ pub fn set_reply_mentioning(channel_id: Id, mentioning: bool) {
 
 pub fn start_edit(channel_id: Id, message_id: Id, initial_content: &str) {
     LOGGER.debug(format!("Starting edit for message {message_id} in channel {channel_id}"));
-    let preserve = accessibility().preserve_edit_draft.get_untracked();
+    let preserve = rx::untracked(|| accessibility().preserve_edit_draft());
     let draft_content = preserve.then(|| rx::untracked(|| message_edit().get_draft_content(message_id))).flatten();
     message_edit().start_editing(channel_id, message_id, draft_content.as_deref().unwrap_or(initial_content));
 }

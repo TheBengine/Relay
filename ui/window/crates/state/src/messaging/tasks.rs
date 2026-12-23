@@ -2,13 +2,14 @@
 
 //! Tasks and promises of sending. Native tests have no event loop; there [`settle`] runs what was started.
 
-use crate::member::guild_members::later::{promise, Promise};
 use std::cell::RefCell;
 use std::future::{poll_fn, Future};
+#[cfg(not(target_arch = "wasm32"))]
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
 
+#[cfg(not(target_arch = "wasm32"))]
 type Task = Pin<Box<dyn Future<Output = ()>>>;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -30,7 +31,9 @@ pub(crate) fn settle() {
     for _ in 0..50 {
         let tasks = STARTED.take();
         let left: Vec<Task> = tasks.into_iter().filter_map(|mut task| task.as_mut().poll(&mut context).is_pending().then_some(task)).collect();
-        STARTED.with_borrow_mut(|started| started.splice(0..0, left));
+        STARTED.with_borrow_mut(|started| {
+            started.splice(0..0, left);
+        });
     }
 }
 

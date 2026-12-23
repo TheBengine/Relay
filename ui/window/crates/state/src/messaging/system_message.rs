@@ -12,8 +12,8 @@ pub fn create_system_message(channel_id: Id, content: Str) -> Message {
     let id = Id::at(now);
     let author = User {
         id: Id::parse(FLUXERBOT_ID).unwrap_or(Id(0)),
-        username: "Fluxerbot".into(),
-        discriminator: "0000".into(),
+        username: Field::Is("Fluxerbot".into()),
+        discriminator: Field::Is("0000".into()),
         bot: Field::Is(true),
         system: Field::Is(true),
         flags: Field::Is(0),
@@ -28,7 +28,7 @@ pub fn create_system_message(channel_id: Id, content: Str) -> Message {
         pinned: Field::Is(false),
         mention_everyone: Field::Is(false),
         content: Field::Is(content),
-        timestamp: Field::Is(When(now)),
+        timestamp: Field::Is(When::from_ms(now)),
         state: Field::Is(message_states::SENT.into()),
         nonce: Field::Is(id.to_string().into()),
         attachments: Field::Is(Vec::new()),

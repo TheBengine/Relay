@@ -3,8 +3,7 @@
 
 use super::LOGGER;
 use crate::app::endpoints;
-use crate::messaging::awaited::*;
-use crate::messaging::channel_messages::{JumpOptions, LoadCompleteOptions};
+use crate::messaging::channel_messages::{JumpOptions, JumpType, LoadCompleteOptions};
 use crate::messaging::message_fetch_state_machine::{
     resolve_message_fetch_preflight_decision, resolve_message_fetch_window_cached, MessageFetchCacheHit, MessageFetchPreflightDecision,
     MessageFetchPreflightInput, MessageFetchWindowTrustInput,
@@ -14,12 +13,12 @@ use crate::messaging::message_member_load_utils::{
 };
 use crate::messaging::message_page_state_machine::{resolve_message_page_state, MessagePageStateInput, MessagePageStateModel};
 use crate::messaging::tasks::{all, spawn, Shared};
-use crate::navigation::navigation_commands::{self, NavigationMode};
+use crate::navigation::navigation::NavigationMode;
+use crate::navigation::navigation_commands;
 use crate::{
     channel_chat_reveal, channel_threads, channels, guild_mature_content_agree, guild_members, message_references, messaging_messages,
     read_states, thread_guilds, users, Message,
 };
-use base::constants::jump_constants::JumpType;
 use base::constants::limit_constants::MAX_MESSAGES_PER_CHANNEL;
 use base::{wire, Id};
 use host::account_work;
@@ -133,7 +132,7 @@ fn handle_message_fetch_success(key: &FetchKey, messages: &[wire::Message], page
             window_messages: messages,
             is_before: page.is_before,
             is_after: page.is_after,
-            jump: key.jump,
+            jump: key.jump.clone(),
             has_more_before: page.has_more_before,
             has_more_after: page.has_more_after,
             cached,
@@ -172,7 +171,7 @@ pub fn jump_to_live_edge(channel_id: Id, limit: Option<u32>) {
     read_states().clear_sticky_unread(channel_id);
     let jump = JumpOptions { present: true, ..Default::default() };
     if rx::untracked(|| messaging_messages().has_newest_messages(channel_id)) {
-        messaging_messages().handle_load_messages_success_cached(channel_id, Some(&jump), None, None, limit as usize);
+        messaging_messages().handle_load_messages_success_cached(channel_id, Some(&jump), None, None, limit);
     } else {
         fetch_messages(channel_id, None, None, limit, Some(jump), FetchMessagesOptions::default());
     }
@@ -201,7 +200,7 @@ fn get_message_fetch_cache_hit(key: &FetchKey) -> Option<MessageFetchCacheHit> {
     if !messages.ready || messages.cached {
         return None;
     }
-    if key.jump.and_then(|jump| jump.message_id).is_some_and(|id| messages.has(id, false)) {
+    if key.jump.as_ref().and_then(|jump| jump.message_id).is_some_and(|id| messages.has(id, false)) {
         Some(MessageFetchCacheHit::Jump)
     } else if key.before.is_some_and(|before| messages.can_serve_older_from(before)) {
         Some(MessageFetchCacheHit::Before)
@@ -218,7 +217,7 @@ fn apply_message_fetch_cache_hit(key: &FetchKey, cache_hit: MessageFetchCacheHit
         MessageFetchCacheHit::Before => (None, key.before, None),
         MessageFetchCacheHit::After => (None, None, key.after),
     };
-    messaging_messages().handle_load_messages_success_cached(key.channel_id, jump, before, after, key.limit as usize);
+    messaging_messages().handle_load_messages_success_cached(key.channel_id, jump, before, after, key.limit);
 }
 
 /// Begins at once; what is answered need not be waited for. The same page is asked for once at a time.
@@ -298,7 +297,7 @@ async fn run_fetch(key: &FetchKey, generation: u32) -> Fetched {
     let (connected_at_request, epoch_at_request) = state_of_connection();
     let time_start = base::time::now();
     LOGGER.debug(format!("Fetching messages for channel {channel_id}"));
-    let around = key.jump.and_then(|jump| jump.message_id);
+    let around = key.jump.as_ref().and_then(|jump| jump.message_id);
     match request_channel_messages(key, around).await {
         Ok(messages) => {
             let (connected_at_response, epoch_at_response) = state_of_connection();

@@ -8,10 +8,11 @@ use crate::messaging::retry_after_utils::resolve_retry_after_whole_seconds;
 use crate::messaging::tasks::spawn;
 use crate::slots::{self, ConfirmAboutMessage, ErrorDialog, ReportMessage, Toast};
 use crate::user::account_limit_utils::handle_account_limited_error;
-use crate::{permission, runtime_config, Message, On};
+use crate::permissions::permission::On;
+use crate::{permission, runtime_config, Message};
 use base::constants::api_error_codes::api_error_codes;
-use base::constants::channel_constants::{message_states, message_types, Permissions};
-use base::{tr, Id, Str};
+use base::constants::channel_constants::{message_states, message_types};
+use base::{tr, Id, Permissions, Str};
 use host::http::{Error, Kind};
 use std::rc::Rc;
 
@@ -99,7 +100,7 @@ pub(super) fn show_crosspost_failure(error: &Error) {
 pub fn can_report_message(message: &Message) -> bool {
     message.state == message_states::SENT
         && !message.is_current_user_author()
-        && !message.author.is_system()
+        && !message.author.system
         && !message.is_crosspost_source_deleted()
         && matches!(message.kind, message_types::DEFAULT | message_types::REPLY)
 }

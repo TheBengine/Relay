@@ -3,7 +3,6 @@
 
 use super::LOGGER;
 use crate::member::guild_members::later::{promise, Resolver};
-use crate::messaging::awaited::*;
 use crate::messaging::message_queue::{message_queue, PreparedSendAttachments, SendMessagePayload, Sent};
 use crate::messaging::message_request_utils::normalize_message_content;
 use crate::messaging::tasks::{spawn, Shared};
@@ -115,7 +114,7 @@ pub fn send(channel_id: Id, params: SendMessageParams) -> Shared<Option<wire::Me
         ..Default::default()
     };
     if has_attachments {
-        let order = accessibility().sequential_file_send.get_untracked().then(|| next_channel_order(channel_id));
+        let order = rx::untracked(|| accessibility().sequential_file_send()).then(|| next_channel_order(channel_id));
         return Shared::start(async move { received(channel_id, send_with_attachments(payload, order).await?) });
     }
     LOGGER.debug(format!("Enqueueing message for channel {channel_id}"));
@@ -166,7 +165,7 @@ pub fn local_send_wait_ms(channel_id: Id) -> f64 {
 }
 
 fn sent_at(message: &wire::Message) -> f64 {
-    message.timestamp.value().map_or_else(base::time::now, |when| when.0)
+    message.timestamp.value().map_or_else(base::time::now, |when| when.ms())
 }
 
 /// `message_reference`: its type is set here. Whether it reached all of them; the first that fails ends it.

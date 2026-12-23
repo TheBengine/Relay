@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod active_iframe_embed;
-pub(crate) mod awaited;
 pub mod channel_incoming_message_state_machine;
 pub mod channel_messages;
 pub mod channel_messages_load_state_machine;
