@@ -193,7 +193,7 @@ impl Instance {
                     }
                     events::field_made(&element);
                 }
-                if matches!(parent.node.borrow().clone(), Node::Portal(_)) {
+                if parent.leads_to_portal() {
                     instance.identify(&element);
                 }
                 instance.apply_children(&node.children, &element, &|| None, instance.svg_inside());
@@ -341,6 +341,13 @@ impl Instance {
             at = instance.parent();
         }
         unreachable!("the root has an element")
+    }
+
+    /// What is drawn here stands directly in a portal, whatever components lie between.
+    fn leads_to_portal(self: &Rc<Self>) -> bool {
+        let up = |instance: &Rc<Self>| instance.parent().filter(|_| !matches!(&*instance.node.borrow(), Node::Portal(_)));
+        let mut way = std::iter::successors(Some(self.clone()), up).take_while(|instance| instance.dom.is_none());
+        way.any(|instance| matches!(&*instance.node.borrow(), Node::Portal(_)))
     }
 
     /// The DOM node right after this place, inside the same element.
