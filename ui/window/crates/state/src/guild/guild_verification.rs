@@ -4,7 +4,7 @@
 use crate::guild::guild::Guild;
 use crate::guild::self_assignable_roles::{get_self_assignable_role_ids, holds_role_outside};
 use crate::member::guild_member::GuildMember;
-use crate::guild::pending::{can_perform, AccountGateResult, TierGateDenial};
+use crate::user::account_gates::{can_perform, AccountGateResult};
 use crate::user::user::User;
 use base::constants::account_tier_constants::tier_gated_actions;
 use base::constants::guild_constants::{guild_features, guild_operations, guild_verification_level};
@@ -31,7 +31,7 @@ pub struct VerificationStatus {
     pub can_access: bool,
     pub reason: Option<VerificationFailureReason>,
     pub verification_ends_at: Option<f64>,
-    pub account_gate: Option<TierGateDenial>,
+    pub account_gate: Option<AccountGateResult>,
 }
 impl VerificationStatus {
     fn open() -> Self {
@@ -43,13 +43,11 @@ impl VerificationStatus {
 }
 
 fn account_gate_status(user: Option<&User>, action: &'static str) -> Option<VerificationStatus> {
-    match can_perform(user, action, false) {
-        AccountGateResult::Allowed { .. } => None,
-        AccountGateResult::Denied(gate) => Some(VerificationStatus {
-            account_gate: Some(gate),
-            ..VerificationStatus::closed(VerificationFailureReason::AccountGate, None)
-        }),
-    }
+    let gate = can_perform(user, action, false);
+    (!gate.allowed).then(|| VerificationStatus {
+        account_gate: Some(gate),
+        ..VerificationStatus::closed(VerificationFailureReason::AccountGate, None)
+    })
 }
 
 pub fn get_effective_guild_verification_level(verification_level: u32, is_discoverable: bool) -> u32 {

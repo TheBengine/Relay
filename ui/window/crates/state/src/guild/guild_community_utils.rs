@@ -3,7 +3,7 @@
 
 use base::Id;
 
-/// Whether this is the one community of a server that has only one. Relay has no such servers.
-pub fn is_stock_community_guild(_guild_id: Id) -> bool {
-    false
+/// Whether this is the one community of a server that has only one.
+pub fn is_stock_community_guild(guild_id: Id) -> bool {
+    crate::runtime_config().single_community_guild_id() == Some(guild_id)
 }

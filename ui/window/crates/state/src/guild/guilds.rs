@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/state/Guilds.ts
 
-#[allow(unused_imports)]
-use crate::guild::pending::*;
 use crate::guild::guild::{Guild, Roles};
 use crate::guild::guild_role::GuildRole;
 use base::{wire, Id};

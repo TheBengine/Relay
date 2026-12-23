@@ -7,13 +7,6 @@ use crate::channel::channel::Channel;
 use base::{wire, Id};
 use std::rc::Rc;
 
-pub trait InitializationPending {
-    fn is_stale(&self) -> bool {
-        false
-    }
-}
-impl InitializationPending for crate::app::initialization::InitializationStore {}
-
 pub trait ChannelsPending {
     fn channels(&self) -> Vec<Rc<Channel>> {
         Vec::new()
@@ -37,15 +30,3 @@ pub trait InvitesPending {
     fn handle_guild_invites_fetch_error(&self, _guild_id: Id) {}
 }
 impl InvitesPending for crate::invite::invites::InvitesStore {}
-
-/// Everybody may do everything, until `user::account_gates` says who may not.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TierGateDenial {}
-#[allow(dead_code)]
-pub enum AccountGateResult {
-    Allowed {},
-    Denied(TierGateDenial),
-}
-pub fn can_perform(_user: Option<&crate::user::user::User>, _action: &str, _is_guild_owner: bool) -> AccountGateResult {
-    AccountGateResult::Allowed {}
-}

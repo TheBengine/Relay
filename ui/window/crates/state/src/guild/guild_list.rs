@@ -3,6 +3,7 @@
 
 use crate::user::user_settings::GuildFolder;
 use crate::guild::guild::Guild;
+use crate::user::user_settings::GuildFolder;
 use base::constants::user_constants::UNCATEGORIZED_FOLDER_ID;
 use base::{wire, Id};
 use rx::Obs;
