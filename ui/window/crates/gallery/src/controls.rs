@@ -2,15 +2,27 @@
 
 use crate::{log, Scene};
 use icons::PlusIcon;
+use ui::accordion::Accordion;
 use ui::components::copy_button::CopyButton;
 use ui::components::focus_ring_wrapper::FocusRingWrapper;
 use ui::components::pagination::Pagination;
 use ui::components::spinner::{Spinner, SpinnerSize};
 use ui::emoji_tooltip::EmojiTooltipContent;
+use ui::floating_pane::{Corner, FloatingPaneResizeHandles, ResizeEdge};
 use ui::keybind_hint::{KeyCombo, KeybindHint, TooltipWithKeybind};
+use ui::relay_dialogs::{Block, Field, FieldError, FlowBlock, FlowField, FlowFieldKind, FlowNumber, FlowOption, FlowText, FlowValue, LevelMeter, Refusal, SliderRow};
+use ui::resizable_pane::{ResizablePaneHandles, SidePanelResizeHandle};
 use ui::segmented_tabs::{SegmentedTab, SegmentedTabs, Semantics};
+use ui::stepped_carousel::{SteppedCarousel, SteppedCarouselActions};
 use ui::tabs::{TabItem, Tabs};
 use ui::timeline_list::{TimelineList, TimelineListItem};
+use ui::utils::copy_link::use_copy_link_handler;
+use ui::utils::keyed_action_guard::KeyedActionGuard;
+use ui::utils::list_queue::Queue;
+use ui::utils::percentage_formatting::format_rounded_percentage;
+use ui::utils::placeholder_gradient::deterministic_placeholder_gradient;
+use ui::utils::relative_day_labels::{relative_day_label_capitalized, relative_day_label_lower};
+use ui::utils::short_relative_time_labels::format_short_relative_time;
 use ui::warning_alert::{WarningAlert, WarningAlertLink};
 use view::prelude::*;
 
@@ -25,6 +37,13 @@ pub const SCENES: &[Scene] = &[
     ("controls/warning-alert", warning_alert),
     ("controls/timeline-list", timeline_list),
     ("controls/emoji-tooltip", emoji_tooltip),
+    ("controls/accordion", accordion),
+    ("controls/stepped-carousel", stepped_carousel),
+    ("controls/floating-pane", floating_pane),
+    ("controls/resizable-pane", resizable_pane),
+    ("controls/relay-blocks", relay_blocks),
+    ("controls/relay-fields", relay_fields),
+    ("controls/helpers", helpers),
 ];
 
 const PICTURE: &str = "data:image/svg+xml,%3Csvg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"%3E%3Crect width=\"8\" height=\"8\" fill=\"red\"/%3E%3C/svg%3E";
@@ -156,5 +175,194 @@ fn emoji_tooltip() -> Node {
         <EmojiTooltipContent emojiUrl={PICTURE} emojiAlt="red" emojiKey="r" primaryContent={jsx!(<b>":red:"</b>)} className="mine" emojiClassName="own" />
         <EmojiTooltipContent emojiUrl={PICTURE} primaryContent="Ada reacted" isLoading interactive onClick={|| log("click")} />
         <EmojiTooltipContent subtext="Only this" onClick={|| log("second")} />
+    </> }
+}
+
+/// What moves is shown only after a press, so that the steps can wait until it stands still.
+#[component]
+fn Later(children: Node) -> Node {
+    let open = use_state(|| false);
+    if open.get() { children } else { jsx!(<button type="button" onClick={move || open.set(true)}>"Show"</button>) }
+}
+
+fn accordion() -> Node {
+    let open = use_state(|| false);
+    let act = jsx!(<button type="button" id="act" onClick={|| log("act")}>"Act"</button>);
+    jsx! {
+        <Later>
+            <Accordion id="one" title="Plain" defaultExpanded><p>"Inside one"</p></Accordion>
+            <Accordion id="two" title={jsx!(<b>"Full"</b>)} description="With words under it" className="mine" headerAction={act} onExpandedChange={|next: bool| log(&format!("two {next}"))}><p>"Inside two"</p></Accordion>
+            <Accordion id="three" title="Compact" description="Told from outside" compact expanded={open.get()}
+                onExpandedChange={move |next: bool| {
+                    log(&format!("three {next}"));
+                    open.set(next);
+                }}><p>"Inside three"</p></Accordion>
+            <Accordion id="four" title="Stays shut" expanded={false} onExpandedChange={|next: bool| log(&format!("four {next}"))}>"Never"</Accordion>
+        </Later>
+    }
+}
+
+fn stepped_carousel() -> Node {
+    let steps = ["first", "second", "third"];
+    let step = use_state(|| "first");
+    let lines = use_state(|| 1);
+    let now = step.get();
+    let names: Vec<Str> = steps.map(Str::from).to_vec();
+    jsx! {
+        <Later>
+            <SteppedCarousel step={now} steps={names.clone()} ariaLabel="Steps" focusOnStepChange onStepShown={|shown: Str| log(&format!("shown {shown}"))}>
+                <p>"Step "{now}</p>
+                {(now == "second").then(|| jsx!(<><button type="button" disabled>"No"</button><input id="field" /></>))}
+                {(now == "third").then(|| jsx!(<div data-step-focus="true" tabIndex={0} style={style! { "height" => px(90) }}>"Here"</div>))}
+                {(0..lines.get()).map(|line| jsx!(<p key={line}>"Line"</p>)).collect::<Vec<_>>()}
+                <SteppedCarouselActions className="mine" id="actions"><button type="button" onClick={move || lines.set(lines.get() + 1)}>"More"</button></SteppedCarouselActions>
+            </SteppedCarousel>
+            <SteppedCarousel step={now} steps={names} data-flx="own"><p>"Again "{now}</p></SteppedCarousel>
+            {steps.map(|name| jsx!(<button key={name} type="button" id={name} onClick={move || step.set(name)}>{name}</button>)).to_vec()}
+        </Later>
+    }
+}
+
+fn floating_pane() -> Node {
+    let pane = || style! { "position" => "relative", "width" => px(200), "height" => px(90), "margin" => px(20), "background" => "#444" };
+    let panes = [Corner::TopLeft, Corner::TopRight, Corner::BottomRight, Corner::BottomLeft].map(|corner| jsx! {
+        <div style={pane()} onDoubleClick={|| log("pane")}>
+            <FloatingPaneResizeHandles
+                onResizeStart={|(edge, e): (ResizeEdge, PointerEvent)| log(&format!("start {} {}", edge.as_str(), e.client_x()))}
+                label={format!("Resize {}", ResizeEdge::from(corner).as_str())}
+                gripCorner={corner}
+                onGripKeyDown={|e: KeyboardEvent| log(&format!("key {}", e.key()))}
+                onGripDoubleClick={|_: MouseEvent| log("double")}
+            />
+        </div>
+    });
+    Node::fragment(panes.to_vec())
+}
+
+fn resizable_pane() -> Node {
+    let width = use_state(|| 200.0);
+    let props = |edge: ResizeEdge| {
+        Attrs::new()
+            .on("pointerdown", move || log(&format!("down {}", edge.as_str())))
+            .on("keydown", move |e: KeyboardEvent| log(&format!("{} {}", edge.as_str(), e.key())))
+    };
+    jsx! { <>
+        <div style={style! { "position" => "relative", "width" => px(200), "height" => px(120), "margin" => px(20), "background" => "#444" }}>
+            <ResizablePaneHandles labels={|edge: ResizeEdge| Str::from(format!("Resize {}", edge.as_str()))} getHandleProps={props} />
+        </div>
+        <div style={style! { "position" => "absolute", "inset-inline-end" => px(0), "width" => px(width.get()), "height" => px(200), "background" => "#444" }}>
+            <SidePanelResizeHandle width={width.get()} data-flx="own" onResize={move |next: f64| {
+                log(&format!("width {next}"));
+                width.set(next.clamp(100.0, 300.0));
+            }} />
+        </div>
+    </> }
+}
+
+fn relay_blocks() -> Node {
+    let code = |text: &'static str, copy: Option<&'static str>| FlowBlock::Code { text: text.into(), copy: copy.map(Str::from) };
+    let status = |text: &'static str, busy| FlowBlock::Status { text: text.into(), busy };
+    let blocks = [
+        FlowBlock::Text("Text".into()), FlowBlock::Note("Note".into()), FlowBlock::Success("It worked".into()), FlowBlock::Error("It did not".into()),
+        FlowBlock::Warning { title: "Careful".into(), text: "Think first".into() }, status("Working", true), status("Working…", true),
+        status("Idle", false), code("ABCD-1234", Some("abcd")), code("No copy", None),
+        FlowBlock::Progress { value: 0.425, text: "Two of five".into() }, FlowBlock::Link { text: "Read".into(), url: "https://example.com/".into() },
+    ];
+    let refusal = |message: &'static str, field: Option<&'static str>| Refusal { message: message.into(), field: field.map(Str::from) };
+    jsx! { <>
+        {blocks.map(|block| jsx!(<Block block={block} />)).to_vec()}
+        <FieldError />
+        <FieldError error={refusal("For all", None)} field="name" />
+        <FieldError error={refusal("For the name", Some("name.first"))} field="name" />
+        <FieldError error={refusal("For another", Some("age"))} field="name" />
+        <LevelMeter level={0.3} />
+        <LevelMeter level={1.4} marker={0.5} />
+        <LevelMeter level={-1.0} marker={0.0} />
+    </> }
+}
+
+fn fields() -> Vec<FlowField> {
+    let field = |id: &'static str, label: &'static str, kind| FlowField { id: id.into(), label: label.into(), kind };
+    let option = |value: &'static str, label: &'static str| FlowOption { value: value.into(), label: label.into(), ..FlowOption::default() };
+    let options = vec![FlowOption { description: Some("Fits".into()), ..option("a", "Small") }, option("b", "Large"), FlowOption { disabled: true, ..option("c", "Huge") }];
+    let number = FlowNumber { value: 3.0, min: 0.0, max: 10.0, unit: Some("dB".into()), default: Some(5.0), ..FlowNumber::default() };
+    vec![
+        field("name", "Name", FlowFieldKind::Text(FlowText { value: "Ada".into(), placeholder: Some("Yours".into()), max: Some(8), error: None })),
+        field("secret", "Password", FlowFieldKind::Password(FlowText { error: Some("Too short".into()), ..FlowText::default() })),
+        field("size", "Size", FlowFieldKind::Choice { value: "b".into(), options, error: Some("Pick one".into()) }),
+        field("ok", "Fine", FlowFieldKind::Check { description: Some("With it".into()), value: false }),
+        field("gain", "Gain", FlowFieldKind::Number(number)),
+    ]
+}
+
+fn relay_fields() -> Node {
+    let shown = use_state(fields);
+    let input = move |(id, value): (Str, FlowValue)| {
+        log(&match &value {
+            FlowValue::Text(text) => format!("{id} {text}"),
+            FlowValue::Bool(yes) => format!("{id} {yes}"),
+            FlowValue::Number(number) => format!("{id} {number}"),
+        });
+        shown.update(|fields| {
+            let Some(field) = fields.iter_mut().find(|field| field.id == id) else { return };
+            match (&mut field.kind, value) {
+                (FlowFieldKind::Text(of), FlowValue::Text(text)) => of.value = text.to_uppercase().into(),
+                (FlowFieldKind::Choice { value, .. }, FlowValue::Text(text)) => *value = text,
+                (FlowFieldKind::Check { value, .. }, FlowValue::Bool(yes)) => *value = yes,
+                (FlowFieldKind::Number(of), FlowValue::Number(number)) => of.value = number,
+                _ => {}
+            }
+        });
+    };
+    let shown_fields = shown.get().into_iter().map(|field| {
+        let enter = (&*field.id != "secret").then(|| Callback::new(|()| log("enter")));
+        jsx!(<Field key={&field.id} autoFocus={&*field.id == "name"} onEnter={enter} onInput={input} field={field.clone()} />)
+    });
+    jsx! { <>
+        {shown_fields.collect::<Vec<_>>()}
+        <SliderRow id="share" label={jsx!(<i>"Share"</i>)} description="Of it all" value={0.5} min={0.0} max={1.5} factoryDefault={1.0} scale={100.0} unit="%" onChange={|value: f64| log(&format!("share {value}"))} />
+        <button type="button" id="other" onClick={move || shown.set(fields())}>"Back"</button>
+    </> }
+}
+
+fn doubling() -> Queue<i32, i32> {
+    let tries = std::cell::Cell::new(0);
+    Queue::new(100, move |message, complete| {
+        log(&format!("drain {message}"));
+        if message == 2 && tries.replace(tries.get() + 1) == 0 { complete.retry(None) } else { complete.done(message * 2) }
+    })
+}
+
+fn helpers() -> Node {
+    let guard = use_state(KeyedActionGuard::new);
+    let queue = use_ref(doubling);
+    let copy = use_copy_link_handler(Some("https://example.com/a".into()), true);
+    let copy_nothing = use_copy_link_handler(Some("".into()), true);
+    let ago = |seconds: f64| base::time::now() - seconds * 1000.0;
+    let day = 86400.0;
+    let ages = [10.0, 90.0, 3.0 * 3600.0, 2.0 * day, 9.0 * day, 60.0 * day, 800.0 * day].map(|age| format_short_relative_time(ago(age), false));
+    let days = [-1, 0, 1, 5, -40].map(|day| format!("{} {}", relative_day_label_lower("da", day), relative_day_label_capitalized("en-US", day)));
+    let seeds = ["", "device", "a", "b", "c", "seven", "Æble 😀"].map(|seed| {
+        let background = deterministic_placeholder_gradient(seed);
+        jsx!(<div key={seed}><div style={style! { "height" => px(24), "background" => &background }} />{&background}</div>)
+    });
+    jsx! { <>
+        {seeds.to_vec()}
+        <p>{[0.0, 12.5, -2.5, 99.6, 1234.0].map(|value| format_rounded_percentage("da", value)).join(" | ")}</p>
+        <p>{days.join(" | ")}</p>
+        <p>{ages.join(" | ")}" "{format_short_relative_time(ago(6.0), true)}</p>
+        <button type="button" id="queue" onClick={move || queue.with(|queue| {
+            [1, 2, 3].into_iter().for_each(|n| queue.enqueue(n, |result| log(&format!("result {result}"))));
+            log(&format!("waiting {} {}", queue.len(), queue.peek().unwrap_or(0)));
+        })}>"Queue"</button>
+        <button type="button" id="begin" onClick={move || guard.with(|guard| log(&format!("begin {} {}", guard.begin("a"), guard.begin("b"))))}>"Begin"</button>
+        <button type="button" id="release" onClick={move || guard.with(|guard| {
+            guard.release("a");
+            guard.schedule_release("b");
+        })}>"Release"</button>
+        <button type="button" id="copy" onClick={move || {
+            let (copying, nothing) = (copy.run(), copy_nothing.run());
+            view::spawn(async move { log(&format!("copied {} {}", copying.await, nothing.await)) });
+        }}>"Copy"</button>
     </> }
 }

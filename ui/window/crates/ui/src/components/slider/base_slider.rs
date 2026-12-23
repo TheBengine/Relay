@@ -124,7 +124,7 @@ impl Press {
 }
 
 /// With the fractions that `web_sys` cuts off.
-fn position(e: &web::Event) -> Option<(f64, f64)> {
+pub(crate) fn position(e: &web::Event) -> Option<(f64, f64)> {
     let read = |name: &str| js_sys::Reflect::get(e, &name.into()).ok()?.as_f64();
     Some((read("clientX")?, read("clientY")?))
 }

@@ -3,6 +3,7 @@
 //! `ui/components/Slider.tsx` and `ui/components/slider`.
 
 mod base_slider;
+pub(crate) use base_slider::position;
 #[allow(clippy::module_inception)]
 mod slider;
 pub mod slider_math;
