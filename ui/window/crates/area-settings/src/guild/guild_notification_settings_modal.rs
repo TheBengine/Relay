@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx and
-// channel/components/ChannelOptionLabel.tsx
+// From fluxer_app/src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
 
 //! What a community tells of. Notifications to phones are left out, as in Relay today.
 
@@ -9,10 +8,10 @@ use base::constants::channel_constants::channel_types::GUILD_CATEGORY;
 use base::constants::notification_constants::message_notifications::{ALL_MESSAGES, INHERIT, NO_MESSAGES, ONLY_MENTIONS};
 use base::constants::user_constants::mention_reply_preferences as preferences;
 use base::{texts, tr, wire, Id};
-use css::{ChannelOptionLabel, GuildNotificationSettingsModal as styles};
+use css::GuildNotificationSettingsModal as styles;
+use shared::channel_option::render_channel_option;
 use state::app::i18n_display_constants::{EVERYONE_MENTION, HERE_MENTION};
 use state::member::guild_member_commands::{self, GuildProfilePatch};
-use state::slots::{self, CHANNEL_ICON};
 use state::user::user_guild_settings_commands::{self as commands, update_channel_override};
 use state::{advanced_settings, channels, guild_members, guilds, user_guild_settings, users};
 use ui::combobox::{Combobox, ComboboxOption};
@@ -22,23 +21,6 @@ use ui::dialogs::{modal, ModalSize};
 use ui::radio_group::{RadioGroup, RadioOption};
 use view::prelude::*;
 use wire::{Field, UserGuildSettings};
-
-/// `renderChannelOption`
-fn render_channel_option((option, _): (ComboboxOption, bool)) -> Node {
-    let channel = option.value.as_deref().and_then(|id| id.parse::<u64>().ok()).and_then(|id| channels().get_channel(Id(id)));
-    jsx! {
-        <span className={ChannelOptionLabel::row} data-flx="channel.channel-option-label.row">
-            {channel.map(|channel| CHANNEL_ICON.call(slots::ChannelIcon {
-                channel: Some(channel.id),
-                kind: channel.kind,
-                class_name: ChannelOptionLabel::icon.into(),
-                data_flx: "channel.channel-option-label.icon".into(),
-                size: None,
-            }))}
-            <span className={ChannelOptionLabel::label} data-flx="channel.channel-option-label.label">{option.label}</span>
-        </span>
-    }
-}
 
 fn number(value: &str) -> i64 {
     value.parse().unwrap_or(INHERIT)

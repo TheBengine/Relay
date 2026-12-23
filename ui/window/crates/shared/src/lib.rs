@@ -4,6 +4,7 @@
 
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
+pub mod channel_option;
 pub mod channel_view_scaffold;
 pub mod avatar;
 pub mod avatar_stack;
