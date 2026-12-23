@@ -4,7 +4,8 @@ use crate::channel::pickers::gif::gif_picker::open_gif_picker_select_modal;
 use crate::expressions::emoji_picker_popout::EmojiPickerPopout;
 use crate::expressions::expression_info_card::About;
 use crate::expressions::expression_info_popout::ExpressionInfoPopout;
-use crate::expressions::expression_picker_popout::ExpressionPickerPopout;
+use crate::expressions::expression_picker_popout::{ExpressionPickerPopout, ALL_TABS};
+use state::component_bus::ExpressionTab;
 use crate::expressions::use_media_favorite::{is_favorite, toggle_favorite};
 use crate::menus::emoji_context_menu_items::{EmojiContextMenuItems, EmojiInlineMenuItems};
 use crate::menus::sticker_context_menu_items::StickerInlineMenuItems;
@@ -21,11 +22,12 @@ use view::prelude::*;
 
 type Picked = (Rc<FlatEmoji>, bool);
 
-fn expression_picker(ExpressionPicker { channel, on_emoji_select, on_close }: ExpressionPicker) -> Node {
+fn expression_picker(ExpressionPicker { channel, only_emojis, on_emoji_select, on_close }: ExpressionPicker) -> Node {
     let select = move |picked: Picked| {
         on_emoji_select.call(picked);
     };
-    jsx! { <ExpressionPickerPopout channelId={channel} onEmojiSelect={select} onClose={on_close} /> }
+    let tabs: &'static [ExpressionTab] = if only_emojis { &[ExpressionTab::Emojis] } else { ALL_TABS };
+    jsx! { <ExpressionPickerPopout channelId={channel} visibleTabs={tabs} onEmojiSelect={select} onClose={on_close} /> }
 }
 
 fn emoji_picker(EmojiPick { on_select, on_close }: EmojiPick) -> Node {
@@ -99,7 +101,9 @@ fn open_emoji_menu(asked: EmojiMenu) {
             link_url: None,
             inline_media_items: None,
             inline_sticker_items: Some(items),
+            media_links: None,
             media_submenu: None,
+            hide_reply: false,
         })
     };
     open_from_event(&asked.event, menu, Default::default());
