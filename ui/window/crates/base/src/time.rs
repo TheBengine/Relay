@@ -4,7 +4,7 @@
 //! Moments, as milliseconds since 1970 (`f64`, as `Date.getTime()`), and how they are written.
 //!
 //! The person may choose the formats of any country, so writing is left to
-//! the browser's `Intl`; only [`parse`] and [`now`] work without a browser.
+//! the browser's `Intl`. The server's own form is read and written by [`crate::wire::When`].
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -19,66 +19,6 @@ pub fn now() -> f64 {
     return js_sys::Date::now();
     #[cfg(not(target_arch = "wasm32"))]
     std::time::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_millis() as f64)
-}
-
-/// Reads the times a server writes: `2026-12-01T10:00:00.000Z`, also with an
-/// offset, without a fraction, or only a day.
-pub fn parse(text: &str) -> Option<f64> {
-    let (day, rest) = text.split_at_checked(10)?;
-    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
-    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let days = days_from_civil(year, month, day);
-    if rest.is_empty() {
-        return Some(days as f64 * DAY);
-    }
-    let rest = rest.strip_prefix(['T', 't', ' '])?;
-    let zone_at = rest.find(['Z', 'z', '+', '-'])?;
-    let (clock, zone) = rest.split_at(zone_at);
-    let minutes = |text: &str| {
-        let (hours, minutes) = text.split_once(':').or_else(|| text.split_at_checked(2))?;
-        Some(hours.parse::<i64>().ok()? * 60 + minutes.parse::<i64>().ok()?)
-    };
-    let offset = match zone.split_at(1) {
-        ("+", zone) => minutes(zone)?,
-        ("-", zone) => -minutes(zone)?,
-        (_, "") => 0,
-        _ => return None,
-    };
-    let (hours_and_minutes, seconds) = clock.split_at_checked(5)?;
-    let seconds: f64 = match seconds.strip_prefix(':') {
-        Some(seconds) => seconds.parse().ok()?,
-        None if seconds.is_empty() => 0.0,
-        None => return None,
-    };
-    let ms = (minutes(hours_and_minutes)? - offset) as f64 * MINUTE + (seconds * 1000.0 + 1e-6).floor();
-    Some(days as f64 * DAY + ms)
-}
-
-/// Days since 1970 of a day in the Gregorian calendar (Howard Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year.rem_euclid(400);
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468
-}
-
-/// `Date.toISOString()`
-pub fn iso(at: f64) -> String {
-    let days = (at / DAY).floor();
-    let ms = (at - days * DAY) as i64;
-    let z = days as i64 + 719_468;
-    let (era, of_era) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let m = (5 * of_year + 2) / 153;
-    let (day, month) = (of_year - (153 * m + 2) / 5 + 1, if m < 10 { m + 3 } else { m - 9 });
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    let (hour, minute, second, ms) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{ms:03}Z")
 }
 
 #[wasm_bindgen(inline_js = r#"
@@ -257,7 +197,7 @@ pub fn is_same_day(a: f64, b: f64) -> bool {
 pub fn days_between(a: f64, b: f64) -> i64 {
     let days = |at| {
         let (year, month, day) = local_day(at);
-        days_from_civil(year.into(), month.into(), day.into())
+        crate::wire::days(year.into(), month.into(), day.into())
     };
     days(a) - days(b)
 }
@@ -303,20 +243,6 @@ pub fn short_relative(at: f64, now: f64, least_minute: bool) -> (Unit, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_and_writes_iso() {
-        for (text, ms) in [("1970-01-01T00:00:00.000Z", 0.0), ("2026-12-23T06:50:05.123Z", 1_798_008_605_123.0), ("1969-12-31T23:59:59.999Z", -1.0), ("2024-02-29T12:00:00.000Z", 1_709_208_000_000.0)] {
-            assert_eq!(parse(text), Some(ms), "{text}");
-            assert_eq!(iso(ms), text);
-        }
-        assert_eq!(parse("2026-12-23T07:50:05.123456+01:00"), Some(1_798_008_605_123.0));
-        assert_eq!(parse("2026-12-23T06:50:05Z"), Some(1_798_008_605_000.0));
-        assert_eq!(parse("2024-02-29"), Some(1_709_164_800_000.0));
-        for text in ["", "today", "2026-13-01", "2026-12-23T06", "2026-12-23Tab:cd:efZ"] {
-            assert_eq!(parse(text), None, "{text}");
-        }
-    }
 
     #[test]
     fn durations() {

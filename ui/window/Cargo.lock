@@ -450,6 +450,7 @@ dependencies = [
  "js-sys",
  "rustc-hash",
  "rx",
+ "serde",
  "view-macro",
  "wasm-bindgen",
  "wasm-bindgen-futures",

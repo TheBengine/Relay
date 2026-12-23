@@ -18,6 +18,7 @@ pub mod text;
 pub mod texts;
 pub mod time;
 pub mod tr;
+pub mod wire;
 
 pub use id::{Id, EPOCH};
 pub use perm::Permissions;

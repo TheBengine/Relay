@@ -4,6 +4,7 @@
 
 //! Permissions: the bits, and what somebody may do in a community or channel.
 
+use crate::wire::Overwrite;
 use crate::Id;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -246,19 +247,6 @@ impl<'de> Deserialize<'de> for Permissions {
     }
 }
 
-/// One rule of a channel, for a role or a person.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Overwrite {
-    pub id: Id,
-    /// 0 for a role, 1 for a person.
-    #[serde(rename = "type", default)]
-    pub kind: u8,
-    #[serde(default)]
-    pub allow: Permissions,
-    #[serde(default)]
-    pub deny: Permissions,
-}
-
 /// The features a Relay community carries, as far as they change permissions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RelayFeatures {
@@ -430,7 +418,7 @@ mod tests {
         compute(&inputs)
     }
     fn rule(id: Id, allow: Permissions, deny: Permissions) -> Overwrite {
-        Overwrite { id, kind: 0, allow, deny }
+        Overwrite { id, r#type: 0, allow, deny }
     }
 
     #[test]

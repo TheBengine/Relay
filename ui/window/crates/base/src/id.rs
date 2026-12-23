@@ -7,7 +7,7 @@ use std::fmt;
 
 /// A snowflake: the number behind the texts that the source passes around, so
 /// ids are compared, sorted and copied as numbers. Newer things have higher ids.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Id(pub u64);
 
 /// Snowflakes stay far below this; above it are the names used in places of an id.

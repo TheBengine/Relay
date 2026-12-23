@@ -24,8 +24,6 @@ icons = { path = "crates/icons" }
 view-macro = { path = "crates/view-macro" }
 indexmap = "2"
 js-sys = "0.3"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
@@ -45,6 +43,8 @@ web-sys = { version = "0.3", features = [
   "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams", "VisibilityState", "WebSocket", "BinaryType", "CloseEvent", "WheelEvent", "Window", "Worker", "console",
 ] }
 rustc-hash = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["raw_value"] }
 
 [profile.dev]
 debug = "line-tables-only"
