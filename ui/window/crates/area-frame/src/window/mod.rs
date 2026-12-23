@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod app;
+pub mod app_notification_badge;
 mod boot;
 pub mod connect;
 pub mod document_title;
