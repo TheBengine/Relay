@@ -215,6 +215,11 @@ web-sys = { version = "0.3", features = [
   "Touch", "TouchEvent", "TouchList", "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams",
   "VisibilityState", "WebSocket", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType", "XmlHttpRequest",
   "XmlHttpRequestResponseType", "XmlHttpRequestUpload",
+  "ScrollLogicalPosition", "ScrollRestoration", "ScrollToOptions", "Selection", "ShadowRoot", "StaticRange",
+  "Storage", "StorageEvent", "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text",
+  "TextMetrics", "TimeRanges", "Touch", "TouchEvent", "TouchList", "TransitionEvent", "TreeWalker", "UiEvent", "Url",
+  "UrlSearchParams", "VisibilityState", "WebSocket", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType",
+  "XmlHttpRequest", "XmlHttpRequestResponseType", "XmlHttpRequestUpload",
 ] }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }

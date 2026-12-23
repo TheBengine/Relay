@@ -224,6 +224,11 @@ impl Node {
         }
     }
 
+    /// `element.type === C`.
+    pub fn is<C: Component>(&self) -> bool {
+        matches!(self, Node::Component(node) if std::ptr::eq(node.def, C::DEF))
+    }
+
     /// The only child of a fragment with one child, else the node itself: `Children.only`.
     pub fn only(&self) -> Node {
         match self {
