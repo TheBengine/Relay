@@ -27,7 +27,7 @@ use state::input::keyboard_utils::{is_keyboard_activation_key, stop_propagation_
 use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands::select_channel;
 use state::slots::{self, JoinVoice, VoiceChannel};
-use state::{autocomplete, permission, user_guild_settings, Channel, Guild};
+use state::{autocomplete, permission, read_states, user_guild_settings, Channel, Guild};
 use ui::commands::context_menu_commands;
 use ui_base::accessibility::{accessibility, ChannelTypingIndicatorMode};
 use ui_base::focus_ring::{FocusRing, Offset};
@@ -40,8 +40,8 @@ use view::prelude::*;
 pub fn unread_state_of(guild: Id, channel: &Channel) -> ChannelUnreadState {
     let settings = user_guild_settings();
     get_channel_unread_state(ChannelUnreadStateInput {
-        has_unread: awaiting::has_unread(channel),
-        mention_count: awaiting::mention_count(channel.id),
+        has_unread: read_states().has_unread(channel.id),
+        mention_count: read_states().get_mention_count(channel.id),
         is_muted: settings.is_channel_directly_muted(Some(guild), channel.id),
         show_faded_unread_on_muted_channels: accessibility().show_faded_unread_on_muted_channels(),
         unread_badges_level: settings.resolved_unread_badges_level(channel),
@@ -124,7 +124,7 @@ pub fn ChannelItem(
     let is_voice_selected = is_voice && voice.guild == Some(guild_id) && voice.channel == Some(id);
     let is_selected = is_voice_selected || is_selected_by_path;
     let shows_selected = !is_category && is_selected && (!is_voice || is_selected_by_path);
-    let mention_count = awaiting::mention_count(id);
+    let mention_count = read_states().get_mention_count(id);
     let unread = unread_state_of(guild_id, &channel);
     let severity = match unread {
         _ if is_category => None,

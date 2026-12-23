@@ -25,7 +25,7 @@ use state::input::keyboard_utils::is_keyboard_activation_key;
 use state::navigation::routes;
 use state::slots::{self, ErrorDialog, SidebarThreads, VoiceChannel};
 use state::user::user_guild_settings_commands::toggle_channel_collapsed;
-use state::{channels, permission, thread_guilds, user_guild_settings, Channel, Guild};
+use state::{channels, permission, read_states, thread_guilds, user_guild_settings, Channel, Guild};
 use ui::commands::context_menu_commands;
 use ui::unread_indicators::ScrollIndicatorOverlay;
 use ui_base::dnd::{use_drag_auto_scroll, use_drag_layer, use_stale_drag_recovery, DragAutoScrollAxis};
@@ -214,7 +214,7 @@ pub fn ChannelListContent(guild: Rc<Guild>, scroll_y: MotionValue, banner: Guild
     let dependencies = format!(
         "{} {} {} {}",
         all.len(),
-        awaiting::read_states_version(),
+        read_states().version(),
         user_guild_settings().version(),
         ui_base::accessibility::accessibility().show_faded_unread_on_muted_channels(),
     );

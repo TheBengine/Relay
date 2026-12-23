@@ -1,24 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Stands in for stores that are not there yet: the same question, an empty answer.
-//! Slots nobody may have filled are asked here too, so that they do not warn on every drawing.
+//! Slots that nobody may have filled yet: asked here, so that they do not warn on every drawing.
 
 use base::Id;
 use state::slots::{self, SidebarThreads, VoiceChannel, VoiceConnection};
-use state::{Channel, User};
+use state::User;
 use std::rc::Rc;
 use view::Node;
-
-// features/read_state/state/ReadStates.ts, features/forum/utils/ForumReadState.ts `hasForumUnread`
-pub fn has_unread(_channel: &Channel) -> bool {
-    false
-}
-pub fn mention_count(_channel: Id) -> u32 {
-    0
-}
-pub fn read_states_version() -> u32 {
-    0
-}
 
 pub fn voice_connection() -> VoiceConnection {
     if slots::VOICE_CONNECTION.is_filled() { slots::VOICE_CONNECTION.call(()) } else { VoiceConnection::default() }
