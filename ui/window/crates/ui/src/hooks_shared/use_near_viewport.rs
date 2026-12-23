@@ -23,6 +23,11 @@ fn see(key: &Str) {
     }
 }
 
+/// `resolveObserverRoot`: what scrolls, when the element stands in it.
+pub(super) fn observer_root(surface: Option<&Callback<(), Option<web::Element>>>, element: &web::Element) -> Option<web::Element> {
+    surface?.call(()).filter(|root| root != element && root.contains(Some(element)))
+}
+
 #[derive(Clone, PartialEq)]
 pub struct NearViewport {
     /// For the `ref` of the element.
@@ -49,7 +54,7 @@ pub fn use_near_viewport(key: Str) -> NearViewport {
             near.set(true);
             return None;
         }
-        let root = surface.and_then(|surface| surface.call(())).filter(|root| *root != element && root.contains(Some(&element)));
+        let root = observer_root(surface.as_ref(), &element);
         let options = ObserverOptions { root, root_margin: "300px".into(), threshold: Vec::new() };
         Some(observe_intersection(&element, options, move |entry| {
             if entry.is_intersecting() || entry.intersection_ratio() > 0.0 {

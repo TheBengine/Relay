@@ -41,11 +41,19 @@ crate::slots! {
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
 
+    // P5 area-media
+    /// `MessageAttachments`: everything of a message below its text.
+    pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+
     // P6 area-actions
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
 
     // P8 area-pickers
+    /// Whether a picture or GIF is among the favorites; followed while drawing.
+    pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
+    /// Takes it out, or asks for a name and puts it in.
+    pub TOGGLE_MEDIA_FAVORITE(MediaFavorite);
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
 
@@ -69,6 +77,8 @@ crate::slots! {
     pub NEKO(()) -> Node;
 
     // P13 area-community
+    /// `MatureMediaGateDetailsModal`: why a picture is not shown.
+    pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
 
     // P14 area-calls
@@ -136,6 +146,37 @@ pub struct CustomStatusShown {
     pub show_tooltip: bool,
     pub constrained: bool,
     pub animate_on_parent_hover: bool,
+}
+#[derive(Clone)]
+pub struct MessageAttachments {
+    pub message: Rc<Message>,
+    pub channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub handle_delete: Option<Callback<bool>>,
+    pub on_popout_toggle: Option<Callback<bool>>,
+    /// Shown somewhere else than in its channel: pins, search, a question before deleting.
+    pub is_preview: bool,
+    pub suppress_message_actions: bool,
+}
+/// A picture, recording or GIF of a message (`useMediaFavorite`).
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct MediaFavorite {
+    pub channel_id: Option<Id>,
+    pub message_id: Option<Id>,
+    pub attachment_id: Option<Id>,
+    pub embed_index: Option<usize>,
+    pub default_name: Str,
+    pub default_alt_text: Option<Str>,
+    pub content_hash: Option<Str>,
+    /// A GIF, known by its address: kept without its bytes.
+    pub gif: Option<FavoriteGifMedia>,
+}
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct FavoriteGifMedia {
+    pub url: Str,
+    pub proxy_url: Str,
+    pub width: f64,
+    pub height: f64,
 }
 /// Own microphone and speaker as the user area shows them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
