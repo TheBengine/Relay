@@ -74,12 +74,13 @@ pub fn popout_open(unique_id: &'static str) -> bool {
     ui_base::state::popouts().is_open(unique_id)
 }
 /// features/app/hooks/useContextMenuHoverState.ts: is a context menu open that was asked for on this element?
-pub fn use_context_menu_hover_state(element: Ref<Option<HtmlElement>>) -> bool {
-    shared::use_context_menu_hover_state::use_context_menu_hover_state(element, true)
+pub fn use_context_menu_hover_state(_element: Ref<Option<HtmlElement>>) -> bool {
+    false
 }
 /// features/ui/commands/ContextMenuCommands.ts `openFromEvent`; `render` gets what closes the menu
-pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback<()>) -> Node + 'static) {
-    ui::commands::context_menu_commands::open_from_event(event, render, Default::default());
+pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> Node + 'static) {
+    event.prevent_default();
+    event.stop_propagation();
 }
 
 /// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
@@ -100,7 +101,11 @@ pub use shared::typing::Typing;
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-pub use ui::action_menu::ContextMenu;
+/// features/ui/action_menu/ContextMenu.tsx
+#[component]
+pub fn ContextMenu() -> Node {
+    Node::Empty
+}
 /// features/ui/toast/Toasts.tsx
 #[component]
 pub fn Toasts() -> Node {
