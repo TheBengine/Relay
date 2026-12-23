@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/messaging/hooks/useMediaLoading.ts
 // Relay's core hands out pictures under addresses that never run out, so nothing here asks for a fresh one.
 
-use crate::utils::image_cache_utils::{forget_image, has_image, remember_image};
+use crate::utils::image_cache_utils::{forget_image, forget_restored_image, has_image, remember_image, was_shown_before_restart};
 use crate::utils::thumb_hash::decode_thumb_hash_data_url;
 use view::prelude::*;
 use web::{HtmlImageElement, HtmlVideoElement};
@@ -88,7 +88,7 @@ fn remember(src: &str, element: &web::Element) {
 pub fn use_media_loading(src: Str, placeholder: Option<&Str>, enabled: bool) -> MediaLoading {
     let media = use_ref(|| None::<web::Element>);
     let enabled = enabled && !src.is_empty();
-    let known = enabled && has_image(&src);
+    let known = enabled && (has_image(&src) || was_shown_before_restart(&src));
     let committed = use_ref(|| (src.clone(), enabled));
     let at_mount = use_state(|| Source::new(&src, enabled, known)).get();
     let state = use_state(|| Source::new(&src, enabled, known));
@@ -112,13 +112,14 @@ pub fn use_media_loading(src: Str, placeholder: Option<&Str>, enabled: bool) -> 
                     }
                     Status::Error => {
                         forget_image(&src);
+                        forget_restored_image(&src);
                         state.set(Source { error: true, ..Source::new(&src, enabled, false) });
                         return;
                     }
                     Status::Pending => {}
                 }
             }
-            state.set(Source::new(&src, enabled, has_image(&src)));
+            state.set(Source::new(&src, enabled, has_image(&src) || was_shown_before_restart(&src)));
         }),
     );
     let is_mine = with!((src) move |event: &AnyEvent| {
@@ -139,6 +140,7 @@ pub fn use_media_loading(src: Str, placeholder: Option<&Str>, enabled: bool) -> 
             return;
         }
         forget_image(&src);
+        forget_restored_image(&src);
         let now = state.get();
         if now.src == *src && now.enabled == enabled && now.loaded {
             state.set(Source { cached: false, ..now });

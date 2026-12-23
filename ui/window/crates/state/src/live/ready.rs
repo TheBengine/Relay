@@ -94,7 +94,7 @@ fn list<T>(field: &Field<Vec<T>>) -> &[T] {
 }
 
 /// Direct messages, then the channels and threads of each community, which do not name it themselves.
-fn all_channels(data: &Ready) -> Vec<wire::Channel> {
+pub(crate) fn all_channels(data: &Ready) -> Vec<wire::Channel> {
     let mut all = list(&data.private_channels).to_vec();
     for guild in data.guilds.iter().filter(|guild| !guild.unavailable.or(false)) {
         let of_guild = list(&guild.channels).iter().chain(list(&guild.threads));

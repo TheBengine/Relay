@@ -20,6 +20,7 @@ mod user;
 
 pub use connection::restore_presence_of_account;
 pub use news::{on_news, News};
+pub(crate) use ready::all_channels;
 
 #[allow(unused_imports)] // a store's own method goes first
 use crate::*;

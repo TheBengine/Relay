@@ -7,7 +7,7 @@ Styles, fonts, pictures and sounds are the present window's own files. Its
 style files are joined in the order in which it loads them (STYLES), so that
 rules of equal weight win or lose as they do there.
 """
-import json, os, re, shutil, sys
+import hashlib, json, os, re, shutil, sys
 
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
@@ -53,10 +53,33 @@ shutil.copy(os.path.join(libraries, 'katex/katex.min.js'), os.path.join(out, 'as
 shutil.copy(os.path.join(built, 'assets/1fa49d450022b9d8.css'), os.path.join(out, 'assets/katex/katex.css'))
 
 page = open(os.path.join(built, 'index.html')).read()
+# Two scripts of the present window's page stay as they are: the picture of the last screen and the grey window that
+# show before anything is loaded. Their pages are small and must not wait for the wasm. What is kept for them has a
+# format and a build of its own here (area-frame/src/boot_state/store.js reads them from the page).
+FORMAT = 'R1'
+scripts = re.findall(r'<script data-cfasync="false" nonce=[^>]*>(.*?)</script>', page, flags=re.S)
+def kept_script(mark, changes):
+    script, = (text for text in scripts if mark in text)
+    for old, new in changes:
+        assert script.count(old) == 1, f'{old} stands {script.count(old)} times in the script with {mark}'
+        script = script.replace(old, new)
+    return '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + script + '</script>'
+build = hashlib.sha256()
+for path in (os.path.join(made, crate + '_bg.wasm'), os.path.join(out, 'assets/window.css')):
+    build.update(open(path, 'rb').read())
+build = build.hexdigest()[:16]
+last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), ('M="2.1.0"', f'M="{build}"')])
+# `__FLUXER_BOOT_SHELL__()`: the same grey window, drawn by the live one while it connects.
+grey_window = kept_script('const mr=()=>', [
+    ('const mr=()=>{try{', 'const mr=ask=>{try{'),
+    ('if(ne==null&&Ae==null)return;', 'if(ask)return ne!=null?Br(ne):"";if(ne==null&&Ae==null)return;'),
+    ('if(document.documentElement.getAttribute("data-boot-state")!=="expected"){mr();return}',
+     'window.__FLUXER_BOOT_SHELL__=()=>mr(1)||"";if(document.documentElement.getAttribute("data-boot-state")!=="expected"){mr();return}'),
+])
 head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S)
 theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()</script>'''
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + theme + f'<link rel="stylesheet" href="/assets/window.css"><link rel="modulepreload" href="/assets/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/assets/{crate}_bg.wasm"></head><body><div id="root"></div><script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import start from "/assets/{crate}.js";start({{module_or_path:"/assets/{crate}_bg.wasm"}})</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + f'<link rel="stylesheet" href="/assets/window.css"><link rel="modulepreload" href="/assets/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/assets/{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import start from "/assets/{crate}.js";start({{module_or_path:"/assets/{crate}_bg.wasm"}})</script></body></html>\n')
 for name in os.listdir(made):
     if name.startswith(crate) or name == 'snippets':
         source, target = os.path.join(made, name), os.path.join(out, 'assets', name)
