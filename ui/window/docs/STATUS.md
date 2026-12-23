@@ -6,7 +6,7 @@
 | `router` | lead | works; `pages` in `scripts/test-view.sh` | not driven by the window's own table yet |
 | `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
-| `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, signs in and out, and the present window goes on afterwards | not tried: a lost connection against a real server, several accounts in the browser, uploads; choices below |
+| `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
 | `ui-base` | scrolling and popups | focus ring, scroller, virtual list, placing, keyboard mode, accessibility settings: compared | popups' hover and dismiss, drag and drop not compared; motion shows only the end state |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | | `slots!` only | |
@@ -26,3 +26,5 @@
 - New account records carry a short `instance`; the present window fills in the rest when it opens.
 - `on_reset` tells the stores that the account changed; they clear themselves.
 - relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
+- Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
+  (needs the `@vvo/tzdb` table), rules that only the server uses.

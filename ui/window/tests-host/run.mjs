@@ -3,7 +3,7 @@
 //   scripts/build.sh tests-host && RIG_PORT=54100 RIG_DIR=/tmp/rig-host node tests-host/run.mjs [dates]
 // The present window signs in first; the Rust side then opens the same origin and must find that sign-in and its settings,
 // and the present window must afterwards find what the Rust side wrote.
-import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url'; import {spawn} from 'node:child_process';
 const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), {open} = require('../compare/rig/lib.js'), {screens} = require('../compare/screens.js');
 const made = path.resolve(here, '../dist/tests-host'), reference = (process.env.RW_HOME ?? '/tmp/rw/kit') + '/reference', port = +(process.env.RIG_PORT ?? 53100) + 1, only = process.argv[2];
 const types = {js: 'text/javascript', wasm: 'application/wasm'}; let failed = 0;
@@ -57,6 +57,24 @@ await test('requests', async () => {
 	await until(s => s.events.MESSAGE_CREATE >= 1, 'MESSAGE_CREATE'); is((await ask('DELETE', `/channels/${channel}/messages/${sent.ok.id}`)).error, undefined); await until(s => s.events.MESSAGE_DELETE >= 1, 'MESSAGE_DELETE');
 });
 await test('opening a community', async () => { const {GUILD_SYNC: had = 0} = (await state()).events; await p.evaluate(g => t.open_guild(g), guild); await until(s => s.events.GUILD_SYNC > had, 'GUILD_SYNC'); });
+// Of a file of 3 MB in one piece relay-web answered 413 (not looked into); 1.5 MB goes through.
+await test('an upload', async () => {
+	const file = {id: '0', filename: 'zeros.bin', file_size: 15e5, content_type: 'application/octet-stream'}, plan = (await ask('POST', `/channels/${channel}/attachments`, {attachments: [file]})); const [to] = plan.ok?.attachments ?? []; yes(to, JSON.stringify(plan));
+	const url = to.upload_url ?? to.parts[0].upload_url, size = to.part_size ? Math.min(to.part_size, 15e5) : 15e5;
+	const sent = JSON.parse(await p.evaluate(([u, n]) => t.upload(u, new Blob([new Uint8Array(n)])), [url, size])); yes(sent.ok?.length, JSON.stringify(sent)); is(sent.ok.at(-1), [size, size]);
+	const message = await ask('POST', `/channels/${channel}/messages`, {content: '', nonce: '1585219570220660002', attachments: [{id: '0', filename: 'zeros.bin', upload_filename: to.upload_filename}]}); is(message.ok?.attachments?.map(a => [a.filename, a.size]), [['zeros.bin', 15e5]], JSON.stringify(message)); await ask('DELETE', `/channels/${channel}/messages/${message.ok.id}`);
+});
+const before = async () => (await state()).log.length, live = from => until(s => s.ready && s.log.slice(from).some(l => /Ready|Resumed/.test(l)), 'a new connection', 30000);
+await test('a connection that breaks', async () => {
+	const from = await before(), closed = await p.evaluate(() => { const base = (Math.floor(performance.timeOrigin) % 1e9) * 1000; for (let i = 1; i < 30; i++) __relayWs.close(base + i, 1006, ''); }); const at = Date.now(), s = await live(from); console.log(`     back after ${Date.now() - at} ms: ${s.log.slice(from)}`);
+	is((await ask('GET', '/users/@me')).ok?.username, 'Alex');
+});
+await test('a server that goes away and comes back', async () => {
+	const dir = process.env.RIG_DIR, pids = fs.readFileSync(dir + '/pids', 'utf8').trim().split('\n'), root = process.env.RW_HOME ?? '/tmp/rw/kit', args = fs.readFileSync(`/proc/${pids[0]}/cmdline`, 'utf8').split('\0').filter(Boolean), from = await before();
+	process.kill(+pids[0]); await p.waitForTimeout(4000); const away = await state(); console.log(`     away: ready ${away.ready}, log ${JSON.stringify(away.log.slice(from))}`);
+	const again = spawn(args[0], args.slice(1), {detached: true, stdio: 'ignore'}); again.unref(); fs.writeFileSync(dir + '/pids', [again.pid, ...pids.slice(1)].join('\n') + '\n');
+	let sent; for (let i = 0; i < 40 && !sent?.ok; i++) { await p.waitForTimeout(500); sent = await ask('POST', `/channels/${channel}/messages`, {content: 'Back', nonce: `15852195702206601${10 + i}`}); } is(sent.ok?.content, 'Back', JSON.stringify(sent)); const s = await until(s => s.ready, 'READY', 20000); console.log(`     back: ${JSON.stringify(s.log.slice(from))}`);
+});
 await test('relay core', async () => { const a = JSON.parse(await p.evaluate(() => t.invoke('no.such.method'))); yes(/unknown_method/.test(a.error), JSON.stringify(a)); });
 await test('settings are there at the next start', async () => {
 	await p.evaluate(() => t.set_setting('rust-test', '{"a":1}')); await rust(); await p.evaluate(() => t.boot()); is(await p.evaluate(() => t.setting('rust-test')), '{"a":1}');

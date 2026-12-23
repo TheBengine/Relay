@@ -139,6 +139,18 @@ pub async fn request(method: String, path: String, body: Option<String>) -> Stri
     }
 }
 
+/// Sends bytes to a place the server named, as an upload does. Answers with the steps of the progress.
+#[wasm_bindgen]
+pub async fn upload(url: String, blob: web_sys::Blob) -> String {
+    let steps = std::rc::Rc::new(RefCell::new(Vec::new()));
+    let seen = steps.clone();
+    let sent = host::http::put(url).blob(blob).without_auth().on_progress(move |done, all| seen.borrow_mut().push((done, all)));
+    match sent.done().await {
+        Ok(()) => json!({ "ok": *steps.borrow() }).to_string(),
+        Err(error) => json!({ "error": error.to_string(), "why": error.message.as_deref() }).to_string(),
+    }
+}
+
 #[wasm_bindgen]
 pub async fn invoke(method: String) -> String {
     match host::relay::invoke::<Value>(&method, &json!({})).await {
