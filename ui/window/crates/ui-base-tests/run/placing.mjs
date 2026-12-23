@@ -61,7 +61,7 @@ const both = (name, steps, {shown = name, has = ''} = {}) => test(name, async ()
 		for (const [what, step, wait = 60] of steps) { await step?.(who); await page.waitForTimeout(wait);
 			seen.push([what, await page.evaluate(who => { const ids = {}, plain = text => text.replace(/___\w+/g, '').replace(/(Large) Tooltip.module__tooltipContent/g, '$1').replace(/_r_\w+?_|:r\w+:/g, id => ids[id] ??= 'id' + Object.keys(ids).length);
 				const html = node => { if (node.nodeType !== 1) return node.nodeValue; if (node.localName === 'script') return '';
-					const attrs = [...node.attributes].filter(a => a.name !== 'value' && !(a.name === 'class' && !a.value)).map(a => `${a.name}="${a.name !== 'style' ? plain(a.value) : [...node.style].filter(p => !/^(opacity|transform|will-change)/.test(p)).sort().map(p => p + ':' + node.style.getPropertyValue(p)).join(';')}"`).sort().join(' ');
+					const attrs = [...node.attributes].filter(a => a.name !== 'value' && !(/^(class|style)$/.test(a.name) && !a.value)).map(a => `${a.name}="${a.name !== 'style' ? plain(a.value) : [...node.style].filter(p => !/^(opacity|transform|will-change)/.test(p)).sort().map(p => p + ':' + node.style.getPropertyValue(p)).join(';')}"`).sort().join(' ');
 					return `<${node.localName} ${attrs}>${[...node.childNodes].map(html).join('')}</>`; };
 				const active = document.activeElement; return [window[who].take_log(), window[who].popout_facts(), html(document.body), 'focus ' + (active?.id ? plain(active.id) : active?.className || active?.localName)]; }, who)]); }
 		await page.evaluate(who => window[who].clear(), who); await page.waitForTimeout(30);
