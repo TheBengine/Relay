@@ -67,7 +67,7 @@ fn yes(is: bool) -> Option<&'static str> {
 }
 
 /// What `gallery/original/stand_ins.tsx` draws for other areas.
-fn fill_slots() {
+pub fn fill_slots() {
     slots::EMOJI_POPOUT.fill(|asked| {
         jsx! { <ui::FocusRing offset={-2.0}>{with_popout(asked.child)}</ui::FocusRing> }
     });
@@ -120,7 +120,7 @@ fn use_stores() {
     });
 }
 
-fn sign_in(known: &Known) {
+pub fn configure() {
     let at = dom::window().location().origin().unwrap_or_default();
     let mut app_public = InstanceAppPublic::default();
     app_public.branding.product_name = "Relay".into();
@@ -136,16 +136,19 @@ fn sign_in(known: &Known) {
     if let Err(error) = runtime_config().apply_snapshot(snapshot) {
         log(format!("no configuration: {error}"));
     }
+}
+
+/// Signs somebody in.
+pub fn be(me: &wire::User) {
     let session = host::session::session();
-    session.pretend(known.me.id, "token");
-    users().handle_gateway_ready(
-        &session
-            .current_account()
-            .map(|account| account.key.clone())
-            .unwrap_or_default(),
-        &known.me,
-        false,
-    );
+    session.pretend(me.id, "token");
+    let key = session.current_account().map(|account| account.key.clone()).unwrap_or_default();
+    users().handle_gateway_ready(&key, me, false);
+}
+
+fn sign_in(known: &Known) {
+    configure();
+    be(&known.me);
     users().cache_users(&known.users);
     let guild = std::slice::from_ref(&known.guild);
     guilds().handle_gateway_ready(guild);

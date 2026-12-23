@@ -230,6 +230,7 @@ pub fn EmojiListItem(
             channel: None,
             message: None,
             event,
+            extra: None,
         });
     });
     let url = build_custom_emoji_url(id, should_animate && emoji.animated, None);

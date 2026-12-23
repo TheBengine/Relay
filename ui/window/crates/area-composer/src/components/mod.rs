@@ -11,6 +11,7 @@ pub mod autocomplete_types;
 pub mod avatar_slot;
 pub mod channel_reply_bar;
 pub mod channel_stickers_area;
+pub mod comment_input;
 pub mod channel_textarea;
 pub mod channel_textarea_parts;
 pub mod channel_typing;
