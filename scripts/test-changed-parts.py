@@ -25,11 +25,11 @@ FILES = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], check=True, c
 
 
 def jobs():
-    """part -> the text of the CI job it switches on"""
+    """part -> the text of the CI jobs it switches on"""
     found = {}
     for text in re.split(r'\n(?=  [a-z-]+:\n    name: )', WORKFLOW):
         if match := re.search(r"needs\.changes\.outputs\.(\w+) == 'true'", text):
-            found[match[1]] = text
+            found[match[1]] = found.get(match[1], '') + text
     return found
 
 
@@ -47,7 +47,7 @@ class ChangedParts(unittest.TestCase):
         ):
             self.assertEqual(parts.touched(paths), expected, paths)
 
-    def test_every_part_is_one_job(self):
+    def test_every_part_has_a_job(self):
         self.assertEqual(set(jobs()), set(parts.ALL))
         for part in parts.ALL:
             self.assertIn(f'      {part}: ${{{{ steps.parts.outputs.{part} }}}}\n', WORKFLOW)

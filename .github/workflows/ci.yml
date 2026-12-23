@@ -249,19 +249,16 @@ jobs:
   # joining, leaving, calls and restarts. The tests take about three minutes.
   encrypted-messages:
     name: Encrypted messages and calls with a real server
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
-      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - id: rust
+        uses: ./.github/actions/rust-build
         with:
-          toolchain: "1.97.0"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: encrypted-messages
+          name: encrypted-messages
       - name: Build the server and the tests
         run: |
           sudo apt-get update
@@ -278,6 +275,17 @@ jobs:
           mkdir -p "$RELAY_DEV_VAULT" "$RELAY_TEST_WORK_ROOT"
           cargo test --locked -p relay-client --no-default-features --features web-ui-loopback --bin relay crypto_tests:: -- \
             --ignored --test-threads=4 --skip sixty_four_devices --skip one_use_key_package
+      - name: Save the libraries
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: python3 scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}
 
   docker:
     name: Docker image (Linux host)

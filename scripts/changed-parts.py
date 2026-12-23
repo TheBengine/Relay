@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 # The CI jobs that can be left out. "No console windows" always runs.
 PARTS = {
-    'client': 'the Windows app',
+    'client': 'the Windows app, and encrypted messages with a real server',
     'server': 'the server and the bridge to the interface',
     'web': 'the interface',
     'starts': 'app, interface and server together',
