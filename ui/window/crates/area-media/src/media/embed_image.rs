@@ -172,7 +172,7 @@ pub fn EmbedImage(
         return Node::default();
     }
 
-    let style = container_style.merge(style! { "width" => rem_from_px(dimensions.width), "max-width" => "100%" });
+    let style = style! { "width" => rem_from_px(dimensions.width), "max-width" => "100%" }.merge(container_style);
     let row = cx![styles::rowContainer, (is_inline, styles::justifyEnd)];
     if mature.should_blur {
         return jsx! {
