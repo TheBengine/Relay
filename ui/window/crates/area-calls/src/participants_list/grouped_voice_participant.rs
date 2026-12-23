@@ -3,7 +3,8 @@
 
 use super::voice_participant_item::VoiceParticipantItem;
 use super::VoiceStateIcons;
-use crate::awaiting::{open_voice_participant_menu, with_stream_watch_hover, with_user_popout, MenuSource, MenuSurface, VoiceParticipantMenu};
+use crate::awaiting::{with_stream_watch_hover, with_user_popout};
+use crate::menus::{FocusOn, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState, VoiceParticipantDisplayState};
 use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
@@ -65,16 +66,15 @@ pub fn GroupedVoiceParticipant(user: Rc<User>, voice_states: Vec<Rc<VoiceState>>
 
     let nickname = get_nickname(&user, guild, None);
     let source = if camera_on {
-        MenuSource::ParticipantWithCamera
+        MenuSource::ParticipantWith(FocusOn::Camera)
     } else if live {
-        MenuSource::ParticipantWithScreenShare
+        MenuSource::ParticipantWith(FocusOn::ScreenShare)
     } else {
         MenuSource::Participant
     };
     let on_context_menu = with!((user, nickname) move |e: MouseEvent| {
         open_voice_participant_menu(&e, VoiceParticipantMenu {
             user: user.clone(),
-            participant_name: nickname.clone(),
             guild: Some(guild),
             connection: None,
             surface: MenuSurface::ParticipantList,
@@ -82,6 +82,7 @@ pub fn GroupedVoiceParticipant(user: Rc<User>, voice_states: Vec<Rc<VoiceState>>
             is_grouped_item: true,
             is_parent_grouped_item: true,
             group_contains_local_connection: contains_own,
+            device_group: None,
         });
     });
     let count = voice_states.len();

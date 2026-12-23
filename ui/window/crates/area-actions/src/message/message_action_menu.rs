@@ -27,7 +27,7 @@ pub struct MessageMenuLines {
 
 pub struct Asked<'a> {
     pub message: &'a Rc<Message>,
-    pub may: Option<&'a MessageRights>,
+    pub may: Option<&'a MessagePermissions>,
     pub on_close: &'a Callback,
     pub on_delete: &'a Callback<bool>,
     pub hide_reply: bool,

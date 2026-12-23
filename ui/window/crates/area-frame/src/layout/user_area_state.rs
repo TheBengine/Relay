@@ -115,7 +115,7 @@ mod tests {
         let mut signals = heard(OwnAudio { mute_reason: Some(MuteReason::PushToTalk), ..Default::default() });
         assert_eq!(state(&signals), (true, false));
         signals.is_push_to_talk_effective = true;
-        assert_eq!((state(&signals), label(&signals)), ((false, false), "Push to talk is on. Hold F8 to speak.".into()));
+        assert_eq!((state(&signals), label(&signals)), ((false, false), "Push-to-talk is on. Hold F8 to speak.".into()));
         assert_eq!(microphone_label(&signals, || None), "Push-to-talk is on. Hold your push-to-talk key to speak.");
         signals.audio.mute_reason = Some(MuteReason::SelfMuted);
         assert_eq!((state(&signals), label(&signals)), ((true, false), "Unmute microphone".into()));

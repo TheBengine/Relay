@@ -14,7 +14,7 @@ use state::component_bus::EMOJI_PICKER_OPEN;
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::expressions::skin_tone_utils::get_emoji_display_data;
-use state::messaging::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
+use crate::reactions::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
 use state::slots::{self, ChannelIcon, EmojiPick, RecordDebug};
 use state::{Channel, Message};
 use std::rc::Rc;
@@ -147,7 +147,7 @@ pub fn open_message_debug(message: &Message) {
 fn MessageActionBarCore(
     message: Rc<Message>,
     handle_delete: Callback<bool>,
-    permissions: MessageRights,
+    permissions: MessagePermissions,
     is_active: bool,
     on_popout_toggle: Callback<bool>,
 ) -> Node {
@@ -212,7 +212,7 @@ fn MessageActionBarCore(
         });
         slots::EMOJI_PICKER.call(EmojiPick {
             channel: Some(message.channel_id),
-            for_reaction: true,
+            as_reaction: true,
             on_select: Callback::new(select),
             on_close,
         })
@@ -361,7 +361,7 @@ fn MessageActionBar(
     handle_delete: Callback<bool>,
     on_popout_toggle: Callback<bool>,
 ) -> Node {
-    let Some(permissions) = get_message_permissions(&message, Some(&source_channel)) else { return Node::Empty };
+    let Some(permissions) = get_message_permissions(&message, Some(source_channel.clone())) else { return Node::Empty };
     jsx! {
         <MessageActionBarCore message={message} permissions={permissions} isActive={is_active} handleDelete={handle_delete}
             onPopoutToggle={on_popout_toggle} />

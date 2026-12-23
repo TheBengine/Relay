@@ -2,6 +2,7 @@
 
 pub mod channel_groups;
 pub mod channel_item;
+pub mod channel_item_core;
 pub mod channel_item_content;
 pub mod channel_list_content;
 pub mod channel_move_operation;
@@ -14,4 +15,5 @@ pub mod guild_layout;
 pub mod guild_nagbars;
 pub mod guild_navbar;
 pub mod guild_sidebar_skeleton;
+pub mod sidebar_thread_list;
 pub mod use_channel_item_drag_and_drop;

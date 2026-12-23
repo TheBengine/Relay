@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/dialogs/ConfirmModal.tsx
 
-use crate::use_text_overflow::{use_element_overflow, OverflowAxis};
 use base::tr;
 use css::ConfirmModal as styles;
-use state::slots::{Confirm, ConfirmAboutMessage, MESSAGE_PREVIEW};
-use state::{channels, Message};
 use std::future::Future;
 use std::pin::Pin;
-use std::rc::Rc;
 use ui::commands::modal_commands;
-use ui::components::form::Switch;
 use ui::dialogs::modal;
 use ui::utils::modal_utils::ModalSize;
 use ui::{Button, ButtonVariant};
@@ -20,7 +15,7 @@ use view::prelude::*;
 pub type Work = Pin<Box<dyn Future<Output = bool>>>;
 
 /// `on_primary` hears whether the box is ticked. Work it answers with is waited for: `Some(Box::pin(async { .. }))`.
-/// `checkbox` draws the box or switch from its value and what changes it. `message` is shown below the question.
+/// `checkbox` draws the box or switch from its value and what changes it. Showing a message is not here yet.
 #[component]
 pub fn ConfirmModal(
     title: Node,
@@ -32,7 +27,6 @@ pub fn ConfirmModal(
     #[default(ModalSize::Small)] size: ModalSize,
     on_primary: Option<Callback<bool, Option<Work>>>,
     on_secondary: Option<Callback<bool>>,
-    message: Option<Rc<Message>>,
     checkbox: Option<Callback<(bool, Callback<bool>), Node>>,
     show_shift_bypass_confirmation_tip: bool,
     disable_auto_dismiss: bool,
@@ -69,11 +63,6 @@ pub fn ConfirmModal(
         }
         close(key.as_ref());
     });
-    // As it was when the question was asked.
-    let shown_message = use_memo((), || message).filter(|message| channels().get_channel(message.channel_id).is_some());
-    let preview = use_state(|| None::<HtmlElement>);
-    let set_preview = use_callback((), move |element: Option<web::Element>| preview.set(element.map(JsCast::unchecked_into)));
-    let overflows = use_element_overflow(preview.get(), OverflowAxis::Vertical);
     let secondary = secondary_text.unwrap_or(tr!("Cancel"));
     let footer = if has_primary || on_secondary.is_some() {
         jsx! {
@@ -102,12 +91,6 @@ pub fn ConfirmModal(
                 <modal::ContentLayout data-flx="app.confirm-modal.modal-content-layout">
                     <modal::Description data-flx="app.confirm-modal.modal-description">{description}</modal::Description>
                     {checkbox.map(|checkbox| checkbox.call((checked.get(), Callback::new(move |on| checked.set(on)))))}
-                    {shown_message.map(|message| jsx! {
-                        <div ref={set_preview} className={cx![styles::messagePreview, (overflows, styles::messagePreviewOverflowing)]}
-                            data-flx="app.confirm-modal.message-preview">
-                            {MESSAGE_PREVIEW.call(message)}
-                        </div>
-                    })}
                     {show_shift_bypass_confirmation_tip.then(|| jsx! {
                         <p className={styles::shiftBypassTip} data-flx="app.confirm-modal.shift-bypass-tip">
                             <span className={styles::shiftBypassTipLabel} data-flx="app.confirm-modal.shift-bypass-tip.label">{tr!("Pro tip:")}</span>
@@ -123,32 +106,13 @@ pub fn ConfirmModal(
 }
 
 /// Opens it for the crates that have no windows of their own (`slots::CONFIRM`).
-pub fn open(asked: Confirm) {
+pub fn open(asked: state::slots::Confirm) {
     modal_commands::push(move || {
         let run = asked.on_primary.clone();
         let variant = if asked.primary_variant == "danger" { ButtonVariant::Danger } else { ButtonVariant::Primary };
         jsx! {
             <ConfirmModal title={asked.title.clone()} description={asked.description.clone()} primaryText={asked.primary_text.clone()} primaryVariant={variant}
                 onPrimary={Callback::new(move |_: bool| { run(); None::<Work> })} />
-        }
-    });
-}
-
-/// `slots::CONFIRM_ABOUT_MESSAGE`
-pub fn open_about_message(asked: ConfirmAboutMessage) {
-    modal_commands::push(move || {
-        let run = asked.on_primary.clone();
-        let variant = if asked.primary_variant == "danger" { ButtonVariant::Danger } else { ButtonVariant::Primary };
-        let switch = asked.toggle_switch.clone().map(|label| {
-            Callback::new(move |(value, on_change): (bool, Callback<bool>)| {
-                jsx! { <Switch value={value} onChange={on_change} label={&label} compact /> }
-            })
-        });
-        jsx! {
-            <ConfirmModal title={asked.title.clone()} description={asked.description.clone()} message={asked.message.clone()}
-                primaryText={asked.primary_text.clone()} primaryVariant={variant} checkbox={switch}
-                showShiftBypassConfirmationTip={asked.show_shift_bypass_confirmation_tip}
-                onPrimary={Callback::new(move |ticked: bool| { run(ticked); None::<Work> })} />
         }
     });
 }

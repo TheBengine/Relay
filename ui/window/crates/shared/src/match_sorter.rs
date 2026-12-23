@@ -62,7 +62,8 @@ pub fn rank(text: &str, query: &str) -> Option<MatchRank> {
     Some(MatchRank(rank))
 }
 
-fn compare(a: &str, b: &str) -> Ordering {
+/// By the alphabet of this PC.
+pub fn compare(a: &str, b: &str) -> Ordering {
     #[cfg(target_arch = "wasm32")]
     return base::time::compare(a, b, &base::time::system_locale(), "{}");
     #[cfg(not(target_arch = "wasm32"))]

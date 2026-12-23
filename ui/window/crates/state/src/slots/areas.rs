@@ -2,6 +2,9 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
+use crate::expressions::guild_sticker::GuildSticker;
+use crate::guild::guild_commands::GuildBan;
+use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
 use base::wire::{self, ProfileBadgeResponse, VoiceState};
@@ -30,6 +33,8 @@ crate::slots! {
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
+    /// `ChannelItemCore`: the row of a text channel that is not there, for "Appearance".
+    pub CHANNEL_ITEM_PREVIEW(ChannelItemPreview) -> Node;
     pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
@@ -37,8 +42,6 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
-    /// Of a folder in the rail, with the communities in it.
-    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
     pub ASK_CHANNEL_GATE(ChannelGate);
     /// Lists of invites are drawn from these.
@@ -47,11 +50,15 @@ crate::slots! {
     pub INVITABLE_COMMUNITIES(Id) -> Vec<InvitableCommunity>;
     /// Makes an invite and sends it to them.
     pub INVITE_TO_COMMUNITY((Id, InvitableCommunity));
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
     /// `InviteModal` of a channel.
     pub OPEN_INVITE(Id);
     /// The bell in a channel's header.
     pub CHANNEL_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
+    /// `ChannelNotificationSettingsDropdown`: the menu that bell opens.
+    pub CHANNEL_NOTIFICATION_SETTINGS(MenuFor<Rc<Channel>>) -> Node;
     pub CHANNEL_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
 
     // P3 area-people
@@ -69,8 +76,12 @@ crate::slots! {
     pub ADD_FRIENDS_TO_GROUP(Id);
     /// The group and the person whose name in it changes.
     pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// `MuteDMMenuItem`
+    pub MUTE_DM_MENU_ITEM(MenuFor<Rc<Channel>>) -> Node;
     /// Asks first.
     pub LEAVE_GROUP(Id);
+    /// Asks whether to close this direct conversation, with the name it is called by.
+    pub CLOSE_DM((Id, Str));
     /// Above the first message with a person, in a group, and in the notes to oneself.
     pub DM_WELCOME_SECTION((Id, Rc<Channel>)) -> Node;
     pub GROUP_DM_WELCOME_SECTION(Rc<Channel>) -> Node;
@@ -89,10 +100,12 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// Messages nobody sent, one after another, as "Appearance" and "Accessibility" show them.
+    pub MESSAGES_IN_SETTINGS(MessagesInSettings) -> Node;
+    /// The messages of a channel one after another, as the inbox shows what is unread.
+    pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
     pub SIDEBAR_THREADS(SidebarThreads) -> Node;
-    /// One message as it is shown in a question about it: no menu, no buttons.
-    pub MESSAGE_PREVIEW(Rc<Message>) -> Node;
     /// Activity and mentions in the threads under a channel.
     pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
 
@@ -101,6 +114,12 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
     /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
     pub MEDIA_VIEWER(()) -> Node;
+    /// `openMediaViewer` with the pictures of a post in a forum, beginning with the one whose number this is.
+    pub OPEN_POST_MEDIA(PostMedia);
+    /// "Open image in full view", if the viewer can show this file.
+    pub FULL_VIEW_LABEL(wire::Attachment) -> Option<Str>;
+    /// `isSensitiveMediaHidden`: pictures in this channel are covered or left out. Followed while drawing.
+    pub SENSITIVE_MEDIA_HIDDEN(Id) -> bool;
     /// Shows a picture that is only on this computer large over the window.
     pub SHOW_LOCAL_PICTURE(LocalMedia);
     /// `EmbedVideo` of a film that is only on this computer.
@@ -119,6 +138,12 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
+    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
+    /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
+    pub MESSAGE_RESULTS(MessageResults) -> Node;
+    /// `BarrierBase`: any sentence in place of the composer.
+    pub BARRIER_BASE(BarrierShown) -> Node;
     /// `Messages`: everything said in a channel.
     pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
@@ -177,7 +202,11 @@ crate::slots! {
     /// Takes files dropped on or pasted into the messages of a channel.
     pub UPLOAD_MANAGER(UploadManager) -> Node;
     /// `ChannelTextarea`; `true`: a call covers it.
+    /// A composer inside something else, with the channel its rules come from and whether it is switched off.
+    pub EMBEDDED_COMPOSER((Rc<Channel>, bool, EmbeddedComposer)) -> Node;
     pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
+    /// `LexicalRichInput` in a form: Markdown with emojis, mentions and suggestions.
+    pub RICH_TEXT_FIELD(RichTextField) -> Node;
     /// `TypingUsers`, told in what it may overflow.
     pub TYPING_USERS_LINE((Rc<Channel>, ElementRef)) -> Node;
     pub TYPING_ANNOUNCER(Rc<Channel>) -> Node;
@@ -195,6 +224,8 @@ crate::slots! {
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
+    /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
+    pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.
@@ -221,6 +252,9 @@ crate::slots! {
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
+    /// `SearchResultMessageList`: messages of one channel shown outside its list (found, pinned, a thread's first), with
+    /// blocked people and spammers folded.
+    pub SEARCH_RESULT_MESSAGES(SearchResultMessages) -> Node;
     /// `useChannelSearchState`, followed while drawing.
     pub CHANNEL_SEARCH(Option<Rc<Channel>>) -> ChannelSearch;
     /// `setIsSearchActive(false)`
@@ -248,8 +282,16 @@ crate::slots! {
     /// A line about a person that several menus have.
     pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
+    /// `ManageRolesMenuItem`: the roles of somebody in a community, as a submenu.
+    pub MANAGE_ROLES_MENU_ITEM((Id, Id)) -> Node;
+    /// What several menus of a person do.
+    pub PERSON_ACTION(PersonAction);
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
+    /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
+    pub OPEN_REPORT(ReportAbout);
+    /// `BanDetailsModal`, with what lifts the ban if this person may.
+    pub BAN_DETAILS((Rc<GuildBan>, Option<Callback<()>>));
 
     /// What others see of me, beside the fields that change it.
     pub PROFILE_PREVIEW(ProfilePreview) -> Node;
@@ -293,8 +335,6 @@ crate::slots! {
     // P14 area-calls
     /// `TtsUtils.hasVoices()` and `isSpeaking()`; asked again and again, not followed.
     pub SPEECH(()) -> Speech;
-    /// `TtsUtils.speakMessage`: reads this text of a community aloud, or stops.
-    pub SPEAK_TEXT((Str, Option<Id>));
     /// "Voice connected" above the user area.
     pub VOICE_CONNECTION_STATUS(()) -> Node;
     pub VOICE_AUDIO_SETTINGS_MENU(MenuFor<()>) -> Node;
@@ -357,6 +397,22 @@ crate::slots! {
     /// "started the stage" and what else happens on a stage.
     pub STAGE_SYSTEM_MESSAGE(Rc<Message>) -> Node;
 
+    /// `useUserVoiceActivityAggregates`: the calls somebody is in, one for each channel, screen sharing first. Followed
+    /// while drawing.
+    pub USER_VOICE_ACTIVITIES(Id) -> Vec<VoiceActivity>;
+    /// `useVoiceJoinEligibility` with `usePendingVoiceConnection`, a hook.
+    pub USE_VOICE_JOIN(VoiceJoinAsked) -> VoiceJoin;
+
+    /// `copyVoiceDiagnostics`
+    pub COPY_VOICE_DIAGNOSTICS(());
+
+    // P15 area-sharing
+    /// `useStreamPreview`, `useStreamWatchState` and `VoiceStreamWatchCommands` of the screen that is shared, a hook. It is
+    /// called also when nothing is shared (`stream_key` is `None`).
+    pub USE_STREAM_WATCH(StreamWatchAsked) -> StreamWatch;
+    /// `VoiceParticipantMenuItems` in the menus of a person: the last three kinds of `UserMenuItemKind`.
+    pub VOICE_PARTICIPANT_MENU_ITEM(UserMenuItem) -> Node;
+
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
     pub START_PAGE(()) -> Node;
@@ -393,6 +449,69 @@ crate::slots! {
     pub OPEN_RELAY_SOUND_SETUP(Callback<()>);
     /// Once, after the first page is shown.
     pub START_RELAY(());
+}
+
+#[derive(Clone)]
+pub struct PostMedia {
+    pub post: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub attachments: Vec<wire::Attachment>,
+    pub first: Id,
+}
+#[derive(Clone, PartialEq)]
+pub struct MessageResults {
+    pub channel: Rc<Channel>,
+    pub messages: Vec<Rc<Message>>,
+    /// The first messages of the folded groups that are open.
+    pub revealed: Vec<Id>,
+    pub on_reveal: Callback<(Id, bool)>,
+    pub render_message: Callback<Rc<Message>, Node>,
+    pub collapsed_class_name: Option<Str>,
+    pub message_actions_class_name: Option<Str>,
+    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
+}
+#[derive(Clone)]
+pub struct BarrierShown {
+    pub icon: Node,
+    pub message: Node,
+    pub action: Node,
+}
+#[derive(Clone, Debug, Default)]
+pub struct OutgoingMessage {
+    pub content: Str,
+    pub has_attachments: bool,
+    pub stickers: Vec<wire::MessageSticker>,
+    pub favorite_meme_id: Option<Id>,
+    pub tts: bool,
+    /// Shown until the server has it; not files of the composer.
+    pub attachments: Vec<wire::Attachment>,
+    /// `sendOptimisticMessage`: from a picker. The text and the files in the field stay there.
+    pub beside_the_draft: bool,
+}
+
+/// What another part does with a composer inside it.
+#[derive(Clone)]
+pub struct ChannelTextareaControls {
+    pub submit: Callback<()>,
+    pub insert_emoji: Callback<Rc<FlatEmoji>>,
+    pub upload_files: Callback<()>,
+    pub focus: Callback<()>,
+}
+
+/// A composer for something that is no channel yet: a post in a forum, a new thread. No replies, no commands and no
+/// editing of the last message there.
+#[derive(Clone, PartialEq)]
+pub struct EmbeddedComposer {
+    pub draft_key: ComposerKey,
+    /// Answers whether it was taken; the field is emptied then.
+    pub on_submit: Callback<OutgoingMessage, bool>,
+    pub placeholder: Str,
+    pub submit_on_enter: bool,
+    /// Only the field and the files.
+    pub bare: bool,
+    pub controls: Option<Ref<Option<ChannelTextareaControls>>>,
+    pub on_value_change: Option<Callback<Str>>,
+    pub on_focus: Option<Callback<()>>,
 }
 
 #[derive(Clone)]
@@ -454,15 +573,39 @@ pub struct SidebarThreads {
     pub parent: Id,
     pub collapsed: bool,
 }
+/// `value` and what the callbacks get is Markdown as it is saved, without empty quote lines at its end.
+/// A field with another `key` around it starts again from its `value`.
+#[derive(Clone)]
+pub struct RichTextField {
+    pub channel: Rc<Channel>,
+    pub value: Str,
+    pub placeholder: Str,
+    pub max_length: i32,
+    pub class_name: Str,
+    pub id: Str,
+    pub labelled_by: Str,
+    pub error_id: Option<Str>,
+    pub field: Ref<Option<RichTextFieldHandle>>,
+    pub on_change: Callback<Str>,
+    /// The text as the field reads it, once it stands there.
+    pub on_hydrated: Callback<Str>,
+    pub on_exceed_max_length: Callback,
+}
+#[derive(Clone)]
+pub struct RichTextFieldHandle {
+    pub focus: Callback,
+    /// Whether there was room for it.
+    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
+}
 /// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
 #[derive(Clone)]
 pub struct EmojiPick {
-    /// Where it is for: only what may be used there is offered.
-    pub channel: Option<Id>,
-    /// Those used most as reactions come first.
-    pub for_reaction: bool,
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+    /// Where it will be used: its community's own emojis come along.
+    pub channel: Option<Id>,
+    /// Those used as reactions stand first (`usageHistory`).
+    pub as_reaction: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Speech {
@@ -493,6 +636,7 @@ pub struct ProfilePreview {
     pub global_name: Option<Str>,
     pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
+
 
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
@@ -537,6 +681,46 @@ pub struct MessageAttachments {
     /// Shown somewhere else than in its channel: pins, search, a question before deleting.
     pub is_preview: bool,
     pub suppress_message_actions: bool,
+}
+#[derive(Clone)]
+pub struct MessagePreview {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+    pub place: PreviewPlace,
+}
+#[derive(Clone, Default)]
+pub enum PreviewPlace {
+    #[default]
+    List,
+    /// In `ConfirmModal`: no space above, no menu, no double click.
+    Question,
+    /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
+    Inbox(Option<Callback>),
+}
+#[derive(Clone)]
+pub struct MessagesInSettings {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<[Rc<Message>]>,
+    pub username_color: Option<Str>,
+}
+#[derive(Clone)]
+pub struct ChannelItemPreview {
+    pub name: Str,
+    pub typing_indicator: Node,
+    pub class_name: Str,
+}
+#[derive(Clone)]
+pub struct MessageStreamPreview {
+    pub channel: Rc<Channel>,
+    /// The oldest first.
+    pub messages: Rc<[Rc<Message>]>,
+    pub oldest_unread_message_id: Option<Id>,
+    pub message_row_class_name: Str,
+    pub message_actions_class_name: Str,
+    pub date_divider_class_name: Str,
+    /// Beside each message.
+    pub render_message_actions: Callback<Rc<Message>, Node>,
+    pub on_heading_activate: Callback<Id>,
 }
 #[derive(Clone)]
 pub struct MessageReactionsShown {
@@ -713,6 +897,13 @@ pub struct EmojiMenu {
     pub channel: Option<Id>,
     pub message: Option<Id>,
     pub event: view::MouseEvent,
+    /// Stands below the rest; is given what closes the menu.
+    pub extra: Option<Callback<Callback, Node>>,
+}
+#[derive(Clone)]
+pub struct StickerMenu {
+    pub sticker: Rc<GuildSticker>,
+    pub event: view::MouseEvent,
 }
 /// Somebody of a community, where a list shows them.
 #[derive(Clone)]
@@ -764,9 +955,9 @@ pub enum InviteListPart {
     /// `InviteDateToggle`
     DateToggle { show_created: bool, on_toggle: Callback<bool> },
     /// `InviteListHeader`
-    Header { show_created: bool },
+    Header { show_channel: bool, show_created: bool },
     /// `InviteListItem`
-    Item { invite: Rc<wire::Invite>, show_created: bool, on_revoke: Callback<Str> },
+    Item { invite: Rc<wire::Invite>, show_channel: bool, show_created: bool, on_revoke: Callback<Str> },
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct InvitableCommunity {
@@ -821,6 +1012,28 @@ pub struct UserMenuItem {
     pub guild: Option<Id>,
     pub on_close: view::Callback<()>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PersonActionKind {
+    /// Opens the direct conversation; asks first about somebody who is blocked.
+    Message,
+    ChangeNickname,
+    Timeout,
+    RemoveTimeout,
+    Kick,
+    Ban,
+}
+#[derive(Clone)]
+pub struct PersonAction {
+    pub kind: PersonActionKind,
+    pub user: Rc<User>,
+    /// Only `Message` goes without a community.
+    pub guild: Option<Id>,
+}
+#[derive(Clone)]
+pub enum ReportAbout {
+    User { user: Rc<User>, guild: Option<Id> },
+    Guild { guild: Rc<Guild>, invite_code: Option<Str> },
+}
 #[derive(Clone)]
 pub struct ChooseImage {
     /// `guild_icon`, `avatar`, `banner`...: which files are taken (`AssetFormatPolicy`).
@@ -871,6 +1084,19 @@ pub struct Barrier {
     pub channel: Option<Rc<Channel>>,
 }
 #[derive(Clone)]
+pub struct SearchResultMessages {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<Vec<Rc<Message>>>,
+    /// Around a message on its own.
+    pub draw: Option<view::Callback<(Rc<Message>, Node), Node>>,
+    /// Around a message in a folded group: with its place there, and whether it is the first of its writer.
+    pub wrap: Option<view::Callback<(Rc<Message>, usize, bool, Node), Node>>,
+    /// The buttons of a message in a folded group.
+    pub actions: Option<view::Callback<Rc<Message>, Node>>,
+    pub group_class_name: Option<Str>,
+    pub actions_class_name: Option<Str>,
+}
+#[derive(Clone)]
 pub struct MessageSearchBar {
     pub channel: Rc<Channel>,
     pub high_contrast: bool,
@@ -881,6 +1107,36 @@ pub struct MessageSearchBar {
 pub struct ChannelSearch {
     pub query: Str,
     pub is_active: bool,
+}
+#[derive(Clone)]
+pub struct VoiceJoinAsked {
+    pub guild: Option<Id>,
+    pub channel: Id,
+    /// Once this computer is in the call that `join` asked for.
+    pub on_connected: Callback,
+}
+#[derive(Clone, Default)]
+pub struct VoiceJoin {
+    pub can_join: bool,
+    pub is_pending: bool,
+    pub join: Option<Callback>,
+}
+#[derive(Clone)]
+pub struct StreamWatchAsked {
+    pub activity: VoiceActivity,
+    /// Once the call is there and shows the screen.
+    pub on_connected: Callback,
+}
+#[derive(Clone, Default)]
+pub struct StreamWatch {
+    pub preview_url: Option<Str>,
+    pub is_preview_loading: bool,
+    pub is_watching: bool,
+    /// The call is being joined, or the start is on its way.
+    pub is_pending_join: bool,
+    pub is_submitting: bool,
+    pub can_watch: bool,
+    pub watch: Option<Callback>,
 }
 /// The call of a voice or stage channel as its page sees it.
 #[derive(Clone, PartialEq, Default)]

@@ -1,0 +1,1204 @@
+{
+ "GET /gifs/featured": {
+  "categories": [
+   {
+    "name": "hello",
+    "src": "@/media/gifs/80",
+    "proxy_src": "@/media/gifs/80",
+    "gif": {
+     "id": "g0",
+     "slug": "cat-jump-0",
+     "provider": "giphy",
+     "title": "Cat jump 0",
+     "url": "https://giphy.com/gifs/cat-jump-0",
+     "src": "@/media/gifs/90",
+     "proxy_src": "@/media/gifs/90",
+     "width": 480,
+     "height": 270,
+     "media": {
+      "gif": {
+       "src": "@/media/gifs/90",
+       "proxy_src": "@/media/gifs/90",
+       "width": 480,
+       "height": 270
+      }
+     },
+     "placeholder": null
+    }
+   },
+   {
+    "name": "good night",
+    "src": "@/media/gifs/81",
+    "proxy_src": "@/media/gifs/81",
+    "gif": {
+     "id": "g1",
+     "slug": "cat-jump-1",
+     "provider": "giphy",
+     "title": "Cat jump 1",
+     "url": "https://giphy.com/gifs/cat-jump-1",
+     "src": "@/media/gifs/91",
+     "proxy_src": "@/media/gifs/91",
+     "width": 270,
+     "height": 480,
+     "media": {
+      "webm": {
+       "src": "@/media/gifs/102",
+       "proxy_src": "@/media/gifs/102",
+       "width": 270,
+       "height": 480
+      },
+      "gif": {
+       "src": "@/media/gifs/91",
+       "proxy_src": "@/media/gifs/91",
+       "width": 270,
+       "height": 480
+      }
+     },
+     "placeholder": null
+    }
+   },
+   {
+    "name": "thank you",
+    "src": "@/media/gifs/82",
+    "proxy_src": "@/media/gifs/82",
+    "gif": {
+     "id": "g2",
+     "slug": "cat-jump-2",
+     "provider": "giphy",
+     "title": "Cat jump 2",
+     "url": "https://giphy.com/gifs/cat-jump-2",
+     "src": "@/media/gifs/92",
+     "proxy_src": "@/media/gifs/92",
+     "width": 400,
+     "height": 400,
+     "media": {
+      "gif": {
+       "src": "@/media/gifs/92",
+       "proxy_src": "@/media/gifs/92",
+       "width": 400,
+       "height": 400
+      }
+     },
+     "placeholder": null
+    }
+   },
+   {
+    "name": "dance",
+    "src": "@/media/gifs/83",
+    "proxy_src": "@/media/gifs/83",
+    "gif": {
+     "id": "g3",
+     "slug": "cat-jump-3",
+     "provider": "giphy",
+     "title": "Cat jump 3",
+     "url": "https://giphy.com/gifs/cat-jump-3",
+     "src": "@/media/gifs/93",
+     "proxy_src": "@/media/gifs/93",
+     "width": 500,
+     "height": 300,
+     "media": {
+      "gif": {
+       "src": "@/media/gifs/93",
+       "proxy_src": "@/media/gifs/93",
+       "width": 500,
+       "height": 300
+      }
+     },
+     "placeholder": null
+    }
+   },
+   {
+    "name": "sad",
+    "src": "@/media/gifs/84",
+    "proxy_src": "@/media/gifs/84",
+    "gif": {
+     "id": "g4",
+     "slug": "cat-jump-4",
+     "provider": "giphy",
+     "title": "Cat jump 4",
+     "url": "https://giphy.com/gifs/cat-jump-4",
+     "src": "@/media/gifs/94",
+     "proxy_src": "@/media/gifs/94",
+     "width": 320,
+     "height": 240,
+     "media": {
+      "gif": {
+       "src": "@/media/gifs/94",
+       "proxy_src": "@/media/gifs/94",
+       "width": 320,
+       "height": 240
+      }
+     },
+     "placeholder": null
+    }
+   },
+   {
+    "name": "happy",
+    "src": "@/media/gifs/85",
+    "proxy_src": "@/media/gifs/85",
+    "gif": {
+     "id": "g5",
+     "slug": "cat-jump-5",
+     "provider": "giphy",
+     "title": "Cat jump 5",
+     "url": "https://giphy.com/gifs/cat-jump-5",
+     "src": "@/media/gifs/95",
+     "proxy_src": "@/media/gifs/95",
+     "width": 200,
+     "height": 350,
+     "media": {
+      "webm": {
+       "src": "@/media/gifs/102",
+       "proxy_src": "@/media/gifs/102",
+       "width": 200,
+       "height": 350
+      },
+      "gif": {
+       "src": "@/media/gifs/95",
+       "proxy_src": "@/media/gifs/95",
+       "width": 200,
+       "height": 350
+      }
+     },
+     "placeholder": null
+    }
+   }
+  ],
+  "gifs": [
+   {
+    "id": "g0",
+    "slug": "cat-jump-0",
+    "provider": "giphy",
+    "title": "Cat jump 0",
+    "url": "https://giphy.com/gifs/cat-jump-0",
+    "src": "@/media/gifs/90",
+    "proxy_src": "@/media/gifs/90",
+    "width": 480,
+    "height": 270,
+    "media": {
+     "gif": {
+      "src": "@/media/gifs/90",
+      "proxy_src": "@/media/gifs/90",
+      "width": 480,
+      "height": 270
+     }
+    },
+    "placeholder": null
+   },
+   {
+    "id": "g1",
+    "slug": "cat-jump-1",
+    "provider": "giphy",
+    "title": "Cat jump 1",
+    "url": "https://giphy.com/gifs/cat-jump-1",
+    "src": "@/media/gifs/91",
+    "proxy_src": "@/media/gifs/91",
+    "width": 270,
+    "height": 480,
+    "media": {
+     "webm": {
+      "src": "@/media/gifs/102",
+      "proxy_src": "@/media/gifs/102",
+      "width": 270,
+      "height": 480
+     },
+     "gif": {
+      "src": "@/media/gifs/91",
+      "proxy_src": "@/media/gifs/91",
+      "width": 270,
+      "height": 480
+     }
+    },
+    "placeholder": null
+   },
+   {
+    "id": "g2",
+    "slug": "cat-jump-2",
+    "provider": "giphy",
+    "title": "Cat jump 2",
+    "url": "https://giphy.com/gifs/cat-jump-2",
+    "src": "@/media/gifs/92",
+    "proxy_src": "@/media/gifs/92",
+    "width": 400,
+    "height": 400,
+    "media": {
+     "gif": {
+      "src": "@/media/gifs/92",
+      "proxy_src": "@/media/gifs/92",
+      "width": 400,
+      "height": 400
+     }
+    },
+    "placeholder": null
+   },
+   {
+    "id": "g3",
+    "slug": "cat-jump-3",
+    "provider": "giphy",
+    "title": "Cat jump 3",
+    "url": "https://giphy.com/gifs/cat-jump-3",
+    "src": "@/media/gifs/93",
+    "proxy_src": "@/media/gifs/93",
+    "width": 500,
+    "height": 300,
+    "media": {
+     "gif": {
+      "src": "@/media/gifs/93",
+      "proxy_src": "@/media/gifs/93",
+      "width": 500,
+      "height": 300
+     }
+    },
+    "placeholder": null
+   },
+   {
+    "id": "g4",
+    "slug": "cat-jump-4",
+    "provider": "giphy",
+    "title": "Cat jump 4",
+    "url": "https://giphy.com/gifs/cat-jump-4",
+    "src": "@/media/gifs/94",
+    "proxy_src": "@/media/gifs/94",
+    "width": 320,
+    "height": 240,
+    "media": {
+     "gif": {
+      "src": "@/media/gifs/94",
+      "proxy_src": "@/media/gifs/94",
+      "width": 320,
+      "height": 240
+     }
+    },
+    "placeholder": null
+   },
+   {
+    "id": "g5",
+    "slug": "cat-jump-5",
+    "provider": "giphy",
+    "title": "Cat jump 5",
+    "url": "https://giphy.com/gifs/cat-jump-5",
+    "src": "@/media/gifs/95",
+    "proxy_src": "@/media/gifs/95",
+    "width": 200,
+    "height": 350,
+    "media": {
+     "webm": {
+      "src": "@/media/gifs/102",
+      "proxy_src": "@/media/gifs/102",
+      "width": 200,
+      "height": 350
+     },
+     "gif": {
+      "src": "@/media/gifs/95",
+      "proxy_src": "@/media/gifs/95",
+      "width": 200,
+      "height": 350
+     }
+    },
+    "placeholder": null
+   }
+  ]
+ },
+ "GET /gifs/trending": [
+  {
+   "id": "g0",
+   "slug": "cat-jump-0",
+   "provider": "giphy",
+   "title": "Cat jump 0",
+   "url": "https://giphy.com/gifs/cat-jump-0",
+   "src": "@/media/gifs/90",
+   "proxy_src": "@/media/gifs/90",
+   "width": 480,
+   "height": 270,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/90",
+     "proxy_src": "@/media/gifs/90",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g1",
+   "slug": "cat-jump-1",
+   "provider": "giphy",
+   "title": "Cat jump 1",
+   "url": "https://giphy.com/gifs/cat-jump-1",
+   "src": "@/media/gifs/91",
+   "proxy_src": "@/media/gifs/91",
+   "width": 270,
+   "height": 480,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 270,
+     "height": 480
+    },
+    "gif": {
+     "src": "@/media/gifs/91",
+     "proxy_src": "@/media/gifs/91",
+     "width": 270,
+     "height": 480
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g2",
+   "slug": "cat-jump-2",
+   "provider": "giphy",
+   "title": "Cat jump 2",
+   "url": "https://giphy.com/gifs/cat-jump-2",
+   "src": "@/media/gifs/92",
+   "proxy_src": "@/media/gifs/92",
+   "width": 400,
+   "height": 400,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/92",
+     "proxy_src": "@/media/gifs/92",
+     "width": 400,
+     "height": 400
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g3",
+   "slug": "cat-jump-3",
+   "provider": "giphy",
+   "title": "Cat jump 3",
+   "url": "https://giphy.com/gifs/cat-jump-3",
+   "src": "@/media/gifs/93",
+   "proxy_src": "@/media/gifs/93",
+   "width": 500,
+   "height": 300,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/93",
+     "proxy_src": "@/media/gifs/93",
+     "width": 500,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g4",
+   "slug": "cat-jump-4",
+   "provider": "giphy",
+   "title": "Cat jump 4",
+   "url": "https://giphy.com/gifs/cat-jump-4",
+   "src": "@/media/gifs/94",
+   "proxy_src": "@/media/gifs/94",
+   "width": 320,
+   "height": 240,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/94",
+     "proxy_src": "@/media/gifs/94",
+     "width": 320,
+     "height": 240
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g5",
+   "slug": "cat-jump-5",
+   "provider": "giphy",
+   "title": "Cat jump 5",
+   "url": "https://giphy.com/gifs/cat-jump-5",
+   "src": "@/media/gifs/95",
+   "proxy_src": "@/media/gifs/95",
+   "width": 200,
+   "height": 350,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 200,
+     "height": 350
+    },
+    "gif": {
+     "src": "@/media/gifs/95",
+     "proxy_src": "@/media/gifs/95",
+     "width": 200,
+     "height": 350
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g6",
+   "slug": "cat-jump-6",
+   "provider": "giphy",
+   "title": "Cat jump 6",
+   "url": "https://giphy.com/gifs/cat-jump-6",
+   "src": "@/media/gifs/96",
+   "proxy_src": "@/media/gifs/96",
+   "width": 480,
+   "height": 200,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/96",
+     "proxy_src": "@/media/gifs/96",
+     "width": 480,
+     "height": 200
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g7",
+   "slug": "cat-jump-7",
+   "provider": "giphy",
+   "title": "Cat jump 7",
+   "url": "https://giphy.com/gifs/cat-jump-7",
+   "src": "@/media/gifs/97",
+   "proxy_src": "@/media/gifs/97",
+   "width": 300,
+   "height": 300,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/97",
+     "proxy_src": "@/media/gifs/97",
+     "width": 300,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g8",
+   "slug": "cat-jump-8",
+   "provider": "giphy",
+   "title": "Cat jump 8",
+   "url": "https://giphy.com/gifs/cat-jump-8",
+   "src": "@/media/gifs/98",
+   "proxy_src": "@/media/gifs/98",
+   "width": 640,
+   "height": 360,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/98",
+     "proxy_src": "@/media/gifs/98",
+     "width": 640,
+     "height": 360
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g9",
+   "slug": "cat-jump-9",
+   "provider": "giphy",
+   "title": "Cat jump 9",
+   "url": "https://giphy.com/gifs/cat-jump-9",
+   "src": "@/media/gifs/99",
+   "proxy_src": "@/media/gifs/99",
+   "width": 240,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 240,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/99",
+     "proxy_src": "@/media/gifs/99",
+     "width": 240,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g10",
+   "slug": "cat-jump-10",
+   "provider": "giphy",
+   "title": "Cat jump 10",
+   "url": "https://giphy.com/gifs/cat-jump-10",
+   "src": "@/media/gifs/910",
+   "proxy_src": "@/media/gifs/910",
+   "width": 480,
+   "height": 270,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/910",
+     "proxy_src": "@/media/gifs/910",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g11",
+   "slug": "cat-jump-11",
+   "provider": "giphy",
+   "title": "Cat jump 11",
+   "url": "https://giphy.com/gifs/cat-jump-11",
+   "src": "@/media/gifs/911",
+   "proxy_src": "@/media/gifs/911",
+   "width": 270,
+   "height": 480,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/911",
+     "proxy_src": "@/media/gifs/911",
+     "width": 270,
+     "height": 480
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g12",
+   "slug": "cat-jump-12",
+   "provider": "giphy",
+   "title": "Cat jump 12",
+   "url": "https://giphy.com/gifs/cat-jump-12",
+   "src": "@/media/gifs/912",
+   "proxy_src": "@/media/gifs/912",
+   "width": 400,
+   "height": 400,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/912",
+     "proxy_src": "@/media/gifs/912",
+     "width": 400,
+     "height": 400
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g13",
+   "slug": "cat-jump-13",
+   "provider": "giphy",
+   "title": "Cat jump 13",
+   "url": "https://giphy.com/gifs/cat-jump-13",
+   "src": "@/media/gifs/913",
+   "proxy_src": "@/media/gifs/913",
+   "width": 500,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 500,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/913",
+     "proxy_src": "@/media/gifs/913",
+     "width": 500,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g14",
+   "slug": "cat-jump-14",
+   "provider": "giphy",
+   "title": "Cat jump 14",
+   "url": "https://giphy.com/gifs/cat-jump-14",
+   "src": "@/media/gifs/914",
+   "proxy_src": "@/media/gifs/914",
+   "width": 320,
+   "height": 240,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/914",
+     "proxy_src": "@/media/gifs/914",
+     "width": 320,
+     "height": 240
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g15",
+   "slug": "cat-jump-15",
+   "provider": "giphy",
+   "title": "Cat jump 15",
+   "url": "https://giphy.com/gifs/cat-jump-15",
+   "src": "@/media/gifs/915",
+   "proxy_src": "@/media/gifs/915",
+   "width": 200,
+   "height": 350,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/915",
+     "proxy_src": "@/media/gifs/915",
+     "width": 200,
+     "height": 350
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g16",
+   "slug": "cat-jump-16",
+   "provider": "giphy",
+   "title": "Cat jump 16",
+   "url": "https://giphy.com/gifs/cat-jump-16",
+   "src": "@/media/gifs/916",
+   "proxy_src": "@/media/gifs/916",
+   "width": 480,
+   "height": 200,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/916",
+     "proxy_src": "@/media/gifs/916",
+     "width": 480,
+     "height": 200
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g17",
+   "slug": "cat-jump-17",
+   "provider": "giphy",
+   "title": "Cat jump 17",
+   "url": "https://giphy.com/gifs/cat-jump-17",
+   "src": "@/media/gifs/917",
+   "proxy_src": "@/media/gifs/917",
+   "width": 300,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 300,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/917",
+     "proxy_src": "@/media/gifs/917",
+     "width": 300,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g18",
+   "slug": "cat-jump-18",
+   "provider": "giphy",
+   "title": "Cat jump 18",
+   "url": "https://giphy.com/gifs/cat-jump-18",
+   "src": "@/media/gifs/918",
+   "proxy_src": "@/media/gifs/918",
+   "width": 640,
+   "height": 360,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/918",
+     "proxy_src": "@/media/gifs/918",
+     "width": 640,
+     "height": 360
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g19",
+   "slug": "cat-jump-19",
+   "provider": "giphy",
+   "title": "Cat jump 19",
+   "url": "https://giphy.com/gifs/cat-jump-19",
+   "src": "@/media/gifs/919",
+   "proxy_src": "@/media/gifs/919",
+   "width": 240,
+   "height": 300,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/919",
+     "proxy_src": "@/media/gifs/919",
+     "width": 240,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g20",
+   "slug": "cat-jump-20",
+   "provider": "giphy",
+   "title": "Cat jump 20",
+   "url": "https://giphy.com/gifs/cat-jump-20",
+   "src": "@/media/gifs/920",
+   "proxy_src": "@/media/gifs/920",
+   "width": 480,
+   "height": 270,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/920",
+     "proxy_src": "@/media/gifs/920",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g21",
+   "slug": "cat-jump-21",
+   "provider": "giphy",
+   "title": "Cat jump 21",
+   "url": "https://giphy.com/gifs/cat-jump-21",
+   "src": "@/media/gifs/921",
+   "proxy_src": "@/media/gifs/921",
+   "width": 270,
+   "height": 480,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 270,
+     "height": 480
+    },
+    "gif": {
+     "src": "@/media/gifs/921",
+     "proxy_src": "@/media/gifs/921",
+     "width": 270,
+     "height": 480
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g22",
+   "slug": "cat-jump-22",
+   "provider": "giphy",
+   "title": "Cat jump 22",
+   "url": "https://giphy.com/gifs/cat-jump-22",
+   "src": "@/media/gifs/922",
+   "proxy_src": "@/media/gifs/922",
+   "width": 400,
+   "height": 400,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/922",
+     "proxy_src": "@/media/gifs/922",
+     "width": 400,
+     "height": 400
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g23",
+   "slug": "cat-jump-23",
+   "provider": "giphy",
+   "title": "Cat jump 23",
+   "url": "https://giphy.com/gifs/cat-jump-23",
+   "src": "@/media/gifs/923",
+   "proxy_src": "@/media/gifs/923",
+   "width": 500,
+   "height": 300,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/923",
+     "proxy_src": "@/media/gifs/923",
+     "width": 500,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  }
+ ],
+ "GET /gifs/search": [
+  {
+   "id": "g4",
+   "slug": "cat-jump-4",
+   "provider": "giphy",
+   "title": "Cat jump 4",
+   "url": "https://giphy.com/gifs/cat-jump-4",
+   "src": "@/media/gifs/94",
+   "proxy_src": "@/media/gifs/94",
+   "width": 320,
+   "height": 240,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/94",
+     "proxy_src": "@/media/gifs/94",
+     "width": 320,
+     "height": 240
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g5",
+   "slug": "cat-jump-5",
+   "provider": "giphy",
+   "title": "Cat jump 5",
+   "url": "https://giphy.com/gifs/cat-jump-5",
+   "src": "@/media/gifs/95",
+   "proxy_src": "@/media/gifs/95",
+   "width": 200,
+   "height": 350,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 200,
+     "height": 350
+    },
+    "gif": {
+     "src": "@/media/gifs/95",
+     "proxy_src": "@/media/gifs/95",
+     "width": 200,
+     "height": 350
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g6",
+   "slug": "cat-jump-6",
+   "provider": "giphy",
+   "title": "Cat jump 6",
+   "url": "https://giphy.com/gifs/cat-jump-6",
+   "src": "@/media/gifs/96",
+   "proxy_src": "@/media/gifs/96",
+   "width": 480,
+   "height": 200,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/96",
+     "proxy_src": "@/media/gifs/96",
+     "width": 480,
+     "height": 200
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g7",
+   "slug": "cat-jump-7",
+   "provider": "giphy",
+   "title": "Cat jump 7",
+   "url": "https://giphy.com/gifs/cat-jump-7",
+   "src": "@/media/gifs/97",
+   "proxy_src": "@/media/gifs/97",
+   "width": 300,
+   "height": 300,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/97",
+     "proxy_src": "@/media/gifs/97",
+     "width": 300,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g8",
+   "slug": "cat-jump-8",
+   "provider": "giphy",
+   "title": "Cat jump 8",
+   "url": "https://giphy.com/gifs/cat-jump-8",
+   "src": "@/media/gifs/98",
+   "proxy_src": "@/media/gifs/98",
+   "width": 640,
+   "height": 360,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/98",
+     "proxy_src": "@/media/gifs/98",
+     "width": 640,
+     "height": 360
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g9",
+   "slug": "cat-jump-9",
+   "provider": "giphy",
+   "title": "Cat jump 9",
+   "url": "https://giphy.com/gifs/cat-jump-9",
+   "src": "@/media/gifs/99",
+   "proxy_src": "@/media/gifs/99",
+   "width": 240,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 240,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/99",
+     "proxy_src": "@/media/gifs/99",
+     "width": 240,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g10",
+   "slug": "cat-jump-10",
+   "provider": "giphy",
+   "title": "Cat jump 10",
+   "url": "https://giphy.com/gifs/cat-jump-10",
+   "src": "@/media/gifs/910",
+   "proxy_src": "@/media/gifs/910",
+   "width": 480,
+   "height": 270,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/910",
+     "proxy_src": "@/media/gifs/910",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g11",
+   "slug": "cat-jump-11",
+   "provider": "giphy",
+   "title": "Cat jump 11",
+   "url": "https://giphy.com/gifs/cat-jump-11",
+   "src": "@/media/gifs/911",
+   "proxy_src": "@/media/gifs/911",
+   "width": 270,
+   "height": 480,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/911",
+     "proxy_src": "@/media/gifs/911",
+     "width": 270,
+     "height": 480
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g12",
+   "slug": "cat-jump-12",
+   "provider": "giphy",
+   "title": "Cat jump 12",
+   "url": "https://giphy.com/gifs/cat-jump-12",
+   "src": "@/media/gifs/912",
+   "proxy_src": "@/media/gifs/912",
+   "width": 400,
+   "height": 400,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/912",
+     "proxy_src": "@/media/gifs/912",
+     "width": 400,
+     "height": 400
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g13",
+   "slug": "cat-jump-13",
+   "provider": "giphy",
+   "title": "Cat jump 13",
+   "url": "https://giphy.com/gifs/cat-jump-13",
+   "src": "@/media/gifs/913",
+   "proxy_src": "@/media/gifs/913",
+   "width": 500,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 500,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/913",
+     "proxy_src": "@/media/gifs/913",
+     "width": 500,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g14",
+   "slug": "cat-jump-14",
+   "provider": "giphy",
+   "title": "Cat jump 14",
+   "url": "https://giphy.com/gifs/cat-jump-14",
+   "src": "@/media/gifs/914",
+   "proxy_src": "@/media/gifs/914",
+   "width": 320,
+   "height": 240,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/914",
+     "proxy_src": "@/media/gifs/914",
+     "width": 320,
+     "height": 240
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g15",
+   "slug": "cat-jump-15",
+   "provider": "giphy",
+   "title": "Cat jump 15",
+   "url": "https://giphy.com/gifs/cat-jump-15",
+   "src": "@/media/gifs/915",
+   "proxy_src": "@/media/gifs/915",
+   "width": 200,
+   "height": 350,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/915",
+     "proxy_src": "@/media/gifs/915",
+     "width": 200,
+     "height": 350
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g16",
+   "slug": "cat-jump-16",
+   "provider": "giphy",
+   "title": "Cat jump 16",
+   "url": "https://giphy.com/gifs/cat-jump-16",
+   "src": "@/media/gifs/916",
+   "proxy_src": "@/media/gifs/916",
+   "width": 480,
+   "height": 200,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/916",
+     "proxy_src": "@/media/gifs/916",
+     "width": 480,
+     "height": 200
+    }
+   },
+   "placeholder": null
+  },
+  {
+   "id": "g17",
+   "slug": "cat-jump-17",
+   "provider": "giphy",
+   "title": "Cat jump 17",
+   "url": "https://giphy.com/gifs/cat-jump-17",
+   "src": "@/media/gifs/917",
+   "proxy_src": "@/media/gifs/917",
+   "width": 300,
+   "height": 300,
+   "media": {
+    "webm": {
+     "src": "@/media/gifs/102",
+     "proxy_src": "@/media/gifs/102",
+     "width": 300,
+     "height": 300
+    },
+    "gif": {
+     "src": "@/media/gifs/917",
+     "proxy_src": "@/media/gifs/917",
+     "width": 300,
+     "height": 300
+    }
+   },
+   "placeholder": null
+  }
+ ],
+ "GET /gifs/suggest": [
+  "cat jump",
+  "cat fall",
+  "funny cat"
+ ],
+ "POST /gifs/register-share": {},
+ "GET /stickers/7990000000000000001/source": {
+  "id": "5900000000000000001",
+  "name": "Open place",
+  "icon": null,
+  "features": [
+   "DISCOVERABLE"
+  ]
+ },
+ "GET /emojis/1990000000000000001/source": {
+  "id": "5900000000000000002",
+  "name": "Closed place",
+  "icon": null,
+  "features": []
+ },
+ "PATCH /users/@me/memes/8000000000000000001": {
+  "id": "8000000000000000001",
+  "user_id": "1000000000000000001",
+  "name": "New name",
+  "alt_text": "A cat that laughs",
+  "tags": [
+   "cat",
+   "fun"
+  ],
+  "attachment_id": "8100000000000000001",
+  "filename": "cat.png",
+  "content_type": "image/png",
+  "content_hash": "hash1",
+  "size": 1001,
+  "width": 600,
+  "height": 400,
+  "duration": null,
+  "is_gifv": false,
+  "url": "@/media/attachments/1",
+  "gif_slug": null,
+  "gif_provider": null,
+  "media": null,
+  "placeholder": null
+ },
+ "DELETE /users/@me/memes/8000000000000000001": {},
+ "POST /channels/3000000000000000001/messages/9000000000000000001/memes": {
+  "id": "8000000000000000001",
+  "user_id": "1000000000000000001",
+  "name": "Laughing cat",
+  "alt_text": "A cat that laughs",
+  "tags": [
+   "cat",
+   "fun"
+  ],
+  "attachment_id": "8100000000000000001",
+  "filename": "cat.png",
+  "content_type": "image/png",
+  "content_hash": "hash1",
+  "size": 1001,
+  "width": 600,
+  "height": 400,
+  "duration": null,
+  "is_gifv": false,
+  "url": "@/media/attachments/1",
+  "gif_slug": null,
+  "gif_provider": null,
+  "media": null,
+  "placeholder": null
+ },
+ "PATCH /guilds/5000000000000000001/emojis/1600000000000000000": {},
+ "DELETE /guilds/5000000000000000001/emojis/1600000000000000000": {},
+ "PATCH /guilds/5000000000000000001/stickers/700000000000000000": {},
+ "DELETE /guilds/5000000000000000001/stickers/700000000000000000": {},
+ "POST /guilds/5000000000000000001/stickers": {
+  "id": "700000000000000099",
+  "name": "Red dot",
+  "animated": false
+ }
+}

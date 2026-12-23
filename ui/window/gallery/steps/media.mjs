@@ -62,8 +62,8 @@ export default {
 	'viewer/one': [
 		`click ${picture}`, 'wait 700', `hover ${button('Zoom in')}`, 'wait 300', press(`${button('Zoom in')}`), 'wait 1200',
 		press(`${button('Zoom in')}`), 'wait 1200', 'mouse 450 300', 'wait 400', wheel, 'down', 'mouse 380 250', 'wait 200', 'up', 'wait 300',
-		`click ${zoomed}`, 'wait 1300', press(`${button('Zoom in')}`), 'wait 1200', press(`${button('Zoom out')}`), 'wait 1200', press(`${button('Rotate clockwise')}`), 'wait 700', press(`${button('Rotate counterclockwise')}`), 'wait 700',
-		press(`${button('Rotate counterclockwise')}`), 'wait 700', press(`${button('Reset media position')}`), 'wait 1300', 'press Tab', 'press Tab', 'press Escape', 'wait 300',
+		`click ${zoomed}`, 'wait 1300', press(`${button('Zoom in')}`), 'wait 1200', press(`${button('Zoom out')}`), 'wait 1200', press(`${button('Rotate clockwise')}`), 'wait 700', press(`${button('Rotate anticlockwise')}`), 'wait 700',
+		press(`${button('Rotate anticlockwise')}`), 'wait 700', press(`${button('Reset media position')}`), 'wait 1300', 'press Tab', 'press Tab', 'press Escape', 'wait 300',
 	],
 	'viewer/several': [
 		`click ${picture}`, 'wait 700', 'press ArrowRight', 'wait 700', `click ${zoomed}`, 'wait 1300', 'press ArrowRight', 'wait 1300',

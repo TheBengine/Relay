@@ -11,7 +11,7 @@ use base::{tr, Str};
 use css::ContextMenu as styles;
 use shared::messaging::message_copy_text_utils::refresh_attachment_urls_in_text;
 use state::emoji::emoji_types::FlatEmoji;
-use state::messaging::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
+use crate::reactions::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
 use state::messaging::saved_message_commands;
 use state::slots::{self, MenuFor, MessageMenu};
 use state::{Channel, Message};
@@ -111,7 +111,7 @@ pub fn MessageContextMenu(
     let selection = use_kept_selection(&message);
     let close_menu = use_context_menu_close();
     let speech = use_speech();
-    let rights = get_message_permissions(&message, source_channel.as_ref());
+    let rights = get_message_permissions(&message, source_channel.clone());
     let channel = rights.as_ref().map(|may| may.channel.clone()).or(source_channel);
     let is_sent = message.state == message_states::SENT;
     let can_react = is_sent && rights.as_ref().is_some_and(|may| may.can_add_reactions);

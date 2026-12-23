@@ -2,11 +2,12 @@
 // From fluxer_app/src/features/expressions/components/modals/AddFavoriteMemeModal.tsx, EditFavoriteMemeModal.tsx
 // and meme_form/MemeFormFields.tsx
 
-use super::tag_list_field::TagListField;
+
 use base::constants::limit_constants::MAX_FAVORITE_MEME_TAGS;
 use base::wire::Field;
 use base::{tr, Id};
 use css::EditFavoriteMemeModal as styles;
+use shared::expressions::tag_list_field::TagListField;
 use state::expressions::favorite_meme::FavoriteMeme;
 use state::expressions::favorite_meme_commands::*;
 use state::users;
@@ -14,6 +15,7 @@ use std::rc::Rc;
 use ui::commands::modal_commands;
 use ui::components::form::{use_form, use_form_submit, Form, FormHandle, Input, Rules, Textarea};
 use ui::dialogs::{modal, ModalSize};
+use ui::i18n::Trans;
 use ui::{field, Button, ButtonVariant};
 use view::prelude::*;
 
@@ -41,7 +43,7 @@ fn MemeFormFields(form: FormHandle<FormInputs>) -> Node {
                 autoFocus={true} type="text" label={tr!("Name")} placeholder={tr!("My awesome media")} maxLength={100}
                 error={form.error("name")} required={true} />
             <Textarea data-flx="expressions.meme-form.meme-form-fields.textarea"
-                {..form.register(field!(alt_text), alt_text)} label={tr!("Alt text")} placeholder={tr!("Describe the media")}
+                {..form.register(field!(alt_text), alt_text)} name="altText" label={tr!("Alt text")} placeholder={tr!("Describe the media")}
                 maxLength={500} minRows={3.0} maxRows={6.0} error={form.error("alt_text")} />
             <TagListField tags={tags.value} onChange={tags.on_change} limit={tag_limit as usize} />
         </>
@@ -103,11 +105,11 @@ fn AddFavoriteMemeModal(meme: NewFavoriteMeme) -> Node {
             <modal::Footer data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.modal-footer">
                 <Button variant={ButtonVariant::Secondary} onClick={modal_commands::pop}
                     data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.button.pop">
-                    {tr!("Cancel")}
+                    <Trans>{tr!("Cancel")}</Trans>
                 </Button>
                 <Button onClick={save} disabled={cannot_save}
                     data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.button.save">
-                    {tr!("Save")}
+                    <Trans>{tr!("Save")}</Trans>
                 </Button>
             </modal::Footer>
         </modal::Root>
@@ -153,9 +155,9 @@ fn EditFavoriteMemeModal(meme: Rc<FavoriteMeme>) -> Node {
             </modal::Content>
             <modal::Footer data-flx="expressions.edit-favorite-meme-modal.modal-footer">
                 <Button variant={ButtonVariant::Secondary} onClick={modal_commands::pop}
-                    data-flx="expressions.edit-favorite-meme-modal.button.pop">{tr!("Cancel")}</Button>
+                    data-flx="expressions.edit-favorite-meme-modal.button.pop"><Trans>{tr!("Cancel")}</Trans></Button>
                 <Button onClick={save} disabled={cannot_save}
-                    data-flx="expressions.edit-favorite-meme-modal.button.save">{tr!("Save")}</Button>
+                    data-flx="expressions.edit-favorite-meme-modal.button.save"><Trans>{tr!("Save")}</Trans></Button>
             </modal::Footer>
         </modal::Root>
     }

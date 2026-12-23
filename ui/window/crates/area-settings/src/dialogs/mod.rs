@@ -5,4 +5,3 @@ mod all_settings_renderer;
 mod client_info;
 mod css_highlight_search;
 pub mod desktop_settings_view;
-mod settings_status_badge;

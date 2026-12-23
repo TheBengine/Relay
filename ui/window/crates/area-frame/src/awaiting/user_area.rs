@@ -88,12 +88,7 @@ pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback) -> Node +
     context_menu_commands::open_from_event(event, render, ContextMenuConfig::default());
 }
 
-/// features/ui/components/NotificationDot.tsx
-#[component]
-pub fn NotificationDot(class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
-    jsx! { <span className={cx![css::NotificationDot::dot, class_name]} aria-hidden="true" data-flx="ui.notification-dot.dot" {..rest} /> }
-}
-
+pub use shared::notification_dot::NotificationDot;
 pub use shared::typing::Typing;
 
 // ---- layers ----
@@ -117,9 +112,22 @@ pub fn show_info_toast(text: Str, timeout_ms: u32) {
     ui::commands::toast_commands::create_toast(ToastProps::new(ToastType::Info, text).timeout(timeout_ms as i32));
 }
 /// lib/overlay/OverlayContextMenu.tsx: opens `GuildMemberContextMenu` or `UserContextMenu`; `false` when nobody knows the person
-pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Option<Id>, _channel: Option<Id>) -> bool {
-    let _known = state::users().get_user(user);
-    false
+pub fn open_person_context_menu(event: &web::MouseEvent, user: Id, guild: Option<Id>, channel: Option<Id>) -> bool {
+    use state::slots::{MemberShown, MenuFor, GUILD_MEMBER_CONTEXT_MENU, USER_CONTEXT_MENU};
+    let Some(user) = untracked(|| state::users().get_user(user)) else { return false };
+    if !GUILD_MEMBER_CONTEXT_MENU.is_filled() || !USER_CONTEXT_MENU.is_filled() {
+        return false;
+    }
+    let menu = move |on_close: Callback| match guild {
+        Some(guild) => {
+            GUILD_MEMBER_CONTEXT_MENU.call(MenuFor { about: MemberShown { user: user.clone(), guild, channel, member: None }, on_close })
+        }
+        None => USER_CONTEXT_MENU.call(MenuFor { about: user.clone(), on_close }),
+    };
+    let Some(target) = event.target().and_then(|target| target.dyn_into::<HtmlElement>().ok()) else { return false };
+    let point = Some((f64::from(event.client_x()), f64::from(event.client_y())));
+    ui::commands::context_menu_commands::open_for_element(&target, menu, point, Default::default());
+    true
 }
 /// features/ui/state/Modal.ts `hasModalOpen`
 pub fn has_modal_open() -> bool {

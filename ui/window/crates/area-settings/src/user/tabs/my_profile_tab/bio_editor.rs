@@ -78,7 +78,7 @@ pub fn BioEditor(
             }
             taken
         });
-        EMOJI_PICKER.call(EmojiPick { channel: None, for_reaction: false, on_select, on_close })
+        EMOJI_PICKER.call(EmojiPick { on_select, on_close, channel: None, as_reaction: false })
     });
     let (value, segments) = use_memo((initial_value.clone(), hydration), || markdown_to_segments(&initial_value, bio_flags()));
     let error = error_message.filter(|error| !error.is_empty());

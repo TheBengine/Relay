@@ -367,11 +367,15 @@ impl Style {
     pub fn with(mut self, name: impl Into<Str>, value: impl IntoAttr) -> Self {
         let name = name.into();
         let list = Rc::make_mut(&mut self.0);
-        list.retain(|(known, _)| *known != name);
-        if let Attr::Text(value) = value.into_attr() {
-            if !value.is_empty() {
-                list.push((name, value));
+        // What is said again keeps its place, as in a JavaScript object.
+        let at = list.iter().position(|(known, _)| *known == name);
+        match (value.into_attr(), at) {
+            (Attr::Text(value), Some(at)) if !value.is_empty() => list[at].1 = value,
+            (Attr::Text(value), None) if !value.is_empty() => list.push((name, value)),
+            (_, Some(at)) => {
+                list.remove(at);
             }
+            _ => {}
         }
         self
     }
@@ -547,6 +551,11 @@ pub struct ElementRef {
     read: Rc<dyn Fn() -> Option<web_sys::Element>>,
 }
 impl ElementRef {
+    /// One that is looked up when asked for; `of` is the element it belongs to.
+    pub fn found<T: 'static>(of: Ref<Option<T>>, read: impl Fn() -> Option<web_sys::Element> + 'static) -> Self {
+        Self { id: of.id(), read: Rc::new(read) }
+    }
+
     pub fn get(&self) -> Option<web_sys::Element> {
         (self.read)()
     }
