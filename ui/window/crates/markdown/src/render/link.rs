@@ -15,7 +15,8 @@ use ui::FocusRing;
 use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
 use view::prelude::*;
 
-fn is_trusted(url: &str) -> bool {
+/// `isTrustedExternalUrl`
+pub fn is_trusted(url: &str) -> bool {
     web_sys::Url::new(url).is_ok_and(|url| lookup().trusts(&url.hostname()))
 }
 
@@ -35,6 +36,15 @@ fn destination(url: Str, untrusted: bool) -> Callback<(), Node> {
             </span>
         }
     })
+}
+
+#[component]
+pub fn LinkDestinationTooltip(url: Str, untrusted: bool, children: Node) -> Node {
+    jsx! {
+        <Tooltip text={destination(url, untrusted)} position={TooltipPosition::Bottom} maxWidth={TooltipMaxWidth::Xl}>
+            {children}
+        </Tooltip>
+    }
 }
 
 /// `text` is what stands for the address, already drawn.
@@ -121,5 +131,5 @@ pub(super) fn Link(url: Str, text: Option<Node>, drawing: Rc<Drawing>) -> Node {
     if !has_text {
         return element;
     }
-    jsx! { <Tooltip text={destination(url, is_untrusted)} position={TooltipPosition::Bottom} maxWidth={TooltipMaxWidth::Xl}>{element}</Tooltip> }
+    jsx! { <LinkDestinationTooltip url={url} untrusted={is_untrusted}>{element}</LinkDestinationTooltip> }
 }

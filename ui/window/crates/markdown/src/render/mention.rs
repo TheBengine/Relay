@@ -30,7 +30,7 @@ fn label(icon: Option<Node>, text: impl IntoNode) -> Node {
 }
 
 pub(super) fn channel_icon(channel: Option<Id>, kind: u32, class: &'static str, flx: &'static str) -> Node {
-    slots::CHANNEL_ICON.call(ChannelIcon { channel, kind, class_name: class.into(), data_flx: flx.into() })
+    slots::CHANNEL_ICON.call(ChannelIcon { channel, kind, class_name: class.into(), data_flx: flx.into(), size: None })
 }
 
 /// A mention nobody can press.

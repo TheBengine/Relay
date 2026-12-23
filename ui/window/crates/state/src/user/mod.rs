@@ -2,6 +2,7 @@
 
 pub mod account_gates;
 pub mod account_limit_utils;
+pub mod account_tier_prompt;
 pub mod advanced_settings;
 pub mod avatar_utils;
 pub mod custom_status;
@@ -20,6 +21,7 @@ pub mod profile_guild_membership;
 pub mod profile_utils;
 pub mod recovery_kit_commands;
 pub mod recovery_kit_status;
+pub mod settings_utils;
 pub mod status_expiry;
 pub mod status_page;
 pub mod unread_inbox_visibility;

@@ -5,6 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use ui::relay_dialogs::{self, FlowFieldKind, FlowNumber, FlowText};
 use view::Str;
 
 /// `join`, `invite`, `host_setup`, `handover`, `relay_account`, `password_reset`, `sign_in`, `keep_place`.
@@ -42,6 +43,22 @@ impl FlowBlock {
     }
 }
 
+impl From<FlowBlock> for relay_dialogs::FlowBlock {
+    fn from(block: FlowBlock) -> Self {
+        match block {
+            FlowBlock::Text { text } => Self::Text(text),
+            FlowBlock::Note { text } => Self::Note(text),
+            FlowBlock::Success { text } => Self::Success(text),
+            FlowBlock::Error { text } => Self::Error(text),
+            FlowBlock::Warning { title, text } => Self::Warning { title, text },
+            FlowBlock::Status { text, busy } => Self::Status { text, busy },
+            FlowBlock::Code { text, copy } => Self::Code { text, copy },
+            FlowBlock::Progress { value, text } => Self::Progress { value, text },
+            FlowBlock::Link { text, url } => Self::Link { text, url },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct FlowOption {
     pub value: Str,
@@ -50,6 +67,12 @@ pub struct FlowOption {
     pub description: Option<Str>,
     #[serde(default)]
     pub disabled: bool,
+}
+
+impl From<FlowOption> for relay_dialogs::FlowOption {
+    fn from(FlowOption { value, label, description, disabled }: FlowOption) -> Self {
+        Self { value, label, description, disabled }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -114,6 +137,25 @@ impl FlowField {
             | Self::Number { id, .. }
             | Self::Select { id, .. } => id,
         }
+    }
+}
+
+impl From<FlowField> for relay_dialogs::FlowField {
+    fn from(field: FlowField) -> Self {
+        let text = |TextField { value, placeholder, max, error, .. }| FlowText { value, placeholder, max, error };
+        let all = |options: Vec<FlowOption>| options.into_iter().map(Into::into).collect();
+        let id = field.id().clone();
+        let (label, kind) = match field {
+            FlowField::Text(field) => (field.label.clone(), FlowFieldKind::Text(text(field))),
+            FlowField::Password(field) => (field.label.clone(), FlowFieldKind::Password(text(field))),
+            FlowField::Choice { label, value, options, error, .. } => (label, FlowFieldKind::Choice { value, options: all(options), error }),
+            FlowField::Check { label, description, value, .. } => (label, FlowFieldKind::Check { description, value }),
+            FlowField::Number { label, value, min, max, step, unit, default, disabled, .. } => {
+                (label, FlowFieldKind::Number(FlowNumber { value, min, max, step, unit, default, disabled }))
+            }
+            FlowField::Select { label, value, options, .. } => (label, FlowFieldKind::Select { value, options: all(options) }),
+        };
+        Self { id, label, kind }
     }
 }
 

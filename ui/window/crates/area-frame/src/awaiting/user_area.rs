@@ -10,6 +10,7 @@ use ui::commands::modal_commands;
 use ui::components::BaseAvatar;
 use ui::keybind_hint::KeyCombo;
 use ui_base::theme::windows_font;
+use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
 use view::prelude::*;
 
 // ---- people, status, names ----
@@ -95,22 +96,7 @@ pub fn NotificationDot(class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
     jsx! { <span className={cx![css::NotificationDot::dot, class_name]} aria-hidden="true" data-flx="ui.notification-dot.dot" {..rest} /> }
 }
 
-/// features/channel/components/ChannelTyping.tsx `Typing`
-#[component]
-pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("var(--typing-indicator-color, var(--text-chat))")] color: Str) -> Node {
-    use css::Typing as styles;
-    let scale = size / 40.0;
-    let rem = ui::theme::rem_from_px;
-    jsx! {
-        <svg x={3.75 * scale} y={7.5 * scale} width={rem(17.5 * scale)} height={rem(5.0 * scale)} viewBox="0 0 20 5"
-            className={class_name} style={style! { "color" => color.clone() }} role="img"
-            aria-label={base::tr!("Typing indicator")} data-flx="channel.typing.img">
-            <circle cx="2.5" cy="2.5" r="2.5" className={styles::dot} fill={color.clone()} data-flx="channel.typing.dot" />
-            <circle cx="8.75" cy="2.5" r="2.5" className={styles::dot} fill={color.clone()} data-flx="channel.typing.dot--2" />
-            <circle cx={15} cy="2.5" r="2.5" className={styles::dot} fill={color} data-flx="channel.typing.dot--3" />
-        </svg>
-    }
-}
+pub use shared::typing::Typing;
 
 // ---- layers ----
 
@@ -133,6 +119,13 @@ pub fn VoiceOverlays() -> Node {
 /// features/ui/state/LayerManager.ts `init`
 pub fn start_layer_manager() {
     ui::state::layer_manager().init();
+    ui_base::state::above::set_close_all_modals(modal_commands::pop_all);
+    connect_focus_blockers(FocusBlockers {
+        has_modal_open: Rc::new(has_modal_open),
+        has_popouts_open: Rc::new(has_popouts_open),
+        is_media_viewer_open: Rc::new(media_viewer_open),
+        is_quick_switcher_open: Rc::new(quick_switcher_open),
+    });
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
 pub fn show_info_toast(text: Str, _timeout_ms: u32) {

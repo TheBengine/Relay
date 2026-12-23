@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {MessageAttachments} from '@app/features/channel/components/MessageAttachments';
+import {MessageViewContextProvider} from '@app/features/channel/components/MessageViewContext';
+import Channels from '@app/features/channel/state/Channels';
+import {Message} from '@app/features/messaging/models/MessagingMessage';
+import './markdown';
+import texts from '../../texts/media.json';
+import {log, scene} from '../scene';
+
+const all = JSON.parse(JSON.stringify(texts).replaceAll('"@/', `"${location.origin}/`));
+for (const [name, more] of Object.entries(all as Record<string, any>)) {
+	scene(name, () => {
+		const message = new Message({
+			id: '9000000000000000001', channel_id: '3000000000000000001', type: 0, flags: 0, content: '',
+			timestamp: '2026-01-02T03:04:05.000Z', pinned: false, mention_everyone: false,
+			author: {id: '1000000000000000001', username: 'alex', discriminator: '0001', flags: 0}, ...more,
+		} as any);
+		const value = {channel: Channels.getChannel('3000000000000000001'), message, handleDelete: () => log('delete')} as any;
+		return <MessageViewContextProvider value={value}><MessageAttachments /></MessageViewContextProvider>;
+	});
+}
