@@ -7,7 +7,7 @@ use super::search_engines::EngineSections;
 use crate::set;
 use base::tr;
 use icons::{GearIcon, Weight};
-use state::search::url_template_providers::ProviderKind;
+use state::search::url_template_providers::SearchProviderMode;
 use ui::commands::modal_commands;
 use ui::components::switch_group::{SwitchGroup, SwitchGroupItem};
 use ui::dialogs::modal;
@@ -22,7 +22,7 @@ pub enum Configure {
     MediaButtons,
     ExpressionAutocomplete,
     InputButtons,
-    Providers(ProviderKind),
+    Providers(SearchProviderMode),
 }
 
 impl Configure {
@@ -32,9 +32,9 @@ impl Configure {
             Self::MediaButtons => "media-buttons",
             Self::ExpressionAutocomplete => "expression-autocomplete",
             Self::InputButtons => "input-buttons",
-            Self::Providers(ProviderKind::Text) => "search-engines",
-            Self::Providers(ProviderKind::Translate) => "translators",
-            Self::Providers(ProviderKind::Image) => "reverse-image-search",
+            Self::Providers(SearchProviderMode::Text) => "search-engines",
+            Self::Providers(SearchProviderMode::Translate) => "translators",
+            Self::Providers(SearchProviderMode::Image) => "reverse-image-search",
         }
     }
 }

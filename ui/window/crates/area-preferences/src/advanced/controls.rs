@@ -13,7 +13,7 @@ use base::{tr, wire};
 use shared::confirm_modal::{ConfirmModal, Work};
 use state::expressions::favorite_gif::favorite_gif;
 use state::notification::inbox::inbox;
-use state::search::url_template_providers::ProviderKind;
+use state::search::url_template_providers::SearchProviderMode;
 use state::user::privacy_preferences::privacy_preferences;
 use state::user::settings_utils::settings_search_index::SearchableSettingItem;
 use state::user::user_guild_settings_commands::update_guild_settings;
@@ -68,9 +68,9 @@ pub fn advanced_setting_control(item: &SearchableSettingItem) -> Option<Control>
         "chat-settings-media-buttons" => configure(Configure::MediaButtons),
         "chat-settings-expression-autocomplete" => configure(Configure::ExpressionAutocomplete),
         "chat-settings-input-buttons" => configure(Configure::InputButtons),
-        "chat-settings-search-engines" => configure(Configure::Providers(ProviderKind::Text)),
-        "chat-settings-translators" => configure(Configure::Providers(ProviderKind::Translate)),
-        "chat-settings-reverse-image-search" => configure(Configure::Providers(ProviderKind::Image)),
+        "chat-settings-search-engines" => configure(Configure::Providers(SearchProviderMode::Text)),
+        "chat-settings-translators" => configure(Configure::Providers(SearchProviderMode::Translate)),
+        "chat-settings-reverse-image-search" => configure(Configure::Providers(SearchProviderMode::Image)),
         "chat-settings-strip-tracking" => Control::Switch(jsx! { <StripTrackingParametersControl /> }),
         "chat-settings-trust-domains" => Control::Switch(jsx! { <TrustAllExternalLinksControl /> }),
         "chat-settings-convert-emoticons" => Control::Switch(jsx! { <ConvertEmoticonsControl compact /> }),
