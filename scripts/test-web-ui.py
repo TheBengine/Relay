@@ -41,11 +41,16 @@ COMMUNITY = "The Commons"
 HELLO = "Hello from the server side."
 REPLY = "Hello from the window."
 
-# Devices for a machine without a sound card: they swallow sound and give silence.
+# Devices for a machine without a sound card: they swallow sound; the first
+# gives silence and the second gives noise.
 DEVICES = ("relay_test_one", "relay_test_two")
-ASOUNDRC = "".join(
-    f'pcm.{name} {{ type null hint {{ show on description "{name}" }} }}\n' for name in DEVICES
-)
+ASOUNDRC = """
+pcm.relay_test_one { type null hint { show on description "relay_test_one" } }
+pcm.relay_test_two {
+  type file slave.pcm null file /dev/null infile /dev/urandom format raw
+  hint { show on description "relay_test_two" }
+}
+"""
 
 # What the browser answers when the page is just being replaced.
 LOADING = ("navigated or closed", "context was destroyed", "Cannot find context", "default execution context")
@@ -201,16 +206,16 @@ class Walk:
     def see(self, text, seconds=40):
         self.until(f'"{text}" on the page', lambda: self.has(text), seconds)
 
-    def try_click(self, text, last=False):
+    def try_click(self, text, last=False, button="left"):
         spot = self.page.evaluate(f"{CLICK}({json.dumps(text)}, {json.dumps(last)})")
         if not spot:
             return False
         for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
-            self.page.call("Input.dispatchMouseEvent", type=kind, x=spot[0], y=spot[1], button="left", clickCount=1)
+            self.page.call("Input.dispatchMouseEvent", type=kind, x=spot[0], y=spot[1], button=button, clickCount=1)
         return True
 
-    def click(self, text, last=False, seconds=30):
-        self.until(f'a click on "{text}"', lambda: self.try_click(text, last), seconds)
+    def click(self, text, last=False, seconds=30, button="left"):
+        self.until(f'a click on "{text}"', lambda: self.try_click(text, last, button), seconds)
 
     def in_call(self, server, room, muted, deafened=False):
         """In `room`, and the microphone stays as the person left it. The
@@ -247,6 +252,66 @@ class Walk:
             self.key("Escape", 27)
             self.key("Escape", 27)
             time.sleep(0.5)
+
+    def saved_sound(self):
+        """Relay's own saved voice settings."""
+        self.page.evaluate(
+            "void window.__relayHost.call('audio.settings.get').then(all => { window.__sound = all.saved; })"
+        )
+        time.sleep(0.3)
+        return self.page.evaluate("window.__sound")
+
+    def change_sound(self):
+        """The volumes, noise filter, level and push-to-talk in the menus of a
+        call are Relay's own, start at what is saved and change nothing else."""
+        before = self.saved_sound()
+        value = lambda label: self.page.evaluate(
+            f"Number(document.querySelector('[role=slider][aria-label=\"{label}\"]')?.getAttribute('aria-valuenow'))"
+        )
+        wanted = dict(before)
+        for menu, label, key in (
+            ("Input settings", "Input volume", "microphone_gain"),
+            ("Output settings", "Output volume", "playback_volume"),
+        ):
+            self.click(menu)
+            self.see(label)
+            now = round(before[key] * 100)
+            self.until(f"{label} at the saved {now}%", lambda: round(value(label)) == now)
+            self.page.evaluate(f"document.querySelector('[role=slider][aria-label=\"{label}\"]').focus()")
+            for _ in range(3):
+                self.key("PageDown", 34)
+            wanted[key] = (now - 30) / 100
+            if key == "microphone_gain":
+                meter = "document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')"
+                self.until("a moving input level", lambda: int(self.page.evaluate(meter) or 0) > 0)
+            self.until(f"{label} in Relay", lambda: abs(self.saved_sound()[key] - wanted[key]) < 0.001)
+            self.done(key)
+            self.key("Escape", 27)
+            time.sleep(0.5)
+        self.click("Input settings")
+        self.click("Noise suppression")
+        self.click("None", last=True)
+        wanted["noise_suppression"] = False
+        self.until("the noise filter off in Relay", lambda: self.saved_sound()["noise_suppression"] is False)
+        self.done("noise")
+        self.key("Escape", 27)
+        self.key("Escape", 27)
+        time.sleep(0.5)
+        for mode in ("push_to_talk", before["transmission"]):
+            self.click("Mute microphone", last=False, button="right")
+            self.click("Push-to-talk")
+            self.until(f"{mode} in Relay", lambda: self.saved_sound()["transmission"] == mode)
+            self.done(f"mode-{mode}")
+            self.key("Escape", 27)
+            time.sleep(0.5)
+        after = self.saved_sound()
+        changed = {
+            key: after[key]
+            for key in after
+            if after[key] != wanted[key] and not (isinstance(after[key], float) and abs(after[key] - wanted[key]) < 0.001)
+        }
+        if changed:
+            self.stop(f"the menus also changed {changed}")
 
     def write(self, field, text):
         """Types into the last such field of the open dialog, over what is there."""
@@ -335,6 +400,7 @@ def walk(page, server, address, out):
     steps.done("call")
     steps.choose_device("Input settings", "Input device", "input")
     steps.choose_device("Output settings", "Output device", "output")
+    steps.change_sound()
     steps.click("Disconnect")
     steps.until("the end of the call", lambda: not steps.has("In voice chat"))
 
