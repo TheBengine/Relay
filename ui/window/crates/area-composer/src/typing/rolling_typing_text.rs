@@ -41,9 +41,9 @@ fn get_typing_names(typing_users: &[Rc<User>], channel: &Channel, display_names:
     };
     let mut names = typing_users.iter().take(TYPING_ROLLING_MAX_NAMES).enumerate().map(name);
     match (names.next(), names.next(), names.next()) {
-        (Some(a), Some(b), Some(c)) => jsx! { <>{a}<Trans>", "</Trans>{b}<Trans>" and "</Trans>{c}<Trans>" are typing..."</Trans></> },
-        (Some(a), Some(b), None) => jsx! { <>{a}<Trans>" and "</Trans>{b}<Trans>" are typing..."</Trans></> },
-        (a, ..) => jsx! { <>{a}<Trans>" is typing..."</Trans></> },
+        (Some(a), Some(b), Some(c)) => jsx! { <>{a}<Trans>", "</Trans>{b}<Trans>" and "</Trans>{c}<Trans>" are typing…"</Trans></> },
+        (Some(a), Some(b), None) => jsx! { <>{a}<Trans>" and "</Trans>{b}<Trans>" are typing…"</Trans></> },
+        (a, ..) => jsx! { <>{a}<Trans>" is typing…"</Trans></> },
     }
 }
 
