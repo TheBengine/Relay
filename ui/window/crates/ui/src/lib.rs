@@ -33,7 +33,7 @@ pub mod toast;
 pub mod warning_alert;
 
 pub use button::{Button, ButtonVariant};
-pub use pending::{FocusRing, Tooltip};
+pub use pending::{FocusRing, ScrollAxis, Scroller, Tooltip};
 pub use ui_base::{accessibility, dnd, floating, hooks, motion, overlay, popover, scroller, theme, virtual_list};
 
 pub mod utils;

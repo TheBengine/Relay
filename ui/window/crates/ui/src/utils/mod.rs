@@ -9,6 +9,7 @@ pub mod image_retention;
 pub mod ime_composition_utils;
 pub mod lru;
 pub mod password_manager_autocomplete;
+pub mod platform_helpers;
 pub mod status_types;
 pub mod text_input_edit_utils;
 pub mod use_image_recovery;
