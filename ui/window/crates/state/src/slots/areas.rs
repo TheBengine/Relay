@@ -59,6 +59,8 @@ crate::slots! {
     // P5 area-media
     /// `MessageAttachments`: everything of a message below its text.
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+    /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
+    pub MEDIA_VIEWER(()) -> Node;
 
     // P6 area-actions
     /// `MessageReactions`: the row of reactions below a message.
@@ -67,6 +69,12 @@ crate::slots! {
     pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
     /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
     pub MESSAGE_MENU(MessageMenu) -> Node;
+    /// `getMessagePermissions`; the channel when it is not the one the store knows.
+    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `requestMessageReply`
+    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
+    /// `requestMessageForward`: opens the window that asks where to.
+    pub FORWARD_MESSAGE(MessageForward);
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
 
@@ -254,10 +262,29 @@ pub struct MessageMenu {
     pub on_close: Callback<()>,
     /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
     pub inline_media_items: Option<Node>,
+    /// `mediaHandlers`: copying and opening the address, before the submenu; only where there is one.
+    pub media_links: Option<Node>,
     /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
     pub inline_sticker_items: Option<Node>,
-    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu "More media actions".
     pub media_submenu: Option<Node>,
+    pub hide_reply: bool,
+}
+/// What the media viewer offers to do with a message (`getMessagePermissions`).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct MessageAbilities {
+    pub can_reply: bool,
+    pub can_forward: bool,
+}
+#[derive(Clone)]
+pub struct MessageForward {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// Only these files and previews of it; both empty: the whole message.
+    pub attachment_ids: Vec<Id>,
+    pub embed_indices: Vec<usize>,
+    /// Told whether the window goes to where it was sent.
+    pub on_success: Option<Callback<bool>>,
 }
 #[derive(Clone)]
 pub struct StickerPopout {

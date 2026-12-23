@@ -146,7 +146,7 @@ pub fn has_popouts_open() -> bool {
 }
 /// features/ui/state/MediaViewer.ts `isOpen`
 pub fn media_viewer_open() -> bool {
-    false
+    state::slots::MEDIA_VIEWER_IS_OPEN.is_filled() && state::slots::MEDIA_VIEWER_IS_OPEN.call(())
 }
 /// features/search/state/QuickSwitcher.ts `getIsOpen`
 pub fn quick_switcher_open() -> bool {
