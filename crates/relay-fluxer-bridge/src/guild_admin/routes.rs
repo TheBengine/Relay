@@ -505,67 +505,178 @@ pub fn follow_up_path(path: &str, first_result: &Value) -> Option<String> {
     Some(path.replacen("{created}", id, 1))
 }
 
+/// A list Relay keeps an order of: all categories, or the channels of one
+/// kind in one category (or outside every category).
+#[derive(Clone, PartialEq, Eq)]
+enum OrderedList {
+    Categories,
+    Channels {
+        kind: String,
+        category: Option<String>,
+    },
+}
+
+/// One row of the window's channel list: a category, or a channel of the
+/// guild's own list.
+struct ListedChannel {
+    relay_id: String,
+    fluxer_id: String,
+    list: OrderedList,
+    position: i64,
+}
+
+impl ListedChannel {
+    /// The category it is shown in; categories themselves are in none.
+    fn category(&self) -> Option<&str> {
+        match &self.list {
+            OrderedList::Categories => None,
+            OrderedList::Channels { category, .. } => category.as_deref(),
+        }
+    }
+}
+
+/// Every row in the order the window sorts by: position, then id
+/// (`compareChannelOrdering`), and inside a category text before voice.
+fn listed_channels(ids: &mut dyn Ids, view: &CommunityView) -> Vec<ListedChannel> {
+    let mut rows: Vec<ListedChannel> = Vec::new();
+    for category in view.categories {
+        rows.push(ListedChannel {
+            relay_id: category.id.clone(),
+            fluxer_id: view.channel_id(ids, &category.id),
+            list: OrderedList::Categories,
+            position: category.position,
+        });
+    }
+    for channel in &view.bootstrap.channels {
+        if model::type_of(view, channel).is_none() {
+            continue;
+        }
+        rows.push(ListedChannel {
+            relay_id: channel.id.clone(),
+            fluxer_id: view.channel_id(ids, &channel.id),
+            list: OrderedList::Channels {
+                kind: channel.kind.clone(),
+                category: channel.category_id.clone(),
+            },
+            position: channel.position,
+        });
+    }
+    rows.sort_by_cached_key(|row| {
+        let voice = matches!(&row.list, OrderedList::Channels { kind, category: Some(_) } if kind == "voice");
+        (
+            voice,
+            row.position,
+            row.fluxer_id.parse::<u64>().unwrap_or(u64::MAX),
+        )
+    });
+    rows
+}
+
+/// `PATCH /guilds/{id}/channels`. The window sends the one row that was
+/// dragged, with its new category and the row now above it
+/// (`preceding_sibling_id`, `null` for the top). Relay moves a row before
+/// another one of the same list.
 fn move_channels(ids: &mut dyn Ids, view: &CommunityView, body: &Value) -> Option<Plan> {
     let Some(moves) = body.as_array() else {
         return bad("Send a list of channel positions");
     };
     if view.categories.is_empty() && !moves.is_empty() {
         // Without the category list a category cannot be told from a channel.
-        if moves.iter().any(|m| {
+        let named = moves.iter().any(|m| {
             m["id"]
                 .as_str()
                 .and_then(|id| view.relay_channel(ids, id))
                 .is_some_and(|id| !view.bootstrap.channels.iter().any(|c| c.id == id))
-        }) {
+        });
+        if named {
             return Some(Plan::Fetch {
                 server_id: view.server_id().to_owned(),
                 what: Fetch::Categories,
             });
         }
     }
-    // Fluxer sends the new order of a whole list. Relay moves one item before
-    // another: walk the requested order back to front so each item is placed
-    // before the one that follows it.
-    let mut ordered: Vec<(String, Option<Option<String>>, i64)> = Vec::new();
+    let rows = listed_channels(ids, view);
+    let mut ordered = Vec::new();
     for item in moves {
-        let Some(id) = item["id"]
+        let Some(row) = item["id"]
             .as_str()
-            .and_then(|id| view.relay_channel(ids, id))
+            .and_then(|id| rows.iter().find(|row| row.fluxer_id == id))
         else {
             continue;
         };
-        let parent = match item.get("parent_id") {
-            Some(Value::Null) => Some(None),
-            Some(Value::String(p)) => Some(view.relay_channel(ids, p)),
-            _ => None,
+        let list = match (&row.list, item.get("parent_id")) {
+            (OrderedList::Channels { kind, .. }, Some(parent)) => {
+                let category = match parent.as_str() {
+                    None => None,
+                    Some(parent) => match rows
+                        .iter()
+                        .find(|r| r.fluxer_id == parent && r.list == OrderedList::Categories)
+                    {
+                        Some(category) => Some(category.relay_id.clone()),
+                        None => return bad("Unknown category"),
+                    },
+                };
+                OrderedList::Channels {
+                    kind: kind.clone(),
+                    category,
+                }
+            }
+            (list, _) => list.clone(),
         };
         let position = item["position"].as_i64().unwrap_or(i64::MAX);
-        ordered.push((id, parent, position));
+        ordered.push((row, list, item.get("preceding_sibling_id"), position));
     }
-    ordered.sort_by_key(|(_, _, position)| *position);
+    ordered.sort_by_key(|(.., position)| *position);
+    // Without the row above, the items are the new order of their lists: walk
+    // it back to front so each is placed before the one that follows it.
+    let mut placed: Vec<(OrderedList, String)> = Vec::new();
     let mut list = Vec::new();
-    let mut next_channel: Option<String> = None;
-    let mut next_category: Option<String> = None;
-    for (id, parent, _) in ordered.iter().rev() {
-        if view.category(id).is_some() {
-            list.push(RelayCall::new(
+    for (row, target, above, _) in ordered.into_iter().rev() {
+        let before = match above {
+            Some(above) => {
+                let shown_in = match &target {
+                    OrderedList::Categories => None,
+                    OrderedList::Channels { category, .. } => category.as_deref(),
+                };
+                let siblings: Vec<&ListedChannel> = rows
+                    .iter()
+                    .filter(|r| r.relay_id != row.relay_id && r.category() == shown_in)
+                    .collect();
+                // The row above can be of another list, such as the last text
+                // channel over the first voice channel.
+                let from = match above.as_str() {
+                    None => 0,
+                    Some(above) => match siblings.iter().position(|r| r.fluxer_id == above) {
+                        Some(index) => index + 1,
+                        None => return bad("The channel above is not in that category"),
+                    },
+                };
+                siblings[from..]
+                    .iter()
+                    .find(|r| r.list == target)
+                    .map(|r| r.relay_id.clone())
+            }
+            None => placed
+                .iter()
+                .rev()
+                .find(|(list, _)| *list == target)
+                .map(|(_, id)| id.clone()),
+        };
+        let id = &row.relay_id;
+        list.push(match &target {
+            OrderedList::Categories => RelayCall::new(
                 Method::Put,
                 format!("/api/categories/{id}/move"),
-                json!({"before_id": next_category}),
-            ));
-            next_category = Some(id.clone());
-        } else {
-            let mut body = json!({"before_id": next_channel});
-            if let Some(parent) = parent {
-                body["category_id"] = json!(parent.clone().unwrap_or_default());
-            }
-            list.push(RelayCall::new(
+                json!({"before_id": before}),
+            ),
+            // Always name the category: leaving it out means "none".
+            OrderedList::Channels { category, .. } => RelayCall::new(
                 Method::Put,
                 format!("/api/channels/{id}/move"),
-                body,
-            ));
-            next_channel = Some(id.clone());
-        }
+                json!({"before_id": before, "category_id": category}),
+            ),
+        });
+        placed.push((target, id.clone()));
     }
     calls(view, list, Reply::NoContent)
 }

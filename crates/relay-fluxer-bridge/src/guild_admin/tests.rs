@@ -753,29 +753,143 @@ fn channel_edits_and_slowmode_rules() {
     assert_eq!(deleted[0].path, "/api/categories/cat-1");
 }
 
+/// Root: text a, b, voice lounge. Talk: text c, d, voice e, f. Then category
+/// More.
+fn arranged() -> Fixture {
+    let mut f = Fixture::new(bootstrap());
+    f.categories.push(Category {
+        id: "cat-2".into(),
+        name: "More".into(),
+        position: 1,
+    });
+    let talk = Some("cat-1");
+    f.bootstrap.channels = [
+        ("a", "text", None, 0),
+        ("b", "text", None, 1),
+        ("lounge", "voice", None, 0),
+        ("c", "text", talk, 0),
+        ("d", "text", talk, 1),
+        ("e", "voice", talk, 0),
+        ("f", "voice", talk, 1),
+    ]
+    .map(|(id, kind, category, position): (&str, &str, Option<&str>, i64)| Channel {
+        id: id.into(),
+        name: id.into(),
+        kind: kind.into(),
+        category_id: category.map(str::to_owned),
+        position,
+        ..Default::default()
+    })
+    .to_vec();
+    f
+}
+
 #[test]
-fn reordering_places_each_channel_before_the_next() {
-    let f = Fixture::new(bootstrap());
+fn a_dragged_channel_lands_where_it_was_dropped() {
+    let f = arranged();
     let (_d, mut ids) = ids();
     let g = guild(&f, &mut ids);
     let view = f.view();
-    let general = view.channel_id(&mut ids, "general");
-    let lounge = view.channel_id(&mut ids, "lounge");
-    let cat = view.channel_id(&mut ids, "cat-1");
+    for (dragged, category, above, before) in [
+        // Outside every category.
+        ("b", None, None, Some("a")),
+        ("a", None, Some("b"), None),
+        // Within a category, and into one.
+        ("d", Some("cat-1"), None, Some("c")),
+        ("a", Some("cat-1"), Some("c"), Some("d")),
+        ("a", Some("cat-1"), Some("d"), None),
+        // The first voice channel lies under the last text channel.
+        ("f", Some("cat-1"), Some("d"), Some("e")),
+        ("lounge", Some("cat-1"), Some("e"), Some("f")),
+        // An empty category, and out of one.
+        ("c", Some("cat-2"), None, None),
+        ("c", None, Some("a"), Some("b")),
+    ] {
+        let mut flake = |id: &str| view.channel_id(&mut ids, id);
+        let item = json!([{
+            "id": flake(dragged),
+            "parent_id": category.map(&mut flake),
+            "preceding_sibling_id": above.map(&mut flake),
+            "lock_permissions": false,
+            "position": 0,
+        }]);
+        let calls = relay_calls(run(
+            &f,
+            &mut ids,
+            "PATCH",
+            &format!("/guilds/{g}/channels"),
+            item,
+        ));
+        assert_eq!(
+            calls,
+            [RelayCall::new(
+                Method::Put,
+                format!("/api/channels/{dragged}/move"),
+                json!({"before_id": before, "category_id": category})
+            )],
+            "{dragged} into {category:?} under {above:?}"
+        );
+    }
+}
+
+#[test]
+fn a_dragged_category_lands_where_it_was_dropped() {
+    let f = arranged();
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let view = f.view();
+    let talk = view.channel_id(&mut ids, "cat-1");
+    let more = view.channel_id(&mut ids, "cat-2");
+    let path = format!("/guilds/{g}/channels");
+    for (dragged, above, relay, before) in [
+        (&more, None, "cat-2", Some("cat-1")),
+        (&talk, Some(&more), "cat-1", None),
+    ] {
+        let item = json!([{"id": dragged, "parent_id": null, "preceding_sibling_id": above}]);
+        assert_eq!(
+            relay_calls(run(&f, &mut ids, "PATCH", &path, item)),
+            [RelayCall::new(
+                Method::Put,
+                format!("/api/categories/{relay}/move"),
+                json!({"before_id": before})
+            )]
+        );
+    }
+    // A row that is not where the window says it is moves nothing.
+    let item = json!([{"id": view.channel_id(&mut ids, "a"), "parent_id": talk, "preceding_sibling_id": more}]);
+    assert_eq!(
+        answered(run(&f, &mut ids, "PATCH", &path, item)).status,
+        400
+    );
+}
+
+#[test]
+fn a_whole_new_order_places_each_channel_before_the_next() {
+    let f = arranged();
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let view = f.view();
+    let mut flake = |id: &str| view.channel_id(&mut ids, id);
+    let order = json!([
+        {"id": flake("d"), "position": 0},
+        {"id": flake("c"), "position": 1},
+        {"id": flake("b"), "position": 2, "parent_id": null},
+    ]);
     let calls = relay_calls(run(
         &f,
         &mut ids,
         "PATCH",
         &format!("/guilds/{g}/channels"),
-        json!([{"id": lounge, "position": 0, "parent_id": cat}, {"id": general, "position": 1}]),
+        order,
     ));
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[0].path, "/api/channels/general/move");
-    assert_eq!(calls[0].body, json!({"before_id": null}));
-    assert_eq!(calls[1].path, "/api/channels/lounge/move");
+    let bodies: Vec<(&str, &Value)> = calls.iter().map(|c| (c.path.as_str(), &c.body)).collect();
     assert_eq!(
-        calls[1].body,
-        json!({"before_id": "general", "category_id": "cat-1"})
+        bodies,
+        [
+            ("/api/channels/b/move", &json!({"before_id": null, "category_id": null})),
+            ("/api/channels/c/move", &json!({"before_id": null, "category_id": "cat-1"})),
+            ("/api/channels/d/move", &json!({"before_id": "c", "category_id": "cat-1"})),
+        ]
     );
 }
 
