@@ -24,7 +24,6 @@ use state::guild::self_assignable_roles::should_show_self_assignable_roles_entry
 use state::input::keyboard_utils::is_keyboard_activation_key;
 use state::navigation::routes;
 use state::slots::{self, ErrorDialog, SidebarThreads, VoiceChannel};
-use state::user::user_guild_settings_commands::toggle_channel_collapsed;
 use state::{channels, permission, read_states, thread_guilds, user_guild_settings, Channel, Guild};
 use ui::commands::context_menu_commands;
 use ui::unread_indicators::ScrollIndicatorOverlay;
@@ -279,10 +278,9 @@ struct Rows {
 
 impl Rows {
     fn row(&self, channel: &Rc<Channel>, is_collapsed: bool, grouped: bool) -> Node {
-        let (guild_id, id) = (self.guild.id, channel.id);
-        let toggle = channel.is_guild_category().then(|| Callback::new(move |()| toggle_channel_collapsed(Some(guild_id), id)));
+        let id = channel.id;
         jsx! {
-            <ChannelItem key={id} guild={self.guild.clone()} channel={channel.clone()} isCollapsed={is_collapsed} onToggle={toggle}
+            <ChannelItem key={id} guild={self.guild.clone()} channel={channel.clone()} isCollapsed={is_collapsed}
                 isDraggingAnything={self.is_dragging_anything} activeDragItem={self.active_drag_item}
                 onChannelDrop={self.on_drop.clone()} onDragStateChange={self.on_drag_state.clone()}
                 isSelectedByPath={self.view.selected == Some(id)} grouped={grouped} />

@@ -6,6 +6,7 @@ use crate::attrs::{Attr, Attrs, Handler, RefTarget, Style};
 use crate::dom;
 use crate::events;
 use crate::hooks::Hook;
+use crate::make;
 use crate::node::{ComponentNode, ElementNode, Node};
 use crate::schedule::{self, Waiting, When};
 use crate::text::Str;
@@ -67,6 +68,10 @@ pub(crate) fn by_id(id: u32) -> Option<Rc<Instance>> {
         return None;
     }
     BY_ID.with(|known| known.borrow().get(&id).and_then(Weak::upgrade))
+}
+
+fn next_id() -> u32 {
+    NEXT_ID.with(|next| next.replace(next.get().wrapping_add(1).max(1)))
 }
 
 /// The component that is rendering now.
@@ -155,12 +160,17 @@ impl Instance {
     // ---- making ----
 
     fn mount(node: Node, parent: &Rc<Instance>, host: &web_sys::Node, before: Before, svg: bool) -> Rc<Instance> {
-        let (mut svg, mut dom, mut component, mut provided) = (svg, None, None, None);
+        let (mut svg, mut dom, mut id, mut component, mut provided) = (svg, None, 0, None, None);
         match &node {
-            Node::Text(text) => dom = Some(dom::document().create_text_node(text).into()),
+            Node::Text(text) => dom = Some(make::text_into(host, before().as_ref(), text).into()),
             Node::Element(node) => {
                 svg |= node.tag == "svg";
-                dom = Some(dom::create(node.tag, svg).into());
+                let is_told = |(name, value): &(Str, Attr)| matches!(value, Attr::On(_)) || matches!(name.as_str(), "value" | "checked");
+                if node.attrs.list().iter().any(is_told) || parent.leads_to_portal() {
+                    id = next_id();
+                }
+                let plain = node.attrs.list().iter().filter(|(name, value)| is_plain(name, value));
+                dom = Some(make::element(node.tag, svg, id, plain.map(|(name, value)| (name, value))).into());
             }
             Node::Component(_) => {
                 component = Some(ComponentState {
@@ -187,27 +197,26 @@ impl Instance {
             node: RefCell::new(node.clone()),
             children: RefCell::default(),
             dom,
-            id: Cell::new(0),
+            id: Cell::new(id),
             svg,
             component,
             provided,
             told: RefCell::default(),
         });
         match &node {
-            Node::Empty => {}
-            Node::Text(_) => insert(host, instance.dom.as_ref().expect("made above"), before),
+            Node::Empty | Node::Text(_) => {}
             Node::Element(node) => {
                 let element = instance.element().expect("made above");
-                instance.patch_attrs(&element, &Attrs::new(), &node.attrs);
+                if id != 0 {
+                    BY_ID.with(|known| known.borrow_mut().insert(id, Rc::downgrade(&instance)));
+                }
+                instance.first_attrs(&element, &node.attrs);
                 if matches!(node.tag, "input" | "textarea") {
                     if let Some(Attr::Bool(true)) = node.attrs.get("checked") {
                         // Only what it starts with becomes the attribute.
                         dom::set_property(&element, "defaultChecked", &true.into());
                     }
                     events::field_made(&element);
-                }
-                if parent.leads_to_portal() {
-                    instance.identify(&element);
                 }
                 instance.apply_children(&node.children, &element, &|| None, instance.svg_inside());
                 if node.tag == "select" {
@@ -252,7 +261,7 @@ impl Instance {
     /// Lets events find their way from the element to this instance.
     fn identify(self: &Rc<Self>, element: &Element) {
         if self.id.get() == 0 {
-            let id = NEXT_ID.with(|next| next.replace(next.get().wrapping_add(1).max(1)));
+            let id = next_id();
             self.id.set(id);
             BY_ID.with(|known| known.borrow_mut().insert(id, Rc::downgrade(self)));
             dom::tag(element, id);
@@ -450,6 +459,18 @@ impl Instance {
         self.change_refs(new.attrs.refs());
     }
 
+    /// What [`make::element`] has not written already.
+    fn first_attrs(self: &Rc<Self>, element: &Element, attrs: &Attrs) {
+        let rest = || attrs.list().iter().filter(|(name, value)| !is_plain(name, value) && !matches!(value, Attr::None));
+        for (name, value) in rest().filter(|(name, _)| !is_held(name)) {
+            self.write(element, name, value, None);
+        }
+        // As in `patch_attrs`.
+        for (name, value) in rest().filter(|(name, _)| is_held(name)) {
+            self.write(element, name, value, None);
+        }
+    }
+
     fn patch_attrs(self: &Rc<Self>, element: &Element, old: &Attrs, new: &Attrs) {
         for (name, value) in old.list() {
             if !matches!(value, Attr::On(_) | Attr::Refs(_) | Attr::None) && new.get(name).is_none() {
@@ -541,6 +562,7 @@ impl Instance {
         for (place, child) in old.iter().enumerate() {
             if !used[place] {
                 child.unmount(true);
+                schedule::drop_later(vec![child.clone()]);
             }
         }
         // Until the next new child that stays, everything is inserted before the same node.
@@ -604,9 +626,9 @@ impl Instance {
             Node::Portal(_) => true,
             _ => remove,
         };
-        for child in self.children.take() {
-            child.unmount(inside);
-        }
+        let children = self.children.take();
+        children.iter().for_each(|child| child.unmount(inside));
+        schedule::drop_later(children);
         if let Node::Portal(node) = &node {
             events::portal_closed(&node.into);
         }
@@ -677,13 +699,24 @@ fn check_keys(nodes: &[Node], parent: &Rc<Instance>) {
     }
 }
 
+/// Written as it is, whatever the element.
+fn is_plain(name: &str, value: &Attr) -> bool {
+    let is_kept = match value {
+        // Long ones, such as a picture written out in its address, are not worth keeping.
+        Attr::Text(Str::Shared(text)) => text.len() <= 300,
+        Attr::Text(_) | Attr::Bool(_) => true,
+        _ => false,
+    };
+    is_kept && !is_held(name) && !matches!(name, "innerHTML" | "muted" | "autofocus")
+}
+
 /// What a field holds, or starts with.
 fn is_held(name: &str) -> bool {
     matches!(name, "value" | "checked" | "default_value" | "default_checked")
 }
 
 /// Attributes that are there or not, whatever their value.
-fn is_switch(name: &str) -> bool {
+pub(crate) fn is_switch(name: &str) -> bool {
     matches!(
         name,
         "allowfullscreen" | "async" | "autofocus" | "autoplay" | "checked" | "controls" | "default" | "defer"

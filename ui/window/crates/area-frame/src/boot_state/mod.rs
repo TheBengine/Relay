@@ -80,7 +80,8 @@ fn clear(account_key: &str) {
 
 async fn read(account_key: &str) -> Option<BootState> {
     let bytes = js::read(account_key, READ_BUDGET_MS).await.ok()?.dyn_into::<js_sys::Uint8Array>().ok()?;
-    match serde_json::from_slice(&bytes.to_vec()) {
+    // As text: a second reader, for bytes, would make every struct in it once more (docs/MEASURES.md).
+    match serde_json::from_str(&String::from_utf8_lossy(&bytes.to_vec())) {
         Ok(kept) => Some(kept),
         Err(error) => {
             LOG.warn(format!("What was kept of the last visit cannot be read: {error}"));

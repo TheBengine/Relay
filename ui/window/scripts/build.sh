@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # scripts/build.sh <crate> [--release] [--out <folder>]: cargo, wasm-bindgen and (for a release) wasm-opt.
+# KEEP_NAMES=1 keeps the names of functions in a release, for a profile (compare/switch.js).
 # Uses wasm-bindgen (the version in Cargo.lock) and wasm-opt from $RW_HOME/bin, see scripts/setup.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,5 +18,5 @@ wasm-bindgen --target web --no-typescript $([ $profile = dev ] && echo --keep-de
 if [ $profile = release ]; then
 	# The features are named one by one: "-all" writes a form that Chromium does not load.
 	file="$out/${crate//-/_}_bg.wasm"
-	wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --enable-simd "$file" -o "$file.opt" && mv "$file.opt" "$file"
+	wasm-opt -O3 ${KEEP_NAMES:+-g} --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --enable-simd "$file" -o "$file.opt" && mv "$file.opt" "$file"
 fi

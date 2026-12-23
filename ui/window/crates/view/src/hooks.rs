@@ -8,15 +8,16 @@ use crate::context::Context;
 use crate::handle::{release, Handle};
 use crate::instance::{current, Instance};
 use crate::schedule::When;
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 pub(crate) enum Hook {
-    /// A value behind a `Copy` handle.
-    Kept(u64),
+    /// A value behind a `Copy` handle, and which type it has.
+    Kept(u64, TypeId),
     Effect(Effect),
-    Memo(Box<dyn Any>),
+    /// `None` until its first value is made.
+    Memo(Option<Box<dyn Any>>),
     Context(Option<Weak<Instance>>),
 }
 
@@ -29,7 +30,7 @@ pub(crate) struct Effect {
 
 impl Hook {
     pub fn release(self) {
-        if let Hook::Kept(id) = self {
+        if let Hook::Kept(id, _) = self {
             release(id);
         }
     }
@@ -158,17 +159,88 @@ pub fn use_state<T: 'static>(init: impl FnOnce() -> T) -> State<T> {
 
 #[cfg_attr(debug_assertions, track_caller)]
 fn use_handle<T: 'static>(init: impl FnOnce() -> T) -> Handle<T> {
-    // The typed handle is kept next to its id so that it can be given back.
-    let (_, _, handle) = hook(
-        |_| Hook::Memo(Box::new(Handle::new(init()))),
+    match known_handle(TypeId::of::<T>()) {
+        Some(id) => Handle::from_id(id),
+        None => {
+            // `init` may use anything except hooks.
+            let handle = Handle::new(init());
+            remember_handle(handle.id(), TypeId::of::<T>());
+            handle
+        }
+    }
+}
+
+// The parts of the hooks that need no type: made once, not for every use.
+
+/// The next hook is a handle. `None` in the first render, which then calls [`remember_handle`].
+#[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
+fn known_handle(of: TypeId) -> Option<u64> {
+    let instance = current();
+    let state = instance.component();
+    let place = state.next_hook.replace(state.next_hook.get() + 1);
+    #[cfg(debug_assertions)]
+    same_order(&instance, place, std::panic::Location::caller());
+    let hooks = state.hooks.borrow();
+    match hooks.get(place) {
+        None => None,
+        Some(Hook::Kept(id, known)) if *known == of => Some(*id),
+        Some(_) => wrong_order(),
+    }
+}
+
+#[inline(never)]
+fn remember_handle(id: u64, of: TypeId) {
+    current().component().hooks.borrow_mut().push(Hook::Kept(id, of));
+}
+
+/// The next hook is a memo; `look` sees what it holds.
+#[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
+fn look_at_memo(look: &mut dyn FnMut(&dyn Any)) -> (Rc<Instance>, usize) {
+    let (instance, place, ()) = hook(
+        |_| Hook::Memo(None),
         |hook| match hook {
-            Hook::Memo(kept) => kept.downcast_ref::<Handle<T>>().copied(),
-            _ => None,
+            Hook::Memo(None) => {}
+            Hook::Memo(Some(kept)) => look(&**kept),
+            _ => wrong_order(),
         },
     );
-    let handle = handle.unwrap_or_else(|| wrong_order());
-    hook(|_| Hook::Kept(handle.id()), |_| ());
-    handle
+    (instance, place)
+}
+
+#[inline(never)]
+fn remember_memo(instance: &Instance, place: usize, kept: Box<dyn Any>) {
+    instance.component().hooks.borrow_mut()[place] = Hook::Memo(Some(kept));
+}
+
+/// The next hook is an effect; whether it is to run, judged by `same` from what it depended on.
+#[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
+fn look_at_effect(same: &dyn Fn(&dyn Any) -> bool) -> Option<(Rc<Instance>, usize)> {
+    let (instance, place, changed) = hook(
+        |_| Hook::Effect(Effect::default()),
+        |hook| {
+            let Hook::Effect(effect) = hook else { wrong_order() };
+            !effect.deps.as_ref().is_some_and(|known| same(&**known))
+        },
+    );
+    changed.then_some((instance, place))
+}
+
+#[inline(never)]
+fn ask_for_effect(
+    (instance, place): (Rc<Instance>, usize),
+    deps: Box<dyn Any>,
+    run: Box<dyn FnOnce() -> Cleanup>,
+    when: When,
+) {
+    let state = instance.component();
+    if let Some(Hook::Effect(effect)) = state.hooks.borrow_mut().get_mut(place) {
+        effect.deps = Some(deps);
+        effect.run = Some(run);
+    }
+    state.asked.borrow_mut().push((place, when));
 }
 
 // ---- refs ----
@@ -236,20 +308,15 @@ pub fn use_ref<T: 'static>(init: impl FnOnce() -> T) -> Ref<T> {
 /// again by themselves; name them in `deps`, or use [`use_computed`].
 #[cfg_attr(debug_assertions, track_caller)]
 pub fn use_memo<D: PartialEq + 'static, T: Clone + 'static>(deps: D, make: impl FnOnce() -> T) -> T {
-    let (instance, place, kept) = hook(
-        |_| Hook::Memo(Box::new(None::<(D, T)>)),
-        |hook| match hook {
-            Hook::Memo(kept) => match kept.downcast_ref::<Option<(D, T)>>() {
-                Some(Some((known, value))) if *known == deps => Some(value.clone()),
-                Some(_) => None,
-                None => wrong_order(),
-            },
-            _ => wrong_order(),
-        },
-    );
-    kept.unwrap_or_else(|| {
+    let mut found = None;
+    let (instance, place) = look_at_memo(&mut |kept| match kept.downcast_ref::<(D, T)>() {
+        Some((known, value)) if *known == deps => found = Some(value.clone()),
+        Some(_) => {}
+        None => wrong_order(),
+    });
+    found.unwrap_or_else(|| {
         let value = make();
-        instance.component().hooks.borrow_mut()[place] = Hook::Memo(Box::new(Some((deps, value.clone()))));
+        remember_memo(&instance, place, Box::new((deps, value.clone())));
         value
     })
 }
@@ -376,20 +443,8 @@ impl PartialEq for Always {
 
 #[cfg_attr(debug_assertions, track_caller)]
 fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static, when: When) {
-    let (instance, place, changed) = hook(
-        |_| Hook::Effect(Effect::default()),
-        |hook| {
-            let Hook::Effect(effect) = hook else { wrong_order() };
-            let changed = effect.deps.as_ref().and_then(|known| known.downcast_ref::<D>()) != Some(&deps);
-            if changed {
-                effect.deps = Some(Box::new(deps));
-                effect.run = Some(Box::new(move || run().into_cleanup()));
-            }
-            changed
-        },
-    );
-    if changed {
-        instance.component().asked.borrow_mut().push((place, when));
+    if let Some(place) = look_at_effect(&|known| known.downcast_ref::<D>() == Some(&deps)) {
+        ask_for_effect(place, Box::new(deps), Box::new(move || run().into_cleanup()), when);
     }
 }
 

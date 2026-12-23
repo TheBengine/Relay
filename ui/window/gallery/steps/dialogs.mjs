@@ -24,7 +24,9 @@ export default {
 	'dialogs/presets': each(['instant', 'quick', 'slide', 'slot'], 'press Escape'),
 	'dialogs/parts': ['click #initial', 'press Tab', 'press Tab', 'click [data-flx="app.modal.inset-close-button.inset-close-button"]', 'press Escape', 'click #parts', close, 'press Escape', 'click #label', 'press Escape'],
 	'dialogs/stacked': ['focus #open', 'press Enter', 'click #more-1', 'click #more-2', 'press Escape', 'press Escape', 'click #more-1', click(20, 300), 'press Escape', 'click #open', 'click #more-1', 'click #more-2', 'click #all-3', 'press Tab'],
-	'dialogs/background': ['click #user', 'click #over-user-settings', 'press Escape', 'click #again-user-settings', 'click #channel-user-settings', 'press Escape', 'press Escape', 'click #user', 'press Escape'],
+	'dialogs/background': ['click #user', 'click #over-user-settings', 'press Escape', 'click #again-user-settings', 'click #channel-user-settings', 'press Escape', 'press Escape', 'click #user', 'press Escape',
+		// Tab goes on in the window that is on top again.
+		'click #user', 'click #over-user-settings', 'press Tab', 'press Escape', 'press Tab', 'press Tab', 'press Tab', 'press Shift+Tab', 'press Escape'],
 	'dialogs/commands': [
 		'click #keyed', 'click #count', 'click #b-top', 'click #b-keyed', 'click #b-update', 'click #b-other', 'click #o-top', 'click #o-counted', on('b-by-type'), 'click #o-counted', on('b-other'), on('o-all-by-type'), 'press Escape', 'press Escape',
 		'click #keyed', 'click #b-other', 'click #o-key', 'press Escape', 'click #keyed', 'click #b-key',

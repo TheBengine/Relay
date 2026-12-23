@@ -6,6 +6,8 @@
 //! The person may choose the formats of any country, so writing is left to
 //! the browser's `Intl`. The server's own form is read and written by [`crate::wire::When`].
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub const SECOND: f64 = 1000.0;
@@ -34,7 +36,12 @@ function get(kind, locale, options) {
 }
 export function intl_date(locale, options, at) { return get('DateTimeFormat', locale, options).format(at); }
 export function intl_part(locale, options, at, type) { return get('DateTimeFormat', locale, options).formatToParts(at).find(p => p.type === type)?.value ?? ''; }
-export function intl_12_hours(locale) { return get('DateTimeFormat', locale, '{"hour":"numeric"}').resolvedOptions().hour12 === true; }
+const hours = new Map();
+export function intl_12_hours(locale) {
+	let is_12 = hours.get(locale);
+	if (is_12 === undefined) hours.set(locale, is_12 = get('DateTimeFormat', locale, '{"hour":"numeric"}').resolvedOptions().hour12 === true);
+	return is_12;
+}
 export function intl_number(locale, options, n) { return get('NumberFormat', locale, options).format(n); }
 export function intl_relative(locale, options, n, unit) { return get('RelativeTimeFormat', locale, options).format(n, unit); }
 export function intl_list(locale, options, items) { return get('ListFormat', locale, options).format(items); }
@@ -55,8 +62,17 @@ extern "C" {
 }
 
 /// `new Intl.DateTimeFormat(locale, options).format(at)`; the options are written as JSON.
+/// The last ones are kept: a list of messages asks for the same dates each time it is shown.
 pub fn date(at: f64, locale: &str, options: &str) -> String {
-    intl_date(locale, options, at)
+    const MOST: usize = 4000;
+    thread_local!(static WRITTEN: RefCell<HashMap<String, String>> = RefCell::default());
+    let key = format!("{}|{locale}|{options}", at.to_bits());
+    WRITTEN.with_borrow_mut(|written| {
+        if written.len() >= MOST {
+            written.clear();
+        }
+        written.entry(key).or_insert_with(|| intl_date(locale, options, at)).clone()
+    })
 }
 
 /// `new Intl.NumberFormat(locale, options).format(number)`, for numbers in the person's own format.

@@ -3,6 +3,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tests-page", "tests-host", "tests-keys", "tests-state"]
+exclude = ["libraries"]
 
 [workspace.package]
 version = "0.0.0"
@@ -257,6 +258,10 @@ web-sys = { version = "0.3", features = [
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
+
+# Three lines shorter than the published one: libraries/README.md.
+[patch.crates-io]
+serde_json = { path = "libraries/serde_json" }
 
 [profile.dev]
 debug = "line-tables-only"

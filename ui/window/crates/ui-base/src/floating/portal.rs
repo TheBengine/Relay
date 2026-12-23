@@ -54,15 +54,9 @@ pub fn FloatingPortal(root: Option<HtmlElement>, children: Node) -> Node {
     let node = use_portal_node(root);
     let manager = use_state(|| None::<bool>);
     let managed = manager.get();
-    // A window under another one has let go of its manager. In the source its listeners come too late to see the
-    // focus leave; here they would see it, and Tab would find nothing in the window once it is on top again.
-    let was_managed = use_ref(|| false);
-    if managed.is_some() {
-        was_managed.set(true);
-    }
     // Tab goes by what is in the portal, unless the focus is in there already.
     use_effect((node.clone(), managed.is_some()), with!((node) move || {
-        let node = node.filter(|_| managed.is_none() && !was_managed.get());
+        let node = node.filter(|_| managed.is_none());
         node.map_or(Vec::new(), |node| {
             let listen = |kind, manage: fn(&web::Element)| {
                 Listener::with(&node, kind, Listen::CAPTURE, with!((node) move |event: web::FocusEvent| {
@@ -75,8 +69,10 @@ pub fn FloatingPortal(root: Option<HtmlElement>, children: Node) -> Node {
             vec![listen("focusin", enable_focus_inside), listen("focusout", disable_focus_inside)]
         })
     }));
+    // Also when it has its manager back, as a window that is on top again: in the source the listeners still see the
+    // focus return, here they are gone by then and Tab would find nothing in the window.
     use_effect((node.clone(), managed), with!((node) move || {
-        if let Some(node) = node.filter(|_| managed != Some(true)) {
+        if let Some(node) = node {
             enable_focus_inside(&node);
         }
     }));

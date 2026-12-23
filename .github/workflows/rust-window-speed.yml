@@ -1,0 +1,177 @@
+name: Rust window's speed on Windows
+
+# Both windows (ui/window and the present one) in the published Relay and in the newest main's, on five standard
+# Windows machines: ui/window/scripts/measure-window.py. For the side project's own branch; never on main.
+on:
+  push:
+    branches: [claude/project-thread-08z3v6]
+    paths:
+      - .github/workflows/rust-window-speed.yml
+      - ui/window/scripts/speed-run.txt
+
+concurrency:
+  group: rust-window-speed
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PUBLISHED: https://github.com/TheBengine/Relay/releases/download/v2.1.1/Relay-Portable.zip
+  PUBLISHED_SHA256: 1b0f3968f105b7bf0b2226cc4cd107a6a639c25ed86f047d1edaf632f4bb5cda
+
+jobs:
+  build:
+    name: Build the window
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      # The same sources are built once, however often the steps on Windows change.
+      - id: made
+        uses: actions/cache@v4
+        with:
+          path: ui/window/dist/app
+          key: rust-window-app-${{ hashFiles('ui/window/crates/**', 'ui/window/Cargo.lock', 'ui/window/Cargo.toml', 'ui/window/scripts/build.sh') }}
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.made.outputs.cache-hit != 'true'
+        with:
+          toolchain: "1.97.0"
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        if: steps.made.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+          key: rust-window-${{ hashFiles('ui/window/Cargo.lock') }}
+      # The versions of scripts/setup.sh.
+      - name: wasm-bindgen and wasm-opt
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          [ -x ~/.cargo/bin/wasm-bindgen ] || cargo install --locked wasm-bindgen-cli --version 0.2.130
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz -o "$RUNNER_TEMP/binaryen.tgz"
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz.sha256 -o "$RUNNER_TEMP/binaryen.sum"
+          echo "$(cut -c1-64 "$RUNNER_TEMP/binaryen.sum")  $RUNNER_TEMP/binaryen.tgz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/binaryen"
+          tar xzf "$RUNNER_TEMP/binaryen.tgz" -C "$RUNNER_TEMP/binaryen" --strip-components 1
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: scripts/build.sh app --release --out dist/app
+        working-directory: ui/window
+        env:
+          CARGO_INCREMENTAL: "0"
+          RW_HOME: /nowhere
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-wasm
+          path: ui/window/dist/app
+          retention-days: 3
+
+  measure:
+    name: Machine ${{ matrix.machine }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # Test copies lie in a draft, which only a token that may write can see. Only the step that fetches gets it.
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: window-wasm
+          path: ui/window/dist/app
+      # From here to "The published Relay" as in rust-window-windows.yml.
+      - name: What Windows 11 has and this machine may lack
+        shell: pwsh
+        run: |
+          Install-WindowsFeature qWave | Format-List Success, RestartNeeded, FeatureResult
+          foreach ($file in 'qwave.dll', 'mf.dll', 'mfplat.dll', 'mfreadwrite.dll', 'webauthn.dll') {
+            if (-not (Test-Path "$env:SystemRoot\System32\$file")) { throw "$file is missing" }
+          }
+      - name: OpenGL without a graphics card
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z -OutFile $package
+          if ((Get-FileHash $package).Hash -ne '351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695') { throw 'Another file than expected.' }
+          7z x $package "-o$env:RUNNER_TEMP\mesa" x64/libgallium_wgl.dll | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\mesa\x64\libgallium_wgl.dll" "$env:SystemRoot\System32\mesadrv.dll"
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key DLL 'mesadrv.dll'
+          foreach ($value in @{DriverVersion = 1; Flags = 1; Version = 2}.GetEnumerator()) {
+            Set-ItemProperty $key $value.Key $value.Value -Type DWord
+          }
+          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+      - name: The published Relay
+        id: relay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = Join-Path $env:RUNNER_TEMP 'relay.zip'
+          curl.exe -sSfL $env:PUBLISHED -o $package
+          if ((Get-FileHash $package).Hash -ne $env:PUBLISHED_SHA256) { throw 'Another file than expected.' }
+          7z x $package "-o$env:RUNNER_TEMP\published" | Out-Null
+          7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
+          python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
+      # Built by test-copy.yml from main, so nothing has to be compiled here.
+      - name: The newest main's Relay
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $got = Join-Path $env:RUNNER_TEMP 'got'
+          python scripts/test-copy.py fetch main --to $got
+          Copy-Item -Recurse "$env:RUNNER_TEMP\published\Relay\dist" "$env:RUNNER_TEMP\newest"
+          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); index=json.loads((got/'index.json').read_text()); print('main at',index['commit']); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in index['files'].items() if name.endswith('.exe')]" $got "$env:RUNNER_TEMP\newest"
+      # Another order on each machine: what is measured first or last has no advantage.
+      - name: Measure
+        shell: pwsh
+        run: |
+          $kinds = @(
+            @('published', 'present'), @('published', 'window'), @('newest', 'present'), @('newest', 'window'))
+          $programs = @{ published = "$env:RUNNER_TEMP\published\Relay\dist"; newest = "$env:RUNNER_TEMP\newest" }
+          $names = @{ published = '2.1.1'; newest = 'main'; present = 'present window'; window = 'Rust window' }
+          $failed = 0
+          foreach ($number in 0..3) {
+            $kind = $kinds[($number + ${{ matrix.machine }}) % 4]
+            python ui/window/scripts/measure-window.py --programs $programs[$kind[0]] --client "$env:RUNNER_TEMP\$($kind[1])" `
+              --out numbers-${{ matrix.machine }}.json --name "$($names[$kind[0]]), $($names[$kind[1]])"
+            if ($LASTEXITCODE) { $failed++ }
+          }
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-${{ matrix.machine }}
+          path: numbers-*.json
+          retention-days: 14
+
+  table:
+    name: All machines
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: numbers-*
+          path: numbers
+          merge-multiple: true
+      - run: python3 ui/window/scripts/measure-window.py --table numbers/*.json | tee -a "$GITHUB_STEP_SUMMARY"

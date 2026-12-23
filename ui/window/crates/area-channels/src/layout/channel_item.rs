@@ -21,6 +21,7 @@ use shared::dnd_types::{DragItem, DragItemType, DropResult};
 use shared::typing::Typing;
 use shared::use_channel_hover_preload::use_channel_hover_preload;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
+use state::user::user_guild_settings_commands::toggle_channel_collapsed;
 use state::channel::channel_organization::is_text_channel;
 use state::channel::link_channel_commands::open_link_channel;
 use state::forum::forum_read_state::has_forum_unread;
@@ -80,13 +81,23 @@ fn VoiceChannelUserCount(current_user_count: u32, user_limit: u32) -> Node {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct RowState {
+    can_manage: bool,
+    can_edit: bool,
+    can_invite: bool,
+    is_muted: bool,
+    is_directly_muted: bool,
+    mention_count: u32,
+    unread: ChannelUnreadState,
+}
+
 /// A category, or a channel, in the list of a community.
 #[component]
 pub fn ChannelItem(
     guild: Rc<Guild>,
     channel: Rc<Channel>,
     is_collapsed: bool,
-    on_toggle: Option<Callback>,
     is_dragging_anything: bool,
     active_drag_item: Option<DragItem>,
     on_channel_drop: Option<Callback<(DragItem, DropResult)>>,
@@ -100,17 +111,29 @@ pub fn ChannelItem(
     let is_category = channel.is_guild_category();
     let is_voice = channel.is_voice_like();
     let preload = use_channel_hover_preload(Some(channel.clone()), Some(guild_id), !is_category);
-    let settings = user_guild_settings();
 
     let voice_drag = active_drag_item.is_some_and(|item| {
         item.kind == DragItemType::Channel && base::rules::guild::is_voice_like(item.channel_type)
     });
     let dimmed = voice_drag && is_text_channel(&channel) && channel.parent_id.is_some();
-    let can_manage = permission().can(Permissions::MANAGE_CHANNELS, &*channel);
-    let can_edit = can_manage || is_voice && permission().can(Permissions::UPDATE_RTC_REGION, &*channel);
-    let can_invite = invite_utils::can_invite_to_channel(Some(id), channel.guild_id);
-    let is_muted = settings.is_guild_or_channel_muted(Some(guild_id), id);
-    let is_directly_muted = settings.is_channel_directly_muted(Some(guild_id), id);
+    // These change with what is read in any channel; only an answer that is another one draws this row again.
+    let known = use_computed(
+        channel.clone(),
+        with!((channel) move || {
+            let settings = user_guild_settings();
+            let can_manage = permission().can(Permissions::MANAGE_CHANNELS, &*channel);
+            RowState {
+                can_manage,
+                can_edit: can_manage || is_voice && permission().can(Permissions::UPDATE_RTC_REGION, &*channel),
+                can_invite: invite_utils::can_invite_to_channel(Some(id), channel.guild_id),
+                is_muted: settings.is_guild_or_channel_muted(Some(guild_id), id),
+                is_directly_muted: settings.is_channel_directly_muted(Some(guild_id), id),
+                mention_count: read_states().get_mention_count(id),
+                unread: unread_state_of(guild_id, &channel),
+            }
+        }),
+    );
+    let RowState { can_manage, can_edit, can_invite, is_muted, is_directly_muted, mention_count, unread } = known;
     let user_limit = channel.user_limit.filter(|limit| *limit > 0 && channel.kind == channel_types::GUILD_VOICE);
 
     let is_focused = use_state(|| false);
@@ -125,8 +148,6 @@ pub fn ChannelItem(
     let is_voice_selected = is_voice && voice.guild == Some(guild_id) && voice.channel == Some(id);
     let is_selected = is_voice_selected || is_selected_by_path;
     let shows_selected = !is_category && is_selected && (!is_voice || is_selected_by_path);
-    let mention_count = read_states().get_mention_count(id);
-    let unread = unread_state_of(guild_id, &channel);
     let severity = match unread {
         _ if is_category => None,
         unread if unread.has_mentions => Some("mention"),
@@ -149,10 +170,7 @@ pub fn ChannelItem(
     let select = use_callback(Always, with!((channel, navigate) move |()| {
         mark_direct_selection(DirectSelectionSurface::ChannelList);
         if channel.is_guild_category() {
-            if let Some(on_toggle) = &on_toggle {
-                on_toggle.run();
-            }
-            return;
+            return toggle_channel_collapsed(Some(guild_id), id);
         }
         if open_link_channel(&channel, Default::default()) {
             return;

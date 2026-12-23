@@ -92,6 +92,11 @@ pub struct HighlightLanguageOption {
 
 /// Every name a person can choose, with the language it stands for, sorted.
 pub fn highlight_language_options() -> Vec<HighlightLanguageOption> {
+    thread_local!(static SORTED: Vec<HighlightLanguageOption> = sorted_options());
+    SORTED.with(Clone::clone)
+}
+
+fn sorted_options() -> Vec<HighlightLanguageOption> {
     let option = |code, canonical_code| HighlightLanguageOption { code, canonical_code };
     let mut options = vec![option(AUTO_DETECT, AUTO_DETECT), option(PLAIN_TEXT, PLAIN_TEXT)];
     options.extend(LANGUAGES.iter().map(|language| option(*language, *language)));
