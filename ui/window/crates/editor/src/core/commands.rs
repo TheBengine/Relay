@@ -33,7 +33,8 @@ pub enum Insertion {
 }
 
 macro_rules! commands {
-    ($($name:ident: $payload:ty;)*) => {$(
+    ($($(#[$doc:meta])* $name:ident: $payload:ty;)*) => {$(
+        $(#[$doc])*
         pub const $name: Command<$payload> = Command::new(stringify!($name));
     )*};
 }

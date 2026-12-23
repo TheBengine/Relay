@@ -23,9 +23,14 @@ export function captures_selection(dom, editor) {
 	for (; dom; dom = dom.parentElement) { if (dom.__lexicalCapturedSelection === true) return true; if (dom.__lexicalKeyOf === editor) return false; }
 	return false;
 }
+export function managed_break(dom) { return dom.__lexicalLineBreak || undefined; }
+export function set_managed_break(dom, br) { dom.__lexicalLineBreak = br; }
+export function has_pair_or_emoji(text) { return /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(text) || /\p{Emoji}/u.test(text); }
 export function create_text(document, text) { return document.createTextNode(text); }
 export function text_data(text) { return text.data; }
 export function replace_data(text, at, remove, insert) { text.replaceData(at, remove, insert); }
+export function add_scroll_top(dom, by) { dom.scrollTop += by; }
+export function caret_from_point(x, y) { const at = document.caretPositionFromPoint?.(x, y, { shadowRoots: [] }); return at ? [at.offsetNode, at.offset] : []; }
 export function current_event() { return window.event ?? undefined; }
 export function base_and_extent(selection, a, ao, f, fo) { try { selection.setBaseAndExtent(a, ao, f, fo); } catch {} }
 export function modify(selection, alter, direction, granularity) { selection.modify(alter, direction, granularity); }
@@ -54,9 +59,16 @@ extern "C" {
     pub fn set_unmanaged(dom: &Node);
     pub fn is_unmanaged(dom: &Node) -> bool;
     pub fn captures_selection(dom: &Node, editor: u32) -> bool;
+    /// The `<br>` that keeps a last empty line open.
+    pub fn managed_break(dom: &Node) -> Option<HtmlElement>;
+    pub fn set_managed_break(dom: &Node, line_break: Option<&HtmlElement>);
+    pub fn has_pair_or_emoji(text: &js_sys::JsString) -> bool;
     pub fn create_text(document: &Document, text: &js_sys::JsString) -> Text;
     pub fn text_data(text: &Text) -> js_sys::JsString;
     pub fn replace_data(text: &Text, at: i32, remove: i32, insert: &js_sys::JsString);
+    pub fn add_scroll_top(dom: &Element, by: f64);
+    /// The node and offset under the mouse; empty when there is none.
+    pub fn caret_from_point(x: f64, y: f64) -> js_sys::Array;
     /// The event the browser is handing out right now.
     pub fn current_event() -> Option<Event>;
     pub fn base_and_extent(selection: &Selection, a: &Node, a_offset: i32, f: &Node, f_offset: i32);

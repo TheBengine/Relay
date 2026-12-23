@@ -10,7 +10,6 @@ use super::state::State;
 use super::{collect, commands, dom, dom_selection, mutations, normalize, reconciler, theme};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
-use wasm_bindgen::prelude::*;
 use web_sys::Event;
 
 pub mod tag {
@@ -133,15 +132,6 @@ pub fn after_update(f: impl FnOnce() + 'static) {
     if let Some(editor) = Active::editor() {
         editor.0.deferred.borrow_mut().push(Box::new(f));
     }
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_name = queueMicrotask)]
-    fn queue_microtask(f: &JsValue);
-}
-pub fn microtask(f: impl FnOnce() + 'static) {
-    queue_microtask(&Closure::once_into_js(f));
 }
 
 impl State {
@@ -532,7 +522,7 @@ fn begin_inner(editor: &Editor, options: UpdateOptions, skip_commit: bool, f: &m
             commit(editor);
         } else if cloned {
             let editor = editor.downgrade();
-            microtask(move || {
+            view::queue_microtask(move || {
                 if let Some(editor) = editor.upgrade() {
                     commit(&editor);
                 }

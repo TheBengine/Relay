@@ -1,3 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! Lexical, as far as the window uses it.
+
+pub mod caret;
+mod collect;
+pub mod commands;
+pub mod delete;
+pub mod dom;
+mod dom_selection;
+pub mod editor;
+mod events;
+mod input;
+mod insert;
+mod mouse;
+mod mutations;
+pub mod node;
+mod normalize;
+pub mod range;
+mod reconciler;
+mod scroll;
+pub mod selection;
+pub mod state;
+mod text;
+pub mod text_dom;
+pub mod theme;
+pub mod tree;
+pub mod update;
 pub mod wide;

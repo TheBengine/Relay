@@ -81,8 +81,10 @@ name = "editor"
 version = "0.0.0"
 dependencies = [
  "base",
+ "indexmap",
  "js-sys",
  "markdown_ast",
+ "rustc-hash",
  "serde",
  "serde_json",
  "view",
