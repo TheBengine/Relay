@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod direct_selection_origin;
 pub mod dnd;
 pub mod frame_context;
 pub mod global_overlays;
