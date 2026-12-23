@@ -86,3 +86,22 @@ fn a_store_is_one_and_the_same() {
     total().set(6);
     assert_eq!(total().get(), 6);
 }
+
+#[test]
+fn a_reader_of_two_computed_values_that_change_together_goes_on_hearing() {
+    let source = Rc::new(Obs::new(1));
+    let doubled = |add: i32| {
+        let source = source.clone();
+        Rc::new(Computed::new(move || source.get() * 2 + add))
+    };
+    let (first, second) = (doubled(0), doubled(1));
+    let sum = {
+        let (first, second) = (first.clone(), second.clone());
+        Rc::new(Computed::new(move || first.get() + second.get()))
+    };
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let (told, both) = (heard.clone(), sum.clone());
+    let _reaction = autorun(move || told.borrow_mut().push((first.get(), second.get(), both.get())));
+    (2..5).for_each(|n| source.set(n));
+    assert_eq!(*heard.borrow(), [(2, 3, 5), (4, 5, 9), (6, 7, 13), (8, 9, 17)]);
+}
