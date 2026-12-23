@@ -3,7 +3,6 @@
 
 //! Shortcuts of keys and mouse buttons while the window has the focus.
 
-use super::awaited::{AwaitedMessageFocus, AwaitedReadStates};
 use super::combo_shortcut_strings::combo_to_combokeys_strings;
 use super::editable_element::*;
 use super::keybind_event_utils::*;

@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/channel/events/ChannelDelete.ts
 
 #[allow(unused_imports)]
-use crate::channel::awaited::*;
 use crate::*;
 use base::wire;
 
