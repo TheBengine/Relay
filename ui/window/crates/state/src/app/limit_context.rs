@@ -36,7 +36,10 @@ pub fn build(traits: Option<&[Str]>, guild_features: Option<&[Str]>, guild_id: O
 }
 
 fn get_guild_features(guild_id: Option<Option<Id>>) -> Vec<Str> {
-    let guild_id = guild_id.flatten(); // LATER: where I am now
+    let guild_id = guild_id.unwrap_or_else(|| {
+        let channel = crate::selected_channel().current_channel_id().and_then(|id| crate::channels().get_channel(id));
+        channel.and_then(|channel| channel.guild_id).or_else(|| crate::selected_guild().selected_guild_id())
+    });
     let guild = guild_id.and_then(|id| crate::guilds().get_guild(id));
     guild.map(|guild| without_empty(&guild.features)).unwrap_or_default()
 }

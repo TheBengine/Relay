@@ -177,25 +177,22 @@ impl Session {
                     session().set_token(token.clone());
                 }
             }
-            Event::Ready(ready) => {
-                let user = &ready.user;
-                session().update_user_data(user.id, |previous| UserData {
-                    username: text(&user.username, previous.map(|data| &data.username)),
-                    discriminator: text(&user.discriminator, previous.map(|data| &data.discriminator)),
-                    global_name: match user.global_name.value() {
-                        Some(name) => Some(name.clone()),
-                        None => previous.and_then(|data| data.global_name.clone()).filter(|_| user.global_name.is_absent()),
-                    },
-                    email: match user.email.value() {
-                        Some(email) => Some(email.clone()),
-                        None => previous.and_then(|data| data.email.clone()).filter(|_| user.email.is_absent()),
-                    },
-                    avatar: user.avatar.value().cloned(),
-                });
-            }
+            Event::Ready(ready) => session().take_user_data(&ready.user),
+            // `syncAccountUserData` in `UserUpdate.ts`
+            Event::UserUpdate(user) if session().user_id.get_untracked() == Some(user.id) => session().take_user_data(user),
             _ => {}
         })
         .forever();
+    }
+
+    fn take_user_data(&'static self, user: &base::wire::User) {
+        self.update_user_data(user.id, |previous| UserData {
+            username: text(&user.username, previous.map(|data| &data.username)),
+            discriminator: text(&user.discriminator, previous.map(|data| &data.discriminator)),
+            global_name: user.global_name.over(previous.and_then(|data| data.global_name.clone())),
+            email: user.email.over(previous.and_then(|data| data.email.clone())),
+            avatar: user.avatar.value().cloned(),
+        });
     }
 
     fn become_account(&self, account: &Account) {
