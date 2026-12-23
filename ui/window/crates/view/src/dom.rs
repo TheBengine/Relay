@@ -120,6 +120,12 @@ pub(crate) fn create(tag: &'static str, svg: bool) -> Element {
     })
 }
 
+/// The address of a file that comes with the window (scripts/page.py): its folder changes with every version.
+pub fn own_file(name: &str) -> String {
+    let folder = document().query_selector("meta[name=relay-own-files]").ok().flatten().and_then(|meta| meta.get_attribute("content"));
+    format!("{}{name}", folder.as_deref().unwrap_or("/assets/"))
+}
+
 /// Writes a panic to the console before the program stops.
 pub fn show_panics() {
     static ONCE: std::sync::Once = std::sync::Once::new();
