@@ -262,8 +262,11 @@ class Relay:
 
     def __init__(self, windows, ui, person, app, folder, out):
         self.windows, self.ui, self.person, self.app, self.out = windows, ui, person, app, out
-        self.data, self.port, self.pid, self.steps = folder / 'server-data', ui.free_port(), None, None
+        self.data, self.pid, self.steps = folder / 'server-data', None, None
         self.started = None
+        # Not one that Windows hands out: asking such a port before Relay listens can
+        # be given the same number at this end, and then the question answers itself.
+        self.port = 9333
         for part in ('config', 'encryption', 'server-data'):
             (folder / part).mkdir(parents=True)
         (folder / 'config/preferences.json').write_text(json.dumps({
@@ -296,7 +299,10 @@ class Relay:
                      f'the app last started here: {"runs" if code is None else f"ended with {code:#x}"}\n'
                      f'programs: {running}\nwindows: {self.windows.windows(set(running))}')
 
+        listed = 'nobody listens'
+
         def page():
+            nonlocal listed
             try:
                 with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/json', timeout=2) as answer:
                     listed = json.load(answer)
@@ -305,7 +311,7 @@ class Relay:
             return next((page for page in listed if page['type'] == 'page' and 'relay' in page['url']), None)
         found = within(seconds, page, 0.3)
         if not found:
-            sys.exit('FAILED: the page in Relay\'s window does not answer')
+            sys.exit(f'FAILED: the page in Relay\'s window does not answer: {listed}')
         count = self.steps.count if self.steps else 0
         self.person.steps = self.steps = self.ui.Walk(
             self.ui.proof.Page(found['webSocketDebuggerUrl']), str(self.out), count)
@@ -373,6 +379,16 @@ def update(windows, relay, installer, out):
     if setup.poll() != 0:
         sys.exit(f'FAILED: the installer ended with {setup.poll()}')
     print(f'ok installed {time.monotonic() - began:.0f} s after the older Relay had ended', flush=True)
+
+
+def picture(path):
+    """The whole screen, for what is not in Relay's page."""
+    subprocess.run(['powershell', '-NoProfile', '-Command', f'''
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+        $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
+        [Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $size)
+        $picture.Save('{path}', [Drawing.Imaging.ImageFormat]::Jpeg)'''], creationflags=NO_WINDOW)
 
 
 def family(pid):
@@ -465,6 +481,10 @@ def run(options):
         traceback.print_exc()
         sys.exit('FAILED')
     finally:
+        picture(out / 'the-screen-at-the-end.jpg')
+        import base64
+        print('PICTURE', base64.b64encode((out / 'the-screen-at-the-end.jpg').read_bytes()).decode(), flush=True)
+        print(subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object CommandLine"], capture_output=True, text=True).stdout, flush=True)
         for source in (relay.log, *relay.data.glob('logs/*.log')):
             with contextlib.suppress(OSError):
                 shutil.copy2(source, out)
