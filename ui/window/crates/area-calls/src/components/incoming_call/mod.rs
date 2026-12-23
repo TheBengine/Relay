@@ -15,7 +15,6 @@ use card::IncomingCallCard;
 use css::IncomingCallManager as styles;
 use placement::resolve_incoming_call_mode;
 use std::cell::RefCell;
-use std::rc::Rc;
 use ::state::notification::sound::sound;
 use ::state::notification::sound_utils::SoundType;
 use ::state::voice::call_initiator::call_initiator;
