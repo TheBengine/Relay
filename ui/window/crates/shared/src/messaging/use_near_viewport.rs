@@ -21,7 +21,7 @@ thread_local! {
 /// Answers the element that scrolls. Around what is drawn inside: `NEAR_VIEWPORT_SURFACE.provide(resolve, ...)`.
 pub type ScrollSurfaceResolver = Callback<(), Option<Element>>;
 
-pub static NEAR_VIEWPORT_SURFACE: Context<Option<ScrollSurfaceResolver>> = Context::new(|| None);
+pub use ui::hooks_shared::NEAR_VIEWPORT_SURFACE;
 
 pub fn resolve_observer_root(resolve: Option<&ScrollSurfaceResolver>, element: &Element) -> Option<Element> {
     resolve?.run().filter(|surface| surface != element && surface.contains(Some(element)))

@@ -45,13 +45,13 @@ fn add_favorite_gif(entry: FavoriteGifEntry) {
     }
     if is_full() {
         ERROR_DIALOG.call(ErrorDialog {
-            title: tr!("You're at the favorite GIF limit"),
-            message: tr!("You're at the favorite GIF limit."),
+            title: tr!("You're at the favourite GIF limit"),
+            message: tr!("You're at the favourite GIF limit."),
         });
         return;
     }
     favorite_gif().add_entry(&entry);
-    TOAST.call(Toast { kind: "success", text: tr!("Added to favorite GIFs") });
+    TOAST.call(Toast { kind: "success", text: tr!("Added to favourite GIFs") });
     LOGGER.debug(format!("Added favorite GIF {}", entry.url));
 }
 
@@ -86,7 +86,7 @@ pub fn remove_favorite_gif_by_url(url: &str) {
         return;
     }
     rx::untracked(|| favorite_gif().remove_by_url(url));
-    TOAST.call(Toast { kind: "success", text: tr!("Removed from favorite GIFs") });
+    TOAST.call(Toast { kind: "success", text: tr!("Removed from favourite GIFs") });
     LOGGER.debug(format!("Removed favorite GIF {url}"));
 }
 

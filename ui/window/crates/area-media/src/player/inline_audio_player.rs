@@ -176,7 +176,7 @@ pub fn InlineAudioPlayer(
                 <div className={styles::controlsRight} data-flx="voice.media-player.inline-audio-player.controls-right">
                     <MediaPlaybackRate rate={state.playback_rate} onRateChange={move |rate: f64| player.set_playback_rate(rate)} small={true} />
                     {favorite.map(|Favorite { is_favorited, toggle, .. }| {
-                        let label = if is_favorited { tr!("Remove from favorites") } else { tr!("Add to favorites") };
+                        let label = if is_favorited { tr!("Remove from favourites") } else { tr!("Add to favourites") };
                         jsx! {
                             <Tooltip text={label.clone()} position={TooltipPosition::Top} openOnMountHover={false}>
                                 <FocusRing offset={-2.0}>

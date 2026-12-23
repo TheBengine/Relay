@@ -8,10 +8,11 @@ import {IconContext} from '@phosphor-icons/react';
 import {createRoot, type Root} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {scenes} from './scene';
+import british from 'british-texts';
 import 'all-scenes';
 
 i18n.setMessagesCompiler(compileMessage);
-i18n.loadAndActivate({locale: 'en-GB', messages: {}});
+i18n.loadAndActivate({locale: 'en-GB', messages: british});
 let root: Root | undefined;
 let logged: string[] = [];
 (window as any).glog = (text: string) => logged.push(text);
