@@ -25,6 +25,7 @@ use super::composer_typeahead_modifier_guard::*;
 use super::composer_typeahead_plugin::{ComposerSuggestions, ComposerTypeaheadPlugin};
 use super::markdown_spans::DEFAULT_COMPOSER_MARKDOWN_FLAGS;
 use super::nodes::pills::COMPOSER_PLAIN_TEXT;
+use super::selection_formatting_toolbar::SelectionFormattingToolbarPlugin;
 use super::slash_slot_autocomplete_plugin::SlashSlotAutocompletePlugin;
 use super::slash_slot_focus::{register_slash_slot_focus, SlashCommandComposerState};
 use super::slash_slot_plugin::{register_slash_slot_plugin, SlotResolvers};
@@ -96,6 +97,8 @@ pub fn LexicalComposerInput(
     aria_error_message: Option<Str>,
     aria_invalid: Option<Str>,
     suggestions: Option<ComposerSuggestions>,
+    /// The buttons above a selected text; not on a phone.
+    #[default(true)] selection_toolbar: bool,
     on_change: Callback<ComposerProjection>,
     on_hydrated: Option<Callback<Wide>>,
     on_cursor_move: Callback,
@@ -351,6 +354,7 @@ pub fn LexicalComposerInput(
             </FocusRing>
             <Decorators editor={&editor} />
             {menus}
+            <SelectionFormattingToolbarPlugin editor={&editor} enabled={selection_toolbar && !plain_text} />
         </>
     })
 }

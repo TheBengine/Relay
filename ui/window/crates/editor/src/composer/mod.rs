@@ -66,6 +66,7 @@ pub mod markdown_spans;
 pub mod nodes;
 pub mod parser;
 pub mod reaction_shorthand_utils;
+pub mod selection_formatting_toolbar;
 pub mod silent_message_prefix;
 pub mod slash_command_options;
 pub mod slash_command_utils;
