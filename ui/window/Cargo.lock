@@ -926,6 +926,7 @@ dependencies = [
  "indexmap",
  "js-sys",
  "markdown_ast",
+ "router",
  "rustc-hash",
  "rx",
  "serde",

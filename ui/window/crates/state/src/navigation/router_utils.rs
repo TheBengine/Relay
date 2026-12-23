@@ -2,25 +2,33 @@
 // From fluxer_app/src/features/navigation/utils/RouterUtils.ts
 
 use crate::channel::link_channel_commands::{open_link_channel, OpenLinkChannelOptions};
-use crate::slots;
 use base::constants::channel_constants::channel_types;
 use base::{Id, Str};
 
-/// The router itself is outside of this crate; it fills the slots.
+/// Tests without a browser stay where they are.
+const IN_BROWSER: bool = cfg!(target_arch = "wasm32");
+
 pub fn get_current_path() -> Str {
-    slots::ROUTER_PATH.is_filled().then(|| slots::ROUTER_PATH.call(())).flatten().unwrap_or_default()
+    if IN_BROWSER { router::get_current_path().into() } else { Str::default() }
 }
 
-/// Whoever fills the slot looks first whether it is there already, and asks [`try_intercept_channel_navigation_path`].
+/// Nothing happens when it is there already, or when the path is the one of a link channel, which is opened instead.
 pub fn transition_to(path: impl Into<Str>) {
-    if slots::NAVIGATE.is_filled() {
-        slots::NAVIGATE.call(path.into());
+    if IN_BROWSER {
+        router::transition_to(&path.into());
     }
 }
 
 pub fn replace_with(path: impl Into<Str>) {
-    if slots::REPLACE_ROUTE.is_filled() {
-        slots::REPLACE_ROUTE.call(path.into());
+    if IN_BROWSER {
+        router::replace_with(&path.into());
+    }
+}
+
+/// "Back" stops here (`HistoryAdapter.markBoundary`).
+pub fn mark_history_boundary() {
+    if IN_BROWSER {
+        router::history().mark_boundary();
     }
 }
 

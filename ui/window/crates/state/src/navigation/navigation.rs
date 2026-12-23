@@ -4,7 +4,9 @@
 use crate::navigation::{router_utils, routes};
 use base::{Id, Str};
 use host::log::Logger;
+use router::Router;
 use rx::Obs;
+use std::rc::Rc;
 
 const LOGGER: Logger = Logger::new("Navigation");
 
@@ -69,7 +71,34 @@ impl NavigationStore {
         self.current_location.get()
     }
 
-    /// The router calls it at the start and after every change; no match: no `params`.
+    /// `Router.ts`: from now on what is selected follows the address. Once, when the table of pages is there.
+    pub fn initialize(&'static self, router: Rc<Router>) {
+        let update = move |router: &Router| {
+            let state = router.state();
+            let at = &state.location;
+            let location = RouterLocation { pathname: at.pathname().into(), search: at.search().into(), hash: at.hash().into() };
+            let params = state.params();
+            let id = |name| params.get(name).and_then(|id| Id::parse(id));
+            let params = RouteParams {
+                guild_id: id("guildId"),
+                channel_id: id("channelId"),
+                message_id: id("messageId"),
+                thread_id: id("threadId"),
+                thread_message_id: id("threadMessageId"),
+            };
+            self.update_from_router(location, params);
+        };
+        update(&router);
+        let own = Rc::downgrade(&router);
+        router.subscribe(move || {
+            if let Some(router) = own.upgrade() {
+                update(&router);
+            }
+        });
+        crate::navigation_side_effects().initialize();
+    }
+
+    /// No match: no `params`.
     pub fn update_from_router(&self, location: RouterLocation, params: RouteParams) {
         rx::batch(|| {
             self.current_location.set(Some(location));
