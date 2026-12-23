@@ -93,7 +93,7 @@ pub fn fill() {
     VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
     COLLAPSED_VOICE_PARTICIPANTS
         .fill(|(guild, channels)| jsx! { <CollapsedCategoryVoiceParticipants guild={guild} voiceChannels={channels} /> });
-    COLLAPSED_VOICE_AVATARS.fill(|at| jsx! { <CollapsedChannelAvatarStack key={at.channel} guild={at.guild} channel={at.channel} /> });
+    COLLAPSED_VOICE_AVATARS.fill(|at| jsx! { <CollapsedChannelAvatarStack guild={at.guild} channel={at.channel} /> });
     TOGGLE_SELF_MUTE.fill(|()| voice_state_commands::toggle_self_mute());
     TOGGLE_SELF_DEAFEN.fill(|()| voice_state_commands::toggle_self_deaf());
     OWN_AUDIO.fill(|()| own_audio());
