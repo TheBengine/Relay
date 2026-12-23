@@ -193,6 +193,26 @@ pub fn process_gone(pid: u32, exe: &Path) -> bool {
     }
 }
 
+/// True when every program in this server's stack record has certainly ended.
+/// The record itself can stay behind when its supervisor was interrupted.
+pub fn stack_gone(data: &Path, instance_id: &str) -> bool {
+    let Ok(stack) = read_record(&data.join("stack-instance.json")) else {
+        return false;
+    };
+    if stack["instance_id"].as_str() != Some(instance_id) {
+        return false;
+    }
+    let gone = |pid: &str, exe: &str| {
+        match (stack[pid].as_u64().and_then(|pid| u32::try_from(pid).ok()), stack[exe].as_str()) {
+            (Some(pid), Some(exe)) => process_gone(pid, Path::new(exe)),
+            _ => false,
+        }
+    };
+    gone("relay_pid", "relay_exe")
+        && gone("sfu_pid", "sfu_exe")
+        && (stack["caddy_pid"].is_null() || gone("caddy_pid", "caddy_exe"))
+}
+
 /// The reason the hosting script gave for its failure, for the person to read.
 pub fn launch_reason(log: &Path) -> Option<String> {
     let text = std::fs::read(log).ok()?;
@@ -225,6 +245,30 @@ mod launch_tests {
         assert!(process_gone(std::process::id(), &std::env::temp_dir()), "the number belongs to another program");
         // No process number is this large.
         assert!(process_gone(0x7fff_fffc, &own));
+    }
+
+    #[test]
+    fn a_stack_is_gone_only_when_all_of_its_own_programs_have_ended() {
+        let folder = tempfile::tempdir().unwrap();
+        let own = std::env::current_exe().unwrap();
+        let (running, ended) = (std::process::id(), 0x7fff_fffcu32);
+        let gone = |change: serde_json::Value| {
+            let mut stack = serde_json::json!({
+                "instance_id": "mine", "relay_pid": ended, "relay_exe": own, "sfu_pid": ended, "sfu_exe": own,
+            });
+            stack.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            std::fs::write(folder.path().join("stack-instance.json"), stack.to_string()).unwrap();
+            stack_gone(folder.path(), "mine")
+        };
+        assert!(gone(serde_json::json!({})));
+        assert!(!gone(serde_json::json!({ "instance_id": "another" })));
+        assert!(!gone(serde_json::json!({ "relay_pid": running })));
+        assert!(!gone(serde_json::json!({ "sfu_pid": running })));
+        assert!(!gone(serde_json::json!({ "sfu_pid": null })));
+        assert!(!gone(serde_json::json!({ "caddy_pid": running, "caddy_exe": own })));
+        assert!(gone(serde_json::json!({ "caddy_pid": ended, "caddy_exe": own })));
+        std::fs::remove_file(folder.path().join("stack-instance.json")).unwrap();
+        assert!(!stack_gone(folder.path(), "mine"));
     }
 }
 
