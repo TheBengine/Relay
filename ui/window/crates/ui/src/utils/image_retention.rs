@@ -48,7 +48,7 @@ fn classify(src: &str) -> Option<Kind> {
 }
 
 /// From `DesktopLocalResourceTarget.ts`: the desktop app fetches pictures through itself.
-fn unwrap_desktop_local_resource_url(value: &str) -> String {
+pub fn unwrap_desktop_local_resource_url(value: &str) -> String {
     let inner = || {
         let url = Url::new(value).ok()?;
         let path = url.pathname();

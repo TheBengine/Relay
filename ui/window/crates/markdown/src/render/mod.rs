@@ -25,6 +25,7 @@ use std::rc::Rc;
 use view::prelude::*;
 
 pub use emoji::MESSAGE_HOVERED;
+pub use link::{is_trusted, LinkDestinationTooltip};
 pub use spoiler::{spoilers_auto_reveal, use_spoiler_state, SpoilerState, SpoilerSyncProvider};
 
 const MAX_INTERACTIVE_EMOJI_COUNT: usize = 100;

@@ -183,11 +183,19 @@ impl Request {
     }
 
     pub async fn send<T: DeserializeOwned>(self) -> Result<T, Error> {
+        self.send_with_reply().await.map(|(body, _)| body)
+    }
+
+    /// For those who read the headers too.
+    pub async fn send_with_reply<T: DeserializeOwned>(self) -> Result<(T, Reply), Error> {
         let (method, path) = (self.method, self.path.clone());
         let reply = self.reply().await?;
         // 204 reads as `()` or `Option`.
         let text = if reply.text.is_empty() { "null" } else { &*reply.text };
-        serde_json::from_str(text).map_err(|error| Error::unreadable(method, &path, reply.clone(), error.to_string()))
+        match serde_json::from_str(text) {
+            Ok(body) => Ok((body, reply)),
+            Err(error) => Err(Error::unreadable(method, &path, reply, error.to_string())),
+        }
     }
 
     /// When the answer does not matter, only that it worked.
