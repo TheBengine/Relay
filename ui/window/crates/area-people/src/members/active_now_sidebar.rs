@@ -32,7 +32,7 @@ pub fn ActiveNowSidebar() -> Node {
                     <path d="M14 4h6l-6 8h6" data-flx="channel.active-now.active-now-sidebar.path--2" />
                 </svg>
                 <span className={styles::emptyTitle} data-flx="channel.active-now.active-now-sidebar.empty-title">
-                    {tr!("It's quiet for now...")}
+                    {tr!("It's quiet for now…")}
                 </span>
                 <span className={styles::emptyDescription} data-flx="channel.active-now.active-now-sidebar.empty-description">
                     {tr!("When friends are active in voice channels, their activity will appear here.")}
