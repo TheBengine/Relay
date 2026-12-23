@@ -120,6 +120,13 @@ jobs:
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\present"
+      - name: How far the pictures are from each other
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          python ui/window/scripts/try-compare.py "$env:RUNNER_TEMP\shots" "$env:RUNNER_TEMP\shots\present"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

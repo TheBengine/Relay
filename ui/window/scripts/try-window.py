@@ -309,6 +309,12 @@ def main():
             server.seed()
             alex = server.call("POST", "/api/login", payload={"username": "Alex", "password": ui.PASSWORD})["token"]
             server.call("POST", "/api/channels", alex, {"name": "planning", "kind": "text"})
+            planning = next(c["id"] for c in server.call("GET", "/api/bootstrap", alex)["channels"] if c["name"] == "planning")
+            for number in range(40):  # So that a switch has something to draw.
+                for channel, of in ((server.general, server.mira), (planning, alex)):
+                    server.call("POST", "/api/messages", of, {
+                        "content": f"Line {number} with **bold**, `code` and a :smile:", "client_id": ui.uuid.uuid4().hex,
+                        "channel_id": channel})
             with (on_windows if WINDOWS else on_linux)(start, options, folder) as (page, _, began):
                 steps = Steps(page, out)
                 try:
