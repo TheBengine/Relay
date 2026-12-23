@@ -149,7 +149,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
                             aria-label={tr!("Open user menu for {displayName}", displayName = &display_name)}
                             aria-haspopup="dialog" aria-expanded={is_popout_open} tabIndex={0} data-jump-section-entry="true"
                             data-flx="app.user-area.user-area-inner.user-info">
-                            <StatusAwareAvatar user={user.clone()} size={32.0}
+                            <StatusAwareAvatar user={user.clone()} size={32}
                                 status={(!online).then_some(Str::Static(OFFLINE))} />
                             <div className={styles::userInfoText} data-flx="app.user-area.user-area-inner.user-info-text">
                                 <div className={styles::userName} data-flx="app.user-area.user-area-inner.user-name">

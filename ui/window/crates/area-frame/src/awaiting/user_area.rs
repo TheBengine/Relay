@@ -17,7 +17,17 @@ use view::prelude::*;
 
 /// features/platform/state/NetworkReachability.ts `online`
 pub fn network_online() -> bool {
-    true
+    network_reachability().get()
+}
+rx::store! {
+    fn network_reachability() -> Obs<bool> = {
+        let page = dom::window();
+        let online = Obs::new(page.navigator().on_line());
+        let hear = |name: &'static str, now: bool| Listener::new(&page, name, move |_: web::Event| network_reachability().set(now)).forever();
+        hear("online", true);
+        hear("offline", false);
+        online
+    };
 }
 /// features/presence/state/Presence.ts `getStatus`
 pub fn presence_status(user: Id) -> Str {
@@ -104,13 +114,9 @@ pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("va
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-pub use shared::status_aware_avatar::StatusAwareAvatar;
+pub use shared::avatar::StatusAwareAvatar;
 pub use ui::action_menu::ContextMenu;
-/// features/ui/toast/Toasts.tsx
-#[component]
-pub fn Toasts() -> Node {
-    Node::Empty
-}
+pub use ui::toast::Toasts;
 /// features/voice/components/LazyVoiceComponents.tsx `LazyPiPOverlay` and `LazyVoicePopoutHost`, once voice runs
 #[component]
 pub fn VoiceOverlays() -> Node {
@@ -118,14 +124,12 @@ pub fn VoiceOverlays() -> Node {
 }
 /// features/ui/state/LayerManager.ts `init`
 pub fn start_layer_manager() {
-    use ui::state::{above, context_menu::context_menu, modals};
-    above::set_context_menu_open(|document| context_menu().in_document(document).is_some());
-    above::set_close_all_modals(|| modals().pop_all());
     ui::state::layer_manager().init();
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
-pub fn show_info_toast(text: Str, _timeout_ms: u32) {
-    web::console::info_1(&text.as_str().into());
+pub fn show_info_toast(text: Str, timeout_ms: u32) {
+    use ui::state::{ToastProps, ToastType};
+    ui::commands::toast_commands::create_toast(ToastProps::new(ToastType::Info, text).timeout(timeout_ms as i32));
 }
 /// lib/overlay/OverlayContextMenu.tsx: opens `GuildMemberContextMenu` or `UserContextMenu`; `false` when nobody knows the person
 pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Option<Id>, _channel: Option<Id>) -> bool {
@@ -169,24 +173,6 @@ pub fn push_modal(render: impl Fn() -> Node + 'static) {
 pub fn push_modal_to_portal_host(render: impl Fn() -> Node + 'static, portal_host: &HtmlElement) {
     modal_commands::push_to_portal_host(modal_commands::modal(render), portal_host.clone());
 }
-/// features/app/components/dialogs/ConfirmModal.tsx
-#[component]
-pub fn ConfirmModal(
-    title: Str,
-    description: Node,
-    primary_text: Option<Str>,
-    secondary_text: Option<Str>,
-    on_primary: Option<Callback<()>>,
-    on_secondary: Option<Callback<()>>,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (title, description, primary_text, secondary_text, on_primary, on_secondary, rest);
-    Node::Empty
-}
-/// features/auth/commands/AuthenticationCommands.ts `logout`
-pub fn logout() {
-    wasm_bindgen_futures::spawn_local(host::session::session().logout(true));
-}
 
 // ---- the bars ----
 
@@ -224,7 +210,7 @@ pub fn product_name() -> Str {
 }
 /// features/messaging/utils/InAppLinkUtils.tsx `openInAppOrExternalUrl`
 pub fn open_in_app_or_external_url(url: &str) {
-    let _ = dom::window().open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
+    crate::router::in_app_links::open_in_app_or_external_url(url.to_string().into(), None);
 }
 
 /// features/streamer_mode/state/StreamerMode.ts `shouldShowNagbar`

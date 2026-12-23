@@ -25,7 +25,9 @@ async fn find_server_later() {
 /// Draws the window into `root` as soon as it is known who is signed in.
 pub async fn boot(root: web::Element) {
     host::storage::app().start().await;
+    super::connect::register();
     state::start_stores();
+    super::connect::connect();
     crate::rail_preferences::start();
     crate::router::root_component::start();
     let started = state::start().await;
@@ -34,6 +36,7 @@ pub async fn boot(root: web::Element) {
         session().initialize().await;
     }
     ui_base::theme::migrate_theme_profiles().await;
+    ui_base::theme::theme_library().init().await;
     ui_base::overlay::dismiss_guard::install();
     router::bootstrap_synthetic_history();
     router::install_scroll_restoration();

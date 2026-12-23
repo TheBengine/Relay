@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/threads/events/*.ts
 
-#[allow(unused_imports)] // a store's own method goes first
-use crate::channel::awaited::*;
 use crate::live::news::{tell, News};
 use crate::navigation::{router_utils, routes};
 use crate::threads::thread_action_rules::is_thread_moderator_for;
@@ -57,13 +55,13 @@ pub(super) fn handle_thread_delete(data: &event::ThreadDelete) {
     let panel_open = navigation().thread_id() == Some(data.id);
     channel_threads().handle_thread_delete(data);
     messaging_messages().handle_cleanup();
-    //LATER let parent = data.parent_id.cloned().and_then(|id| channels().get_channel(id)).filter(|parent| parent.is_thread_only());
-    //LATER if let Some(parent) = parent.filter(|parent| parent.last_message_id != Some(data.id)) {
-    //LATER     if read_states().last_message_id(parent.id) == Some(data.id) {
-    //LATER         read_states().handle_forum_post_discarded(parent.id, parent.last_message_id);
-    //LATER         guild_read_state().handle_generic_update(parent.id);
-    //LATER     }
-    //LATER }
+    let parent = data.parent_id.cloned().and_then(|id| channels().get_channel(id)).filter(|parent| parent.is_thread_only());
+    if let Some(parent) = parent.filter(|parent| parent.last_message_id != Some(data.id)) {
+        if read_states().last_message_id(parent.id) == Some(data.id) {
+            read_states().handle_forum_post_discarded(parent.id, parent.last_message_id);
+            guild_read_state().handle_generic_update(parent.id);
+        }
+    }
     if panel_open {
         close_panel();
     }
@@ -122,6 +120,6 @@ pub(super) fn handle_thread_members_update(data: &event::ThreadMembersUpdate) {
 
 pub(super) fn handle_forum_unreads(data: &event::ForumUnreads) {
     if thread_guilds().is_active(data.guild_id) {
-        //LATER forum_read_state().handle_forum_unreads(data);
+        forum_read_state().handle_forum_unreads(data);
     }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-pub use crate::{mention_badge::MentionBadgeAnimated, status_aware_avatar::StatusAwareAvatar};
+pub use crate::{avatar::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
 use state::guild::guild_count::GuildCounts;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
@@ -80,7 +80,7 @@ pub fn AvatarStack(
     let _ = (guild_id, channel_id, rest);
     let avatars = users.iter().take(max_visible).map(|user| jsx! {
         <div key={user.id} className={styles::avatar}>
-            <StatusAwareAvatar user={user.clone()} size={f64::from(size)} disablePresence={true} />
+            <StatusAwareAvatar user={user.clone()} size={size} disablePresence={true} />
         </div>
     });
     jsx! { <div className={cx![styles::container, class_name]}>{avatars.collect::<Vec<_>>()}</div> }

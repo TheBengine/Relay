@@ -117,24 +117,24 @@ pub fn clamp_wide_asset_aspect_ratio(aspect_ratio: f64) -> f64 {
 // ---- unread ----
 
 /// state: GuildReadState.guildIsUnread
-pub fn guild_is_unread(_guild: Id) -> bool {
-    false
+pub fn guild_is_unread(guild: Id) -> bool {
+    state::guild_read_state().guild_is_unread(guild)
 }
 /// state: GuildReadState.mentionCountForGuild
-pub fn mention_count_for_guild(_guild: Id) -> u32 {
-    0
+pub fn mention_count_for_guild(guild: Id) -> u32 {
+    state::guild_read_state().mention_count_for_guild(Some(guild))
 }
 /// state: ReadStates.hasUnread
-pub fn has_unread(_channel: Id) -> bool {
-    false
+pub fn has_unread(channel: Id) -> bool {
+    state::read_states().has_unread(channel)
 }
 /// state: ReadStates.getUnreadCount
-pub fn unread_count(_channel: Id) -> u32 {
-    0
+pub fn unread_count(channel: Id) -> u32 {
+    state::read_states().get_unread_count(channel)
 }
 /// state: ReadStates.getMentionCount
-pub fn mention_count(_channel: Id) -> u32 {
-    0
+pub fn mention_count(channel: Id) -> u32 {
+    state::read_states().get_mention_count(channel)
 }
 /// state: Relationships.getRelationships, those of `INCOMING_REQUEST`
 pub fn incoming_friend_request_count() -> u32 {
@@ -223,12 +223,7 @@ pub fn formatted_date_time(at: f64) -> Str {
 }
 // ---- messages ----
 
-/// state: MessagingMessages.preloadLatestPage; false when they are there already
-pub fn preload_latest_page(_channel: Id, _guild: Option<Id>) -> bool {
-    true
-}
-/// state: MessageCommands.ensureMembersForMessages(MessagingMessages.getCachedMessages(channelId))
-pub fn ensure_members_for_cached_channel_messages(_channel: Id) {}
+pub use shared::use_channel_hover_preload::{ensure_members_for_cached_channel_messages, preload_latest_page};
 
 // ---- calls ----
 

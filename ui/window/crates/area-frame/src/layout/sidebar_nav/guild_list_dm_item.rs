@@ -138,7 +138,7 @@ fn ResolvedDMListItem(
     } else {
         jsx! {
             <>{recipient.map(|recipient| jsx! {
-                <StatusAwareAvatar disablePresence={true} user={recipient} size={44.0} className={styles::fullSize} />
+                <StatusAwareAvatar disablePresence={true} user={recipient} size={44} className={styles::fullSize} />
             })}</>
         }
     };

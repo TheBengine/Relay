@@ -7,13 +7,15 @@
 | `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
 | `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
+| `state`: `input`, `keybindings` | server connection | defaults, own shortcuts, their storage, older versions and syncing; keys, mouse, gamepad; what each shortcut does. `scripts/build.sh tests-keys && node tests-keys/run.mjs` gives the source's own code and this the same settings and the same keys: 51,340 made-up events on Windows, macOS and Linux answered the same, down to `preventDefault` and `stopPropagation` | What the shortcuts do is not in that comparison (`default_handlers.rs`, `message_handlers.rs`); choices below |
 | `ui-base` | scrolling and popups | whole crate written: focus ring, scrollers, virtual list, scroll manager of the message list, tooltips, popouts, focus trap, motion (framer-motion and animejs as far as used, `layout` too), themes, accessibility, keyboard mode, drag and drop with mouse and keyboard, panes, popped-out windows, shared hooks. `scripts/test-ui-base.sh` does the same steps with the original and with ours in one page | choices and callbacks to fill in below. Not tried: WebView2, files dragged in from Windows, popouts in a second window, restoring the scroll at start |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field works in Chromium; 63 of 64 random runs of 60 steps the same as the present one | one test fails (`createSlashSlotStateSegmentId`, 5 of 844 calls); typeahead menus, toolbar and search field missing |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
-| P1 to P15 | | | |
+| P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P2 to P15 | | | |
 
 ## Choices in `base` and `host`
 
@@ -29,6 +31,19 @@
 - relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
 - Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
   (needs the `@vvo/tzdb` table), rules that only the server uses.
+
+## Choices in the shortcuts
+
+- The frame calls `keybind_manager().init()` when the window is shown and `destroy()` when it goes; whoever covers the
+  window or records a shortcut calls `suspend()` and `resume()`.
+- Shortcuts outside of the window (Electron's) are not there: `window.electron` does not exist in Relay.
+- Areas fill the slots in `state/src/slots/keys.rs`; until then their shortcuts do nothing. An answer that is not
+  filled counts as "no": no call rings, none is on the full screen.
+- `state::component_bus` holds the source's ComponentDispatch as one typed bus per message, `FOCUS_TEXTAREA.dispatch(..)`.
+- `keybindings/awaited.rs` stands in for read states, message editing and the focused message until those stores have
+  the methods; an inherent method of the same name takes over, then the trait goes.
+- `misc_help` does nothing, as in Relay today: it has no address to open.
+- A changed list of shortcuts lets go of held keys only when the list really differs; the source does it every time.
 
 ## Choices in `area-relay`
 
@@ -60,3 +75,20 @@
 - Where a library throws, ours writes to the console and goes on.
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
+
+## Choices in `area-frame`
+
+- `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).
+- The layout of the sign-in pages comes from the matched route; `START_PAGE` stands on all of them. Discovery always leads away.
+- If the server does not answer at the start the window is drawn and asks again after 0.5, 1, 2, 5 and then every 10 seconds.
+- Access denied and "link unavailable" are shown through `ERROR_DIALOG`.
+- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, several accounts,
+  web push, the skeleton while loading, the menu of text fields, the badge on the app's icon.
+- Links: a thread mention with Shift opens like any other; a link into the settings passes only its tab; nothing flashes at the message yet.
+- `awaiting/` holds what has no owner yet: voice (states, restoring a call, the bar about software encoding, the push-to-talk hint), turning custom
+  CSS off, the media viewer and quick switcher being open, menus of the home, favourites and folder buttons (no slots yet), the page with
+  which "Create or join" begins, typing dots and the dot on the settings button. Custom emoji and attachment addresses in themes are not refreshed.
+- There is one `layer_manager()` and one `overlay_stack()`, those of `ui-base`. Escape closes what lies on top across menus, windows and popouts.
+- In `view`, what a key or click heard by a `Listener` changes also has its effects run at once, as in React; handlers of `also_on` that
+  come back with the attributes they were put on run once.
+- `compare/rig`: Mira's window is always the present one, so she can write before our composer can.

@@ -37,7 +37,11 @@ pub fn organize_channels(channels: &[Rc<Channel>]) -> Vec<ChannelGroup> {
     };
     let group = |category: Option<Rc<Channel>>| {
         let parent = category.as_ref().map(|category| category.id);
-        ChannelGroup { category, text_channels: within(parent, is_text_channel), voice_channels: within(parent, is_voice_channel) }
+        ChannelGroup {
+            category,
+            text_channels: within(parent, is_text_channel),
+            voice_channels: within(parent, is_voice_channel),
+        }
     };
     let categories = ordered.iter().filter(|channel| is_category(channel)).cloned();
     std::iter::once(None).chain(categories.map(Some)).map(group).collect()

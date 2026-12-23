@@ -4,6 +4,8 @@
 
 pub mod context_menu;
 pub mod modal;
+pub mod toast;
 
 pub use modal::{modals, ModalRender, ModalType};
+pub use toast::{toasts, ToastProps, ToastType};
 pub use ui_base::state::*;

@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/ui/components/Avatar.tsx
+// From fluxer_app/src/features/ui/components/Avatar.tsx and StatusAwareAvatar.tsx
 
 use crate::use_hover::use_hover;
 use crate::use_should_animate::{use_should_animate, ShouldAnimateKind};
-use state::user::{avatar_utils, nickname_utils};
-use state::{guild_members, users, User};
+use base::constants::status_constants::status_types;
 use base::Id;
+use state::user::{avatar_utils, nickname_utils};
+use state::{guild_members, presence, transient_presence, users, User};
 use std::rc::Rc;
 use ui::components::BaseAvatar;
 use ui::utils::image_cache_utils::load_image;
 use ui::utils::status_types::{normalize_status, status_type_label};
-use ui_base::theme::rem_from_px::rem_scale;
+use ui_base::utils::app_zoom::app_rem_scale;
 use view::prelude::*;
 
-/// A person's picture, with the one they have in a community if `guild_id` says which. It moves under the pointer.
+/// `avatar_url`, `hover_avatar_url`: in place of the person's own; `Some(None)` is the source's `null`.
 #[component]
 pub fn Avatar(
     user: Rc<User>,
-    size: f64,
+    size: u32,
     status: Option<Str>,
     is_mobile_status: bool,
     force_animate: bool,
@@ -27,113 +28,188 @@ pub fn Avatar(
     class_name: Option<Str>,
     is_clickable: bool,
     disable_status_tooltip: bool,
-    /// `Some("")`: the picture everybody has who chose none.
-    avatar_url: Option<Str>,
-    hover_avatar_url: Option<Str>,
+    avatar_url: Option<Option<Str>>,
+    hover_avatar_url: Option<Option<Str>>,
     guild_id: Option<Id>,
-    media_size: Option<f64>,
+    media_size: Option<u32>,
     animate_status_cutout: bool,
     #[rest] rest: Attrs,
 ) -> Node {
-    let branding = avatar_utils::get_system_user_branding_avatar_url(user.id);
-    let member = guild_id.and_then(|guild| Some((guild, guild_members().get_member(guild, user.id)?)));
-    let request_size = Some(media_size.unwrap_or_else(|| size * rem_scale(&dom::document())));
-    let url_of = |given: Option<Str>, animated: bool| {
-        given.or_else(|| branding.clone()).unwrap_or_else(|| {
-            let avatar = user.avatar.as_deref();
-            match &member {
-                Some((guild, member)) => avatar_utils::get_guild_member_display_avatar_url(
-                    *guild,
-                    user.id,
-                    avatar,
-                    member.avatar.as_deref(),
-                    member.is_avatar_unset(),
-                    animated,
-                    request_size,
-                ),
-                None => avatar_utils::get_user_avatar_url(user.id, avatar, animated, request_size),
-            }
+    let id = user.id;
+    let member = guild_id.and_then(|guild| Some((guild, guild_members().get_member(guild, id)?)));
+    let request_size = media_size.map_or_else(|| f64::from(size) * app_rem_scale(), f64::from);
+    let url = |own: Option<Option<Str>>, animated: bool| {
+        if let Some(own) = own {
+            return own;
+        }
+        if let Some(system) = avatar_utils::get_system_user_branding_avatar_url(id) {
+            return Some(system);
+        }
+        Some(match &member {
+            Some((guild, member)) => avatar_utils::get_guild_member_display_avatar_url(
+                *guild,
+                id,
+                user.avatar.as_deref(),
+                member.avatar.as_deref(),
+                member.is_avatar_unset(),
+                animated,
+                Some(request_size),
+            ),
+            None => avatar_utils::get_user_avatar_url(id, user.avatar.as_deref(), animated, Some(request_size)),
         })
     };
-    let still_url = url_of(avatar_url, false);
-    let moving_url = url_of(hover_avatar_url, true);
-
-    let has_moving = !moving_url.is_empty() && moving_url != still_url;
+    let (still, moving) = (url(avatar_url, false), url(hover_avatar_url, true));
+    let moving = moving.filter(|moving| !moving.is_empty() && Some(moving) != still.as_ref());
     let (hover_ref, is_hovering) = use_hover();
-    let is_touched = has_moving && (is_hovering || force_animate || force_animate_ignoring_settings);
-    let animation_allowed = use_should_animate(ShouldAnimateKind::Avatar, has_moving, is_touched, false);
-    let autoplays_inline = animation_allowed && force_animate_ignoring_settings;
-    let wants_moving = has_moving && animation_allowed;
-    let requested_url = use_state(|| wants_moving.then(|| moving_url.clone()));
-    use_effect(
-        (wants_moving, moving_url.clone()),
-        with!((moving_url) move || {
-            if wants_moving {
-                requested_url.set(Some(moving_url));
-            }
-        }),
-    );
-    let needs_moving = has_moving && (animation_allowed || requested_url.get().as_ref() == Some(&moving_url));
-    let loads_beside = needs_moving && !autoplays_inline;
+    let is_interacting = moving.is_some() && (is_hovering || force_animate || force_animate_ignoring_settings);
+    let allowed = use_should_animate(ShouldAnimateKind::Avatar, moving.is_some(), is_interacting, false);
+    let inline_allowed = allowed && force_animate_ignoring_settings;
+    let requested = use_state(|| moving.clone().filter(|_| allowed));
+    use_effect((moving.clone(), allowed), with!((moving) move || {
+        if allowed {
+            requested.set(moving.clone());
+        }
+    }));
+    let is_needed = moving.is_some() && (allowed || requested.get() == moving);
     let loaded_still = use_state(|| None::<Str>);
     let loaded_moving = use_state(|| None::<Str>);
-    let image_loaded = use_callback(
-        (still_url.clone(), moving_url.clone()),
-        with!((still_url, moving_url) move |loaded: Str| {
-            if loaded == still_url {
-                loaded_still.set(Some(loaded));
-            } else if loaded == moving_url {
-                loaded_moving.set(Some(loaded));
-            }
-        }),
-    );
-    use_effect(
-        (moving_url.clone(), loads_beside),
-        with!((moving_url) move || {
-            loads_beside.then(|| {
-                load_image(&moving_url, with!((moving_url) move || loaded_moving.set(Some(moving_url.clone()))), || ())
-            })
-        }),
-    );
-    let both_loaded =
-        loaded_still.get().as_ref() == Some(&still_url) && loaded_moving.get().as_ref() == Some(&moving_url);
-
-    let shown_url =
-        if still_url.is_empty() { avatar_utils::get_user_avatar_url(user.id, None, false, None) } else { still_url };
-    let yes = |is: bool| is.then_some("true");
+    let on_image_loaded = use_callback((still.clone(), moving.clone()), with!((still, moving) move |url: Str| {
+        if Some(&url) == still.as_ref() {
+            loaded_still.set(Some(url));
+        } else if Some(&url) == moving.as_ref() {
+            loaded_moving.set(Some(url));
+        }
+    }));
+    let loads_apart = is_needed && !inline_allowed;
+    use_effect((moving.clone(), loads_apart), with!((moving) move || {
+        let url = moving.clone().filter(|_| loads_apart)?;
+        Some(load_image(&url.clone(), move || loaded_moving.set(Some(url.clone())), || ()))
+    }));
+    let is_still_loaded = still.is_some() && loaded_still.get() == still;
+    let plays = allowed && loaded_moving.get() == moving;
+    let status_label = status.as_deref().map(status_type_label);
+    let shown = still.unwrap_or_else(|| avatar_utils::get_user_avatar_url(id, None, false, None));
     jsx! {
         <BaseAvatar
             ref={hover_ref}
-            size={size}
-            avatarUrl={shown_url}
-            hoverAvatarUrl={needs_moving.then_some(moving_url)}
-            onImageLoaded={image_loaded}
-            status={status.clone()}
+            size={f64::from(size)}
+            avatarUrl={shown}
+            hoverAvatarUrl={moving.filter(|_| is_needed)}
+            onImageLoaded={on_image_loaded}
+            status={&status}
             isMobileStatus={is_mobile_status}
             showSkeleton={true}
-            shouldPlayAnimated={wants_moving && both_loaded}
-            forceAnimatedPlayback={autoplays_inline}
+            shouldPlayAnimated={plays && is_still_loaded}
+            forceAnimatedPlayback={inline_allowed}
             isTyping={is_typing}
             showOffline={show_offline}
             className={class_name}
             isClickable={is_clickable}
-            userTag={nickname_utils::format_user_tag_for_streamer_mode(&user)}
-            statusLabel={status.as_deref().map(status_type_label)}
+            userTag={nickname_utils::format_tag_for_streamer_mode(&user.tag())}
+            statusLabel={status_label}
             disableStatusTooltip={disable_status_tooltip}
             animateStatusCutout={animate_status_cutout}
             data-flx="ui.avatar.avatar-component.base-avatar"
-            data-flx-user-id={user.id.to_string()}
+            data-flx-user-id={id.to_string()}
             data-flx-user-username={nickname_utils::format_name_for_streamer_mode(&user.username)}
             data-flx-user-name={nickname_utils::get_nickname(&user, guild_id, None)}
-            data-flx-user-bot={yes(user.bot)}
-            data-flx-user-self={yes(users().current_user_id() == Some(user.id))}
+            data-flx-user-bot={user.bot.then_some("true")}
+            data-flx-user-self={(users().current_user_id() == Some(id)).then_some("true")}
             data-flx-guild-id={guild_id.map(|guild| guild.to_string())}
             data-flx-size={size.to_string()}
             data-flx-status={status.as_deref().map(normalize_status)}
-            data-flx-typing={yes(is_typing)}
-            data-flx-clickable={yes(is_clickable)}
-            data-flx-mobile-status={yes(is_mobile_status)}
+            data-flx-typing={is_typing.then_some("true")}
+            data-flx-clickable={is_clickable.then_some("true")}
+            data-flx-mobile-status={is_mobile_status.then_some("true")}
             {..rest}
+        />
+    }
+}
+
+fn status_with_transient_fallback(user: Id) -> Str {
+    let status = presence().get_status(user);
+    if status == status_types::OFFLINE { transient_presence().get_status(user) } else { status }
+}
+
+/// With the status the person has now; `status` and `is_mobile` stand in place of it.
+#[component]
+pub fn StatusAwareAvatar(
+    user: Option<Rc<User>>,
+    size: u32,
+    force_animate: bool,
+    force_animate_ignoring_settings: bool,
+    is_typing: bool,
+    #[default(true)] show_offline: bool,
+    class_name: Option<Str>,
+    is_clickable: bool,
+    disable_presence: bool,
+    disable_status_tooltip: bool,
+    avatar_url: Option<Option<Str>>,
+    hover_avatar_url: Option<Option<Str>>,
+    guild_id: Option<Id>,
+    media_size: Option<u32>,
+    status: Option<Str>,
+    is_mobile: Option<bool>,
+    animate_status_cutout: bool,
+) -> Node {
+    let Some(user) = user else { return Node::Empty };
+    let shows_presence = !disable_presence && !user.system;
+    let status = shows_presence.then(|| status.unwrap_or_else(|| status_with_transient_fallback(user.id)));
+    let is_mobile = shows_presence && is_mobile.unwrap_or_else(|| presence().is_mobile(user.id));
+    jsx! {
+        <Avatar
+            user={user}
+            size={size}
+            status={status}
+            isMobileStatus={is_mobile}
+            forceAnimate={force_animate}
+            forceAnimateIgnoringSettings={force_animate_ignoring_settings}
+            isTyping={is_typing}
+            showOffline={show_offline}
+            className={class_name}
+            isClickable={is_clickable}
+            disableStatusTooltip={disable_status_tooltip}
+            avatarUrl={avatar_url}
+            hoverAvatarUrl={hover_avatar_url}
+            guildId={guild_id}
+            mediaSize={media_size}
+            animateStatusCutout={animate_status_cutout}
+            data-flx="ui.status-aware-avatar.avatar"
+        />
+    }
+}
+
+/// In lists the status goes in and out softly.
+#[component]
+pub fn ListStatusAwareAvatar(
+    user: Option<Rc<User>>,
+    size: u32,
+    force_animate: bool,
+    is_typing: bool,
+    #[default(true)] show_offline: bool,
+    class_name: Option<Str>,
+    is_clickable: bool,
+    disable_presence: bool,
+    disable_status_tooltip: bool,
+    guild_id: Option<Id>,
+    status: Option<Str>,
+    is_mobile: Option<bool>,
+) -> Node {
+    jsx! {
+        <StatusAwareAvatar
+            user={user}
+            size={size}
+            forceAnimate={force_animate}
+            isTyping={is_typing}
+            showOffline={show_offline}
+            className={class_name}
+            isClickable={is_clickable}
+            disablePresence={disable_presence}
+            disableStatusTooltip={disable_status_tooltip}
+            guildId={guild_id}
+            status={status}
+            isMobile={is_mobile}
+            animateStatusCutout={true}
         />
     }
 }
