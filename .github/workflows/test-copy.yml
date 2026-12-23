@@ -86,16 +86,17 @@ jobs:
           iroh: ${{ matrix.file == 'relay-iroh.exe' }}
       - name: Build
         if: env.WANTED == 'true'
-        shell: bash
+        # Not bash: its own link.exe would come before the compiler's.
+        shell: pwsh
         run: |
-          mkdir -p "$RUNNER_TEMP/built"
-          case ${{ matrix.file }} in
-            relay.exe) cargo build --locked --profile fast -p relay-client --bin relay; from=fast ;;
-            relay-server.exe) cargo build --locked --profile fast -p relay-server --bin relay-server; from=fast ;;
-            relay-iroh.exe) cargo build --locked --release --manifest-path iroh-helper/Cargo.toml --target-dir target; from=release ;;
-          esac
-          cp "target/$from/${{ matrix.file }}" "$RUNNER_TEMP/built/"
-          python scripts/test-copy.py put "$RUNNER_TEMP/built/${{ matrix.file }}"
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          switch ('${{ matrix.file }}') {
+            'relay.exe' { cargo build --locked --profile fast -p relay-client --bin relay; $from = 'fast' }
+            'relay-server.exe' { cargo build --locked --profile fast -p relay-server --bin relay-server; $from = 'fast' }
+            'relay-iroh.exe' { cargo build --locked --release --manifest-path iroh-helper/Cargo.toml --target-dir target; $from = 'release' }
+          }
+          python scripts/test-copy.py put "target/$from/${{ matrix.file }}"
       - name: Save the libraries
         if: env.WANTED == 'true' && steps.rust.outputs.cache-hit != 'true'
         shell: bash
