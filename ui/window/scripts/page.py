@@ -92,7 +92,7 @@ def kept_script(mark, changes):
         script = script.replace(old, new)
     return '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + script + '</script>'
 build = own.strip('/').split('-')[-1] if crate != 'none' else 'none'
-version, = set(re.findall(r'M="(\d+\.\d+\.\d+)"', page))  # Of the present window: 2.1.0 or a later one.
+version, = {found for text in scripts if 'fluxer:boot:frame-shown' in text for found in re.findall(r'\bM="([^"]*)"', text)}  # Of the present window.
 last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), (f'M="{version}"', f'M="{build}"')])
 # `__FLUXER_BOOT_SHELL__()`: the same grey window, drawn by the live one while it connects.
 grey_window = kept_script('const mr=()=>', [
