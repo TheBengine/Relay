@@ -5,7 +5,11 @@
 pub mod layer_manager;
 pub mod modal;
 pub mod overlay_stack;
+pub mod settings_sidebar;
+pub mod unsaved_changes;
 
 pub use layer_manager::{layer_manager, LayerType};
 pub use modal::{modals, ModalRender, ModalType};
+pub use settings_sidebar::settings_sidebar;
 pub use ui_base::state::*;
+pub use unsaved_changes::{unsaved_changes, TabData};
