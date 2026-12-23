@@ -35,10 +35,10 @@ pub fn DelayBar(snapshot: Rc<AudioSnapshot>) -> Node {
     let parts = delay.parts.iter().map(|part| jsx! { <span key={part.name.clone()}>{format!("{}: {}", part.name, length(part))}</span> });
     jsx! {
         <div className={styles::delayBar} data-flx="relay.voice.delay-bar">
-            <div className={styles::delayTotal}>{format!("Expected voice delay: {}", delay.label)}</div>
+            <div className={styles::delayTotal}>{said(format!("Expected voice delay: {}", delay.label))}</div>
             <div className={styles::delayParts}>{parts.collect::<Vec<_>>()}</div>
             {relay_audio().route().map(|route| jsx! {
-                <Note>{format!("Measured voice round trip on the active route: {}. Shown separately, not added to the one-way estimate.", format_number(route.rtt_ms, "ms"))}</Note>
+                <Note>{said(format!("Measured voice round trip on the active route: {}. Shown separately, not added to the one-way estimate.", format_number(route.rtt_ms, "ms")))}</Note>
             })}
         </div>
     }
@@ -74,7 +74,7 @@ pub fn QualitySection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>) ->
     let (packet, block, filter) = (format_number(samples / PER_MS, "ms"), format_number(block_ms, "ms"), format_number(choices.filter_ms, "ms"));
     let now = if timing.is_some() { "Current call" } else { "Starting values" };
     let microphone = timing.filter(|timing| timing.2 > 0.0).map(|timing| {
-        format!(" · Microphone delivers {} at a time", format_number(timing.2 / PER_MS, "ms"))
+        jsx! { <>" · "{said(format!("Microphone delivers {} at a time", format_number(timing.2 / PER_MS, "ms")))}</> }
     });
     let custom = catalog.latency_modes.iter().find(|mode| mode.option.value == "custom" && choices.latency_mode == "custom");
     let latency = catalog.latency_modes.iter().map(|mode| choice(mode.option.value.clone(), mode.option.label.clone()));
@@ -99,7 +99,7 @@ pub fn QualitySection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>) ->
                 <ChoiceRow id="packet-length" label={said("Audio per packet")} description={catalog.packet_help.clone()} value={length.to_string()}
                     options={lengths.collect::<Vec<_>>()}
                     onChange={move |samples: Str| audio.choose(json!({"packet_samples": samples.parse::<u32>().unwrap_or(0)}))} />
-                <Note>{format!("{now} · Packet {packet} · Processing block {block} · Filter delay {filter}{}", microphone.unwrap_or_default())}</Note>
+                <Note>{said(now)}" · "{said(format!("Packet {packet} · Processing block {block} · Filter delay {filter}"))}{microphone}</Note>
                 <div className={styles::sliderLabel}>{said("Help others hear me through brief network losses")}</div>
                 <RadioGroup options={radio_options(&catalog.loss_recovery)} value={choices.loss_recovery.clone()}
                     onChange={move |value: Str| audio.choose(json!({"loss_recovery": value}))} data-flx="relay.voice.loss-recovery" />

@@ -47,7 +47,7 @@ fn PushToTalkKey() -> Node {
     });
     jsx! {
         <div className={styles::row}>
-            <span className={styles::sliderLabel}>{format!("Push-to-talk key: {}", key.get().unwrap_or("—".into()))}</span>
+            <span className={styles::sliderLabel}>{said("Push-to-talk key")}": "{key.get().unwrap_or("—".into())}</span>
             <Button variant={ButtonVariant::Secondary} small onClick={move || recording.set(true)} data-flx="relay.voice.ptt.record">
                 {said(if recording.get() { "Press a key…" } else { "Change key" })}
             </Button>

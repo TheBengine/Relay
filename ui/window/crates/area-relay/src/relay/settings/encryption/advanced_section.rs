@@ -88,7 +88,7 @@ pub fn AdvancedSection() -> Node {
             <div className={styles::stack}>
                 {status.problem.clone().map(|problem| jsx! { <p className={styles::fieldError}>{problem}</p> })}
                 {status.detail.clone().map(|detail| jsx! { <Note>{detail}</Note> })}
-                <Note>{format!("Current device ID: {own}")}</Note>
+                <Note>{said(format!("Current device ID: {own}"))}</Note>
                 {history}
                 <div className={styles::cardTitle}>{said("Your registered devices")}</div>
                 <Note>{said("Revoke a device you no longer use. This does not approve other people's devices.")}</Note>

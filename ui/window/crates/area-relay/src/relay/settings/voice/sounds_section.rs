@@ -90,7 +90,7 @@ pub fn SoundsSection(id: Str) -> Node {
                 <SliderRow id="sounds-volume" label={said("Master volume")} value={sounds.volume} min={0.0} max={1.0} step={0.05} scale={100.0} unit="%"
                     factoryDefault={0.25} onChange={move |volume: f64| patch(json!({"volume": volume}))} />
                 {sounds.problem.clone().map(|problem| jsx! {
-                    <p className={styles::fieldError}>{format!("Some saved sounds could not be loaded: {problem}")}</p>
+                    <p className={styles::fieldError}>{said("Some saved sounds could not be loaded")}": "{problem}</p>
                 })}
                 <Note>{said("Choose a built-in sound or import your own WAV file, up to 5 seconds and 10 MB. Imported sounds are copied into Relay, so moving the original file is fine.")}</Note>
                 {groups.collect::<Vec<_>>()}

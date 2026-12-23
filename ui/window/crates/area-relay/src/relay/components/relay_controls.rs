@@ -8,7 +8,8 @@ use ui::Trans;
 use view::prelude::*;
 
 /// A text of the catalogue.
-pub fn said(text: &'static str) -> Node {
+pub fn said(text: impl Into<Str>) -> Node {
+    let text = text.into();
     jsx! { <Trans>{text}</Trans> }
 }
 
