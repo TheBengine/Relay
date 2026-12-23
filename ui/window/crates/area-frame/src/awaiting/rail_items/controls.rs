@@ -205,13 +205,17 @@ pub fn MenuItem(icon: Node, children: Node, #[rest] rest: Attrs) -> Node {
     jsx! { <div role="menuitem" {..rest}>{children}{icon}</div> }
 }
 
-/// `<ChannelIcon channel={{type: ChannelTypes.GUILD_VOICE}} />`; `slots::CHANNEL_ICON` takes no `data-flx`.
-pub fn voice_channel_icon(class_name: &'static str, _data_flx: &'static str) -> Node {
+/// `<ChannelIcon channel={{type: ChannelTypes.GUILD_VOICE}} />`
+pub fn voice_channel_icon(class_name: &'static str, data_flx: &'static str) -> Node {
     if !slots::CHANNEL_ICON.is_filled() {
         return Node::Empty;
     }
-    let voice = wire::Channel { r#type: wire::Field::Is(channel_types::GUILD_VOICE), ..Default::default() };
-    slots::CHANNEL_ICON.call(slots::ChannelIcon { channel: Rc::new(Channel::new(&voice)), class_name: Some(class_name) })
+    slots::CHANNEL_ICON.call(slots::ChannelIcon {
+        channel: None,
+        kind: channel_types::GUILD_VOICE,
+        class_name: class_name.into(),
+        data_flx: data_flx.into(),
+    })
 }
 /// `GroupDMAvatar`; the slot takes neither `disableStatusIndicator` nor `data-flx`.
 pub fn group_dm_avatar(channel: &Rc<Channel>, size: u32) -> Node {

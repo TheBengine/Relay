@@ -18,11 +18,11 @@
 //! ```
 
 use crate::{Channel, Guild, User};
-use base::Id;
+use base::{Id, Str};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread::LocalKey;
-use view::Node;
+use view::{Callback, Node};
 
 pub type Filled<P, R> = RefCell<Option<Rc<dyn Fn(P) -> R>>>;
 
@@ -81,17 +81,26 @@ pub use crate::__slot_answer as Answer;
 // ---- the list; keep it sorted by owner ----
 slots! {
     // P1 area-frame
+    /// Goes to a channel or a message, past the age and access gates.
+    pub OPEN_CHANNEL(OpenChannel);
+    /// What a link inside the window does instead of opening the browser.
+    pub IN_APP_LINK(InAppLink) -> Option<Callback>;
+    /// `handleDeepLinkUrl`: settings and pages of the window.
+    pub OPEN_DEEP_LINK(Str);
+    pub OPEN_ROLES_PAGE(Id);
+    pub SHOW_ACCESS_DENIED(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
 
     // P2 area-channels
+    pub CHANNEL_ICON(ChannelIcon) -> Node;
+    pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
     pub FAVORITES_LAYOUT(Node) -> Node;
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
-    pub CHANNEL_ICON(ChannelIcon) -> Node;
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -105,10 +114,19 @@ slots! {
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
 
+    // P6 area-actions
+    /// `ExternalLinkWarningModal`
+    pub WARN_OF_LINK(Str);
+
+    // P8 area-pickers
+    pub EMOJI_POPOUT(EmojiPopout) -> Node;
+    pub EMOJI_MENU(EmojiMenu);
+
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
 
     // P10 area-profiles
+    pub USER_POPOUT(UserPopout) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
@@ -159,11 +177,6 @@ pub struct MenuFor<T> {
     pub on_close: view::Callback<()>,
 }
 #[derive(Clone)]
-pub struct ChannelIcon {
-    pub channel: Rc<Channel>,
-    pub class_name: Option<&'static str>,
-}
-#[derive(Clone)]
 pub struct GroupAvatar {
     pub channel: Rc<Channel>,
     pub size: u32,
@@ -198,4 +211,67 @@ pub struct VoiceConnection {
     pub connected: bool,
     pub guild: Option<Id>,
     pub channel: Option<Id>,
+}
+
+/// Where a link or a mention in a message leads.
+#[derive(Clone, PartialEq)]
+pub struct OpenChannel {
+    pub channel: Id,
+    pub message: Option<Id>,
+    /// The message and channel the way back leads to.
+    pub back: (Option<Id>, Option<Id>),
+    /// Opened from a mention: Shift or Ctrl may open a thread beside (`openThreadFromEvent`).
+    pub mention: bool,
+    pub shift: bool,
+}
+/// `getInAppLinkAction`
+#[derive(Clone, PartialEq)]
+pub struct InAppLink {
+    pub url: Str,
+    pub guild: Option<Id>,
+    pub back: (Option<Id>, Option<Id>),
+}
+#[derive(Clone, PartialEq)]
+pub struct ChannelIcon {
+    /// `None`: a channel nobody knows, only its kind counts.
+    pub channel: Option<Id>,
+    /// `ChannelTypes`
+    pub kind: u32,
+    pub class_name: Str,
+    pub data_flx: Str,
+}
+#[derive(Clone)]
+pub struct ChannelMenu {
+    pub channel: Id,
+    pub event: web_sys::MouseEvent,
+    /// Told `true` when it opens and `false` when it is gone.
+    pub opened: Callback<bool>,
+}
+/// `ExpressionInfoPopout` around an emoji in a message.
+#[derive(Clone)]
+pub struct EmojiPopout {
+    pub emoji: Option<Str>,
+    pub guild: Option<Id>,
+    pub name: Str,
+    pub label: Str,
+    pub preview_url: Option<Str>,
+    pub child: Node,
+}
+#[derive(Clone)]
+pub struct EmojiMenu {
+    pub emoji: Str,
+    pub name: Str,
+    pub animated: bool,
+    pub guild: Option<Id>,
+    pub channel: Option<Id>,
+    pub message: Option<Id>,
+    pub event: web_sys::MouseEvent,
+}
+/// `PreloadableUserPopout` around whatever stands for the person.
+#[derive(Clone)]
+pub struct UserPopout {
+    pub user: Id,
+    pub guild: Option<Id>,
+    pub position: &'static str,
+    pub child: Node,
 }

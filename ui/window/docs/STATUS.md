@@ -6,10 +6,25 @@
 | `router` | lead | works; `pages` in `scripts/test-view.sh` | not driven by the window's own table yet |
 | `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
-| `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types, the live events | dates through `Intl` not run in a browser yet |
+| `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
 | `ui-base` | scrolling and popups | focus ring, scroller, virtual list, placing, keyboard mode, accessibility settings: compared | popups' hover and dismiss, drag and drop not compared; motion shows only the end state |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | | `slots!` only | |
-| `markdown` | message text | parser and tree; the same as the TypeScript for 30,000 made-up texts | nothing drawn yet |
+| `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names and settings come through `markdown::lookup::fill`, which waits for the stores; tooltips and link menus wait for `ui-base` and `ui`; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | | | |
 | P1 to P16 | | | |
+
+## Choices in `base` and `host`
+
+- `tr!` holds the English texts only, as Relay's window is English everywhere.
+- An event that cannot be read is logged and skipped; an unreadable READY makes the connection start again.
+- `compress=none` always: page and core are on the same PC.
+- One server, the page's own origin, and one live connection for the account in use. The source's pool of connections,
+  its handoff between them and the snapshot cache are not there.
+- Settings from before the source's present storage (its own older versions) are not moved over; the present window did that.
+- Stores with `persist` have their values as soon as they are made, because `app().start()` is awaited first.
+- New account records carry a short `instance`; the present window fills in the rest when it opens.
+- `on_reset` tells the stores that the account changed; they clear themselves.
+- relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
+- Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
+  (needs the `@vvo/tzdb` table), rules that only the server uses.

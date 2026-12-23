@@ -2,4 +2,5 @@
 
 //! `features/ui/commands`: what the whole window can be asked to do.
 
+pub mod modal_commands;
 pub mod text_copy_commands;
