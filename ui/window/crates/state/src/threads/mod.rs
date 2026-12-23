@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod active_composer;
 pub mod channel_threads;
 pub mod thread_action_rules;
 pub mod thread_commands;
