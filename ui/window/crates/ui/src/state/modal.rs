@@ -134,7 +134,7 @@ impl Modals {
             self.modals.with(|modals| modals.iter().rev().take(5).map(|entry| entry.modal.node()).collect())
         });
         let [a, b, c, d, e] = &last[..] else { return };
-        if !HAS_SHOWN.get() && a != b && c == a && d == b && e == a {
+        if !HAS_SHOWN.get() && !a.is_like(b) && c.is_like(a) && d.is_like(b) && e.is_like(a) {
             HAS_SHOWN.set(true);
             toasts().create_toast(ToastProps::new(ToastType::Info, tr!("Having fun?")).timeout(3000));
         }
@@ -174,12 +174,12 @@ impl Modals {
     }
 
     fn remove_last(&self, which: impl Fn(&ModalEntry) -> bool) {
-        let place = self.modals.with(|modals| Some((modals.iter().rposition(which)?, modals.len())));
-        let Some((at, count)) = place else { return };
-        let removed = self.modals.update(|modals| modals.remove(at));
-        if at + 1 == count {
-            schedule_focus(removed);
+        let Some(at) = self.modals.with(|modals| modals.iter().rposition(which)) else { return };
+        // The focus returns before the page is drawn without the window, so that the one below leaves it there.
+        if let Some(topmost) = self.modals.with(|modals| modals.last().filter(|_| at + 1 == modals.len()).cloned()) {
+            schedule_focus(topmost);
         }
+        self.modals.update(|modals| modals.remove(at));
     }
     pub fn pop_key(&self, key: &str) {
         self.remove_last(|entry| entry.key == *key);
@@ -188,8 +188,9 @@ impl Modals {
         self.remove_last(|entry| entry.owner_document == *document);
     }
     pub fn pop_all(&self) {
-        if let Some(last) = self.modals.update(std::mem::take).pop() {
+        if let Some(last) = self.modals.with(|modals| modals.last().cloned()) {
             schedule_focus(last);
+            self.modals.set(Vec::new());
         }
     }
     pub fn pop_by_type<C: Component>(&self, document: &Document) {

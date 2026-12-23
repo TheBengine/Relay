@@ -147,7 +147,13 @@ impl<T: MovingTag> MotionBuilder<T> {
         self
     }
     #[doc(hidden)]
-    pub fn node(self, key: Option<Str>) -> Node {
+    pub fn node(mut self, key: Option<Str>) -> Node {
+        // A style that came along in `{..rest}`.
+        if let Some(view::Attr::Style(style)) = self.attrs.get("style") {
+            if self.motion.style == MotionStyle::default() {
+                self.motion.style = style.into();
+            }
+        }
         let props = Props { tag: T::TAG, motion: self.motion, children: self.children };
         Node::component(T::MOVING, key, Rc::new(props), self.attrs)
     }
