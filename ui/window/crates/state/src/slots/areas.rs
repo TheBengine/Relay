@@ -50,6 +50,8 @@ crate::slots! {
     pub OPEN_INVITE(Id);
     /// The bell in a channel's header.
     pub CHANNEL_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
+    /// `ChannelNotificationSettingsDropdown`: the menu that bell opens.
+    pub CHANNEL_NOTIFICATION_SETTINGS(MenuFor<Rc<Channel>>) -> Node;
     pub CHANNEL_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
 
     // P3 area-people
@@ -87,6 +89,10 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// `Message` in a list such as the pins or the inbox: without menu, hover buttons and double click.
+    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
+    /// The messages of a channel one after another, as the inbox shows what is unread.
+    pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
     pub SIDEBAR_THREADS(SidebarThreads) -> Node;
     /// Activity and mentions in the threads under a channel.
@@ -475,6 +481,26 @@ pub struct MessageAttachments {
     /// Shown somewhere else than in its channel: pins, search, a question before deleting.
     pub is_preview: bool,
     pub suppress_message_actions: bool,
+}
+#[derive(Clone)]
+pub struct MessagePreview {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+    /// What the heading for screen readers, "Jump to message from ...", does.
+    pub on_heading_activate: Option<Callback>,
+}
+#[derive(Clone)]
+pub struct MessageStreamPreview {
+    pub channel: Rc<Channel>,
+    /// The oldest first.
+    pub messages: Rc<[Rc<Message>]>,
+    pub oldest_unread_message_id: Option<Id>,
+    pub message_row_class_name: Str,
+    pub message_actions_class_name: Str,
+    pub date_divider_class_name: Str,
+    /// Beside each message.
+    pub render_message_actions: Callback<Rc<Message>, Node>,
+    pub on_heading_activate: Callback<Id>,
 }
 #[derive(Clone)]
 pub struct MessageReactionsShown {

@@ -14,6 +14,7 @@ pub mod direct_selection_origin;
 pub mod dnd_types;
 pub mod expressions;
 pub use markdown::guild_acronym;
+pub mod group_dm_color_utils;
 pub mod guild_banner_collapse;
 pub mod messaging;
 pub mod native_drag_region;
