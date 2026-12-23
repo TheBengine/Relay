@@ -2,7 +2,7 @@
 
 //! What a real server sent (`base/fixtures/start.json`), on its real way into the stores.
 
-use crate::live::{on_news, News};
+use crate::live::on_news;
 use crate::permissions::permission::On;
 use crate::*;
 use base::{Id, Permissions as P};

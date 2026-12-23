@@ -16,6 +16,8 @@ crate::slots! {
     pub OPEN_DEEP_LINK(Str);
     pub OPEN_ROLES_PAGE(Id);
     pub SHOW_ACCESS_DENIED(());
+    /// `LogoutModal`: "Sign out?"
+    pub OPEN_LOGOUT(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
 
@@ -54,11 +56,33 @@ crate::slots! {
     /// Activity and mentions in the threads under a channel.
     pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
 
+    // P5 area-media
+    /// `MessageAttachments`: everything of a message below its text.
+    pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+
     // P6 area-actions
+    /// `MessageReactions`: the row of reactions below a message.
+    pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
+    /// `MessageThreadChip`: the thread that hangs on a message.
+    pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
+    /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
+    pub MESSAGE_MENU(MessageMenu) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
 
+    // P7 area-composer
+    /// `MessageUploadProgress`: instead of the files of a message that is on its way.
+    pub MESSAGE_UPLOAD_PROGRESS(MessageUpload) -> Node;
+
     // P8 area-pickers
+    /// `ExpressionInfoPopout` around a sticker in a message.
+    pub STICKER_POPOUT(StickerPopout) -> Node;
+    /// `StickerInlineMenuItems`
+    pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
+    /// Whether a picture or GIF is among the favorites; followed while drawing.
+    pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
+    /// Takes it out, or asks for a name and puts it in.
+    pub TOGGLE_MEDIA_FAVORITE(MediaFavorite);
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
 
@@ -75,6 +99,10 @@ crate::slots! {
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
+    /// The tab and the part of it to begin with, such as `("my_profile", "profile-badges")`.
+    pub OPEN_USER_SETTINGS_SECTION((&'static str, Str));
+    /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
+    pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
     /// `GuildNotificationSettingsModal`
     pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
@@ -84,6 +112,8 @@ crate::slots! {
     pub NEKO(()) -> Node;
 
     // P13 area-community
+    /// `MatureMediaGateDetailsModal`: why a picture is not shown.
+    pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
     /// `GuildSettingsModal`, at a tab.
     pub OPEN_GUILD_SETTINGS((Id, Option<&'static str>));
@@ -138,6 +168,12 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// "Check access", at the end of a channel's permissions.
+    /// The Sounds part of Voice & video, with the name the menu scrolls to.
+    pub RELAY_SOUNDS_SECTION(Str) -> Node;
+    pub RELAY_ACCESS_CHECK(Id) -> Node;
+    /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
+    pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
     /// Compare security codes with one person.
@@ -186,6 +222,68 @@ pub struct CustomStatusShown {
     pub show_tooltip: bool,
     pub constrained: bool,
     pub animate_on_parent_hover: bool,
+}
+#[derive(Clone)]
+pub struct MessageAttachments {
+    pub message: Rc<Message>,
+    pub channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub handle_delete: Option<Callback<bool>>,
+    pub on_popout_toggle: Option<Callback<bool>>,
+    /// Shown somewhere else than in its channel: pins, search, a question before deleting.
+    pub is_preview: bool,
+    pub suppress_message_actions: bool,
+}
+#[derive(Clone)]
+pub struct MessageReactionsShown {
+    pub message: Rc<Message>,
+    pub is_preview: bool,
+    pub on_popout_toggle: Option<Callback<bool>>,
+}
+#[derive(Clone)]
+pub struct MessageUpload {
+    pub message: Rc<Message>,
+    pub attachment: base::wire::Attachment,
+}
+#[derive(Clone)]
+pub struct MessageMenu {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub on_delete: Option<Callback<bool>>,
+    pub on_close: Callback<()>,
+    /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
+    pub inline_media_items: Option<Node>,
+    /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
+    pub inline_sticker_items: Option<Node>,
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    pub media_submenu: Option<Node>,
+}
+#[derive(Clone)]
+pub struct StickerPopout {
+    pub sticker: base::wire::MessageSticker,
+    pub preview_url: Str,
+    pub child: Node,
+}
+/// A picture, recording or GIF of a message (`useMediaFavorite`).
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct MediaFavorite {
+    pub channel_id: Option<Id>,
+    pub message_id: Option<Id>,
+    pub attachment_id: Option<Id>,
+    pub embed_index: Option<usize>,
+    pub default_name: Str,
+    pub default_alt_text: Option<Str>,
+    pub content_hash: Option<Str>,
+    /// A GIF, known by its address: kept without its bytes.
+    pub gif: Option<FavoriteGifMedia>,
+}
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct FavoriteGifMedia {
+    pub url: Str,
+    pub proxy_url: Str,
+    pub width: f64,
+    pub height: f64,
 }
 /// Own microphone and speaker as the user area shows them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -255,6 +353,8 @@ pub struct ChannelIcon {
     pub kind: u32,
     pub class_name: Str,
     pub data_flx: Str,
+    /// `1rem` for the source's `sm`; `None`: as large as its class makes it.
+    pub size: Option<Str>,
 }
 #[derive(Clone)]
 pub struct ChannelMenu {

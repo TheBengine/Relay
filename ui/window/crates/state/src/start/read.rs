@@ -8,6 +8,7 @@ pub fn start() {
     guild::guild_read_state::start();
     forum::forum_read_state::start();
     notification::notification_auto_ack::start();
+    notification::inbox::start();
     notification::mention_feed::start();
     notification::mention_frecency::start();
     crate::app::resettable_states::register("Dimension", || ui_base::state::dimension::dimension().reset());

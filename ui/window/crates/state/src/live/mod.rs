@@ -6,7 +6,6 @@
 //! What it does to parts of the window that are not in this crate (calls, stages, notifications, ...) is told by
 //! [`on_news`], at the moment at which the source calls them.
 
-mod awaited;
 mod channel;
 mod connection;
 mod guild;
@@ -23,7 +22,6 @@ pub use connection::restore_presence_of_account;
 pub use news::{on_news, News};
 
 #[allow(unused_imports)] // a store's own method goes first
-use crate::live::awaited::*;
 use crate::*;
 use host::gateway::{on_event, Event};
 use news::tell;

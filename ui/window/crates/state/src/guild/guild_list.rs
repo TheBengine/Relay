@@ -23,6 +23,11 @@ pub struct GuildListStore {
 }
 
 impl GuildListStore {
+    #[cfg(test)]
+    pub(crate) fn set_for_test(&self, guilds: impl Iterator<Item = Guild>) {
+        self.guilds.set(guilds.map(Rc::new).collect());
+    }
+
     pub fn guilds(&self) -> Rc<[Rc<Guild>]> {
         self.guilds.get()
     }
