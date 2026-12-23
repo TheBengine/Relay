@@ -10,5 +10,5 @@ pub fn start() {
     notification::notification_auto_ack::start();
     notification::mention_feed::start();
     notification::mention_frecency::start();
-    crate::app::resettable_states::register("Dimension", || crate::channel::dimension::dimension().reset());
+    crate::app::resettable_states::register("Dimension", || ui_base::state::dimension::dimension().reset());
 }
