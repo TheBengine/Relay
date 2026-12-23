@@ -31,6 +31,7 @@ export function text_data(text) { return text.data; }
 export function replace_data(text, at, remove, insert) { text.replaceData(at, remove, insert); }
 export function add_scroll_top(dom, by) { dom.scrollTop += by; }
 export function caret_from_point(x, y) { const at = document.caretPositionFromPoint?.(x, y, { shadowRoots: [] }); return at ? [at.offsetNode, at.offset] : []; }
+export function range_from_point(x, y) { return document.caretRangeFromPoint(x, y) ?? undefined; }
 export function current_event() { return window.event ?? undefined; }
 export function base_and_extent(selection, a, ao, f, fo) { try { selection.setBaseAndExtent(a, ao, f, fo); } catch {} }
 export function modify(selection, alter, direction, granularity) { selection.modify(alter, direction, granularity); }
@@ -69,6 +70,7 @@ extern "C" {
     pub fn add_scroll_top(dom: &Element, by: f64);
     /// The node and offset under the mouse; empty when there is none.
     pub fn caret_from_point(x: f64, y: f64) -> js_sys::Array;
+    pub fn range_from_point(x: f64, y: f64) -> Option<Range>;
     /// The event the browser is handing out right now.
     pub fn current_event() -> Option<Event>;
     pub fn base_and_extent(selection: &Selection, a: &Node, a_offset: i32, f: &Node, f_offset: i32);

@@ -42,6 +42,11 @@ impl Drop for Attached {
     }
 }
 
+/// The element of the field with this number.
+pub(super) fn root_of(id: u32) -> Option<HtmlElement> {
+    EDITORS.with_borrow(|editors| editors.get(&id)?.upgrade())?.root_element()
+}
+
 pub(super) fn focus_quietly(root: &HtmlElement) {
     let options = FocusOptions::new();
     options.set_prevent_scroll(true);
