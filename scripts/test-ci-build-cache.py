@@ -33,6 +33,12 @@ class Replaced(unittest.TestCase):
             cache('web-built-' + B * 4, 2),
         ), [f'rust-v2-client-Windows-1.97.0-{C}-{A}', f'rust-v2-client-Windows-1.97.0-{A}-{A}', 'web-built-' + A * 4])
 
+    def test_a_set_with_an_older_layout_is_replaced_too(self):
+        self.assertEqual(self.keys(
+            cache(f'rust-v1-client-Windows-1.97.0-{A}-{A}', 1),
+            cache(f'rust-v2-client-Windows-1.97.0-{A}-{B}', 2),
+        ), [f'rust-v1-client-Windows-1.97.0-{A}-{A}'])
+
     def test_a_branch_keeps_its_interface_but_no_libraries(self):
         branch = 'refs/pull/80/merge'
         self.assertEqual(self.keys(

@@ -126,7 +126,7 @@ def replaced(caches: list[dict]) -> list[dict]:
             if cache['key'].startswith('rust-v'):
                 old.append(cache)
             continue
-        name = VERSION.sub('', cache['key'])
+        name = re.sub(r'^rust-v\d+', 'rust', VERSION.sub('', cache['key']))
         if name in seen:
             old.append(cache)
         seen.add(name)
