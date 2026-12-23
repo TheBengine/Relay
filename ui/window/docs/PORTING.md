@@ -93,6 +93,10 @@ pub fn Row(
 - `createPortal(x, el)` -> `portal(x, &el)`. `cloneElement(child, p)` -> `child.with_attrs(Attrs::new().set(..).on("click", ..).refer(node))`.
   Own handler and the child's: `child.attrs().handler("click")` and call it with `e.fired()`.
 - `forwardRef`: take `#[rest] rest: Attrs` and spread it; `ref={}` travels in it.
+- A component with `#[rest]` can be given any usual attribute or handler (`<Button id="save" onMouseEnter={..}>`)
+  without naming it; they arrive in `rest`. To put your own handler in its place: `let on_click = rest.take_handler("click")`,
+  then `on_click.call(e.fired())`, or `Handler::both(on_click, mine)`. Better than a prop `on_click: Callback<MouseEvent>`,
+  as it takes `|| ...`, `|e: MouseEvent| ...`, `Callback` and `Option` alike.
 - `dangerouslySetInnerHTML={{__html: x}}` -> `dangerouslySetInnerHTML={x}`.
 - `window.addEventListener` in an effect -> `Listener::new(&dom::window(), "keydown", |e: web::KeyboardEvent| ...)`.
 - `await` in handlers: `view::spawn(async move { ... })`.
@@ -129,6 +133,12 @@ impl Guilds {
 limited or sent use `base::text::utf16_len` and friends.
 
 ## Is it the same?
+
+A single control: `gallery/run.sh button/` shows the present window's own TypeScript control and the Rust one, each alone,
+gives both the same clicks and keys and compares elements, focus, callbacks and pixels after each, in about three seconds
+(`--rust` builds only the Rust side, `--show` shows more lines, `--pictures <folder>` keeps the pictures). A scene is written
+twice under one name, in `gallery/original/scenes/<area>.tsx` and `crates/gallery/src/<area>.rs`; what to do with it stands in
+`gallery/steps/<area>.mjs`. Anything of the source that works without a server can be shown there. Whole screens:
 
 `scripts/compare.sh <area>/[<screen>]` drives the Rust window through the
 screens of `compare/screens.js` and compares it with the saved reference of the
