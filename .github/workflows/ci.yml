@@ -120,6 +120,7 @@ jobs:
         uses: ./.github/actions/rust-build
         with:
           name: starts
+          iroh: true
       - name: Build the interface
         if: steps.web.outputs.cache-hit != 'true'
         run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --work "$RUNNER_TEMP/relay-web-ui"
@@ -179,6 +180,7 @@ jobs:
         uses: ./.github/actions/rust-build
         with:
           name: helpers
+          iroh: true
           targets: |
             target
             iroh-helper/target

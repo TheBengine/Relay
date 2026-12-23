@@ -14,6 +14,9 @@ inputs:
   components:
     description: Extra parts of Rust, such as clippy.
     default: ""
+  iroh:
+    description: '"true" for a job that also builds iroh-helper, which has its own versions and vendor folder.'
+    default: "false"
   toolchain:
     # Pinned so a new Rust release can't turn new lints into CI failures
     # overnight. Bump it on purpose, together with the Dockerfile.
@@ -37,11 +40,19 @@ runs:
         components: ${{ inputs.components }}
     - id: key
       shell: bash
-      # Everything the kept libraries are built from: the compiler, the exact
-      # versions, the flags and profiles, and the contents of vendor/.
+      # Two marks. The first says what vendor/ holds, the second everything else
+      # the kept libraries are built from: the exact versions, the flags and
+      # the profiles.
+      env:
+        VENDORED: ${{ hashFiles('vendor/**') }}${{ inputs.iroh == 'true' && hashFiles('iroh-helper/vendor/**') || '' }}
+        LOCKED: ${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'crates/*/Cargo.toml', 'scripts/ci-build-cache.py') }}${{ inputs.iroh == 'true' && hashFiles('iroh-helper/Cargo.lock', 'iroh-helper/Cargo.toml') || '' }}
       run: |
-        echo "libraries=rust-v1-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}" >> "$GITHUB_OUTPUT"
-        echo "key=rust-v1-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'crates/*/Cargo.toml', 'iroh-helper/Cargo.lock', 'iroh-helper/Cargo.toml', 'vendor/**', 'iroh-helper/vendor/**', 'scripts/ci-build-cache.py') }}" >> "$GITHUB_OUTPUT"
+        short() { printf %s "$1" | git hash-object --stdin | cut -c1-16; }
+        libraries="rust-v1-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}"
+        vendored="$libraries-$(short "$VENDORED")"
+        echo "libraries=$libraries" >> "$GITHUB_OUTPUT"
+        echo "vendored=$vendored" >> "$GITHUB_OUTPUT"
+        echo "key=$vendored-$(short "$LOCKED")" >> "$GITHUB_OUTPUT"
         # Smaller and faster to build and save; Relay's own crates are built
         # from scratch here either way.
         echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
@@ -55,10 +66,13 @@ runs:
           ~/.cargo/git
           ${{ inputs.targets }}
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.libraries }}-
+        # Another version of a library, or of Relay, builds only what differs.
+        restore-keys: |
+          ${{ steps.key.outputs.vendored }}-
+          ${{ steps.key.outputs.libraries }}-
     # Only when the vendored files are the ones the saved build was made from,
     # or when there is no saved build. After a change in vendor/ they keep the
     # time of this checkout, so Cargo builds them again.
-    - if: steps.restore.outputs.cache-hit == 'true' || steps.restore.outputs.cache-matched-key == ''
+    - if: steps.restore.outputs.cache-matched-key == '' || startsWith(steps.restore.outputs.cache-matched-key, format('{0}-', steps.key.outputs.vendored))
       shell: bash
       run: python3 scripts/ci-build-cache.py settle || python scripts/ci-build-cache.py settle
