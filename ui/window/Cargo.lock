@@ -177,6 +177,7 @@ dependencies = [
  "router",
  "rustc-hash",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",

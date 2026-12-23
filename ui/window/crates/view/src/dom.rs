@@ -120,6 +120,34 @@ pub(crate) fn create(tag: &'static str, svg: bool) -> Element {
     })
 }
 
+/// The address of a file that comes with the window (scripts/page.py): its folder changes with every version.
+pub fn own_file(name: &str) -> String {
+    let folder = document().query_selector("meta[name=relay-own-files]").ok().flatten().and_then(|meta| meta.get_attribute("content"));
+    format!("{}{name}", folder.as_deref().unwrap_or("/assets/"))
+}
+
+thread_local! {
+    static LOCAL_STORAGE: Option<web_sys::Storage> = window().local_storage().ok().flatten();
+    static SESSION_STORAGE: Option<web_sys::Storage> = window().session_storage().ok().flatten();
+}
+/// `getProtectedLocalStorage`; use this and not the browser's own name for it, see [`protect_storage`].
+pub fn local_storage() -> Option<web_sys::Storage> {
+    LOCAL_STORAGE.with(Clone::clone)
+}
+/// `getProtectedSessionStorage`
+pub fn session_storage() -> Option<web_sys::Storage> {
+    SESSION_STORAGE.with(Clone::clone)
+}
+/// `installBrowserStorageAccessProtection`: from here on nothing that gets into the page finds the storages by their names.
+/// Our own scripts take them when they are loaded, which is before this.
+pub fn protect_storage() {
+    LOCAL_STORAGE.with(|_| ());
+    SESSION_STORAGE.with(|_| ());
+    for name in ["localStorage", "sessionStorage", "indexedDB", "caches"] {
+        let _ = js_sys::Reflect::delete_property(&window(), &name.into());
+    }
+}
+
 /// Writes a panic to the console before the program stops.
 pub fn show_panics() {
     static ONCE: std::sync::Once = std::sync::Once::new();

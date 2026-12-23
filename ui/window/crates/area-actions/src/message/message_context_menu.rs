@@ -10,10 +10,11 @@ use base::constants::channel_constants::message_states;
 use base::{tr, Str};
 use css::ContextMenu as styles;
 use shared::messaging::message_copy_text_utils::refresh_attachment_urls_in_text;
+use shared::search_providers::{TranslateSelectionMenuItems, WebSearchMenuItems};
 use state::emoji::emoji_types::FlatEmoji;
 use crate::reactions::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
 use state::messaging::saved_message_commands;
-use state::slots::{self, MenuFor, MessageMenu};
+use state::slots::{self, MessageMenu};
 use state::{Channel, Message};
 use std::rc::Rc;
 use ui::accessibility::accessibility;
@@ -178,10 +179,9 @@ pub fn MessageContextMenu(
     let copy_selection = || {
         let copy = with!((selection, on_close) move || copy_then_close(selection.clone(), on_close.clone()));
         let keys = if is_apple_platform() { "⌘C".to_string() } else { format!("{}+C", tr!("Ctrl")) };
-        let about = MenuFor { about: selection.clone(), on_close: on_close.clone() };
         jsx! { <>
             <MenuGroup><MenuItem icon={jsx! { <CopyTextIcon size={20} /> }} onClick={copy} shortcut={keys}>{tr!("Copy")}</MenuItem></MenuGroup>
-            {slots::WEB_SEARCH_MENU_ITEMS.call(about)}
+            <WebSearchMenuItems selectionText={&selection} onClose={&on_close} />
         </> }
     };
     let link = |url: Str| {
@@ -205,7 +205,7 @@ pub fn MessageContextMenu(
         } else {
             copy_selection()
         }}
-        {(!translated.is_empty()).then(|| slots::TRANSLATE_MENU_ITEMS.call(MenuFor { about: translated, on_close: on_close.clone() }))}
+        <TranslateSelectionMenuItems selectionText={translated} onClose={&on_close} />
         <DataMenuRenderer groups={vec![interaction]} />
         {media.inline.map(|items| jsx! { <MenuGroup>{items}</MenuGroup> })}
         {(media.links.is_some() || more_media.is_some()).then(|| jsx! { <MenuGroup>{media.links}{more_media}</MenuGroup> })}

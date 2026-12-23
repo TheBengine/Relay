@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/GuildFolderContextMenu.tsx and `BulkGuildSettingsMenuItems` of items/BulkSettingsMenuItems.tsx
 
-use super::guild_context_menu::{has_guild_unread, mark_guild_as_read};
+use super::guild_context_menu::mark_guild_as_read;
 use base::constants::notification_constants::message_notifications;
 use base::wire::{self, Field, UserGuildSettings};
 use base::{tr, Id};
 use shared::mute_options::{create_mute_config, get_mute_duration_options};
 use state::user::user_guild_settings_commands::bulk_update_guild_settings;
 use state::user::user_settings_commands;
-use state::{slots, user_settings, Guild};
+use state::{guild_read_state, slots, user_settings, Guild};
 use std::rc::Rc;
 use ui::action_menu::context_menu_icons::{MarkAsReadIcon, SettingsIcon};
 use ui::action_menu::{MenuGroup, MenuItem, SubMenu};
@@ -35,7 +35,7 @@ fn set_direct_messages(guilds: &[Id], bots: bool, allow: bool) {
 }
 
 #[component]
-fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
+pub fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
     let is_empty = guilds.is_empty();
     let line = |label: Str, updates: UserGuildSettings| {
         let click = with!((guilds, on_close) move || {
@@ -110,7 +110,7 @@ fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
 #[component]
 pub fn GuildFolderContextMenu(folder: Option<i64>, guilds: Vec<Rc<Guild>>, on_close: Callback) -> Node {
     let ids: Vec<Id> = guilds.iter().map(|guild| guild.id).collect();
-    let has_unreads = ids.iter().any(|id| has_guild_unread(*id));
+    let has_unreads = ids.iter().any(|id| guild_read_state().guild_is_unread(*id) || guild_read_state().guild_unread_ignoring_mute(*id));
     let read = with!((ids, on_close) move || {
         ids.iter().copied().for_each(mark_guild_as_read);
         on_close.run();

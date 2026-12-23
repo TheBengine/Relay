@@ -9,3 +9,4 @@ pub mod voice_call_fullscreen;
 pub mod voice_call_layout;
 pub mod voice_prompts;
 pub mod voice_settings;
+pub mod pip;

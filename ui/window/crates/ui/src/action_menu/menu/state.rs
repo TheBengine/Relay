@@ -63,6 +63,11 @@ impl Deref for MenuRef {
     }
 }
 
+/// As Base UI makes them for menus and their lines.
+pub(super) fn use_menu_id() -> Str {
+    format!("base-ui-{}", use_id()).into()
+}
+
 pub(super) static MENU: Context<Option<MenuRef>> = Context::new(|| None);
 
 impl MenuRef {

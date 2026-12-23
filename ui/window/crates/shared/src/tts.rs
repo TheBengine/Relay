@@ -42,8 +42,9 @@ fn local_voices() -> Vec<SpeechSynthesisVoice> {
 pub fn is_supported() -> bool {
     synthesis().is_some()
 }
+/// `TtsUtils.hasVoices`, which does not ask for voices either.
 pub fn has_voices() -> bool {
-    !local_voices().is_empty()
+    is_supported()
 }
 /// Followed while drawing.
 pub fn is_speaking() -> bool {

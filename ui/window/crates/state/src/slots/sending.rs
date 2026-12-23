@@ -60,9 +60,6 @@ crate::slots! {
     pub PUBLISHED_MESSAGE_EDIT_LIMIT(Option<f64>);
     /// Seconds, if known.
     pub MESSAGE_CROSSPOST_LIMIT(Option<f64>);
-    pub CONTENT_BLOCKED(());
     pub CONFIRM_ABOUT_MESSAGE(ConfirmAboutMessage);
     pub REPORT_MESSAGE(ReportMessage);
-    /// `sanitizeTrackingUrl` of TrackingUrlSanitizer.ts: the address without what follows people; None: nothing to take away.
-    pub SANITIZE_TRACKING_URL(Str) -> Option<Str>;
 }

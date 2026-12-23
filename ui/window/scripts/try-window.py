@@ -107,6 +107,10 @@ class Steps(ui.Walk):
             self.page.picture(os.path.join(self.out, f"{self.count}-{name}{'-failed' if why else ''}.png"))
         except (RuntimeError, OSError) as error:
             why = f"{why or ''} (no picture: {error})"
+        with contextlib.suppress(RuntimeError, OSError):
+            # What stands in the open dialog or the page, for whoever has the log only.
+            words = self.page.evaluate("([...document.querySelectorAll('[role=dialog]')].pop() || document.body).innerText") or ""
+            print(f"   {len(words)} letters, last: {' | '.join(words.split(chr(10)))[-160:]}")
         if why:
             self.failed.append(name)
         print(f"{'FAILED' if why else 'ok'} {name} {time.time() - began:.1f} s {why or ''}", flush=True)
@@ -190,7 +194,7 @@ def on_linux(start, options, folder):
         time.sleep(0.2)
     program = start("browser", [
         ui.browser_path(options.browser), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=en-GB",
-        "--window-size=1440,900", f"--user-data-dir={folder}/browser", f"--remote-debugging-port={port}", "about:blank"])
+        f"--window-size={options.size}", f"--user-data-dir={folder}/browser", f"--remote-debugging-port={port}", "about:blank"])
     began = time.time()
     page = find_page(port, 60, program)
     page.call("Page.navigate", url=f"http://127.0.0.1:{web}/")
@@ -295,6 +299,7 @@ def main():
     parser.add_argument("--programs", required=True, type=lambda path: pathlib.Path(path).resolve())
     parser.add_argument("--out", required=True)
     parser.add_argument("--browser")
+    parser.add_argument("--size", default="1440,900", help="of the browser on Linux; the machine on Windows gives 1024 by 768")
     options = parser.parse_args()
     out = os.path.abspath(options.out)
     os.makedirs(out, exist_ok=True)
