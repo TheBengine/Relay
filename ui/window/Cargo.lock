@@ -15,6 +15,22 @@ dependencies = [
 name = "app"
 version = "0.0.0"
 dependencies = [
+ "area-actions",
+ "area-calls",
+ "area-channels",
+ "area-community",
+ "area-composer",
+ "area-frame",
+ "area-media",
+ "area-messages",
+ "area-people",
+ "area-pickers",
+ "area-preferences",
+ "area-profiles",
+ "area-relay",
+ "area-search",
+ "area-settings",
+ "area-sharing",
  "base",
  "css",
  "host",
@@ -25,6 +41,329 @@ dependencies = [
  "ui",
  "view",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "area-actions"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-calls"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-channels"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-community"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-composer"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "editor",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-frame"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-media"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-messages"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-people"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-pickers"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-preferences"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-profiles"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-relay"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "serde",
+ "serde_json",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-search"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-settings"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-sharing"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -153,7 +492,13 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "base",
+ "css",
  "icons",
+ "markdown",
+ "serde",
+ "serde_json",
+ "state",
  "ui",
  "view",
  "wasm-bindgen",
@@ -170,6 +515,7 @@ name = "host"
 version = "0.0.0"
 dependencies = [
  "base",
+ "indexmap",
  "js-sys",
  "rx",
  "serde",
@@ -333,11 +679,14 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "markdown_ast",
  "rx",
+ "serde_json",
  "state",
  "ui",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -463,6 +812,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "router"
+version = "0.0.0"
+dependencies = [
+ "host",
+ "js-sys",
+ "rx",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "rstml"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -566,11 +927,17 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
+ "markdown_ast",
+ "rustc-hash",
  "rx",
+ "serde",
+ "serde_json",
  "ui",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -620,9 +987,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-host"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "rx",
+ "serde_json",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "tests-page"
 version = "0.0.0"
 dependencies = [
+ "router",
  "view",
  "wasm-bindgen",
 ]
@@ -675,10 +1057,12 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "router",
  "rx",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -692,8 +1076,11 @@ dependencies = [
  "icons",
  "js-sys",
  "rx",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -701,12 +1088,16 @@ dependencies = [
 name = "ui-base-tests"
 version = "0.0.0"
 dependencies = [
+ "base",
  "css",
+ "host",
  "js-sys",
  "rx",
+ "serde_json",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

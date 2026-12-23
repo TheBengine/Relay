@@ -22,6 +22,7 @@ wire! {
         id: Id,
         name: Str,
         animated: bool,
+        nsfw: Field<bool>,
         user: Field<User>,
     }
 
@@ -31,6 +32,7 @@ wire! {
         description: Field<Str>,
         tags: Field<Vec<Str>>,
         animated: bool,
+        nsfw: Field<bool>,
         user: Field<User>,
     }
 
@@ -79,7 +81,7 @@ wire! {
         content_warning_level: Field<u32>,
         content_warning_text: Field<Str>,
         explicit_content_filter: Field<u32>,
-        default_message_notifications: Field<u32>,
+        default_message_notifications: Field<i64>,
         disabled_operations: Field<u32>,
         message_history_cutoff: Field<When>,
         self_assignable_role_sections: Field<Vec<SelfAssignableRoleSection>>,
@@ -95,6 +97,9 @@ wire! {
         emojis: Field<Vec<Emoji>>,
         stickers: Field<Vec<Sticker>>,
         channels: Field<Vec<Channel>>,
+        /// Relay's own: the text and colour of the community's page.
+        relay_description: Field<Str>,
+        relay_accent: Field<serde_json::Value>,
     }
 
     /// A whole community, as in `READY`, `GUILD_CREATE` and `GUILD_SYNC`.

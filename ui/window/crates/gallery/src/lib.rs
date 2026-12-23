@@ -3,7 +3,15 @@
 //! The Rust controls, each shown alone, under the same names as the present
 //! window's own in `gallery/original/scenes`. `gallery/run.sh` compares them.
 
+mod avatars;
 mod button;
+mod color_picker;
+mod combobox;
+mod controls;
+mod dialogs;
+mod forms;
+mod markdown;
+mod menus;
 
 use icons::{IconStyle, Weight, ICON_STYLE};
 use std::cell::RefCell;
@@ -12,7 +20,16 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 /// A name and what it shows; the function may use hooks.
 type Scene = (&'static str, fn() -> Node);
-const SCENES: &[&[Scene]] = &[button::SCENES];
+const SCENES: &[&[Scene]] = &[
+    avatars::SCENES,
+    button::SCENES,
+    color_picker::SCENES,
+    combobox::SCENES,
+    controls::SCENES,
+    dialogs::SCENES,
+    forms::SCENES,
+    menus::SCENES,
+];
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = RefCell::default();
@@ -35,7 +52,7 @@ fn all() -> impl Iterator<Item = &'static Scene> {
 
 #[wasm_bindgen]
 pub fn names() -> Vec<String> {
-    all().map(|(name, _)| name.to_string()).collect()
+    all().map(|(name, _)| name.to_string()).chain(markdown::names()).collect()
 }
 #[wasm_bindgen]
 pub fn take_log() -> String {
@@ -43,10 +60,13 @@ pub fn take_log() -> String {
 }
 #[wasm_bindgen]
 pub fn show(name: &str, element: web::Element) {
-    let scene = all().find(|(known, _)| *known == name).expect("no such scene").1;
+    let shown = match all().find(|(known, _)| *known == name) {
+        Some((_, scene)) => jsx! { <Shown scene={*scene} /> },
+        None => jsx! { <markdown::Texts name={Str::from(name.to_owned())} /> },
+    };
     let style = IconStyle { color: "currentColor".into(), weight: Weight::Fill, size: None };
     let root = view::Root::new(&element);
-    root.render(ICON_STYLE.provide(style, jsx! { <Shown scene={scene} /> }));
+    root.render(ICON_STYLE.provide(style, shown));
     view::flush_with_effects();
     ROOT.with(|kept| kept.replace(Some(root)));
 }

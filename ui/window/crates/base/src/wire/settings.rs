@@ -64,7 +64,7 @@ wire! {
     pub struct ChannelOverride {
         channel_id: Field<Id>,
         collapsed: Field<bool>,
-        message_notifications: Field<u32>,
+        message_notifications: Field<i64>,
         muted: Field<bool>,
         mute_config: Field<MuteConfig>,
         unread_badges: Field<u32>,
@@ -79,7 +79,7 @@ wire! {
         mute_scheduled_events: Field<bool>,
         mobile_push: Field<bool>,
         muted: Field<bool>,
-        message_notifications: Field<u32>,
+        message_notifications: Field<i64>,
         channel_overrides: Field<ChannelOverrides>,
         mute_config: Field<MuteConfig>,
         version: Field<i64>,
@@ -111,7 +111,10 @@ impl<'de> Deserialize<'de> for ChannelOverrides {
             Named(BTreeMap<Id, ChannelOverride>),
         }
         Ok(Self(match Either::deserialize(from)? {
-            Either::List(list) => list.into_iter().filter_map(|one| Some((one.channel_id.cloned()?, one))).collect(),
+            Either::List(list) => list
+                .into_iter()
+                .filter_map(|one| Some((one.channel_id.cloned()?, one)))
+                .collect(),
             Either::Named(map) => map,
         }))
     }
