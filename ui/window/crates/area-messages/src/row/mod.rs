@@ -43,4 +43,6 @@ pub use system_message::{SystemMessage, SystemMessageUsername};
 pub use timestamp_with_tooltip::TimestampWithTooltip;
 pub use unread_divider_slot::UnreadDividerSlot;
 
-pub fn register() {}
+pub fn register() {
+    state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
+}
