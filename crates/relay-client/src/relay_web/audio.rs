@@ -19,7 +19,9 @@ use crate::audio_settings::{
     AudioSettings, AutomaticVolumeModel, LatencyMode, LossRecovery, NoiseModel, TransmissionMode,
 };
 use crate::click_suppression::NoiseStrength;
-use crate::voice_chain::VoiceChainPreset;
+use crate::self_listen::{db, METER_FLOOR_DB};
+use crate::voice_chain::{ChainMeters, VoiceChainPreset};
+use crate::voice_gate::GateReading;
 use relay_fluxer_bridge::relay_host::{merge, ApiError};
 use serde_json::{json, Value};
 
@@ -223,6 +225,32 @@ fn delay(settings: &AudioSettings, output_period_ms: Option<f32>) -> Value {
             {"name": "Receive buffer", "min_ms": budget.receive_min_ms, "max_ms": budget.receive_max_ms},
         ],
         "output_period_measured": output_period_ms.is_some(),
+    })
+}
+
+/// `audio.live`. Levels are places on a meter from -60 to 0 dB (0..1), so
+/// quiet speech is visible; push-to-talk and "Always on" have no open level.
+pub(crate) fn live(
+    listening: bool,
+    transmission: TransmissionMode,
+    gate: Option<GateReading>,
+    chain: Option<ChainMeters>,
+) -> Value {
+    let place = |rms: f32| (1.0 - db(rms) / METER_FLOOR_DB).clamp(0.0, 1.0);
+    json!({
+        "listening": listening,
+        "meter": gate.map(|gate| json!({
+            "level": place(gate.level),
+            "open_level": (transmission == TransmissionMode::VoiceActivation && gate.threshold > 0.0)
+                .then(|| place(gate.threshold)),
+            "speaking": gate.open,
+        })),
+        "chain_meters": chain.map(|chain| json!({
+            "expander": chain.expander_db,
+            "de_esser": chain.de_esser_db,
+            "compressor": chain.compressor_db,
+            "limiter": chain.limiter_db,
+        })),
     })
 }
 
@@ -476,6 +504,25 @@ mod tests {
         assert_eq!(snap["choices"]["noise"], "enhanced");
         assert!(snap["delay"]["label"].as_str().unwrap().ends_with("ms"));
         assert_eq!(snap["delay"]["output_period_measured"], false);
+    }
+
+    #[test]
+    fn the_live_meter_is_in_decibels_and_only_there_with_a_microphone() {
+        let voice = TransmissionMode::VoiceActivation;
+        let idle = live(false, voice, None, None);
+        assert_eq!(idle, json!({"listening": false, "meter": null, "chain_meters": null}));
+        let gate = GateReading { level: 0.1, threshold: 0.01, open: true, ..Default::default() };
+        let near = |value: &Value, wanted: f64| (value.as_f64().unwrap() - wanted).abs() < 0.001;
+        let now = live(true, voice, Some(gate), None);
+        assert!(near(&now["meter"]["level"], 2.0 / 3.0) && near(&now["meter"]["open_level"], 1.0 / 3.0));
+        assert_eq!(live(true, TransmissionMode::PushToTalk, Some(gate), None)["meter"]["open_level"], Value::Null);
+        assert_eq!(live(true, voice, Some(GateReading::default()), None)["meter"]["level"], 0.0);
+        // Every stage the page looks up has a card.
+        let chain = live(true, voice, None, Some(ChainMeters::default()));
+        let stages = catalog(480)["chain_stages"].clone();
+        for id in chain["chain_meters"].as_object().unwrap().keys() {
+            assert!(stages.as_array().unwrap().iter().any(|stage| stage["id"] == json!(id)), "{id}");
+        }
     }
 
     #[test]
