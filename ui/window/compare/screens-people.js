@@ -1,9 +1,10 @@
 // What the saved screens do not have of friends, direct messages and groups: writing beside each other, a blocked
 // person, and a group whose messages load. There is no reference of them: scripts/compare-live.sh draws them in the
-// present window and in the Rust one, one after the other. `people/` needs Mira's window, `crew/` the Friends service.
+// present window and in the Rust one, one after the other. `people/` needs Mira's window,
+// `react/` is reactions and who voted, in the community; `crew/` the Friends service.
 const {helpers: h} = require('./screens.js');
 const account = require('./screens-account.js').screens;
-const {flx, wait, home, right, pick, message, editor, type, openDm, dmItem} = h;
+const {channel, flx, wait, home, right, pick, message, editor, type, openDm, dmItem} = h;
 const S = {}; exports.screens = S;
 const box = p => p.locator('[role=dialog]:visible,[role=alertdialog]:visible').last();
 const enter = async (p, t) => { await type(p, t, 200); await p.keyboard.press('Enter'); await wait(p, 900); };
@@ -30,3 +31,18 @@ S['crew/again'] = async p => { await crew(p); await enter(p, 'Who comes on **Sat
 S['crew/message-menu'] = async p => { await crew(p); await right(p, message(p, 'Hello everyone')); };
 S['crew/reply'] = async p => { await crew(p); await right(p, message(p, 'Hello everyone')); await pick(p, 'Reply'); await p.keyboard.type('Me'); await p.keyboard.press('Enter'); await wait(p, 900); };
 S['crew/renamed'] = async p => { await account['group/edit'](p); await box(p).getByRole('textbox').first().fill('Weekend crew 2'); await box(p).getByRole('button', {name: /^Save/}).click(); await wait(p, 900); await p.locator('[data-flx^="channel.direct-message.dm-list-item."]:visible').filter({hasText: 'Weekend crew'}).first().click(); await wait(p, 1000); };
+
+const reaction = (p, n = 0) => flx(p, 'channel.message-reactions.message-reaction-item.reaction-button.click').nth(n);
+const reactors = async p => { await channel(p, 'general'); await reaction(p).hover(); await wait(p, 1200); await p.getByText('Click to view all reactions').last().click(); await wait(p, 900); };
+S['react/row'] = async p => { await channel(p, 'general'); };
+S['react/hover'] = async p => { await channel(p, 'general'); await reaction(p).hover(); await wait(p, 1500); };
+S['react/removed'] = async p => { await channel(p, 'general'); await reaction(p).click(); await wait(p, 1200); await p.mouse.move(5, 5); await wait(p, 600); };
+S['react/added'] = async p => { await channel(p, 'general'); await reaction(p).click(); await wait(p, 1200); await p.mouse.move(5, 5); await wait(p, 600); };
+S['react/picker'] = async p => { await channel(p, 'general'); await flx(p, 'channel.message-reactions.add-reaction-button').first().click(); await wait(p, 1500); };
+S['react/picked'] = async p => { await S['react/picker'](p); await p.keyboard.type('tada'); await wait(p, 900); await p.keyboard.press('Enter'); await wait(p, 1500); await p.mouse.move(5, 5); await wait(p, 600); };
+S['react/window'] = reactors;
+S['react/window-second'] = async p => { await reactors(p); await flx(p, 'app.message-reactions-content.count-filter-button.filter-button.select').nth(1).click(); await wait(p, 900); };
+S['react/window-menu'] = async p => { await reactors(p); await right(p, flx(p, 'app.message-reactions-content.count-filter-button.filter-button.select').first()); };
+S['react/window-removed'] = async p => { await reactors(p); await flx(p, 'app.message-reactions-content.count-filter-button.filter-button.select').nth(1).click(); await wait(p, 900); await flx(p, 'app.message-reactions-content.reactor-list-item.remove-reaction-button').last().click(); await wait(p, 1200); };
+S['react/voters'] = async p => { await require('./screens.js').screens['messages/poll-vote'](p); await flx(p, 'channel.poll.votes-button.open-voters').first().click(); await wait(p, 1000); };
+S['react/voters-none'] = async p => { await channel(p, 'general'); await flx(p, 'channel.poll.votes-button.open-voters').first().click(); await wait(p, 900); await flx(p, 'app.message-reactions-content.count-filter-button.filter-button.select').last().click(); await wait(p, 700); };

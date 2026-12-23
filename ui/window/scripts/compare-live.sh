@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/compare-live.sh people/|crew/ [<web folder>]: screens of compare/screens-people.js, which have no saved
+# scripts/compare-live.sh people/|react/|crew/ [<web folder>]: screens of compare/screens-people.js, which have no saved
 # reference: first in the present window, then in the Rust one, each on a fresh server, then compared.
 # RIG_PORT (53100) as in compare.sh. `crew/` needs a relay-web with PR 97 (2.1.2 or newer) in $RIG_BIN.
 set -euo pipefail

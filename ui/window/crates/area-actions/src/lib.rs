@@ -5,6 +5,7 @@
 pub mod forum;
 pub mod inbox;
 pub mod pins;
+pub mod reactions;
 pub mod threads;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
@@ -12,5 +13,6 @@ pub fn register() {
     forum::register();
     inbox::register();
     pins::register();
+    reactions::register();
     threads::register();
 }
