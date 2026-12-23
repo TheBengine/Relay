@@ -118,3 +118,8 @@ impl Request {
         Err(Error::default())
     }
 }
+impl From<Failure> for Error {
+    fn from(failure: Failure) -> Self {
+        Self(Rc::new(failure))
+    }
+}
