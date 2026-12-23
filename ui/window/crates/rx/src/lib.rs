@@ -13,7 +13,7 @@ mod obs;
 mod reaction;
 
 pub use computed::Computed;
-pub use graph::{batch, untracked, Observer};
+pub use graph::{batch, is_batching, untracked, Observer};
 pub use map::{ObsMap, ObsSet};
 pub use obs::Obs;
 pub use reaction::{autorun, reaction, when, Disposer};

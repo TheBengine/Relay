@@ -358,6 +358,15 @@ impl Editor {
         }
     }
 
+    pub fn blur(&self) {
+        if let Some(root) = self.root_element() {
+            let _ = root.blur();
+        }
+        if let Ok(Some(selection)) = view::dom::window().get_selection() {
+            let _ = selection.remove_all_ranges();
+        }
+    }
+
     pub fn is_editable(&self) -> bool {
         self.0.editable.get()
     }

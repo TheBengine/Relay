@@ -11,7 +11,7 @@ use super::input::{self, Drag};
 use super::node::{format, ROOT};
 use super::selection::RangeSel;
 use super::update::{self, UpdateOptions};
-use super::mouse;
+use super::{composition, mouse};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -58,8 +58,8 @@ fn defaults(editor: &Editor) -> Vec<Off> {
     vec![
         editor.on_command(BEFORE_INPUT, Priority::Editor, input::before_input),
         editor.on_command(INPUT, Priority::Editor, input::input),
-        editor.on_command(COMPOSITION_START, Priority::Editor, input::composition_start),
-        editor.on_command(COMPOSITION_END, Priority::Editor, input::composition_end),
+        editor.on_command(COMPOSITION_START, Priority::Editor, composition::composition_start),
+        editor.on_command(COMPOSITION_END, Priority::Editor, composition::composition_end),
         editor.on_command(KEY_DOWN, Priority::Editor, key_down),
     ]
 }
@@ -195,6 +195,7 @@ fn on_input(editor: &Editor, event: InputEvent) {
 }
 
 fn on_key_down(editor: &Editor, event: KeyboardEvent) {
+    editor.0.input.last_key_down.set(event.time_stamp());
     *editor.0.input.last_key.borrow_mut() = Some(event.key());
     if !editor.is_composing() {
         editor.dispatch(KEY_DOWN, event);
