@@ -7,6 +7,9 @@ use host::relay;
 use serde_json::{json, Value};
 
 fn call(method: &'static str, params: Value) {
+    if !relay::is_connected() {
+        return;
+    }
     view::spawn(async move { drop(relay::invoke::<Value>(method, &params).await) });
 }
 

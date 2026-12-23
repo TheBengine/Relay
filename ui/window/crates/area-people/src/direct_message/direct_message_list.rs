@@ -10,7 +10,7 @@ use css::{DirectMessageList as styles, MentionBadge as badge_styles};
 use host::log::Logger;
 use icons::{NotePencilIcon, PlusIcon, UsersThreeIcon};
 use shared::confirm_modal::ConfirmModal;
-use shared::controls::format_mention_count;
+use shared::mention_badge::format_mention_count;
 use state::input::keybind_commands::KeybindCommand;
 use state::messaging::dm_channel_utils::get_sorted_dm_channels;
 use state::messaging::message_commands;

@@ -1083,5 +1083,93 @@
 				"height": 720
 			}
 		]
+	},
+	"media/audio": {
+		"attachments": [
+			{
+				"id": "7000000000000000101",
+				"filename": "a recording.of rain.ogg",
+				"size": 123456,
+				"content_type": "audio/ogg",
+				"url": "@/media/attachments/101",
+				"proxy_url": "@/media/attachments/101",
+				"flags": 0,
+				"content_hash": "hash101"
+			}
+		]
+	},
+	"media/video": {
+		"attachments": [
+			{
+				"id": "7000000000000000102",
+				"filename": "clip.webm",
+				"size": 123456,
+				"content_type": "video/webm",
+				"url": "@/media/attachments/102",
+				"proxy_url": "@/media/attachments/102",
+				"flags": 0,
+				"content_hash": "hash102",
+				"width": 640,
+				"height": 360
+			}
+		]
+	},
+	"media/video-flat": {
+		"attachments": [
+			{
+				"id": "7000000000000000102",
+				"filename": "flat.webm",
+				"size": 123456,
+				"content_type": "video/webm",
+				"url": "@/media/attachments/102",
+				"proxy_url": "@/media/attachments/102",
+				"flags": 0,
+				"content_hash": "hash102",
+				"width": 1600,
+				"height": 120
+			}
+		]
+	},
+	"media/video-unsized": {
+		"attachments": [
+			{
+				"id": "7000000000000000102",
+				"filename": "clip.webm",
+				"size": 123456,
+				"content_type": "video/webm",
+				"url": "@/media/attachments/102",
+				"proxy_url": "@/media/attachments/102",
+				"flags": 0,
+				"content_hash": "hash102"
+			}
+		]
+	},
+	"media/mosaic-video": {
+		"attachments": [
+			{
+				"id": "7000000000000000102",
+				"filename": "clip.webm",
+				"size": 123456,
+				"content_type": "video/webm",
+				"url": "@/media/attachments/102",
+				"proxy_url": "@/media/attachments/102",
+				"flags": 0,
+				"content_hash": "hash102",
+				"width": 640,
+				"height": 360
+			},
+			{
+				"id": "7000000000000000001",
+				"filename": "picture-1.png",
+				"size": 123456,
+				"content_type": "image/png",
+				"url": "@/media/attachments/1",
+				"proxy_url": "@/media/attachments/1",
+				"flags": 0,
+				"content_hash": "hash1",
+				"width": 1280,
+				"height": 720
+			}
+		]
 	}
 }

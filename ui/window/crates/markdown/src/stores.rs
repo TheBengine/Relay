@@ -6,6 +6,9 @@
 //! The answers of [`Lookup`] from the window's stores.
 
 use crate::lookup::{AppLink, Channel, Emoji, Guild, Lookup, Role, Settings};
+use crate::text::parse_cache::parse_markdown_content;
+use crate::text::plaintext::{render_ast_to_plaintext, PlaintextOptions};
+use markdown_ast::MarkdownContext;
 use base::{tr, Id, Permissions, Str};
 use icons::*;
 use rx::Obs;
@@ -30,6 +33,18 @@ pub struct Stores;
 /// Once at the start, after the stores.
 pub fn start() {
     crate::lookup::fill(Stores);
+    slots::PLAINTEXT_PREVIEW.fill(|preview: slots::PlaintextPreview| {
+        let options = PlaintextOptions {
+            channel_id: Some(preview.channel_id),
+            preserve_markdown: !preview.spoken,
+            hide_spoilers: true,
+            hidden_spoiler_text: preview.spoken.then(|| tr!("spoiler")),
+            include_emoji_names: true,
+            mention_channels: Some(preview.mention_channels),
+            ..Default::default()
+        };
+        render_ast_to_plaintext(&parse_markdown_content(&preview.content, MarkdownContext::StandardWithoutJumbo), &options).into()
+    });
 }
 
 impl Lookup for Stores {

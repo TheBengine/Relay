@@ -8,7 +8,7 @@ use base::constants::api_error_codes::api_error_codes as codes;
 pub fn show_voice_member_moderation_failed_modal(code: Option<&str>, fallback_title: &'static str) {
     let (title, message) = match code {
         Some(codes::MISSING_PERMISSIONS) => ("You can't do that", "You don't have permission to do this to this member."),
-        Some(codes::USER_NOT_IN_VOICE) => ("They left the call", "This member isn't connected to voice anymore."),
+        Some(codes::USER_NOT_IN_VOICE) => ("They left the call", "This member isn't connected to voice any more."),
         Some(codes::UNKNOWN_MEMBER) => {
             ("Member not found", "This member is no longer in the community. Refresh and try again.")
         }
