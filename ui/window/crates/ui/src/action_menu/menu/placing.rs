@@ -249,10 +249,10 @@ pub fn place(wish: &Wish, anchor: Rect, size: (f64, f64), window: Rect) -> Place
     let moves_x = wish.avoid == Avoid::Shift || vertical;
     let moves_y = wish.avoid == Avoid::Shift || !vertical;
     if moves_x {
-        x = clamp(x + out.left, x, x - out.right);
+        x = clamp(x, x + out.left, x - out.right);
     }
     if moves_y {
-        y = clamp(y + out.top, y, y - out.bottom);
+        y = clamp(y, y + out.top, y - out.bottom);
     }
     if wish.avoid == Avoid::Flip {
         // `limitShift`: never past the ends of the anchor.

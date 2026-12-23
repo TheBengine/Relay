@@ -141,9 +141,14 @@ pub fn Positioner(
             place_now(&menu, &positioner, &wish, &anchor);
         }
     }));
+    // Known before the effects of the popup inside, which need it.
+    let keep = use_callback((), with!((menu) move |element: Option<web::Element>| {
+        let element = element.and_then(|element| element.dyn_into::<HtmlElement>().ok());
+        menu.positioner.replace(element.clone());
+        node.set(element);
+    }));
     use_layout_effect((), with!((menu, update) move || {
         let positioner = node.get();
-        menu.positioner.replace(positioner.clone());
         update.run();
         menu.opened();
         let window = dom::window();
@@ -156,10 +161,7 @@ pub fn Positioner(
         let watched = [positioner, menu.trigger.borrow().clone(), above];
         let watched: Vec<&web::Element> = watched.iter().flatten().map(|element| element.unchecked_ref()).collect();
         let sizes = ResizeWatch::new(&watched, move |_| update.run());
-        move || {
-            drop((listeners, sizes));
-            menu.positioner.take();
-        }
+        move || drop((listeners, sizes))
     }));
     use_layout_effect(Always, move || update.run());
     let shown = menu.shown_at.get();
@@ -172,7 +174,7 @@ pub fn Positioner(
     jsx! {
         <>
             {(!nested).then(|| jsx! { <div role="presentation" data-base-ui-inert="" style={inert} /> })}
-            <div ref={node} role="presentation" data-open="" data-side={side} data-align={align_name(shown.placement)}
+            <div ref={keep} role="presentation" data-open="" data-side={side} data-align={align_name(shown.placement)}
                 data-anchor-hidden={shown.anchor_hidden.then_some("")} data-nested={nested.then_some("")}
                 data-instant={menu.instant.get().then_some("click")} style={style} {..rest}>
                 {children}

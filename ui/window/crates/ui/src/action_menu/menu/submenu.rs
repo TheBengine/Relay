@@ -167,7 +167,10 @@ fn focus_left_trigger(menu: &MenuRef, to: Option<web::Node>) {
     }
     let mut above = menu.parent.clone();
     while let Some(list) = above {
-        if list.positioner.borrow().as_ref().is_some_and(|positioner| ***positioner == to) {
+        let is = |element: &std::cell::RefCell<Option<HtmlElement>>| {
+            element.borrow().as_ref().is_some_and(|element| ***element == to)
+        };
+        if is(&list.popup) || is(&list.trigger) {
             return;
         }
         above = list.parent.clone();

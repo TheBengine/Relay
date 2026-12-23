@@ -84,7 +84,13 @@ impl Line {
         }));
         let focused = then(rest.take_handler("focusin"), with!((list) move |event: FocusEvent| {
             list.moving.at_once.set(true);
-            highlight(&list, &event.current::<HtmlElement>());
+            let element = event.current::<HtmlElement>();
+            // Back from the label of a submenu to its line: the highlight stays as it was.
+            let from = event.related_target().and_then(|from| from.dyn_into::<web::Node>().ok());
+            let is_back = from.is_some() && element.contains(from.as_ref());
+            if !is_back || event.target_element().as_ref() != Some(&*element) {
+                highlight(&list, &element);
+            }
         }));
         let left = then(rest.take_handler("pointerleave"), with!((list) move |event: PointerEvent| {
             pointer_left(&list, &event);

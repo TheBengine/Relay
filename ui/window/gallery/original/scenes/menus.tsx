@@ -27,8 +27,6 @@ const Page = ({children, menu, style}: {children?: ReactNode; menu: () => ReactN
 		<ContextMenu />
 	</>
 );
-const at = (x: number, y: number) => `mouse ${x} ${y}`;
-void at;
 
 const plain = () => (
 	<MenuGroup>
@@ -137,8 +135,6 @@ scene('menus/nested-click', () => <Page menu={nested} />);
 scene('menus/edges', () => <Page menu={groups} />);
 
 const long = () => <MenuGroup>{Array.from({length: 40}, (_, i) => <MenuItem key={i} onClick={() => log(`${i}`)}>{`Row ${i} of a long menu`}</MenuItem>)}</MenuGroup>;
-scene('menus/long', () => <Page menu={long} />);
-scene('menus/long-submenu', () => <Page menu={() => <MenuGroup><SubMenu label="Forward to">{long()}</SubMenu></MenuGroup>} />);
 
 const Commands = () => {
 	const {isOpen, withTracking} = useContextMenuTrigger();
@@ -232,3 +228,6 @@ const Sliders = () => {
 	);
 };
 scene('menus/sliders', () => <Page menu={() => <Sliders />} />);
+// Last, because what differs leaves a menu open for the scenes after it.
+scene('menus/long', () => <Page menu={long} />);
+scene('menus/long-submenu', () => <Page menu={() => <MenuGroup><SubMenu label="Forward to">{long()}</SubMenu></MenuGroup>} />);

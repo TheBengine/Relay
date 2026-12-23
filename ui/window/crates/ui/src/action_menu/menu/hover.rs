@@ -94,7 +94,7 @@ impl MenuRef {
         for submenu in parent.all_submenus() {
             submenu.clear_shield();
         }
-        let parts = (parent.positioner.borrow().clone(), self.trigger.borrow().clone(), self.positioner.borrow().clone());
+        let parts = (parent.popup.borrow().clone(), self.trigger.borrow().clone(), self.positioner.borrow().clone());
         let (Some(list), Some(trigger), Some(positioner)) = parts else { return };
         for (element, value) in [(&list, "none"), (&trigger, "auto"), (&positioner, "auto")] {
             let _ = element.style().set_property("pointer-events", value);

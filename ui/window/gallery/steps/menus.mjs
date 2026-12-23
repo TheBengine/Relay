@@ -15,7 +15,10 @@ const onto = (name) => named(`onto ${name}`, async (p) => {
 	await p.mouse.move(box.x + 26, box.y + 13, {steps: 3});
 	await p.waitForTimeout(250);
 });
-/** Everything the menus of a scene can have, with one way to close the menu each. */
+const wheel = (y) => named(`wheel ${y}`, async (p) => {
+	await p.mouse.wheel(0, y);
+	await p.waitForTimeout(150);
+});
 const keys = (...all) => all.map((key) => `press ${key}`);
 /** Past the time in which typed letters belong together. */
 const pause = wait(600);
@@ -52,14 +55,14 @@ export default {
 	],
 	'menus/nested-escape': [open(200, 100), onto('Invite to'), onto('More'), 'press Escape', open(200, 100), ...keys('ArrowDown', 'ArrowDown', 'ArrowRight', 'Escape'), open(200, 100), wait(550), onto('Invite to'), onto('More'), 'mouse 700 500', 'down', 'up'],
 	'menus/nested-edges': [
-		open(845, 100), onto('Invite to'), onto('More'), onto('Cellar'), 'press Escape', open(560, 530), onto('Invite to'), onto('More'), 'press Escape', open(10, 540), onto('Mute'), onto('For an hour'), 'press ArrowLeft', 'press ArrowUp', 'press ArrowRight', 'press ArrowDown',
+		open(845, 100), onto('Invite to'), onto('More'), onto('Cellar'), 'press Escape', open(560, 530), onto('Invite to'), onto('More'), 'press Escape', open(40, 500), onto('Mute'), onto('For an hour'), 'press ArrowLeft', 'press ArrowUp', 'press ArrowRight', 'press ArrowDown',
 	],
 	'menus/nested-click': [
 		open(200, 100), onto('Invite to'), 'down', 'up', wait(150), 'down', 'up', wait(150), onto('Office'), onto('Mute'), 'down', 'up', open(200, 100), onto('Closed'), 'down', 'up', onto('Invite to'), onto('Garden'), 'down', 'up',
 	],
 	'menus/edges': [[2, 30], [850, 30], [2, 565], [850, 565], [430, 565], [850, 300], [430, 30]].flatMap(([x, y]) => [open(x, y), 'press Escape']),
-	'menus/long': [open(300, 200), 'press End', 'press Home', 'press ArrowUp', 'press ArrowDown', 'wheel 300', `hover ${item('Row 9 ')}`, 'press ArrowDown', 'press r', 'press Enter'],
-	'menus/long-submenu': [open(300, 200), onto('Forward to'), onto('Row 5 '), 'wheel 400', 'press End', 'press ArrowLeft', 'press ArrowRight', 'press ArrowUp'],
+	'menus/long': [open(300, 200), 'press End', 'press Home', 'press ArrowUp', 'press ArrowDown', wheel(300), `hover ${item('Row 9 ')}`, 'press ArrowDown', 'press r', 'press Enter'],
+	'menus/long-submenu': [open(300, 200), onto('Forward to'), onto('Row 5 '), wheel(400), 'press End', 'press ArrowLeft', 'press ArrowRight', 'press ArrowUp'],
 	'menus/commands': [
 		'click #own', 'press Escape', 'click #below', 'press Escape', 'click #above-right', 'press Escape', 'click #above-left', 'press Escape', 'click #beside', 'press Escape',
 		'click #centre', 'press Escape', 'click #point', wait(550), 'mouse 700 500', 'down', 'up', 'click #soon', 'click #own', wait(800),
