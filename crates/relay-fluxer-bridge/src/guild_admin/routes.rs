@@ -167,6 +167,18 @@ fn guild_route(
             let member = view.member(&relay)?;
             answer(Response::ok(model::member(ids, view, member)))
         }
+        ("PATCH", ["members", "@me"]) => match (body.get("mention_flags"), body.as_object()) {
+            (Some(flags), Some(fields)) if fields.len() == 1 => {
+                match crate::people::local::mention_flags(flags) {
+                    Some(flags) => Some(Plan::ReplyMention {
+                        server_id: view.server_id().to_owned(),
+                        flags,
+                    }),
+                    None => bad("mention_flags must be 0, 1 or 2"),
+                }
+            }
+            _ => missing("a separate profile in each community"),
+        },
         ("PATCH", ["members", user]) => update_member(ids, view, user, body),
         ("DELETE", ["members", user]) => {
             let relay = view.relay_user(ids, user)?;

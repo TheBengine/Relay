@@ -143,6 +143,7 @@ impl Fixture {
             categories: &self.categories,
             channel_rules: &self.rules,
             admin_members: self.admin.as_deref(),
+            reply_mention: 2,
             now_ms: NOW,
         }
     }
@@ -351,7 +352,35 @@ fn members_carry_their_builtin_and_custom_roles() {
     }
     .user_id(&mut ids, "ana");
     assert_eq!(me["user"]["id"], json!(own));
+    // Only the person's own preference is known here.
+    assert_eq!(me["mention_flags"], 2);
+    let other = model::member(&mut ids, &view, &f.bootstrap.members[1]);
+    assert_eq!(other["mention_flags"], 0);
     assert_eq!(view.relay_user(&ids, &own).as_deref(), Some("ana"));
+}
+
+#[test]
+fn a_community_keeps_its_own_reply_mention_preference() {
+    let f = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let g = f.view().guild_id(&mut ids);
+    let path = format!("/guilds/{g}/members/@me");
+    assert_eq!(
+        run(&f, &mut ids, "PATCH", &path, json!({"mention_flags": 1})),
+        Some(Plan::ReplyMention {
+            server_id: "srv".into(),
+            flags: 1
+        })
+    );
+    for (body, status) in [
+        (json!({"mention_flags": 9}), 400),
+        (json!({"nick": "x"}), 404),
+    ] {
+        assert_eq!(
+            answered(run(&f, &mut ids, "PATCH", &path, body)).status,
+            status
+        );
+    }
 }
 
 #[test]
