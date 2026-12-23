@@ -118,3 +118,6 @@ impl Request {
         Err(Error::default())
     }
 }
+
+/// STUB. Where the API is (`http.configure`), as the server's description says it; `None` while there is none.
+pub fn configure(_base_url: Option<&str>, _api_version: u32) {}
