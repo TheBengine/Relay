@@ -118,3 +118,8 @@ pub fn profile_card_display(
         profile_data,
     }
 }
+
+/// What stands for a person whose picture was taken away.
+pub fn default_picture(user: &User) -> Str {
+    state::user::avatar_utils::get_user_avatar_url(user.id, None, false, None)
+}

@@ -36,6 +36,7 @@ pub fn ProfileCardBanner(
         "background-image" => picture.image_url.map(|url| format!("url({url})")),
     };
     let opens = on_avatar_click.is_some();
+    let still = avatar.avatar_url.unwrap_or_else(|| crate::card::surface_state::default_picture(&user));
     jsx! {
         <header className={styles::headerSection} style={style! { "height" => rem_from_px(POPOUT_HEADER_HEIGHT) }}
             data-flx="user.profile.profile-card.profile-card-banner.header-section">
@@ -64,8 +65,8 @@ pub fn ProfileCardBanner(
                     <StatusAwareAvatar
                         size={80}
                         user={user}
-                        avatarUrl={Some(avatar.avatar_url)}
-                        hoverAvatarUrl={Some(avatar.hover_avatar_url)}
+                        avatarUrl={still}
+                        hoverAvatarUrl={avatar.hover_avatar_url.unwrap_or_default()}
                         disablePresence={disable_presence}
                         isClickable={is_clickable}
                         forceAnimate

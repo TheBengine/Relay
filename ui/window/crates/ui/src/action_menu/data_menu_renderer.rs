@@ -188,3 +188,9 @@ pub fn DataMenuRenderer(groups: MenuData, #[default(Vec::new())] exclude_labels:
     });
     jsx! { <>{groups.collect::<Vec<_>>()}</> }
 }
+
+/// `DataMenuItemsRenderer`: the lines alone, for a group that has others too.
+pub fn data_menu_items(entries: Vec<MenuEntry>, exclude_labels: &[Str]) -> Vec<Node> {
+    let kept = entries.into_iter().filter(|entry| !exclude_labels.contains(&entry.label));
+    kept.enumerate().map(|(index, entry)| draw(index, entry, exclude_labels)).collect()
+}

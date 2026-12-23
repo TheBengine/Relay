@@ -12,6 +12,8 @@ const serve = async (page) => {
 		return route.fulfill(good);
 	});
 };
+/** All pictures are there, or known to be missing. */
+const show = async (page) => { await page.click('#show'); await page.waitForTimeout(700); };
 export default {
 	'avatars/cutout-moves': ['click #typing', 'click #typing', 'click #idle', 'click #mobile', 'click #offline', 'click #typing', 'click #none', 'click #typing'],
 	'avatars/loading': [
@@ -19,5 +21,12 @@ export default {
 		'click #later', 'wait 300', 'wait 900', 'click #toggle', 'click #toggle', 'click #broken', 'click #toggle', 'click #toggle',
 		'click #heals', 'wait 300', 'wait 5000', 'click #ann', 'click #heals',
 	],
+	'avatars/people': [show, 'hover [data-flx="moves"]', 'wait 300', 'mouse 899 639', 'click #force', 'wait 300', 'click #force', 'click #ignoring', 'wait 300', 'click #ignoring', 'hover [data-flx="own-member"]', 'wait 300'],
+	'avatars/status-aware': [show],
+	'avatars/mock': [show],
+	'avatars/voice': [show, 'click #speak', 'wait 300', 'click #speak'],
+	'avatars/stack': [show, 'hover [data-flx="ui.avatars.avatar-stack.avatar-button"] >> nth=1', 'wait 700', 'hover [data-flx="ui.avatars.avatar-stack.avatar-content"] >> nth=1', 'wait 700', 'mouse 899 639', 'hover [data-flx$="avatar-context-menu-wrap.user-context-menu"] >> nth=5', 'wait 700', 'right [data-flx$="avatar-context-menu-wrap.user-context-menu"] >> nth=5', 'wait 700', 'press Tab', 'press Tab'],
+	'avatars/guild-icon': ['hover [data-flx="moves"]', 'wait 300', 'mouse 899 639', 'click #other', 'click #a_moving', 'click #still', 'click #none', 'click #still'],
+	'avatars/mentions': ['click #n1', 'wait 1200', 'click #n5', 'wait 100', 'click #n200', 'click #n0', 'wait 1200', 'click #n1', 'click #n0'],
 	'avatars/hover-picture': ['hover [data-flx="ui.base-avatar.div"]', 'click #play', 'click #play', 'click #force', 'click #force'],
 };

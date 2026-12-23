@@ -10,6 +10,7 @@ use state::{guild_members, GuildMember, Message, User};
 use std::rc::Rc;
 use ui::commands::context_menu_commands;
 use ui_base::floating::Placement;
+use view::LazyText;
 use ui_base::popover::{Popout, PopoutAnimation, PopoutRender};
 use view::prelude::*;
 use view::EventArg;
@@ -28,6 +29,7 @@ pub fn PreloadableUserPopout(
     channel_id: Option<Id>,
     message: Option<Rc<Message>>,
     #[default(Placement::RIGHT_START)] position: Placement,
+    tooltip: Option<Str>,
     disable_context_menu: bool,
     disable_backdrop: bool,
     on_popout_open: Option<Callback>,
@@ -85,7 +87,7 @@ pub fn PreloadableUserPopout(
             user={&user} isWebhook={is_webhook} guildId={guild_id} guildMember={&member} onClose={on_close} />
     };
     jsx! {
-        <Popout render={render} position={position} animationType={profile_popout_animation_type} constrainHeight={false} freezePosition
+        <Popout render={render} position={position} tooltip={tooltip.map(LazyText::Text)} animationType={profile_popout_animation_type} constrainHeight={false} freezePosition
             keepOpenOnTargetUnmount disableBackdrop={disable_backdrop} onOpen={on_popout_open} onClose={on_popout_close}
             shouldOpenOnClick={move |event: MouseEvent| is_webhook || !is_shift_mention_click(&event)}>
             {child.with_attrs(more)}

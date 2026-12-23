@@ -24,9 +24,11 @@ pub mod message_username;
 pub mod message_view_context;
 pub mod reply_preview;
 pub use shared::role_icon;
+pub mod search_result_message_list;
 pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
+pub mod thread_system_messages;
 pub mod timestamp_with_tooltip;
 pub mod unknown_message;
 pub mod unread_divider_slot;
@@ -43,27 +45,9 @@ pub use system_message::{SystemMessage, SystemMessageUsername};
 pub use timestamp_with_tooltip::TimestampWithTooltip;
 pub use unread_divider_slot::UnreadDividerSlot;
 
-use state::{channels, Message};
-use std::rc::Rc;
-use view::prelude::*;
-
-/// What is said in a report, as it was when the window opened.
-fn message_preview(message: Rc<Message>) -> Node {
-    let Some(channel) = channels().get_channel(message.channel_id) else { return Node::default() };
-    let overrides = MessageBehaviorOverrides {
-        is_editing: Some(false),
-        is_highlight: Some(false),
-        disable_context_menu: true,
-        disable_context_menu_tracking: true,
-        ..Default::default()
-    };
-    jsx! {
-        <ChannelMessage channel={&channel} message={&message} previewContext={MessagePreviewContext::ListPopout} removeTopSpacing
-            behaviorOverrides={overrides} />
-    }
-}
-
 pub fn register() {
+    state::slots::MESSAGE_RESULTS.fill(|shown| view::jsx! { <search_result_message_list::SearchResultMessageList shown={shown} /> });
+    state::slots::THREAD_SYSTEM_MESSAGE.fill(thread_system_messages::thread_system_message);
+    state::slots::THREAD_STARTER_DIVIDER.fill(thread_system_messages::thread_starter_divider);
     state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
-    state::slots::MESSAGE_PREVIEW.fill(message_preview);
 }

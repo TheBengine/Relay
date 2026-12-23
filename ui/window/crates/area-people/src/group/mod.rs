@@ -12,7 +12,7 @@ pub mod duplicate_group_confirm_modal;
 pub mod edit_group_modal;
 pub mod friend_selector;
 pub mod group_dm_avatar;
-pub mod group_dm_color_utils;
+pub use shared::group_dm_color_utils;
 pub mod group_invites_modal;
 pub mod leave_confirm_modal;
 pub mod menus;
@@ -29,6 +29,7 @@ pub use use_leave_group::leave_group;
 use menus::dm_context_menu::DMContextMenu;
 use menus::group_dm_context_menu::{GroupDMContextMenu, GroupDMMemberContextMenu};
 use state::slots;
+use ui::commands::modal_commands;
 use view::prelude::*;
 
 pub fn register() {
@@ -37,6 +38,12 @@ pub fn register() {
     slots::GROUP_DM_CONTEXT_MENU.fill(|asked| jsx! { <GroupDMContextMenu channel={asked.about} onClose={asked.on_close} /> });
     slots::GROUP_DM_MEMBER_CONTEXT_MENU
         .fill(|asked| jsx! { <GroupDMMemberContextMenu userId={asked.about.0} channelId={asked.about.1} onClose={asked.on_close} /> });
+    slots::OPEN_CREATE_GROUP_DM.fill(|channel| modal_commands::push(move || jsx! {
+        <CreateDMModal
+            initialSelectedUserIds={channel.recipient_ids.to_vec()}
+            duplicateExcludeChannelId={channel.is_group_dm().then_some(channel.id)}
+        />
+    }));
     slots::EDIT_GROUP.fill(edit_group_modal::open_edit_group);
     slots::ADD_FRIENDS_TO_GROUP.fill(add_friends_to_group_modal::open_add_friends_to_group);
     slots::CHANGE_GROUP_NICKNAME.fill(|(group, user)| change_group_dm_nickname_modal::open_change_group_dm_nickname(group, user));

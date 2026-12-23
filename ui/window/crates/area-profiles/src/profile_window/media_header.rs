@@ -92,6 +92,7 @@ pub fn ProfileMediaHeader(
         "background-image" => picture.image_url.map(|url| format!("url({url})")),
     };
     let avatar_menu = menu_of(get_user_menu_avatar_url(&context, &overrides), None);
+    let still = avatar.avatar_url.clone().unwrap_or_else(|| crate::card::surface_state::default_picture(&context.user));
     let banner_menu = menu_of(None, get_user_menu_banner_url(&context, &overrides));
     let banner_menu = banner_menu.refer(picture.hover_ref);
     jsx! {
@@ -115,8 +116,8 @@ pub fn ProfileMediaHeader(
                 <FocusRing enabled={avatar_menu.get("role").is_some()} ringClassName={styles::avatarFocusRing}>
                     <div className={styles::avatarContainer} style={avatar_style} data-flx={flx("button.image-key-down--2")} {..avatar_menu}>
                         <StatusAwareAvatar size={MODAL_AVATAR_SIZE as u32} exactSize={MODAL_AVATAR_SIZE * scale / app_rem_scale()}
-                            user={context.user} avatarUrl={Some(avatar.avatar_url)} hoverAvatarUrl={Some(avatar.hover_avatar_url)} forceAnimate
-                            forceAnimateIgnoringSettings />
+                            user={context.user} avatarUrl={still} hoverAvatarUrl={avatar.hover_avatar_url.unwrap_or_default()}
+                            forceAnimate forceAnimateIgnoringSettings />
                     </div>
                 </FocusRing>
                 <div className={styles::actionButtonsContainer} data-flx={flx("div--5")}>{actions}</div>

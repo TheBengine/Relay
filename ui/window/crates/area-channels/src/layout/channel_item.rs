@@ -23,6 +23,7 @@ use shared::use_channel_hover_preload::use_channel_hover_preload;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use state::channel::channel_organization::is_text_channel;
 use state::channel::link_channel_commands::open_link_channel;
+use state::forum::forum_read_state::has_forum_unread;
 use state::input::keyboard_utils::{is_keyboard_activation_key, stop_propagation_on_enter_space};
 use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands::select_channel;
@@ -40,7 +41,7 @@ use view::prelude::*;
 pub fn unread_state_of(guild: Id, channel: &Channel) -> ChannelUnreadState {
     let settings = user_guild_settings();
     get_channel_unread_state(ChannelUnreadStateInput {
-        has_unread: read_states().has_unread(channel.id),
+        has_unread: if channel.is_thread_only() { has_forum_unread(channel) } else { read_states().has_unread(channel.id) },
         mention_count: read_states().get_mention_count(channel.id),
         is_muted: settings.is_channel_directly_muted(Some(guild), channel.id),
         show_faded_unread_on_muted_channels: accessibility().show_faded_unread_on_muted_channels(),

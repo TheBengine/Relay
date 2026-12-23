@@ -55,7 +55,7 @@ pub fn MediaContainer(
                 </Tooltip>
             })}
             {favorite.map(|Favorite { is_favorited, toggle, .. }| {
-                let label = if is_favorited { tr!("Remove from favorites") } else { tr!("Add to favorites") };
+                let label = if is_favorited { tr!("Remove from favourites") } else { tr!("Add to favourites") };
                 jsx! {
                     <Tooltip text={label.clone()} position={TooltipPosition::Top}>
                         <FocusRing offset={-2.0}>

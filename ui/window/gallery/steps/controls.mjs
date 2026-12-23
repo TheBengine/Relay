@@ -21,7 +21,44 @@ const still = (step) => async (p) => {
 	}));
 };
 const caret = (n) => `click [data-flx="ui.accordion.accordion.caret-button.toggle.button"] >> nth=${n}`;
+/** Opens another accordion and writes down how far its title strays meanwhile, and where the list is scrolled to in the end. */
+const anchored = (id) => async (p) => {
+	await p.evaluate(async (id) => {
+		const title = document.querySelector(`#${id} button`), box = document.querySelector('#box'), top = title.getBoundingClientRect().top;
+		title.click();
+		let far = 0;
+		for (const end = performance.now() + 1300; performance.now() < end;) {
+			await new Promise(requestAnimationFrame);
+			await new Promise((done) => setTimeout(done));
+			far = Math.max(far, Math.abs(title.getBoundingClientRect().top - top));
+		}
+		const row = document.createElement('p');
+		row.textContent = `${id} strays ${far > 40 ? 'far' : 'little'}, scrolled ${Math.round(box.scrollTop)}`;
+		document.body.append(row);
+	}, id);
+	await still('wait')(p);
+};
+/** Presses a step's button and writes down to which sides the panes slide. */
+const slides = (id) => async (p) => {
+	await p.evaluate(async (id) => {
+		const seen = [];
+		document.querySelector(`#${id}`).click();
+		for (const end = performance.now() + 600; performance.now() < end;) {
+			await new Promise(requestAnimationFrame);
+			const pane = document.querySelector('[data-flx="ui.stepped-carousel.pane"]');
+			const x = pane ? new DOMMatrix(getComputedStyle(pane).transform).m41 : 0, side = `${pane?.textContent.slice(0, 7)} ${x > 3 ? 'right' : x < -3 ? 'left' : ''}`;
+			if (Math.abs(x) > 3 && seen.at(-1) !== side) seen.push(side);
+		}
+		const row = document.createElement('p');
+		row.textContent = seen.join(', ');
+		document.body.append(row);
+	}, id);
+	await still('wait')(p);
+};
 export default {
+	'controls/accordion-anchor': ['b', 'c', 'a', 'b', 'b'].map(anchored),
+	'controls/floating-pane-ring': ['press Tab', 'press ArrowRight', 'wait 100', 'press ArrowRight', 'wait 100'],
+	'controls/resizable-pane-popout': ['bottom-start', 'right-end', 'bottom'].flatMap((id) => [`click #${id}`, 'wait 400', async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }]),
 	'controls/focus-ring-wrapper': ['click #a', 'click #b', 'click #c'],
 	'controls/copy-button': [press(0), clipboard, 'wait 2300', press(1), clipboard],
 	'controls/pagination': ['click button >> nth=2', 'click button:text-is("20") >> nth=0', 'click button:text-is("20") >> nth=1', 'click button:text-is("1") >> nth=1', 'click button:text-is("4") >> nth=0',
@@ -31,7 +68,7 @@ export default {
 	'controls/warning-alert': ['click text=Read more'],
 	'controls/emoji-tooltip': ['click button', 'press Enter', 'click text=Only this'],
 	'controls/accordion': ['click button', caret(0), 'click text=Full', 'click #act', 'click text=With words', 'click text=Compact', 'press Enter', caret(2), caret(3), 'click text=Plain'].map(still),
-	'controls/stepped-carousel': ['click button', 'click #second', 'click text=More', 'click #third', 'click #first', 'click #third'].map(still),
+	'controls/stepped-carousel': ['click button', 'click #second', 'click text=More', 'click #third', 'click #first', 'click #third'].map(still).concat(['first', 'third', 'first', 'second', 'first'].map(slides)),
 	'controls/floating-pane': ['mouse 60 21', 'down', 'up', (p) => p.dblclick('button >> nth=0'), 'press a', 'press ArrowLeft', (p) => p.dblclick('[data-floating-pane-resize-edge=right] >> nth=1')],
 	'controls/resizable-pane': [(p) => p.click('[data-resizable-pane-edge=top]'), 'press ArrowUp', 'press Tab', 'press Home', async (p) => {
 		const box = await p.locator('[role=separator]').boundingBox();

@@ -51,6 +51,14 @@ impl<T> Deref for Ev<T> {
         &self.native
     }
 }
+impl<T: JsCast + Clone> Ev<T> {
+    /// An event that came as the browser's own, such as through a slot: its target stands for the element whose handler runs.
+    pub fn outside(native: T) -> Option<Self> {
+        let event: Event = native.clone().unchecked_into();
+        let current = event.target()?.dyn_into().ok()?;
+        Some(Self { native, fired: Fired { event, current, stopped: Rc::default() } })
+    }
+}
 impl<T> Ev<T> {
     pub fn native(&self) -> &T {
         &self.native
@@ -370,14 +378,22 @@ fn restore_controlled(target: &web_sys::EventTarget) {
     }
 }
 
+/// Inside the body, where everything is drawn by us; an element without handlers has no instance to find.
+fn is_on_page(target: &web_sys::EventTarget) -> bool {
+    let body = |node: &web_sys::Node| node.owner_document().and_then(|page| page.body());
+    let node = target.dyn_ref::<web_sys::Node>();
+    node.is_some_and(|node| body(node).is_some_and(|body| !body.is_same_node(Some(node)) && body.contains(Some(node))))
+}
+
 fn enter_leave(event: &Event, target: &Option<Rc<Instance>>, enter: &str, leave: &str) {
     let out = event.type_().ends_with("out");
     let related = event.unchecked_ref::<web_sys::MouseEvent>().related_target();
     let other = related.as_ref().and_then(|related| instance::by_id(dom::owner(related)));
     let (from, to) = if out {
         (target.clone(), other)
-    } else if other.is_none() {
-        // Came from outside of what we draw; the other case was handled at "out".
+    } else if other.is_none() && !related.as_ref().is_some_and(is_on_page) {
+        // Came from outside of what we draw; the other case was handled at "out", or never when what was there
+        // is gone: then nobody hears of it, as in React.
         (None, target.clone())
     } else {
         return;

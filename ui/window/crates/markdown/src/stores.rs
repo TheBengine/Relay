@@ -124,7 +124,7 @@ impl Lookup for Stores {
             let (label, icon) = match page {
                 AppPage::Discovery => (tr!("Explore"), CompassIcon::ICON),
                 AppPage::Plutonium => (premium_name(), AtomIcon::ICON),
-                AppPage::Favorites => (tr!("Favorites"), StarIcon::ICON),
+                AppPage::Favorites => (tr!("Favourites"), StarIcon::ICON),
                 AppPage::DirectMessages => (tr!("Direct messages"), ChatsCircleIcon::ICON),
             };
             return Some(AppLink::Page { label, icon });

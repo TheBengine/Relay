@@ -84,12 +84,14 @@ pub fn VoiceParticipantItem(
             user: user.clone(),
             participant_name: nickname.clone(),
             guild: Some(guild),
+            channel: None,
             connection: Some(connection_id.clone()),
             surface: MenuSurface::ParticipantList,
             source: source.clone(),
             is_grouped_item,
             is_parent_grouped_item: false,
             group_contains_local_connection: false,
+            device_group: None,
         });
     });
     let is_mobile = state.is_mobile.or(false);

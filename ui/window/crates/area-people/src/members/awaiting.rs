@@ -4,17 +4,16 @@
 //! elements; each goes as soon as the real one is there.
 
 use base::wire::VoiceState;
-use base::{tr, Id};
-use icons::{CaretDownIcon, Icon, IconRef};
+use base::Id;
+use icons::{Icon, IconRef};
 use state::app::runtime_config::runtime_config;
 use state::messaging::media_proxy_utils::set_path_query_params;
 use state::slots::{self, UserPopout};
 use state::user::avatar_utils::{get_emoji_url, get_role_icon_url};
 use state::GuildRole;
 use std::rc::Rc;
-use ui::action_menu::{MenuGroup, MenuItemRadio};
+use ui::action_menu::MenuGroup;
 use ui::commands::context_menu_commands;
-use ui_base::focus_ring::FocusRing;
 use ui_base::theme::rem_from_px;
 use ui_base::tooltip::Tooltip;
 use view::prelude::*;
@@ -70,9 +69,9 @@ pub fn ChannelPageHeaderTitle(icon: IconRef, label: Str) -> Node {
     }
 }
 
-/// area-messages: features/typing/rolling/RollingTypingStore.ts, isMemberListTyping
-pub fn is_member_list_typing(_channel: Id, _user: Id) -> bool {
-    false
+/// Oneself too, once the server has told of it. Followed while drawing.
+pub fn is_member_list_typing(channel: Id, user: Id) -> bool {
+    state::rolling_typing().is_member_list_typing(channel, user, state::users().current_user_id())
 }
 
 /// area-calls: VoiceRuntime.getAllVoiceStates(): communities (`Id::ME` for calls), their channels, the connections there
@@ -87,7 +86,7 @@ pub fn member_popout(popout: slots::MemberPopout) -> Node {
         slots::MEMBER_POPOUT.call(popout)
     } else if slots::USER_POPOUT.is_filled() {
         let slots::MemberPopout { user, guild, child, .. } = popout;
-        slots::USER_POPOUT.call(UserPopout { user: user.id, guild, position: "right-start", child })
+        slots::USER_POPOUT.call(UserPopout { user: user.id, guild, position: "right-start", channel: None, tooltip: None, disable_context_menu: false, child })
     } else {
         popout.child
     }
@@ -151,57 +150,6 @@ pub fn open_role_context_menu(event: &MouseEvent) {
 }
 pub fn open_role_context_menu_for_element(element: &HtmlElement) {
     context_menu_commands::open_for_element(element, role_context_menu, None, Default::default());
-}
-
-/// ui: features/ui/components/form/FormCombobox.tsx, for a choice among numbers. It looks the same while it is
-/// closed; its list is a menu and nothing can be typed.
-#[component]
-pub fn Combobox(value: u32, options: &'static [u32], on_change: Callback<u32>, #[rest] rest: Attrs) -> Node {
-    use css::FormCombobox as styles;
-    let id = use_id();
-    let group = use_ref(|| None::<HtmlElement>);
-    let open = move || {
-        let Some(group) = group.get() else { return };
-        let rect = group.get_bounding_client_rect();
-        let menu = with!((on_change) move || {
-            let items = options.iter().map(|option| jsx! {
-                <MenuItemRadio key={*option} selected={*option == value} closeOnSelect={true}
-                    onSelect={with!((on_change) move || on_change.call(*option))}>
-                    {option.to_string()}
-                </MenuItemRadio>
-            });
-            jsx! { <MenuGroup>{items.collect::<Vec<_>>()}</MenuGroup> }
-        });
-        context_menu_commands::open_for_element(&group, menu, Some((rect.left(), rect.bottom() + 4.0)), Default::default());
-    };
-    let hidden = style! {
-        "clip-path" => "inset(50%)", "overflow" => "hidden", "white-space" => "nowrap", "border" => "0px", "padding" => "0px",
-        "width" => "1px", "height" => "1px", "margin" => "0px", "position" => "fixed", "top" => "0px", "left" => "0px",
-    };
-    jsx! {
-        <div className={styles::container} {..rest}>
-            <div data-flx="ui.form.combobox.control-wrap">
-                <FocusRing within={true}>
-                    <div ref={group} role="group" onClick={open} data-flx="ui.form.combobox.input-group"
-                        className={cx![styles::inputGroup, styles::inputGroupDefault]}>
-                        <input autoComplete="off" spellCheck="false" autoCorrect="off" autoCapitalize="none" role="combobox"
-                            aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" id={&id} placeholder="Select…"
-                            data-1p-ignore="true" data-op-ignore="true" data-lpignore="true" data-bwignore="true"
-                            data-form-type="other" data-protonpass-ignore="true" data-flx="ui.form.combobox.input"
-                            className={cx![styles::input, styles::inputDefault]} value={value.to_string()} readOnly={true} />
-                        <div className={styles::actionButtons} data-flx="ui.form.combobox.action-buttons">
-                            <button type="button" tabIndex={-1} aria-expanded="false" aria-haspopup="listbox" aria-label={tr!("Open popup")}
-                                data-flx="ui.form.combobox.trigger-button" className={styles::triggerButton}>
-                                <CaretDownIcon weight="bold" className={styles::triggerIcon} data-flx="ui.form.combobox.trigger-icon" />
-                            </button>
-                        </div>
-                    </div>
-                </FocusRing>
-                <input id={format!("{id}-hidden-input")} autoComplete="list" tabIndex={-1} aria-hidden="true"
-                    value={value.to_string()} style={hidden} />
-            </div>
-        </div>
-    }
 }
 
 /// `text` as a tooltip only where it does not fit.

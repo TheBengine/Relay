@@ -14,10 +14,16 @@ use ui_base::popover::PopoutAnimation;
 use view::prelude::*;
 
 pub fn register() {
-    slots::USER_POPOUT.fill(|UserPopout { user, guild, position, child }| {
+    slots::USER_POPOUT.fill(|shown| {
+        let UserPopout { user, guild, channel, position, tooltip, disable_context_menu, child } = shown;
         let Some(user) = users().get_user(user) else { return child };
         let position = Placement::parse(position).unwrap_or(Placement::RIGHT_START);
-        jsx! { <PreloadableUserPopout user={user} guildId={guild} position={position}>{child}</PreloadableUserPopout> }
+        jsx! {
+            <PreloadableUserPopout user={user} guildId={guild} channelId={channel} position={position} tooltip={tooltip}
+                disableContextMenu={disable_context_menu}>
+                {child}
+            </PreloadableUserPopout>
+        }
     });
     // The member list has its own menu on a row.
     slots::MEMBER_POPOUT.fill(|MemberPopout { user, guild, member, channel, child }| jsx! {

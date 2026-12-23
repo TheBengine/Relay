@@ -22,6 +22,9 @@ pub fn GenericChannelItem(
     class_name: Option<Str>,
     container_class_name: Option<Str>,
     disabled: bool,
+    /// On the row and what stands beside it.
+    #[default(Style::default())]
+    style: Style,
     #[default("button")] role: &'static str,
     #[default(Attrs::new())] focus: Attrs,
     children: Node,
@@ -39,7 +42,7 @@ pub fn GenericChannelItem(
         }
     });
     jsx! {
-        <div className={container_class_name} style={style! { "position" => "relative" }} ref={outer_ref}
+        <div className={container_class_name} style={style! { "position" => "relative" }.merge(style)} ref={outer_ref}
             data-flx="app.generic-channel-item.div">
             {extra_content}
             {drop_indicator.filter(|_| is_over).map(|indicator| jsx! { <DropIndicator indicator={indicator} /> })}

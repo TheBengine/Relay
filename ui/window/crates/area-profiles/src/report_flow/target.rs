@@ -10,7 +10,7 @@ use shared::guild_icon::GuildIcon;
 use state::app::report_flow_commands::ReportFlowSubmissionTarget;
 use state::messaging::media_proxy_utils::web_app_url;
 use state::Message;
-use state::slots::{self, ReportAbout};
+use state::slots::{self, MessagePreview, ReportAbout};
 use state::user::nickname_utils::{format_user_tag_for_streamer_mode, get_display_name};
 use state::{channels, users, User};
 use std::rc::Rc;
@@ -100,14 +100,14 @@ impl Context {
 pub fn TargetPreview(context: Context) -> Node {
     match context {
         Context::Message(message) => {
-            if channels().get_channel(message.channel_id).is_none() || !slots::MESSAGE_PREVIEW.is_filled() {
-                return Node::default();
-            }
+            let channel = channels().get_channel(message.channel_id).filter(|_| slots::MESSAGE_PREVIEW.is_filled());
+            let Some(channel) = channel else { return Node::default() };
+            let shown = MessagePreview { message, channel, on_heading_activate: None };
             jsx! {
                 <Scroller className={styles::messageScroller} scrollbar={Scrollbar::Thin}>
                     <div className={styles::messageContent}
                         data-flx="moderation.report-flow.report-flow-preview.report-flow-message-preview.message-content">
-                        {slots::MESSAGE_PREVIEW.call(message)}
+                        {slots::MESSAGE_PREVIEW.call(shown)}
                     </div>
                 </Scroller>
             }

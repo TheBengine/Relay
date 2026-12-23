@@ -79,9 +79,9 @@ fn category_group(key: usize, label_width: f64, channels: Vec<f64>) -> Node {
     }
 }
 
-/// Stands where the channel list will be until the community is known.
+/// Communities as they may look: five or so rows below each of a few headings.
 #[component]
-pub fn GuildSidebarSkeleton() -> Node {
+pub fn GuildChannelListSkeleton() -> Node {
     let mut random = skeleton_random("guild-sidebar-skeleton-channels");
     let mut categories = Vec::new();
     for (key, count) in FALLBACK_CATEGORY_CHANNEL_COUNTS.into_iter().enumerate() {
@@ -89,6 +89,24 @@ pub fn GuildSidebarSkeleton() -> Node {
         let channels = (0..count).map(|_| 34.0 + random() * 40.0).collect();
         categories.push(category_group(key, label_width, channels));
     }
+    jsx! {
+        <flx-app-guild-sidebar-skeleton-navigation className={cx![FLX, styles::navigation]} aria-hidden="true"
+            data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.navigation">
+            <flx-app-guild-sidebar-skeleton-top-spacer className={cx![FLX, styles::topSpacer]}
+                data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.top-spacer" />
+            <flx-app-guild-sidebar-skeleton-groups className={cx![FLX, styles::groups]}
+                data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.groups">
+                {categories}
+            </flx-app-guild-sidebar-skeleton-groups>
+            <flx-app-guild-sidebar-skeleton-bottom-drop-zone className={cx![FLX, styles::bottomDropZone]}
+                data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.bottom-drop-zone" />
+        </flx-app-guild-sidebar-skeleton-navigation>
+    }
+}
+
+/// Stands where the channel list will be until the community is known.
+#[component]
+pub fn GuildSidebarSkeleton() -> Node {
     jsx! {
         <flx-app-sidebar-shell-skeleton className={cx![FLX, shell::container]} aria-hidden="true"
             data-flx="app.skeleton.sidebar-shell-skeleton.container">
@@ -102,17 +120,7 @@ pub fn GuildSidebarSkeleton() -> Node {
             </flx-app-sidebar-shell-skeleton-header-frame>
             <flx-app-sidebar-shell-skeleton-content className={cx![FLX, shell::content]}
                 data-flx="app.skeleton.sidebar-shell-skeleton.content">
-                <flx-app-guild-sidebar-skeleton-navigation className={cx![FLX, styles::navigation]} aria-hidden="true"
-                    data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.navigation">
-                    <flx-app-guild-sidebar-skeleton-top-spacer className={cx![FLX, styles::topSpacer]}
-                        data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.top-spacer" />
-                    <flx-app-guild-sidebar-skeleton-groups className={cx![FLX, styles::groups]}
-                        data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.groups">
-                        {categories}
-                    </flx-app-guild-sidebar-skeleton-groups>
-                    <flx-app-guild-sidebar-skeleton-bottom-drop-zone className={cx![FLX, styles::bottomDropZone]}
-                        data-flx="app.skeleton.guild-sidebar-skeleton.guild-channel-list-skeleton.bottom-drop-zone" />
-                </flx-app-guild-sidebar-skeleton-navigation>
+                <GuildChannelListSkeleton />
                 <flx-app-guild-sidebar-skeleton-bottom-spacer className={cx![FLX, styles::bottomSpacer]}
                     data-flx="app.skeleton.guild-sidebar-skeleton.bottom-spacer" />
             </flx-app-sidebar-shell-skeleton-content>
