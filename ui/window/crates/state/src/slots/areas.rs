@@ -111,8 +111,8 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
-    /// `useDirectCallJoinState`: how the call in this private channel can be joined, if there is one.
-    pub JOINABLE_CALL(Id) -> Option<JoinableCall>;
+    /// Joins the call that goes on in this private channel; `None` when there is none, or this person is in it.
+    pub JOINABLE_CALL(Id) -> Option<Callback<()>>;
     /// "started the stage" and what else happens on a stage.
     pub STAGE_SYSTEM_MESSAGE(Rc<Message>) -> Node;
 
@@ -330,10 +330,4 @@ pub struct AuthorPopout {
     /// Told `true` when it opens and `false` when it closes.
     pub on_toggle: Option<Callback<bool>>,
     pub child: Node,
-}
-#[derive(Clone)]
-pub struct JoinableCall {
-    pub label: Str,
-    pub disabled: bool,
-    pub join: Callback<()>,
 }
