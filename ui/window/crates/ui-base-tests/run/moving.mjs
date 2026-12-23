@@ -74,7 +74,7 @@ await scene('tabs', 1500, [[50, 1], [130, 2], [180, 0], [900, 3]]);
 await scene('tabs around', 1200, [[100, 1], [250, 2]]);
 await scene('tiles', 700, [[50, 1], [130, 0], [150, 1]]);
 await scene('row', 2400, [[50, 1], [130, 2], [900, 0]]);
-await scene('grows', 1400, [[50, 1], [250, 0]]);
+await scene('grows', 1400, [[50, 1], [400, 0]]);
 await scene('badge', 1500, [[50, 1], [150, 0], [700, 1], [720, 2]]);
 await scene('folder', 1300, [[50, 1], [150, 0], [500, 1], [900, 0]]);
 await scene('bar', 1000, [[300, 1], [480, 0], [500, 1]]);
@@ -98,4 +98,12 @@ await test('tween', async () => {
 	const asked = await page.evaluate(async () => { let n = 0; const real = window.requestAnimationFrame; window.requestAnimationFrame = f => { n++; return real.call(window, f); };
 		await new Promise(r => setTimeout(r, 300)); window.requestAnimationFrame = real; return n; });
 	is(asked, 0, 'frames while nothing moves');
+});
+// While the window is made wider or narrower nothing glides.
+await test('tabs', async () => {
+	const size = page.viewportSize();
+	await page.setViewportSize({width: size.width - 100, height: size.height}); await page.waitForTimeout(40);
+	const seen = await page.evaluate(async () => { window.dispatchEvent(new CustomEvent('go', {detail: 1})); await new Promise(r => setTimeout(r, 40)); return document.querySelector('main [data-k]').style.transform; });
+	await page.setViewportSize(size);
+	if (seen && seen !== 'none') throw Error(`glides: ${seen}`);
 });
