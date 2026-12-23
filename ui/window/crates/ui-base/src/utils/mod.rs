@@ -2,6 +2,7 @@
 
 pub mod app_zoom;
 pub mod document_placement;
+pub mod js;
 pub mod pointer_activation_focus;
 pub mod positioning;
 pub mod window_focus_interaction_guard;
