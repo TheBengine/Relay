@@ -18,10 +18,7 @@ use std::rc::Rc;
 
 /// The router goes where the stores ask, and tells them where it is.
 pub fn register() {
-    slots::NAVIGATE.fill(|path| router::transition_to(&path));
-    slots::REPLACE_ROUTE.fill(|path| router::replace_with(&path));
-    slots::ROUTER_PATH.fill(|()| Some(router::get_current_path().into()));
-    slots::MARK_HISTORY_BOUNDARY.fill(|()| router::history().mark_boundary());
+    slots::NAVIGATE.fill(|path: base::Str| router::transition_to(&path));
     slots::OPEN_ROLES_PAGE.fill(|guild| router::transition_to(&routes::guild_roles(guild)));
     router::on_intercept(try_intercept_channel_navigation_path);
 }

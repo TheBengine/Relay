@@ -185,9 +185,9 @@ pub fn UserArea(user: Rc<User>) -> Node {
                 </Popout>
                 <div className={styles::controlsContainer} data-flx="app.user-area.user-area-inner.controls-container">
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip"
-                        text={jsx! {
+                        text={with!((mic_label) move || jsx! {
                             <TooltipWithKeybind label={mic_label.clone()} combo={shortcut_unless(is_mute_toggle_locked, "voice_toggle_mute")} />
-                        }}>
+                        })}>
                         <FocusRing offset={-2} enabled={!is_mute_toggle_locked} focusTarget={mic_button_ref} ringTarget={mic_ring_ref}
                             data-flx="app.user-area.user-area-inner.focus-ring">
                             <div ref={mic_ring_ref} data-flx="app.user-area.user-area-inner.div--2">
@@ -217,9 +217,9 @@ pub fn UserArea(user: Rc<User>) -> Node {
                         </FocusRing>
                     </Tooltip>
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip--2"
-                        text={jsx! {
+                        text={with!((speaker_label) move || jsx! {
                             <TooltipWithKeybind label={speaker_label.clone()} combo={shortcut_unless(is_guild_deafened, "voice_toggle_deafen")} />
-                        }}>
+                        })}>
                         <FocusRing offset={-2} enabled={!is_guild_deafened} focusTarget={speaker_button_ref} ringTarget={speaker_ring_ref}
                             data-flx="app.user-area.user-area-inner.focus-ring--2">
                             <div ref={speaker_ring_ref} data-flx="app.user-area.user-area-inner.div--3">
@@ -243,7 +243,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
                         </FocusRing>
                     </Tooltip>
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip--3"
-                        text={jsx! { <TooltipWithKeybind label={settings_label.clone()} combo={shortcut("system_toggle_settings")} /> }}>
+                        text={with!((settings_label) move || jsx! { <TooltipWithKeybind label={settings_label.clone()} combo={shortcut("system_toggle_settings")} /> })}>
                         <FocusRing offset={-2} data-flx="app.user-area.user-area-inner.focus-ring--3">
                             <button ref={settings_button_ref} type="button" aria-label={settings_label}
                                 className={cx![styles::controlButton, (settings_context_menu_open, styles::contextMenuHover)]}
