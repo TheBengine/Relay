@@ -158,6 +158,6 @@ pub fn fill(lookup: impl Lookup + 'static) {
     FILLED.with(|filled| *filled.borrow_mut() = Rc::new(lookup));
 }
 
-pub(crate) fn lookup() -> Rc<dyn Lookup> {
+pub fn lookup() -> Rc<dyn Lookup> {
     FILLED.with(|filled| filled.borrow().clone())
 }

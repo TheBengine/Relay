@@ -59,6 +59,13 @@ crate::slots! {
     /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.
     pub OPEN_CHANNEL_FOLLOW(Id);
 
+    // P5 area-media
+    /// Files, embeds, forwarded messages, stickers and reactions below a message's text.
+    pub MESSAGE_ATTACHMENTS(MessageParts) -> Node;
+    pub MESSAGE_POLL(Rc<Message>) -> Node;
+    /// The line "the poll ended", with its result.
+    pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
+
     // P6 area-actions
     pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
     pub THREADS_BUTTON(Rc<Channel>) -> Node;
@@ -73,6 +80,17 @@ crate::slots! {
     pub JUMP_TO_ORIGINAL_POST_BUTTON(Rc<Channel>) -> Node;
     /// What the inbox button opens.
     pub INBOX_POPOUT(()) -> Node;
+    pub MESSAGE_ACTION_BAR(MessageActionBar) -> Node;
+    pub MESSAGE_CONTEXT_MENU(MessageMenu) -> Node;
+    pub MESSAGE_REACTIONS(Rc<Message>) -> Node;
+    /// `getMessagePermissions`, the part a double click on a message asks for.
+    pub MESSAGE_PERMISSIONS((Rc<Message>, Rc<Channel>)) -> Option<MessagePermissions>;
+    /// "started a thread" and the first line in a thread, by the message's kind.
+    pub THREAD_SYSTEM_MESSAGE(Rc<Message>) -> Node;
+    /// Below the message a thread began with.
+    pub THREAD_STARTER_DIVIDER(Rc<Message>) -> Node;
+    /// Below the first message of a post in a forum.
+    pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
 
@@ -82,8 +100,12 @@ crate::slots! {
     /// `TypingUsers`, told in what it may overflow.
     pub TYPING_USERS((Rc<Channel>, ElementRef)) -> Node;
     pub TYPING_ANNOUNCER(Rc<Channel>) -> Node;
+    /// Instead of a message's text while it is edited.
+    pub EDITING_MESSAGE_INPUT(EditingMessageInput) -> Node;
 
     // P8 area-pickers
+    /// `checkEmojiAvailability`: given when this custom emoji cannot be used in the channel, with why if that is known.
+    pub EMOJI_LOCK((Id, Rc<Channel>)) -> Option<Option<Str>>;
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
 
@@ -99,6 +121,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `PreloadableUserPopout` around a message's name or avatar, with the menu of a right click.
+    pub AUTHOR_POPOUT(AuthorPopout) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
@@ -154,6 +178,10 @@ crate::slots! {
     pub OPEN_STAGE_CHAT(Id);
     /// `StageChannels.watchStage`; the answer ends it.
     pub WATCH_STAGE((Id, Id)) -> Option<Callback>;
+    /// Joins the call that goes on in this private channel; `None` when there is none, or this person is in it.
+    pub JOINABLE_CALL(Id) -> Option<Callback<()>>;
+    /// "started the stage" and what else happens on a stage.
+    pub STAGE_SYSTEM_MESSAGE(Rc<Message>) -> Node;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -398,4 +426,64 @@ pub struct StagePrejoin {
     pub channel: Rc<Channel>,
     pub on_join: Callback,
     pub submitting: bool,
+}
+/// What `MessageAttachments` reads from `MessageViewContext`.
+#[derive(Clone)]
+pub struct MessageParts {
+    pub channel: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub is_hovering: bool,
+    pub message_display_compact: bool,
+    /// In the settings or in a list, and then whether it is the list.
+    pub preview: Option<PreviewPlace>,
+    pub suppress_message_actions: bool,
+    /// `true`: without asking.
+    pub handle_delete: Callback<bool>,
+    pub on_popout_toggle: Option<Callback<bool>>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PreviewPlace {
+    Settings,
+    ListPopout,
+}
+#[derive(Clone)]
+pub struct MessageActionBar {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+    pub is_active: bool,
+    /// `true`: without asking.
+    pub handle_delete: Callback<bool>,
+    pub on_popout_toggle: Callback<bool>,
+}
+#[derive(Clone)]
+pub struct MessageMenu {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+    /// The link, emoji or sticker under the mouse.
+    pub link_url: Option<Str>,
+    pub on_delete: Callback<bool>,
+    pub on_close: Callback<()>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MessagePermissions {
+    pub can_send_messages: bool,
+    pub can_edit_message: bool,
+}
+#[derive(Clone)]
+pub struct EditingMessageInput {
+    pub channel: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub on_cancel: Callback<()>,
+    pub on_submit: Callback<Str>,
+}
+#[derive(Clone)]
+pub struct AuthorPopout {
+    pub user: Rc<User>,
+    pub webhook: Option<Id>,
+    pub guild: Option<Id>,
+    pub channel: Option<Id>,
+    pub message: Option<Rc<Message>>,
+    /// Told `true` when it opens and `false` when it closes.
+    pub on_toggle: Option<Callback<bool>>,
+    pub child: Node,
 }

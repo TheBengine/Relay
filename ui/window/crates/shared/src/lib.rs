@@ -5,6 +5,8 @@
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
 pub mod channel_view_scaffold;
+pub mod avatar;
+pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod guild_banner_collapse;
@@ -18,6 +20,7 @@ pub mod use_hover;
 pub mod use_save_data;
 pub mod use_should_animate;
 pub mod use_text_overflow;
+pub mod user_tag;
 
 pub use channel_chat_layout::ChannelChatLayout;
 pub use channel_header_icon::ChannelHeaderIcon;
