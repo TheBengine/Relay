@@ -14,4 +14,5 @@ pub mod window;
 pub fn register() {
     router::register();
     state::slots::CLOSE_MENUS.fill(|()| ui_base::state::popouts().close_all());
+    state::slots::WINDOW_IS_FOCUSED.fill(|()| window::window::window().is_focused());
 }

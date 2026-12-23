@@ -114,8 +114,8 @@ fn text_channel_icon(asked: slots::ChannelIcon) -> Node {
     }
 }
 
-#[component]
-pub fn Texts(name: Str) -> Node {
+/// Fills in what the texts name: people, channels, emoji.
+pub fn use_known() {
     use_memo((), || {
         markdown::lookup::fill(Known);
         slots::EMOJI_POPOUT.fill(|asked| {
@@ -128,6 +128,11 @@ pub fn Texts(name: Str) -> Node {
         slots::USER_POPOUT.fill(|asked| with_popout(asked.child));
         slots::CHANNEL_ICON.fill(text_channel_icon);
     });
+}
+
+#[component]
+pub fn Texts(name: Str) -> Node {
+    use_known();
     ALL.with(|all| {
         let Some(texts) = all.get(&*name) else { return Node::Empty };
         let context = match texts.context {
