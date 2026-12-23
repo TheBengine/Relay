@@ -32,6 +32,9 @@ line in the release notes, which the GitHub release check reads.
 
 1. Raise `version` in the root `Cargo.toml` and run `cargo metadata` so
    `Cargo.lock` follows. Commit that on `main`.
+   `python scripts/publish-updates.py check-source` in the folder you build from
+   says whether it is `main` without other changes. Publishing refuses a program
+   built from anything else.
 2. Build, sign and stage the update as described in
    [publisher-setup.md](publisher-setup.md). The installer is named
    `Relay-<version>-<build identifier>-Setup.exe`.

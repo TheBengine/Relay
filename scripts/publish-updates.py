@@ -14,6 +14,10 @@ Example (operator selects new, direct C:/D: paths):
     --package C:/work/release/package.json --installer C:/work/release/Relay-Setup.exe \
     --notes C:/work/release/update-notes.txt --output C:/work/update-staging
 
+Before building:
+  python publish-updates.py check-source
+
+`publish` refuses a build whose commit is not on main or that held other changes.
 Publish ONLY output/repository/ under https://thebengine.github.io/Relay/updates/CHANNEL/.
 Public policy.json/root.json are candidates for the compiled app, not runtime
 trust discovery. GitHub release download redirects are deliberately not used.
@@ -47,6 +51,8 @@ from friends_backup_crypto import dpapi
 
 APP_ID = '3bed570c-afb7-4f36-8a88-8c6f1772d6af'
 BASE = 'https://thebengine.github.io/Relay/updates/'
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = 'https://github.com/TheBengine/Relay.git'
 ROLES = ('targets', 'snapshot', 'timestamp')
 MAX_JSON = 2 * 1024 * 1024
 # Installers over GitHub's 100 MiB blob limit are served from release assets
@@ -306,6 +312,33 @@ def description(raw, metadata_version=None):
     return value
 
 
+def run_git(repository, *command):
+    return subprocess.run(['git', '-C', str(repository), *command], capture_output=True, text=True, timeout=300,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+
+def require_main(revision, dirty, repository=ROOT, source=SOURCE):
+    """A release holds only what is on GitHub's main: reviewed, tested, and there
+    for the next release too. 2.0.7 to 2.0.12 were built from changes that lay
+    on one PC, and main fell six releases behind."""
+    require(isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{12,40}', revision),
+            'This build does not say which commit it was made from. Build it from a Git checkout of main.')
+    require(dirty is False, f'This build has changes that are not in commit {revision}. Merge them to main, run '
+                            '"git status" once, and build again.')
+    require(run_git(repository, 'fetch', '--quiet', '--no-tags', source,
+                    '+refs/heads/main:refs/relay-release/main').returncode == 0,
+            'Could not read main from GitHub, so nothing was prepared.')
+    require(run_git(repository, 'merge-base', '--is-ancestor', revision, 'refs/relay-release/main').returncode == 0,
+            f'Commit {revision} is not on main. Merge it there first (CONTRIBUTING.md), then build again.')
+
+
+def check_source(repository=ROOT, source=SOURCE):
+    """The same question before the build, which takes far longer than asking."""
+    revision = run_git(repository, 'rev-parse', 'HEAD').stdout.strip()
+    require_main(revision, bool(run_git(repository, 'status', '--porcelain').stdout), repository, source)
+    return {'status': 'this checkout can become a release', 'commit': revision}
+
+
 def prepare_metadata(root, online, release, metadata_version, now):
     require(type(metadata_version) is int and 0 < metadata_version < 2**53, 'Invalid metadata version.')
     require(instant(root['expires']) > now + dt.timedelta(days=90),
@@ -387,6 +420,9 @@ def publish(args):
                    'notes': read(args.notes, 4096).decode('utf-8'), 'handoff': args.handoff}
         previous = state['channels'].get(args.channel)
         validate_release(release, previous['release'] if previous else None)
+        # Renewing the dates of a release that is already out changes no program.
+        if previous is None or release != previous['release']:
+            require_main(build.get('git_revision'), build.get('git_dirty'))
         metadata_version = previous['metadata_version'] + 1 if previous else 1
         release_bytes, metadata = prepare_metadata(root, online, release, metadata_version, dt.datetime.now(dt.timezone.utc))
         make_directory(output)
@@ -444,8 +480,11 @@ def main():
     stage.add_argument('--installer', required=True)
     stage.add_argument('--notes', required=True, help='UTF-8 release notes, at most 4096 bytes; keep identical on refresh')
     stage.add_argument('--handoff', choices=('in-place-v2', 'wait-parent-v1'), default='in-place-v2')
+    commands.add_parser('check-source', help='Before building a release: is this checkout clean and on main?')
     args = parser.parse_args()
     try:
+        if args.command == 'check-source':
+            return print(json.dumps(check_source(), indent=2))
         require(os.name == 'nt', 'Publisher storage requires Windows current-user DPAPI and direct local C:/D: paths.')
         result = init(args) if args.command == 'init' else publish(args)
         print(json.dumps({key: result[key] for key in ('status', 'root_sha256')}, indent=2))
