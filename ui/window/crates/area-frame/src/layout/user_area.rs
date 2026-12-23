@@ -8,8 +8,9 @@ use super::user_area_state::{microphone_label, select_user_area_microphone_state
 use crate::awaiting::user_area::{
     has_custom_status, network_online, nickname, open_context_menu, popout_open, presence_status, privacy_setup_pending,
     push_to_mute_effective, push_to_mute_held, push_to_talk_effective, push_to_talk_key, shortcut, tag_for_streamer_mode,
-    use_context_menu_hover_state, NotificationDot, Popout, StatusAwareAvatar,
+    NotificationDot, Popout, StatusAwareAvatar,
 };
+use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use base::constants::status_constants::status_types::OFFLINE;
 use base::tr;
 use css::UserArea as styles;
@@ -103,9 +104,9 @@ pub fn UserArea(user: Rc<User>) -> Node {
     let speaker_button_ref = use_ref(|| None::<HtmlElement>);
     let speaker_ring_ref = use_ref(|| None::<HtmlElement>);
     let settings_button_ref = use_ref(|| None::<HtmlElement>);
-    let mic_context_menu_open = use_context_menu_hover_state(mic_button_ref);
-    let speaker_context_menu_open = use_context_menu_hover_state(speaker_button_ref);
-    let settings_context_menu_open = use_context_menu_hover_state(settings_button_ref);
+    let mic_context_menu_open = use_context_menu_hover_state(mic_button_ref, true);
+    let speaker_context_menu_open = use_context_menu_hover_state(speaker_button_ref, true);
+    let settings_context_menu_open = use_context_menu_hover_state(settings_button_ref, true);
     let privacy_setup_pending = privacy_setup_pending();
     let settings_label =
         if privacy_setup_pending { tr!("User settings, privacy review needed") } else { tr!("User settings") };
@@ -126,6 +127,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
     let speaker_off = audio.deafened || is_guild_deafened;
     let speaker_label = speaker_label(&audio);
     let display_name = nickname(&user);
+    let (mic_tooltip, speaker_tooltip, settings_tooltip) = (mic_label.clone(), speaker_label.clone(), settings_label.clone());
     let shortcut_unless = |locked: bool, action| if locked { None } else { shortcut(action) };
 
     jsx! {
@@ -147,7 +149,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
                             aria-label={tr!("Open user menu for {displayName}", displayName = &display_name)}
                             aria-haspopup="dialog" aria-expanded={is_popout_open} tabIndex={0} data-jump-section-entry="true"
                             data-flx="app.user-area.user-area-inner.user-info">
-                            <StatusAwareAvatar user={user.clone()} size={32.0}
+                            <StatusAwareAvatar user={user.clone()} size={32}
                                 status={(!online).then_some(Str::Static(OFFLINE))} />
                             <div className={styles::userInfoText} data-flx="app.user-area.user-area-inner.user-info-text">
                                 <div className={styles::userName} data-flx="app.user-area.user-area-inner.user-name">
@@ -185,9 +187,9 @@ pub fn UserArea(user: Rc<User>) -> Node {
                 </Popout>
                 <div className={styles::controlsContainer} data-flx="app.user-area.user-area-inner.controls-container">
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip"
-                        text={with!((mic_label) move || jsx! {
-                            <TooltipWithKeybind label={mic_label.clone()} combo={shortcut_unless(is_mute_toggle_locked, "voice_toggle_mute")} />
-                        })}>
+                        text={move || jsx! {
+                            <TooltipWithKeybind label={mic_tooltip.clone()} combo={shortcut_unless(is_mute_toggle_locked, "voice_toggle_mute")} />
+                        }}>
                         <FocusRing offset={-2} enabled={!is_mute_toggle_locked} focusTarget={mic_button_ref} ringTarget={mic_ring_ref}
                             data-flx="app.user-area.user-area-inner.focus-ring">
                             <div ref={mic_ring_ref} data-flx="app.user-area.user-area-inner.div--2">
@@ -217,9 +219,9 @@ pub fn UserArea(user: Rc<User>) -> Node {
                         </FocusRing>
                     </Tooltip>
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip--2"
-                        text={with!((speaker_label) move || jsx! {
-                            <TooltipWithKeybind label={speaker_label.clone()} combo={shortcut_unless(is_guild_deafened, "voice_toggle_deafen")} />
-                        })}>
+                        text={move || jsx! {
+                            <TooltipWithKeybind label={speaker_tooltip.clone()} combo={shortcut_unless(is_guild_deafened, "voice_toggle_deafen")} />
+                        }}>
                         <FocusRing offset={-2} enabled={!is_guild_deafened} focusTarget={speaker_button_ref} ringTarget={speaker_ring_ref}
                             data-flx="app.user-area.user-area-inner.focus-ring--2">
                             <div ref={speaker_ring_ref} data-flx="app.user-area.user-area-inner.div--3">
@@ -243,7 +245,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
                         </FocusRing>
                     </Tooltip>
                     <Tooltip data-flx="app.user-area.user-area-inner.tooltip--3"
-                        text={with!((settings_label) move || jsx! { <TooltipWithKeybind label={settings_label.clone()} combo={shortcut("system_toggle_settings")} /> })}>
+                        text={move || jsx! { <TooltipWithKeybind label={settings_tooltip.clone()} combo={shortcut("system_toggle_settings")} /> }}>
                         <FocusRing offset={-2} data-flx="app.user-area.user-area-inner.focus-ring--3">
                             <button ref={settings_button_ref} type="button" aria-label={settings_label}
                                 className={cx![styles::controlButton, (settings_context_menu_open, styles::contextMenuHover)]}

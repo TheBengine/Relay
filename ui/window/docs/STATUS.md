@@ -19,6 +19,8 @@
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
+| P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P2 to P15 | | | |
 
 ## Choices in `editor`
 
@@ -121,6 +123,23 @@
 - Where a library throws, ours writes to the console and goes on.
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
+
+## Choices in `area-frame`
+
+- `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).
+- The layout of the sign-in pages comes from the matched route; `START_PAGE` stands on all of them. Discovery always leads away.
+- If the server does not answer at the start the window is drawn and asks again after 0.5, 1, 2, 5 and then every 10 seconds.
+- Access denied and "link unavailable" are shown through `ERROR_DIALOG`.
+- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, several accounts,
+  web push, the skeleton while loading, the menu of text fields, the badge on the app's icon.
+- Links: a thread mention with Shift opens like any other; a link into the settings passes only its tab; nothing flashes at the message yet.
+- `awaiting/` holds what has no owner yet: voice (states, restoring a call, the bar about software encoding, the push-to-talk hint), turning custom
+  CSS off, the media viewer and quick switcher being open, menus of the home, favourites and folder buttons (no slots yet), the page with
+  which "Create or join" begins, typing dots and the dot on the settings button. Custom emoji and attachment addresses in themes are not refreshed.
+- There is one `layer_manager()` and one `overlay_stack()`, those of `ui-base`. Escape closes what lies on top across menus, windows and popouts.
+- In `view`, what a key or click heard by a `Listener` changes also has its effects run at once, as in React; handlers of `also_on` that
+  come back with the attributes they were put on run once.
+- `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
 
 ## Choices in `state`
 

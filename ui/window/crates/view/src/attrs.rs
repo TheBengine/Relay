@@ -32,7 +32,7 @@ pub enum Attr {
 }
 
 #[derive(Clone)]
-pub struct Handler(pub(crate) Rc<dyn Fn(&Fired)>);
+pub struct Handler(pub(crate) Rc<dyn Fn(&Fired)>, Option<Rc<Vec<Handler>>>);
 
 impl Handler {
     /// Runs the handler with an event that another handler got.
@@ -46,10 +46,30 @@ impl Handler {
             (Some(first), Some(then)) => Some(Handler(Rc::new(move |fired| {
                 first.call(fired);
                 then.call(fired);
-            }))),
+            }), None)),
             (first, then) => first.or(then),
         }
     }
+
+    /// What several wrappers added. One that comes back with the attributes it was put on runs once all the same.
+    fn besides(&self, more: &Handler) -> Handler {
+        let parts = |handler: &Handler| handler.1.clone().unwrap_or_else(|| Rc::new(vec![handler.clone()]));
+        let mut all = parts(self).to_vec();
+        for part in parts(more).iter() {
+            if !all.iter().any(|known| Rc::ptr_eq(&known.0, &part.0)) {
+                all.push(part.clone());
+            }
+        }
+        if all.len() == 1 {
+            return all.remove(0);
+        }
+        let all = Rc::new(all);
+        let run = Rc::new(run_all(all.clone()));
+        Handler(run, Some(all))
+    }
+}
+fn run_all(all: Rc<Vec<Handler>>) -> impl Fn(&Fired) {
+    move |fired| all.iter().for_each(|part| part.call(fired))
 }
 
 /// Who is told which DOM element this became, and that it is gone (`None`).
@@ -83,7 +103,7 @@ impl Attrs {
         match list.iter_mut().find(|(known, _)| *known == name) {
             Some((name, old)) => {
                 if let (Attr::On(first), Attr::On(second), true) = (&*old, &value, name.starts_with(ALSO)) {
-                    *old = Handler::both(Some(first.clone()), Some(second.clone())).map_or(Attr::None, Attr::On);
+                    *old = Attr::On(first.besides(second));
                 } else if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
                     // Every ref given along the way is told.
                     for target in new {
@@ -162,7 +182,7 @@ impl Attrs {
             let value = match (self.get(name), value) {
                 (Some(Attr::Text(old)), Attr::Text(new)) if name == "class" => Attr::Text(crate::cx![old, new]),
                 (Some(Attr::Style(old)), Attr::Style(new)) => Attr::Style(old.clone().merge(new.clone())),
-                (Some(Attr::On(old)), Attr::On(new)) => {
+                (Some(Attr::On(old)), Attr::On(new)) if !name.starts_with(ALSO) => {
                     Handler::both(Some(new.clone()), Some(old.clone())).map_or(Attr::None, Attr::On)
                 }
                 _ => value.clone(),
@@ -189,7 +209,7 @@ impl Attrs {
     pub fn merge_both(self, more: Attrs) -> Self {
         let both = more.list().iter().map(|(name, value)| {
             let value = match (self.get(name), value) {
-                (Some(Attr::On(own)), Attr::On(handler)) => {
+                (Some(Attr::On(own)), Attr::On(handler)) if !name.starts_with(ALSO) => {
                     Handler::both(Some(handler.clone()), Some(own.clone())).map_or(Attr::None, Attr::On)
                 }
                 (Some(Attr::Style(own)), Attr::Style(style)) => Attr::Style(own.clone().merge(style.clone())),
@@ -443,26 +463,26 @@ pub trait IntoHandler<Marker> {
 }
 impl<E: EventArg, F: Fn(E) + 'static> IntoHandler<(E,)> for F {
     fn into_handler(self) -> Option<Handler> {
-        Some(Handler(Rc::new(move |fired| self(E::from_fired(fired)))))
+        Some(Handler(Rc::new(move |fired| self(E::from_fired(fired))), None))
     }
 }
 impl<F: Fn() + 'static> IntoHandler<()> for F {
     fn into_handler(self) -> Option<Handler> {
-        Some(Handler(Rc::new(move |_| self())))
+        Some(Handler(Rc::new(move |_| self()), None))
     }
 }
 #[doc(hidden)]
 pub struct WithCallback<E>(E);
 impl<E: EventArg> IntoHandler<WithCallback<E>> for Callback<E> {
     fn into_handler(self) -> Option<Handler> {
-        Some(Handler(Rc::new(move |fired| self.call(E::from_fired(fired)))))
+        Some(Handler(Rc::new(move |fired| self.call(E::from_fired(fired))), None))
     }
 }
 #[doc(hidden)]
 pub struct WithPlainCallback;
 impl IntoHandler<WithPlainCallback> for Callback {
     fn into_handler(self) -> Option<Handler> {
-        Some(Handler(Rc::new(move |_| self.call(()))))
+        Some(Handler(Rc::new(move |_| self.call(())), None))
     }
 }
 #[doc(hidden)]
@@ -551,5 +571,30 @@ impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for
 impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Option<Ref<Option<T>>> {
     fn into_prop(self) -> Option<ElementRef> {
         self.map(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many wrappers' handlers a press runs.
+    fn added(attrs: &Attrs) -> usize {
+        match attrs.get("also:on:click") {
+            Some(Attr::On(handler)) => handler.1.as_ref().map_or(1, |parts| parts.len()),
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn added_handlers_run_once() {
+        let own = Attrs::new().also_on("click", || ());
+        let other = Attrs::new().also_on("click", || ());
+        assert_eq!(added(&own.clone().merge(own.clone())), 1);
+        let both = own.clone().merge(other.clone());
+        assert_eq!(added(&both), 2);
+        for again in [own.clone().merge(both.clone()), own.clone().join(both.clone()), own.clone().merge_both(both.clone()), both.clone().chain(own)] {
+            assert_eq!(added(&again), 2);
+        }
     }
 }

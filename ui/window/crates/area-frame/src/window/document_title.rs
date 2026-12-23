@@ -42,6 +42,11 @@ pub fn set_document_title_badge(mention_count: u32, has_unread: bool) {
     update(|title| (title.mention_count, title.has_unread) = (mention_count, has_unread));
 }
 
+/// The name that stands first has changed.
+pub fn refresh_document_title() {
+    update(|_| ());
+}
+
 pub fn use_document_title(parts: Vec<Str>) {
     let parts: Vec<Str> = parts.iter().map(|part| Str::from(part.trim().to_string())).filter(|part| !part.is_empty()).collect();
     use_effect(parts.clone(), move || push_document_title_parts(parts));

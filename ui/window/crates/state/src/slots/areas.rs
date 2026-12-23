@@ -30,6 +30,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
+    pub ASK_CHANNEL_GATE(ChannelGate);
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
     /// `InviteModal` of a channel.
     pub OPEN_INVITE(Id);
@@ -108,11 +110,15 @@ crate::slots! {
     // P12 area-preferences
     pub QUICK_CSS_EDITOR(()) -> Node;
     pub NEKO(()) -> Node;
+    /// A theme somebody shared, by the code in its address.
+    pub OPEN_SHARED_THEME(Str);
 
     // P13 area-community
     /// `MatureMediaGateDetailsModal`: why a picture is not shown.
     pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+    /// `InviteAcceptModal`, by the code of the invitation.
+    pub ACCEPT_INVITE(Str);
     /// `GuildSettingsModal`, at a tab.
     pub OPEN_GUILD_SETTINGS((Id, Option<&'static str>));
     /// `ChannelSettingsModal`, at a tab; also of a category.
@@ -335,6 +341,12 @@ pub struct OpenChannel {
     /// Opened from a mention: Shift or Ctrl may open a thread beside (`openThreadFromEvent`).
     pub mention: bool,
     pub shift: bool,
+}
+#[derive(Clone, PartialEq)]
+pub struct ChannelGate {
+    pub channel: Id,
+    pub guild: Option<Id>,
+    pub on_confirm: Callback,
 }
 /// `getInAppLinkAction`
 #[derive(Clone, PartialEq)]

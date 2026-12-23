@@ -10,6 +10,8 @@ pub mod dnd_types;
 pub mod guild_acronym;
 pub mod guild_banner_collapse;
 pub mod guild_icon;
+pub mod keybind_sections;
+pub mod mention_badge;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;
