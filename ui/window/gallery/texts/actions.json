@@ -700,6 +700,539 @@
    "guild_id": "5000000000000000001",
    "state": "FAILED",
    "nonce": "222"
+  },
+  "album": {
+   "id": "1477637025300480102",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "look at these",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [
+    {
+     "id": "8000000000000000011",
+     "filename": "one.png",
+     "content_type": "image/png",
+     "size": 10,
+     "flags": 0,
+     "url": "@/media/attachments/one.png",
+     "proxy_url": "@/media/attachments/one.png",
+     "width": 640,
+     "height": 360
+    },
+    {
+     "id": "8000000000000000012",
+     "filename": "two.png",
+     "content_type": "image/png",
+     "size": 10,
+     "flags": 0,
+     "url": "@/media/attachments/two.png",
+     "proxy_url": "@/media/attachments/two.png",
+     "width": 100,
+     "height": 100
+    },
+    {
+     "id": "8000000000000000013",
+     "filename": "three.mp4",
+     "content_type": "video/mp4",
+     "size": 10,
+     "flags": 0,
+     "url": "@/media/attachments/three.mp4",
+     "proxy_url": "@/media/attachments/three.mp4",
+     "width": 640,
+     "height": 360
+    }
+   ],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "film": {
+   "id": "1477637025300480103",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [
+    {
+     "id": "8000000000000000014",
+     "filename": "four.mp4",
+     "content_type": "video/mp4",
+     "size": 10,
+     "flags": 0,
+     "url": "@/media/attachments/four.mp4",
+     "proxy_url": "@/media/attachments/four.mp4",
+     "width": 640,
+     "height": 360
+    }
+   ],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "mature": {
+   "id": "1477637025300480104",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "not for all",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": "2026-03-01T13:04:00.000+00:00",
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [
+    {
+     "id": "8000000000000000015",
+     "filename": "five.png",
+     "content_type": "image/png",
+     "size": 10,
+     "flags": 0,
+     "url": "@/media/attachments/five.png",
+     "proxy_url": "@/media/attachments/five.png",
+     "width": 90,
+     "height": 90,
+     "nsfw": true
+    }
+   ],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "again": {
+   "id": "1477637025300480105",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001",
+   "message_reference": {
+    "message_id": "1477636773642240001",
+    "channel_id": "3000000000000000001",
+    "type": 1
+   },
+   "message_snapshots": [
+    {
+     "type": 0,
+     "content": "from somebody else, **twice**",
+     "timestamp": "2026-03-01T12:00:00.000+00:00",
+     "mentions": [],
+     "mention_roles": [],
+     "embeds": [],
+     "attachments": [
+      {
+       "id": "8000000000000000016",
+       "filename": "six.pdf",
+       "content_type": "application/pdf",
+       "size": 10,
+       "flags": 0,
+       "url": "@/media/attachments/six.pdf",
+       "proxy_url": "@/media/attachments/six.pdf"
+      }
+     ]
+    }
+   ]
+  },
+  "preview": {
+   "id": "1477637025300480106",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [
+    {
+     "type": "rich",
+     "url": "https://example.com/b",
+     "description": "what is there",
+     "thumbnail": {
+      "url": "@/media/previews/b.png",
+      "proxy_url": "@/media/previews/b.png",
+      "width": 200,
+      "height": 100,
+      "flags": 0
+     },
+     "flags": 0
+    }
+   ],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
   }
+ },
+ "places": {
+  "guild": {
+   "id": "5000000000000000003",
+   "properties": {
+    "id": "5000000000000000003",
+    "name": "The long table",
+    "icon": null,
+    "owner_id": "1000000000000000002",
+    "features": [],
+    "verification_level": 0,
+    "system_channel_flags": 0
+   },
+   "channels": [
+    {
+     "id": "3000000000000000010",
+     "guild_id": "5000000000000000003",
+     "name": "Rooms",
+     "type": 4,
+     "position": 10,
+     "parent_id": null,
+     "permission_overwrites": []
+    },
+    {
+     "id": "3000000000000000011",
+     "guild_id": "5000000000000000003",
+     "name": "lounge",
+     "type": 0,
+     "position": 11,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": []
+    },
+    {
+     "id": "3000000000000000012",
+     "guild_id": "5000000000000000003",
+     "name": "slow lane",
+     "type": 0,
+     "position": 12,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": [],
+     "rate_limit_per_user": 30
+    },
+    {
+     "id": "3000000000000000013",
+     "guild_id": "5000000000000000003",
+     "name": "words only",
+     "type": 0,
+     "position": 13,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": [
+      {
+       "id": "5000000000000000003",
+       "type": 0,
+       "allow": "0",
+       "deny": "49152"
+      }
+     ]
+    },
+    {
+     "id": "3000000000000000014",
+     "guild_id": "5000000000000000003",
+     "name": "grown-ups",
+     "type": 0,
+     "position": 14,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": [],
+     "nsfw": true
+    },
+    {
+     "id": "3000000000000000015",
+     "guild_id": "5000000000000000003",
+     "name": "Talking",
+     "type": 2,
+     "position": 15,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": []
+    },
+    {
+     "id": "3000000000000000016",
+     "guild_id": "5000000000000000003",
+     "name": "listen only",
+     "type": 0,
+     "position": 16,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": [
+      {
+       "id": "5000000000000000003",
+       "type": 0,
+       "allow": "0",
+       "deny": "2048"
+      }
+     ]
+    },
+    {
+     "id": "3000000000000000017",
+     "guild_id": "5000000000000000003",
+     "name": "slow too",
+     "type": 0,
+     "position": 17,
+     "parent_id": "3000000000000000010",
+     "permission_overwrites": [],
+     "rate_limit_per_user": 3600
+    },
+    {
+     "id": "3000000000000000018",
+     "guild_id": "5000000000000000003",
+     "name": "lost property",
+     "type": 0,
+     "position": 18,
+     "parent_id": null,
+     "permission_overwrites": []
+    }
+   ],
+   "roles": [
+    {
+     "id": "5000000000000000003",
+     "name": "@everyone",
+     "color": 0,
+     "position": 0,
+     "permissions": "1428544",
+     "hoist": false,
+     "mentionable": false
+    }
+   ],
+   "emojis": [],
+   "stickers": [],
+   "members": [
+    {
+     "user": {
+      "id": "1000000000000000001",
+      "username": "alex",
+      "discriminator": "0001",
+      "global_name": "Alex",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000002",
+      "username": "bea",
+      "discriminator": "0002",
+      "global_name": "Bea B.",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000003",
+      "username": "carl",
+      "discriminator": "0003",
+      "global_name": null,
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": "Carlos",
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false,
+     "communication_disabled_until": "2099-01-01T10:00:00.000+00:00"
+    },
+    {
+     "user": {
+      "id": "1000000000000000004",
+      "username": "helper",
+      "discriminator": "0004",
+      "global_name": "Helper",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0,
+      "bot": true
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000005",
+      "username": "dora",
+      "discriminator": "0005",
+      "global_name": "Dora",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    }
+   ],
+   "member_count": 5,
+   "joined_at": "2026-02-17T22:13:20.000+00:00",
+   "presences": [],
+   "voice_states": []
+  },
+  "private": [
+   {
+    "id": "3000000000000000020",
+    "type": 1,
+    "recipients": [
+     {
+      "id": "1000000000000000002",
+      "username": "bea",
+      "discriminator": "0002",
+      "global_name": "Bea B.",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     }
+    ]
+   },
+   {
+    "id": "3000000000000000021",
+    "type": 3,
+    "name": null,
+    "recipients": [
+     {
+      "id": "1000000000000000002",
+      "username": "bea",
+      "discriminator": "0002",
+      "global_name": "Bea B.",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     {
+      "id": "1000000000000000005",
+      "username": "dora",
+      "discriminator": "0005",
+      "global_name": "Dora",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     }
+    ],
+    "owner_id": "1000000000000000001",
+    "icon": null
+   },
+   {
+    "id": "1000000000000000001",
+    "type": 999,
+    "recipients": []
+   }
+  ],
+  "frequent": [
+   "3000000000000000011",
+   "3000000000000000020",
+   "3000000000000000012",
+   "3000000000000000003",
+   "3000000000000000014",
+   "3000000000000000013",
+   "3000000000000000021",
+   "1000000000000000001",
+   "3000000000000000015",
+   "3000000000000000016",
+   "3000000000000000017",
+   "3000000000000000001",
+   "3000000000000000002"
+  ]
  }
 }

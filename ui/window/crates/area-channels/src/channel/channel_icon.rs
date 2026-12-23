@@ -104,6 +104,8 @@ pub fn ChannelIcon(
     let kind = channel.as_ref().map_or(kind, |channel| channel.kind);
     let state = ChannelIconState { live, ..derive_state(channel.as_deref()) };
     let (icon, weight) = resolve_channel_icon(ChannelIconSource { kind, channel: channel.as_deref() }, state);
+    // The source's sign of the notes keeps its own name.
+    let data_flx = if kind == channel_types::DM_PERSONAL_NOTES { "channel.channel-icon.personal-notes-glyph".into() } else { data_flx };
     jsx! {
         <Sign icon={icon} weight={weight} className={class_name} size={size}
             style={style! { "color" => live.then_some("var(--status-online)") }} aria-hidden="true" data-flx={data_flx} />

@@ -26,7 +26,7 @@ scene('page/barriers-timed', () => (
 Object.defineProperty(Updater, 'updateInfo', {configurable: true, value: {web: {available: false}, native: {available: false}}});
 /** The header asks for the address. */
 const state = {location: new URL(location.href), matches: []};
-const router: any = {getState: () => state, subscribe: () => () => {}, destroy: () => {}, canHandle: () => false};
+export const router: any = {getState: () => state, subscribe: () => () => {}, destroy: () => {}, canHandle: () => false};
 const Routed = ({children}: {children: ReactNode}) => {
 	useMarkdownStores();
 	return <RouterProvider router={router}>{children}</RouterProvider>;

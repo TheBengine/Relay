@@ -22,7 +22,9 @@ pub fn ForwardDestinationIcon(option: ForwardDestinationOption) -> Node {
     match (channel.kind, me) {
         (channel_types::GROUP_DM, _) => group_dm_avatar(&channel, DESTINATION_ICON_SIZE),
         (_, Some(me)) => jsx! {
-            <ChannelBadgedIcon channel={channel} size={size}><Avatar user={me} size={DESTINATION_ICON_SIZE} /></ChannelBadgedIcon>
+            <ChannelBadgedIcon channel={channel} size={size}>
+                <Avatar user={me} size={DESTINATION_ICON_SIZE} data-flx="messaging.forward-destination-icon.render-personal-notes-icon.avatar" />
+            </ChannelBadgedIcon>
         },
         _ => jsx! { <ChannelOriginIcon channel={channel} size={size} /> },
     }

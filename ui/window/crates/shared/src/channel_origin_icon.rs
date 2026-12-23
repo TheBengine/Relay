@@ -39,7 +39,7 @@ pub fn ChannelOriginIcon(channel: Rc<Channel>, highlighted: bool, size: f64) -> 
     };
     jsx! {
         <ChannelBadgedIcon channel={channel} highlighted={highlighted} size={size}>
-            <GuildIcon id={guild.id} name={guild.name.clone()} icon={guild.icon.clone()} sizePx={size} data-flx="channel.channel-origin-icon.guild-icon" />
+            <GuildIcon id={guild.id} name={guild.name.clone()} icon={guild.icon.clone()} sizePx={size} />
         </ChannelBadgedIcon>
     }
 }

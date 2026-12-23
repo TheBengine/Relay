@@ -535,8 +535,10 @@ version = "0.0.0"
 dependencies = [
  "area-actions",
  "area-channels",
+ "area-composer",
  "area-media",
  "area-messages",
+ "area-people",
  "area-pickers",
  "base",
  "css",

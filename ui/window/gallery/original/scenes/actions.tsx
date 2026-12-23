@@ -5,13 +5,17 @@ import {ModalStack} from '@app/features/app/components/dialogs/ModalStack';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {Message as ChannelMessage} from '@app/features/channel/components/ChannelMessage';
 import {MessageActionBar} from '@app/features/channel/components/MessageActionBar';
-import {requestDeleteMessage} from '@app/features/channel/components/MessageActionUtils';
+import {requestDeleteMessage, requestMessageForward} from '@app/features/channel/components/MessageActionUtils';
+import ChannelFrecency from '@app/features/channel/state/ChannelFrecency';
+import ChannelDisplayName from '@app/features/channel/state/ChannelDisplayName';
 import Channels from '@app/features/channel/state/Channels';
 import Guilds from '@app/features/guild/state/Guilds';
 import GuildMembers from '@app/features/member/state/GuildMembers';
 import {Message} from '@app/features/messaging/models/MessagingMessage';
 import MessageEdit from '@app/features/messaging/state/MessageEdit';
 import MessageReply from '@app/features/messaging/state/MessageReply';
+import Slowmode from '@app/features/slowmode/state/Slowmode';
+import {RouterProvider} from '@app/features/platform/components/router/RouterReact';
 import Permission from '@app/features/permissions/state/Permission';
 import {http} from '@app/features/platform/transport/RestTransport';
 import SessionManager from '@app/features/platform/state/AuthSession';
@@ -29,11 +33,12 @@ import {i18n} from '@lingui/core';
 import {runInAction} from 'mobx';
 import {observer} from 'mobx-react-lite';
 import {useEffect, useState} from 'react';
+import {router} from './page';
 import data from '../../texts/actions.json';
 import {realBar} from '../stand_ins';
 import {answers, log, scene} from '../scene';
 
-const all = data as any;
+const all = JSON.parse(JSON.stringify(data).replaceAll('"@/', `"${location.origin}/`));
 const at = location.origin;
 const runtime = {
 	staticCdnEndpoint: `${at}/static`, mediaEndpoint: `${at}/media`, webAppEndpoint: at, apiEndpoint: `${at}/api`, apiPublicEndpoint: `${at}/api`,
@@ -54,8 +59,14 @@ const signedIn = answers([
 /** What is asked of the server stands in the page. */
 const server = answers([[http, 'dispatch', async (method: string, path: string, options: any = {}) => {
 	const {dataset} = document.querySelector('main')!;
+	if (method === 'POST' && path.endsWith('/messages')) {
+		const {nonce, message_reference: {attachment_ids, ...reference} = {}, ...said} = options.body;
+		const known = {...said, ...(reference.message_id && {reference: [reference.type, reference.channel_id, reference.message_id, reference.guild_id, attachment_ids]})};
+		dataset.asked = `${dataset.asked ?? ''}${path} ${Object.keys(known).filter((key) => known[key] !== undefined).sort().map((key) => `${key}=${JSON.stringify(known[key])}`).join(' ')}; `;
+		return {ok: true, status: 200, headers: {}, body: {...all.messages.own, id: nonce, nonce, channel_id: path.split('/')[2], content: said.content ?? ''}};
+	}
 	dataset.asked = `${dataset.asked ?? ''}${method} ${path} ${JSON.stringify(options.body) ?? ''}; `;
-	return {ok: true, status: 200, headers: {}, body: []};
+	return {ok: true, status: 200, headers: {}, body: path === '/users/@me/channels' ? {id: '3000000000000000022', type: 1, recipients: [all.users[3]]} : []};
 }]]);
 /** The stores as after signing in, made anew for each scene: others have their own. */
 const useStores = () => {
@@ -140,3 +151,37 @@ scene('actions/in-list', () => (
 		})}
 	</Page>
 ));
+
+/** More places to forward to; the first of them is where the person was most often. */
+const readyForForward = () => {
+	ChannelDisplayName.setI18n(i18n);
+	const {guild, private: direct, frequent} = all.places;
+	const guilds = [...all.guilds, guild];
+	Guilds.handleGatewayReady({guilds} as any);
+	Channels.handleGatewayReady({channels: [...guilds.flatMap((one: any) => one.channels), all.group, ...direct]} as any);
+	GuildMembers.handleGatewayReady(guilds, {keepRestoredMembers: false});
+	Permission.handleGatewayReady();
+	if (ChannelFrecency.scoreFor(frequent[0]) === 0) {
+		const now = Date.now();
+		frequent.forEach((id: string, place: number) => { for (let use = place; use < 20; use++) ChannelFrecency.recordUse(id, now); });
+	}
+};
+const Forwards = ({names}: {names: Array<string>}) => <>{names.map((name) => {
+	const message = messageOf(name);
+	return <button type="button" key={name} id={`forward-${name}`} onClick={() => requestMessageForward(message, Channels.getChannel(message.channelId), {onForwardSuccess: ({shouldNavigate}: any) => log('forwarded', shouldNavigate)} as any)}>{name}</button>;
+})}</>;
+const forward = (name: string, names: Array<string>, waits = false) => scene(`actions/forward${name}`, () => (
+	<RouterProvider router={router}>
+		<Page prepare={readyForForward} undo={() => Slowmode.clearChannel('3000000000000000017')}>
+			<Forwards names={names} />
+			{waits && <button type="button" id="wait" onClick={() => Slowmode.updateSlowmodeRemaining('3000000000000000017', 3_000_000)}>wait</button>}
+		</Page>
+	</RouterProvider>
+));
+forward('', ['own']);
+forward('-previews', ['album', 'film', 'mature', 'again', 'preview', 'files']);
+forward('-search', ['own']);
+forward('-slowmode', ['own'], true);
+forward('-comment', ['own']);
+forward('-several', ['own']);
+forward('-one', ['own']);

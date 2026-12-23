@@ -29,6 +29,7 @@ use ui::commands::{modal_commands, toast_commands};
 use ui::components::form::Input;
 use ui::dialogs::alerts::{show_dm_action_error_modal, show_generic_error_modal};
 use ui::dialogs::{modal, ModalSize};
+use ui::state::{ToastProps, ToastType};
 use ui::{Button, ButtonVariant, Trans};
 use ui_base::floating::Placement;
 use ui_base::focus_ring::FocusRing;
@@ -108,7 +109,7 @@ async fn forward(asked: MessageForward, selected: Vec<ForwardDestination>, comme
         }
         return;
     }
-    toast_commands::success(tr!("Message forwarded"));
+    toast_commands::create_toast(ToastProps::new(ToastType::Success, jsx! { <Trans>{tr!("Message forwarded")}</Trans> }));
     modal_commands::pop();
     let goes_there = channel_ids.first().filter(|_| !skip_navigation && channel_ids.len() == 1);
     if let Some(on_success) = &asked.on_success {

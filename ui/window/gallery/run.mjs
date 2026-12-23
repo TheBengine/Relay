@@ -57,6 +57,8 @@ const read = () => {
 	const lines = [], at = document.activeElement, walk = (node, depth) => {
 		if (node.nodeType === 3) { if (node.data) lines.push(' '.repeat(depth) + JSON.stringify(node.data)); return; }
 		if (node.nodeType !== 1 || /^(SCRIPT|STYLE)$/i.test(node.nodeName)) return;
+		// Lexical's own empty place for suggestions, which the window draws elsewhere.
+		if (node.matches('body > div:has(> [aria-label="Typeahead menu"]:empty:only-child)')) return;
 		const attrs = [...node.attributes].map(({name, value}) => {
 			if (name === 'class') { value = value.split(/\s+/).filter(Boolean).sort().join(' '); }
 			if (name === 'style') { value = [...node.style].map((p) => `${p}: ${node.style.getPropertyValue(p)}`).sort().join('; '); if (!value) return ''; value = near(value); }
