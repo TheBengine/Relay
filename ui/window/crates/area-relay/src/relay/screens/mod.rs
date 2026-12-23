@@ -9,7 +9,7 @@ mod relay_account_start;
 pub use open_place::{open_place, Place};
 pub use relay_account_start::RelayAccountStart;
 
-use super::modals::{FlowModal, GroupInvitationsModal, SquadsModal, VerifySecurityCodeModal};
+use super::modals::{FlowModal, GroupInvitationsModal, SoundSetupModal, SquadsModal, VerifySecurityCodeModal};
 use super::state::account_entry::AccountIntent;
 use super::state::flow_types::{FlowKind, Params};
 use base::Id;
@@ -81,4 +81,10 @@ pub fn open_squads(user: Option<Id>) {
 /// Accept or decline invitations to groups of the Friends service.
 pub fn open_group_invitations() {
     modal_commands::push(|| jsx! { <GroupInvitationsModal/> });
+}
+
+/// "Set up your sound"; `finished` when it is over, also when it was skipped.
+pub fn open_sound_setup(finished: impl Fn() + 'static) {
+    let finished = Callback::new(move |()| finished());
+    modal_commands::push(move || jsx! { <SoundSetupModal onFinished={finished.clone()} /> });
 }

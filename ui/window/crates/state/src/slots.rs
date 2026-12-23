@@ -186,6 +186,8 @@ slots! {
     pub OPEN_RELAY_VERIFY(RelayVerify);
     /// Named whisper groups, with this person's choices first.
     pub OPEN_RELAY_SQUADS(Option<Id>);
+    /// "Set up your sound", before the first call; told when it is over, also when it was skipped.
+    pub OPEN_RELAY_SOUND_SETUP(Callback<()>);
     /// Once, after the first page is shown.
     pub START_RELAY(());
 }

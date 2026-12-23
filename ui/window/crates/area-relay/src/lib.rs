@@ -31,4 +31,5 @@ pub fn register() {
     slots::OPEN_RELAY_FLOW.fill(|(kind, params)| screens::open_flow(kind, params, None));
     slots::OPEN_RELAY_VERIFY.fill(screens::open_verify);
     slots::OPEN_RELAY_SQUADS.fill(screens::open_squads);
+    slots::OPEN_RELAY_SOUND_SETUP.fill(|finished| screens::open_sound_setup(move || finished.run()));
 }
