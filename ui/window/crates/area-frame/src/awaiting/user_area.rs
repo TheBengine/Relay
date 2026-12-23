@@ -5,6 +5,8 @@
 use base::Id;
 use state::input::keybind_commands::KeybindCommand;
 use state::user::nickname_utils;
+use state::slots::{VoiceCommand, VOICE_COMMAND, VOICE_CONNECTION};
+use state::voice::voice_session_restore::voice_session_restore;
 use state::User;
 use std::rc::Rc;
 use ui::commands::{context_menu_commands, modal_commands};
@@ -143,7 +145,7 @@ pub fn media_viewer_open() -> bool {
 }
 /// features/search/state/QuickSwitcher.ts `getIsOpen`
 pub fn quick_switcher_open() -> bool {
-    false
+    state::slots::QUICK_SWITCHER_IS_OPEN.is_filled() && state::slots::QUICK_SWITCHER_IS_OPEN.call(())
 }
 /// features/platform/utils/ComponentBus.ts `FOCUS_TEXTAREA`, heard by the composer
 pub fn focus_composer(enter_keyboard_mode: bool) {
@@ -219,13 +221,6 @@ pub fn disable_streamer_mode() {
     state::streamer_mode().disable();
 }
 
-/// features/theme_settings/state/ThemeSettingsState.ts `customCssOff`
-pub fn custom_css_off() -> bool {
-    false
-}
-/// features/theme_settings/state/ThemeSettingsState.ts `setCustomCssOff`
-pub fn set_custom_css_off(_off: bool) {}
-
 /// features/theme/state/WindowsFont.ts `useFluxerSans || nagbarDismissed`
 pub fn windows_font_settled() -> bool {
     windows_font().use_fluxer_sans() || windows_font().nagbar_dismissed()
@@ -254,33 +249,27 @@ pub fn dismiss_software_encoder_warning() {}
 /// features/voice/state/SoftwareEncoderWarning.ts `dismissForever`
 pub fn dismiss_software_encoder_warning_forever() {}
 
-/// `VoiceSessionRestoreSnapshot` of features/voice/state/VoiceSessionRestore.ts
-#[derive(Clone, PartialEq, Debug)]
-pub struct VoiceSnapshot {
-    pub user: Id,
-    pub guild: Option<Id>,
-    pub channel: Id,
-    pub self_video: bool,
-    pub self_stream: bool,
-    pub updated_at: f64,
-}
+pub use state::voice::voice_session_restore::VoiceSnapshot;
 /// features/voice/state/VoiceSessionRestore.ts `isHydrated`
 pub fn voice_snapshot_read() -> bool {
-    true
+    voice_session_restore().is_hydrated()
 }
 /// features/voice/state/VoiceSessionRestore.ts `getSnapshotForUser`
-pub fn voice_snapshot(_user: Option<Id>) -> Option<VoiceSnapshot> {
-    None
+pub fn voice_snapshot(user: Option<Id>) -> Option<VoiceSnapshot> {
+    voice_session_restore().get_snapshot_for_user(user)
 }
 /// features/voice/state/VoiceSessionRestore.ts `clearSnapshot`
-pub fn clear_voice_snapshot() {}
-/// features/voice/engine/VoiceRuntime.ts `withEngine('session-restore', engine => engine.restoreVoiceSession(...))`
-pub async fn restore_voice_session(_snapshot: VoiceSnapshot) -> Result<(), String> {
-    Ok(())
+pub fn clear_voice_snapshot() {
+    voice_session_restore().clear_snapshot();
+}
+/// `engine.restoreVoiceSession(...)`, without turning camera and screen on again.
+pub fn restore_voice_session(snapshot: &VoiceSnapshot) {
+    VOICE_COMMAND.call(VoiceCommand::Connect { guild: snapshot.guild, channel: snapshot.channel });
 }
 /// features/voice/engine/VoiceRuntime.ts `connection.connecting`
 pub fn voice_connecting() -> bool {
-    false
+    let call = VOICE_CONNECTION.call(());
+    call.channel.is_some() && !call.connected
 }
 /// features/channel/utils/ChannelUtils.ts `getDMDisplayName`
 pub fn dm_display_name(channel: &state::Channel) -> Str {

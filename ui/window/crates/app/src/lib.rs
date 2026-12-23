@@ -20,6 +20,7 @@ fn start() {
         let root = dom::document().get_element_by_id("root");
         show_crash(&info.to_string(), root.is_some_and(|root| root.child_element_count() > 0));
     }));
+    dom::protect_storage();
     // app/I18n.ts; Relay's window is English on every PC.
     if let Some(html) = dom::document().document_element() {
         let _ = html.set_attribute("lang", "en-GB");

@@ -8,6 +8,7 @@ pub mod call_state;
 pub mod local_voice_state;
 pub mod voice_participant_sort_utils;
 pub mod voice_permission_utils;
+pub mod voice_session_restore;
 pub mod voice_states;
 
 /// The local voice state is read from the storage; the rest follows `area-calls`.
@@ -15,4 +16,5 @@ pub fn start() {
     local_voice_state::start();
     call_initiator::start();
     call_state::start();
+    voice_session_restore::start();
 }

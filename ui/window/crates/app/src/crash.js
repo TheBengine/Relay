@@ -5,6 +5,8 @@
 // itself (scripts/page.py puts it there), and works when the wasm or its script never came. Relay's program looks
 // for these `data-flx` (crates/relay-client/src/page_health.js) and loads the page again or offers its own way out.
 (() => {
+	// Taken now: `dom::protect_storage` removes the names from the page.
+	const {localStorage, indexedDB} = window;
 	const sockets = new Set();
 	let crashed = false;
 	window.WebSocket = new Proxy(window.WebSocket, {

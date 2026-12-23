@@ -265,12 +265,8 @@ pub fn context_menu_target() -> Option<web::HtmlElement> {
 pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) -> Node + 'static) {
     ui::commands::context_menu_commands::open_from_event(e, menu, Default::default());
 }
-/// `FluxerButtonContextMenu`, `FavoritesGuildContextMenu`, `GuildFolderContextMenu`: slots are missing.
-pub fn fluxer_button_context_menu(on_close: Callback<()>) -> Node {
+pub fn favorites_guild_context_menu(on_close: Callback<()>) -> Node {
     slots::FAVORITES_CONTEXT_MENU.call(slots::MenuFor { about: (), on_close })
-}
-pub fn favorites_guild_context_menu(_on_close: Callback<()>) -> Node {
-    Node::Empty
 }
 pub fn guild_folder_context_menu(folder: &state::user::user_settings::GuildFolder, guilds: &[Rc<Guild>], on_close: Callback<()>) -> Node {
     slots::GUILD_FOLDER_CONTEXT_MENU.call(slots::MenuFor { about: (folder.id, guilds.to_vec()), on_close })
@@ -282,7 +278,11 @@ pub enum AddGuildView {
     Create,
     Join,
 }
-/// `slots::OPEN_ADD_GUILD` cannot say yet which page of the window to begin with.
-pub fn open_add_guild(_view: Option<AddGuildView>) {
-    slots::OPEN_ADD_GUILD.call(());
+/// A page of Fluxer's window means nothing to Relay's servers: the menu goes straight to Relay's own flow.
+pub fn open_add_guild(view: Option<AddGuildView>) {
+    match view {
+        None => slots::OPEN_ADD_GUILD.call(()),
+        Some(AddGuildView::Create) => slots::OPEN_RELAY_FLOW.call(("host_setup", Default::default())),
+        Some(AddGuildView::Join) => slots::OPEN_RELAY_FLOW.call(("join", Default::default())),
+    }
 }

@@ -31,6 +31,10 @@ pub fn register() {
         use menus::guild_folder_context_menu::GuildFolderContextMenu;
         jsx! { <GuildFolderContextMenu folder={folder} guilds={guilds} on_close={on_close} /> }
     });
+    slots::BULK_GUILD_SETTINGS_MENU_ITEMS.fill(|slots::MenuFor { about, on_close }| {
+        use menus::guild_folder_context_menu::BulkGuildSettingsMenuItems;
+        jsx! { <BulkGuildSettingsMenuItems guilds={about} on_close={on_close} /> }
+    });
     slots::FAVORITES_LAYOUT.fill(|page| {
         use favorites::favorites_layout::FavoritesLayout;
         jsx! { <FavoritesLayout>{page}</FavoritesLayout> }

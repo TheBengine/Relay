@@ -24,6 +24,7 @@ async fn find_server_later() {
 
 /// Draws the window into `root` as soon as it is known who is signed in.
 pub async fn boot(root: web::Element) {
+    ui_base::theme::capture_custom_css_off_from_location();
     host::storage::app().start().await;
     super::connect::register();
     state::start_stores();

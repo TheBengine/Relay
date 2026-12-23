@@ -54,9 +54,10 @@ fn use_look(is_auth_layout: bool) {
     use_rem_scale_tracking();
     use_theme_css_variables(ThemeCssVariables::of_settings(is_auth_layout, compact, brand.theme_color));
     use_instance_custom_css(brand.custom_css, None);
+    let applies_own_css = !custom_css_off().get();
     use_custom_theme_style(CustomThemeStyle {
-        enabled_theme_css: Some(theme_profile().active_theme_css()),
-        custom_theme_css: theme_profile().custom_theme_css(),
+        enabled_theme_css: applies_own_css.then(|| theme_profile().active_theme_css()),
+        custom_theme_css: theme_profile().custom_theme_css().filter(|_| applies_own_css),
         assets: theme_library().assets(),
         revision: theme_library().revision(),
         media_endpoint: state::runtime_config().media_endpoint(),
