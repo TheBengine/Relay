@@ -1,0 +1,78 @@
+name: Rust build with saved libraries
+description: >
+  Installs the pinned Rust, fetches the libraries built by an earlier run and
+  makes Cargo accept them. Save them again with the step "Save the libraries"
+  that follows the build in each job; an action like this one cannot do that.
+
+inputs:
+  name:
+    description: Which build this is. Jobs with the same name share one.
+    required: true
+  targets:
+    description: The target folders, one per line.
+    default: target
+  components:
+    description: Extra parts of Rust, such as clippy.
+    default: ""
+  iroh:
+    description: '"true" for a job that also builds iroh-helper, which has its own versions and vendor folder.'
+    default: "false"
+  toolchain:
+    # Pinned so a new Rust release can't turn new lints into CI failures
+    # overnight. Bump it on purpose, together with the Dockerfile.
+    description: The Rust version.
+    default: "1.97.0"
+
+outputs:
+  key:
+    description: The name to save under.
+    value: ${{ steps.key.outputs.key }}
+  cache-hit:
+    description: '"true" when exactly these libraries were there.'
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        components: ${{ inputs.components }}
+    - id: key
+      shell: bash
+      # Two marks. The first says what vendor/ holds, the second everything else
+      # the kept libraries are built from: the exact versions, the flags and
+      # the profiles.
+      env:
+        VENDORED: ${{ hashFiles('vendor/**') }}${{ inputs.iroh == 'true' && hashFiles('iroh-helper/vendor/**') || '' }}
+        LOCKED: ${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'crates/*/Cargo.toml', 'scripts/ci-build-cache.py') }}${{ inputs.iroh == 'true' && hashFiles('iroh-helper/Cargo.lock', 'iroh-helper/Cargo.toml') || '' }}
+      run: |
+        short() { printf %s "$1" | git hash-object --stdin | cut -c1-16; }
+        libraries="rust-v1-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}"
+        vendored="$libraries-$(short "$VENDORED")"
+        echo "libraries=$libraries" >> "$GITHUB_OUTPUT"
+        echo "vendored=$vendored" >> "$GITHUB_OUTPUT"
+        echo "key=$vendored-$(short "$LOCKED")" >> "$GITHUB_OUTPUT"
+        # Smaller and faster to build and save; Relay's own crates are built
+        # from scratch here either way.
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
+        echo "CMAKE_POLICY_VERSION_MINIMUM=3.5" >> "$GITHUB_ENV"
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ inputs.targets }}
+        key: ${{ steps.key.outputs.key }}
+        # Another version of a library, or of Relay, builds only what differs.
+        restore-keys: |
+          ${{ steps.key.outputs.vendored }}-
+          ${{ steps.key.outputs.libraries }}-
+    # Only when the vendored files are the ones the saved build was made from,
+    # or when there is no saved build. After a change in vendor/ they keep the
+    # time of this checkout, so Cargo builds them again.
+    - if: steps.restore.outputs.cache-matched-key == '' || startsWith(steps.restore.outputs.cache-matched-key, format('{0}-', steps.key.outputs.vendored))
+      shell: bash
+      run: python3 scripts/ci-build-cache.py settle || python scripts/ci-build-cache.py settle
