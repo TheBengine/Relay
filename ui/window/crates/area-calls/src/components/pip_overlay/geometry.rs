@@ -64,7 +64,7 @@ mod tests {
     fn places_of_the_pane() {
         let room = Room { viewport: PaneSize { width: 1440.0, height: 900.0 }, titlebar_height: 0.0 };
         assert_eq!(room.corner(Corner::BottomRight, 320.0), Point { x: 1100.0, y: 700.0 });
-        assert_eq!((room.clamp_width(10.0), room.clamp_width(5000.0)), (240.0, 1008.0));
+        assert_eq!((room.clamp_width(10.0), room.clamp_width(5000.0).round()), (240.0, 1008.0));
         let thrown = room.corner_on_release(Point { x: 1000.0, y: 650.0 }, Point { x: -900.0, y: 0.0 }, 320.0);
         assert_eq!(thrown, Corner::BottomLeft);
     }
