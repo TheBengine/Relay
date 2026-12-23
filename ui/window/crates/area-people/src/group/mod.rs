@@ -3,7 +3,6 @@
 pub mod add_friends_to_group_modal;
 pub mod add_friends_to_group_modal_utils;
 mod awaiting;
-pub mod base_change_nickname_modal;
 pub mod change_group_dm_nickname_modal;
 pub mod close_dm_confirmation;
 pub mod copy_link_section;
@@ -49,4 +48,5 @@ pub fn register() {
     slots::ADD_FRIENDS_TO_GROUP.fill(add_friends_to_group_modal::open_add_friends_to_group);
     slots::CHANGE_GROUP_NICKNAME.fill(|(group, user)| change_group_dm_nickname_modal::open_change_group_dm_nickname(group, user));
     slots::LEAVE_GROUP.fill(leave_group);
+    slots::CLOSE_DM.fill(|(channel_id, name)| close_dm_confirmation::show_close_dm_confirmation(channel_id, name));
 }
