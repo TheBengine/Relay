@@ -47,7 +47,7 @@ pub struct ChannelStreamItem {
 }
 
 impl ChannelStreamItem {
-    fn new(kind: ChannelStreamType, content: StreamContent) -> Self {
+    pub(super) fn new(kind: ChannelStreamType, content: StreamContent) -> Self {
         Self {
             kind,
             content,

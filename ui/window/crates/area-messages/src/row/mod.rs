@@ -24,6 +24,7 @@ pub mod message_username;
 pub mod message_view_context;
 pub mod reply_preview;
 pub mod role_icon;
+pub mod search_result_message_list;
 pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
@@ -45,4 +46,5 @@ pub use unread_divider_slot::UnreadDividerSlot;
 
 pub fn register() {
     state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
+    state::slots::SEARCH_RESULT_MESSAGES.fill(search_result_message_list::draw);
 }

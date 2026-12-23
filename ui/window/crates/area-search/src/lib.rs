@@ -3,6 +3,7 @@
 //! P9: message search, its results, and the quick switcher.
 
 mod bar;
+mod results;
 mod rules;
 
 use rules::channel_search::channel_search;
@@ -16,6 +17,10 @@ pub fn register() {
     slots::MESSAGE_SEARCH_BAR.fill(|slots::MessageSearchBar { channel, high_contrast, focus }| {
         use bar::message_search_bar::MessageSearchBar;
         jsx! { <MessageSearchBar channel={channel} high_contrast={high_contrast} focus={focus} /> }
+    });
+    slots::CHANNEL_SEARCH_RESULTS.fill(|channel| {
+        use results::channel_search_results::ChannelSearchResults;
+        jsx! { <ChannelSearchResults channel={channel} /> }
     });
     slots::CHANNEL_SEARCH.fill(|channel| {
         let Some(channel) = channel else { return Default::default() };

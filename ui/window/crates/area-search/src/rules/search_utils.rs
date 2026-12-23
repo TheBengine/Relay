@@ -192,9 +192,6 @@ pub async fn search_messages(
     }))
 }
 
-pub fn still_indexing() -> Str {
-    tr!("Still indexing. Check back in a moment")
-}
 
 fn segment_value(segment: &SearchSegment) -> Option<String> {
     let text = segment.display_text.text();
