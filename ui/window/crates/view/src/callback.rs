@@ -104,6 +104,38 @@ macro_rules! nodes {
 }
 nodes!(&'static str String Str &Str Option<crate::Node> Vec<crate::Node> i32 u32 usize);
 
+/// A prop that is text, or a function whose answer is only made when it is shown:
+/// `text="Mute"` or `text={move || jsx!(<b>{name}</b>)}`.
+#[derive(Clone, PartialEq)]
+pub enum LazyText {
+    Text(Str),
+    Make(Callback<(), crate::Node>),
+}
+impl LazyText {
+    pub fn make(&self) -> crate::Node {
+        match self {
+            LazyText::Text(text) => crate::IntoNode::into_node(text),
+            LazyText::Make(make) => make.run(),
+        }
+    }
+}
+macro_rules! lazy_texts {
+    ($($ty:ty)*) => {$(
+        impl IntoProp<LazyText, AsText> for $ty { fn into_prop(self) -> LazyText { LazyText::Text(self.into()) } }
+    )*};
+}
+lazy_texts!(&'static str String &String Str &Str);
+impl<F: Fn() -> crate::Node + 'static> IntoProp<LazyText, AsPlainFn> for F {
+    fn into_prop(self) -> LazyText {
+        LazyText::Make(Callback::new(move |()| self()))
+    }
+}
+impl IntoProp<LazyText, AsFn> for Callback<(), crate::Node> {
+    fn into_prop(self) -> LazyText {
+        LazyText::Make(self)
+    }
+}
+
 /// Clones names before a closure takes them:
 /// `with!((user, on_close) move |e: MouseEvent| { ... })`.
 #[macro_export]

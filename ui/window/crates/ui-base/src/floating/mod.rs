@@ -26,6 +26,7 @@ mod interactions;
 mod middleware;
 mod placement;
 mod platform;
+mod portal;
 mod use_floating;
 
 pub use auto_update::{auto_update, AutoUpdate, Updating};
@@ -39,4 +40,5 @@ pub use interactions::{
 pub use middleware::*;
 pub use placement::{Align, Placement, Side};
 pub use platform::{Boundary, RootBoundary};
+pub use portal::FloatingPortal;
 pub use use_floating::{use_floating, Elements, Floating, FloatingOptions, Refs};
