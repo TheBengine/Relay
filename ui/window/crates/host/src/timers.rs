@@ -202,7 +202,7 @@ pub(crate) fn random() -> f64 {
 }
 
 /// Milliseconds since 1970; in tests without a browser it only moves with [`pass`].
-pub(crate) fn now() -> f64 {
+pub fn now() -> f64 {
     #[cfg(target_arch = "wasm32")]
     return js_sys::Date::now();
     #[cfg(not(target_arch = "wasm32"))]

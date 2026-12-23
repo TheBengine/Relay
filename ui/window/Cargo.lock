@@ -966,6 +966,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "indexmap",
@@ -1064,6 +1065,20 @@ dependencies = [
  "router",
  "view",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "tests-state"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "router",
+ "serde_json",
+ "state",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

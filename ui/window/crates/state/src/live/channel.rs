@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/events/*.ts
 
-#[allow(unused_imports)] // a store's own method goes first
-use crate::channel::awaited::*;
 use crate::channel::channel_delete::cleanup_channel_local_state;
 use crate::live::news::{tell, News};
 use crate::*;
@@ -59,13 +57,12 @@ pub(super) fn handle_channel_delete(data: &wire::Channel) {
 
 pub(super) fn handle_channel_pins_update(data: &event::ChannelPins) {
     let last_pin = data.last_pin_timestamp.value().map(|when| when.ms());
-    //LATER if let Some(last_pin) = last_pin {
-    //LATER     read_states().handle_channel_pins_update(data.channel_id, last_pin);
-    //LATER }
+    if let Some(last_pin) = last_pin {
+        read_states().handle_channel_pins_update(data.channel_id, last_pin);
+    }
     channel_pins().handle_channel_pins_update(data.channel_id, last_pin);
 }
 
 pub(super) fn handle_channel_pins_ack(data: &event::ChannelPinsAck) {
-    let _ = data;
-    //LATER read_states().handle_channel_pins_ack(data.channel_id, data.timestamp.value().map(|when| when.ms()));
+    read_states().handle_channel_pins_ack(data.channel_id, data.timestamp.value().map(|when| when.ms()));
 }
