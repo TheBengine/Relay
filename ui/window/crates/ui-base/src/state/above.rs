@@ -20,3 +20,17 @@ pub fn is_context_menu_open(document: &Document) -> bool {
     let ask = CONTEXT_MENU.with_borrow(Clone::clone);
     ask.is_some_and(|ask| ask(document))
 }
+
+thread_local! {
+    static CLOSE_MODALS: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// `ModalCommands.popAll()`, for `layer_manager().close_all()`.
+pub fn set_close_all_modals(close: impl Fn() + 'static) {
+    CLOSE_MODALS.set(Some(Rc::new(close)));
+}
+pub(crate) fn close_all_modals() {
+    if let Some(close) = CLOSE_MODALS.with_borrow(Clone::clone) {
+        close();
+    }
+}

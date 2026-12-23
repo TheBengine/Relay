@@ -3,6 +3,7 @@
 //! Hooks that several areas share.
 
 pub mod swipe_velocity;
+mod use_anti_shift_floating;
 mod use_context_menu_trigger;
 mod use_debounced_async_resource;
 mod use_document;
@@ -19,6 +20,7 @@ mod use_should_animate;
 mod use_text_overflow;
 
 pub use crate::dnd::use_drag_auto_scroll;
+pub use use_anti_shift_floating::*;
 pub use use_context_menu_trigger::*;
 pub use use_debounced_async_resource::*;
 pub use use_document::*;

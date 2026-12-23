@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use view::prelude::*;
+use wasm_bindgen::closure::Closure;
 
 /// Drops a `Timer`, `Listener` or the like a moment later. Dropping one from
 /// inside its own call would free the code that is running.
@@ -12,10 +11,6 @@ pub fn later<T: 'static>(guard: T) {
 
 /// `requestAnimationFrame(run)` that nobody can call off.
 pub fn next_frame(run: impl FnOnce() + 'static) {
-    let kept: Rc<RefCell<Option<Frame>>> = Rc::default();
-    let frame = Frame::next(with!((kept) move |_| {
-        kept.take();
-        run();
-    }));
-    kept.replace(Some(frame));
+    let run = Closure::once_into_js(move |_: f64| rx::batch(run));
+    let _ = view::dom::window().request_animation_frame(run.unchecked_ref());
 }

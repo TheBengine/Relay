@@ -19,7 +19,7 @@
 
 mod auto_update;
 mod compute;
-mod elements;
+pub(crate) mod elements;
 mod focus_manager;
 mod geometry;
 mod hover;
