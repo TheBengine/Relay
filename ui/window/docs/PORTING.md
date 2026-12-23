@@ -5,8 +5,8 @@ by line; do not improve, simplify or redesign it. What you may leave out is
 only what `docs/INVENTORY.md` lists as left out (mobile layouts, premium,
 Fluxer accounts, ...), and then the branch, not the whole component.
 
-Source: the patched client at `$RW_SRC` (default `/tmp/rw/src`, made by
-`scripts/setup.sh`). `@app/x` is `fluxer_app/src/x`, `@fluxer/x` is `packages/x`.
+Source: the patched client in `$RW_HOME/src`, the npm packages it stands on in
+`$RW_HOME/libs` (both from `scripts/setup.sh`). `@app/x` is `fluxer_app/src/x`, `@fluxer/x` is `packages/x`.
 
 ## Where things go
 
@@ -17,11 +17,10 @@ Source: the patched client at `$RW_SRC` (default `/tmp/rw/src`, made by
   `// From fluxer_app/src/features/channel/components/MemberListItem.tsx`.
 - Below that, comments only where the code needs one. Files over 600 lines are split.
 - A crate never uses a crate of another area. What one area opens in another
-  goes through a **slot** in `state::slots`:
-  `slots::USER_PROFILE.open(UserProfileProps { user_id })`. The owner fills it in
-  its `register()`. An empty slot does nothing except a console warning.
+  goes through a **slot** in `state::slots`: `slots::USER_PROFILE.call(UserProfile { user })`.
+  The owner fills it in its `register()`. An empty slot does nothing except a console warning.
 - Nobody edits another package's files. Something missing in `ui`, `state` or
-  `model`: add it there if it is small and belongs there (say so in STATUS).
+  `base`: add it there if it is small and belongs there (say so in STATUS).
 
 ## Components
 
@@ -99,7 +98,8 @@ pub fn Row(
 - `await` in handlers: `view::spawn(async move { ... })`.
 - `x && <A/>` -> `{x.then(|| jsx!(<A/>))}`; `x ? a : b` -> `{if x { jsx!(..) } else { jsx!(..) }}`.
   A place that is sometimes empty still counts, as in React: do not leave the `{...}` out.
-- `motion.div`, `AnimatePresence` -> `ui::motion`. Icons -> `icons::CrownIcon`.
+- `motion.div`, `AnimatePresence` -> `ui::motion`. Icons -> `icons::CrownIcon`; as a value (`icon={CrownIcon}`) `CrownIcon::ICON`,
+  drawn with `<Icon icon={icon} />`. Pictures and sounds: `css::files::SOUNDS_MESSAGE_MP3`.
 - `i18n._(msg)`/`t`: the window is English only, so the English text stands in the code:
   `tr!("Community owner")`, `tr!("{count, plural, one {# member} other {# members}}", count = n)`.
 
@@ -118,7 +118,7 @@ impl Guilds {
 
 - `guilds().get(id)` anywhere; `&'static`, so closures may keep it. `computed` getters: a field `Computed<T>`.
 - Records are `Rc<Record>`, changed by making a new one (`Rc::new(Guild { name, ..(*old).clone() })`).
-- Ids are `model::Id` (`Copy`, a number; `Id::ME`, `Id::FAVORITES` for `@me`, `@favorites`), sorted as the source sorts them.
+- Ids are `base::Id`: `Copy`, a number; `Id::ME`, `Id::FAVORITES` for `@me`, `@favorites`), sorted as the source sorts them.
 - Several changes together: `rx::batch(|| { ... })`. Handlers, timers and listeners of `view` are batches already.
 - Never write to a store inside `with(...)` of the same value: it panics.
 
@@ -126,7 +126,7 @@ impl Guilds {
 
 `unwrap`, indexing and slicing only where it cannot fail. Text is cut on
 `char` boundaries; JavaScript counts UTF-16 units, so lengths that are shown,
-limited or sent use `model::text::utf16_len` and friends.
+limited or sent use `base::text::utf16_len` and friends.
 
 ## Is it the same?
 

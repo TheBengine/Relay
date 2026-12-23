@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The way out of the page: requests, the live connection, storage, Relay's own channel.

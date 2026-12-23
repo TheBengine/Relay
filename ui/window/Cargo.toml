@@ -10,8 +10,17 @@ edition = "2021"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+base = { path = "crates/base" }
+editor = { path = "crates/editor" }
+host = { path = "crates/host" }
+markdown = { path = "crates/markdown" }
+state = { path = "crates/state" }
+ui = { path = "crates/ui" }
+ui-base = { path = "crates/ui-base" }
 rx = { path = "crates/rx" }
 view = { path = "crates/view" }
+css = { path = "crates/css" }
+icons = { path = "crates/icons" }
 view-macro = { path = "crates/view-macro" }
 indexmap = "2"
 js-sys = "0.3"

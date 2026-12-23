@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # scripts/build.sh <crate> [--release] [--out <folder>]: cargo, wasm-bindgen and (for a release) wasm-opt.
-# Needs wasm-bindgen of the version in Cargo.lock on PATH or in $RW_TOOLS.
+# Uses wasm-bindgen (the version in Cargo.lock) and wasm-opt from $RW_HOME/bin, see scripts/setup.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 crate="$1"; shift
 profile=dev; out=""
 while [ $# -gt 0 ]; do case "$1" in --release) profile=release; shift ;; --out) out="$2"; shift 2 ;; *) echo "unknown: $1" >&2; exit 2 ;; esac; done
 out="${out:-dist/$crate}"; folder=debug; [ $profile = release ] && folder=release
-PATH="${RW_TOOLS:-/tmp/rw/trials/wasm/tools/bin}:$PATH"
+PATH="${RW_HOME:-/tmp/rw/kit}/bin:$PATH"
 cargo build --quiet --target wasm32-unknown-unknown --profile $profile -p "$crate"
 target="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$folder/${crate//-/_}.wasm"
 mkdir -p "$out"

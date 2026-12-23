@@ -7,7 +7,7 @@ const [A, B, only = ''] = process.argv.slice(2).filter(x => !x.startsWith('--'))
 const names = []; const walk = (d, b = '') => { for (const e of fs.readdirSync(d, {withFileTypes: true})) e.isDirectory() ? walk(d + '/' + e.name, b + e.name + '/') : e.name.endsWith('.html') && names.push(b + e.name.slice(0, -5)); }; walk(A);
 const lines = f => fs.readFileSync(f, 'utf8')
 	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
-	.replace(/\b_r_[0-9a-z]+_\b/g, '_r_').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/:r[0-9a-z]+:/g, '_r_')
+	.replace(/_r_[0-9a-z]+_/g, '_r_').replace(/ style=\"\"/g, '').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/:r[0-9a-z]+:/g, '_r_')
 	.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID').replace(/\b[0-9a-f]{32,64}\b/g, 'HASH').replace(/\b\d{15,20}\b/g, 'ID')
 	.replace(/(aria-controls|data-popout-key|aria-owns|\bid)="\d+"/g, '$1="N"').replace(/<rect[^>]*data-flx="ui\.base-avatar\.skeleton"[^>]*>(<\/rect>)?/g, '')
 	.replace(/https?:\/\/127\.0\.0\.1:\d+/g, 'HOST').replace(/blob:[^"'\s)]+/g, 'BLOB')

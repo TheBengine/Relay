@@ -10,7 +10,7 @@ exports.open=async(user='Alex',port=user==='Alex'?53101:53102,o={})=>{
   p.on('response',async r=>{const s=r.status(),u=r.url();if(s>=400){let t='';try{t=(await r.text()).slice(0,200)}catch{}add('http',`${s} ${r.request().method()} ${u.replace(/^https?:\/\/[^/]+/,'')} ${t}`)}
     const tm=r.request().timing();});
   p.on('requestfinished',r=>{const t=r.timing().responseEnd;if(t>800)add('slow',`${Math.round(t)}ms ${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/,'')}`)});
-  p.shot=async n=>p.screenshot({path:`/tmp/rw/inventory/rig/shots/${n}.png`});
+  p.shot=async n=>p.screenshot({path:`${__dirname}/shots/${n}.png`});
   p.txt=()=>p.evaluate(()=>document.body.innerText);
   await p.goto(`http://127.0.0.1:${port}/`);
   if(!o.nologin){

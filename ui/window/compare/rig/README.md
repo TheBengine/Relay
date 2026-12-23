@@ -1,10 +1,9 @@
-# Two people in the new window, in the cloud
+# A seeded community to compare on
 
-Copy this folder to /tmp/rig. Needs a built interface (`scripts/build-web-ui.sh --out /tmp/webui2 --work /tmp/fxwork`),
-`relay-server` and `relay-web` built into /tmp/rt (`cargo build -p relay-server -p relay-client --no-default-features
---features relay-client/web-ui-loopback --bin relay-server --bin relay-web`), and Xvfb on :99.
+- `up.sh <web folder>`: a fresh server (`RIG_PORT`, default 53100) and two windows, Alex on the next port and Mira on the one after.
+  The same people, messages and order every time; data in `RIG_DIR`. `stop.sh` ends what it started, nothing else.
+- `start.sh <web folder>`: the same, plus a browser that stays open. `./r <<'E' ... E` then runs Playwright code in it: `p` is
+  Alex's page, `m` Mira's, `S.screens['friends/online'](p, {m})` goes to a screen, `await shot('name')` takes `shots/name.png`.
+- `qa.py <web folder>`: nobody signed in, with a pretend account service and a Friends server, for `screens-account.js`.
 
-- `./up.sh /tmp/webui2` starts a seeded server and two windows, Alex and Mira. `SEED_PROTECTED=1` makes an encrypted community.
-- `./r A <<'E' ... E` runs Playwright code as Alex (`M` = Mira). It presses Escape before and after, so keep a flow in one call.
-- `await shot('t1')` takes a picture; `python3 sheet.py t1 t2` joins them into shots/sheet.png.
-- `loop.sh` and `mkpatch.sh` turn a git copy of the patched client (/tmp/fxsrc) back into ui/fluxer-patches and rebuild everything in about 100 s.
+Needs `$RW_HOME` (see `scripts/setup.sh`) and Xvfb on `:99`, which the setup starts.

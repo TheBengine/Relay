@@ -1,0 +1,14 @@
+# Status
+
+| Part | Owner | State | Differs / not tried |
+| --- | --- | --- | --- |
+| `rx`, `view` | lead | works; `scripts/test-view.sh` | |
+| `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
+| comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
+| `base`, `host` | | `Id` only | |
+| `ui-base` | | | |
+| `ui` | | | |
+| `state` | | `slots!` only | |
+| `markdown` | | | |
+| `editor` | | | |
+| P1 to P16 | | | |

@@ -1,6 +1,6 @@
 import json, subprocess, sys, time, urllib.request, urllib.error, uuid, pathlib, os, shutil
-B='/tmp/rt/debug/'; PW='Proof-Password-2026!'
-P0=int(os.environ.get('RIG_PORT','53100')); R=pathlib.Path(os.environ.get('RIG_DIR','/tmp/rw/inventory/rig/run')); shutil.rmtree(R,ignore_errors=True); R.mkdir(parents=True)
+H=pathlib.Path(__file__).resolve().parent; W=os.environ.get('RW_HOME','/tmp/rw/kit'); B=W+'/bin/'; PW='Proof-Password-2026!'
+P0=int(os.environ.get('RIG_PORT','53100')); R=pathlib.Path(os.environ.get('RIG_DIR') or H/'run'); shutil.rmtree(R,ignore_errors=True); R.mkdir(parents=True)
 port=P0; base=f'http://127.0.0.1:{port}'
 import socket
 for q in (P0,P0+1,P0+2):
@@ -44,9 +44,9 @@ for w,x in [(0,'Welcome to The Commons. This is our little place to hang out.'),
     call('POST','/api/messages',t[w],{'content':x,'client_id':uuid.uuid4().hex,'channel_id':g},ok=True)
 ids=[u['user']['id'] for u in us]
 call('POST','/api/friends/'+ids[1],t[0],ok=True); call('POST','/api/friends/'+ids[0],t[1],ok=True); call('POST','/api/friends/'+ids[0],t[2],ok=True)
-exec(open('/tmp/rw/inventory/rig/seed_more.py').read())
+exec(open(H/'seed_more.py').read())
 json.dump({'tokens':t,'users':ids,'channels':ch,'general':ch['general'],'base':base,'pw':PW},open(R/'state.json','w'))
-client=sys.argv[1] if len(sys.argv)>1 else '/tmp/webui'
+client=sys.argv[1] if len(sys.argv)>1 else W+'/web'
 for i,(n,p) in enumerate((('Alex',P0+1),('Mira',P0+2))):
     d=R/n; d.mkdir()
     env={**os.environ,'DISPLAY':':99','HOME':str(d),'RELAY_CONFIG_DIR':str(d/'cfg'),'RELAY_CRYPTO_DIR':str(d/'crypto'),'RELAY_TEST_SERVER':base,'RELAY_TEST_USERNAME':n,'RELAY_TEST_PASSWORD':PW}
