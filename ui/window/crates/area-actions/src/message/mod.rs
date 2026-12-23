@@ -2,6 +2,7 @@
 
 //! What can be done with a message: the bar over it, its menu, and forwarding it.
 
+mod forward;
 mod message_action_bar;
 mod message_action_bar_shift_key;
 mod message_action_menu;
@@ -16,6 +17,7 @@ use state::slots::{self, MessageAbilities, MessagePermissions};
 use view::prelude::untracked;
 
 pub fn register() {
+    slots::FORWARD_MESSAGE.fill(forward::open_forward_modal);
     slots::MESSAGE_ABILITIES.fill(|(message, channel)| {
         let may = get_message_permissions(&message, channel.as_ref());
         // Forwarding is among what Relay does not offer; only its shortcut is left.
