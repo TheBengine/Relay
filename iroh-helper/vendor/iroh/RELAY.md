@@ -19,8 +19,19 @@ The home relay is chosen in src/net_report.rs, net_report/report.rs and
 net_report/probes.rs. Upstream 1.3.0 measures over UDP and stops once three
 relays have answered, so a near relay which does not answer there loses to one
 on another continent. Relay counts a third of the HTTPS answer (three round
-trips) as well, waits for it as long as it can still win (one second at most),
-and does not leave such a relay because a later UDP measurement misses it.
+trips) for a relay without a UDP answer, waits for it as long as it can still win
+(one second at most), and does not leave such a relay because a later UDP
+measurement misses it. HTTPS answers count for 21 minutes instead of five, so
+one slow answer does not move the home far away; two full reports without any
+answer do.
 tests/near_relay.rs of the helper covers it; run it with --include-ignored.
+src/socket/first_packets.rs is an experiment, off unless RELAY_IROH_FIRST_PACKETS
+is set. The side which opened the connection knocks first when the two homes
+look for a direct path. If the other home's router takes that packet in itself,
+the answer leaves from another outside port and the two never meet. "short:2"
+sends the first packets so that they end after two routers: they open the own
+router and never reach the other one. "wait" keeps them back for three seconds.
+It needs vendor/netwatch, and is called from remote_state.rs (a new round) and
+transports/ip.rs (sending and receiving).
 Remove this patch when upgrading to a version
 that provides periodic path selection, and rerun the helper tests.

@@ -35,7 +35,7 @@ use crate::{
     address_lookup::{AddressLookupFailed, AddressLookupServices, Item as AddressLookupItem},
     endpoint::DirectAddr,
     socket::{
-        Metrics as SocketMetrics, RELAY_PATH_MAX_IDLE_TIMEOUT,
+        Metrics as SocketMetrics, RELAY_PATH_MAX_IDLE_TIMEOUT, first_packets,
         remote_map::remote_state::path_watcher::PathStateSender,
         transports::{self, OwnedTransmit, TransportsSender},
     },
@@ -968,6 +968,18 @@ impl State {
     fn do_holepunching(&mut self, conn: noq::Connection) {
         self.metrics.holepunch_attempts.inc();
         let local_candidates = self.local_candidates();
+        if let Ok(addrs) = conn.get_remote_nat_traversal_addresses() {
+            first_packets::round(
+                addrs
+                    .iter()
+                    .map(|addr| SocketAddr::new(addr.ip().to_canonical(), addr.port()))
+                    .filter(|addr| {
+                        self.selected_path
+                            .as_ref()
+                            .is_none_or(|path| path.remote() != transports::Addr::Ip(*addr))
+                    }),
+            );
+        }
         match conn.initiate_nat_traversal_round() {
             Ok(remote_candidates) => {
                 let remote_candidates = remote_candidates

@@ -121,7 +121,7 @@ pub(super) fn recovery_fixture_publication(
         next_frame: None,
         next_preview_us: None,
         keyframes_due: Vec::new(),
-        rate_bitrate: None, told_limit: None,
+        rate_bitrate: None, told_limit: None, viewer_behind_at: None,
         adaptive_samples: 0,
         recovery_pause: None,
         #[cfg(target_os = "windows")]
@@ -689,7 +689,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
         next_frame: None,
         next_preview_us: None,
         keyframes_due: Vec::new(),
-        rate_bitrate: None, told_limit: None,
+        rate_bitrate: None, told_limit: None, viewer_behind_at: None,
         adaptive_samples: 0,
         recovery_pause: None,
         #[cfg(target_os = "windows")]

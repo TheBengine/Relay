@@ -205,6 +205,7 @@ impl AppState {
                         recipient_id: None,
                         typing: None,
                         expires_at_ms: None,
+                        kbit: None,
                     },
                     audience: None,
                 });
@@ -308,6 +309,7 @@ impl AppState {
                         recipient_id: None,
                         typing: None,
                         expires_at_ms: None,
+                        kbit: None,
                     },
                     audience: None,
                 });

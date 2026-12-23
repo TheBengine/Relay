@@ -160,6 +160,17 @@ impl RelayLatencies {
         }
     }
 
+    /// Relay: merges only what was measured over HTTPS.
+    pub(super) fn merge_https(&mut self, other: &RelayLatencies) {
+        for (url, latency) in other.https.iter() {
+            self.update_relay(url.clone(), *latency, Probe::Https);
+        }
+    }
+
+    pub(super) fn https_is_empty(&self) -> bool {
+        self.https.is_empty()
+    }
+
     /// Merges another [`RelayLatencies`] into this one.
     ///
     /// For each relay the latency is updated using [`RelayLatencies::update_relay`].
@@ -217,12 +228,10 @@ impl RelayLatencies {
     /// Returns the lowest latency across records.
     ///
     /// Relay: an HTTPS answer took [`HTTPS_ROUND_TRIPS`] at least, a UDP one
-    /// took one, so only a part of the former compares with the latter.
+    /// took one, so only a part of the former compares with the latter. It is
+    /// a rough guess, for relays which do not answer over UDP.
     pub(super) fn get(&self, url: &RelayUrl) -> Option<Duration> {
-        let mut list = Vec::with_capacity(3);
-        if let Some(val) = self.https.get(url) {
-            list.push(*val / HTTPS_ROUND_TRIPS);
-        }
+        let mut list = Vec::with_capacity(2);
         #[cfg(not(wasm_browser))]
         if let Some(val) = self.ipv4.get(url) {
             list.push(*val);
@@ -231,6 +240,8 @@ impl RelayLatencies {
         if let Some(val) = self.ipv6.get(url) {
             list.push(*val);
         }
-        list.into_iter().min()
+        list.into_iter()
+            .min()
+            .or_else(|| self.https.get(url).map(|val| *val / HTTPS_ROUND_TRIPS))
     }
 }

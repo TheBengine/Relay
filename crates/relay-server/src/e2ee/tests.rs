@@ -529,6 +529,8 @@ async fn revoking_selected_device_removes_voice_frames_and_rtc_but_spare_device_
             room: "synthetic-room".into(),
             token_hash,
             can_publish: true,
+            peer: None,
+            behind_told: None,
         },
     );
     lock(&state.0.frames).insert(

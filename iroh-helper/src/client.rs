@@ -342,7 +342,7 @@ async fn tunnel(socket: TcpStream, link: Link) -> Result<()> {
             if accepted.await.unwrap_or(false) {
                 let packets = rest.as_slice().chain(read);
                 let backlog = ShortBacklog::new(connection.clone());
-                crate::media::pass_on(packets, &mut send, framing, backlog).await;
+                crate::media::pass_on(packets, &mut send, framing, backlog, None).await;
                 send.finish()?;
                 return Ok(());
             }

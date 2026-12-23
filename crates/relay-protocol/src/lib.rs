@@ -1159,7 +1159,21 @@ pub struct Event {
     pub typing: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kbit: Option<u32>,
 }
+
+/// Pictures wait for a viewer in `channel_id`, who gets `kbit` thousand bits per
+/// second. For those who share there. Older applications ignore kinds which
+/// begin with "media".
+pub const VIEWER_BEHIND_EVENT: &str = "media-behind";
+/// How relay-iroh tells the server, on the viewer's own video connection: a
+/// WebSocket ping with this and the number. An older server only answers it.
+pub const VIEWER_BEHIND_PING: &str = "relay-behind ";
+/// The same for a viewer whose video goes past the server, straight to the
+/// media service: a POST with `?kbit=` on the way that friend's requests take.
+/// 204 means that somebody who shares was told.
+pub const VIEWER_BEHIND_PATH: &str = "/api/rtc/behind";
 
 // UDP wire format: session id (u64 LE), sequence (u64 LE), then ChaCha20-Poly1305 ciphertext.
 // The header is authenticated associated data. Nonce = 4-byte direction + sequence LE.
