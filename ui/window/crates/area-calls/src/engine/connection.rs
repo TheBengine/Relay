@@ -326,3 +326,48 @@ fn random() -> f64 {
 }
 
 rx::store!(pub fn connection() -> Connection = Connection::default(););
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use host::timers::pass;
+
+    fn server(channel: u64, connection: &str) -> VoiceServer {
+        serde_json::from_value(serde_json::json!({
+            "token": "relay", "endpoint": "wss://relay.invalid", "connection_id": connection, "guild_id": "1", "channel_id": channel.to_string(),
+        }))
+        .expect("a voice server")
+    }
+    fn place(channel: u64) -> Place {
+        Place { guild: Some(Id(1)), channel: Id(channel) }
+    }
+
+    #[test]
+    fn joins_moves_and_leaves() {
+        let call = connection();
+        assert!(!call.accept_voice_server(&server(2, "a")), "nobody asked for it");
+        assert!(call.start_connection(place(2)) && call.connecting());
+        assert!(!call.start_connection(place(3)), "twice within a second");
+        assert!(!call.accept_voice_server(&server(3, "a")));
+        assert!(call.accept_voice_server(&server(2, "a")));
+        assert_eq!((call.connected(), call.connection_id().as_deref()), (true, Some("a")));
+        assert!(call.accept_voice_server(&server(3, "a")), "the server moves this person");
+        assert_eq!(call.channel(), Some(Id(3)));
+        call.disconnect_for_channel_move();
+        assert_eq!((call.channel(), call.connection_id().as_deref()), (None, Some("a")));
+        call.disconnect(DisconnectReason::User);
+        assert_eq!((call.connection_id(), call.should_auto_reconnect()), (None, false));
+    }
+
+    #[test]
+    fn no_answer_fails_and_comes_back() {
+        let call = connection();
+        assert!(call.start_connection(place(2)) && call.accept_voice_server(&server(2, "a")));
+        pass(2000.0);
+        assert!(call.start_connection(place(2)));
+        pass(20_001.0);
+        assert!(call.connect_failed() && !call.connecting() && call.should_auto_reconnect());
+        pass(30_001.0);
+        assert!(!call.should_auto_reconnect());
+    }
+}

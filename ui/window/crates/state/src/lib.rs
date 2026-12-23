@@ -6,6 +6,7 @@
 //! change; an update puts a new one in their place.
 
 pub mod app;
+pub mod auth;
 pub mod channel;
 pub mod component_bus;
 pub mod emoji;
@@ -120,14 +121,16 @@ pub use navigation::selected_guild::selected_guild;
 pub use notification::inbox::inbox;
 pub use notification::mention_feed::mention_feed;
 pub use notification::mention_frecency::mention_frecency;
-pub use notification::notification_auto_ack::notification_auto_ack;
+pub use notification::notification::notification;
 pub use notification::sound::sound;
+pub use notification::notification_auto_ack::notification_auto_ack;
 pub use permissions::media_permission::media_permission;
 pub use permissions::native_permission::native_permission;
 pub use permissions::permission::permission;
 pub use permissions::permission_layout::permission_layout;
 pub use presence::local_presence::local_presence;
 pub use presence::member_presence_subscription::member_presence_subscription;
+pub use auth::auth_session::auth_sessions;
 pub use presence::presence::presence;
 pub use presence::transient_presence::transient_presence;
 pub use read_state::read_states::read_states;

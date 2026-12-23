@@ -10,9 +10,8 @@ use base::Str;
 use host::timers::now;
 use rx::untracked;
 use ::state::live::{on_news, News};
-use ::state::notification::sound::{
-    play_one_shot_sound_immediately_bypassing_self_deafened, play_sound_bypassing_self_deafened, sound_type,
-};
+use ::state::notification::sound_commands::{play_one_shot_sound_immediately_bypassing_self_deafened, play_sound_bypassing_self_deafened};
+use ::state::notification::sound_utils::SoundType;
 use ::state::{call_state, voice_states};
 use std::cell::RefCell;
 
@@ -61,12 +60,12 @@ fn handle_voice_state_update(state: &VoiceState) {
             if untracked(|| connection().connection_id()).as_ref() == Some(&id) {
                 play_self_join_chime_once(Some(&id));
             } else {
-                play_one_shot_sound_immediately_bypassing_self_deafened(sound_type::USER_JOIN, false);
+                play_one_shot_sound_immediately_bypassing_self_deafened(SoundType::UserJoin, false);
             }
         }
         Chime::Leave => {
             RECENT_JOIN_CHIMES.with_borrow_mut(|recent| recent.retain(|(known, _)| *known != id));
-            play_sound_bypassing_self_deafened(sound_type::USER_LEAVE);
+            play_sound_bypassing_self_deafened(SoundType::UserLeave, false);
         }
     }
 }

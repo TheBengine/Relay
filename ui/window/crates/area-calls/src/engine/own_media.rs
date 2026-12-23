@@ -9,7 +9,8 @@ use rx::untracked;
 use serde::Serialize;
 use serde_json::{json, Value};
 use ::state::local_voice_state;
-use ::state::notification::sound::{play_sound, sound_type};
+use ::state::notification::sound_commands::{play_sound};
+use ::state::notification::sound_utils::SoundType;
 
 const LOGGER: Logger = Logger::new("OwnMedia");
 
@@ -41,7 +42,7 @@ fn apply_camera(enabled: bool, send_update: bool) {
         return;
     }
     local_voice_state().update_self_video(enabled);
-    play_sound(if enabled { sound_type::CAMERA_ON } else { sound_type::CAMERA_OFF });
+    play_sound(if enabled { SoundType::CameraOn } else { SoundType::CameraOff }, false);
     if send_update {
         sync_local_voice_state_with_server(VoiceStatePartial { self_video: Some(enabled), ..Default::default() });
     }
@@ -65,7 +66,7 @@ fn apply_screen_share(enabled: bool, send_update: bool, sound: bool) {
     }
     local_voice_state().update_self_stream(enabled);
     if sound {
-        play_sound(if enabled { sound_type::SCREEN_SHARE_START } else { sound_type::SCREEN_SHARE_STOP });
+        play_sound(if enabled { SoundType::ScreenShareStart } else { SoundType::ScreenShareStop }, false);
     }
     if send_update {
         sync_local_voice_state_with_server(VoiceStatePartial { self_stream: Some(enabled), ..Default::default() });

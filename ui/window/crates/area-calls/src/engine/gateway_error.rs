@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/engine/MediaEngineFacadeStateMachine.ts (what follows from an error of the server)
 
-use base::constants::gateway::gateway_error_codes as codes;
+use base::constants::gateway_constants::gateway_error_codes as codes;
 use base::Id;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn what_follows() {
-        let channel = Some(Id::from(4));
+        let channel = Some(Id(4));
         assert_eq!(select_gateway_error_decision("RATE_LIMITED", true, false, channel), None);
         let gone = select_gateway_error_decision(codes::VOICE_CHANNEL_NOT_FOUND, true, false, channel).expect("about calls");
         assert!(gone.abort_connection && !gone.disconnect && gone.unavailable_channel == channel);

@@ -28,13 +28,15 @@ use host::gateway::event::VoiceServer;
 use host::log::Logger;
 use host::timers::Timer;
 use rx::{batch, untracked};
-use ::state::local_voice_state::LocalVoiceStateSeed;
+use ::state::voice::local_voice_state::LocalVoiceStateSeed;
 use ::state::navigation::navigation_commands::select_channel;
-use ::state::navigation::NavigationMode;
-use ::state::notification::sound::{play_sound, sound_type};
+use ::state::navigation::navigation::NavigationMode;
+use ::state::notification::sound_commands::{play_sound};
+use ::state::notification::sound_utils::SoundType;
 use ::state::slots::{AccountGateFlow, ACCOUNT_GATE_FLOW};
+use ::state::presence::idle::idle;
 use ::state::user::account_gates::can_perform;
-use ::state::{channels, guild_mature_content_agree, guild_members, guilds, idle, input_keybind, local_voice_state, users, voice_states, Channel};
+use ::state::{channels, guild_mature_content_agree, guild_members, guilds, input_keybind, local_voice_state, users, voice_states, Channel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::commands::toast_commands;
@@ -177,7 +179,7 @@ impl MediaEngine {
             if reason != DisconnectReason::Server && call.connection.is_some() {
                 send_voice_state_disconnect(call.guild, call.connection.as_ref());
             }
-            play_sound(sound_type::VOICE_DISCONNECT);
+            play_sound(SoundType::VoiceDisconnect, false);
             self.forget_call(call.connection.as_ref(), true);
             connection().disconnect(reason);
         });
@@ -197,7 +199,7 @@ impl MediaEngine {
             }
             self.forget_call(call.connection.as_ref(), !by_server);
             connection().disconnect_for_channel_move();
-            play_sound(sound_type::USER_MOVE);
+            play_sound(SoundType::UserMove, false);
         });
     }
     fn forget_call(&self, connection: Option<&Str>, discard: bool) {

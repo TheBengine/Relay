@@ -230,7 +230,7 @@ mod tests {
     fn extras_are_read_with_care() {
         let call = RelayCallState::default();
         call.apply(&json!({ "type": "extras", "whisper": { "enabled": true, "key": "V", "targets": ["7", 8, "x"] }, "priority": ["9"] }));
-        assert_eq!(call.whisper().targets, vec![Id::from(7)]);
-        assert!(call.is_priority(Id::from(9)) && !call.whisper().ready);
+        assert_eq!(call.whisper().targets, vec![Id(7)]);
+        assert!(call.is_priority(Id(9)) && !call.whisper().ready);
     }
 }

@@ -3,7 +3,8 @@
 
 use base::Str;
 use host::timers::now;
-use ::state::notification::sound::{play_one_shot_sound_immediately_bypassing_self_deafened, sound_type};
+use ::state::notification::sound_commands::{play_one_shot_sound_immediately_bypassing_self_deafened};
+use ::state::notification::sound_utils::SoundType;
 use std::cell::RefCell;
 
 const DUPLICATE_WINDOW_MS: f64 = 2000.0;
@@ -18,7 +19,7 @@ pub fn play_self_join_chime_once(connection: Option<&Str>) {
     if played {
         return;
     }
-    if play_one_shot_sound_immediately_bypassing_self_deafened(sound_type::USER_JOIN, true) {
+    if play_one_shot_sound_immediately_bypassing_self_deafened(SoundType::UserJoin, true) {
         LAST.set(Some((connection.clone(), now)));
     }
 }

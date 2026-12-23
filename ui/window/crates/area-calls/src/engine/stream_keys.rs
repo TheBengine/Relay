@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn there_and_back() {
-        let (guild, channel) = (Id::from(5), Id::from(7));
+        let (guild, channel) = (Id(5), Id(7));
         assert_eq!(&*get_stream_key(Some(guild), Some(channel), "c"), "5:7:c");
         assert_eq!(&*get_stream_key(Some(Id::ME), Some(channel), "c"), "dm:7:c");
         assert_eq!(&*get_stream_key(None, None, "c"), "stream:c");

@@ -6,12 +6,13 @@
 use super::call_commands::{check_call_eligibility, start_call};
 use base::{tr, Id};
 use host::log::Logger;
-use ::state::{call_state, channels, private_channel_commands};
+use ::state::channel::private_channel_commands;
+use ::state::{call_state, channels};
 use ui::commands::modal_commands::{modal, push};
 use ui::commands::toast_commands::create_toast;
-use ui::dialogs::alerts::show_dm_action_error_modal;
-use ui::dialogs::{ConfirmModal, GenericErrorModal};
-use ui::overlay::toast::{ToastProps, ToastType};
+use ui::dialogs::alerts::{show_dm_action_error_modal, GenericErrorModal};
+use ui::dialogs::ConfirmModal;
+use ui::state::toast::{ToastProps, ToastType};
 use ui::utils::work;
 use ui_base::accessibility::accessibility;
 use view::prelude::*;
@@ -28,12 +29,12 @@ pub enum CallKind {
 async fn check_and_start_call(channel: Id, silent: bool) {
     match check_call_eligibility(channel).await {
         Ok(answer) if !answer.ringable => push(modal(|| {
-            jsx! { <GenericErrorModal title={tr!("NOT_RINGABLE_TITLE")} message={tr!("NOT_RINGABLE_BODY")} /> }
+            jsx! { <GenericErrorModal title={tr!("Unable to start call")} message={tr!("Private calls are between friends. Add this person as a friend first, or meet in a voice channel.")} /> }
         })),
         Ok(_) => {
             start_call(channel, silent);
             if silent {
-                create_toast(ToastProps { kind: ToastType::Info, children: tr!("Call started without ringing").into(), ..Default::default() });
+                create_toast(ToastProps::new(ToastType::Info, tr!("Call started without ringing")));
             }
         }
         Err(error) => LOGGER.error(format!("could not ask whether the call can ring: {error}")),
@@ -51,7 +52,7 @@ pub fn request_start_call(channel: Id, silent: bool, kind: CallKind) {
             CallKind::Voice => (tr!("Start voice call"), tr!("Start a voice call?")),
         };
         jsx! {
-            <ConfirmModal title={title} description={question} primaryText={title}
+            <ConfirmModal title={title.clone()} description={question} primaryText={title}
                 onPrimary={move |_: bool| work(check_and_start_call(channel, false))} />
         }
     }));

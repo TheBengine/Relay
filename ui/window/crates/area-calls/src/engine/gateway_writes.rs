@@ -99,7 +99,7 @@ mod tests {
     use super::*;
 
     fn state(self_mute: bool) -> GatewayVoiceState {
-        GatewayVoiceState { guild: None, channel: Some(Id::from(1)), self_mute, self_deaf: false, self_video: false, self_stream: false }
+        GatewayVoiceState { guild: None, channel: Some(Id(1)), self_mute, self_deaf: false, self_video: false, self_stream: false }
     }
 
     #[test]

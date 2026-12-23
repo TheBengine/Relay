@@ -11,8 +11,9 @@ use super::stream_watch::stream_watch;
 use base::wire::{Field, VoiceState};
 use base::{Id, Str};
 use rx::untracked;
-use ::state::local_voice_state::LocalVoiceStateSeed;
-use ::state::notification::sound::{play_sound, sound_type};
+use ::state::voice::local_voice_state::LocalVoiceStateSeed;
+use ::state::notification::sound_commands::{play_sound};
+use ::state::notification::sound_utils::SoundType;
 use ::state::voice::voice_permission_utils::{is_voice_server_mute_active, is_voice_speak_permission_denied};
 use ::state::voice::voice_states::normalize_viewer_stream_keys;
 use ::state::{input_keybind, local_voice_state, users, voice_states};
@@ -163,9 +164,9 @@ fn play_spectator_sounds(old: &[Str], new: &[Str]) {
     let is_mine = |key: &Str| parse_stream_key(key).is_some_and(|parsed| parsed.connection == mine);
     let is_relevant = |key: &Str| is_mine(key) || watched.contains(key);
     if new.iter().any(|key| is_relevant(key) && !old.contains(key)) {
-        play_sound(sound_type::VIEWER_JOIN);
+        play_sound(SoundType::ViewerJoin, false);
     } else if old.iter().any(|key| is_relevant(key) && !new.contains(key) && (sharing || !is_mine(key))) {
-        play_sound(sound_type::VIEWER_LEAVE);
+        play_sound(SoundType::ViewerLeave, false);
     }
 }
 

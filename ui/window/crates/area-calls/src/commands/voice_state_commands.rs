@@ -11,7 +11,8 @@ use base::wire::VoiceState;
 use base::{Id, Str};
 use host::gateway::VoiceStateUpdate;
 use rx::untracked;
-use ::state::notification::sound::{play_sound, sound_type};
+use ::state::notification::sound_commands::{play_sound};
+use ::state::notification::sound_utils::SoundType;
 use ::state::voice::voice_permission_utils::is_voice_permission_mute_active;
 use ::state::{local_voice_state, voice_states};
 use std::rc::Rc;
@@ -19,7 +20,7 @@ use std::rc::Rc;
 pub fn toggle_self_deaf() {
     let local = local_voice_state();
     local.toggle_self_deaf();
-    play_sound(if untracked(|| local.get_self_deaf()) { sound_type::DEAF } else { sound_type::UNDEAF });
+    play_sound(if untracked(|| local.get_self_deaf()) { SoundType::Deaf } else { SoundType::Undeaf }, false);
 }
 
 pub fn toggle_self_mute() {
@@ -34,7 +35,7 @@ pub fn toggle_self_mute() {
         return;
     }
     local.toggle_self_mute();
-    play_sound(if untracked(|| local.get_self_mute()) { sound_type::MUTE } else { sound_type::UNMUTE });
+    play_sound(if untracked(|| local.get_self_mute()) { SoundType::Mute } else { SoundType::Unmute }, false);
 }
 
 /// Another device of this person, or this one.
@@ -97,13 +98,13 @@ pub fn toggle_self_mute_for_connection(id: &Str) {
     let Some(state) = state_of(id) else { return };
     let muted = !state.self_mute.or(false);
     tell(id, |update| update.self_mute = muted);
-    play_sound(if muted { sound_type::MUTE } else { sound_type::UNMUTE });
+    play_sound(if muted { SoundType::Mute } else { SoundType::Unmute }, false);
 }
 pub fn toggle_self_deafen_for_connection(id: &Str) {
     let Some(state) = state_of(id) else { return };
     let deafened = !state.self_deaf.or(false);
     tell(id, |update| update.self_deaf = deafened);
-    play_sound(if deafened { sound_type::DEAF } else { sound_type::UNDEAF });
+    play_sound(if deafened { SoundType::Deaf } else { SoundType::Undeaf }, false);
 }
 pub fn turn_off_camera_for_connection(id: &Str) {
     tell(id, |update| update.self_video = false);
