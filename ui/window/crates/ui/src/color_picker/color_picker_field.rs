@@ -150,7 +150,7 @@ pub fn ColorPickerField(
     let background = (default_value.is_some() || value != 0).then_some(effective_value);
     let background_css: Str = background.map_or(NO_COLOR_CSS.into(), |background| number_to_hex(background).into());
     let class = cx![styles::input, show_error.get().then_some(styles::inputError)];
-    let default_description = jsx!(<Trans>{tr!("Type a color (hex, rgb(), hsl(), or name) or use the picker.")}</Trans>);
+    let default_description = jsx!(<Trans>{tr!("Type a colour (hex, rgb(), hsl(), or name) or use the picker.")}</Trans>);
     jsx! {
         <FocusRing within offset={-2.0} enabled={!disabled} data-flx="ui.form.color-picker-field.focus-ring">
             <fieldset ref={container} className={cx![styles::fieldset, class_name]} data-flx="ui.form.color-picker-field.fieldset">
@@ -168,12 +168,12 @@ pub fn ColorPickerField(
                                 show_error.set(false);
                             }}
                             placeholder="#000000, rgb(...), red" maxLength={64} disabled={disabled} className={class}
-                            aria-label={tr!("Color value")} aria-invalid={if show_error.get() { "true" } else { "false" }}
+                            aria-label={tr!("Colour value")} aria-invalid={if show_error.get() { "true" } else { "false" }}
                         />
                         <div className={styles::divider} data-flx="ui.form.color-picker-field.divider" />
                         <button {..press.chain(focus_attributes).chain(hover).merge(focus_state)} ref={swatch} id={&swatch_id} type="button"
                             tabIndex={(!disabled).then_some(0)} data-role="swatch" className={styles::swatchButton}
-                            style={style! { "background-color" => background_css }} aria-label={tr!("Open color picker")}
+                            style={style! { "background-color" => background_css }} aria-label={tr!("Open colour picker")}
                             aria-expanded={if is_open { "true" } else { "false" }} aria-controls={is_open.then_some(&dialog_id)}
                             disabled={disabled} data-disabled={disabled.then_some("true")} data-rac=""
                             data-pressed={(is_pressed || is_open).then_some("true")} data-flx="ui.form.color-picker-field.swatch"
@@ -185,7 +185,7 @@ pub fn ColorPickerField(
                         <Popover isOpen={is_open} onClose={move || popout_open.set(false)} trigger={swatch} labelledBy={&swatch_id}
                             className={styles::popover} data-flx="ui.form.color-picker-field.popover"
                         >
-                            <Dialog className={styles::dialog} id={&dialog_id} aria-label={tr!("Color picker")}
+                            <Dialog className={styles::dialog} id={&dialog_id} aria-label={tr!("Colour picker")}
                                 data-flx="ui.form.color-picker-field.dialog"
                             >
                                 <ColorPickerPopover color={number_to_hex(effective_value)} onChange={handle_color_change} onReset={handle_reset} />
@@ -197,7 +197,7 @@ pub fn ColorPickerField(
                     </p>
                     {show_error.get().then(|| jsx!(
                         <p className={styles::errorText} data-flx="ui.form.color-picker-field.error-text">
-                            <Trans>{tr!("That doesn't look like a valid color. Try hex, rgb(), hsl(), or a CSS color name.")}</Trans>
+                            <Trans>{tr!("That doesn't look like a valid colour. Try hex, rgb(), hsl(), or a CSS colour name.")}</Trans>
                         </p>
                     ))}
                 </div>

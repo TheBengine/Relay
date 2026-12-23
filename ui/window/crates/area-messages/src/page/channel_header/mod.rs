@@ -345,7 +345,7 @@ pub fn ChannelHeader(
                     })}
                     {channel_id.filter(|_| show_add_friends).map(|id| jsx! {
                         <ChannelHeaderIcon icon={UserPlusIcon::ICON} label={tr!("Add friends to group")}
-                            onClick={move || slots::OPEN_ADD_FRIENDS_TO_GROUP.call(id)}
+                            onClick={move || slots::ADD_FRIENDS_TO_GROUP.call(id)}
                             data-flx="channel.channel-header.channel-header-icon.open-add-friends-to-group" />
                     })}
                     {slot(Slot::Favorites, "channel.channel-header.overflow-slot.favorites", &|channel| jsx! {

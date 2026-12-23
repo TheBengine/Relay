@@ -122,6 +122,7 @@ pub fn OverflowMenu(
         },
         // `CreateThreadIcon`
         Slot::Threads => slots::CHANNEL_ICON.call(slots::ChannelIcon {
+            size: None,
             channel: None,
             kind: base::constants::channel_constants::channel_types::PUBLIC_THREAD,
             class_name: Str::default(),

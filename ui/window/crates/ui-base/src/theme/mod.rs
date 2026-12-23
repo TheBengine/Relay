@@ -8,7 +8,7 @@
 //! in the one with the pages.
 
 mod account_theme;
-mod attachment_cdn_url;
+pub mod attachment_cdn_url;
 mod color_system_palette;
 mod css_tokenizer;
 mod holiday_class_utils;
@@ -38,7 +38,7 @@ pub use holiday_class_utils::{active_holiday_slugs, milliseconds_until_next_loca
 pub use instance_brand_colors::{instance_brand_variables, INSTANCE_BRAND_VARIABLES};
 pub use message_layout_attributes::*;
 pub use rem_from_px::rem_from_px;
-pub use script_font_loader::{note_locale, note_text};
+pub use script_font_loader::{load_script_faces, note_locale, note_text};
 pub use theme::{theme, Theme};
 pub use theme_css_url_gate::{
     gate_theme_css, trustable_site_of, ThemeCssGatePolicy, ThemeCssGateResult, REJECTED_CSS_URL,

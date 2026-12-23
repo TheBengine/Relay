@@ -36,6 +36,12 @@ const channel = async (id = general[0]) => JSON.parse(await p.evaluate(id => t.c
 const untilChannel = async (f, what) => { for (const end = Date.now() + 10000; Date.now() < end; await p.waitForTimeout(50)) { const c = await channel(); if (f(c)) return c; } throw Error(`${what} never came: ${JSON.stringify(await channel()).slice(-1500)}\n${errors.join('\n')}`); };
 const ask = async (method, at, body = {}) => is(await p.evaluate(a => t.request(...a), [method, at, JSON.stringify(body)]) ?? null, null, `${method} ${at}`);
 let sent;
+await test('the text field: shown at once, sent, changed, deleted', async () => {
+	is(await p.evaluate(id => t.load(id), general[0]), true); const say = 'Typed in Rust', first = await p.evaluate(a => t.send(...a), [general[0], say]); is(first, `SENDING ${say}`);
+	const mine = c => c.messages.filter(m => m[2].startsWith(say)), c = await untilChannel(c => mine(c).length === 1 && c.last === mine(c)[0][0], 'its own message'), [id] = mine(c)[0]; is(c.unread, false);
+	is(await p.evaluate(a => t.edit(...a), [general[0], id, say + '!']), true); await untilChannel(c => mine(c)[0]?.[2] === say + '!', 'the change');
+	is(await p.evaluate(a => t.remove(...a), [general[0], id]), true); await untilChannel(c => !mine(c).length, 'the deletion');
+});
 await test('messages: sent, changed, reacted to, deleted', async () => {
 	is(await p.evaluate(id => t.load(id), general[0]), true); const had = (await channel()).messages.length; yes(had > 10, 'messages: ' + had);
 	await ask('POST', `/channels/${general[0]}/messages`, {content: 'From the stores', nonce: '1585219570220660001'});
@@ -48,7 +54,10 @@ await test('what somebody else does arrives', async () => {
 	const m = await open('Mira', port + 1, {len: 500}); await screens['start/encryption-accepted'](m, {}).catch(() => {});
 	await m.getByText('general', {exact: true}).first().click(); const box = m.locator('[contenteditable=true]').last(); await box.waitFor({timeout: 15000}); await box.click(); await m.keyboard.type('Hello from Mira');
 	await until(s => s.news.TypingStarted >= 1, 'TYPING_START'); await m.keyboard.press('Enter'); const c = await untilChannel(c => c.messages.some(m => m[2] === 'Hello from Mira'), 'her message');
-	is(c.messages.find(m => m[2] === 'Hello from Mira')[1], 'Mira'); await m.close_();
+	is(c.messages.find(m => m[2] === 'Hello from Mira')[1], 'Mira');
+	const other = guild.channels.find(c => c[1] === 'planning')[0], marks = async f => { for (const end = Date.now() + 10000; Date.now() < end; await p.waitForTimeout(50)) if (f(await channel(other))) return; throw Error('marks: ' + JSON.stringify(await channel(other)).slice(-300)); };
+	await p.evaluate(id => t.ack(id), other); await marks(c => !c.unread); await m.getByText('planning', {exact: true}).first().click(); await m.waitForTimeout(500); const there = m.locator('[contenteditable=true]').last(); await there.click(); await m.keyboard.type('Something new'); await m.keyboard.press('Enter');
+	await marks(c => c.unread); await p.evaluate(id => t.ack(id), other); await marks(c => !c.unread); await m.close_();
 });
 await test("signs out", async () => { await p.evaluate(() => t.logout()); const s = await state(); is([s.initialization, s.ready, s.me, s.news.Ready], ["Loading", false, null, 1]); is(await load(), null); is((await state()).initialization, "Loading"); });
 if (errors.length) console.log('errors of the page:\n' + [...new Set(errors)].slice(0, 12).join('\n').slice(0, 4000));

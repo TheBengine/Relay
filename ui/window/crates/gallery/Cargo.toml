@@ -9,6 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+area-media.workspace = true
 area-messages.workspace = true
 base.workspace = true
 css.workspace = true

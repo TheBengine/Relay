@@ -2,6 +2,7 @@
 // Drives both sides of the gallery; see run.sh.
 import fs from 'node:fs';
 import http from 'node:http';
+import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -14,12 +15,29 @@ const steps = {};
 for (const f of fs.readdirSync(here + '/steps')) Object.assign(steps, (await import(pathToFileURL(here + '/steps/' + f))).default);
 
 const types = {js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp'};
+const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" preserveAspectRatio="none" viewBox="0 0 16 9"><path fill="#27496d" d="M0 0h16v9H0z"/><path fill="#e8a33d" d="M0 9 7 3l4 3 2-2 3 5z"/><circle cx="12" cy="2" r="1.2" fill="#f6e7b4"/></svg>';
+const recorded = {'101': ['ogg', 'audio/ogg', '-f lavfi -i sine=frequency=440:duration=12 -c:a libopus'], '102': ['webm', 'video/webm', '-f lavfi -i testsrc=size=640x360:rate=10:duration=8 -f lavfi -i sine=duration=8 -c:v libvpx -b:v 300k -c:a libopus']};
+const texts = {'201': 'one\ntwo\n\nfour is a longer line than the others\n'.repeat(30), '202': 'name,age,city\nAnna,31,"Aarhus, C"\nBo,4,Vejle\n', '203': 'fn main() {\n    println!("hello");\n}\n'};
+const media = (u, q, r) => {
+	const id = u.split('/').pop();
+	if (texts[id]) return r.setHeader('content-type', 'text/plain'), r.end(texts[id]);
+	if (!recorded[id]) return r.setHeader('content-type', types.svg), r.end(picture);
+	const [ending, type, how] = recorded[id], file = `${dir}/${id}.${ending}`;
+	if (!fs.existsSync(file)) spawnSync('ffmpeg', ['-loglevel', 'error', '-y', ...how.split(' '), file]);
+	const all = fs.readFileSync(file), [, from, to] = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? '') ?? [];
+	r.setHeader('content-type', type); r.setHeader('accept-ranges', 'bytes');
+	if (from === undefined) return r.end(all);
+	const end = to ? +to : all.length - 1;
+	r.writeHead(206, {'content-range': `bytes ${from}-${end}/${all.length}`}); r.end(all.subarray(+from, end + 1));
+};
 const html = (side) => `<!doctype html><html lang="en-GB" class="platform-web platform-linux theme-dark window-focused" dir="ltr" style="--saturation-factor: 1; --user-select: none; --markup-strikethrough-color: color-mix(in srgb, currentColor 55%, transparent);"><head><style>:root { --font-size: 1rem; --chat-horizontal-padding: 1rem; --message-group-spacing: 1rem; }</style><link rel="stylesheet" href="/assets/window.css"><link rel="icon" href="data:,"></head><body><main style="padding: 24px"></main></body><script type="module">${side === 'original' ? `import '/original.js';` : `import * as g from '/rust/gallery.js'; await g.default(); window.gallery = g;`} window.ready = 1;</script></html>`;
 const server = http.createServer((q, r) => {
 	const u = decodeURIComponent(q.url.split('?')[0]);
 	if (u === '/o' || u === '/r') return r.setHeader('content-type', 'text/html'), r.end(html(u === '/o' ? 'original' : 'rust'));
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
+	// Pictures, recordings and videos of messages; 404 is one that is gone.
+	if (/^\/media\/(attachments|previews|gifs)\/(?!404)/.test(u)) return media(u, q, r);
 	const f = /^\/(original\.js|rust\/)/.test(u) ? dir + u : dir + '/page' + u;
 	r.setHeader('content-type', types[f.split('.').pop()] ?? 'application/octet-stream');
 	fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r);
@@ -109,7 +127,6 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		if (x !== y) problem += `\n   callbacks: ${JSON.stringify(x)}\n   Rust:      ${JSON.stringify(y)}`;
 		if (a.join('\n') !== b.join('\n')) {
 			fs.writeFileSync(dir + '/a.txt', a.join('\n')); fs.writeFileSync(dir + '/b.txt', b.join('\n'));
-			const {spawnSync} = await import('node:child_process');
 			const lines = spawnSync('diff', ['-U0', dir + '/a.txt', dir + '/b.txt'], {encoding: 'utf8'}).stdout.split('\n').slice(2).filter((l) => /^[-+]/.test(l));
 			problem += `\n   ${lines.length} lines differ (- original, + Rust)\n   ` + lines.slice(0, show ? 60 : 8).map((l) => l.slice(0, show ? 700 : 330)).join('\n   ');
 		}

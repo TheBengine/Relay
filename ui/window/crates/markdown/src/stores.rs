@@ -6,6 +6,9 @@
 //! The answers of [`Lookup`] from the window's stores.
 
 use crate::lookup::{AppLink, Channel, Emoji, Guild, Lookup, Role, Settings};
+use crate::text::parse_cache::parse_markdown_content;
+use crate::text::plaintext::{render_ast_to_plaintext, PlaintextOptions};
+use markdown_ast::MarkdownContext;
 use base::{tr, Id, Permissions, Str};
 use icons::*;
 use rx::Obs;
@@ -30,6 +33,18 @@ pub struct Stores;
 /// Once at the start, after the stores.
 pub fn start() {
     crate::lookup::fill(Stores);
+    slots::PLAINTEXT_PREVIEW.fill(|preview: slots::PlaintextPreview| {
+        let options = PlaintextOptions {
+            channel_id: Some(preview.channel_id),
+            preserve_markdown: !preview.spoken,
+            hide_spoilers: true,
+            hidden_spoiler_text: preview.spoken.then(|| tr!("spoiler")),
+            include_emoji_names: true,
+            mention_channels: Some(preview.mention_channels),
+            ..Default::default()
+        };
+        render_ast_to_plaintext(&parse_markdown_content(&preview.content, MarkdownContext::StandardWithoutJumbo), &options).into()
+    });
 }
 
 impl Lookup for Stores {
@@ -63,8 +78,9 @@ impl Lookup for Stores {
     fn selected_guild(&self) -> Option<Id> {
         selected_guild().selected_guild_id()
     }
-    fn emoji(&self, _emoji: Id) -> Option<Emoji> {
-        None // TODO: `Emoji.getEmojiById`, when `state::emoji` holds them.
+    fn emoji(&self, emoji: Id) -> Option<Emoji> {
+        let emoji = state::emoji().get_emoji_by_id(emoji)?;
+        Some(Emoji { id: emoji.id?, guild_id: emoji.guild_id, name: emoji.name.clone(), animated: emoji.animated })
     }
     fn can_manage_messages(&self, channel: Id) -> bool {
         permission().can(Permissions::MANAGE_MESSAGES, permissions::permission::On::Channel(channel))

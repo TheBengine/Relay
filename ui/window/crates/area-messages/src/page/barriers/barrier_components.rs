@@ -33,7 +33,7 @@ pub fn BarrierBase(message: Node, action: Node, icon: Node, channel: Option<Rc<C
                     <div ref={status_rail_left} className={wrapper_styles::statusRailLeft}
                         data-flx="channel.barriers.barrier-components.barrier-base.status-rail-left">
                         <div className={wrapper_styles::statusTypingSlot} data-flx="channel.barriers.barrier-components.barrier-base.typing-slot">
-                            {slots::TYPING_USERS.call((channel.clone(), status_rail_left.into()))}
+                            {slots::TYPING_USERS_LINE.call((channel.clone(), status_rail_left.into()))}
                         </div>
                         {slots::TYPING_ANNOUNCER.call(channel)}
                     </div>
@@ -120,6 +120,7 @@ pub fn Barrier(kind: BarrierKind, channel: Option<Rc<Channel>>) -> Node {
         BarrierKind::AnnouncementFollow => (
             jsx! { <Trans>{tr!("Follow to get these announcements in a channel you choose.")}</Trans> },
             slots::CHANNEL_ICON.call(slots::ChannelIcon {
+                size: None,
                 channel: None,
                 kind: base::constants::channel_constants::channel_types::GUILD_ANNOUNCEMENT,
                 class_name: Str::default(),

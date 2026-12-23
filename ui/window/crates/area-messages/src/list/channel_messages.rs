@@ -391,7 +391,7 @@ fn CachedMessages(channel: Rc<Channel>, allow_auto_ack: bool) -> Node {
     } else {
         tr!("Messages in {channel_name}", channel_name = channel.name.clone().unwrap_or_default())
     };
-    let someone_types = slots::PRESENTABLE_TYPING_USERS.is_filled() && !slots::PRESENTABLE_TYPING_USERS.call(id).is_empty();
+    let someone_types = slots::TYPING_USERS.is_filled() && !slots::TYPING_USERS.call(id).is_empty();
     let composer_status_visible = someone_types || channel.rate_limit_per_user > 0;
     let is_shown = select_channel_messages_filler_visible(
         accessibility().use_reduced_motion(),

@@ -33,6 +33,7 @@ struct History {
     current: RefCell<Option<State>>,
     undo: RefCell<Vec<State>>,
     redo: RefCell<Vec<State>>,
+    max_depth: usize,
 }
 
 fn change_type(update: &Updated, prev: &State, composing: bool) -> Change {
@@ -208,7 +209,11 @@ impl History {
                 }
                 let current = self.current.borrow().clone();
                 if let Some(current) = current {
-                    self.undo.borrow_mut().push(current);
+                    let mut undo = self.undo.borrow_mut();
+                    undo.push(current);
+                    let extra = undo.len().saturating_sub(self.max_depth);
+                    undo.drain(..extra);
+                    drop(undo);
                     editor.dispatch(CAN_UNDO, true);
                 }
             }
@@ -241,7 +246,12 @@ impl History {
 
 /// Changes of the same kind within `delay` milliseconds are one step.
 pub fn register(editor: &Editor, delay: f64) -> Off {
-    let history = Rc::new(History::default());
+    register_with_depth(editor, delay, usize::MAX)
+}
+
+/// Keeps no more than `max_depth` steps.
+pub fn register_with_depth(editor: &Editor, delay: f64, max_depth: usize) -> Off {
+    let history = Rc::new(History { max_depth, ..History::default() });
     let judge = Judge {
         time: Cell::new(js_sys::Date::now()),
         change: Cell::new(Change::Other),

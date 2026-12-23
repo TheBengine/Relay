@@ -12,7 +12,7 @@ use css::ChannelIndexPage as styles;
 use shared::{ChannelChatLayout, ChannelViewScaffold};
 use state::component_bus::LAYOUT_RESIZED;
 use state::guild::guild_mature_content_agree::MatureContentGateReason;
-use state::{channels, guild_mature_content_agree, guilds, slots, Channel, Guild};
+use state::{channels, guild_mature_content_agree, guilds, slots, Channel};
 use std::rc::Rc;
 use view::prelude::*;
 
@@ -28,13 +28,13 @@ pub fn use_channel_panel_visibility(channel: Option<Id>, visible: bool) {
 }
 
 /// The results of the search, or the people, beside the messages.
-pub(super) fn side_panel(channel: &Rc<Channel>, guild: &Rc<Guild>, search: bool, members: bool, name: &'static str) -> Option<Node> {
+pub(super) fn side_panel(channel: &Rc<Channel>, search: bool, members: bool, name: &'static str) -> Option<Node> {
     if search {
         return Some(jsx! { <div className={styles::searchPanel} data-flx={name}>{slots::CHANNEL_SEARCH_RESULTS.call(channel.clone())}</div> });
     }
     // A Relay thread is open to everyone in its channel.
     let parent = channel.parent_id.filter(|_| channel.is_thread()).and_then(|parent| channels().get_channel(parent));
-    members.then(|| slots::CHANNEL_MEMBERS.call((parent.unwrap_or_else(|| channel.clone()), guild.clone())))
+    members.then(|| slots::CHANNEL_MEMBERS.call(parent.as_ref().unwrap_or(channel).id))
 }
 
 /// `ThreadSplitView`; without its owner just the page.
@@ -98,7 +98,7 @@ pub fn GuildChannelView(channel_id: Id, guild_id: Option<Id>) -> Node {
             chatArea={jsx! {
                 <ChannelChatLayout messages={jsx! { <ChannelMessages key={channel.id} channel={&channel} /> }} textarea={composer} />
             }}
-            sidePanel={side_panel(&channel, &guild, is_search_active, shows_members, "channel.channel-view.guild-channel-view.search-panel--2")}
+            sidePanel={side_panel(&channel, is_search_active, shows_members, "channel.channel-view.guild-channel-view.search-panel--2")}
             showMemberListDivider={shows_members}
         />
     };

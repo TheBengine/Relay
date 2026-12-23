@@ -209,7 +209,7 @@ pub fn VoiceChannelView(channel: Rc<Channel>, guild: Rc<Guild>, is_member_list_v
             className={cx![styles::channelGridVoiceCallActive, (is_surface_expanded, styles::channelGridVoiceCallExpanded)]}
             header={header}
             chatArea={chat}
-            sidePanel={side_panel(&channel, &guild, is_search_active, shows_members, "channel.channel-view.guild-channel-view.search-panel")}
+            sidePanel={side_panel(&channel, is_search_active, shows_members, "channel.channel-view.guild-channel-view.search-panel")}
             showMemberListDivider={shows_members}
             chatAreaInert={is_surface_expanded}
         />

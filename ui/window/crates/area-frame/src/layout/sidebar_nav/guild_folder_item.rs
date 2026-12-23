@@ -10,7 +10,7 @@ use super::use_guild_list_item_state::mention_count_aria;
 use super::voice_badge::VoiceBadge;
 use crate::awaiting::rail_items::{
     guild_folder_context_menu, guild_is_unread, is_folder_expanded, is_keyboard_activation_key, is_light_theme,
-    mention_count_for_guild, open_context_menu_from_event, toggle_folder_expanded, use_hover, AnimeFlx,
+    mention_count_for_guild, open_context_menu_from_event, toggle_folder_expanded, use_hover,
     MentionBadgeAnimated, FLX,
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
@@ -26,10 +26,15 @@ use state::Guild;
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
 use ui_base::focus_ring::{FocusRing, Offset};
-use ui_base::motion::{self, AnimatePresence, Initial, Transition};
+use ui_base::motion::{AnimePresence, AnimeSpan, Transition};
 use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition, TooltipSize};
 use view::prelude::*;
 use view::LazyText;
+
+ui_base::anime_element! {
+    FolderBackdrop "flx-app-guild-folder-backdrop"
+    FolderGuilds "flx-app-guild-folder-guilds"
+}
 
 fn yes(is: bool) -> Option<&'static str> {
     is.then_some("true")
@@ -123,10 +128,10 @@ pub fn GuildFolderItem(
     };
 
     let expanded_folder_background = is_expanded.then(|| jsx! {
-        <AnimeFlx
-            tag="flx-app-guild-folder-backdrop"
+        <FolderBackdrop
+            key="backdrop"
             className={styles::expandedFolderBackground}
-            from={if reduced { Initial::AtRest } else { Initial::from(faded.clone()) }}
+            from={(!reduced).then(|| faded.clone())}
             to={ui_base::target! { "opacity" => 1 }}
             tween={expand_transition()}
             leave={(!reduced).then_some(faded)}
@@ -138,12 +143,12 @@ pub fn GuildFolderItem(
             className={cx![FLX, guild_styles::guildIndicator]}
             data-flx="app.sidebar-nav.guild-folder-item.render-collapsed-folder-indicator.flx-app-guild-folder-indicator"
         >
-            <motion::Span
+            <AnimeSpan
                 className={guild_styles::guildIndicatorBar}
-                initial={false}
-                animate={indicator_target}
-                exit={ui_base::target! { "opacity" => if reduced { 1 } else { 0 } }}
-                transition={Transition::tween(if reduced { 0.0 } else { 0.2 }).ease([0.25, 0.1, 0.25, 1.0])}
+                from={false}
+                to={indicator_target}
+                leave={ui_base::target! { "opacity" => if reduced { 1 } else { 0 } }}
+                tween={Transition::tween(if reduced { 0.0 } else { 0.2 }).ease([0.25, 0.1, 0.25, 1.0])}
                 data-flx="app.sidebar-nav.guild-folder-item.render-collapsed-folder-indicator.anime-span"
             />
         </flx-app-guild-folder-indicator>
@@ -200,17 +205,17 @@ pub fn GuildFolderItem(
         }
     };
     let expanded_guilds = is_expanded.then(|| jsx! {
-        <AnimeFlx
-            tag="flx-app-guild-folder-guilds"
+        <FolderGuilds
+            key="guilds"
             className={styles::expandedGuilds}
-            from={if reduced { Initial::AtRest } else { Initial::from(raised.clone()) }}
+            from={(!reduced).then(|| raised.clone())}
             to={ui_base::target! { "opacity" => 1, "translateY" => "0rem" }}
             tween={expand_transition()}
             leave={(!reduced).then_some(raised)}
             data-flx="app.sidebar-nav.guild-folder-item.render-expanded-guilds.expanded-guilds"
         >
             {guilds.iter().enumerate().map(expanded_guild).collect::<Vec<_>>()}
-        </AnimeFlx>
+        </FolderGuilds>
     });
     let tooltip = move |()| {
         jsx! {
@@ -233,7 +238,7 @@ pub fn GuildFolderItem(
             data-selected={yes(is_selected)}
             data-hovered={yes(should_show_hover_state)}
         >
-            <AnimatePresence initial={false}>{expanded_folder_background}</AnimatePresence>
+            <AnimePresence enterOnMount={false}>{expanded_folder_background}</AnimePresence>
             <Tooltip position={TooltipPosition::Right} maxWidth={TooltipMaxWidth::Xl} size={TooltipSize::Large} text={LazyText::Make(Callback::new(tooltip))}>
                 <FocusRing
                     focusTarget={focusable_ref}
@@ -266,7 +271,7 @@ pub fn GuildFolderItem(
                         style={style! { "cursor" => drag_and_drop.is_dragging.then_some("grabbing") }}
                         data-flx="app.sidebar-nav.guild-folder-item.folder-header.toggle-expanded"
                     >
-                        <AnimatePresence>{collapsed_folder_indicator}</AnimatePresence>
+                        <AnimePresence>{collapsed_folder_indicator}</AnimePresence>
                         <flx-app-guild-folder-item-frame
                             className={cx![FLX, styles::relative]}
                             ref={focus_ring_target_ref}
@@ -281,7 +286,7 @@ pub fn GuildFolderItem(
                     </flx-app-guild-folder-item-toggle>
                 </FocusRing>
             </Tooltip>
-            <AnimatePresence initial={false}>{expanded_guilds}</AnimatePresence>
+            <AnimePresence enterOnMount={false}>{expanded_guilds}</AnimePresence>
         </flx-app-guild-folder-item>
     }
 }

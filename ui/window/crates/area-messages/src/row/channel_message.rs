@@ -181,12 +181,15 @@ pub fn ChannelMessage(
         message_focus().hold_context_focus(channel.id, message.id, Some(message.clone()), Some(channel.clone()));
         let link_url = get_context_menu_link_url(event.target_element());
         let menu = with!((message, channel, handle_delete) move |on_close: Callback| {
-            slots::MESSAGE_CONTEXT_MENU.call(MessageMenu {
+            slots::MESSAGE_MENU.call(MessageMenu {
                 message: message.clone(),
-                channel: channel.clone(),
+                source_channel: Some(channel.clone()),
                 link_url: link_url.clone(),
-                on_delete: handle_delete.clone(),
+                on_delete: Some(handle_delete.clone()),
                 on_close,
+                inline_media_items: None,
+                inline_sticker_items: None,
+                media_submenu: None,
             })
         });
         context_menu_commands::open_from_event(&event, menu, Default::default());

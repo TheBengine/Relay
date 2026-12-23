@@ -9,7 +9,7 @@ use super::message_avatar::MessageAvatar;
 use super::message_edit_content_utils::submit_edit;
 use super::message_timeout_indicator::MessageTimeoutIndicator;
 use super::message_username::MessageUsername;
-use super::message_view_context::{MessagePreviewContext, MessageViewContextValue, MESSAGE_VIEW_CONTEXT};
+use super::message_view_context::{MessageViewContextValue, MESSAGE_VIEW_CONTEXT};
 use super::reply_preview::ReplyPreview;
 use super::role_icon::RoleIcon;
 use super::timestamp_with_tooltip::TimestampWithTooltip;
@@ -26,7 +26,7 @@ use state::app::i18n_display_constants::SILENT_MENTION;
 use state::forum::forum_channel_utils::is_original_poster;
 use state::messaging::message_commands;
 use state::messaging::message_retry_utils::retry_failed_message;
-use state::slots::{self, EditingMessageInput, MessageParts, PreviewPlace};
+use state::slots::{self, EditingMessageInput, MessageAttachments};
 use state::user::date_formatting::get_relative_date_string;
 use state::user::nickname_utils::get_display_name;
 use state::{guild_members, guilds, message_edit, users, GuildMember, Message, User};
@@ -126,17 +126,12 @@ impl Drawn {
 
     fn attachments(&self) -> Node {
         let shown = &self.shown;
-        slots::MESSAGE_ATTACHMENTS.call(MessageParts {
-            channel: shown.channel.clone(),
+        slots::MESSAGE_ATTACHMENTS.call(MessageAttachments {
+            channel: Some(shown.channel.clone()),
             message: shown.message.clone(),
-            is_hovering: shown.is_hovering,
-            message_display_compact: shown.message_display_compact,
-            preview: shown.preview_context.map(|place| match place {
-                MessagePreviewContext::Settings => PreviewPlace::Settings,
-                MessagePreviewContext::ListPopout => PreviewPlace::ListPopout,
-            }),
+            is_preview: shown.preview_context.is_some(),
             suppress_message_actions: shown.suppress_message_actions,
-            handle_delete: shown.handle_delete.clone(),
+            handle_delete: Some(shown.handle_delete.clone()),
             on_popout_toggle: shown.on_popout_toggle.clone(),
         })
     }

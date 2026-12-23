@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What areas offer each other; keep it sorted by owner.
 
-use crate::{Channel, Guild, Message, User};
+use crate::emoji::emoji_types::FlatEmoji;
+use crate::user::account_gates::AccountGateResult;
+use crate::{Channel, Guild, GuildMember, Message, User};
+use base::wire::{self, ProfileBadgeResponse, VoiceState};
 use base::{Id, Str};
 use std::rc::Rc;
 use view::{Callback, ElementRef, Node, Ref};
@@ -16,8 +19,12 @@ crate::slots! {
     pub OPEN_DEEP_LINK(Str);
     pub OPEN_ROLES_PAGE(Id);
     pub SHOW_ACCESS_DENIED(());
+    /// `LogoutModal`: "Sign out?"
+    pub OPEN_LOGOUT(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
+    /// `showDmActionErrorModal`: why a conversation could not be opened.
+    pub DM_ACTION_ERROR(host::http::Error);
     /// `useFluxerDocumentTitle`, a hook: the parts of the title while the page that calls it is there.
     pub USE_DOCUMENT_TITLE(Vec<Str>);
 
@@ -30,6 +37,17 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
+    pub ASK_CHANNEL_GATE(ChannelGate);
+    /// Lists of invites are drawn from these.
+    pub INVITE_LIST_PART(InviteListPart) -> Node;
+    /// The communities this person can be invited to, by name.
+    pub INVITABLE_COMMUNITIES(Id) -> Vec<InvitableCommunity>;
+    /// Makes an invite and sends it to them.
+    pub INVITE_TO_COMMUNITY((Id, InvitableCommunity));
+    pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `InviteModal` of a channel.
+    pub OPEN_INVITE(Id);
     /// The bell in a channel's header.
     pub CHANNEL_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
     pub CHANNEL_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
@@ -38,36 +56,65 @@ crate::slots! {
     /// Direct messages and friends, with the page beside them; empty: the friends page.
     pub DM_LAYOUT(Node) -> Node;
     pub GUILD_MEMBERS_PAGE(Id) -> Node;
+    /// The members beside this channel, a community's or a group's.
+    pub CHANNEL_MEMBERS(Id) -> Node;
+    /// The menu of a person (first) in a group (second).
+    pub GROUP_DM_MEMBER_CONTEXT_MENU(MenuFor<(Id, Id)>) -> Node;
     pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
     pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
     pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
+    pub EDIT_GROUP(Id);
+    pub ADD_FRIENDS_TO_GROUP(Id);
+    /// The group and the person whose name in it changes.
+    pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// Asks first.
+    pub LEAVE_GROUP(Id);
     /// Above the first message with a person, in a group, and in the notes to oneself.
     pub DM_WELCOME_SECTION((Id, Rc<Channel>)) -> Node;
     pub GROUP_DM_WELCOME_SECTION(Rc<Channel>) -> Node;
     pub PERSONAL_NOTES_WELCOME_SECTION(Id) -> Node;
     /// `DMChannelView`: a direct message or a group, with its header.
     pub DM_CHANNEL_VIEW(Id) -> Node;
-    /// `ChannelMembers`, the list beside the messages.
-    pub CHANNEL_MEMBERS((Rc<Channel>, Rc<Guild>)) -> Node;
     /// "Create group DM" with the people of this channel chosen.
     pub OPEN_CREATE_GROUP_DM(Rc<Channel>);
-    pub OPEN_EDIT_GROUP(Id);
 
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    /// Instead of the page of a community with mature content nobody has agreed to yet.
+    pub MATURE_CONTENT_GATE(Id) -> Node;
+    /// Who writes in a channel now, without oneself and those one has blocked. Followed while drawing.
+    pub TYPING_USERS(Id) -> Vec<Rc<User>>;
+    /// "Anna is typing...", with the names as the message list writes them.
+    pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// The threads under a channel in the channel list.
+    pub SIDEBAR_THREADS(SidebarThreads) -> Node;
+    /// Activity and mentions in the threads under a channel.
+    pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
+
+    // P5 area-media
+    /// `MessageAttachments`: everything of a message below its text.
+    pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+
+    // P6 area-actions
+    /// `MessageReactions`: the row of reactions below a message.
+    pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
+    /// `MessageThreadChip`: the thread that hangs on a message.
+    pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
+    /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
+    pub MESSAGE_MENU(MessageMenu) -> Node;
     /// `SystemMessageUtils.stringify`: "Alex pinned a message to this channel"; nothing for a message somebody wrote.
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Messages`: everything said in a channel.
+    pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
     pub CHANNEL_BARRIER(Barrier) -> Node;
     /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.
     pub OPEN_CHANNEL_FOLLOW(Id);
 
     // P5 area-media
-    /// Files, embeds, forwarded messages, stickers and reactions below a message's text.
-    pub MESSAGE_ATTACHMENTS(MessageParts) -> Node;
     pub MESSAGE_POLL(Rc<Message>) -> Node;
     /// The line "the poll ended", with its result.
     pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
@@ -87,8 +134,6 @@ crate::slots! {
     /// What the inbox button opens.
     pub INBOX_POPOUT(()) -> Node;
     pub MESSAGE_ACTION_BAR(MessageActionBar) -> Node;
-    pub MESSAGE_CONTEXT_MENU(MessageMenu) -> Node;
-    pub MESSAGE_REACTIONS(Rc<Message>) -> Node;
     /// `getMessagePermissions`, the part a double click on a message asks for.
     pub MESSAGE_PERMISSIONS((Rc<Message>, Rc<Channel>)) -> Option<MessagePermissions>;
     /// "started a thread" and the first line in a thread, by the message's kind.
@@ -99,30 +144,49 @@ crate::slots! {
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
+    /// `openCreateThread`: a new thread in this channel, or on this message of it.
+    pub OPEN_CREATE_THREAD((Rc<Channel>, Option<Rc<Message>>));
     /// Above the first message of a thread.
     pub THREAD_WELCOME_SECTION(Rc<Channel>) -> Node;
 
     // P7 area-composer
     /// Takes files dropped on or pasted into the messages of a channel.
     pub UPLOAD_MANAGER(UploadManager) -> Node;
-    /// `usePresentableTypingUsers`: who is writing in a channel, as far as they are known. Followed while drawing.
-    pub PRESENTABLE_TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// `ChannelTextarea`; `true`: a call covers it.
     pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
     /// `TypingUsers`, told in what it may overflow.
-    pub TYPING_USERS((Rc<Channel>, ElementRef)) -> Node;
+    pub TYPING_USERS_LINE((Rc<Channel>, ElementRef)) -> Node;
     pub TYPING_ANNOUNCER(Rc<Channel>) -> Node;
     /// Instead of a message's text while it is edited.
     pub EDITING_MESSAGE_INPUT(EditingMessageInput) -> Node;
 
+    // P7 area-composer
+    /// `MessageUploadProgress`: instead of the files of a message that is on its way.
+    pub MESSAGE_UPLOAD_PROGRESS(MessageUpload) -> Node;
+
     // P8 area-pickers
+    /// `ExpressionPickerPopout`: emojis, GIFs, media and stickers, on the page of `expression_picker()`.
+    pub EXPRESSION_PICKER(ExpressionPicker) -> Node;
+    /// `ExpressionInfoPopout` around a sticker in a message.
+    pub STICKER_POPOUT(StickerPopout) -> Node;
+    /// `StickerInlineMenuItems`
+    pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
+    /// Whether a picture or GIF is among the favorites; followed while drawing.
+    pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
+    /// Takes it out, or asks for a name and puts it in.
+    pub TOGGLE_MEDIA_FAVORITE(MediaFavorite);
     /// `checkEmojiAvailability`: given when this custom emoji cannot be used in the channel, with why if that is known.
     pub EMOJI_LOCK((Id, Rc<Channel>)) -> Option<Option<Str>>;
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
     pub EMOJI_MENU(EmojiMenu);
+    /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
+    pub EMOJI_PICKER(EmojiPick) -> Node;
+    /// `GifPickerSelectModal`: a GIF to use as a picture.
+    pub GIF_PICKER(GifPick);
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
+    pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
@@ -133,27 +197,63 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
+    /// The same beside the member list, where it slides the other way.
+    pub MEMBER_POPOUT(MemberPopout) -> Node;
+    pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
+    pub VOICE_ACTIVITY_CARD(VoiceActivity) -> Node;
     /// `PreloadableUserPopout` around a message's name or avatar, with the menu of a right click.
     pub AUTHOR_POPOUT(AuthorPopout) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
+    /// `UserProfileBadges`
+    pub PROFILE_BADGES(ProfileBadges) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
-    pub OPEN_ADD_FRIENDS_TO_GROUP(Id);
+    /// `RelationshipActionUtils`; all but a request ask first.
+    pub CHANGE_RELATIONSHIP(ChangeRelationship);
+    pub CHANGE_FRIEND_NICKNAME(Id);
+    /// A line about a person that several menus have.
+    pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
+    pub USER_MENU_ITEM(UserMenuItem) -> Node;
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
+
+    /// What others see of me, beside the fields that change it.
+    pub PROFILE_PREVIEW(ProfilePreview) -> Node;
 
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
+    /// The tab and the part of it to begin with, such as `("my_profile", "profile-badges")`.
+    pub OPEN_USER_SETTINGS_SECTION((&'static str, Str));
+    /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
+    pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `AccountGateSlate`: what the account needs before it can do this.
+    pub ACCOUNT_GATE(AccountGateResult) -> Node;
+    /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.
+    pub CHOOSE_IMAGE(ChooseImage);
 
     // P12 area-preferences
     pub QUICK_CSS_EDITOR(()) -> Node;
+    /// `RecordDebugModal`, in developer mode.
+    pub RECORD_DEBUG(RecordDebug);
     pub NEKO(()) -> Node;
+    /// A theme somebody shared, by the code in its address.
+    pub OPEN_SHARED_THEME(Str);
 
     // P13 area-community
+    /// `MatureMediaGateDetailsModal`: why a picture is not shown.
+    pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+    /// `InviteAcceptModal`, by the code of the invitation.
+    pub ACCEPT_INVITE(Str);
+    /// `GuildSettingsModal`, at a tab.
+    pub OPEN_GUILD_SETTINGS((Id, Option<&'static str>));
+    /// `ChannelSettingsModal`, at a tab; also of a category.
+    pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
     /// "Voice connected" above the user area.
@@ -169,12 +269,33 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    /// Is this person in the call of this conversation?
+    pub CALL_PARTICIPANT((Id, Id)) -> bool;
+    /// Rings, in a direct conversation or a group.
+    pub START_CALL(Id);
+    pub JOIN_VOICE(JoinVoice);
+    /// How many are in a voice channel. Followed while drawing.
+    pub VOICE_USER_COUNT(VoiceChannel) -> u32;
+    /// Below a voice channel in the channel list.
+    pub VOICE_PARTICIPANTS(VoiceChannel) -> Node;
+    /// Below a closed category: who is in its voice channels.
+    pub COLLAPSED_VOICE_PARTICIPANTS((Id, Vec<Id>)) -> Node;
+    /// The same below the one channel one is in.
+    pub COLLAPSED_VOICE_AVATARS(VoiceChannel) -> Node;
+    /// Makes the call small, so that the messages below it show.
+    pub SHOW_CHAT_OF_CALL(Id);
+    /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
+    pub CALL_ENCRYPTED(Id) -> bool;
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
     pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
     pub CALL_BUTTONS(Rc<Channel>) -> Node;
     /// What a voice or stage channel needs to know of its call, a hook. Called for every channel of a community.
     pub USE_CHANNEL_CALL(Rc<Channel>) -> ChannelCall;
+    /// The same for a direct conversation or a group, with what shows while this computer is not in the call.
+    pub USE_DIRECT_CALL(Rc<Channel>) -> DirectCall;
     /// `ChannelCompactCallSurface`
     pub COMPACT_CALL_SURFACE(CompactCallSurface) -> Node;
     /// `VoiceCallView` over the whole page.
@@ -217,6 +338,12 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// The Sounds part of Voice & video, with the name the menu scrolls to.
+    pub RELAY_SOUNDS_SECTION(Str) -> Node;
+    /// "Check access", at the end of a channel's permissions.
+    pub RELAY_ACCESS_CHECK(Id) -> Node;
+    /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
+    pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
     /// Compare security codes with one person.
@@ -227,6 +354,67 @@ crate::slots! {
     pub OPEN_RELAY_SOUND_SETUP(Callback<()>);
     /// Once, after the first page is shown.
     pub START_RELAY(());
+}
+
+#[derive(Clone)]
+pub struct EditingMessageInput {
+    pub channel: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub on_cancel: Callback<()>,
+    pub on_submit: Callback<Str>,
+}
+/// The picker beside a text field.
+#[derive(Clone)]
+pub struct ExpressionPicker {
+    pub channel: Id,
+    /// No GIFs, media and stickers: `visibleTabs={['emojis']}`.
+    pub only_emojis: bool,
+    /// The emoji, and whether Shift was held: then the picker stays.
+    pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
+    pub on_close: Callback<()>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VoiceChannel {
+    pub guild: Id,
+    pub channel: Id,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct JoinVoice {
+    pub guild: Id,
+    pub channel: Id,
+    /// Leaves another call without asking.
+    pub skip_confirm: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SidebarThreads {
+    pub guild: Id,
+    pub parent: Id,
+    pub collapsed: bool,
+}
+/// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
+#[derive(Clone)]
+pub struct EmojiPick {
+    pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
+    pub on_close: Callback,
+}
+#[derive(Clone)]
+pub struct GifPick {
+    pub title: Str,
+    pub on_select: Callback<web_sys::File>,
+}
+/// My profile as it will be; what is `None` is as it is saved.
+#[derive(Clone, PartialEq)]
+pub struct ProfilePreview {
+    pub user: Rc<User>,
+    pub avatar_url: Option<Str>,
+    pub banner_url: Option<Str>,
+    pub has_cleared_avatar: bool,
+    pub has_cleared_banner: bool,
+    pub bio: Str,
+    pub pronouns: Option<Str>,
+    pub accent_color: Option<u32>,
+    pub global_name: Option<Str>,
+    pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
 
 /// A context menu about something; `on_close` closes it.
@@ -253,6 +441,70 @@ pub struct CustomStatusShown {
     pub show_tooltip: bool,
     pub constrained: bool,
     pub animate_on_parent_hover: bool,
+}
+#[derive(Clone)]
+pub struct MessageAttachments {
+    pub message: Rc<Message>,
+    pub channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub handle_delete: Option<Callback<bool>>,
+    pub on_popout_toggle: Option<Callback<bool>>,
+    /// Shown somewhere else than in its channel: pins, search, a question before deleting.
+    pub is_preview: bool,
+    pub suppress_message_actions: bool,
+}
+#[derive(Clone)]
+pub struct MessageReactionsShown {
+    pub message: Rc<Message>,
+    pub is_preview: bool,
+    pub on_popout_toggle: Option<Callback<bool>>,
+}
+#[derive(Clone)]
+pub struct MessageUpload {
+    pub message: Rc<Message>,
+    pub attachment: base::wire::Attachment,
+}
+#[derive(Clone)]
+pub struct MessageMenu {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub on_delete: Option<Callback<bool>>,
+    pub on_close: Callback<()>,
+    /// The link, emoji or sticker under the mouse.
+    pub link_url: Option<Str>,
+    /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
+    pub inline_media_items: Option<Node>,
+    /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
+    pub inline_sticker_items: Option<Node>,
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    pub media_submenu: Option<Node>,
+}
+#[derive(Clone)]
+pub struct StickerPopout {
+    pub sticker: base::wire::MessageSticker,
+    pub preview_url: Str,
+    pub child: Node,
+}
+/// A picture, recording or GIF of a message (`useMediaFavorite`).
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct MediaFavorite {
+    pub channel_id: Option<Id>,
+    pub message_id: Option<Id>,
+    pub attachment_id: Option<Id>,
+    pub embed_index: Option<usize>,
+    pub default_name: Str,
+    pub default_alt_text: Option<Str>,
+    pub content_hash: Option<Str>,
+    /// A GIF, known by its address: kept without its bytes.
+    pub gif: Option<FavoriteGifMedia>,
+}
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct FavoriteGifMedia {
+    pub url: Str,
+    pub proxy_url: Str,
+    pub width: f64,
+    pub height: f64,
 }
 /// Own microphone and speaker as the user area shows them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -307,6 +559,12 @@ pub struct OpenChannel {
     pub mention: bool,
     pub shift: bool,
 }
+#[derive(Clone, PartialEq)]
+pub struct ChannelGate {
+    pub channel: Id,
+    pub guild: Option<Id>,
+    pub on_confirm: Callback,
+}
 /// `getInAppLinkAction`
 #[derive(Clone, PartialEq)]
 pub struct InAppLink {
@@ -322,6 +580,8 @@ pub struct ChannelIcon {
     pub kind: u32,
     pub class_name: Str,
     pub data_flx: Str,
+    /// `1rem` for the source's `sm`; `None`: as large as its class makes it.
+    pub size: Option<Str>,
 }
 #[derive(Clone)]
 pub struct ChannelMenu {
@@ -350,6 +610,35 @@ pub struct EmojiMenu {
     pub message: Option<Id>,
     pub event: web_sys::MouseEvent,
 }
+/// Somebody of a community, where a list shows them.
+#[derive(Clone)]
+pub struct MemberShown {
+    pub user: Rc<User>,
+    pub guild: Id,
+    pub channel: Option<Id>,
+    pub member: Option<Rc<GuildMember>>,
+}
+/// `PreloadableUserPopout` without its own context menu and without a backdrop.
+#[derive(Clone)]
+pub struct MemberPopout {
+    pub user: Rc<User>,
+    pub guild: Option<Id>,
+    pub member: Option<Rc<GuildMember>>,
+    pub channel: Id,
+    pub child: Node,
+}
+/// `UserVoiceActivity`
+#[derive(Clone, PartialEq)]
+pub struct VoiceActivity {
+    pub voice_state: Rc<VoiceState>,
+    pub connection: Str,
+    pub guild: Option<Id>,
+    pub channel: Id,
+    pub is_streaming: bool,
+    pub stream_key: Option<Str>,
+    pub participants: Vec<Id>,
+    pub participant_users: Vec<Rc<User>>,
+}
 /// `PreloadableUserPopout` around whatever stands for the person.
 #[derive(Clone)]
 pub struct UserPopout {
@@ -357,6 +646,85 @@ pub struct UserPopout {
     pub guild: Option<Id>,
     pub position: &'static str,
     pub child: Node,
+}
+#[derive(Clone)]
+pub enum InviteListPart {
+    /// `InviteDateToggle`
+    DateToggle { show_created: bool, on_toggle: Callback<bool> },
+    /// `InviteListHeader`
+    Header { show_created: bool },
+    /// `InviteListItem`
+    Item { invite: Rc<wire::Invite>, show_created: bool, on_revoke: Callback<Str> },
+}
+#[derive(Clone, PartialEq, Debug)]
+pub struct InvitableCommunity {
+    pub guild: Id,
+    pub name: Str,
+    /// The channel an invite is made for.
+    pub channel: Id,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RelationshipChange {
+    SendRequest,
+    AcceptRequest,
+    /// Takes one's own request back, unasked.
+    CancelRequest,
+    /// Turns down somebody's request, unasked.
+    IgnoreRequest,
+    RemoveFriend,
+    Block,
+    Unblock,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ChangeRelationship {
+    pub user: Id,
+    pub change: RelationshipChange,
+    /// Shift was held: it is not asked (`shouldBypassRelationshipConfirmation`).
+    pub bypass_confirm: bool,
+}
+/// `UserMenuItems`, `RelationshipMenuItems` and `VoiceParticipantMenuItems`, each by its name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UserMenuItemKind {
+    UserProfile,
+    MentionUser,
+    MessageUser,
+    StartVoiceCall,
+    StartVideoCall,
+    RemoveFriend,
+    AddNote,
+    ChangeFriendNickname,
+    InviteToCommunity,
+    RelationshipAction,
+    BlockUser,
+    UnblockUser,
+    DebugUser,
+    ParticipantVolumeSlider,
+    LocalMuteParticipant,
+    EntranceSoundListener,
+}
+#[derive(Clone)]
+pub struct UserMenuItem {
+    pub kind: UserMenuItemKind,
+    pub user: Rc<User>,
+    pub guild: Option<Id>,
+    pub on_close: view::Callback<()>,
+}
+#[derive(Clone)]
+pub struct ChooseImage {
+    /// `guild_icon`, `avatar`, `banner`...: which files are taken (`AssetFormatPolicy`).
+    pub policy: &'static str,
+    /// `AssetType`: how it is cut.
+    pub crop: &'static str,
+    pub title: Str,
+    pub animated: bool,
+    /// The picture as a `data:` address.
+    pub on_done: Callback<Str>,
+}
+#[derive(Clone)]
+pub struct RecordDebug {
+    pub label: Str,
+    pub title: Str,
+    pub record: serde_json::Value,
 }
 /// `ChannelHeader`. What it is told of the search comes from `CHANNEL_SEARCH`.
 #[derive(Clone, Default)]
@@ -423,6 +791,23 @@ pub struct ChannelCallCommands {
     pub close_fullscreen: Callback,
     pub set_expanded: Callback<bool>,
 }
+/// `useCallHeaderState` and the surfaces of `DMChannelView`.
+#[derive(Clone, Default)]
+pub struct DirectCall {
+    /// There is a call, and its controls are not hidden.
+    pub ongoing: bool,
+    pub call: ChannelCall,
+    /// The bar with `CallParticipantsRow` and `CallControls`, that can be made higher, for who is not in the call.
+    pub banner: Node,
+    /// `CallParticipantsRow`, of the class it is given in the small call view.
+    pub participants: Node,
+}
+#[derive(Clone)]
+pub struct ProfileBadges {
+    pub badges: Rc<[base::wire::ProfileBadgeResponse]>,
+    pub max_visible: usize,
+    pub is_modal: bool,
+}
 #[derive(Clone)]
 pub struct CompactCallSurface {
     pub channel: Rc<Channel>,
@@ -447,25 +832,6 @@ pub struct StagePrejoin {
     pub on_join: Callback,
     pub submitting: bool,
 }
-/// What `MessageAttachments` reads from `MessageViewContext`.
-#[derive(Clone)]
-pub struct MessageParts {
-    pub channel: Rc<Channel>,
-    pub message: Rc<Message>,
-    pub is_hovering: bool,
-    pub message_display_compact: bool,
-    /// In the settings or in a list, and then whether it is the list.
-    pub preview: Option<PreviewPlace>,
-    pub suppress_message_actions: bool,
-    /// `true`: without asking.
-    pub handle_delete: Callback<bool>,
-    pub on_popout_toggle: Option<Callback<bool>>,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PreviewPlace {
-    Settings,
-    ListPopout,
-}
 #[derive(Clone)]
 pub struct MessageActionBar {
     pub message: Rc<Message>,
@@ -475,26 +841,10 @@ pub struct MessageActionBar {
     pub handle_delete: Callback<bool>,
     pub on_popout_toggle: Callback<bool>,
 }
-#[derive(Clone)]
-pub struct MessageMenu {
-    pub message: Rc<Message>,
-    pub channel: Rc<Channel>,
-    /// The link, emoji or sticker under the mouse.
-    pub link_url: Option<Str>,
-    pub on_delete: Callback<bool>,
-    pub on_close: Callback<()>,
-}
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct MessagePermissions {
     pub can_send_messages: bool,
     pub can_edit_message: bool,
-}
-#[derive(Clone)]
-pub struct EditingMessageInput {
-    pub channel: Rc<Channel>,
-    pub message: Rc<Message>,
-    pub on_cancel: Callback<()>,
-    pub on_submit: Callback<Str>,
 }
 #[derive(Clone)]
 pub struct AuthorPopout {

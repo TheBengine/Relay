@@ -33,8 +33,6 @@ crate::slots! {
     pub TOAST(Toast);
     pub CONFIRM(Confirm);
     pub ERROR_DIALOG(ErrorDialog);
-    /// A sound by its name in the source.
-    pub PLAY_SOUND(Str);
     /// Goes to a path of the router (`RouterUtils.transitionTo`).
     pub NAVIGATE(Str);
     /// The name that stands first in the title of the page (`setDocumentTitleProductName`).

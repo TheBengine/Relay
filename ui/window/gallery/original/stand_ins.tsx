@@ -12,7 +12,7 @@ export const MessageActionBar = ({message, isActive, onPopoutToggle, handleDelet
 export const MessageAttachments = () => {
 	const {message, isHovering, messageDisplayCompact, previewContext, suppressMessageActions} = useMessageViewContext();
 	return (
-		<div data-part="attachments" data-count={message.attachments.length} data-hovering={yes(isHovering)} data-compact={yes(messageDisplayCompact)} data-preview={previewContext} data-suppress={yes(suppressMessageActions)} />
+		<div data-part="attachments" data-count={message.attachments.length} data-preview={yes(previewContext)} data-suppress={yes(suppressMessageActions)} />
 	);
 };
 export const PreloadableUserPopout = ({user, isWebhook, webhookId, guildId, channelId, message, onPopoutOpen, children}: any) => (

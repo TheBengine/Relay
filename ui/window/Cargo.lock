@@ -76,6 +76,8 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -97,6 +99,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -138,6 +141,7 @@ dependencies = [
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "shared",
@@ -146,6 +150,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -184,12 +189,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -354,12 +361,15 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -519,6 +529,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-media",
  "area-messages",
  "base",
  "css",
@@ -677,6 +688,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -952,6 +965,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

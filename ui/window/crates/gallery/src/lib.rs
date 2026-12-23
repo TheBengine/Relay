@@ -12,6 +12,7 @@ mod dialogs;
 mod forms;
 mod list;
 mod markdown;
+mod media;
 mod menus;
 mod messages;
 mod page;
@@ -62,7 +63,7 @@ fn all() -> impl Iterator<Item = &'static Scene> {
 
 #[wasm_bindgen]
 pub fn names() -> Vec<String> {
-    all().map(|(name, _)| name.to_string()).chain(markdown::names()).collect()
+    all().map(|(name, _)| name.to_string()).chain(markdown::names()).chain(media::names()).collect()
 }
 #[wasm_bindgen]
 pub fn take_log() -> String {
@@ -72,6 +73,7 @@ pub fn take_log() -> String {
 pub fn show(name: &str, element: web::Element) {
     let shown = match all().find(|(known, _)| *known == name) {
         Some((_, scene)) => jsx! { <Shown scene={*scene} /> },
+        None if name.starts_with("media/") => jsx! { <media::Shown name={Str::from(name.to_owned())} /> },
         None => jsx! { <markdown::Texts name={Str::from(name.to_owned())} /> },
     };
     let style = IconStyle { color: "currentColor".into(), weight: Weight::Fill, size: None };

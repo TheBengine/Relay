@@ -13,7 +13,7 @@ use base::{wire, Id};
 use serde::Deserialize;
 use state::app::runtime_config_snapshot::{InstanceAppPublic, RuntimeConfigSnapshot};
 use state::messaging::messaging_message::MessageOptions;
-use state::slots::{self, PreviewPlace};
+use state::slots;
 use state::{
     channels, guild_members, guilds, message_edit, message_references, relationships,
     runtime_config, user_settings, users, Channel, Message,
@@ -79,13 +79,9 @@ fn fill_slots() {
         }
     });
     slots::MESSAGE_ATTACHMENTS.fill(|parts| {
-        let preview = parts.preview.map(|place| match place {
-            PreviewPlace::Settings => "SETTINGS",
-            PreviewPlace::ListPopout => "LIST_POPOUT",
-        });
         jsx! {
-            <div data-part="attachments" data-count={parts.message.attachments.len()} data-hovering={yes(parts.is_hovering)}
-                data-compact={yes(parts.message_display_compact)} data-preview={preview}
+            <div data-part="attachments" data-count={parts.message.attachments.len()}
+                data-preview={yes(parts.is_preview)}
                 data-suppress={yes(parts.suppress_message_actions)} />
         }
     });
@@ -110,7 +106,7 @@ fn fill_slots() {
         }
     });
     slots::MESSAGE_REACTIONS
-        .fill(|message| jsx!(<div data-part="reactions" data-message={message.id.to_string()} />));
+        .fill(|shown| jsx!(<div data-part="reactions" data-message={shown.message.id.to_string()} />));
     slots::MESSAGE_POLL
         .fill(|message| jsx!(<div data-part="poll" data-message={message.id.to_string()} />));
 }

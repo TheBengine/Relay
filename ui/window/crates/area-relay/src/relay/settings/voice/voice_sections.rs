@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/relay/settings/voice/VoiceSections.tsx
 
-//! The parts of Relay's Voice & video settings. Every control edits the draft.
-//! Only what "Set up your sound" shows too is here yet; the rest comes with the settings window.
+//! "Input and output" of Relay's Voice & video settings; "Set up your sound" shows it too. The page's other parts
+//! are in the files beside this one. Every control edits the draft.
 
-use crate::relay::components::relay_controls::{ChoiceRow, FieldError, LevelMeter, Note, SliderRow};
+use crate::relay::components::relay_controls::{choice, ChoiceRow, FlowOption, FieldError, LevelMeter, Note, SliderRow};
 use crate::relay::screens::open_sound_setup;
 use crate::relay::state::audio_types::{AudioCatalog, AudioSnapshot};
 use crate::relay::state::relay_audio_settings::relay_audio;
@@ -34,18 +34,20 @@ struct DeviceList {
     outputs: Vec<Device>,
 }
 
-fn device_options(list: &[Device], saved: Option<&Str>) -> Vec<(Str, Str)> {
-    let mut options = vec![(Str::default(), Str::Static("Windows default"))];
-    options.extend(list.iter().map(|device| (device.name.clone(), device.label.clone().unwrap_or_else(|| device.name.clone()))));
-    if let Some(saved) = saved.filter(|saved| !saved.is_empty() && options.iter().all(|(value, _)| value != *saved)) {
+fn device_options(list: &[Device], saved: Option<&Str>) -> Vec<FlowOption> {
+    let mut options = vec![choice(Str::default(), "Windows default".into())];
+    options.extend(list.iter().map(|device| {
+        choice(device.name.clone(), device.label.clone().unwrap_or_else(|| device.name.clone()))
+    }));
+    if let Some(saved) = saved.filter(|saved| !saved.is_empty() && options.iter().all(|option| option.value != **saved)) {
         let label = if saved.starts_with("wasapi:") {
             "Selected device (not connected)".into()
-        } else if options.iter().any(|(_, label)| label == saved) {
+        } else if options.iter().any(|option| option.label == *saved) {
             saved.clone()
         } else {
             format!("{saved} (not connected)").into()
         };
-        options.push((saved.clone(), label));
+        options.push(choice(saved.clone(), label));
     }
     options
 }

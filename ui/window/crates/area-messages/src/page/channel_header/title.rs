@@ -81,7 +81,7 @@ fn dm_title(channel: &Rc<Channel>, data: &ChannelHeaderData) -> Option<Node> {
 fn group_title(channel: &Rc<Channel>, data: &ChannelHeaderData) -> Node {
     let channel = channel.clone();
     let id = channel.id;
-    let edit = move || slots::OPEN_EDIT_GROUP.call(id);
+    let edit = move || slots::EDIT_GROUP.call(id);
     let menu = with!((channel) move |e: MouseEvent| {
         stop(&e);
         open_from_event(&e, with!((channel) move |on_close: Callback| {

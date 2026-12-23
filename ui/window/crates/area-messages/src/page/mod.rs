@@ -47,6 +47,7 @@ pub(crate) fn register() {
 /// `<ChannelIcon channel={channel} .../>`
 pub(crate) fn channel_icon(channel: &state::Channel, class_name: impl Into<Str>, data_flx: &'static str) -> Node {
     slots::CHANNEL_ICON.call(slots::ChannelIcon {
+        size: None,
         channel: Some(channel.id),
         kind: channel.kind,
         class_name: class_name.into(),

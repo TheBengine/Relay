@@ -52,11 +52,13 @@ pub fn use_channel_hover_preload(channel: Option<Rc<Channel>>, guild: Option<Id>
     ChannelHoverPreload { schedule_channel_preload, cancel_channel_preload, preload_channel_now }
 }
 
-// Wait for `state::messaging`.
-
 /// `MessagingMessages.preloadLatestPage`; false when they are there already
-fn preload_latest_page(_channel: Id, _guild: Option<Id>) -> bool {
-    true
+pub fn preload_latest_page(channel: Id, guild: Option<Id>) -> bool {
+    state::messaging_messages().preload_latest_page(channel, guild)
 }
 /// `MessageCommands.ensureMembersForMessages(MessagingMessages.getCachedMessages(channelId))`
-fn ensure_members_for_cached_channel_messages(_channel: Id) {}
+pub fn ensure_members_for_cached_channel_messages(channel: Id) {
+    let Some(cached) = state::messaging_messages().get_cached_messages(channel) else { return };
+    let messages = cached.to_array();
+    view::spawn(async move { state::messaging::message_commands::ensure_members_for_messages(&messages).await });
+}

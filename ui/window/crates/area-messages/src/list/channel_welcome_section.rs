@@ -31,6 +31,7 @@ pub fn ChannelWelcomeSection(channel: Rc<Channel>) -> Node {
         visitor.account_tier() != account_tiers::VERIFIED && channel.created_at() < base::time::now() - days * MS_PER_DAY
     });
     let icon = ChannelIcon {
+        size: None,
         channel: Some(channel.id),
         kind: channel.kind,
         class_name: styles::iconSize.into(),

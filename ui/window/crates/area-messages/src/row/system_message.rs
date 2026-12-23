@@ -51,7 +51,11 @@ pub fn SystemMessage(
     let more = |suffix: &str| {
         let reactions = shows_reactions.then(|| jsx! {
             <div className={styles::container} data-flx={format!("channel.system-message.container{suffix}")}>
-                {slots::MESSAGE_REACTIONS.call(message.clone())}
+                {slots::MESSAGE_REACTIONS.call(slots::MessageReactionsShown {
+                    message: message.clone(),
+                    is_preview: false,
+                    on_popout_toggle: None,
+                })}
             </div>
         });
         let additional = additional_content.clone().map(|content| jsx! {

@@ -62,7 +62,7 @@ fn user_profile_page(props: RouteProps) -> Node {
     Node::Empty
 }
 
-/// The community is asked of the whole address: a layout's own piece of it names nothing once a channel follows.
+/// The address of the page inside: as in the source, the pattern of a layout answers only its own address.
 fn channels_layout(_: RouteProps, page: Node) -> Node {
     match router::use_params().get("guildId").and_then(|id| Id::parse(id)) {
         Some(Id::ME) => slots::DM_LAYOUT.call(page),
@@ -162,10 +162,10 @@ fn emails_only(context: &RouteContext) -> Entered {
 }
 
 fn open_invite(code: &str) {
-    slots::OPEN_DEEP_LINK.call(format!("/invite/{code}").into());
+    slots::ACCEPT_INVITE.call(code.to_owned().into());
 }
 fn open_theme(id: &str) {
-    slots::OPEN_DEEP_LINK.call(format!("/theme/{id}").into());
+    slots::OPEN_SHARED_THEME.call(id.to_owned().into());
 }
 
 /// Relay has one page for all of it, which reads the address itself.
