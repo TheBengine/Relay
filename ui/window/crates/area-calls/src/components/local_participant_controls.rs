@@ -18,7 +18,7 @@ use ui_base::tooltip::Tooltip;
 use view::prelude::*;
 
 /// `@fluxer/constants/src/LimitConstants`
-const VOICE_CHANNEL_CAMERA_USER_LIMIT: u32 = 25;
+pub const VOICE_CHANNEL_CAMERA_USER_LIMIT: u32 = 25;
 const LOGGER: Logger = Logger::new("VoiceConnectionStatus");
 
 /// Whether the camera or the screen of this window can be shared now.
