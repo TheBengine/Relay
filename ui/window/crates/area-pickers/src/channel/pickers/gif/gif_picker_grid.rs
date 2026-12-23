@@ -69,7 +69,7 @@ pub fn GifPickerGrid(
                     use_saved_media_for_gif_favorites: favorite_gif().save_gif_favorites_as_saved_media(),
                     include_favorites_tile,
                     preview_seed: store.featured_favorite_preview_seed(),
-                    favorite_title: tr!("Favorites"),
+                    favorite_title: tr!("Favourites"),
                     trending_title: tr!("Trending GIFs"),
                 })
             } else {

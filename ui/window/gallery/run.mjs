@@ -44,6 +44,8 @@ const server = http.createServer((q, r) => {
 	if (u === '/o' || u === '/r') return r.setHeader('content-type', 'text/html'), r.end(html(u === '/o' ? 'original' : 'rust'));
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
+	// Pictures of people and communities; "lost" is none, a moving one ("a_...") looks another way.
+	if (/^\/media\/(avatars|icons|guilds)\//.test(u)) return r.setHeader('content-type', types.svg), r.end(u.includes('lost') ? 'nothing' : `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path fill="${u.includes('/a_') ? 'crimson' : 'teal'}" d="M0 0h64v64H0z"/><circle cx="24" cy="24" r="20" fill="gold"/></svg>`);
 	// Pictures, recordings and videos of messages; 404 is one that is gone.
 	if (/^\/media\/(attachments|previews|gifs|stickers)\/(?!404)/.test(u)) return media(u, q, r);
 	const asked = /^\/api\/v1(\/.*)/.exec(u);
@@ -121,15 +123,15 @@ const act = (p, step) => {
 		default: throw new Error('no such step: ' + step);
 	}
 };
-const same = async (buffers) => sides[0].evaluate(async (list) => {
+const same = async (buffers, most = 24) => sides[0].evaluate(async ([list, most]) => {
 	const [a, b] = await Promise.all(list.map(async (s) => {
 		const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob());
 		const context = new OffscreenCanvas(image.width, image.height).getContext('2d'); context.drawImage(image, 0, 0);
 		return context.getImageData(0, 0, image.width, image.height).data;
 	}));
-	let off = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24 || Math.abs(a[i + 1] - b[i + 1]) > 24 || Math.abs(a[i + 2] - b[i + 2]) > 24) off++;
+	let off = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > most || Math.abs(a[i + 1] - b[i + 1]) > most || Math.abs(a[i + 2] - b[i + 2]) > most) off++;
 	return off;
-}, buffers.map((b) => b.toString('base64')));
+}, [buffers.map((b) => b.toString('base64')), most]);
 
 let failed = 0, ran = 0;
 for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) => n.startsWith(o)))) {
@@ -148,7 +150,12 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		}
 		const shots = await Promise.all(sides.map((p) => p.screenshot({animations: 'disabled', caret: 'hide'})));
 		if (pictures) { fs.mkdirSync(pictures, {recursive: true}); shots.forEach((s, i) => fs.writeFileSync(`${pictures}/${name.replaceAll('/', '-')}-${at.replace(/\W+/g, '_').slice(0, 40)}-${i ? 'rust' : 'original'}.png`, s)); }
-		if (!shots[0].equals(shots[1])) { const off = await same(shots); if (off) problem += `\n   ${off} pixels differ`; }
+		if (!shots[0].equals(shots[1])) {
+			let off = await same(shots);
+			// The original against itself: up to a dozen pixels at the edges of masked pictures differ by up to 58.
+			if (off && off < 20) off = await same(shots, 64);
+			if (off) problem += `\n   ${off} pixels differ`;
+		}
 		// Something neither side found is part of the scene.
 		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));

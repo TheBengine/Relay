@@ -39,7 +39,7 @@ pub fn GifPickerHeader(
                 onKeyDown={key_down} />
         };
     }
-    let title = if machine.view() == View::Trending { tr!("Trending GIFs") } else { tr!("Favorite GIFs") };
+    let title = if machine.view() == View::Trending { tr!("Trending GIFs") } else { tr!("Favourite GIFs") };
     let import = on_import.map(|on_import| jsx! {
         <Tooltip text={tr!("Import GIFs")} position={TooltipPosition::Top}>
             <FocusRing offset={Offset::all(-2.0)}>

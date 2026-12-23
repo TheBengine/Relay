@@ -112,9 +112,9 @@ pub fn MediaOverlayActions(
     let has_message_actions = actions.on_view_post.is_some() || actions.on_reply.is_some() || actions.on_forward.is_some();
     let favorite = actions.on_favorite.map(|on_favorite| {
         let (weight, look, label) = if actions.is_favorited {
-            (Weight::Fill, Look::PrimaryActive, tr!("Remove from favorites"))
+            (Weight::Fill, Look::PrimaryActive, tr!("Remove from favourites"))
         } else {
-            (Weight::Bold, Look::Default, tr!("Add to favorites"))
+            (Weight::Bold, Look::Default, tr!("Add to favourites"))
         };
         jsx! {
             <OverlayTooltipButton icon={StarIcon::ICON} weight={weight} look={look} label={label} onClick={Some(on_favorite)}
@@ -154,7 +154,7 @@ pub fn MediaOverlayActions(
             {zoom.is_some().then(|| jsx! {
                 <>
                     {zoom_button(ArrowCounterClockwiseIcon::ICON, "messaging.media-modal.media-overlay-actions.rotate-ccw-icon",
-                        tr!("Rotate counterclockwise"), |zoom| &zoom.on_rotate_ccw, |_| true)}
+                        tr!("Rotate anticlockwise"), |zoom| &zoom.on_rotate_ccw, |_| true)}
                     {zoom_button(ArrowClockwiseIcon::ICON, "messaging.media-modal.media-overlay-actions.rotate-cw-icon",
                         tr!("Rotate clockwise"), |zoom| &zoom.on_rotate_cw, |_| true)}
                 </>

@@ -40,6 +40,7 @@ pub const SCENES: &[Scene] = &[
     ("forms/form-remote", form_remote),
     ("forms/form-textarea", form_textarea),
     ("forms/slider-shapes", slider_shapes),
+    ("forms/slider-tooltip", slider_tooltip),
     ("forms/slider-use", slider_use),
 ];
 
@@ -382,6 +383,19 @@ fn slider_shapes() -> Node {
             <Slider defaultValue={1.0} factoryDefaultValue={1.0} minValue={1.0} maxValue={1.0} showResetButton resetButtonPlacement={below} />
             <Slider defaultValue={1.0} factoryDefaultValue={1.0} markers={vec![5.0]} />
             <div style={style! { "height" => px(120) }}><Slider defaultValue={30.0} factoryDefaultValue={1.0} vertical /></div>
+        </div>
+    }
+}
+fn slider_tooltip() -> Node {
+    let text = |end: &'static str| move |v: f64| format!("{v}{end}").into_node();
+    jsx! {
+        <div style={style! { "width" => px(400), "margin" => "20px 0", "padding-top" => px(60) }}>
+            <Slider defaultValue={0.0} factoryDefaultValue={0.0} step={1.0} onValueRender={|v: f64| jsx!(<b>{v}" and more words"</b>)} />
+            <Slider defaultValue={50.0} factoryDefaultValue={0.0} step={1.0} onValueRender={text("%")} />
+            <Slider defaultValue={1.0} factoryDefaultValue={2.0} markers={vec![1.0, 2.0, 5.0]} stickToMarkers onValueRender={text("")} />
+            <div style={style! { "position" => "fixed", "top" => px(0), "left" => px(300), "width" => px(200) }}>
+                <Slider defaultValue={50.0} factoryDefaultValue={0.0} step={1.0} onValueRender={|v: f64| format!("high {v}").into_node()} />
+            </div>
         </div>
     }
 }

@@ -10,7 +10,6 @@ pub mod dynamic_avatar_mask;
 pub mod focus_ring_wrapper;
 pub mod form;
 pub mod inline_edit;
-pub mod mention_badge;
 pub mod pagination;
 pub mod slider;
 pub mod spinner;

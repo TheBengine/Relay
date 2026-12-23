@@ -152,7 +152,7 @@ pub fn AttachmentGridItem(index: usize, media_attachments: Rc<[Attachment]>, pla
                         loading="eager"
                         draggable={false}
                         className={cx![styles::mediaImage, (should_blur, styles::mediaBlurred)]}
-                        aria-hidden={should_blur.then_some(true)}
+                        aria-hidden={should_blur.to_string()}
                         onLoad={picture.on_load}
                         onError={picture.on_error}
                         data-flx="channel.embeds.attachments.attachment-grid-item.media-image"

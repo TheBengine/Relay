@@ -86,7 +86,7 @@ pub fn member_popout(popout: slots::MemberPopout) -> Node {
         slots::MEMBER_POPOUT.call(popout)
     } else if slots::USER_POPOUT.is_filled() {
         let slots::MemberPopout { user, guild, child, .. } = popout;
-        slots::USER_POPOUT.call(UserPopout { user: user.id, guild, position: "right-start", child })
+        slots::USER_POPOUT.call(UserPopout { user: user.id, guild, position: "right-start", channel: None, tooltip: None, disable_context_menu: false, child })
     } else {
         popout.child
     }
