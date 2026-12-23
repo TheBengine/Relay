@@ -60,7 +60,7 @@ pub fn ChannelOverviewTopicEditor(channel: Rc<Channel>, form: FormHandle<FormInp
             }
             is_taken
         });
-        EMOJI_PICKER.call(EmojiPick { on_select, on_close })
+        EMOJI_PICKER.call(EmojiPick { on_select, on_close, channel: None, as_reaction: false })
     });
     let error = form.error("topic").filter(|error| !error.is_empty());
     let input = RICH_TEXT_FIELD.call(RichTextField {
