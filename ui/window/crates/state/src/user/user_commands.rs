@@ -85,7 +85,7 @@ struct NewToken {
 impl NewToken {
     fn take(self) {
         if let Some(token) = self.token.cloned().filter(|token| !token.is_empty()) {
-            session().renew(token, self.auth_session_id_hash.cloned());
+            session().set_token(token);
             LOGGER.debug("Authentication token was refreshed");
         }
     }
@@ -204,7 +204,7 @@ pub async fn register_web_authn_credential(response: &Value, challenge: &str, na
     let body = json!({ "response": response, "challenge": challenge, "name": name });
     http::post(endpoints::USER_MFA_WEBAUTHN_CREDENTIALS).json(&body).done().await?;
     LOGGER.debug("WebAuthn credential registered");
-    session().clear_sudo_token();
+    host::http::forget_sudo();
     Ok(())
 }
 
@@ -228,7 +228,7 @@ pub async fn set_web_authn_two_factor(passkey: Option<(&str, &Value)>) -> Result
     };
     let answer: Answer = http::put(endpoints::USER_MFA_WEBAUTHN_TWO_FACTOR).json(&body).send().await?;
     users().handle_user_update(&answer.user, false);
-    session().clear_sudo_token();
+    host::http::forget_sudo();
     Ok(answer.backup_codes)
 }
 

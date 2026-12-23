@@ -17,11 +17,12 @@
 //! jsx! { <main>{MESSAGES.call(props)}</main> }
 //! ```
 
-use base::{Id, Str};
+
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread::LocalKey;
-use view::{Callback, Node};
+
 
 pub type Filled<P, R> = RefCell<Option<Rc<dyn Fn(P) -> R>>>;
 
@@ -79,6 +80,8 @@ pub use crate::__slot_answer as Answer;
 
 // ---- the lists, one file per part of `state`; a slot is used as `slots::NAME` ----
 mod app;
+/// What areas offer each other.
+mod areas;
 mod channel;
 mod emoji;
 mod guild;
@@ -88,6 +91,6 @@ mod messages;
 mod read;
 mod sending;
 mod synced;
-mod text;
 mod user;
-pub use {app::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, text::*, user::*};
+#[allow(unused_imports)] // a part may have none
+pub use {app::*, areas::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, user::*};

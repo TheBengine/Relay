@@ -7,7 +7,7 @@ use crate::member::guild_member::GuildMember;
 use crate::{selected_guild, users};
 use base::wire::{self, GuildReady};
 use base::{Id, Str};
-use host::gateway::connection::{connection, MembersRequest};
+use host::gateway::{connection, MemberRequest};
 use host::gateway::event;
 use host::log::Logger;
 use later::{after, promise, spawn, Promise, Resolver};
@@ -222,7 +222,7 @@ impl GuildMembersStore {
                     }
                 });
             }
-            if synced || connection().has_completed_guild_sync(guild.id) {
+            if synced || connection().has_synced_guild(guild.id) {
                 self.loaded_guilds.insert(guild.id);
                 self.request_pending_members_in_background(guild.id);
             }
@@ -423,8 +423,8 @@ impl GuildMembersStore {
                 _timeout: timeout,
             },
         );
-        connection().request_guild_members(MembersRequest {
-            guild_id,
+        connection().request_guild_members(MemberRequest {
+            guild_id: Some(guild_id),
             query: query.filter(|query| !query.is_empty()),
             limit,
             user_ids: (!ids.is_empty()).then_some(ids),
@@ -440,8 +440,8 @@ impl GuildMembersStore {
         if guild_ids.is_empty() || !connection().connected.get_untracked() {
             return;
         }
-        connection().request_guild_members(MembersRequest {
-            guild_ids: Some(guild_ids),
+        connection().request_guild_members(MemberRequest {
+            guild_ids,
             query,
             limit,
             presences,
@@ -471,10 +471,10 @@ impl GuildMembersStore {
                 }
             }
         }
-        if !connection().has_completed_guild_sync(guild_id)
+        if !connection().has_synced_guild(guild_id)
             && rx::untracked(|| selected_guild().selected_guild_id()) == Some(guild_id)
         {
-            connection().sync_guild(guild_id);
+            connection().sync_guild(guild_id, false);
         }
         if let Some(hydration) = self.request_pending_members(guild_id) {
             self.finish_hydration(hydration).await;
@@ -512,7 +512,7 @@ impl GuildMembersStore {
     }
 
     fn request_pending_members(&self, guild_id: Id) -> Option<Hydration> {
-        if !connection().has_completed_guild_sync(guild_id) {
+        if !connection().has_synced_guild(guild_id) {
             return None;
         }
         let pending = self.pending_member_hydration.borrow().get(&guild_id).cloned()?;

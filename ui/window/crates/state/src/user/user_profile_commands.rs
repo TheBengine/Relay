@@ -89,7 +89,7 @@ pub async fn fetch(user_id: Id, guild_id: Option<Id>) -> Answer {
     })
     .await;
     if let Err(error) = &answer {
-        LOGGER.error(format!("Failed to fetch profile for user {user_id}{}: {}", profile_scope(guild_id), error.message));
+        LOGGER.error(format!("Failed to fetch profile for user {user_id}{}: {}", profile_scope(guild_id), error.text()));
     }
     answer
 }
@@ -119,7 +119,7 @@ pub fn clear_current_user_profiles() {
 
 pub fn can_open_user_profile_surface() -> bool {
     host::session::session().token().is_some()
-        && host::gateway::connection::connection().connected.get()
+        && host::gateway::connection().connected.get()
         && initialization().can_navigate_to_protected_routes()
 }
 

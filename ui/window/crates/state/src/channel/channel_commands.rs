@@ -160,7 +160,7 @@ thread_local! {
 }
 
 async fn request_slowmode_state(channel_id: Id) -> Option<ChannelSlowmodeStateResponse> {
-    let request = http::get(endpoints::channel_slowmode(channel_id)).timeout(SLOWMODE_STATE_REQUEST_TIMEOUT_MS);
+    let request = http::get(endpoints::channel_slowmode(channel_id)).timeout(SLOWMODE_STATE_REQUEST_TIMEOUT_MS as u32);
     let answer = request.send::<Option<ChannelSlowmodeStateResponse>>().await;
     let data = answer.or_log(LOGGER, format!("Failed to fetch slowmode state for channel {channel_id}")).ok().flatten();
     if let Some(data) = &data {

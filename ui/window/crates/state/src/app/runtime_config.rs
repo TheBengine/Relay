@@ -7,7 +7,7 @@
 
 use super::account_identity_features as identity;
 use super::discovery_features::{discovery_enabled_of, is_discovery_available};
-use super::instance_snapshot_store::{instance_snapshot_store, own_api_endpoint, runtime_instance_key, InstanceSnapshotResolution};
+use super::instance_snapshot_store::{instance_snapshot_store, snapshot_of_own_server, runtime_instance_key, InstanceSnapshotResolution};
 use super::network_origin::{is_official_instance_host, normalize_instance_endpoint, Address, InstanceEndpointKind, OFFICIAL_INSTANCE_DISPLAY_HOST};
 pub use super::runtime_config_snapshot::RuntimeConfigSnapshot;
 use super::runtime_config_snapshot::{
@@ -189,8 +189,8 @@ impl RuntimeConfigStore {
 
     /// Asks the server that this page came from and goes by its answer.
     pub async fn load(&self) -> Result<(), Str> {
-        let resolution = self.resolve_endpoint(&own_api_endpoint()).await?;
-        self.apply_snapshot((*resolution.snapshot).clone())
+        let document = host::instance::resolve().await?;
+        self.apply_snapshot(snapshot_of_own_server(&document)?)
     }
 
     pub async fn resolve_endpoint(&self, input: &str) -> Result<InstanceSnapshotResolution, Str> {

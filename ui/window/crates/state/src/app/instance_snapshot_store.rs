@@ -47,11 +47,6 @@ pub fn runtime_config_snapshots_are_same_instance(left: Option<&RuntimeConfigSna
     key(left).is_some() && key(left) == key(right)
 }
 
-/// The API of the server that this page came from.
-pub fn own_api_endpoint() -> Str {
-    format!("{}{CONVENTIONAL_ENDPOINT_PATH}", page_origin()).into()
-}
-
 fn page_origin() -> String {
     view::dom::window().location().origin().unwrap_or_default()
 }
@@ -99,6 +94,12 @@ fn with_endpoints_on_serving_origin(url: &str, snapshot: RuntimeConfigSnapshot) 
         web_app_endpoint: serving.origin().into(),
         ..snapshot
     }
+}
+
+/// The description that [`host::instance`] got from the server of this page.
+pub fn snapshot_of_own_server(document: &serde_json::Value) -> Result<RuntimeConfigSnapshot, Str> {
+    let snapshot = runtime_snapshot_from_discovery(&document.to_string())?;
+    Ok(with_endpoints_on_serving_origin(&page_origin(), snapshot))
 }
 
 /// `requireDiscoveryDeclaresItsOwnOrigin`

@@ -21,7 +21,7 @@ pub type QueryBoosters = FxHashMap<Id, f64>;
 
 pub const DEFAULT_LIMIT: usize = 10;
 const MEMBER_FETCH_DEDUPE_MS: f64 = 60_000.0;
-const MEMBER_FETCH_SETTLE_MS: i32 = 750;
+const MEMBER_FETCH_SETTLE_MS: f64 = 750.0;
 const MEMBER_FETCH_LIMIT: u32 = 25;
 
 fn is_friend_relationship(user_id: Id) -> bool {

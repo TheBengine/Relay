@@ -12,7 +12,7 @@ use super::updates::{MemberListUpdateDemand, MemberListUpdateTarget};
 use super::{member_sidebar, ListKey, MemberSidebarStore, LOGGER};
 use crate::member::guild_members::later::after;
 use base::Id;
-use host::gateway::connection::connection;
+use host::gateway::connection;
 use host::gateway::event::{MemberListGroup, MemberListUpdate};
 use host::session::session;
 use std::cell::{Cell, RefCell};

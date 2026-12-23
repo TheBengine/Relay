@@ -32,7 +32,7 @@ async fn create_recovery_kit(user_id: Option<Id>, proof: &Value) -> Result<Recov
             Ok(kit)
         }
         Err(error) => {
-            LOGGER.error(format!("Failed to create recovery kit: {}", error.message));
+            LOGGER.error(format!("Failed to create recovery kit: {}", error.text()));
             Err(error)
         }
     }
@@ -48,7 +48,7 @@ pub async fn fetch_recovery_kit_status() -> Result<RecoveryKitStatusResponse, Er
             Ok(status)
         }
         Err(error) => {
-            LOGGER.error(format!("Failed to fetch recovery kit status: {}", error.message));
+            LOGGER.error(format!("Failed to fetch recovery kit status: {}", error.text()));
             Err(error)
         }
     }

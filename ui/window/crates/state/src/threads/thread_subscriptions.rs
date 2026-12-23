@@ -3,7 +3,7 @@
 
 use crate::{guilds, selected_guild, thread_guilds, thread_roster};
 use base::Id;
-use host::gateway::connection::{connection, GuildSubscription};
+use host::gateway::{connection, GuildSubscription};
 use rx::{untracked, Obs};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -106,7 +106,7 @@ impl ThreadSubscriptionsStore {
             self.sent.borrow_mut().insert(guild_id, member_lists);
         }
         drop(list_guilds);
-        connection().update_subscriptions(subscriptions);
+        connection().update_subscriptions(&subscriptions);
     }
 
     fn handle_active_guilds_changed(&self, active: &[Id]) {
@@ -115,7 +115,7 @@ impl ThreadSubscriptionsStore {
             self.sent.borrow_mut().remove(&guild_id);
             if is_connected() {
                 self.list_guilds.borrow_mut().remove(&guild_id);
-                connection().update_subscriptions(BTreeMap::from([(guild_id, subscription(Some(false), Vec::new()))]));
+                connection().update_subscriptions(&BTreeMap::from([(guild_id, subscription(Some(false), Vec::new()))]));
             }
         }
     }

@@ -54,6 +54,13 @@ impl Deref for Error {
     }
 }
 
+/// A request that was never made because the window knows it cannot work.
+impl Default for Error {
+    fn default() -> Self {
+        Self::new(Kind::Aborted, Method::Get, "")
+    }
+}
+
 impl PartialEq for Error {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
@@ -89,6 +96,11 @@ impl Error {
             body,
             reply: Some(reply),
         }))
+    }
+
+    /// The server's words, or what went wrong; for the log.
+    pub fn text(&self) -> Str {
+        self.message.clone().unwrap_or_else(|| self.to_string().into())
     }
 
     /// The person or the window gave it up, so nothing has to be said.

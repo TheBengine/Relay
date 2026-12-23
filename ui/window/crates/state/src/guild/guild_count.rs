@@ -125,7 +125,7 @@ impl GuildCountStore {
         }
         let now = base::time::now();
         self.in_flight.borrow_mut().extend(ids.iter().map(|id| (*id, now)));
-        connection.request_guild_counts(&ids);
+        connection.request_guild_counts(ids);
     }
 }
 

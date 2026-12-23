@@ -83,7 +83,7 @@ pub async fn update(guild_id: Id, user_id: Id, params: MemberUpdateParams) -> Re
     let result = request_member_patch(guild_id, user_id, &params).await;
     match &result {
         Ok(_) => LOGGER.debug(format!("Updated member {user_id} in guild {guild_id}")),
-        Err(error) => LOGGER.error(format!("Failed to update member {user_id} in guild {guild_id}: {}", error.message)),
+        Err(error) => LOGGER.error(format!("Failed to update member {user_id} in guild {guild_id}: {}", error.text())),
     }
     result
 }
@@ -98,7 +98,7 @@ pub fn set_role(guild_id: Id, user_id: Id, role_id: Id, has_role: bool) {
         move |error| {
             LOGGER.error(format!(
                 "Failed to set role {role_id} to {has_role} for member {user_id} in guild {guild_id}: {}",
-                error.message
+                error.text()
             ));
             show_voice_member_moderation_failed_modal(error, tr!("Couldn't update roles"));
         },
@@ -113,7 +113,7 @@ pub fn set_own_role(guild_id: Id, user_id: Id, role_id: Id, has_role: bool, on_f
         has_role,
         move |value| request_role_change(value, guild_id, Id::ME, role_id),
         move |error| {
-            LOGGER.error(format!("Failed to set own role {role_id} to {has_role} in guild {guild_id}: {}", error.message));
+            LOGGER.error(format!("Failed to set own role {role_id} to {has_role} in guild {guild_id}: {}", error.text()));
             on_failure(error);
         },
     );
@@ -132,7 +132,7 @@ pub fn set_voice_moderation(guild_id: Id, user_id: Id, field: MemberEditField, v
             request_member_patch(guild_id, user_id, &body).await.map(|_| ())
         },
         move |error| {
-            LOGGER.error(format!("Failed to set {field:?} to {value} for member {user_id} in guild {guild_id}: {}", error.message));
+            LOGGER.error(format!("Failed to set {field:?} to {value} for member {user_id} in guild {guild_id}: {}", error.text()));
             show_voice_member_moderation_failed_modal(error, if is_mute { tr!("Community mute") } else { tr!("Community deafen") });
         },
     );
@@ -143,7 +143,7 @@ pub async fn update_profile(guild_id: Id, params: GuildProfilePatch) -> Result<w
     match &result {
         Ok(_) => LOGGER.debug(format!("Updated current user's per-guild profile in guild {guild_id}")),
         Err(error) => {
-            LOGGER.error(format!("Failed to update current user's per-guild profile in guild {guild_id}: {}", error.message));
+            LOGGER.error(format!("Failed to update current user's per-guild profile in guild {guild_id}: {}", error.text()));
         }
     }
     result
@@ -153,7 +153,7 @@ pub async fn kick(guild_id: Id, user_id: Id, reason: Option<Str>) -> Result<(), 
     let result = http::delete(endpoints::guild_member(guild_id, user_id)).reason(reason).done().await;
     match &result {
         Ok(()) => LOGGER.debug(format!("Kicked member {user_id} from guild {guild_id}")),
-        Err(error) => LOGGER.error(format!("Failed to kick member {user_id} from guild {guild_id}: {}", error.message)),
+        Err(error) => LOGGER.error(format!("Failed to kick member {user_id} from guild {guild_id}: {}", error.text())),
     }
     result
 }
@@ -172,7 +172,7 @@ pub async fn timeout(
     let result = request_member_patch(guild_id, user_id, &body).await.map(|_| ());
     match &result {
         Ok(()) => LOGGER.debug(format!("Updated timeout for member {user_id} in guild {guild_id}")),
-        Err(error) => LOGGER.error(format!("Failed to update timeout for member {user_id} in guild {guild_id}: {}", error.message)),
+        Err(error) => LOGGER.error(format!("Failed to update timeout for member {user_id} in guild {guild_id}: {}", error.text())),
     }
     result
 }

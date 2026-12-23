@@ -50,7 +50,7 @@ async fn load() {
         Err(error) => {
             store.finish_load();
             if !error.is_aborted() {
-                LOGGER.warn(format!("Failed to load your badges: {}", error.message));
+                LOGGER.warn(format!("Failed to load your badges: {}", error.text()));
             }
         }
     }

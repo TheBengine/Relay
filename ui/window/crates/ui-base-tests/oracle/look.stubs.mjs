@@ -1,6 +1,7 @@
 // What stands above the settings and the theme and has no part in what is compared.
 export default {
 	'@app/features/platform/state/PersistentStorage': `
+		export const flushAppStorageWrites = async () => {}, getAppStorageScope = () => 'unauthenticated';
 		const all = new Set();
 		const tell = (key, oldValue, newValue, source) => { for (const {f, o} of [...all]) if (!(o.key && key !== null && o.key !== key) && !(o.source && o.source !== 'any' && o.source !== source)) f({key, oldValue, newValue, source, storageType: 'local'}); };
 		window.addEventListener('storage', e => tell(e.key, e.oldValue, e.newValue, 'external'));
@@ -19,4 +20,19 @@ export default {
 	'@app/features/user/state/SyncedField': `export const fields = new Map(); export const makeSyncedField = async (store, config) => void fields.set(config.field, {store, config});`,
 	'@fluxer/schema/src/domains/user/SyncedPreferencesCodec': `export const decodeSyncedPreferencesLenient = () => ({});`,
 	'@app/features/ui/utils/NativeUtils': `export const getElectronAPI = () => null; export const isDesktop = () => false;`,
+	'@app/features/platform/state/PersistentStorageBackend': `export const getPersistentStorageBackend = () => null;`,
+	'@app/features/platform/state/ProtectedWebStorage': `export const getProtectedIndexedDB = () => window.indexedDB, getProtectedSessionStorage = () => sessionStorage;`,
+	'@app/features/platform/utils/MobXPersistence': `export const makePersistent = async () => {};`,
+	'@app/features/platform/utils/DesktopModuleAssets': `export const ensureDesktopModule = async () => true, isDesktopModuleUnavailable = () => false;`,
+	'@app/features/platform/utils/LazyModuleLoader': `export const loadLazyModule = load => load();`,
+	'@fluxer/desktop_ipc/src/ModuleContract': `export const DESKTOP_FONT_MODULE_NAMES = {};`,
+	...Object.fromEntries(['NonLatin', 'JP', 'SC', 'TC', 'KR'].map(name => ['@app/features/theme/fonts/ScriptFaces' + name, `(window.faces ??= []).push('${name.toLowerCase()}'); export {};`])),
+	'@app/features/theme_settings/state/ThemeSettingsState': `export default {themePreview: null};`,
+	'@app/features/user/state/UserSettings': `export default {};`,
+	'@app/features/user/commands/UserSettingsCommands': `import AccountTheme from '@app/features/theme/state/AccountTheme'; export const update = async ({theme}) => AccountTheme.updateServerTheme(theme);`,
+	'@app/features/user/components/modals/tabs/appearance_tab/theme/ThemeUtils': `export const readFileText = file => file.text();`,
+	'@app/features/messaging/state/AttachmentUrlRefresher': `export default {refresh: async url => { if (url.includes('late')) await new Promise(() => {}); return url.includes('fresh') ? url.split('?')[0] + '?ex=ffffffff&is=00000001&hm=' + 'a'.repeat(64) : url; }};`,
+	'@app/features/app/state/RuntimeDocumentBranding': `export const syncThemeColorMeta = () => { const meta = document.head.querySelector('meta[name="theme-color"]:not([data-fluxer-branding])'); if (meta) meta.content = getComputedStyle(document.documentElement).backgroundColor; };`,
+	'@lingui/core': `export const i18n = {_: (text, values) => text.replace(/\\{(\\w+)\\}/g, (_, name) => values[name])};`,
+	'@lingui/core/macro': `export const msg = ({message}) => message;`,
 };

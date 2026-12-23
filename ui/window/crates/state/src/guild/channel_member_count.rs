@@ -101,7 +101,16 @@ impl ChannelMemberCountStore {
         let wanted: Vec<(Id, Id)> = self.pending.take().into_iter().collect();
         let connection = host::gateway::connection();
         if !wanted.is_empty() && connection.ready.get_untracked() {
-            connection.request_channel_member_counts(&wanted);
+            let mut by_guild: Vec<(Id, Vec<Id>)> = Vec::new();
+            for (guild, channel) in wanted {
+                match by_guild.iter_mut().find(|(id, _)| *id == guild) {
+                    Some((_, channels)) => channels.push(channel),
+                    None => by_guild.push((guild, vec![channel])),
+                }
+            }
+            for (guild, channels) in by_guild {
+                connection.request_channel_member_counts(guild, channels, None);
+            }
         }
     }
 }

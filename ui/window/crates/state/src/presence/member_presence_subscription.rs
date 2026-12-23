@@ -3,7 +3,7 @@
 
 use crate::guilds;
 use base::{time, Id};
-use host::gateway::connection::{connection, GuildSubscription};
+use host::gateway::{connection, GuildSubscription};
 use host::timers::Timer;
 use indexmap::{IndexMap, IndexSet};
 use rx::Obs;
@@ -141,7 +141,7 @@ impl MemberPresenceSubscriptionStore {
 
 fn send_members(guild_id: Id, members: Vec<Id>) {
     let asked = GuildSubscription { members: Some(members), ..Default::default() };
-    connection().update_subscriptions(BTreeMap::from([(guild_id, asked)]));
+    connection().update_subscriptions(&BTreeMap::from([(guild_id, asked)]));
 }
 
 rx::store!(pub fn member_presence_subscription() -> MemberPresenceSubscriptionStore = MemberPresenceSubscriptionStore::default(););

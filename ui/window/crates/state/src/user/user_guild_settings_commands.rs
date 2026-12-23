@@ -16,7 +16,7 @@ use std::hash::Hash;
 use view::Timer;
 
 static LOGGER: Logger = Logger::new("UserGuildSettingsCommands");
-const BULK_PERSIST_DELAY_MS: i32 = 350;
+const BULK_PERSIST_DELAY_MS: f64 = 350.0;
 const PERSIST_DELAY_MS: i32 = 3000;
 
 type Overrides = BTreeMap<Id, wire::ChannelOverride>;
@@ -79,7 +79,7 @@ async fn flush_pending_update(key: Id) {
     // `@me` names the settings of direct messages in the path too.
     match host::http::patch(format!("/users/@me/guilds/{key}/settings")).json(&payload).done().await {
         Ok(()) => LOGGER.debug(format!("Successfully updated settings for guild {key}")),
-        Err(error) => LOGGER.error(format!("Failed to update settings for guild {key}: {}", error.message)),
+        Err(error) => LOGGER.error(format!("Failed to update settings for guild {key}: {}", error.text())),
     }
 }
 

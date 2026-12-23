@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/state/RuntimeConfigEffects.ts
 
+use super::instance_snapshot_store::snapshot_of_own_server;
 use super::runtime_config::runtime_config;
 use super::runtime_document_branding::{apply_runtime_document_branding, apply_served_document_branding};
+use host::log::Logger;
 
-/// Tells the transport where the API is, and gives the page the name and the icon of the server.
+static LOGGER: Logger = Logger::new("RuntimeConfigEffects");
+
+/// Follows the description that `host::instance` has, and gives the page the name and the icon of the server.
+/// `host` itself tells the transport where the API is.
 pub fn install_runtime_config_effects() {
-    let routing = || runtime_config().get_snapshot_or_null().map(|of| (of.api_endpoint.clone(), of.api_code_version));
-    rx::autorun(move || match routing() {
-        Some((base_url, version)) => host::http::configure(Some(&base_url), version),
-        None => host::http::configure(None, 0),
+    rx::autorun(|| {
+        let Some(document) = host::instance::document() else { return };
+        rx::untracked(|| match snapshot_of_own_server(&document).and_then(|snapshot| runtime_config().apply_snapshot(snapshot)) {
+            Ok(()) => {}
+            Err(reason) => LOGGER.error(format!("The server's description cannot be used: {reason}")),
+        });
     })
     .forever();
     let app_public = rx::Computed::new(|| runtime_config().get_snapshot_or_null().map(|snapshot| snapshot.app_public.clone()));

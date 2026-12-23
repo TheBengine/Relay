@@ -14,6 +14,17 @@ pub enum Val {
     Frames(Rc<[Option<Val>]>),
 }
 
+impl Val {
+    /// `parseFloat`; 0 for text without a number.
+    pub(crate) fn number(&self) -> f64 {
+        match self {
+            Val::Num(number) => *number,
+            Val::Text(text) => super::value::leading_number(text),
+            Val::Frames(_) => 0.0,
+        }
+    }
+}
+
 macro_rules! numbers {
     ($($ty:ty)*) => {$( impl From<$ty> for Val { fn from(value: $ty) -> Self { Val::Num(value as f64) } } )*};
 }
@@ -79,15 +90,47 @@ macro_rules! target {
     ($($name:expr => $value:expr),* $(,)?) => { $crate::motion::Target::new()$(.with($name, $value))* };
 }
 
+type Made = Rc<dyn Fn(f64) -> Target>;
+#[derive(Clone)]
+enum Variant {
+    Fixed(Target),
+    /// Worked out from `custom`.
+    Of(Made),
+}
+impl PartialEq for Variant {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Variant::Fixed(a), Variant::Fixed(b)) => a == b,
+            (Variant::Of(a), Variant::Of(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 /// Named targets: `Variants::new([("up", target! {...}), ("down", target! {...})])`.
-#[derive(Clone, Default, PartialEq, Debug)]
-pub struct Variants(Rc<Vec<(Str, Target)>>);
+/// One that depends on `custom`: `.with("enter", |direction| target! { "x" => 24.0 * direction })`;
+/// `custom` is an attribute of the element, and for those that leave one of `AnimatePresence`.
+#[derive(Clone, Default, PartialEq)]
+pub struct Variants(Rc<Vec<(Str, Variant)>>);
 impl Variants {
     pub fn new<N: Into<Str>>(all: impl IntoIterator<Item = (N, Target)>) -> Self {
-        Self(Rc::new(all.into_iter().map(|(name, target)| (name.into(), target)).collect()))
+        Self(Rc::new(all.into_iter().map(|(name, target)| (name.into(), Variant::Fixed(target))).collect()))
     }
-    pub fn get(&self, name: &str) -> Option<&Target> {
-        self.0.iter().find(|(known, _)| known == name).map(|(_, target)| target)
+    pub fn with(mut self, name: impl Into<Str>, make: impl Fn(f64) -> Target + 'static) -> Self {
+        Rc::make_mut(&mut self.0).push((name.into(), Variant::Of(Rc::new(make))));
+        self
+    }
+    pub fn get(&self, name: &str, custom: f64) -> Option<Target> {
+        self.0.iter().find(|(known, _)| known == name).map(|(_, variant)| match variant {
+            Variant::Fixed(target) => target.clone(),
+            Variant::Of(make) => make(custom),
+        })
+    }
+}
+
+impl From<&Variants> for Variants {
+    fn from(all: &Variants) -> Self {
+        all.clone()
     }
 }
 
@@ -165,7 +208,53 @@ impl From<&MotionValue> for StylePart {
         StylePart::Moving(value.clone())
     }
 }
+/// One value of a style that the element keeps as a moving value.
+pub(crate) enum Styled<'a> {
+    Fixed(&'a Val),
+    Moving(&'a MotionValue),
+}
+impl<'a> Styled<'a> {
+    pub(crate) fn val(&self) -> Val {
+        match self {
+            Styled::Fixed(value) => (*value).clone(),
+            Styled::Moving(value) => value.val(),
+        }
+    }
+    pub(crate) fn moving(&self) -> Option<&'a MotionValue> {
+        match self {
+            Styled::Fixed(_) => None,
+            Styled::Moving(value) => Some(value),
+        }
+    }
+    pub(crate) fn is_same(&self, other: &Styled) -> bool {
+        match (self, other) {
+            (Styled::Fixed(a), Styled::Fixed(b)) => a == b,
+            (Styled::Moving(a), Styled::Moving(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
 impl MotionStyle {
+    /// Motion values, and parts of the transform.
+    pub(crate) fn values(&self) -> Vec<(Str, Styled<'_>)> {
+        let fixed = self.fixed.iter().filter(|(name, _)| super::css::is_transform(name) || name.starts_with("origin"));
+        let fixed = fixed.map(|(name, value)| (name.clone(), Styled::Fixed(value)));
+        fixed.chain(self.moving.iter().map(|(name, value)| (name.clone(), Styled::Moving(value)))).collect()
+    }
+    /// What is ordinary CSS.
+    pub(crate) fn as_style(&self) -> Style {
+        let plain = self.fixed.iter().filter(|(name, _)| !super::css::is_transform(name) && !name.starts_with("origin"));
+        plain.fold(self.plain.clone(), |style, (name, value)| style.with(super::css::kebab(name), super::css::text(name, value)))
+    }
+    pub(crate) fn get(&self, name: &str) -> Option<Val> {
+        let fixed = self.fixed.iter().find(|(known, _)| known == name).map(|(_, value)| value.clone());
+        fixed.or_else(|| {
+            let text = self.plain.get(&super::css::kebab(name))?;
+            Some(text.parse().map_or_else(|_| Val::Text(text.clone()), Val::Num))
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

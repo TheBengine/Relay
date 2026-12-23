@@ -123,7 +123,7 @@ pub fn note_locale(language: Option<&str>) {
 /// A second after the start, when there is time for it.
 pub fn schedule_non_latin_script_faces() {
     view::spawn(async {
-        host::timers::sleep(1000).await;
+        host::timers::sleep(1000.0).await;
         request(ScriptChunk::NonLatin);
     });
 }

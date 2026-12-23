@@ -8,7 +8,7 @@ use super::range_utils::{normalize_member_list_ranges, MemberListRange, Normaliz
 use super::MemberSidebarStore;
 use crate::guilds;
 use base::{Id, Str};
-use host::gateway::connection::{connection, GuildSubscription};
+use host::gateway::{connection, GuildSubscription};
 use std::collections::BTreeMap;
 
 /// The list that is on the screen, and what shows it.
@@ -36,7 +36,7 @@ impl SentSubscription {
             member_list_ops: Some(MEMBER_LIST_OPS_PROTOCOL),
             ..Default::default()
         };
-        connection().update_subscriptions(BTreeMap::from([(self.guild_id, subscription)]));
+        connection().update_subscriptions(&BTreeMap::from([(self.guild_id, subscription)]));
     }
 }
 

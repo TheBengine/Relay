@@ -124,6 +124,16 @@ impl Transition {
         repeat_type: Repeat => repeat_type = Some(repeat_type);
         repeat_delay: f64 => repeat_delay = repeat_delay;
     }
+    /// Whether anything but waiting and repeating is said.
+    pub(crate) fn is_defined(&self) -> bool {
+        let plain = Parts { delay: 0.0, repeat: 0.0, repeat_type: None, repeat_delay: 0.0, ..(*self.0).clone() };
+        plain != Parts::default()
+    }
+    /// The part of this that is for the value `name`.
+    pub(crate) fn for_value(&self, name: &str) -> Transition {
+        let find = |wanted: &str| self.0.of.iter().rev().find(|(known, _)| known == wanted).map(|(_, own)| own.clone());
+        find(name).or_else(|| find("default")).unwrap_or_else(|| self.clone())
+    }
     /// Another way for one value: `{opacity: {duration: 0.1}}`; `"default"` for those not named.
     pub fn of(mut self, name: &'static str, transition: Transition) -> Self {
         Rc::make_mut(&mut self.0).of.push((name.into(), transition));

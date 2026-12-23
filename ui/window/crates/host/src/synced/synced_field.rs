@@ -65,7 +65,7 @@ pub struct SyncedField<T: 'static, M: 'static> {
     store: &'static T,
     to_message: Box<dyn Fn(&T) -> M>,
     apply_message: Box<dyn Fn(&T, &M)>,
-    debounce_ms: i32,
+    debounce_ms: f64,
     max_encoded_bytes: usize,
     enabled: Option<Box<dyn Fn() -> bool>>,
     merge_remote: Option<Merge<M>>,
@@ -87,7 +87,7 @@ pub fn synced_field<T: 'static, M: Message>(
         store,
         to_message: Box::new(to_message),
         apply_message: Box::new(apply_message),
-        debounce_ms: 0,
+        debounce_ms: 0.0,
         max_encoded_bytes: DEFAULT_SYNCED_FIELD_MAX_ENCODED_BYTES,
         enabled: None,
         merge_remote: None,
@@ -100,8 +100,8 @@ pub fn synced_field<T: 'static, M: Message>(
 
 impl<T: 'static, M: Message> SyncedField<T, M> {
     /// Changes of the store are looked at this long after the first of them.
-    pub fn debounce_ms(mut self, ms: i32) -> Self {
-        self.debounce_ms = ms;
+    pub fn debounce_ms(mut self, ms: impl Into<f64>) -> Self {
+        self.debounce_ms = ms.into();
         self
     }
     pub fn max_encoded_bytes(mut self, bytes: usize) -> Self {
@@ -291,7 +291,7 @@ impl<T: 'static, M: Message> Running<T, M> {
             let (this, observer) = (self.clone(), observer.clone());
             Observer::new(move || {
                 let Some(observer) = observer.upgrade() else { return };
-                if ms <= 0 {
+                if ms <= 0.0 {
                     this.look_at_local(&observer);
                 } else if !scheduled.replace(true) {
                     let (this, scheduled) = (this.clone(), scheduled.clone());
