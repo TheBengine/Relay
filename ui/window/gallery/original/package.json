@@ -33,6 +33,7 @@
 		"favico.js": "0.3.10",
 		"fflate": "0.8.4",
 		"framer-motion": "15.0.1",
+		"katex": "0.19.1",
 		"lexical": "0.54.0",
 		"lodash": "4.18.1",
 		"lru-cache": "11.6.6",
@@ -53,7 +54,9 @@
 		"tiny-invariant": "1.3.3",
 		"tldts": "7.6.10",
 		"uint8array-extras": "1.6.0",
+		"valibot": "1.6.0",
 		"validator": "13.15.35",
-		"xstate": "5.33.5"
+		"xstate": "5.33.5",
+		"zod": "4.6.7"
 	}
 }

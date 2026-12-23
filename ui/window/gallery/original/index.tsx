@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The present window's own controls, each shown alone. The scenes stand in scenes/*.tsx.
+import './open_stores';
 import {i18n} from '@lingui/core';
+import {compileMessage} from '@lingui/message-utils/compileMessage';
 import {I18nProvider} from '@lingui/react';
 import {compileMessage} from '@lingui/message-utils/compileMessage';
 import {IconContext} from '@phosphor-icons/react';
