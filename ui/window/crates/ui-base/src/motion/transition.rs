@@ -17,6 +17,10 @@ pub enum Ease {
     BackInOut,
     Anticipate,
     Bezier(f64, f64, f64, f64),
+    /// Powers, as animejs writes them: `in(3)`, `out(3)`, `inOut(3)`.
+    In(f64),
+    Out(f64),
+    InOut(f64),
 }
 impl From<[f64; 4]> for Ease {
     fn from([a, b, c, d]: [f64; 4]) -> Self {

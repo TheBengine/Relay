@@ -25,7 +25,17 @@ await both('focus_ring', [
 
 const act = (...all) => all.map(what => [what, who => page.evaluate(([who, what]) => window[who].act(what), [who, what])]);
 await both('jump', [...act('tabbable', 'outside', 'next', 'next', 'next', 'next', 'next', 'previous', 'previous', 'previous', 'messages', 'user-area'), ['m2', focus('m2')], ...act('next', 'previous', 'menu'),
-	['c1', focus('c1')], ...act('menu', 'say'), ['later', () => page.waitForTimeout(120)], ['nothing', () => page.evaluate(() => document.activeElement.blur())], ...act('menu', 'lost', 'previous')]);
+	['c1', focus('c1')], ...act('menu', 'say'), ['later', () => page.waitForTimeout(120)], ['nothing', () => page.evaluate(() => document.activeElement.blur())], ...act('menu', 'lost', 'previous'), ['lost has run out', () => page.waitForTimeout(320)]]);
+
+const key = name => [name, () => page.keyboard.press(name)], mouse = id => ['mouse ' + id, () => page.click('#' + id, {timeout: 2000})], active = ['has focus', async who => { const now = await page.evaluate(() => document.activeElement.id + ' ' + document.documentElement.className); await page.evaluate(now => document.querySelector('main').setAttribute('data-now', now), now); }];
+const keyboard = [active, key('ArrowDown'), mouse('p'), key('Shift'), key('F6'), mouse('b1'), active, key('Tab'), active, key('Shift+Tab'), active, mouse('i1'), key('ArrowLeft'), key('F6'), mouse('k1'), key('End'), mouse('p'), key('Control+Home'), key('Shift+Tab'), mouse('p'), key('Tab'), active, key('Tab'), active, ['typed', () => page.fill('#box', 'x')], mouse('box'), key('Tab'), active, ['empty', () => page.fill('#box', '')],
+	key('Tab'), active, mouse('d1'), ['focus d1', focus('d1')], key('Tab'), active, ['made up', () => page.evaluate(() => document.querySelector('#p').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerType: 'mouse'})))],
+	['window', () => page.evaluate(() => { window.dispatchEvent(new Event('focus')); })], mouse('p'), ['later', () => page.waitForTimeout(110)], mouse('p'), ['off', () => page.evaluate(() => { document.querySelector('#box').disabled = true; document.activeElement.blur(); })], key('Tab'), active,
+	['settings', who => page.evaluate(async who => { window[who].settings('{"stayInteractiveWhenUnfocused":true,"syncReducedMotionWithSystem":false,"reducedMotionOverride":true}'); await window[who].themes('{"sans":true}'); }, who)], active,
+	['settings back', who => page.evaluate(async who => { window[who].settings('{"stayInteractiveWhenUnfocused":false,"reducedMotionOverride":false}'); await window[who].themes('{"sans":false}'); }, who)], active];
+await both('keyboard_mode', keyboard, {has: 'message box'});
+await both('keyboard_mode_auth', keyboard.slice(0, 14));
+await open();
 
 /** Starts each side anew with `stored` in the page's storage, calls `f(...)` of it for each of `calls`, and compares answers, storage and <html>. */
 const stores = (name, f, stored, calls, from = '') => test(name, async () => {
@@ -86,6 +96,11 @@ await same('trustable', 'site', [...urls, ' https://a.b ', 'https://a.b:8443/x',
 const heads = ['@name A theme', ' * @author  Me: you ', 'Version = 2', 'tags: a, b,,c ', '@description', '* Title: x', '@summary $& and $1', 'http://x', '@desc a: b', 'My Name: no', '-', '\u00a0name:\u00a0x\u00a0'];
 await same('css_tools', 'css_tools', ['', 'a{}', '/**/', '/* @name x */ a{}', ' \n/**\n * @name x\r\n * @tags a,b\n */\n\nb{}', ...Array.from({length: 200}, () => `/*${one(['*', ''])}\n${Array.from({length: 4}, () => one(heads)).join('\n')}\n*/ x{}`),
 	'🦀 fluxer-theme-asset("a \\"b\\" %20c") fluxer-theme-asset( \'x\' ) url(fluxer-theme-asset://a%20b) url("fluxer-theme-asset://c") fluxer-local-file("C:\\\\a\\\\b.png") url(fluxer-local-file://C:/a b.png) fluxer-theme-asset("%")'].map(css => [css]));
+
+await same('variables', 'variables', [[]]);
+await page.route('**/x/themes/*.css', route => route.fulfill({status: route.request().method() === 'HEAD' && route.request().url().endsWith('/there.css') ? 200 : 300, headers: {'access-control-allow-origin': '*'}}));
+await oracle('look');
+await both('theme_exists', [['asked'], ['answered', () => page.waitForTimeout(100)]], {has: '[ready, error] error'});
 
 const script = {jp: '6ae1020494ac24d5', sc: '96a06aa98a274c66', tc: '40e3666f2d52bfe5', kr: 'd956ee918b712bdc'};
 await test('fonts', async () => {

@@ -356,7 +356,7 @@ pub struct InstanceAppPublic {
     pub registration: InstanceAppRegistration,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct InstanceNotice {
     pub id: Str,
     pub message: Str,
