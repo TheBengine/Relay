@@ -162,8 +162,9 @@ pub(crate) struct Config {
     mesh_member: RequestBuilder,
     hosting: RequestBuilder,
     measurements: RequestBuilder,
-    upload_probe: RequestBuilder,
-    download_probe: RequestBuilder,
+    /// The two speed tests of a call; none over Iroh, see `with_private_route`.
+    upload_probe: Option<RequestBuilder>,
+    download_probe: Option<RequestBuilder>,
     /// This account, for the LAN election: a gateway counts itself in.
     user_id: String,
 }
@@ -185,8 +186,8 @@ impl Config {
             mesh_member: request(Method::POST, &format!("{ROOT}/mesh/member")).ok()?,
             hosting: request(Method::GET, "/api/hosting").ok()?,
             measurements: request(Method::POST, "/api/hosting/measurements").ok()?,
-            upload_probe: request(Method::POST, "/api/hosting/measurements/upload").ok()?,
-            download_probe: request(Method::GET, "/api/hosting/measurements/download").ok()?,
+            upload_probe: request(Method::POST, "/api/hosting/measurements/upload").ok(),
+            download_probe: request(Method::GET, "/api/hosting/measurements/download").ok(),
             user_id: String::new(),
         })
     }
@@ -199,6 +200,11 @@ impl Config {
     /// It is never a voice port borrowed from the user's ordinary connection.
     pub fn with_private_route(mut self, saved: crate::iroh_route::SavedIroh, server_id: String) -> Self {
         self.private_route = Some((saved, server_id));
+        // 256 KiB fills a line behind an Iroh relay for five to ten seconds,
+        // and voice and pictures share that connection. The speeds stay
+        // "not measured", as with an older server.
+        self.upload_probe = None;
+        self.download_probe = None;
         self
     }
     #[cfg(test)]
@@ -219,8 +225,8 @@ impl Config {
             mesh_member: self.mesh_member.try_clone()?,
             hosting: self.hosting.try_clone()?,
             measurements: self.measurements.try_clone()?,
-            upload_probe: self.upload_probe.try_clone()?,
-            download_probe: self.download_probe.try_clone()?,
+            upload_probe: self.upload_probe.as_ref().and_then(RequestBuilder::try_clone),
+            download_probe: self.download_probe.as_ref().and_then(RequestBuilder::try_clone),
             user_id: self.user_id.clone(),
         })
     }
@@ -624,7 +630,7 @@ fn measurement_loop(
             .any(|c| c.candidate.user_id == view.you && !c.candidate.effective().is_empty());
         if cohost && Instant::now() >= next_upload {
             next_upload = Instant::now() + Duration::from_secs(15 * 60);
-            if let Some(request) = config.upload_probe.try_clone() {
+            if let Some(request) = config.upload_probe.as_ref().and_then(RequestBuilder::try_clone) {
                 let started = Instant::now();
                 let sent = request
                     .timeout(Duration::from_secs(20))
@@ -640,7 +646,7 @@ fn measurement_loop(
         }
         if Instant::now() >= next_download {
             next_download = Instant::now() + Duration::from_secs(5 * 60);
-            if let Some(request) = config.download_probe.try_clone() {
+            if let Some(request) = config.download_probe.as_ref().and_then(RequestBuilder::try_clone) {
                 let started = Instant::now();
                 let received = request
                     .timeout(Duration::from_secs(20))
@@ -1115,6 +1121,41 @@ fn serve_loop(
             ])
         }));
         enabled.wait(alive.as_ref(), backoff, revision);
+    }
+}
+
+#[cfg(test)]
+mod speed_test_tests {
+    use super::*;
+
+    fn speed_tests(config: &Config) -> Vec<String> {
+        [&config.upload_probe, &config.download_probe]
+            .into_iter()
+            .flatten()
+            .map(|r| r.try_clone().unwrap().build().unwrap().url().path().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_call_over_iroh_runs_no_speed_test() {
+        let client = reqwest::blocking::Client::new();
+        let config = Config::new(1, |method, path| {
+            Ok(client.request(method, format!("http://127.0.0.1:9{path}")))
+        })
+        .unwrap();
+        let both = ["/api/hosting/measurements/upload", "/api/hosting/measurements/download"];
+        assert_eq!(speed_tests(&config), both);
+        assert_eq!(speed_tests(&config.copy().unwrap()), both);
+
+        let saved = crate::iroh_route::SavedIroh {
+            endpoint_id: "ab".repeat(32),
+            relay: None,
+            token: "A".repeat(43),
+        };
+        let config = config.with_private_route(saved, "server".into());
+        assert!(speed_tests(&config).is_empty());
+        // The measuring thread works on a copy.
+        assert!(speed_tests(&config.copy().unwrap()).is_empty());
     }
 }
 
