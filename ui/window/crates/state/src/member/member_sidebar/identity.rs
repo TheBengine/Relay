@@ -38,8 +38,8 @@ fn fingerprint_identity_tokens(tokens: &str) -> u32 {
 
 fn is_viewable_without_overrides(guild: Option<&Guild>, channel: &Channel) -> bool {
     let everyone = guild.and_then(|guild| guild.role(guild.id));
-    everyone.is_some_and(|role| role.permissions.contains(Permissions::VIEW_CHANNEL))
-        && !channel.permission_overwrites.iter().any(|one| one.deny.contains(Permissions::VIEW_CHANNEL))
+    everyone.is_some_and(|role| role.permissions.has(Permissions::VIEW_CHANNEL))
+        && !channel.permission_overwrites.iter().any(|one| one.deny.has(Permissions::VIEW_CHANNEL))
 }
 
 fn build_identity_tokens(channel: &Channel) -> String {
@@ -47,10 +47,10 @@ fn build_identity_tokens(channel: &Channel) -> String {
         .permission_overwrites
         .iter()
         .filter_map(|one| {
-            if one.allow.contains(Permissions::VIEW_CHANNEL) {
+            if one.allow.has(Permissions::VIEW_CHANNEL) {
                 Some(format!("allow:{}", one.id))
             } else {
-                one.deny.contains(Permissions::VIEW_CHANNEL).then(|| format!("deny:{}", one.id))
+                one.deny.has(Permissions::VIEW_CHANNEL).then(|| format!("deny:{}", one.id))
             }
         })
         .collect();
