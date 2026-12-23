@@ -7,8 +7,6 @@ use super::runtime_keybinds::HoldAction;
 use crate::component_bus::{self as bus, ExpressionTab, FocusTextarea};
 use crate::input::input_keybind::input_keybind;
 use crate::input::keybind_commands::KeybindCommand::{self, *};
-use crate::read_state::read_state_commands::bulk_ack_channels;
-use crate::read_state::read_states_shared::in_background;
 use crate::messaging::channel_textarea_focus_utils::focus_channel_textarea_from_keybind;
 use crate::slots::{self, OpenChannel, VoiceCommand, VOICE_COMMAND};
 use crate::*;
@@ -213,7 +211,7 @@ fn mark_guild_read(guild_id: Id) {
         }));
     }
     if !unread.is_empty() {
-        in_background(async move { bulk_ack_channels(&unread).await });
+        view::spawn(async move { crate::read_state::read_state_commands::bulk_ack_channels(&unread).await });
     }
 }
 

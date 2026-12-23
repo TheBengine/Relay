@@ -97,6 +97,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -185,12 +186,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -518,6 +521,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-media",
  "base",
  "css",
  "icons",
@@ -708,6 +712,7 @@ dependencies = [
  "markdown_ast",
  "rx",
  "serde_json",
+ "shared",
  "state",
  "ui",
  "ui-base",

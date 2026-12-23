@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod channel_member_count;
+pub mod discovery_commands;
+pub mod discovery_join_commands;
 pub mod guild;
 pub mod guild_acronym_utils;
 pub mod guild_availability;
@@ -11,6 +13,7 @@ pub mod guild_community_utils;
 pub mod guild_count;
 pub mod guild_list;
 pub mod guild_mature_content_agree;
+pub mod guild_mature_content_commands;
 pub mod guild_member_layout;
 pub mod guild_moderation_capability_utils;
 pub mod guild_read_state;
@@ -23,6 +26,9 @@ pub mod guild_visits;
 pub mod guild_visits_rollout;
 pub mod guilds;
 pub mod hidden_guild_list_buttons;
+pub mod self_assignable_role_commands;
 pub mod self_assignable_role_editor;
 pub mod self_assignable_roles;
 pub mod self_assignable_roles_rollout;
+pub mod webhook_commands;
+pub mod webhooks;

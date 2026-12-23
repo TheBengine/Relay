@@ -72,6 +72,10 @@ pub fn open_encryption() {
 pub fn open_verify(asked: RelayVerify) {
     modal_commands::push(move || jsx! { <VerifySecurityCodeModal userId={asked.user} guildId={asked.guild} /> });
 }
+/// The same for one device of theirs.
+pub fn open_verify_device(user: Id, device: Str) {
+    modal_commands::push(move || jsx! { <VerifySecurityCodeModal userId={user} deviceId={device.clone()} /> });
+}
 
 /// Named whisper groups. With a person, their add and remove choices are shown first.
 pub fn open_squads(user: Option<Id>) {

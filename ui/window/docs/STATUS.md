@@ -11,10 +11,12 @@
 | `state`: `emoji`, most of `expressions` | server connection | lists of emojis and stickers, search, most used, favorites, saved media, all synced; whether something may be used in a channel. `node tests-emoji/run.mjs [rounds] [seed]` gives the source's own code and this the same made-up accounts: 4,500 cases answered the same (lists, search, ranking, merging with another computer) | Not in that comparison: stickers and saved media (same counting code), emojis found in a message's text. Not written yet: saved GIFs, GIF search, changing emojis and stickers. Choices below |
 | `ui-base` | scrolling and popups | whole crate written: focus ring, scrollers, virtual list, scroll manager of the message list, tooltips, popouts, focus trap, motion (framer-motion and animejs as far as used, `layout` too), themes, accessibility, keyboard mode, drag and drop with mouse and keyboard, panes, popped-out windows, shared hooks. `scripts/test-ui-base.sh` does the same steps with the original and with ours in one page | choices and callbacks to fill in below. Not tried: WebView2, files dragged in from Windows, popouts in a second window, restoring the scroll at start |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
-| `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
+| `state` | live data | every store of people, communities, channels, threads, forum, members, permissions, settings, navigation, invites, messages, sending, drafts, reactions, votes, saved messages, read states; all events of the server; `state::start`. 200 native tests. `scripts/build.sh tests-state && node tests-state/run.mjs` runs all of it in Chromium against a real relay-server, with the present window as the other person: start, message shown at once and sent, changed, deleted, reactions, typing, unread marks, signing out | emoji, stickers and saved GIFs are written by the server connection thread. Not tried: files, polls, forum, threads against a server; choices below |
+| `host::synced` | live data | settings that follow the account; bytes equal to protobuf-es on 9 messages | not tried with two computers |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
 
 ## Choices in `editor`
@@ -56,6 +58,18 @@
 - The search looks at every emoji instead of keeping lists for pieces of three letters; what it finds is the same.
 - A skin color chosen on another computer counts at once; in the source only from the next start on.
 - Whoever sends tells `emoji::sent_expression_usage`; whoever reacts calls `emoji().record_reaction_emoji_use(id, name)`.
+
+## Choices in `area-media`
+
+- `MediaPlace` carries what the source hands to every picture one by one: message, attachment, place in the list.
+- Left out, as Relay's server never sends it: Bluesky and YouTube previews, videos that play as GIFs, files that run out,
+  blurred regions, sounds drawn as waves; and deleting one of several files, hiding previews, changing descriptions
+  (`relayOffers` says no).
+- `markdown::text::message_copy_text` is the source's MessageCopyTextUtils, also for the "Copy text" of a message (P4, P6).
+- `shared` has `SpoilerOverlay`, `GuildIcon`, `GuildAcronym` and `TimestampWithTooltip` for everybody.
+- The slots `MESSAGE_REACTIONS`, `MESSAGE_THREAD_CHIP`, `MESSAGE_MENU` (P6), `MESSAGE_UPLOAD_PROGRESS` (P7), `STICKER_POPOUT`,
+  `STICKER_MENU_ITEMS`, `MEDIA_IS_FAVORITE`, `TOGGLE_MEDIA_FAVORITE` (P8) and `OPEN_MATURE_MEDIA_GATE_DETAILS` (P13) wait for their owners.
+- `ChannelIcon` of the slots has a `size`, `1rem` for the source's `sm`.
 
 ## Choices in the shortcuts
 
@@ -100,3 +114,16 @@
 - Where a library throws, ours writes to the console and goes on.
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
+
+## Choices in `state`
+
+- Stores hold no other store when they are made. What the source does while its modules load is in `start/`, what an event does in `live/`.
+- One server and one account per window, so `instanceId` is in no record. Left out with their screens: gifts, premium, mobile, developer tools, several accounts at once.
+- Left out for now: the last visit's messages, members and unread marks that the source shows before the server has answered (`boot_state`).
+  `restore_*`, `hydrate_from_snapshot` and `seed_from_boot_state` are there but nobody calls them.
+- `AttachmentUrlRefresher` is left out: Relay signs no attachment addresses, so there is nothing to renew.
+- `messaging_messages().get_messages(..)` is not followed, as in the source; read `.version()` too. Reactions and votes are followed without subscribing.
+- Copied faults: a call's `ended_timestamp` is lost when a message is updated; a mute of more than 24.8 days overflows the timer.
+- `PollsRollout`, guild visits and self-assignable roles answer false: Relay does not answer `/experiments`.
+- Slots to fill before `state::start`: `WINDOW_IS_FOCUSED` (without it nothing is marked as read by itself), `MEDIA_VIEWER_IS_OPEN`,
+  `GUILD_VOICE_CALL_IS_EXPANDED`, `CALL_FULLSCREEN_SCOPE_KEY`. The dialogs are in `slots/{sending,user,app,channel,synced}.rs`.

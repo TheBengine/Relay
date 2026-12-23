@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/dialogs/shared/SettingsSection.tsx
 
+use crate::accordion::Accordion;
 use css::SettingsSection as styles;
 use view::prelude::*;
 
 /// A titled part of a settings page. The settings window puts its link to the part in `link_button`.
-/// TODO: `is_advanced` draws an `Accordion` instead, when `ui::accordion` is there.
+/// With `is_advanced` it folds.
 #[component]
 pub fn SettingsSection(
     id: Str,
@@ -14,9 +15,18 @@ pub fn SettingsSection(
     actions: Node,
     inline_actions: bool,
     link_button: Node,
+    is_advanced: bool,
+    #[default(true)] default_expanded: bool,
     children: Node,
     class_name: Option<Str>,
 ) -> Node {
+    if is_advanced {
+        return jsx! {
+            <Accordion id={id} title={title} description={description} defaultExpanded={default_expanded} className={class_name} headerAction={link_button}>
+                {children}
+            </Accordion>
+        };
+    }
     let has_actions = !actions.is_empty();
     let header = cx![
         styles::sectionHeader,

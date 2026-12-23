@@ -7,6 +7,7 @@ mod app;
 mod channel;
 mod emoji;
 mod guild;
+mod interface;
 mod keys;
 mod member;
 mod messages;
@@ -26,6 +27,9 @@ pub fn start_stores() {
     thread_local! { static STARTED: Cell<bool> = const { Cell::new(false) }; }
     if STARTED.replace(true) {
         return;
+    }
+    if cfg!(target_arch = "wasm32") {
+        interface::start();
     }
     app::start();
     synced::start();
