@@ -20,7 +20,7 @@ page.on('pageerror', e => errors.push(e.stack)); page.on('console', m => m.type(
 export const open = async () => { await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.evaluate(async () => { const m = await import('/ui_base_tests.js'); await m.default(); window.t = m; }); };
 await open(); let failed = 0;
 /** Shows the page called `name` and runs `f`; without a page of that name give `{page: false}`. */
-export const test = async (name, f, {page: shown = name} = {}) => { if (only && only !== name) return; errors.length = 0; const start = Date.now();
+export const test = async (name, f, {page: shown = name} = {}) => { if (only && !name.startsWith(only)) return; errors.length = 0; const start = Date.now();
 	try { if (shown) await page.evaluate(n => { t.take_log(); t.show(n, document.querySelector('main')); }, shown); await f(page); if (errors.length) throw Error(errors.join('\n')); console.log(`ok   ${name}  ${Date.now() - start} ms`); }
 	catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message ?? e).slice(0, 1500)}\n${errors.join('\n').slice(0, 2500)}`); await open(); return; }
 	await page.evaluate(() => t.clear()).catch(open); };

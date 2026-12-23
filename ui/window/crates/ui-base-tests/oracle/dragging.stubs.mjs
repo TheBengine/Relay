@@ -1,4 +1,7 @@
 // What stands above panes and windows and has no part in what is compared.
+import look from './look.stubs.mjs';
 export default {
-	'@app/features/platform/utils/AppLogger': `export class Logger { debug() {} info() {} warn() {} error(...a) { console.warn(...a); } }`,
+	...look,
+	'@lingui/core/macro': `export const msg = text => text;`,
+	'@lingui/react/macro': `export const useLingui = () => ({i18n: {_: text => text.message ?? text}});`,
 };

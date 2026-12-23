@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod app_zoom;
+pub mod client_point;
 pub mod document_placement;
 pub mod js;
 pub mod json;

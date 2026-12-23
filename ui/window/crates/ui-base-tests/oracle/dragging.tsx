@@ -11,10 +11,12 @@ import {getEmptyImage, HTML5Backend} from 'react-dnd-html5-backend';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
 
+import {pages as panes} from './dragging_panes';
+import {log, take_log} from './log';
+
+export {take_log};
+export {numbers} from './dragging_panes';
 let root: Root | undefined;
-let lines: Array<string> = [];
-const log = (line: string) => void lines.push(line);
-export const take_log = () => lines.splice(0).join('\n');
 export const show = (name: keyof typeof pages, into: Element) => {
 	root = createRoot(into);
 	flushSync(() => root!.render(pages[name]()));
@@ -119,6 +121,7 @@ const Scrolling = ({axis}: {axis: 'vertical' | 'horizontal'}) => {
 };
 
 const pages = {
+	...panes,
 	scroll_down: () => <DndContext><Scrolling axis="vertical" /></DndContext>,
 	scroll_across: () => <DndContext><Scrolling axis="horizontal" /></DndContext>,
 	mouse: () => <DndContext><Boxes /></DndContext>,
