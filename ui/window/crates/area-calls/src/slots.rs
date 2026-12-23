@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! What the other areas see of the call.
+
+use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
+use crate::engine::connection::{connection, DisconnectReason};
+use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
+use crate::engine::media_engine::{media_engine, ConnectOptions};
+use crate::engine::own_media::set_camera_enabled;
+use crate::state::compact_voice_call_height::{compact_voice_call_height, get_guild_voice_call_expansion_key};
+use crate::state::presented_incoming_call::presented_incoming_call;
+use crate::state::voice_call_fullscreen::voice_call_fullscreen;
+use rx::untracked;
+use ::state::slots::*;
+use ::state::{call_state, local_voice_state, voice_states};
+
+fn own_audio() -> OwnAudio {
+    let state = connection().connection_id().and_then(|id| voice_states().get_voice_state_by_connection_id(&id));
+    let reason = mute_reason();
+    let audio = effective_audio();
+    OwnAudio {
+        muted: audio.mute,
+        deafened: audio.deaf,
+        guild_muted: state.as_ref().is_some_and(|state| state.mute.or(false)),
+        guild_deafened: state.as_ref().is_some_and(|state| state.deaf.or(false)),
+        permission_muted: reason == Some(MuteReason::Permission),
+        mute_reason: reason,
+    }
+}
+
+fn voice_command(command: VoiceCommand) {
+    match command {
+        VoiceCommand::PushToTalk(held) => apply_push_to_talk_hold(held),
+        VoiceCommand::PushToMute(held) => apply_push_to_mute_hold(held),
+        VoiceCommand::PushToTalkModeChanged => reconcile_local_audio_state(),
+        VoiceCommand::ToggleCamera => {
+            let enabled = !untracked(|| local_voice_state().get_self_video());
+            view::spawn(async move {
+                if let Err(error) = set_camera_enabled(enabled, None, true).await {
+                    ui::commands::toast_commands::error(error.message);
+                }
+            });
+        }
+        VoiceCommand::Connect { guild, channel } => media_engine().connect_to_voice_channel(guild, channel, ConnectOptions::default()),
+        VoiceCommand::Disconnect => media_engine().disconnect_from_voice_channel(DisconnectReason::User),
+        VoiceCommand::StartCall { channel, silent } => call_utils::request_start_call(channel, silent, call_utils::CallKind::Voice),
+        VoiceCommand::AcceptCall(channel) => call_commands::join_call(channel),
+        VoiceCommand::DeclineCall(channel) => call_commands::reject_call(channel),
+    }
+}
+
+pub fn fill() {
+    TOGGLE_SELF_MUTE.fill(|()| voice_state_commands::toggle_self_mute());
+    TOGGLE_SELF_DEAFEN.fill(|()| voice_state_commands::toggle_self_deaf());
+    OWN_AUDIO.fill(|()| own_audio());
+    VOICE_CONNECTION.fill(|()| {
+        connection().with(|call| VoiceConnection { connected: call.connected, guild: call.guild, channel: call.channel })
+    });
+    CALL_FULLSCREEN.fill(|()| voice_call_fullscreen().is_active());
+    CALL_FULLSCREEN_SCOPE_KEY.fill(|()| voice_call_fullscreen().active_scope_key());
+    ACTIVE_CALL.fill(|channel| call_state().has_active_call(channel));
+    JOIN_VOICE.fill(|join| join_voice::start_connection(Some(join.guild), join.channel, join.skip_confirm, Vec::new()));
+    VOICE_USER_COUNT
+        .fill(|voice| voice_states().get_all_voice_states_in_channel(Some(voice.guild), voice.channel).len() as u32);
+    GUILD_VOICE_CALL_IS_EXPANDED
+        .fill(|channel| compact_voice_call_height().get_expanded_for_key(&get_guild_voice_call_expansion_key(channel), true));
+    INCOMING_CALL.fill(|()| presented_incoming_call().channel());
+    VOICE_COMMAND.fill(voice_command);
+}
