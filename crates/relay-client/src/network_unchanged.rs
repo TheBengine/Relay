@@ -18,13 +18,17 @@ struct Answer {
 #[derive(Default)]
 pub(super) struct Known(std::sync::Mutex<std::collections::VecDeque<Answer>>);
 
+/// The server's time, which changes without the answer being news.
+const TIME: &str = "relay-time";
+
 impl Known {
+    /// The answer, and the server's time where it sends that along.
     pub(super) fn get<T: DeserializeOwned>(
         &self,
         http: &Client,
         request: RequestBuilder,
         limit: usize,
-    ) -> Result<T, String> {
+    ) -> Result<(T, Option<u64>), String> {
         let mut request = request.build().map_err(network_error)?;
         let url = request.url().to_string();
         // Taken out while it is in use: two askers never share one answer.
@@ -41,6 +45,10 @@ impl Known {
                 .insert(reqwest::header::IF_NONE_MATCH, known.tag.clone());
         }
         let response = http.execute(request).map_err(network_error)?;
+        let time = response
+            .headers()
+            .get(TIME)
+            .and_then(|time| time.to_str().ok()?.parse().ok());
         let answer = match known {
             Some(known) if response.status() == reqwest::StatusCode::NOT_MODIFIED => known,
             _ => {
@@ -48,7 +56,7 @@ impl Known {
                 let tag = response.headers().get(reqwest::header::ETAG).cloned();
                 let body = read_bounded(response, limit)?;
                 let Some(tag) = tag.filter(|_| body.len() <= KEPT) else {
-                    return read(&body);
+                    return Ok((read(&body)?, time));
                 };
                 Answer { url, tag, body }
             }
@@ -57,7 +65,7 @@ impl Known {
         let mut answers = self.0.lock().unwrap_or_else(|e| e.into_inner());
         answers.truncate(ANSWERS - 1);
         answers.push_front(answer);
-        Ok(value)
+        Ok((value, time))
     }
 }
 
@@ -99,6 +107,23 @@ mod tests {
     }
 
     #[test]
+    fn an_unchanged_answer_still_tells_the_time() {
+        let (url, server) = server(vec![
+            full("etag: \"one\"\r\nrelay-time: 100\r\n", "[1]"),
+            "HTTP/1.1 304 Not Modified\r\nrelay-time: 105\r\nconnection: close\r\n\r\n".into(),
+            // An older server has the time in its text only.
+            full("", "[1]"),
+        ]);
+        let http = Client::builder().no_proxy().build().unwrap();
+        let known = Known::default();
+        let got = (0..3)
+            .map(|_| known.get::<Vec<u32>>(&http, http.get(&url), 1024).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(got, [(vec![1], Some(100)), (vec![1], Some(105)), (vec![1], None)]);
+        server.join().unwrap();
+    }
+
+    #[test]
     fn an_unchanged_answer_is_read_from_the_last_one() {
         let (url, server) = server(vec![
             full("etag: \"one\"\r\n", "[1]"),
@@ -111,7 +136,7 @@ mod tests {
         let http = Client::builder().no_proxy().build().unwrap();
         let known = Known::default();
         let got = (0..5)
-            .map(|_| known.get::<Vec<u32>>(&http, http.get(&url), 1024).unwrap()[0])
+            .map(|_| known.get::<Vec<u32>>(&http, http.get(&url), 1024).unwrap().0[0])
             .collect::<Vec<_>>();
         assert_eq!(got, [1, 1, 2, 3, 4]);
         let asked = server.join().unwrap();

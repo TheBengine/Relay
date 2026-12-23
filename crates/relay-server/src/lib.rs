@@ -2090,7 +2090,7 @@ fn voice_members(state: &AppState) -> Vec<VoiceMember> {
 async fn bootstrap(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> ApiResult<Json<Bootstrap>> {
+) -> ApiResult<([(&'static str, String); 1], Json<Bootstrap>)> {
     let auth = state.auth(&headers)?;
     let db = lock(&state.0.db);
     let host_paused = state.0.handover.paused_view();
@@ -2249,7 +2249,7 @@ async fn bootstrap(
     if state.0.iroh_host.get().is_some() {
         result.capabilities.push("iroh-host-v1".into());
     }
-    Ok(Json(result))
+    Ok(([(unchanged::TIME, result.social.server_time.to_string())], Json(result)))
 }
 async fn create_channel(
     State(state): State<AppState>,
