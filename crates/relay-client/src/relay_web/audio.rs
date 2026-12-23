@@ -78,6 +78,17 @@ impl AudioDraft {
         Ok(())
     }
 
+    /// `audio.quick.patch`: the same change to the saved profile and to the
+    /// draft, so a menu saves neither the draft's other edits nor loses its
+    /// own change to the next "Save changes". Returns what must be applied.
+    pub(crate) fn patch_saved(&mut self, params: &Value) -> Result<AudioSettings, ApiError> {
+        let mut saved = Self::new(self.saved.clone());
+        saved.patch(params)?;
+        self.patch(params)?;
+        self.saved = saved.draft;
+        Ok(self.saved.clone())
+    }
+
     /// `audio.settings.save`: the draft becomes the saved profile. Returns the
     /// settings the caller must store and apply to a running call.
     pub(crate) fn save(&mut self) -> AudioSettings {
@@ -465,6 +476,19 @@ mod tests {
         assert_eq!(snap["choices"]["noise"], "enhanced");
         assert!(snap["delay"]["label"].as_str().unwrap().ends_with("ms"));
         assert_eq!(snap["delay"]["output_period_measured"], false);
+    }
+
+    #[test]
+    fn a_menu_saves_its_own_change_and_leaves_the_draft_and_the_rest_alone() {
+        let mut d = draft();
+        let before = d.saved.clone();
+        d.patch(&json!({"settings": {"bitrate_kbps": 32}})).unwrap();
+        let saved = d.patch_saved(&json!({"settings": {"microphone_gain": 0.8}, "choices": {"noise": "none"}})).unwrap();
+        assert_eq!(saved, AudioSettings { microphone_gain: 0.8, noise_suppression: false, ..before });
+        assert_eq!(d.saved, saved);
+        assert_eq!((d.draft.bitrate_kbps, d.draft.microphone_gain, d.draft.noise_suppression), (32, 0.8, false));
+        assert!(d.patch_saved(&json!({"choices": {"noise": "nothing"}})).is_err());
+        assert_eq!(d.saved, saved);
     }
 
     #[test]
