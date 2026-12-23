@@ -4,28 +4,14 @@
 //! From an empty page to the window.
 
 use super::app::App;
-use host::gateway::{connection, Presence, Surroundings};
+use host::gateway::connection;
 use host::log::Logger;
 use host::session::session;
 use state::slots;
-use base::Id;
 use view::prelude::*;
 
 static LOG: Logger = Logger::new("Boot");
 const RETRY_MS: [f64; 5] = [500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0];
-
-fn own_presence() -> Option<Presence> {
-    let status = rx::untracked(|| state::local_presence().get_status());
-    Some(Presence { status, ..Default::default() })
-}
-
-/// The community that is open, or that of the open channel.
-fn selected_guild() -> Option<Id> {
-    rx::untracked(|| {
-        let of_channel = || state::channels().get_channel(state::selected_channel().current_channel_id()?)?.guild_id;
-        state::selected_guild().selected_guild_id().or_else(of_channel)
-    })
-}
 
 /// The server may start after the window does.
 async fn find_server_later() {
@@ -46,16 +32,9 @@ pub async fn boot(root: web::Element) {
     state::start();
     crate::rail_preferences::start();
     crate::router::root_component::start();
-    crate::awaiting::live::start();
     let server = host::instance::resolve().await;
     session().initialize().await;
     ui_base::theme::migrate_theme_profiles().await;
-    connection().install(Surroundings {
-        selected_guild,
-        presence: own_presence,
-        is_mobile: || false,
-        shows_restored_view: || rx::untracked(|| state::initialization().is_stale()),
-    });
     ui_base::overlay::dismiss_guard::install();
     router::bootstrap_synthetic_history();
     router::install_scroll_restoration();
