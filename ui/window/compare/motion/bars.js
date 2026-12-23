@@ -1,0 +1,1 @@
+const F=JSON.parse(require('fs').readFileSync('/tmp/motion/out/'+process.argv[2]+'.json'));let l='';for(const x of F){const s=[x.k,x.n,x.bar.slice(0,60),x.v[0]?.[0],x.v.at(-1)?.[0]].join(' ');const key=x.k+x.n+x.bar.slice(0,60);if(key!==l){l=key;console.log(x.t-F[0].t,s,x.y)}}

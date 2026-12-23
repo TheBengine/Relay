@@ -24,12 +24,9 @@ struct Key {
 
 /// The push-to-talk key, and the button that waits for a new one.
 #[component]
-fn PushToTalkKey() -> Node {
-    let key = use_state(|| None::<Str>);
+fn PushToTalkKey(shown: State<Option<Str>>) -> Node {
+    let key = shown;
     let recording = use_state(|| false);
-    use_effect((), move || view::spawn(async move {
-        key.set(relay::invoke::<Key>("audio.ptt_key.get", &()).await.ok().map(|key| key.label));
-    }));
     use_effect(recording.get(), move || {
         let window = web::window().expect("a window");
         let pressed = recording.get().then(|| {
@@ -59,6 +56,10 @@ fn PushToTalkKey() -> Node {
 #[component]
 pub fn InputModeSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>) -> Node {
     let audio = relay_audio();
+    let key = use_state(|| None::<Str>);
+    use_effect((), move || view::spawn(async move {
+        key.set(relay::invoke::<Key>("audio.ptt_key.get", &()).await.ok().map(|key| key.label));
+    }));
     let draft = &snapshot.draft;
     let mode = draft.text("transmission");
     let by_key = mode.as_ref().is_some_and(|mode| mode == "push_to_talk");
@@ -80,7 +81,7 @@ pub fn InputModeSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>) 
                 onChange={move |value: Str| audio.set(json!({"transmission": value}))} data-flx="relay.voice.input-mode.radio" />
             {by_key.then(|| jsx! {
                 <div className={styles::stack}>
-                    <PushToTalkKey />
+                    <PushToTalkKey shown={key} />
                     <Note>{said("The key works while Relay is in the background, also in games.")}</Note>
                     {whole("ptt-release", "Release delay", "Keeps the microphone open this long after you let go, so your last word is not cut off.", "push_to_talk_release_ms", 10.0)}
                 </div>
