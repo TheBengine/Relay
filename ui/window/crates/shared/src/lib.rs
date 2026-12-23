@@ -2,6 +2,7 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod audio_waveform;
 pub mod add_override_member_search;
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
