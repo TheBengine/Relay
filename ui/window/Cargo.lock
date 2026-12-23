@@ -548,6 +548,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-community",
  "area-media",
  "area-messages",
  "area-pickers",
