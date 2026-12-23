@@ -31,13 +31,6 @@ pub trait ChannelThreadsPending {
 }
 impl ChannelThreadsPending for crate::threads::channel_threads::ChannelThreadsStore {}
 
-pub trait GuildMembersPending {
-    fn is_membership_known(&self, _guild_id: Id, _user_id: Id) -> bool {
-        false
-    }
-}
-impl GuildMembersPending for crate::member::guild_members::GuildMembersStore {}
-
 pub trait InvitesPending {
     fn handle_guild_invites_fetch_pending(&self, _guild_id: Id) {}
     fn handle_guild_invites_fetch_success(&self, _guild_id: Id, _invites: &[wire::Invite]) {}

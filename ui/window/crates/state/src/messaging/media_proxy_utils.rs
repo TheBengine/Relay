@@ -32,7 +32,7 @@ pub fn media_device_pixel_ratio() -> f64 {
     #[cfg(target_arch = "wasm32")]
     let ratio = view::dom::window().device_pixel_ratio();
     #[cfg(not(target_arch = "wasm32"))]
-    let ratio = 1.0;
+    let ratio = 1.0_f64;
     if ratio.is_finite() && ratio > 0.0 {
         ratio
     } else {

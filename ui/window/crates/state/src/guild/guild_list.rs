@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/state/GuildList.ts
 
+use crate::user::user_settings::GuildFolder;
 use crate::guild::guild::Guild;
 use base::constants::user_constants::UNCATEGORIZED_FOLDER_ID;
 use base::{wire, Id};
@@ -8,19 +9,6 @@ use rx::Obs;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-
-/// STUB until `user_settings` has it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GuildFolder {
-    pub id: Option<i64>,
-    pub guild_ids: Vec<Id>,
-}
-pub trait UserSettingsPending {
-    fn guild_folders(&self) -> Rc<[GuildFolder]> {
-        Rc::default()
-    }
-}
-impl UserSettingsPending for crate::user::user_settings::UserSettingsStore {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum OrganizedItem {

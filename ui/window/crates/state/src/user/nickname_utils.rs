@@ -34,7 +34,7 @@ fn should_truncate() -> bool {
 }
 fn note_text(_text: &str) {}
 fn product_name() -> Option<Str> {
-    None
+    crate::runtime_config().get_snapshot_or_null().map(|snapshot| snapshot.app_public.branding.product_name.clone())
 }
 fn selected_guild_id() -> Option<Id> {
     None
