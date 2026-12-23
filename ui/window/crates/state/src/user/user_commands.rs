@@ -282,7 +282,7 @@ pub async fn get_harvest_download_url(harvest_id: Id) -> Result<HarvestDownloadU
 pub async fn preload_dm_messages(channel_ids: &[Id]) -> Result<BTreeMap<Id, wire::Message>, Error> {
     let request = http::post(endpoints::USER_PRELOAD_MESSAGES).json(&json!({ "channels": channel_ids }));
     let messages: BTreeMap<Id, wire::Message> = request.send::<Option<_>>().await?.unwrap_or_default();
-    // WAITS crate::messaging_messages().handle_message_preload(&messages);
+    crate::messaging_messages().handle_message_preload(&messages);
     Ok(messages)
 }
 
