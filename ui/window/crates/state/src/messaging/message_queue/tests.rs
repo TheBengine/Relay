@@ -86,20 +86,30 @@ fn the_servers_message_takes_the_place_of_ours_whichever_way_it_comes_first() {
 }
 
 #[test]
-fn a_full_server_is_asked_three_times_and_then_the_message_can_be_sent_again() {
+fn a_full_server_is_asked_again_twice_and_then_the_message_can_be_sent_again() {
     let busy = Rc::new(Cell::new(true));
     let is_busy = busy.clone();
-    let (asked, dialogs) = begin(move |_, _| match is_busy.get() {
-        true => Reply::of(429, json!({"code": "RATE_LIMITED", "retry_after": 2})),
+    let (_, dialogs) = begin(move |_, _| match is_busy.get() {
+        true => Reply::of(429, json!({"code": "RATE_LIMITED", "retry_after": 0.05})),
         false => Reply::of(200, wire_message(Id(9_000_000), Some(Id(5_000_000)), "hi")),
     });
     ready();
     write(Id(5_000_000), "hi", None, Vec::new());
-    commands::send(CHANNEL, params(Id(5_000_000), "hi"));
+    crate::messaging::tasks::spawn(async {
+        let account_key = session().account_key();
+        let payload = SendMessagePayload { account_key, channel_id: CHANNEL, nonce: Id(5_000_000), ..Default::default() };
+        for _ in 0..2 {
+            assert!(matches!(message_queue().handle_send(&payload).await, Completion::Retry(ms) if ms > 0.0));
+            assert_eq!(&shown()[0].2[..], "SENDING");
+        }
+        assert!(matches!(message_queue().handle_send(&payload).await, Completion::Done(sent) if sent.is_err()));
+    });
     settle();
-    assert_eq!((asked.borrow().len(), &shown()[0].2[..]), (3, "FAILED"));
-    assert_eq!(*dialogs.borrow(), ["too quick Some(2.0)"]);
+    assert_eq!(&shown()[0].2[..], "FAILED");
+    assert_eq!(*dialogs.borrow(), ["too quick Some(1.0)"]);
     busy.set(false);
+    // `host::http` does not ask again before its time.
+    host::timers::pass(2_000.0);
     let failed = messaging_messages().get_message(CHANNEL, Id(5_000_000)).unwrap();
     assert!(retry_failed_message(&failed).is_some());
     assert_eq!(&shown()[0].2[..], "SENDING");
@@ -163,7 +173,9 @@ fn refusals_are_told_where_they_help() {
 #[test]
 fn files_text_and_reply_come_back_when_they_do_not_arrive() {
     let (asked, dialogs) = begin(|_, _| Reply::of(500, json!({})));
-    host::storage::app().scope();
+    crate::messaging::tasks::spawn(async {
+        let _ = host::storage::app().activate_scope(session().account_key().as_deref()).await;
+    });
     ready();
     messaging_messages().handle_incoming_message(CHANNEL, &serde_json::from_value(wire_message(Id(7), None, "question")).unwrap());
     let referenced = messaging_messages().get_message(CHANNEL, Id(7));
@@ -200,4 +212,70 @@ fn nothing_of_the_account_before_is_sent() {
     session().pretend(Id(2), "other");
     settle();
     assert_eq!((asked.borrow().len(), dialogs.borrow().len()), (0, 0));
+}
+
+#[test]
+fn files_leave_while_the_message_is_written_and_only_their_names_go_with_it() {
+    let bodies = Rc::new(RefCell::new(Vec::new()));
+    let log = bodies.clone();
+    let (asked, _) = begin(move |out, _| {
+        let last = out.url.rsplit('/').next().unwrap_or_default();
+        let body = out.body.json().cloned().unwrap_or_default();
+        match last {
+            "attachments" => {
+                let id = body["attachments"][0]["id"].clone();
+                let part = |number: u32| json!({"part_number": number, "upload_url": format!("https://s.example/{number}")});
+                Reply::of(200, json!({"attachments": [{"id": id, "upload_mode": "multipart", "filename": "a.bin", "upload_filename": "up/a",
+                    "file_size": 15, "content_type": "a/b", "upload_id": "u", "part_size": 10, "parts": [part(1), part(2)]}]}))
+            }
+            "messages" => {
+                log.borrow_mut().push(body);
+                Reply::of(200, wire_message(Id(9_000_000), Some(Id(5_000_000)), "see"))
+            }
+            _ => Reply::of(200, json!({})),
+        }
+    });
+    let mut snapshot = crate::app::runtime_config::RuntimeConfigSnapshot { api_endpoint: "https://relay.example/api".into(), api_code_version: 1, ..Default::default() };
+    snapshot.features.presigned_attachment_uploads = true;
+    crate::runtime_config().apply_snapshot(snapshot).unwrap();
+    crate::privacy_preferences().set_preupload_message_attachments(true);
+    crate::messaging::tasks::spawn(async {
+        let added = cloud_upload().add_files(CHANNEL, vec![LocalFile { name: "a.bin".into(), size: 15.0, ..Default::default() }]).await;
+        message_queue().start_textarea_attachment_uploads(CHANNEL, &added);
+    });
+    settle();
+    assert_eq!(asked.borrow().len(), 4, "plan, two parts, complete");
+    assert_eq!(cloud_upload().get_textarea_attachments(CHANNEL)[0].upload_progress, 100.0);
+    let nonce = Id(5_000_000);
+    claim_message_attachments(CHANNEL, nonce, "see", None, None);
+    // `commands::send` first reads a setting that wants a browser.
+    crate::messaging::tasks::spawn(async move {
+        let prepared = message_queue().prepare_attachments_for_send(CHANNEL, nonce, None).await.unwrap();
+        let account_key = session().account_key();
+        let payload = SendMessagePayload {
+            account_key,
+            channel_id: CHANNEL,
+            nonce,
+            has_attachments: true,
+            prepared_attachments: prepared.attachments,
+            prepared_files: prepared.files,
+            ..Default::default()
+        };
+        assert!(message_queue().send_immediately(&payload).await.is_ok());
+    });
+    settle();
+    assert_eq!(asked.borrow().len(), 5);
+    assert_eq!(bodies.borrow()[0]["attachments"][0]["upload_filename"], "up/a");
+    assert_eq!(cloud_upload().get_message_upload(nonce), None);
+    assert!(message_queue().textarea_attachment_uploads.borrow().is_empty());
+
+    // Taken out of the composer again: nothing of it is kept.
+    crate::messaging::tasks::spawn(async {
+        let added = cloud_upload().add_files(CHANNEL, vec![LocalFile { name: "b.bin".into(), size: 15.0, ..Default::default() }]).await;
+        message_queue().start_textarea_attachment_uploads(CHANNEL, &added);
+        cloud_upload().remove_attachment(CHANNEL, added[0].id);
+    });
+    settle();
+    assert!(message_queue().textarea_attachment_uploads.borrow().is_empty());
+    assert!(message_queue().textarea_attachment_upload_disposers.borrow().is_empty());
 }
