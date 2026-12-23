@@ -182,10 +182,12 @@ impl Instance {
             Node::Text(_) => insert(host, instance.dom.as_ref().expect("made above"), before),
             Node::Element(node) => {
                 let element = instance.element().expect("made above");
-                for (name, value) in node.attrs.list() {
-                    instance.write(&element, name, value, None);
-                }
+                instance.patch_attrs(&element, &Attrs::new(), &node.attrs);
                 if matches!(node.tag, "input" | "textarea") {
+                    if let Some(Attr::Bool(true)) = node.attrs.get("checked") {
+                        // Only what it starts with becomes the attribute.
+                        dom::set_property(&element, "defaultChecked", &true.into());
+                    }
                     events::field_made(&element);
                 }
                 if matches!(parent.node.borrow().clone(), Node::Portal(_)) {
@@ -412,15 +414,22 @@ impl Instance {
                 write_attr(element, name, &Attr::None, Some(value));
             }
         }
+        // What a field holds is written last: `type`, `min` and `max` decide what it takes.
+        let mut held = Vec::new();
         for (place, (name, value)) in new.list().iter().enumerate() {
             // Most often the lists have the same names in the same order.
             let old = match old.list().get(place) {
                 Some((known, value)) if known == name => Some(value),
                 _ => old.get(name),
             };
-            if old.is_none_or(|old| !old.is_same(value)) || name.as_str() == "value" || name.as_str() == "checked" {
+            if is_held(name) && !matches!(value, Attr::None) {
+                held.push((name, value, old));
+            } else if old.is_none_or(|old| !old.is_same(value)) {
                 self.write(element, name, value, old);
             }
+        }
+        for (name, value, old) in held {
+            self.write(element, name, value, old);
         }
     }
 
@@ -627,6 +636,11 @@ fn check_keys(nodes: &[Node], parent: &Rc<Instance>) {
     }
 }
 
+/// What a field holds, or starts with.
+fn is_held(name: &str) -> bool {
+    matches!(name, "value" | "checked" | "default_value" | "default_checked")
+}
+
 /// Attributes that are there or not, whatever their value.
 fn is_switch(name: &str) -> bool {
     matches!(
@@ -658,15 +672,20 @@ fn write_attr(element: &Element, name: &str, value: &Attr, old: Option<&Attr>) {
             return;
         }
         ("value", Attr::Text(text)) if dom::is_form_control(element) => {
-            if element.node_name() == "INPUT" {
-                // React keeps the attribute in step with the value.
-                let _ = element.set_attribute("value", text);
-            }
             dom::set_value(element, text);
             return;
         }
         ("checked", Attr::Bool(value)) => {
             dom::set_checked(element, *value);
+            return;
+        }
+        ("default_checked", Attr::Bool(value)) => {
+            dom::set_property(element, "defaultChecked", &(*value).into());
+            return;
+        }
+        ("default_value", Attr::Text(text)) if old.is_none() => {
+            // The text the field starts with is its value, so writing goes on at the end.
+            dom::set_value(element, text);
             return;
         }
         ("default_value", Attr::Text(text)) => {

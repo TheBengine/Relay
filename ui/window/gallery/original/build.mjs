@@ -40,7 +40,7 @@ const result = await esbuild.build({
 			const own = await b.resolve(a.path, {resolveDir: /^react(-dom)?(\/|$)/.test(a.path) ? home : a.resolveDir, kind: a.kind, importer: a.importer, pluginData: done});
 			return own.errors.length ? gone(a.path) : own;
 		});
-		b.onLoad({filter: /.*/, namespace: 'gone'}, () => ({loader: 'js', contents: 'module.exports = new Proxy(function(){}, {get: (t, k) => k === "__esModule" ? false : k === "prototype" ? t.prototype : module.exports, apply: () => module.exports, construct: () => module.exports});'}));
+		b.onLoad({filter: /.*/, namespace: 'gone'}, () => ({loader: 'js', contents: 'module.exports = new Proxy(function(){}, {get: (t, k) => k === "__esModule" ? false : k === "prototype" ? t.prototype : module.exports, apply: () => module.exports, construct: () => module.exports, getPrototypeOf: () => module.exports});'}));
 		b.onLoad({filter: /\.module\.css$/}, (a) => ({loader: 'js', contents: 'export default ' + JSON.stringify(classes['src/' + path.relative(app, a.path)] ?? {})}));
 		b.onLoad({filter: /\.css$/}, () => ({contents: '', loader: 'js'}));
 	}}],
