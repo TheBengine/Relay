@@ -24,7 +24,7 @@ pub fn TextareaButton(
     disabled: bool,
     is_selected: Option<bool>,
     compact: bool,
-    #[default(Weight::Regular)] icon_weight: Weight,
+    #[default(Weight::Fill)] icon_weight: Weight,
     class_name: Option<Str>,
     keybind_action: Option<KeybindCommand>,
     keybind_combo: Option<KeyCombo>,
