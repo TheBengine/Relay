@@ -4,7 +4,7 @@
 use crate::{Channel, Guild, Message, User};
 use base::{Id, Str};
 use std::rc::Rc;
-use view::{Callback, Node};
+use view::{Callback, ElementRef, Node, Ref};
 
 crate::slots! {
     // P1 area-frame
@@ -18,6 +18,8 @@ crate::slots! {
     pub SHOW_ACCESS_DENIED(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
+    /// `useFluxerDocumentTitle`, a hook: the parts of the title while the page that calls it is there.
+    pub USE_DOCUMENT_TITLE(Vec<Str>);
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
@@ -28,6 +30,9 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// The bell in a channel's header.
+    pub CHANNEL_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
+    pub CHANNEL_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -36,14 +41,47 @@ crate::slots! {
     pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
     pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
     pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
+    /// `DMChannelView`: a direct message or a group, with its header.
+    pub DM_CHANNEL_VIEW(Id) -> Node;
+    /// `ChannelMembers`, the list beside the messages.
+    pub CHANNEL_MEMBERS((Rc<Channel>, Rc<Guild>)) -> Node;
+    /// "Create group DM" with the people of this channel chosen.
+    pub OPEN_CREATE_GROUP_DM(Rc<Channel>);
+    pub OPEN_EDIT_GROUP(Id);
 
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
+    pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// What stands in place of the composer; the typing people of `channel` above it.
+    pub CHANNEL_BARRIER(Barrier) -> Node;
+    /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.
+    pub OPEN_CHANNEL_FOLLOW(Id);
 
     // P6 area-actions
+    pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
+    pub THREADS_BUTTON(Rc<Channel>) -> Node;
+    pub THREAD_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
+    pub THREAD_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
+    /// `ThreadParentCrumb` before a thread's name; the class of its icon.
+    pub THREAD_PARENT_CRUMB((Rc<Channel>, &'static str)) -> Node;
+    /// `ThreadSplitView`: the page of a channel with the thread that is open beside it.
+    pub THREAD_SPLIT_VIEW((Rc<Channel>, Node)) -> Node;
+    pub THREAD_COMPOSER(Rc<Channel>) -> Node;
+    pub FORUM_CHANNEL(Rc<Channel>) -> Node;
+    pub JUMP_TO_ORIGINAL_POST_BUTTON(Rc<Channel>) -> Node;
+    /// What the inbox button opens.
+    pub INBOX_POPOUT(()) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
+
+    // P7 area-composer
+    /// `ChannelTextarea`; `true`: a call covers it.
+    pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
+    /// `TypingUsers`, told in what it may overflow.
+    pub TYPING_USERS((Rc<Channel>, ElementRef)) -> Node;
+    pub TYPING_ANNOUNCER(Rc<Channel>) -> Node;
 
     // P8 area-pickers
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
@@ -51,6 +89,13 @@ crate::slots! {
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
+    /// The search field in the header with its text, and what it finds.
+    pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
+    pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
+    /// `useChannelSearchState`, followed while drawing.
+    pub CHANNEL_SEARCH(Option<Rc<Channel>>) -> ChannelSearch;
+    /// `setIsSearchActive(false)`
+    pub HIDE_CHANNEL_SEARCH(Rc<Channel>);
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
@@ -58,6 +103,9 @@ crate::slots! {
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
+    pub OPEN_ADD_FRIENDS_TO_GROUP(Id);
+    /// `unblockUser`, which says so when it fails.
+    pub UNBLOCK_USER(Id);
 
     // P11 area-settings
     /// The tab, or the one open last.
@@ -85,6 +133,27 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    /// Voice and video call in the header of a direct message.
+    pub CALL_BUTTONS(Rc<Channel>) -> Node;
+    /// What a voice or stage channel needs to know of its call, a hook. Called for every channel of a community.
+    pub USE_CHANNEL_CALL(Rc<Channel>) -> ChannelCall;
+    /// `ChannelCompactCallSurface`
+    pub COMPACT_CALL_SURFACE(CompactCallSurface) -> Node;
+    /// `VoiceCallView` over the whole page.
+    pub VOICE_CALL_VIEW(VoiceCallView) -> Node;
+    /// `CompactVoiceCallStreamHeaderInfo`; told when something it opens is open.
+    pub CALL_STREAM_INFO((Rc<Channel>, Callback<bool>)) -> Node;
+    /// "The call is in its own window"
+    pub POPPED_OUT_BAR(Rc<Channel>) -> Node;
+    pub VOICE_E2EE_INDICATOR(Rc<Channel>) -> Node;
+    pub STAGE_HEADER(Rc<Channel>) -> Node;
+    /// `StageView` before joining.
+    pub STAGE_PREJOIN(StagePrejoin) -> Node;
+    /// The panel of a stage that is open, if any; `true`: its chat in any case.
+    pub STAGE_SIDE_PANEL((Rc<Channel>, bool)) -> Node;
+    pub OPEN_STAGE_CHAT(Id);
+    /// `StageChannels.watchStage`; the answer ends it.
+    pub WATCH_STAGE((Id, Id)) -> Option<Callback>;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -240,4 +309,93 @@ pub struct UserPopout {
     pub guild: Option<Id>,
     pub position: &'static str,
     pub child: Node,
+}
+/// `ChannelHeader`. What it is told of the search comes from `CHANNEL_SEARCH`.
+#[derive(Clone, Default)]
+pub struct ChannelHeader {
+    pub channel: Option<Rc<Channel>>,
+    /// Instead of the channel's name.
+    pub left: Node,
+    pub voice_call_supplement: Node,
+    pub show_members_toggle: bool,
+    pub hide_pins: bool,
+    pub force_voice_call_style: bool,
+    pub member_list_default_hidden: bool,
+    /// Told `true` while something of the header is open.
+    pub on_chrome_pin: Option<Callback<bool>>,
+}
+#[derive(Clone, PartialEq)]
+pub enum BarrierKind {
+    /// Milliseconds that remain.
+    AccountTooNew(f64),
+    NotMemberLongEnough(f64),
+    AccountLimited,
+    SendMessageDisabled,
+    TimedOut(f64),
+    AnnouncementFollow,
+    Default,
+    SystemDm,
+    BlockedUser { user: Id, name: Str },
+}
+#[derive(Clone)]
+pub struct Barrier {
+    pub kind: BarrierKind,
+    pub channel: Option<Rc<Channel>>,
+}
+#[derive(Clone)]
+pub struct MessageSearchBar {
+    pub channel: Rc<Channel>,
+    pub high_contrast: bool,
+    /// The bar puts here what gives it the focus.
+    pub focus: Ref<Option<Callback>>,
+}
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct ChannelSearch {
+    pub query: Str,
+    pub is_active: bool,
+}
+/// The call of a voice or stage channel as its page sees it.
+#[derive(Clone, PartialEq, Default)]
+pub struct ChannelCall {
+    /// This computer is in it.
+    pub connected: bool,
+    /// It has its own window, and this person may read here.
+    pub popped_out: bool,
+    /// It fills the page; counts the wishes for full screen.
+    pub fullscreen: Option<u32>,
+    pub joining: bool,
+    /// The call hides the chat, as chosen last.
+    pub expanded: bool,
+    pub commands: Option<ChannelCallCommands>,
+}
+#[derive(Clone, PartialEq)]
+pub struct ChannelCallCommands {
+    pub join: Callback,
+    pub open_fullscreen: Callback,
+    pub close_fullscreen: Callback,
+    pub set_expanded: Callback<bool>,
+}
+#[derive(Clone)]
+pub struct CompactCallSurface {
+    pub channel: Rc<Channel>,
+    pub expanded: bool,
+    pub unread_count: u32,
+    /// Otherwise a placeholder without control bar, `fallback` filling it, audio only.
+    pub live: bool,
+    pub fallback: Node,
+    pub reserve_header_chrome: bool,
+    pub on_toggle_expanded: Callback,
+    pub on_fullscreen: Option<Callback>,
+}
+#[derive(Clone)]
+pub struct VoiceCallView {
+    pub channel: Rc<Channel>,
+    pub fullscreen_request: u32,
+    pub on_close: Callback,
+}
+#[derive(Clone)]
+pub struct StagePrejoin {
+    pub channel: Rc<Channel>,
+    pub on_join: Callback,
+    pub submitting: bool,
 }
