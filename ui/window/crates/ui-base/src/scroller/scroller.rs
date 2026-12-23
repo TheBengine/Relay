@@ -5,6 +5,7 @@ use super::scroller_handle::Mover;
 use super::scroller_track::ScrollerTrack;
 use super::use_scroller_thumb::{use_scroller_thumb, ScrollerThumbOptions};
 use super::{Resized, ScrollAxis, ScrollOverflow, Scrollbar, ScrollbarTrackMode, ScrollerHandle};
+use crate::focus_ring::FocusRingScope;
 use crate::utils::window_focus_interaction_guard::{can_use_window_focused_hover_controls, on_window_hover_controls_change};
 use css::Scroller as styles;
 use std::cell::RefCell;
@@ -32,13 +33,6 @@ fn is_scroll_intent(event: &KeyboardEvent) -> bool {
     );
     let ignored = || event.target_element()?.closest(KEYBOARD_SCROLL_IGNORED_TARGET_SELECTOR).ok()?;
     scrolls && ignored().is_none()
-}
-
-// TODO(join): `use crate::focus_ring::FocusRingScope` instead, once it is there.
-#[component]
-fn FocusRingScope(container_ref: Ref<Option<HtmlElement>>, children: Node) -> Node {
-    let _ = container_ref;
-    children
 }
 
 /// Tells `run` when a child of `content` changes its size, whichever children there are.
