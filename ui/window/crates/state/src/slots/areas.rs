@@ -128,6 +128,8 @@ crate::slots! {
     pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
 
     // P6 area-actions
+    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
+    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
     pub THREADS_BUTTON(Rc<Channel>) -> Node;
     pub THREAD_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;

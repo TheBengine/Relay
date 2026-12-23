@@ -43,7 +43,11 @@ const unfold = press(text('preview-footer.expand-button.toggle-expanded'));
 const whole = press(text('preview-footer.control-button.open-fullscreen'));
 const more = press(text('preview-footer.control-button.more-options'));
 const language = press(text('language-combobox.trigger'));
+const poll = (name) => `[data-flx="channel.poll.${name}"]`;
 export default {
+	'poll/one': [press(`${poll('choice-radio.toggle-answer')} >> nth=1`), 'wait 300', 'press ArrowDown', 'press ArrowDown', 'wait 300', 'press ArrowUp', 'press Tab', 'press Tab', press(poll('results-button.toggle-results')), 'wait 300', press(poll('results-button.toggle-results')), 'wait 300'],
+	'poll/several': [press(`${poll('choice-checkbox.toggle-answer')} >> nth=1`), press(`${poll('choice-checkbox.toggle-answer')} >> nth=2`), 'wait 300', press(`${poll('choice-checkbox.toggle-answer')} >> nth=1`), 'press Tab', 'wait 300', press(poll('results-button.toggle-results')), 'wait 300', 'press Tab', 'press Tab'],
+	'poll/voted': [`hover ${poll('votes-button.open-voters')} >> nth=0`, 'wait 300'],
 	'text/plain': ['wait 300', `hover ${text('preview-footer.expand-button.toggle-expanded')}`, 'wait 300', 'press Tab', 'press Tab'],
 	'text/open': [unfold, 'wait 400', unfold, 'wait 400'],
 	'text/full': [whole, 'wait 700', 'press Escape', 'wait 700'],
