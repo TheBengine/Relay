@@ -75,5 +75,16 @@ macro_rules! __slot_answer {
 #[doc(hidden)]
 pub use crate::__slot_answer as Answer;
 
-// ---- the list; keep it sorted by owner ----
-slots! {}
+// ---- the lists, one file per part of `state`; a slot is used as `slots::NAME` ----
+mod app;
+mod channel;
+mod emoji;
+mod guild;
+mod keys;
+mod member;
+mod messages;
+mod read;
+mod sending;
+mod synced;
+mod user;
+pub use {app::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, user::*};

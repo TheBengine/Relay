@@ -2,8 +2,10 @@
 
 //! The live connection.
 
+pub mod connection;
 pub mod event;
 
+pub use connection::connection;
 pub use event::Event;
 
 use crate::listeners::{Listeners, Subscription};
