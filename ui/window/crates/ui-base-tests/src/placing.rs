@@ -5,10 +5,8 @@ use ui_base::floating::*;
 use view::prelude::*;
 use wasm_bindgen::prelude::*;
 
-pub fn page(name: &str) -> Option<Node> {
-    let _ = name;
-    None
-}
+mod pages;
+pub use pages::page;
 
 /// The options of the JavaScript library as an object, `null` for a step that is left out.
 struct Options(JsValue);

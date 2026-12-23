@@ -1,5 +1,5 @@
 // Which of these stay green tells whether the Rust side does what the library did.
-import {test, is, page} from './harness.mjs';
+import {test, is, page, oracle, open} from './harness.mjs';
 
 // Random pages: nested boxes that scroll, clip, scale, turn and stand anywhere; then both place the same thing.
 await test('compute-position', async () => {
@@ -51,3 +51,34 @@ await test('compute-position', async () => {
 	});
 	is(report.first, [], `${report.wrong} of ${report.compared} differ`); is(report.placements, 12); console.log(`     ${report.compared} places compared`);
 }, {page: false});
+
+await oracle('placing');
+/** Runs `steps` on the page `name` of the present window and of the new one: after each, elements, place, focus and log must agree.
+ * What moves is compared by `moving`; here opacity and transform are left out. */
+const both = (name, steps, {shown = name, has = ''} = {}) => test(name, async () => {
+	const run = async who => { const seen = []; await page.mouse.move(900, 600);
+		await page.evaluate(([who, name]) => { document.documentElement.className = 'window-focused'; window[who].show(name, document.querySelector('main')); }, [who, shown]);
+		for (const [what, step, wait = 60] of steps) { await step?.(who); await page.waitForTimeout(wait);
+			seen.push([what, await page.evaluate(who => { const ids = {}, plain = text => text.replace(/___\w+/g, '').replace(/(Large) Tooltip.module__tooltipContent/g, '$1').replace(/_r_\w+?_|:r\w+:/g, id => ids[id] ??= 'id' + Object.keys(ids).length);
+				const html = node => { if (node.nodeType !== 1) return node.nodeValue; if (node.localName === 'script') return '';
+					const attrs = [...node.attributes].filter(a => a.name !== 'value' && !(a.name === 'class' && !a.value)).map(a => `${a.name}="${a.name !== 'style' ? plain(a.value) : [...node.style].filter(p => !/^(opacity|transform|will-change)/.test(p)).sort().map(p => p + ':' + node.style.getPropertyValue(p)).join(';')}"`).sort().join(' ');
+					return `<${node.localName} ${attrs}>${[...node.childNodes].map(html).join('')}</>`; };
+				return [window[who].take_log(), 'focus ' + (document.activeElement?.id || document.activeElement?.className || document.activeElement?.localName), html(document.body)]; }, who)]); }
+		await page.evaluate(who => window[who].clear(), who); await page.waitForTimeout(30);
+		await page.evaluate(() => { document.querySelectorAll('body > :not(main, script)').forEach(e => e.childNodes.length || e.remove()); document.activeElement?.blur(); }); return seen; };
+	const [want, got] = [await run('o'), await run('t')];
+	if (has && !JSON.stringify(want).includes(has)) throw Error('the steps never show ' + has);
+	want.forEach(([what, value], n) => { const [a, b] = [got[n][1], value].map(v => v.join(' | ')); if (a === b) return;
+		let i = 0; while (a[i] === b[i]) i++; i = Math.max(0, i - 160); throw Error(`${name}: ${what}\n got  ${a.slice(i, i + 500)}\n want ${b.slice(i, i + 500)}`); }); }, {page: false});
+const over = (id, x = 0.5, y = 0.5) => async () => { const r = await page.evaluate(id => { const {x, y, width, height} = document.querySelector(id)?.getBoundingClientRect() ?? new DOMRect(900, 600); return {x, y, width, height}; }, id); await page.mouse.move(r.x + r.width * x, r.y + r.height * y); };
+const away = () => page.mouse.move(900, 600), focus = id => () => page.focus(id), blur = () => page.evaluate(() => document.activeElement.blur());
+const press = id => () => page.evaluate(id => document.querySelector(id).click(), id);
+const call = (name, ...args) => who => page.evaluate(([who, name, args]) => window[who][name](...args), [who, name, args]);
+
+await both('tooltips', [['start'], ['over a', over('#a')], ['longer', press('#longer'), 100], ['away', away], ['cold', undefined, 350], ['over b', over('#b')], ['b waited', undefined, 260], ['c at once', over('#c')], ['d flips', over('#d')], ['e has nothing', over('#e')],
+	['cold again', away, 350], ['b waits again', over('#b'), 100], ['left too early', away, 300], ['over a again', over('#a'), 100], ['clicked', () => page.mouse.down().then(() => page.mouse.up())], ['still there', over('#a', 0.7)], ['away', away], ['back', over('#a')],
+	['scrolled', () => page.mouse.wheel(0, 20), 200], ['away', away], ['back after scrolling', over('#a')], ['disabled', press('#disable'), 100], ['away', away], ['enabled', press('#disable')]], {has: 'made'});
+await both('tooltips-focus', [['mouse mode', focus('#a')], ['blur', blur], ['keyboard', call('set_keyboard_mode', true)], ['focus a', focus('#a')], ['escape', () => page.keyboard.press('Escape')], ['focus b', focus('#b')], ['b waited', undefined, 300], ['also over a', over('#a')], ['away', away],
+	['menu', call('set_menu_open', true)], ['menu closed', call('set_menu_open', false)], ['focus d', focus('#d')], ['mode ends', call('set_keyboard_mode', false)], ['over d', over('#d')], ['window left', () => page.evaluate(() => { document.documentElement.className = ''; window.dispatchEvent(new Event('fluxer-window-hover-controls-change')); })], ['over a, not focused', over('#a')]], {shown: 'tooltips'});
+await both('hovers', [['start'], ['over a', over('#a'), 100], ['waited', undefined, 200], ['on the way', over('#a', 1.05), 200], ['inside', over('#inside'), 250], ['down', over('#inside', 0.5, 1.5), 100], ['closed', undefined, 200], ['cold', undefined, 350],
+	['again', over('#a'), 300], ['other side', over('#a', -0.5), 250], ['cold', away, 350], ['once more', over('#a'), 300], ['wheel', async () => { await page.evaluate(() => document.dispatchEvent(new Event('scroll'))); }], ['away', away], ['keyboard', call('set_keyboard_mode', true)], ['focus', focus('#a')], ['blur', blur, 100]], {has: 'open'});
