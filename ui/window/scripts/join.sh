@@ -8,7 +8,7 @@ git fetch -q origin main:refs/remotes/origin/main
 for branch in "$@"; do
 	git fetch -q origin "$branch"
 	# Against the main it stands on: a branch that started from a newer main brings that along.
-	outside=$(git diff --name-only "$(git merge-base FETCH_HEAD origin/main)" FETCH_HEAD -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' | head)
+	outside=$(git diff --name-only "$(git merge-base FETCH_HEAD origin/main)" FETCH_HEAD -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' ':(top,exclude).github/workflows/rust-window-*' | head)
 	[ -z "$outside" ] || { echo "$branch changes files outside ui/window:" "$outside" >&2; exit 3; }
 	git merge --no-edit -q FETCH_HEAD || { python3 scripts/union_mods.py && git commit -q --no-edit; } || exit 4
 	git log -1 --format='%h %s'
