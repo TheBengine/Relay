@@ -31,7 +31,11 @@ dependencies = [
 name = "base"
 version = "0.0.0"
 dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
  "view",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -711,6 +715,7 @@ dependencies = [
  "js-sys",
  "rustc-hash",
  "rx",
+ "serde",
  "view-macro",
  "wasm-bindgen",
  "wasm-bindgen-futures",

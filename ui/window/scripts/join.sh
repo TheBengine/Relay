@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# scripts/join.sh <branch>...: takes other threads' branches into this one, checks that everything still
+# builds and the tests pass, then pushes. Stops at the first conflict or fault and leaves it to be solved.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+git diff --quiet && git diff --cached --quiet || { echo "commit your own changes first" >&2; exit 2; }
+for branch in "$@"; do
+	git fetch -q origin "$branch"
+	outside=$(git diff --name-only "HEAD...FETCH_HEAD" -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' | head)
+	[ -z "$outside" ] || { echo "$branch changes files outside ui/window:" "$outside" >&2; exit 3; }
+	git merge --no-edit -q FETCH_HEAD && git log -1 --format='%h %s'
+done
+cargo check -q --target wasm32-unknown-unknown --workspace 2>&1 | grep -E '^(warning|error)' | sort | uniq -c | sort -rn | head -20 || true
+cargo check -q --target wasm32-unknown-unknown --workspace 2>/dev/null
+cargo test -q --workspace --exclude tests-page --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c
+git push -q
