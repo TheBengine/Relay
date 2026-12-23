@@ -1,0 +1,16 @@
+[package]
+name = "ui-base"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base.workspace = true
+css.workspace = true
+host.workspace = true
+icons.workspace = true
+rx.workspace = true
+view.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys.workspace = true

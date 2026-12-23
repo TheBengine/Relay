@@ -1,0 +1,8 @@
+/target
+/dist
+/compare/runs
+/compare/rig/run
+/compare/rig/shots
+/compare/rig/run-account
+/compare/out
+/compare/rig/run-*
