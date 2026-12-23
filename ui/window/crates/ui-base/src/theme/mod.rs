@@ -8,7 +8,7 @@
 //! in the one with the pages.
 
 mod account_theme;
-mod attachment_cdn_url;
+pub mod attachment_cdn_url;
 mod color_system_palette;
 mod css_tokenizer;
 mod holiday_class_utils;
