@@ -21,6 +21,15 @@ export function is_form_control(node) { const n = node.nodeName; return n === 'I
 export function set_value(node, value) { if (node.nodeName === 'INPUT' && node.type === 'number' ? node.value != value : node.value !== value) node.value = value; }
 export function set_default_value(node, value) { node.defaultValue = value; }
 export function set_checked(node, value) { if (node.checked !== value) node.checked = value; }
+// As React's value tracker: knows what the field held when a program last set it.
+export function track(node) {
+	if (node.__rt) return;
+	const field = is_tick(node) ? 'checked' : 'value', own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), field);
+	let known = String(node[field]);
+	Object.defineProperty(node, field, {configurable: true, enumerable: own.enumerable, get() { return own.get.call(this); }, set(v) { own.set.call(this, v); known = String(own.get.call(this)); }});
+	node.__rt = () => { const was = known; known = String(own.get.call(node)); return was !== known; };
+}
+export function has_changed(node) { return node.__rt ? node.__rt() : true; }
 export function set_property(node, name, value) { node[name] = value; }
 export function selection_of(node) {
 	const n = node.nodeName; if (n !== 'INPUT' && n !== 'TEXTAREA') return undefined;
@@ -51,6 +60,9 @@ extern "C" {
     pub fn set_value(node: &Element, value: &str);
     pub fn set_default_value(node: &Element, value: &str);
     pub fn set_checked(node: &Element, value: bool);
+    pub fn track(node: &Element);
+    /// Whether the user changed the field since it was last asked or set.
+    pub fn has_changed(node: &JsValue) -> bool;
     pub fn set_property(node: &Element, name: &str, value: &JsValue);
     pub fn selection_of(node: &Element) -> JsValue;
     pub fn refocus(node: &Element, selection: &JsValue);

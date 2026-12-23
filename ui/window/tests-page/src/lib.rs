@@ -93,10 +93,11 @@ fn Inputs() -> Node {
     let on = use_state(|| false);
     let pick = use_state(|| "two".to_string());
     jsx! {
-        <div>
+        <div onClickCapture={|_: MouseEvent| {}} onChangeCapture={|_: AnyEvent| log("before")}>
             <input id="digits" value={text.get()} onChange={move |e: AnyEvent| { log("change"); text.set(e.value().chars().filter(|c| !c.is_ascii_digit()).collect()) }} />
             <input id="stuck" type="checkbox" checked={false} onChange={move |_: AnyEvent| log("tick")} />
-            <input id="box" type="checkbox" checked={on.get()} onChange={move |e: AnyEvent| on.set(e.checked())} />
+            <input id="box" type="checkbox" checked={on.get()} onClick={|e: MouseEvent| e.stop_propagation()} onChange={move |e: AnyEvent| on.set(e.checked())} />
+            <input id="round" type="radio" checked={true} onChange={|_: AnyEvent| log("again")} />
             <textarea id="area" value={text.get()} />
             <select id="pick" value={pick.get()} onChange={move |e: AnyEvent| pick.set(e.value())}><option value="one">"1"</option><option value="two">"2"</option></select>
             <input id="focus" autoFocus onFocus={|_: FocusEvent| log("focus")} onBlur={|_: FocusEvent| log("blur")} />

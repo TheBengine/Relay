@@ -185,6 +185,9 @@ impl Instance {
                 for (name, value) in node.attrs.list() {
                     instance.write(&element, name, value, None);
                 }
+                if matches!(node.tag, "input" | "textarea") {
+                    events::field_made(&element);
+                }
                 if matches!(parent.node.borrow().clone(), Node::Portal(_)) {
                     instance.identify(&element);
                 }

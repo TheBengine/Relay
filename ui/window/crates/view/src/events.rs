@@ -4,6 +4,7 @@
 //! body, then through the tree of components (so a menu in a portal still
 //! belongs to the button that opened it), first inwards, then outwards.
 
+use crate::attrs::Handler;
 use crate::dom;
 use crate::instance::{self, Instance};
 use crate::schedule;
@@ -131,6 +132,8 @@ fn is_discrete(kind: &str) -> bool {
 thread_local! {
     static LISTENING: RefCell<FxHashSet<(Str, bool)>> = RefCell::default();
     static DIRECT: Closure<dyn Fn(Event)> = Closure::new(|event: Event| run(&event, || direct(&event)));
+    /// Fields the user changed during this event.
+    static RESTORE: RefCell<Vec<web_sys::EventTarget>> = const { RefCell::new(Vec::new()) };
     static DEPTH: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -157,15 +160,23 @@ pub(crate) fn needed(element: &Element, name: &Str) {
             listen("pointerout", false);
             listen("pointerover", false);
         }
-        "change" => {
-            listen("change", capture);
-            listen("input", capture);
-            listen("click", capture);
-        }
+        "change" => listen_for_change(),
         kind => listen(kind, capture),
     }
-    if matches!(kind, "input" | "beforeinput") {
-        listen("change", false);
+}
+
+/// React hands out `onChange` and `onChangeCapture` together, on the way out.
+fn listen_for_change() {
+    for kind in ["change", "input", "click"] {
+        listen(kind, false);
+    }
+}
+
+/// Called when an input or textarea is made.
+pub(crate) fn field_made(element: &Element) {
+    listen_for_change();
+    if dom::is_text_input(element) || dom::is_tick(element) {
+        dom::track(element);
     }
 }
 
@@ -194,10 +205,8 @@ fn run(event: &Event, f: impl FnOnce()) {
         if is_discrete(&kind) {
             schedule::flush_with_effects();
         }
-        if matches!(kind.as_str(), "input" | "change" | "click") {
-            if let Some(target) = event.target().filter(|target| change_event(target) == kind) {
-                restore_controlled(&target);
-            }
+        for target in RESTORE.with(RefCell::take) {
+            restore_controlled(&target);
         }
     }
 }
@@ -215,7 +224,6 @@ fn delegated(event: &Event, capture: bool) {
     let kind = event.type_();
     let target = event.target();
     let start = target.as_ref().and_then(|target| instance::by_id(dom::owner(target)));
-    let stopped: Rc<Cell<bool>> = Rc::default();
     if !capture {
         match kind.as_str() {
             "mouseout" | "mouseover" => enter_leave(event, &start, "mouseenter", "mouseleave"),
@@ -225,35 +233,25 @@ fn delegated(event: &Event, capture: bool) {
     }
     let Some(start) = start else { return };
     let phase = if capture { "capture" } else { "on" };
-    let mut names = vec![format!("{phase}:{kind}")];
-    if let Some(target) = target.as_ref().filter(|_| matches!(kind.as_str(), "input" | "change" | "click")) {
-        // React's onChange: every keystroke for text, the click for a box, the native event for the rest.
-        let change = format!("{phase}:change");
-        match (kind.as_str() == change_event(target), kind.as_str()) {
-            (true, "change") => {}
-            (true, _) => names.push(change),
-            (false, "change") => names.clear(),
-            (false, _) => {}
+    if !(kind == "change" && target.as_ref().is_some_and(|target| dom::is_form_control(target))) {
+        let mut path = collect(&start, &format!("{phase}:{kind}"), is_mouse(&kind));
+        if capture {
+            path.reverse();
         }
+        hand_out(event, path);
     }
-    let mouse = matches!(kind.as_str(), "click" | "dblclick" | "mousedown" | "mousemove" | "mouseup");
-    let mut path = Vec::new();
-    let mut at = Some(start.clone());
-    while let Some(instance) = at {
-        if let Some(element) = instance.element() {
-            if !(mouse && instance.is_disabled()) {
-                for name in &names {
-                    if let Some(handler) = instance.handler(name) {
-                        path.push((element.clone(), handler));
-                    }
-                }
-            }
-        }
-        at = instance.parent();
-    }
-    if capture {
+    // For React this is another event: stopping the click does not stop it.
+    if let Some(target) = target.filter(|target| !capture && is_change(target, &kind)) {
+        let mut path = collect(&start, "capture:change", false);
         path.reverse();
+        path.extend(collect(&start, "on:change", false));
+        RESTORE.with(|fields| fields.borrow_mut().push(target));
+        hand_out(event, path);
     }
+}
+
+fn hand_out(event: &Event, path: Vec<(Element, Handler)>) {
+    let stopped: Rc<Cell<bool>> = Rc::default();
     for (current, handler) in path {
         handler.call(&Fired { event: event.clone(), current, stopped: stopped.clone() });
         if stopped.get() {
@@ -262,12 +260,37 @@ fn delegated(event: &Event, capture: bool) {
     }
 }
 
-/// The browser event at which React calls `onChange` for this field.
-fn change_event(target: &web_sys::EventTarget) -> &'static str {
-    match () {
-        _ if dom::is_text_input(target) => "input",
-        _ if dom::is_tick(target) => "click",
-        _ => "change",
+fn is_mouse(kind: &str) -> bool {
+    matches!(kind, "click" | "dblclick" | "mousedown" | "mousemove" | "mouseup")
+}
+
+/// The handlers with this name from here outwards. Disabled elements hear nothing of the mouse.
+fn collect(start: &Rc<Instance>, name: &str, mouse: bool) -> Vec<(Element, Handler)> {
+    let mut path = Vec::new();
+    let mut at = Some(start.clone());
+    while let Some(instance) = at {
+        if let Some(element) = instance.element().filter(|_| !(mouse && instance.is_disabled())) {
+            if let Some(handler) = instance.handler(name) {
+                path.push((element.clone(), handler));
+            }
+        }
+        at = instance.parent();
+    }
+    path
+}
+
+/// Is this the event at which React calls `onChange` for this field? Every
+/// keystroke for text, the click for a box, the native event for the rest.
+fn is_change(target: &web_sys::EventTarget, kind: &str) -> bool {
+    if !matches!(kind, "input" | "change" | "click") || !dom::is_form_control(target) {
+        return false;
+    }
+    if dom::is_text_input(target) {
+        kind != "click" && dom::has_changed(target)
+    } else if dom::is_tick(target) {
+        kind == "click" && dom::has_changed(target)
+    } else {
+        kind == "change"
     }
 }
 
