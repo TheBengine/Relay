@@ -218,7 +218,7 @@ fn guild_icon() -> Node {
             jsx! { <GuildIcon id={Id(7)} name="Lost" icon="lost" sizePx={64.0} /> },
         ])}
         {row(NAMES.map(|name| jsx! { <GuildIcon key={name} id={Id(7)} name={name} sizePx={48.0} /> }).to_vec())}
-        <GuildAcronym name="Bare" className="mine" /><GuildAcronym name="Bare too" data-flx="own" />
+        <GuildAcronym name="Bare" className="mine" /><GuildAcronym name="Bare too" dataFlx={Some("own".into())} />
         {["still", "other", "a_moving", "lost"].map(|to| jsx! { <button type="button" id={to} key={to} onClick={move || icon.set(Some(to.into()))}>{to}</button> }).to_vec()}
         <button type="button" id="none" onClick={move || icon.set(None)}>"none"</button>
     </> }

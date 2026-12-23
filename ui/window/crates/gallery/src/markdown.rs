@@ -89,7 +89,7 @@ impl Lookup for Known {
             "fluxer://settings/user?tab=appearance" => return tab("Appearance", PaintBrushIcon::ICON, Weight::Fill),
             "fluxer://settings/user?tab=language" => return tab("Language", TranslateIcon::ICON, Weight::Bold),
             "fluxer://channels/@favorites" => {
-                return Some(AppLink::Page { label: "Favorites".into(), icon: StarIcon::ICON });
+                return Some(AppLink::Page { label: "Favourites".into(), icon: StarIcon::ICON });
             }
             "https://web.fluxer.app/channels/@me" => {
                 return Some(AppLink::Page { label: "Direct messages".into(), icon: ChatsCircleIcon::ICON });
