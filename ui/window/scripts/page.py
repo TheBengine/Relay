@@ -65,9 +65,16 @@ def kept_script(mark, changes):
         script = script.replace(old, new)
     return '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + script + '</script>'
 build = hashlib.sha256()
-for path in (os.path.join(made, crate + '_bg.wasm'), os.path.join(out, 'assets/window.css')):
-    build.update(open(path, 'rb').read())
+for path in (os.path.join(made, crate + '_bg.wasm'), os.path.join(made, crate + '.js'), os.path.join(out, 'assets/window.css')):
+    if os.path.exists(path):  # the gallery has a page without a program
+        build.update(open(path, 'rb').read())
 build = build.hexdigest()[:16]
+# Everything under assets/ is kept by the browser for good, so what differs from build to build has a folder of its own.
+own = os.path.join(out, 'assets', build)
+for name in os.listdir(os.path.join(out, 'assets')):
+    if re.fullmatch('[0-9a-f]{16}', name):
+        shutil.rmtree(os.path.join(out, 'assets', name))
+os.makedirs(own)
 last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), ('M="2.1.0"', f'M="{build}"')])
 # `__FLUXER_BOOT_SHELL__()`: the same grey window, drawn by the live one while it connects.
 grey_window = kept_script('const mr=()=>', [
@@ -79,9 +86,10 @@ grey_window = kept_script('const mr=()=>', [
 head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S)
 theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()</script>'''
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + f'<link rel="stylesheet" href="/assets/window.css"><link rel="modulepreload" href="/assets/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/assets/{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import start from "/assets/{crate}.js";start({{module_or_path:"/assets/{crate}_bg.wasm"}})</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + f'<link rel="stylesheet" href="/assets/{build}/window.css"><link rel="modulepreload" href="/assets/{build}/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/assets/{build}/{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import start from "/assets/{build}/{crate}.js";start({{module_or_path:"/assets/{build}/{crate}_bg.wasm"}})</script></body></html>\n')
 for name in os.listdir(made):
     if name.startswith(crate) or name == 'snippets':
-        source, target = os.path.join(made, name), os.path.join(out, 'assets', name)
+        source, target = os.path.join(made, name), os.path.join(own, name)
         shutil.copytree(source, target, dirs_exist_ok=True) if os.path.isdir(source) else shutil.copy(source, target)
+shutil.copy(os.path.join(out, 'assets/window.css'), own)
 print(out, 'with', len(STYLES), 'style files joined')
