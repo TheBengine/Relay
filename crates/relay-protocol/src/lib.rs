@@ -1170,6 +1170,10 @@ pub const VIEWER_BEHIND_EVENT: &str = "media-behind";
 /// How relay-iroh tells the server, on the viewer's own video connection: a
 /// WebSocket ping with this and the number. An older server only answers it.
 pub const VIEWER_BEHIND_PING: &str = "relay-behind ";
+/// The same for a viewer whose video goes past the server, straight to the
+/// media service: a POST with `?kbit=` on the way that friend's requests take.
+/// 204 means that somebody who shares was told.
+pub const VIEWER_BEHIND_PATH: &str = "/api/rtc/behind";
 
 // UDP wire format: session id (u64 LE), sequence (u64 LE), then ChaCha20-Poly1305 ciphertext.
 // The header is authenticated associated data. Nonce = 4-byte direction + sequence LE.

@@ -157,6 +157,21 @@ async fn with_video(community: u16, sfu: u16, reports: Reports) -> u16 {
                 while socket.peek(&mut head).await.unwrap() < head.len() {
                     sleep(Duration::from_millis(1)).await;
                 }
+                if head == *b"POST /api/rtc/behin" {
+                    // As relay-server answers when somebody shares.
+                    let mut request = Vec::new();
+                    while !request.ends_with(b"\r\n\r\n") {
+                        request.push(socket.read_u8().await.unwrap());
+                    }
+                    let request = String::from_utf8(request).unwrap();
+                    assert!(request.contains(&format!("x-relay-network-ingress: {INGRESS}\r\n")), "{request}");
+                    assert!(request.contains("x-relay-network-peer: 100."), "{request}");
+                    let (_, kbit) = request.lines().next().unwrap().split_once("?kbit=").unwrap();
+                    reports.lock().unwrap().push(kbit.split(' ').next().unwrap().parse().unwrap());
+                    let answer = b"HTTP/1.1 204 No Content\r\nconnection: close\r\n\r\n";
+                    socket.write_all(answer).await.unwrap();
+                    return;
+                }
                 if head != *b"GET /api/rtc/media " {
                     let mut plain = TcpStream::connect(("127.0.0.1", community)).await.unwrap();
                     let _ = tokio::io::copy_bidirectional(&mut socket, &mut plain).await;
@@ -449,14 +464,23 @@ async fn a_friends_shared_screen_through_the_server_stays_fresh_on_a_slow_relay(
 
 /// The rate between two homes on 22 December. Nothing may be left out: every
 /// picture builds on the one before, and the next key frame is seconds away.
-#[tokio::test(flavor = "multi_thread")]
-async fn whoever_shares_hears_about_a_queue_before_pictures_are_left_out() {
-    let measured = measure(Way::Server, Sharing::Host, 62_500, 82_000, 0, true).await;
+async fn hears_in_time(way: Way) {
+    let measured = measure(way, Sharing::Host, 62_500, 82_000, 0, true).await;
     let Measured { voice, video, reports, .. } = &measured;
     assert!((250..=600).contains(reports.first().expect("no report")), "{reports:?}");
     assert_eq!(video.ms.len(), video.sent, "pictures were left out");
     assert!(video.at(95) < 1500.0, "the picture is old");
     assert!(voice.ms.len() * 100 >= voice.sent * 98, "voice was lost");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_shares_hears_about_a_queue_before_pictures_are_left_out() {
+    hears_in_time(Way::Helper).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_shares_through_the_server_hears_about_a_queue_too() {
+    hears_in_time(Way::Server).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

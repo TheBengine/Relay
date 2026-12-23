@@ -233,15 +233,19 @@ fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait:
 
 /// While pictures are sent, QUIC takes little more than it can send at once.
 /// Otherwise it would accept megabytes, and nothing here could be thrown away.
-pub(crate) struct ShortBacklog(Connection, Duration);
+/// The second part says whether whoever shares hears about it when they wait.
+pub(crate) struct ShortBacklog(Connection, Arc<AtomicBool>);
 
 impl ShortBacklog {
     pub(crate) fn new(connection: Connection) -> Self {
-        Self(connection, LONGEST_WAIT)
+        Self::hearing(connection, Arc::default())
     }
     /// For pictures whose sender hears about it when they wait.
     pub(crate) fn told(connection: Connection) -> Self {
-        Self(connection, LONGEST_WAIT_TOLD)
+        Self::hearing(connection, Arc::new(true.into()))
+    }
+    fn hearing(connection: Connection, heard: Arc<AtomicBool>) -> Self {
+        Self(connection, heard)
     }
     /// Returns how many bytes the connection sends in the longest wait.
     fn adjust(&self) -> usize {
@@ -250,7 +254,8 @@ impl ShortBacklog {
             return MAY_WAIT;
         };
         self.0.set_send_window(path.cwnd + (path.cwnd / 4).max(3_000));
-        let round_trips = self.1.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
+        let longest = if self.1.load(Ordering::Relaxed) { LONGEST_WAIT_TOLD } else { LONGEST_WAIT };
+        let round_trips = longest.as_secs_f64() / path.rtt.as_secs_f64().max(0.001);
         ((path.cwnd as f64 * round_trips) as usize).max(MAY_WAIT)
     }
 }
@@ -372,6 +377,7 @@ pub async fn handle(
     port: u16,
     slots: Arc<Semaphore>,
     connection: Connection,
+    server: crate::host::TellServer,
 ) -> Response<Body> {
     if port == 0
         || request.uri().query().is_some()
@@ -430,8 +436,18 @@ pub async fn handle(
             return;
         };
         let (reader, writer) = tokio::io::split(TokioIo::new(stream));
-        let backlog = ShortBacklog::new(connection);
-        pump(reader, writer, socket, IDLE, WRITE_DEADLINE, Some(backlog)).await;
+        let heard = Arc::<AtomicBool>::default();
+        let backlog = ShortBacklog::hearing(connection, heard.clone());
+        let (tell, mut behind) = mpsc::channel(1);
+        let reports = async {
+            while let Some(kbit) = behind.recv().await {
+                heard.store(server.behind(kbit).await, Ordering::Relaxed);
+            }
+        };
+        tokio::select! {
+            _ = pump(reader, writer, socket, IDLE, WRITE_DEADLINE, Some(backlog), Some(&tell)) => {},
+            _ = reports => {},
+        }
     });
     let mut result = reply(StatusCode::SWITCHING_PROTOCOLS, String::new());
     result
@@ -450,6 +466,7 @@ async fn pump<R, W>(
     idle: Duration,
     write_deadline: Duration,
     backlog: Option<ShortBacklog>,
+    tell: Option<&mpsc::Sender<u32>>,
 ) where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -490,7 +507,7 @@ async fn pump<R, W>(
             waiting.put(Packet::new(&packet[..size]));
         }
     };
-    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref(), None);
+    let incoming_write = send_waiting(&waiting, &mut writer, write_deadline, backlog.as_ref(), tell);
     tokio::select! {
         _ = outgoing => {},
         _ = incoming_read => {},
@@ -516,6 +533,7 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
             None,
         ));
         // Nobody listens: the system answers each packet with an error.
@@ -561,6 +579,7 @@ mod tests {
             Arc::new(tunnel_udp),
             Duration::from_secs(5),
             Duration::from_secs(2),
+            None,
             None,
         ));
 

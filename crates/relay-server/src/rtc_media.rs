@@ -99,7 +99,9 @@ async fn pump(
         },
         move || active.0.handover.writes_allowed() && !*active.0.shutdown.borrow(),
         |_| {},
-        move |kbit| telling.tell_viewer_behind(&channel, &viewer, kbit),
+        move |kbit| {
+            telling.tell_viewer_behind(&channel, &viewer, kbit);
+        },
         async move {
             tokio::select! {_=authority.changed()=>{},_=stopped.shutdown_requested()=>{}}
         },
@@ -370,5 +372,65 @@ mod tests {
             tokio_tungstenite::connect_async(make(token)).await.is_err(),
             "revoked membership cannot reconnect with the old ticket"
         );
+    }
+
+    /// A community on this computer: the helper carries the video past us.
+    #[tokio::test]
+    async fn the_helper_reports_a_friend_whose_pictures_wait() {
+        const INGRESS: &str = "fixture-network-ingress-capability-distinct-from-control";
+        let config = RtcConfig::new(
+            "ws://127.0.0.1:9".into(),
+            "http://127.0.0.1:9".into(),
+            "owned-sfu".into(),
+            "owned-sfu-secret-not-a-user-key".into(),
+        )
+        .unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let config = ServerConfig { rtc: Some(config), ..Default::default() };
+        let state = AppState::open_with_config(temp.path(), "Media", 0, config).unwrap();
+        let app = router(state.clone());
+        let owner = signup(&app, "Owner", "").await;
+        let friend = signup(&app, "Friend", &crate::tests::new_invite(&app, &owner).await).await;
+        let room = json!({"name":"voice","kind":"voice","private":false});
+        let (_, channel) = request(&app, "POST", "/api/channels", Some(&owner.token), room).await;
+        let channel = json!({"channel_id": channel["id"]});
+        for person in [&owner, &friend] {
+            let joined = request(&app, "POST", "/api/voice/join", Some(&person.token), channel.clone()).await;
+            assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+        }
+        let ingress = network_ingress_router(state.clone(), INGRESS.into());
+        let from = async |peer: &str, path: &str, token: Option<&str>, body: String| {
+            let mut asked = axum::http::Request::post(path)
+                .header("content-type", "application/json")
+                .header("x-relay-network-ingress", INGRESS)
+                .header("x-relay-network-peer", peer)
+                .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))));
+            if let Some(token) = token {
+                asked = asked.header("authorization", format!("Bearer {token}"));
+            }
+            let asked = asked.body(axum::body::Body::from(body)).unwrap();
+            tower::ServiceExt::oneshot(ingress.clone(), asked).await.unwrap().status()
+        };
+        let behind = "/api/rtc/behind?kbit=411";
+        let (friends, others) = ("100.64.0.7", "100.64.0.8");
+        let ticket = from(friends, "/api/rtc/token", Some(&friend.token), channel.to_string()).await;
+        assert_eq!(ticket, StatusCode::OK);
+        assert_eq!(from(friends, behind, None, String::new()).await, StatusCode::CONFLICT, "nobody shares");
+        for session in lock(&state.0.voice).values_mut() {
+            session.state.sharing = true;
+        }
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let mut notices = state.0.events.subscribe();
+        assert_eq!(from(others, behind, None, String::new()).await, StatusCode::CONFLICT, "not in a call");
+        assert_eq!(from(friends, behind, None, String::new()).await, StatusCode::NO_CONTENT);
+        assert_eq!(from(friends, behind, None, String::new()).await, StatusCode::CONFLICT, "too often");
+        let notice = notices.try_recv().unwrap();
+        assert_eq!((notice.event.kind.as_str(), notice.event.kbit), (relay_protocol::VIEWER_BEHIND_EVENT, Some(411)));
+        assert_eq!(notice.audience, Some(vec![owner.user.id.clone()]));
+        assert!(notices.try_recv().is_err());
+        // Only the helper may say so, never a login.
+        let direct = request(&app, "POST", behind, Some(&friend.token), Value::Null).await;
+        assert_eq!(direct.0, StatusCode::FORBIDDEN);
+        assert_eq!(request(&app, "POST", behind, None, Value::Null).await.0, StatusCode::UNAUTHORIZED);
     }
 }
