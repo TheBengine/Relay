@@ -4,9 +4,9 @@
 //! What a link of the window's own does: `slots::{IN_APP_LINK, OPEN_CHANNEL, SHOW_ACCESS_DENIED}`.
 //! An age or access gate is not asked beforehand (`ChannelAccessGateModal`): the channel's page shows it in place.
 
-use crate::pending::go_to_message;
 use base::{tr, Id};
 use shared::confirm_modal::ConfirmModal;
+use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
 use state::channel::link_channel_commands::{open_link_channel, OpenLinkChannelOptions};
 use state::messaging::embeddable_code_link_content::{find_invite_url, find_theme_url};
 use state::navigation::app_links::{is_app_protocol_url, parse_app_page_link, parse_channel_link, AppPage};
@@ -39,7 +39,8 @@ pub fn open_channel(to: OpenChannel) {
     }
     match (to.message, to.back) {
         (Some(message), (Some(back_message), Some(back_channel))) => {
-            go_to_message(channel.id, message, (back_channel, back_message));
+            let back = MessageJumpOptions { return_channel_id: Some(back_channel), return_to_message_id: Some(back_message), ..Default::default() };
+            go_to_message(channel.id, message, back);
         }
         (Some(message), _) => navigate_to_message(channel.guild_id, channel.id, message, NavigationMode::Push),
         (None, _) => select_channel(channel.guild_id, Some(channel.id), None, NavigationMode::Push),

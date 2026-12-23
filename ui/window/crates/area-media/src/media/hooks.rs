@@ -37,6 +37,8 @@ pub struct Favorite {
     pub is_favorited: bool,
     pub can_favorite: bool,
     pub toggle: Callback<MouseEvent>,
+    /// The same without a click to stop.
+    pub flip: Callback,
 }
 
 pub fn use_media_favorite(place: &MediaPlace, name: Str, alt: Option<Str>, gif: Option<FavoriteGifMedia>) -> Favorite {
@@ -52,13 +54,17 @@ pub fn use_media_favorite(place: &MediaPlace, name: Str, alt: Option<Str>, gif: 
     };
     let can_favorite = place.message.is_some() && (place.attachment_id.is_some() || place.embed_index.is_some());
     let is_favorited = slots::MEDIA_IS_FAVORITE.is_filled() && slots::MEDIA_IS_FAVORITE.call(media.clone());
-    let toggle = Callback::new(move |event: MouseEvent| {
-        event.stop_propagation();
+    let flip = Callback::new(move |()| {
         if can_favorite {
             slots::TOGGLE_MEDIA_FAVORITE.call(media.clone());
         }
     });
-    Favorite { is_favorited, can_favorite, toggle }
+    let told = flip.clone();
+    let toggle = Callback::new(move |event: MouseEvent| {
+        event.stop_propagation();
+        told.run();
+    });
+    Favorite { is_favorited, can_favorite, toggle, flip }
 }
 
 fn viewer_warm_url(item: &MediaViewerItem, allow_animated: bool) -> Option<Str> {

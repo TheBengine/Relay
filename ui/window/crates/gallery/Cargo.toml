@@ -13,6 +13,7 @@ area-media.workspace = true
 area-messages.workspace = true
 base.workspace = true
 css.workspace = true
+host.workspace = true
 icons.workspace = true
 js-sys.workspace = true
 markdown.workspace = true

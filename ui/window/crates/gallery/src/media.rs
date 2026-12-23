@@ -4,6 +4,7 @@
 
 use base::wire;
 use area_media::message::message_attachments::MessageAttachments;
+use area_media::viewer::media_viewer_modal::MediaViewerModal;
 use serde_json::{json, Map, Value};
 use state::Message;
 use std::rc::Rc;
@@ -54,6 +55,8 @@ pub fn Shown(name: Str) -> Node {
         fill_stores();
         Rc::new(message(&name))
     });
+    // What is open is kept outside of the scene.
+    use_effect((), || || area_media::media::media_viewer::media_viewer().close());
     let delete = Callback::new(|_: bool| crate::log("delete"));
-    jsx! { <MessageAttachments message={message} handleDelete={Some(delete)} /> }
+    jsx! { <><MessageAttachments message={message} handleDelete={Some(delete)} /><MediaViewerModal /></> }
 }
