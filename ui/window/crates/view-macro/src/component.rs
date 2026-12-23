@@ -106,8 +106,12 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
                 }
             )*
             pub fn build(self) -> #name { #name { #(#idents: #values,)* } }
-            pub fn node(mut self, key: ::core::option::Option<::view::Str>, rest: ::view::Attrs) -> ::view::Node {
-                let rest = ::core::mem::take(&mut self.__attrs).merge(rest);
+            pub fn more(mut self, add: impl FnOnce(::view::Attrs) -> ::view::Attrs) -> Self {
+                self.__attrs = add(self.__attrs);
+                self
+            }
+            pub fn node(mut self, key: ::core::option::Option<::view::Str>) -> ::view::Node {
+                let rest = ::core::mem::take(&mut self.__attrs);
                 ::view::Node::component(<#name as ::view::Component>::DEF, key, ::std::rc::Rc::new(self.build()), rest)
             }
         }

@@ -18,6 +18,7 @@ pub mod text;
 pub mod texts;
 pub mod time;
 pub mod tr;
+pub mod unicode_emojis;
 pub mod wire;
 
 pub use id::{Id, EPOCH};

@@ -205,7 +205,6 @@ fn plain_element(element: &NodeElement<Infallible>, tag: &str, problems: &mut Ve
 fn component(element: &NodeElement<Infallible>, name: &NodeName, problems: &mut Vec<TokenStream>) -> TokenStream {
     let mut given = attributes(element, problems);
     let key = key_of(&mut given);
-    let mut rest = Vec::new();
     let mut names = Vec::new();
     let mut setters = Vec::new();
     for given in given {
@@ -218,7 +217,11 @@ fn component(element: &NodeElement<Infallible>, name: &NodeName, problems: &mut 
                 names.push(name);
                 setters.push(quote_spanned!(span=> .#ident(#value)));
             }
-            other => rest.push(attribute(other)),
+            // In its place among the others: what stands later wins.
+            other => {
+                let more = attribute(other);
+                setters.push(quote!(.more(|attrs| attrs #more)));
+            }
         }
     }
     let inside: Vec<&Node> = element
@@ -258,7 +261,7 @@ fn component(element: &NodeElement<Infallible>, name: &NodeName, problems: &mut 
         use ::view::TakesAttrs as _;
         <<#name as ::view::Component>::Builder as ::core::default::Default>::default()
             #(#setters)*
-            .node(#key, ::view::Attrs::new()#(#rest)*)
+            .node(#key)
     }}
 }
 

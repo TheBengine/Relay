@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::{wire, Channel, Field, Member, Presence, User, VoiceState, When};
+use super::{wire, Channel, Field, Member, Presence, StageCounts, StageInstance, User, VoiceState, When};
 use crate::{Id, Permissions};
 use view::Str;
 
@@ -110,6 +110,8 @@ wire! {
         online_count: Field<u32>,
         presences: Field<Vec<Presence>>,
         voice_states: Field<Vec<VoiceState>>,
+        stage_instances: Field<Vec<StageInstance>>,
+        stage_counts: Field<Vec<StageCounts>>,
         roles: Field<Vec<Role>>,
         joined_at: Field<When>,
         unavailable: Field<bool>,
