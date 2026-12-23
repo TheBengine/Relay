@@ -13,12 +13,16 @@
 //! ```
 //! `commands::modal_commands::push(|| jsx! { <ThatModal/> })` opens one.
 
+pub mod alerts;
+mod confirm_modal;
 pub mod modal;
 mod modal_motion;
 mod modal_stack;
+pub mod shared;
 mod use_modal_back_handler;
 mod use_modal_resize_pin;
 
+pub use confirm_modal::{ConfirmChoice, ConfirmModal};
 pub use modal_motion::{ModalBackdropTone, ModalTransitionPreset};
 pub use modal_stack::ModalStack;
 pub use crate::utils::modal_utils::ModalSize;

@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/ui/commands/TextCopyCommands.ts
 
 use super::toast_commands;
+use crate::dialogs::alerts::show_generic_error_modal;
 use crate::state::toast::{ToastProps, ToastType};
 use base::tr;
 use wasm_bindgen::prelude::*;
@@ -32,9 +33,12 @@ pub async fn copy(text: &str, suppress_toast: bool) -> bool {
     if let Err(error) = &copied {
         web_sys::console::error_2(&"Failed to copy text to clipboard:".into(), error);
     }
-    if !suppress_toast && copied.is_ok() {
-        toast_commands::create_toast(ToastProps::new(ToastType::Success, tr!("Copied to clipboard")));
+    if !suppress_toast {
+        if copied.is_ok() {
+            toast_commands::create_toast(ToastProps::new(ToastType::Success, tr!("Copied to clipboard")));
+        } else {
+            show_generic_error_modal(None, tr!("Failed to copy to clipboard"));
+        }
     }
-    // TODO: else the window "Something went wrong" / "Failed to copy to clipboard".
     copied.is_ok()
 }

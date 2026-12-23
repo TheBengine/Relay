@@ -12,6 +12,7 @@ mod dialogs;
 mod forms;
 mod markdown;
 mod menus;
+mod questions;
 mod toasts;
 
 use icons::{IconStyle, Weight, ICON_STYLE};
@@ -30,6 +31,7 @@ const SCENES: &[&[Scene]] = &[
     dialogs::SCENES,
     forms::SCENES,
     menus::SCENES,
+    questions::SCENES,
     toasts::SCENES,
 ];
 

@@ -28,7 +28,7 @@ pub const SCENES: &[Scene] = &[
     ("dialogs/resizing", resizing),
 ];
 
-type Opens = Vec<(&'static str, Box<dyn Fn()>)>;
+pub type Opens = Vec<(&'static str, Box<dyn Fn()>)>;
 #[derive(Clone)]
 struct Buttons(std::rc::Rc<Opens>);
 impl PartialEq for Buttons {
@@ -50,7 +50,7 @@ fn Page(all: Buttons, children: Node) -> Node {
     };
     jsx! { <>{all.0.iter().enumerate().map(one).collect::<Vec<_>>()}{children}<ModalStack /></> }
 }
-fn page(all: Opens) -> Node {
+pub fn page(all: Opens) -> Node {
     start();
     jsx! { <Page all={Buttons::new(all)} /> }
 }

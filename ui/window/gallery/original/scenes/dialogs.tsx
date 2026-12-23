@@ -19,7 +19,7 @@ delete (window as any).electron;
 
 const B = ({id, run}: {id: string; run?: () => void}) => <button type="button" id={id} onClick={run ?? (() => log(id))}>{id}</button>;
 /** Buttons on the page and the windows they open. */
-const Page = ({all, children}: {all: Record<string, () => void>; children?: ReactNode}) => {
+export const Page = ({all, children}: {all: Record<string, () => void>; children?: ReactNode}) => {
 	useEffect(() => () => ModalCommands.popAll(), []);
 	return (
 		<>
