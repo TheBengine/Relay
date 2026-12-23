@@ -132,7 +132,7 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 			await check();
 		}
 		console.log(`ok   ${name}`);
-	} catch (e) { failed++; console.log(`FAIL ${name} ${e.message}`); }
+	} catch (e) { failed++; console.log(`FAIL ${name} ${e.message.startsWith('after') ? '' : `at "${at}" `}${e.message}`); }
 	const clean = await Promise.all(sides.map((p) => p.evaluate(() => { gallery.clear(); return new Promise((r) => setTimeout(() => r(document.querySelector('main').childNodes.length === 0 && document.body.children.length <= 2), 50)); }).catch(() => false)));
 	// What stays behind (or a panic) must not touch the next scene.
 	await Promise.all(sides.map((p, i) => clean[i] && !(i && p.errors.length) ? p.mouse.up() : p.open()));

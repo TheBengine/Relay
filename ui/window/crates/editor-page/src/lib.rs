@@ -4,6 +4,7 @@
 //! `drive.mjs` gives both the same keys and compares them.
 
 mod from_js;
+mod search;
 
 use editor::composer::composer_handle::ComposerHandle;
 use editor::composer::composer_insert_payload::ComposerInsertPayload;
@@ -199,11 +200,13 @@ fn Page(options: JsValue, plain_text: bool) -> Node {
 
 #[wasm_bindgen]
 pub fn draw(options: JsValue, plain_text: bool) {
+    show(jsx! { <Page options={options} plainText={plain_text} /> });
+}
+fn show(page: Node) {
     if ROOT.with_borrow(Option::is_none) {
         let main = view::dom::document().query_selector("main").ok().flatten().expect("a place for the field");
         ROOT.with(|root| root.replace(Some(view::Root::new(&main))));
     }
-    let page = jsx! { <Page options={options} plainText={plain_text} /> };
     ROOT.with_borrow(|root| root.as_ref().expect("made above").render(page));
     view::flush_with_effects();
 }
