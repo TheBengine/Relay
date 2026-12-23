@@ -231,6 +231,9 @@ crate::slots! {
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
+    /// `SearchResultMessageList`: messages of one channel shown outside its list (found, pinned, a thread's first), with
+    /// blocked people and spammers folded.
+    pub SEARCH_RESULT_MESSAGES(SearchResultMessages) -> Node;
     /// `useChannelSearchState`, followed while drawing.
     pub CHANNEL_SEARCH(Option<Rc<Channel>>) -> ChannelSearch;
     /// `setIsSearchActive(false)`
@@ -976,6 +979,19 @@ pub enum BarrierKind {
 pub struct Barrier {
     pub kind: BarrierKind,
     pub channel: Option<Rc<Channel>>,
+}
+#[derive(Clone)]
+pub struct SearchResultMessages {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<Vec<Rc<Message>>>,
+    /// Around a message on its own.
+    pub draw: Option<view::Callback<(Rc<Message>, Node), Node>>,
+    /// Around a message in a folded group: with its place there, and whether it is the first of its writer.
+    pub wrap: Option<view::Callback<(Rc<Message>, usize, bool, Node), Node>>,
+    /// The buttons of a message in a folded group.
+    pub actions: Option<view::Callback<Rc<Message>, Node>>,
+    pub group_class_name: Option<Str>,
+    pub actions_class_name: Option<Str>,
 }
 #[derive(Clone)]
 pub struct MessageSearchBar {

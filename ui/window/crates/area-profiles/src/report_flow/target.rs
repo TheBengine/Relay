@@ -102,7 +102,7 @@ pub fn TargetPreview(context: Context) -> Node {
         Context::Message(message) => {
             let channel = channels().get_channel(message.channel_id).filter(|_| slots::MESSAGE_PREVIEW.is_filled());
             let Some(channel) = channel else { return Node::default() };
-            let shown = MessagePreview { message, channel, on_heading_activate: None };
+            let shown = MessagePreview { message, channel, place: Default::default() };
             jsx! {
                 <Scroller className={styles::messageScroller} scrollbar={Scrollbar::Thin}>
                     <div className={styles::messageContent}

@@ -11,7 +11,7 @@ pub fn is_ime_composing(event: &KeyboardEvent) -> bool {
 }
 
 /// `isPrimaryModifierPressed` of PlatformHelpers.ts
-pub(super) fn is_primary_modifier_pressed(event: &KeyboardEvent) -> bool {
+pub fn is_primary_modifier_pressed(event: &KeyboardEvent) -> bool {
     event.ctrl_key() && !event.meta_key()
 }
 

@@ -23,3 +23,14 @@ while i<len(L):
     i+=1
 open(f, 'w').write('\n'.join(out))
 
+
+# The same for lines `pub mod name;` in the crates' lib.rs, which are merged by union too.
+import glob
+for path in glob.glob('crates/*/src/lib.rs'):
+    text = open(path).read().split('\n'); known = set(); kept = []
+    for line in text:
+        if re.fullmatch(r'(pub )?mod \w+;', line):
+            if line in known: continue
+            known.add(line)
+        kept.append(line)
+    if kept != text: open(path, 'w').write('\n'.join(kept))
