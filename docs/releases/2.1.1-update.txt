@@ -1,0 +1,13 @@
+Relay 2.1.1 makes updating reliable, most of all on a PC that hosts a server.
+
+- The update waits until Relay's files are free. Windows can look at them for a moment after Relay closes, and then the update could stop with "Relay or its local server is still running" and leave Relay closed on the old version.
+- If an update cannot be installed after all, Relay opens again on the version you had.
+
+New since 2.0.12, from version 2.1.0:
+
+- You stay signed in when Relay updates or starts again. If an older version has already lost your sign-in, you sign in one last time.
+- Calls, cameras and screen shares go on when somebody joins or leaves.
+- Voice and picture are much better between two homes on a slow connection.
+
+For the best calls everybody needs version 2.1.0 or later.
+This update is about 290 MB. Relay can be gone for up to a minute while it installs.
