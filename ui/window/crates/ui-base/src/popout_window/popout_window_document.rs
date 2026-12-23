@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/popout_window/PopoutWindowDocument.ts
 //
-// Elements that another document makes are of its own classes, so that
-// `dyn_into` says no to them: here they are cast without asking.
+// Elements that another document makes are of its own classes. `recognise_other_documents` lets `dyn_into` know them
+// all the same, from the first such document on.
 
 use crate::theme::rem_from_px::clear_rem_scale;
 use crate::utils::window_focus_interaction_guard::{
@@ -14,6 +14,12 @@ use std::rc::Rc;
 use view::prelude::*;
 use view::web::{CssStyleSheet, Document, Element, HtmlLinkElement, HtmlStyleElement, MutationObserverInit, Window};
 use view::MutationWatch;
+use wasm_bindgen::prelude::wasm_bindgen;
+
+#[wasm_bindgen(module = "/src/popout_window/other_documents.js")]
+extern "C" {
+    fn recognise_other_documents();
+}
 
 const STYLESHEET_COPY_MAX: u32 = 256;
 const THEME_ATTRIBUTE_COPY_MAX: u32 = 64;
@@ -193,6 +199,7 @@ pub fn mount_mirrored_document(
     title: &str,
     exclude: Option<StylesheetExclude>,
 ) -> Option<MirroredDocument> {
+    recognise_other_documents();
     let source = dom::document();
     let target = target_window.document()?;
     let body = target.body()?;
