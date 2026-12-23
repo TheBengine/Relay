@@ -95,9 +95,11 @@ fn open_emoji_menu(asked: EmojiMenu) {
     let message = asked.channel.zip(asked.message);
     let message =
         message.and_then(|(channel, message)| untracked(|| messaging_messages().get_message(channel, message)));
+    let extra = asked.extra;
     let menu = move |on_close: Callback| {
         let Some(message) = &message else {
-            return jsx! { <EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} /> };
+            let below = extra.as_ref().map(|extra| extra.call(on_close.clone()));
+            return jsx! { <><EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} />{below}</> };
         };
         let items = jsx! { <EmojiInlineMenuItems emoji={of_menu.clone()} onClose={on_close.clone()} /> };
         slots::MESSAGE_MENU.call(MessageMenu {

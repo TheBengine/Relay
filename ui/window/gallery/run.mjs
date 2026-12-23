@@ -42,6 +42,8 @@ const html = (side) => `<!doctype html><html lang="en-GB" class="platform-web pl
 const server = http.createServer((q, r) => {
 	const u = decodeURIComponent(q.url.split('?')[0]);
 	if (u === '/o' || u === '/r') return r.setHeader('content-type', 'text/html'), r.end(html(u === '/o' ? 'original' : 'rust'));
+	// Asked of the server when a message is about to be deleted.
+	if (u.endsWith('/.well-known/fluxer')) return r.setHeader('content-type', 'application/json'), r.end('{}');
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
 	// Pictures of people and communities; "lost" is none, a moving one ("a_...") looks another way.
@@ -65,11 +67,13 @@ const read = () => {
 	const lines = [], at = document.activeElement, walk = (node, depth) => {
 		if (node.nodeType === 3) { if (node.data) lines.push(' '.repeat(depth) + JSON.stringify(node.data)); return; }
 		if (node.nodeType !== 1 || /^(SCRIPT|STYLE)$/i.test(node.nodeName)) return;
+		// Lexical's own empty place for suggestions, which the window draws elsewhere.
+		if (node.matches('body > div[aria-hidden]:not([class]):not(:has(> [class], > * > *))')) return;
 		const attrs = [...node.attributes].map(({name, value}) => {
 			if (name === 'class') { value = value.split(/\s+/).filter(Boolean).sort().join(' '); }
 			if (name === 'style') { value = [...node.style].map((p) => `${p}: ${node.style.getPropertyValue(p)}`).sort().join('; '); if (!value) return ''; value = near(value); }
 			// Popouts count on from one scene to the next.
-			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = value.replace(/^/, '_r_') + '_';
+			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = `_r_popout${value}_`;
 			return ` ${name}="${mask(value)}"`;
 		}).sort().join('');
 		const own = 'value' in node && /^(INPUT|TEXTAREA|SELECT)$/.test(node.nodeName) ? ` .value=${JSON.stringify(node.value)}${/^(checkbox|radio)$/.test(node.type) ? ' .checked=' + node.checked : ''}` : '';

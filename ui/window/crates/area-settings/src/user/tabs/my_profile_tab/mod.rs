@@ -6,7 +6,6 @@
 mod asset_state;
 mod asset_uploader;
 mod bio_editor;
-mod bio_text;
 mod profile_badge_settings;
 
 use asset_state::{AssetState, Remote};
@@ -14,10 +13,8 @@ use asset_uploader::{AvatarUploader, BannerUploader};
 use base::constants::account_tier_constants::tier_gated_actions::PROFILE_CUSTOMIZE;
 use base::text::utf16_len;
 use base::{tr, Id};
-use bio_editor::{bio_flags, BioEditor};
+use bio_editor::BioEditor;
 use css::{AccentColorPicker as accent_styles, MyProfileTab as styles};
-use editor::composer::blockquote_lines::drop_trailing_empty_blockquote_lines;
-use editor::core::wide::Wide;
 use profile_badge_settings::{use_profile_badge_preview, ProfileBadgeSettings};
 use serde_json::json;
 use state::slots::{ProfilePreview, PROFILE_PREVIEW};
@@ -197,7 +194,6 @@ fn OwnProfile(user: std::rc::Rc<User>) -> Node {
         form.clear_error(name);
     });
     let clear = move |asset: State<AssetState>| Callback::new(move |()| asset.set(untracked(|| asset.get()).cleared()));
-    let bio_text = |wire: &Wide| drop_trailing_empty_blockquote_lines(wire, bio_flags()).text();
 
     let (filled_bio, hydration) = filled.get();
     let (avatar_now, banner_now) = (avatar.get(), banner.get());
@@ -227,12 +223,12 @@ fn OwnProfile(user: std::rc::Rc<User>) -> Node {
                             <div className={styles::formColumn} data-flx="user.my-profile-tab.my-profile-tab-component.form-column">
                                 <div data-flx="user.my-profile-tab.my-profile-tab-component.div--2">
                                     <Input data-flx="user.my-profile-tab.my-profile-tab-component.input--2"
-                                        {..form.register(field!(global_name), Rules::new())} label={tr!("Display name")}
+                                        {..form.register(field!(global_name), Rules::new())} value={form.watch(field!(global_name))} label={tr!("Display name")}
                                         placeholder={user.username.clone()} maxLength="32" error={form.error("global_name")} disabled={is_locked} />
                                 </div>
                                 <div data-flx="user.my-profile-tab.my-profile-tab-component.div--3">
                                     <Input data-flx="user.my-profile-tab.my-profile-tab-component.input--3"
-                                        {..form.register(field!(pronouns), Rules::new())} label={tr!("Pronouns")} maxLength="40"
+                                        {..form.register(field!(pronouns), Rules::new())} value={form.watch(field!(pronouns))} label={tr!("Pronouns")} maxLength="40"
                                         error={form.error("pronouns")} disabled={is_locked} />
                                 </div>
                                 <div data-flx="user.my-profile-tab.my-profile-tab-component.div--4">
@@ -258,8 +254,8 @@ fn OwnProfile(user: std::rc::Rc<User>) -> Node {
                                 </div>
                                 <div className="" data-flx="user.my-profile-tab.my-profile-tab-component.opacity-half--2">
                                     <BioEditor initialValue={filled_bio} hydration={hydration} disabled={is_locked} errorMessage={form.error("bio")}
-                                        onChange={move |wire: Wide| bio.set(bio_text(&wire))}
-                                        onHydrated={move |wire: Wide| { original_bio.set(bio_text(&wire)); bio.set(bio_text(&wire)); }}
+                                        onChange={move |now: Str| bio.set(now.to_string())}
+                                        onHydrated={move |now: Str| { original_bio.set(now.to_string()); bio.set(now.to_string()); }}
                                         placeholder={tr!("Doc, I'm from the future. I came here in a time machine that you invented. Now, I need your help to get back to the year 1985.")}
                                         actualLength={utf16_len(&actual_bio) as i32} actualMaxLength={user.max_bio_length() as i32} />
                                 </div>

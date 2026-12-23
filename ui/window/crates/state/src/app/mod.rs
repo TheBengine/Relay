@@ -30,7 +30,6 @@ pub mod runtime_config_effects;
 pub mod runtime_config_snapshot;
 pub mod runtime_crash;
 pub mod runtime_document_branding;
-pub mod screen_reader_announcements;
 pub mod served_document_branding;
 pub mod time_window_presets;
 pub mod updater;

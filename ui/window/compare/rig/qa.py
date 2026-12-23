@@ -9,7 +9,7 @@ sys.path.insert(0, str(TOOLS))
 s = importlib.util.spec_from_file_location('acc', TOOLS/'test-accounts-and-servers.py')
 A = importlib.util.module_from_spec(s); s.loader.exec_module(A)
 R = HERE/'run-account'; shutil.rmtree(R, ignore_errors=True); R.mkdir()
-B = os.environ.get('RW_HOME', '/tmp/rw/kit') + '/bin/'
+B = os.environ.get('RIG_BIN', os.environ.get('RW_HOME', '/tmp/rw/kit') + '/bin') + '/'
 procs = []
 def bg(args, log, env=None):
     p = subprocess.Popen(args, stdout=open(R/log, 'w'), stderr=subprocess.STDOUT, env={**os.environ, **(env or {})}, start_new_session=True); procs.append(p)

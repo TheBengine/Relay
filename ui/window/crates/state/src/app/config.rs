@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/config/Config.ts
 
-//! The version of the window. What a build injects in the source is the version of this crate here.
+//! The version of the window: that of Relay, which `scripts/build.sh` hands over.
 
-pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const BUILD_VERSION: &str = match option_env!("RELAY_WINDOW_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
 
 /// `stable` or `canary`; a page that does not say it is one that was built by hand.
 pub fn release_channel() -> &'static str {

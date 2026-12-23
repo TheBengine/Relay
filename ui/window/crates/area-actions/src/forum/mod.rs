@@ -16,13 +16,10 @@ mod forum_tag_picker;
 mod forum_tag_pill;
 mod forum_toolbar;
 
-use base::wire::{Field, ReactionEmoji};
 use base::{tr, Str};
 use icons::{ArrowLineUpIcon, Weight};
 use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
 use shared::ChannelHeaderIcon;
-use state::emoji::emoji_types::FlatEmoji;
-use state::expressions::skin_tone_utils::get_skin_toned_surrogate;
 use state::threads::thread_action_rules::{
     can_create_thread_in, can_patch_thread, can_set_tags, get_thread_actor_context, is_moderator_of_parent, ThreadCreateKind,
     ThreadPatch,
@@ -67,12 +64,4 @@ fn can_edit_post_tags(post: &Channel) -> bool {
 
 fn report_forum_error(detail: Str) {
     toast_commands::error(tr!("Couldn't update the post: {detail}", detail = detail));
-}
-
-/// `toReactionEmoji`
-fn to_reaction_emoji(emoji: &FlatEmoji) -> ReactionEmoji {
-    match emoji.id {
-        Some(id) => ReactionEmoji { id: Field::Is(id), name: emoji.unique_name.clone(), animated: Field::Is(emoji.animated), ..Default::default() },
-        None => ReactionEmoji { name: get_skin_toned_surrogate(emoji).into(), ..Default::default() },
-    }
 }

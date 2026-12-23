@@ -17,8 +17,10 @@ use attachments::upload_manager::UploadManager;
 use base::Id;
 use components::channel_textarea::ChannelTextarea;
 use components::editing_message_input::EditingMessageInput;
+use components::lexical_channel_textarea_content::LexicalChannelTextareaContent;
 use components::typing_users::{use_presentable_typing_users, TypingAnnouncer, TypingUsers};
-use state::{channels, slots, Channel, User};
+use lexical::rich_text_field::RichTextFormField;
+use state::{channels, slots, users, Channel, User};
 use std::rc::Rc;
 use typing::rolling_typing_text::get_rolling_typing_text;
 use view::prelude::*;
@@ -39,13 +41,7 @@ pub fn register() {
     slots::CHANNEL_TEXTAREA.fill(|(channel, input_suppressed)| {
         view::jsx! { <components::channel_textarea::ChannelTextarea channel={channel} input_suppressed={input_suppressed} /> }
     });
-    slots::EMBEDDED_COMPOSER.fill(|(channel, disabled, embedded)| {
-        use components::lexical_channel_textarea_content::LexicalChannelTextareaContent;
-        view::jsx! {
-            <LexicalChannelTextareaContent account_key={state::users().view_account_key()} channel={channel} disabled={disabled}
-                input_suppressed={false} embedded={embedded} />
-        }
-    });
+    slots::COMMENT_INPUT.fill(|asked| view::jsx! { <components::comment_input::CommentInput asked={asked} /> });
     slots::EDITING_MESSAGE_INPUT.fill(|slots::EditingMessageInput { channel, message, on_cancel, on_submit }| {
         let key = message.id;
         view::jsx! {
@@ -53,7 +49,6 @@ pub fn register() {
                 key={key} channel={channel} message={message} on_cancel={on_cancel} on_submit={on_submit} />
         }
     });
-    slots::RICH_TEXT_FIELD.fill(|field| view::jsx! { <lexical::rich_text_field::RichTextFormField field={field} /> });
     slots::TYPING_USERS_LINE.fill(|(channel, width_of)| {
         view::jsx! { <components::typing_users::TypingUsers channel={channel} width_of={width_of} /> }
     });
@@ -67,6 +62,8 @@ pub fn register() {
         Some(channel) => typing::rolling_typing_text::get_rolling_typing_text(&users, &channel, false, None),
         None => view::Node::Empty,
     });
+    slots::EMBEDDED_COMPOSER.fill(embedded_composer);
+    slots::RICH_TEXT_FIELD.fill(|field| jsx! { <RichTextFormField field={field} /> });
     slots::OPEN_VOICE_MESSAGE_COMPOSER.fill(open_voice_message_composer_modal);
     slots::MESSAGE_UPLOAD_PROGRESS.fill(message_upload_progress);
     slots::UPLOAD_MANAGER.fill(upload_manager);
@@ -89,6 +86,13 @@ fn upload_manager(asked: slots::UploadManager) -> Node {
 
 fn channel_textarea((channel, input_suppressed): (Rc<Channel>, bool)) -> Node {
     jsx! { <ChannelTextarea channel={channel} input_suppressed={input_suppressed} /> }
+}
+
+fn embedded_composer((channel, disabled, embedded): (Rc<Channel>, bool, slots::EmbeddedComposer)) -> Node {
+    jsx! {
+        <LexicalChannelTextareaContent account_key={users().view_account_key()} channel={channel} disabled={disabled}
+            input_suppressed={false} embedded={embedded} />
+    }
 }
 
 fn editing_message_input(asked: slots::EditingMessageInput) -> Node {

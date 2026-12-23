@@ -7,7 +7,7 @@ use super::app_layout_types::{NagbarConditions, NagbarState, NagbarType};
 use super::instance_notice_state::{use_instance_notice_refresh, use_visible_instance_notice};
 use super::voice_session_restore_nagbar::is_direct_call_channel;
 use crate::awaiting::user_area::{
-    clear_voice_snapshot, client_reconnecting, current_user, software_encoder_warning,
+    clear_voice_snapshot, client_reconnecting, current_user, custom_css_off, software_encoder_warning,
     streamer_mode_shows_bar, voice_connecting, voice_snapshot, voice_snapshot_read, windows_font_settled, VoiceSnapshot,
 };
 use crate::hooks::use_native_platform::{guess_platform, NativePlatform};
@@ -81,7 +81,7 @@ pub fn use_nagbar_conditions() -> NagbarConditions {
         can_show_windows_font: guess_platform() == NativePlatform::Windows
             && current_user().is_some_and(|user| user.created_at() < WINDOWS_FONT_CHANGED_AT_MS)
             && !windows_font_settled(),
-        can_show_custom_css_off: ui_base::theme::custom_css_off().get(),
+        can_show_custom_css_off: custom_css_off(),
     }
 }
 

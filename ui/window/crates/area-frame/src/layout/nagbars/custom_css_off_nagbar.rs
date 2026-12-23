@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use ui_base::theme::custom_css_off;
+use crate::awaiting::user_area::set_custom_css_off;
 use base::tr;
 use view::prelude::*;
 
@@ -15,7 +15,7 @@ pub fn CustomCssOffNagbar() -> Node {
     jsx! {
         <Nagbar backgroundColor={tone.background_color} textColor={tone.text_color}>
             <NagbarContent message={tr!("Custom CSS is off.")}
-                actions={jsx! { <NagbarButton onClick={|| custom_css_off().set(false)}>{tr!("Turn on")}</NagbarButton> }} />
+                actions={jsx! { <NagbarButton onClick={|| set_custom_css_off(false)}>{tr!("Turn on")}</NagbarButton> }} />
         </Nagbar>
     }
 }

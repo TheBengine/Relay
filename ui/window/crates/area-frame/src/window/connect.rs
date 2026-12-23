@@ -46,7 +46,6 @@ pub fn register() {
         });
     });
     slots::WARN_OF_LINK.fill(|url| modal_commands::push(move || jsx! { <ExternalLinkWarningModal url={url.clone()} /> }));
-    slots::TOGGLE_CUSTOM_CSS.fill(|()| ui_base::theme::custom_css_off().toggle());
     slots::KEYBOARD_SHORTCUTS_CHEATSHEET.fill(|()| jsx! { <KeyboardShortcutsCheatsheetModal /> });
 }
 

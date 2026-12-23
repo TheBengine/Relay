@@ -2,11 +2,12 @@
 // From fluxer_app/src/features/voice/components/{VoiceParticipantTile.tsx, VoiceParticipantTileStateMachine.ts,
 // useStreamSpectators.ts, useScreenShareWatchFailure.ts}
 
-use super::tile_info::{use_viewers, TileMetadata, TilePills};
+use super::tile_info::{TileMetadata, TilePills};
 use super::tile_parts::{get_placeholder_avatar_color, CameraHiddenOverlay, DimmedPlaceholder, ScreenShareBufferingFrame, TileAvatar, WatchStreamOverlay};
 use super::tracks::TrackRef;
 use super::video::{use_own_screen_share_preview, VideoTrack};
-use crate::awaiting::stream_preview;
+use crate::components::stream_spectators_popout::use_stream_spectators;
+use crate::hooks::stream_preview::{can_view_stream_preview, use_stream_preview};
 use crate::menus::{DeviceGroup, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
 use crate::engine::connection::connection;
@@ -107,6 +108,8 @@ pub fn VoiceParticipantTile(
     channel: Rc<Channel>,
     is_pinned: bool,
     show_focus_indicator: bool,
+    /// `showParticipantMetadata` turned round
+    hide_metadata: bool,
     /// The small place of what the large picture shows.
     render_focused_placeholder: bool,
     presentation: TilePresentation,
@@ -180,8 +183,9 @@ pub fn VoiceParticipantTile(
         settings.is(ViewSetting::PauseOwnScreenSharePreviewOnUnfocus),
         video,
     );
-    let viewers = use_viewers(is_screen_share.then_some(&stream_key), participant.user);
-    let preview_url = stream_preview(is_screen_share && !is_local && !is_watching && !is_placeholder, &stream_key, guild, channel_id);
+    let viewers = use_stream_spectators(is_screen_share.then_some(&stream_key), participant.user);
+    let wants_preview = is_screen_share && !is_local && !is_watching && !is_placeholder;
+    let preview_url = use_stream_preview(wants_preview && can_view_stream_preview(guild, channel_id), &stream_key).url;
 
     let member = guild.and_then(|guild| guild_members().get_member(guild, participant.user));
     let color = get_placeholder_avatar_color(user.as_deref(), member.as_deref());
@@ -404,10 +408,12 @@ pub fn VoiceParticipantTile(
                     <TilePills group={group.clone().filter(|_| is_grid_tile)} viewers={if is_grid_tile { viewers.clone() } else { Vec::new() }}
                         guild={guild} channel={channel_id} />
                 })}
-                <TileMetadata name={name} shown={shown} isModeratorOrPermissionMuted={shown.guild_mute || permission_muted}
-                    isCurrentUser={is_current_user} permissionMuted={permission_muted}
-                    isMobile={voice_state.is_some_and(|state| state.is_mobile.or(false))}
-                    onMenu={(is_grid_tile && !is_local && user.is_some()).then_some(open_menu)} />
+                {(!hide_metadata).then(|| jsx! {
+                    <TileMetadata name={name} shown={shown} isModeratorOrPermissionMuted={shown.guild_mute || permission_muted}
+                        isCurrentUser={is_current_user} permissionMuted={permission_muted}
+                        isMobile={voice_state.is_some_and(|state| state.is_mobile.or(false))}
+                        onMenu={(is_grid_tile && !is_local && user.is_some()).then_some(open_menu)} />
+                })}
             </LongPressable>
         </FocusRing>
     }

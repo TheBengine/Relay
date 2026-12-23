@@ -6,11 +6,9 @@
 use base::wire::VoiceState;
 use base::Id;
 use icons::{Icon, IconRef};
-use state::app::runtime_config::runtime_config;
-use state::messaging::media_proxy_utils::set_path_query_params;
+use indexmap::IndexMap;
 use state::slots::{self, UserPopout};
-use state::user::avatar_utils::{get_emoji_url, get_role_icon_url};
-use state::GuildRole;
+use state::voice_states;
 use std::rc::Rc;
 use ui::action_menu::MenuGroup;
 use ui::commands::context_menu_commands;
@@ -40,22 +38,6 @@ pub fn OutlineFrame(#[default(true)] left: bool, children: Node) -> Node {
     }
 }
 
-/// area-messages: features/channel/components/channel_view/ChannelViewScaffold.tsx, without a panel beside it
-#[component]
-pub fn ChannelViewScaffold(header: Node, chat_area: Node) -> Node {
-    use css::ChannelIndexPage as styles;
-    jsx! {
-        <div className={styles::channelGrid} data-flx="channel.channel-view.channel-view-scaffold.channel-grid">
-            <div data-flx="channel.channel-view.channel-view-scaffold.div">{header}</div>
-            <div className={styles::contentGrid} data-flx="channel.channel-view.channel-view-scaffold.content-grid">
-                <div className={styles::chatAreaSlot} data-flx="channel.channel-view.channel-view-scaffold.chat-area-slot">
-                    {chat_area}
-                </div>
-            </div>
-        </div>
-    }
-}
-
 /// area-messages: features/channel/components/ChannelPageHeaderTitle.tsx
 #[component]
 pub fn ChannelPageHeaderTitle(icon: IconRef, label: Str) -> Node {
@@ -74,10 +56,17 @@ pub fn is_member_list_typing(channel: Id, user: Id) -> bool {
     state::rolling_typing().is_member_list_typing(channel, user, state::users().current_user_id())
 }
 
-/// area-calls: VoiceRuntime.getAllVoiceStates(): communities (`Id::ME` for calls), their channels, the connections there
-pub type AllVoiceStates = Vec<(Id, Vec<(Id, Vec<(Str, Rc<VoiceState>)>)>)>;
+/// `VoiceRuntime.getAllVoiceStates()`: communities (`Id::ME` for calls), their channels, who is there.
+pub type AllVoiceStates = IndexMap<Id, IndexMap<Id, Vec<Rc<VoiceState>>>>;
 pub fn all_voice_states() -> AllVoiceStates {
-    Vec::new()
+    let mut all = AllVoiceStates::default();
+    for state in voice_states().get_connection_voice_states() {
+        if let Some(channel) = state.channel_id.value() {
+            let guild = state.guild_id.value().copied().unwrap_or(Id::ME);
+            all.entry(guild).or_default().entry(*channel).or_default().push(state.clone());
+        }
+    }
+    all
 }
 
 /// area-profiles: features/channel/components/PreloadableUserPopout.tsx, as the slot asks for it; else what it is around.
@@ -95,45 +84,6 @@ pub fn member_popout(popout: slots::MemberPopout) -> Node {
 /// features/window/hooks/useFluxerDocumentTitle.ts, by its slot
 pub fn use_document_title(parts: Vec<Str>) {
     slots::USE_DOCUMENT_TITLE.call(parts);
-}
-
-/// features/expressions/utils/EmojiUtils.ts, getEmojiURL
-pub fn unicode_emoji_url(emoji: &str) -> Option<Str> {
-    let points = base::unicode_emojis::to_code_points(emoji);
-    let config = runtime_config().get_snapshot_or_null()?;
-    let origin = config.static_cdn_endpoint.trim_end_matches('/');
-    (!points.is_empty()).then(|| format!("{origin}/emoji/{points}.svg?v=2").into())
-}
-
-/// features/expressions/utils/CustomEmojiImageUrl.ts, buildCustomEmojiURL({id, animated: false})
-pub fn build_custom_emoji_url(id: Id) -> Str {
-    set_path_query_params(&get_emoji_url(id, false, None), &[("size", Some("128".into()))])
-}
-
-/// area-community: features/guild/components/RoleIcon.tsx, `decorative` and of size 16
-#[component]
-pub fn RoleIcon(role: Rc<GuildRole>, class_name: Option<Str>) -> Node {
-    use css::RoleIcon as styles;
-    let failed_src = use_state(|| None::<Str>);
-    let is_picture = role.icon.as_ref().is_some_and(|icon| !icon.is_empty());
-    let src = if is_picture {
-        Some(get_role_icon_url(role.id, role.icon.as_deref(), 16.0)).filter(|url| !url.is_empty())
-    } else {
-        let emoji = role.unicode_emoji.as_deref().filter(|emoji| !emoji.is_empty());
-        emoji.and_then(|emoji| {
-            unicode_emoji_url(&base::unicode_emojis::unicode_emojis().normalize_name_to_surrogate(emoji))
-        })
-    };
-    let Some(src) = src.filter(|src| failed_src.get().as_ref() != Some(src)) else { return Node::Empty };
-    let image = rem_from_px(if is_picture { 16 } else { 14 });
-    jsx! {
-        <span className={cx![styles::roleIcon, class_name]} style={style! { "width" => rem_from_px(16), "height" => rem_from_px(16) }}
-            aria-hidden={true} data-flx="guild.role-icon.role-icon">
-            <img src={&src} alt="" style={style! { "width" => &image, "height" => &image }} draggable={false} loading="lazy"
-                className={styles::roleIconImage} onError={move || failed_src.set(Some(src.clone()))}
-                data-flx="guild.role-icon.role-icon-image" />
-        </span>
-    }
 }
 
 /// features/ui/action_menu/items/CopyMenuItems.tsx: ids of Relay are made up on this PC, so none are offered.

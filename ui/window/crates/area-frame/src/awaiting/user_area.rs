@@ -221,6 +221,15 @@ pub fn disable_streamer_mode() {
     state::streamer_mode().disable();
 }
 
+/// features/theme_settings/state/ThemeSettingsState.ts `customCssOff`
+pub fn custom_css_off() -> bool {
+    shared::theme_settings::applied_css().custom_css_off()
+}
+/// features/theme_settings/state/ThemeSettingsState.ts `setCustomCssOff`
+pub fn set_custom_css_off(off: bool) {
+    shared::theme_settings::applied_css().set_custom_css_off(off);
+}
+
 /// features/theme/state/WindowsFont.ts `useFluxerSans || nagbarDismissed`
 pub fn windows_font_settled() -> bool {
     windows_font().use_fluxer_sans() || windows_font().nagbar_dismissed()
