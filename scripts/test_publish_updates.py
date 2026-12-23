@@ -7,6 +7,8 @@ import copy
 import datetime as dt
 import importlib.util
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 from cryptography.exceptions import InvalidSignature
@@ -87,6 +89,44 @@ class PublisherTests(unittest.TestCase):
                 publisher.canonical(value)
         with self.assertRaises(publisher.PublisherError):
             publisher.decode(b'{"version":1,"version":2}')
+
+    def test_a_release_can_only_be_built_from_main(self):
+        with tempfile.TemporaryDirectory() as folder:
+            github, pc = Path(folder, 'github'), Path(folder, 'pc')
+
+            def git(where, *command):
+                subprocess.run(['git', '-C', str(where), '-c', 'user.name=Test', '-c', 'user.email=test@invalid',
+                                '-c', 'commit.gpgsign=false', *command], check=True, capture_output=True)
+
+            def commit(where, text):
+                (where / 'program').write_text(text)
+                git(where, 'add', 'program')
+                git(where, 'commit', '-m', text)
+
+            github.mkdir()
+            git(github, 'init', '-b', 'main')
+            commit(github, 'reviewed')
+            subprocess.run(['git', 'clone', '-q', str(github), str(pc)], check=True)
+            commit(github, 'merged later')
+            check = lambda: publisher.check_source(pc, str(github))['commit']
+            reviewed = check()
+            publisher.require_main(reviewed[:12], False, pc, str(github))
+            for revision, dirty in [('nogit', None), (None, False), (reviewed[:12], True), (reviewed[:12], None),
+                                    ('0123456789ab', False), ('main', False), ('--all', False)]:
+                with self.subTest(revision=revision, dirty=dirty), self.assertRaises(publisher.PublisherError):
+                    publisher.require_main(revision, dirty, pc, str(github))
+            with self.assertRaisesRegex(publisher.PublisherError, 'Could not read main'):
+                publisher.require_main(reviewed, False, pc, str(github) + '-offline')
+            (pc / 'program').write_text('changed by hand')
+            with self.assertRaisesRegex(publisher.PublisherError, 'not in commit'):
+                check()
+            # Committed on the PC alone is not enough; merged on GitHub is.
+            commit(pc, 'made on one PC')
+            with self.assertRaisesRegex(publisher.PublisherError, 'not on main'):
+                check()
+            git(pc, 'pull', '--no-rebase', '--no-edit', '-X', 'ours', 'origin', 'main')
+            git(github, 'pull', '--ff-only', str(pc), 'HEAD')
+            self.assertEqual(len(check()), 40)
 
 
 if __name__ == '__main__':

@@ -58,6 +58,20 @@ Tips that save time:
    lists what to include.
 3. The maintainer reviews it and decides what goes into official Relay releases.
 
+### Changes made on a PC or by another assistant
+
+Every release is built from `main`, and the publishing script refuses anything
+else. So a change that lies in a folder on a PC, whether you, ChatGPT, Gemini or
+another tool made it, has to reach `main` before it can be released:
+
+1. Put it on a branch of its own that starts from the newest `main`, and commit
+   everything, new files too. Leave out built programs, logs and profiles.
+2. Say in the pull request what it should do, which tool made it, and what was
+   tried by hand. If you cannot make a pull request, hand over the folder and
+   the version or commit it was made from; without that the change cannot be
+   told apart from what has happened on `main` since.
+3. It is reviewed and tested like any other change, and merged when CI passes.
+
 Forks are welcome under the AGPL; read [LICENSING.md](LICENSING.md) and
 [LICENSE](LICENSE).
 
