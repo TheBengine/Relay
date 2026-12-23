@@ -2,7 +2,8 @@
 // From fluxer_app/src/features/app/hooks/useShouldAnimate.ts
 
 use super::use_animated_media_playback::use_animated_media_playback_allowed;
-use crate::awaiting::rail_items::{get_animate_emoji, get_animate_stickers, get_gif_auto_play, use_save_data};
+use super::use_save_data::use_save_data;
+use crate::user_settings;
 use base::constants::user_constants::sticker_animation_options::{ALWAYS_ANIMATE, NEVER_ANIMATE};
 use ui_base::accessibility::{accessibility, AnimatedMediaKind};
 
@@ -36,9 +37,9 @@ fn is_kept_under_reduced_motion(kind: ShouldAnimateKind) -> bool {
 
 fn kind_allowance(kind: ShouldAnimateKind) -> Allowance {
     let always = match kind {
-        ShouldAnimateKind::Emoji => get_animate_emoji(),
-        ShouldAnimateKind::Gif => get_gif_auto_play(),
-        ShouldAnimateKind::Sticker => match get_animate_stickers() {
+        ShouldAnimateKind::Emoji => user_settings().get_animate_emoji(),
+        ShouldAnimateKind::Gif => user_settings().get_gif_auto_play(),
+        ShouldAnimateKind::Sticker => match user_settings().get_animate_stickers() {
             NEVER_ANIMATE => return Allowance::Never,
             option => option == ALWAYS_ANIMATE,
         },

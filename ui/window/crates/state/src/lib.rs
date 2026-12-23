@@ -8,6 +8,7 @@
 pub mod app;
 pub mod channel;
 pub mod component_bus;
+pub mod controls;
 pub mod emoji;
 pub mod expressions;
 pub mod forum;

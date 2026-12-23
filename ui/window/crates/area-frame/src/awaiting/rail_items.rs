@@ -3,10 +3,9 @@
 //! What the rows of the rail and the hooks beside them still wait for.
 
 mod controls;
-mod hover;
 
 pub use controls::*;
-pub use hover::use_hover;
+pub use state::controls::use_hover;
 
 use crate::rail_preferences::{guild_folder_expanded, sidebar_preferences};
 use base::constants::channel_constants::GUILD_TEXT_BASED_CHANNEL_TYPES;
@@ -212,45 +211,18 @@ pub fn single_community_enabled() -> bool {
 pub fn is_light_theme() -> bool {
     ui_base::theme::theme().effective_theme() == ui_base::theme::ThemeType::Light
 }
-/// state: UserSettings.getGifAutoPlay
-pub fn get_gif_auto_play() -> bool {
-    state::user_settings().get_gif_auto_play()
-}
-/// state: UserSettings.getAnimateEmoji
-pub fn get_animate_emoji() -> bool {
-    state::user_settings().get_animate_emoji()
-}
-/// state: UserSettings.getAnimateStickers
-pub fn get_animate_stickers() -> u32 {
-    state::user_settings().get_animate_stickers()
-}
 /// state: InputKeybind.getByAction(action).combo
-pub fn combo_of_action(_action: &str) -> Option<KeyCombo> {
-    None
+pub fn combo_of_action(action: &str) -> Option<KeyCombo> {
+    super::user_area::shortcut(action)
 }
 /// state: KeyboardUtils.isKeyboardActivationKey
 pub fn is_keyboard_activation_key(key: &str) -> bool {
     matches!(key, "Enter" | " " | "Space" | "Spacebar")
 }
-/// state: LocaleUtils.getFormattingLocale
-pub fn formatting_locale() -> Str {
-    state::user::locale_utils::get_formatting_locale()
-}
 /// state: DateFormatting.getFormattedDateTime, which follows the chosen clock
 pub fn formatted_date_time(at: f64) -> Str {
     state::user::date_formatting::get_formatted_date_time(at)
 }
-/// ui-base: features/app/hooks/useSaveData.ts, without following a change
-pub fn use_save_data() -> bool {
-    use_memo((), || {
-        let read = |from: &JsValue, name: &str| js_sys::Reflect::get(from, &name.into()).ok();
-        read(&dom::window().navigator(), "connection")
-            .filter(|connection| connection.is_object())
-            .and_then(|connection| read(&connection, "saveData"))
-            .is_some_and(|save| save.is_truthy())
-    })
-}
-
 // ---- messages ----
 
 /// state: MessagingMessages.preloadLatestPage; false when they are there already
@@ -290,16 +262,7 @@ pub fn sort_voice_participants(
 
 // ---- context menus ----
 
-/// ui: ContextMenu.contextMenu.target.target, followed while drawing
-pub fn context_menu_target() -> Option<web::Node> {
-    None
-}
-/// ui: ContextMenuCommands.openFromEvent; `menu` gets what closes it
-pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) -> Node + 'static) {
-    let _ = menu;
-    e.prevent_default();
-    e.stop_propagation();
-}
+pub use super::user_area::open_context_menu as open_context_menu_from_event;
 /// `FluxerButtonContextMenu`, `FavoritesGuildContextMenu`, `GuildFolderContextMenu`: slots are missing.
 pub fn fluxer_button_context_menu(_on_close: Callback<()>) -> Node {
     Node::Empty

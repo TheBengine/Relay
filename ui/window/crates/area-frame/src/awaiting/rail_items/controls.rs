@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::{formatting_locale, GuildCounts};
-use state::user::avatar_utils::get_user_avatar_url;
+use super::GuildCounts;
+pub use state::controls::{MentionBadgeAnimated, StatusAwareAvatar};
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
 use std::rc::Rc;
-use ui::components::BaseAvatar;
-use ui_base::motion::{Initial, Target, Transition, Val};
 use view::prelude::*;
 
 /// `flxElementClassName` puts it before the classes of every element of our own.
@@ -17,65 +15,6 @@ pub const FLX: &str = "flx-element";
 pub fn LongPressable(on_long_press: Option<Callback>, disabled: bool, children: Node, #[rest] rest: Attrs) -> Node {
     let owns = !disabled && on_long_press.is_some();
     jsx! { <div {..rest} data-long-press-owner={owns.then_some("true")}>{children}</div> }
-}
-
-/// ui-base: `createAnimeFlxElement(tag)`; `motion` has no elements of our own names. Shows the end of each movement at once.
-#[component]
-pub fn AnimeFlx(
-    tag: &'static str,
-    from: Option<Initial>,
-    to: Target,
-    leave: Option<Target>,
-    tween: Transition,
-    #[default(Style::new())] style: Style,
-    class_name: Str,
-    children: Node,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (from, leave, tween);
-    let mut shown = style;
-    for name in ["opacity", "border-radius"] {
-        shown = match to.get(name) {
-            Some(Val::Num(value)) => shown.with(name, *value),
-            Some(Val::Text(value)) => shown.with(name, value),
-            _ => shown,
-        };
-    }
-    match (to.get("scale"), to.get("translateY")) {
-        (Some(Val::Num(scale)), _) => shown = shown.with("transform", format!("scale({scale})")),
-        (_, Some(Val::Text(y))) => shown = shown.with("transform", format!("translateY({y})")),
-        _ => {}
-    }
-    let attrs = rest.set("class", cx![FLX, class_name]).set("style", shown);
-    Node::element(tag, None, attrs, vec![children])
-}
-
-/// ui: features/ui/components/MentionBadge.tsx
-#[component]
-pub fn MentionBadgeAnimated(mention_count: u32, #[default("medium")] size: &'static str) -> Node {
-    use css::MentionBadge as styles;
-    let badge = (mention_count > 0).then(|| jsx! {
-        <AnimeFlx tag="flx-ui-mention-badge-surface" className={styles::animatedWrapper}
-            from={Initial::from(ui_base::target! { "opacity" => 0, "scale" => 0.85 })}
-            to={ui_base::target! { "opacity" => 1, "scale" => 1 }}
-            tween={Transition::spring(500.0, 22.0)} data-flx="ui.mention-badge.mention-badge-animated.animated-wrapper">
-            <div className={cx![styles::badge, if size == "small" { styles::badgeSmall } else { styles::badgeMedium }]}
-                data-flx="ui.mention-badge.badge">
-                {format_mention_count(mention_count)}
-            </div>
-        </AnimeFlx>
-    });
-    jsx! { <>{badge}</> }
-}
-fn format_mention_count(count: u32) -> String {
-    match count {
-        100..=999 => "99+".into(),
-        1000.. => {
-            let options = r#"{"notation":"compact","maximumFractionDigits":0}"#;
-            base::time::local_number(count.into(), &formatting_locale(), options).replace(char::is_whitespace, "")
-        }
-        _ => base::numbers::number(count.into()),
-    }
 }
 
 /// area-community: features/guild/components/GuildAcronym.tsx; state: GuildAcronymUtils.ts (without measuring wide letters)
@@ -141,21 +80,10 @@ pub fn AvatarStack(
     let _ = (guild_id, channel_id, rest);
     let avatars = users.iter().take(max_visible).map(|user| jsx! {
         <div key={user.id} className={styles::avatar}>
-            <StatusAwareAvatar user={user} size={size} disablePresence={true} />
+            <StatusAwareAvatar user={user.clone()} size={f64::from(size)} disablePresence={true} />
         </div>
     });
     jsx! { <div className={cx![styles::container, class_name]}>{avatars.collect::<Vec<_>>()}</div> }
-}
-
-/// ui: features/ui/components/StatusAwareAvatar.tsx and Avatar.tsx
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: u32, disable_presence: bool, class_name: Option<Str>) -> Node {
-    let _ = disable_presence;
-    jsx! {
-        <BaseAvatar size={f64::from(size)} avatarUrl={get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(f64::from(size)))} className={class_name}
-            data-flx="ui.status-aware-avatar.avatar" data-flx-user-id={user.id.to_string()} data-flx-user-username={&user.username}
-            data-flx-user-name={user.display_name()} data-flx-size={size} />
-    }
 }
 
 /// ui: features/app/components/skeleton/SkeletonLine.tsx
@@ -167,17 +95,6 @@ pub fn SkeletonLine(width: Option<&'static str>, height: Option<&'static str>) -
             style={style! { "--skeleton-width" => width, "--skeleton-height" => height }}
             data-flx="app.skeleton.skeleton-line.flx-skeleton-line" />
     }
-}
-
-/// ui: features/ui/action_menu/MenuGroup.tsx
-#[component]
-pub fn MenuGroup(children: Node, #[rest] rest: Attrs) -> Node {
-    jsx! { <div role="group" {..rest}>{children}</div> }
-}
-/// ui: features/ui/action_menu/MenuItem.tsx
-#[component]
-pub fn MenuItem(icon: Node, children: Node, #[rest] rest: Attrs) -> Node {
-    jsx! { <div role="menuitem" {..rest}>{children}{icon}</div> }
 }
 
 /// `<ChannelIcon channel={{type: ChannelTypes.GUILD_VOICE}} />`

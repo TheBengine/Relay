@@ -3,12 +3,13 @@
 //! What the user area, the bars, the hooks and the alerts ask of stores and controls that are not there yet.
 
 use base::Id;
-use state::user::{avatar_utils, nickname_utils};
+use state::input::keybind_commands::KeybindCommand;
+use state::user::nickname_utils;
 use state::User;
 use std::rc::Rc;
-use ui::commands::modal_commands;
-use ui::components::BaseAvatar;
+use ui::commands::{context_menu_commands, modal_commands};
 use ui::keybind_hint::KeyCombo;
+use ui::state::context_menu::ContextMenuConfig;
 use ui_base::theme::windows_font;
 use view::prelude::*;
 
@@ -46,20 +47,20 @@ pub fn current_user() -> Option<Rc<User>> {
 // ---- keys ----
 
 /// features/input/state/InputKeybind.ts `getByAction(action).combo`
-pub fn shortcut(_action: &'static str) -> Option<KeyCombo> {
-    None
+pub fn shortcut(action: &str) -> Option<KeyCombo> {
+    KeybindCommand::parse(action).map(|action| state::input_keybind().get_by_action(action).combo)
 }
 /// features/input/state/InputKeybind.ts `isPushToTalkEffective`
 pub fn push_to_talk_effective() -> bool {
-    false
+    state::input_keybind().is_push_to_talk_effective()
 }
 /// features/input/state/InputKeybind.ts `isPushToMuteEffective`
 pub fn push_to_mute_effective() -> bool {
-    false
+    state::input_keybind().is_push_to_mute_effective()
 }
 /// features/input/state/InputKeybind.ts `pushToMuteHeld`
 pub fn push_to_mute_held() -> bool {
-    false
+    state::input_keybind().push_to_mute_held()
 }
 /// features/input/utils/PushToTalkHint.ts `getPushToTalkHint`: how the push-to-talk key is called
 pub fn push_to_talk_key() -> Option<Str> {
@@ -72,21 +73,9 @@ pub fn push_to_talk_key() -> Option<Str> {
 pub fn popout_open(unique_id: &'static str) -> bool {
     ui_base::state::popouts().is_open(unique_id)
 }
-/// features/app/hooks/useContextMenuHoverState.ts: is a context menu open that was asked for on this element?
-pub fn use_context_menu_hover_state(_element: Ref<Option<HtmlElement>>) -> bool {
-    false
-}
 /// features/ui/commands/ContextMenuCommands.ts `openFromEvent`; `render` gets what closes the menu
-pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> Node + 'static) {
-    event.prevent_default();
-    event.stop_propagation();
-}
-
-/// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: f64, status: Option<Str>) -> Node {
-    let status = status.unwrap_or_else(|| presence_status(user.id));
-    jsx! { <BaseAvatar size={size} avatar_url={avatar_utils::get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(size))} status={status} data-flx="ui.status-aware-avatar.avatar" /> }
+pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback) -> Node + 'static) {
+    context_menu_commands::open_from_event(event, render, ContextMenuConfig::default());
 }
 
 /// features/ui/components/NotificationDot.tsx
@@ -115,11 +104,8 @@ pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("va
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-/// features/ui/action_menu/ContextMenu.tsx
-#[component]
-pub fn ContextMenu() -> Node {
-    Node::Empty
-}
+pub use state::controls::StatusAwareAvatar;
+pub use ui::action_menu::ContextMenu;
 /// features/ui/toast/Toasts.tsx
 #[component]
 pub fn Toasts() -> Node {
