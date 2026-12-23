@@ -79,6 +79,7 @@ const useStores = () => {
 		server.takeBack();
 		ModalCommands.popAll();
 		ContextMenuCommands.close();
+		MessageEdit.stopEditing(messageOf('own').channelId);
 	}, []);
 };
 const messageOf = (name: string) => new Message(all.messages[name]);

@@ -110,6 +110,7 @@ fn use_stores() {
     use_effect((), || || {
         modal_commands::pop_all();
         context_menu_commands::close();
+        message_edit().stop_editing(message_of("own").1.id);
     });
 }
 
