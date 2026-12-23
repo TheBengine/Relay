@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/oracle.sh <area>: bundles crates/ui-base-tests/oracle/<area>.tsx, which uses components of the present
-# window from $RW_HOME/src, into $RW_HOME/oracle/<area>.js, so that a test can show both in one page and compare.
+# window from $RW_HOME/src, into target/oracle/<area>.js, so that a test can show both in one page and compare.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export RW_HOME="${RW_HOME:-/tmp/rw/kit}"

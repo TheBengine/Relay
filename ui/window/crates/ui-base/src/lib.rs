@@ -14,6 +14,7 @@ pub mod focus_ring;
 pub mod hooks;
 pub mod motion;
 pub mod overlay;
+pub mod panes;
 pub mod popover;
 pub mod scroll_manager;
 pub mod scroller;

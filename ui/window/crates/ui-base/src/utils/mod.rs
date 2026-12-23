@@ -5,6 +5,7 @@ pub mod component_bus;
 pub mod debounce;
 pub mod document_placement;
 pub mod input_focus;
+pub mod futures;
 pub mod js;
 pub mod json;
 pub mod later;

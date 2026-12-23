@@ -11,7 +11,7 @@ const imports = Object.fromEntries(Object.entries(libs).map(([name, file]) => [n
 const html = `<!doctype html><html><head><meta charset="utf-8"><script>window.process = {env: {NODE_ENV: 'production'}}</script><script type="importmap">${JSON.stringify({imports})}</script></head><body><main></main></body></html>`;
 const server = http.createServer((q, r) => {
 	const url = decodeURIComponent(q.url.split('?')[0]); if (url === '/') { r.setHeader('content-type', 'text/html'); return r.end(html); }
-	const file = url.startsWith('/libs/') || url.startsWith('/oracle/') ? path.join(home, url) : url.startsWith('/web/') ? path.join(home, url) : path.join(dir, url);
+	const file = url.startsWith('/oracle/') ? path.join('target', url) : url.startsWith('/libs/') ? path.join(home, url) : url.startsWith('/web/') ? path.join(home, url) : path.join(dir, url);
 	r.setHeader('content-type', types[file.split('.').pop()] ?? 'text/plain'); fs.createReadStream(file).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0);
 await new Promise(r => server.on('listening', r));
 const browser = await chromium.launch(); export const page = await browser.newPage({viewport: {width: 1000, height: 700}}); const errors = [];
@@ -20,7 +20,7 @@ page.on('pageerror', e => errors.push(e.stack)); page.on('console', m => m.type(
 export const open = async () => { await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.evaluate(async () => { const m = await import('/ui_base_tests.js'); await m.default(); window.t = m; }); };
 await open(); let failed = 0;
 /** Shows the page called `name` and runs `f`; without a page of that name give `{page: false}`. */
-export const test = async (name, f, {page: shown = name} = {}) => { if (only && only !== name) return; errors.length = 0; const start = Date.now();
+export const test = async (name, f, {page: shown = name} = {}) => { if (only && !name.startsWith(only)) return; errors.length = 0; const start = Date.now();
 	try { if (shown) await page.evaluate(n => { t.take_log(); t.show(n, document.querySelector('main')); }, shown); await f(page); if (errors.length) throw Error(errors.join('\n')); console.log(`ok   ${name}  ${Date.now() - start} ms`); }
 	catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message ?? e).slice(0, 1500)}\n${errors.join('\n').slice(0, 2500)}`); await open(); return; }
 	await page.evaluate(() => t.clear()).catch(open); };

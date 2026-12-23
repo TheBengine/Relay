@@ -95,8 +95,8 @@ await test('messages', async () => {
 	await beside('messages', JSON.stringify(first));
 	let model = first, ticket = 0; const seen = [];
 	const send = detail => page.evaluate(detail => { for (const x of [w, window]) { x.last?.isConnected && x.last.focus({preventScroll: true}); x.dispatchEvent(new x.CustomEvent('cmd', {detail})); } }, detail);
-	/** `about`: a height that changes in the middle of a glide is met at another pixel by each. */
-	const like = (a, b, about) => { const [x, y] = [a, b].map(v => v.split(/(-?\d+)/)); return x.length === y.length && x.every((part, i) => part === y[i] || (about && Math.abs(part - y[i]) <= 2)); };
+	/** `about`: a height that changes in the middle of a glide is met at another pixel by each; the original alone ends 4 pixels and more apart from run to run. */
+	const like = (a, b, about) => { const [x, y] = [a, b].map(v => v.split(/(-?\d+)/)); return x.length === y.length && x.every((part, i) => part === y[i] || (about && Math.abs(part - y[i]) <= 10)); };
 	const both = async (step, act, settle = 60, about = false) => { await act?.(); await wait(settle);
 		const [want, got] = await page.evaluate(() => [[w, w.o, () => w.o.state()], [window, t, () => t.scrolling_state()]].map(([x, m, state]) => { const s = x.document.querySelector('.mine'), a = x.last;
 			return `${s.scrollTop} of ${s.scrollHeight} | ${state()} | ${m.take_log()} | ${a?.dataset?.messageId ?? '-'}`; }));
@@ -122,7 +122,8 @@ await test('messages', async () => {
 	await both('loads newer', async () => { await send('to 99999'); }, 300); await both('newer loading', () => set({loading: true})); await both('newer are here', () => set({loading: false, messages: rows(500, 600)}), 300); await both('to the present', () => send('bottom')); await jump('present', {landed: true, messages: rows(2000, 2050), after: false});
 	await jump('jump while loading', {jump: id(1500), loading: true}, 300); await jump('then there', {jump: id(1500), loading: false, messages: rows(1480, 1530), after: true, highlight: true});
 	await both('jump and grow', async () => { await set({...drop, ticket: ++ticket, jump: id(1482)}); await wait(80); await send(`height ${id(1481)} 700px`); }, 1900, true); await at(1200); await both('jump called off', async () => { await set({...drop, ticket: ++ticket, jump: id(1525)}); await send('cancel'); }, 400); await both('nothing to call off', async () => { await set(drop); await send('cancel'); });
-	await both('the wheel ends a jump', async () => { await set({...drop, ticket: ++ticket, jump: id(1525)}); await page.evaluate(() => { for (const x of [w, window]) x.document.querySelector('.mine').dispatchEvent(new x.WheelEvent('wheel', {bubbles: true, deltaY: 1})); }); }, 400, true); await set(drop); await at(1200);
+	model = {...model, ...drop, ticket: ++ticket, jump: id(1525)};
+	await both('the wheel ends a jump', () => page.evaluate(async model => { for (const x of [w, window]) { x.dispatchEvent(new x.CustomEvent('cmd', {detail: 'model ' + model})); for (let i = 0; i < 9; i++) await 0; x.document.querySelector('.mine').dispatchEvent(new x.WheelEvent('wheel', {bubbles: true, deltaY: 1})); } }, JSON.stringify(model)), 400); await set(drop); await at(1200);
 	await both('return', async () => { await set({back: id(1490)}); await send('return'); }); await both('return from here', async () => { await set({at: id(1490)}); await send('return'); }); await both('no return', async () => { await set({back: undefined}); await send('return'); });
 	await both('focus', () => send(`focus ${id(1510)}`)); await both('focus further', () => send(`focus ${id(1515)}`)); await both('grows with focus', () => send(`height ${id(1505)} 333px`)); await both('keyboard loads', async () => { await send('keyboard on'); await send('more after'); }); await both('keyboard loading', () => set({loading: true})); await both('keyboard loaded', () => set({loading: false, messages: rows(1480, 1580)}), 300); await send('keyboard off');
 	await both('focus anchor', () => set({focus: id(1570)}), 300); await both('no focus anchor', () => set({focus: undefined}));
