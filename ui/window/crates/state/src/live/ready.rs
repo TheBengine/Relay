@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/gateway/events/{GatewayReady,AccountReadyWork}.ts
 
 #[allow(unused_imports)] // a store's own method goes first
-use crate::live::awaited::*;
 use crate::live::news::{tell, News};
 use crate::user::own_profile_badges_commands;
 use crate::*;

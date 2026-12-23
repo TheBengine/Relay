@@ -2,7 +2,6 @@
 
 mod account_handlers;
 pub mod combo_shortcut_strings;
-mod awaited;
 mod combokeys;
 mod default_handlers;
 pub mod editable_element;
