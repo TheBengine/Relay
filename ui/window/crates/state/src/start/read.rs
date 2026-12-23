@@ -13,6 +13,7 @@ pub fn start() {
     notification::mention_feed::start();
     notification::mention_frecency::start();
     notification::sound::start();
+    notification::unread_channels::start();
     crate::voice::start();
     crate::app::resettable_states::register("Dimension", || ui_base::state::dimension::dimension().reset());
 }

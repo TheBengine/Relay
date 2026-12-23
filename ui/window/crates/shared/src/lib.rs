@@ -22,6 +22,7 @@ pub mod group_dm_color_utils;
 pub mod guild_banner_collapse;
 pub mod messaging;
 pub mod native_drag_region;
+pub mod notification_dot;
 pub mod guild_icon;
 pub mod guild_settings_tabs;
 pub mod leave_confirm_modal;

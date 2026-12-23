@@ -1,76 +1,74 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/SearchResultMessageList.tsx
 
-use super::message_grouping_utils::{get_collapsed_group_type, is_new_message_group, ChannelStreamItem, ChannelStreamType};
+use super::blocked_message_groups::{BlockedMessageGroups, CollapsedVariant};
+use super::message_grouping_utils::{
+    get_collapsed_group_type, is_new_message_group, ChannelStreamItem, ChannelStreamType, StreamContent,
+};
 use super::message_view_context::MessagePreviewContext;
-use super::{BlockedMessageGroups, CollapsedVariant};
 use base::Id;
-use state::slots::MessageResults;
-use state::Message;
+use state::{slots, Message};
 use std::rc::Rc;
 use view::prelude::*;
 
-enum Item {
+enum ListItem {
     Message(Rc<Message>),
-    Collapsed { kind: ChannelStreamType, key: Id, items: Vec<ChannelStreamItem> },
+    /// Named after its first message.
+    Collapsed { key: Id, kind: ChannelStreamType, items: Vec<ChannelStreamItem> },
 }
 
-fn build_items(messages: &[Rc<Message>]) -> Vec<Item> {
-    let mut items = Vec::new();
-    let mut last: Option<(Rc<Message>, Id)> = None;
+fn build_search_result_list_items(messages: &[Rc<Message>]) -> Vec<ListItem> {
+    let mut all: Vec<ListItem> = Vec::new();
     for message in messages {
-        let Some(collapsed) = get_collapsed_group_type(message, true) else {
-            items.push(Item::Message(message.clone()));
-            last = None;
+        let Some(found) = get_collapsed_group_type(message, true) else {
+            all.push(ListItem::Message(message.clone()));
             continue;
         };
-        let open = match items.last_mut() {
-            Some(Item::Collapsed { kind, items, .. }) if *kind == collapsed => Some(items),
-            _ => None,
-        };
-        let previous = last.take().filter(|_| open.is_some());
-        let group_id = match previous {
-            Some((previous, group_id)) if !is_new_message_group(Some(&previous), message) => group_id,
-            _ => message.id,
-        };
-        let row = ChannelStreamItem::of_message(message.clone(), group_id);
-        match open {
-            Some(open) => open.push(row),
-            None => items.push(Item::Collapsed { kind: collapsed, key: message.id, items: vec![row] }),
+        if !matches!(all.last(), Some(ListItem::Collapsed { kind, .. }) if *kind == found) {
+            all.push(ListItem::Collapsed { key: message.id, kind: found, items: Vec::new() });
         }
-        last = Some((message.clone(), group_id));
+        if let Some(ListItem::Collapsed { items, .. }) = all.last_mut() {
+            let last = items.last();
+            let before = last.and_then(ChannelStreamItem::message).map(Rc::as_ref);
+            let group = last.and_then(|item| item.group_id).filter(|_| !is_new_message_group(before, message));
+            let mut item = ChannelStreamItem::new(ChannelStreamType::Message, StreamContent::Message(message.clone()));
+            item.group_id = Some(group.unwrap_or(message.id));
+            items.push(item);
+        }
     }
-    items
+    all
 }
 
 #[component]
-pub fn SearchResultMessageList(shown: MessageResults) -> Node {
-    let MessageResults { channel, messages, revealed, on_reveal, render_message, collapsed_class_name } = shown;
-    let draw = |item: Item| match item {
-        Item::Message(message) => {
+pub fn SearchResultMessageList(list: slots::MessageResults) -> Node {
+    let items = build_search_result_list_items(&list.messages);
+    let rows = items.into_iter().map(|item| match item {
+        ListItem::Message(message) => {
             let key = message.id.to_string();
-            Node::keyed_fragment(Some(key.into()), vec![render_message.call(message)])
-        },
-        Item::Collapsed { kind, key, items } => {
-            let (name, variant) = match kind {
-                ChannelStreamType::MessageGroupSpammer => ("spammer", CollapsedVariant::Spammer),
-                _ => ("blocked", CollapsedVariant::Blocked),
-            };
+            Node::keyed_fragment(Some(key.into()), vec![list.render_message.call(message)])
+        }
+        ListItem::Collapsed { key, kind, items } => {
+            let is_spam = kind == ChannelStreamType::MessageGroupSpammer;
+            let (variant, name) =
+                if is_spam { (CollapsedVariant::Spammer, "spammer") } else { (CollapsedVariant::Blocked, "blocked") };
+            let change = list.on_reveal.clone();
             jsx! {
                 <BlockedMessageGroups
                     key={format!("{name}-{key}")}
-                    channel={channel.clone()}
+                    channel={list.channel.clone()}
                     messageGroups={items}
-                    revealed={revealed.contains(&key)}
+                    revealed={list.revealed.contains(&key)}
                     compact={false}
                     messageGroupSpacing={8.0}
-                    onReveal={with!((on_reveal) move |opened: Option<Id>| on_reveal.call((key, opened.is_some())))}
+                    onReveal={move |message: Option<Id>| change.call((key, message.is_some()))}
                     variant={variant}
-                    className={collapsed_class_name.clone()}
+                    className={list.collapsed_class_name.clone()}
                     messagePreviewContext={MessagePreviewContext::ListPopout}
+                    messageActionsClassName={list.message_actions_class_name.clone()}
+                    renderMessageActions={list.render_message_actions.clone()}
                 />
             }
         }
-    };
-    jsx! { <>{build_items(&messages).into_iter().map(draw).collect::<Vec<_>>()}</> }
+    });
+    Node::fragment(rows.collect())
 }

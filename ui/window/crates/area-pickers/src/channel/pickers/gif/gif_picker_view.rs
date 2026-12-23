@@ -158,7 +158,7 @@ pub fn GifPickerView(on_close: Option<Callback>, select_gif: Option<Callback<Rc<
             "channel.pickers.gif.gif-picker-view.gif-picker-container--3",
             "channel.pickers.gif.gif-picker-view.gif-picker-main--3",
             None,
-            empty(StarIcon::ICON, tr!("No favorite GIFs yet"), tr!("Star a GIF or import a list to see it here.")),
+            empty(StarIcon::ICON, tr!("No favourite GIFs yet"), tr!("Star a GIF or import a list to see it here.")),
         );
     }
     let size = viewport.size();

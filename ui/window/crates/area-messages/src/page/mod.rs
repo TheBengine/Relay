@@ -15,6 +15,7 @@ pub mod mature_content_channel_gate;
 pub mod modals;
 pub mod verification_barrier;
 
+use state::guild::guild_mature_content_agree::{AgreementScope, MatureContentGateReason};
 use state::slots;
 use view::prelude::*;
 
@@ -26,6 +27,14 @@ pub(crate) fn register() {
         <channel_layout::ChannelLayout>
             <channel_index_page::ChannelIndexPage />
         </channel_layout::ChannelLayout>
+    });
+    slots::CHANNEL_ACCESS_GATE.fill(modals::channel_access_gate_modal::open);
+    slots::MATURE_CONTENT_GATE.fill(|guild| jsx! {
+        <mature_content_channel_gate::MatureContentChannelGate
+            guildId={guild}
+            reason={MatureContentGateReason::MatureContentCheckRequired}
+            scope={AgreementScope::Guild}
+        />
     });
     slots::CHANNEL_HEADER.fill(|header| jsx! {
         <ChannelHeader

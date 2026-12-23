@@ -118,10 +118,12 @@ fn ThreadStarterMessage(message: Rc<Message>) -> Node {
             <ChannelMessage message={message} channel={&parent} previewContext={MessagePreviewContext::ListPopout} />
         }),
         collapsed_class_name: None,
+        message_actions_class_name: None,
+        render_message_actions: None,
     };
     jsx! {
         <div className={styles::starter} data-flx="threads.thread-starter-message.starter">
-            <SearchResultMessageList shown={shown} />
+            <SearchResultMessageList list={shown} />
         </div>
     }
 }
