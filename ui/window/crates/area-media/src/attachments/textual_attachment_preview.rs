@@ -31,7 +31,7 @@ fn cut_to_expanded(text: &Str) -> Str {
     let lines = lines_of(text);
     let Some(left) = lines.len().checked_sub(MAX_EXPANDED_PREVIEW_LINES).filter(|left| *left > 0) else { return text.clone() };
     let mut shown = lines.into_iter().take(MAX_EXPANDED_PREVIEW_LINES).collect::<Vec<_>>();
-    let label = tr!("{count, plural, one {... (# line left)} other {... (# lines left)}}", count = left);
+    let label = tr!("{count, plural, one {… (# line left)} other {… (# lines left)}}", count = left);
     shown.push(&label);
     shown.join("\n").into()
 }
