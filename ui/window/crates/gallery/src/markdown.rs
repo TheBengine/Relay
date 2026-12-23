@@ -102,7 +102,7 @@ impl Lookup for Known {
 }
 
 /// What a popout adds to what it belongs to.
-fn with_popout(child: Node) -> Node {
+pub(crate) fn with_popout(child: Node) -> Node {
     child.with_attrs(Attrs::new().set("aria-expanded", false).set("aria-haspopup", true))
 }
 

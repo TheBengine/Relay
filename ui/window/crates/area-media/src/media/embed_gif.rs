@@ -172,6 +172,7 @@ pub fn EmbedGif(
         default_alt_text: alt.clone(),
         natural_width: natural.width,
         natural_height: natural.height,
+        hide_reply: false,
     };
     let address = if embed_url.is_empty() { item.src.clone() } else { embed_url };
     let open = Callback::new(move |event: AnyEvent| {

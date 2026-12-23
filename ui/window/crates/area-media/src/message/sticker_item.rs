@@ -43,8 +43,10 @@ pub fn StickerItem(
                 on_close,
                 link_url: None,
                 inline_media_items: None,
+                media_links: None,
                 inline_sticker_items: Some(items),
                 media_submenu: None,
+                hide_reply: false,
             })
         }, Default::default());
     });

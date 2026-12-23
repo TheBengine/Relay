@@ -12,31 +12,39 @@ import {MockAvatar} from '@app/features/ui/components/MockAvatar';
 import {ListStatusAwareAvatar, StatusAwareAvatar} from '@app/features/ui/components/StatusAwareAvatar';
 import {SVGMasks} from '@app/features/ui/components/SVGMasks';
 import {User} from '@app/features/user/models/User';
-import {useState} from 'react';
-import {log, scene} from '../scene';
+import {useEffect, useState} from 'react';
+import {answers, log, scene} from '../scene';
+import {running} from '../runtime';
 
-const answer = (store: object, name: string, value: (...asked: Array<any>) => unknown) =>
-	Object.defineProperty(store, name, {configurable: true, writable: true, value});
 const GUILD = '5000000000000000002';
 const person = (n: number, username: string, more: object = {}) => ({id: `100000000000000010${n}`, username, discriminator: '0001', global_name: null, avatar: null, flags: 0, ...more});
 const wired = [
 	person(0, 'plain'), person(1, 'still', {avatar: 'still', global_name: 'Still One'}), person(2, 'moving', {avatar: 'a_moving'}), person(3, 'lost', {avatar: 'lost'}),
 	person(4, 'machine', {bot: true}), person(5, 'system', {system: true}), person(6, 'member', {avatar: 'own'}), person(7, 'unset', {avatar: 'own'}),
 ] as Array<any>;
+running.put();
 const people = wired.map((w) => new User(w));
 const [plain, still, moving, lost, machine, system, member, unset] = people;
 const joined = (w: any, more: object) => new GuildMember(GUILD, {user: w, roles: [], joined_at: '2026-01-01T00:00:00.000Z', mute: false, deaf: false, ...more} as any, {cacheUser: false});
 const members: Record<string, GuildMember> = {[member.id]: joined(wired[6], {nick: 'Nick', avatar: 'a_here'}), [unset.id]: joined(wired[7], {profile_flags: 1})};
 const status: Record<string, string> = {[still.id]: 'online', [moving.id]: 'dnd', [lost.id]: 'idle', [member.id]: 'online', [system.id]: 'online'};
-answer(GuildMembers, 'getMember', (guild, user) => (guild === GUILD ? members[user] : undefined));
-answer(Presence, 'getStatus', (id) => status[id] ?? 'offline');
-answer(Presence, 'isMobile', (id) => id === still.id);
+running.takeBack();
+const own = answers([
+	[GuildMembers, 'getMember', (guild: string, user: string) => (guild === GUILD ? members[user] : undefined)],
+	[Presence, 'getStatus', (id: string) => status[id] ?? 'offline'],
+	[Presence, 'isMobile', (id: string) => id === still.id],
+]);
+const useStores = () => {
+	own.put();
+	useEffect(() => own.takeBack, []);
+};
 
 const Row = ({children}: {children: React.ReactNode}) => <div style={{display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6}}>{children}</div>;
 const Toggle = ({id, flip}: {id: string; flip: (to: (on: boolean) => boolean) => void}) => <button type="button" id={id} onClick={() => flip((on) => !on)}>{id}</button>;
 
 /** Shown on a click, as pictures come in their own time. */
 const later = (name: string, Shown: React.FC) => scene(name, () => {
+	useStores();
 	const [on, setOn] = useState(false);
 	return on ? <Shown /> : <button type="button" id="show" onClick={() => setOn(true)}>show</button>;
 });
@@ -120,6 +128,7 @@ later('avatars/stack', () => (
 	</>
 ));
 scene('avatars/guild-icon', () => {
+	useStores();
 	const [icon, setIcon] = useState<string | null>('still');
 	return (
 		<>
