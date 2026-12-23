@@ -44,7 +44,7 @@ pub fn play_same_channel_notification_sound_if_enabled() {
 
 /// Relay needs no permission of a browser: notifications are on, and the first one says so.
 pub fn request_permission() {
-    notification().handle_notification_permission_granted();
+    notification().set_browser_notifications_enabled(true);
     play_notification_sound_if_enabled();
     show_notification(ShownNotification {
         title: tr!("Access granted"),

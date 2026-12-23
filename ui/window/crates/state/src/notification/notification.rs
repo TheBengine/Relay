@@ -22,35 +22,17 @@ use base::constants::status_constants::status_types;
 use base::constants::user_constants::relationship_types;
 use base::{tr, wire, Id, Str};
 use rx::Obs;
-use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::rc::Rc;
 use ui::utils::lru::Lru;
 
 const CACHE_SIZE: usize = 500;
 
-/// `TTSNotificationMode`
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(into = "u8", from = "u8")]
-pub enum TtsNotificationMode {
-    ForAllChannels = 0,
-    ForCurrentChannel = 1,
-    #[default]
-    Never = 2,
-}
-impl From<TtsNotificationMode> for u8 {
-    fn from(mode: TtsNotificationMode) -> u8 {
-        mode as u8
-    }
-}
-impl From<u8> for TtsNotificationMode {
-    fn from(number: u8) -> Self {
-        match number {
-            0 => Self::ForAllChannels,
-            1 => Self::ForCurrentChannel,
-            _ => Self::Never,
-        }
-    }
+/// `TTSNotificationMode`, by the numbers it is stored with.
+pub mod tts_notification_mode {
+    pub const FOR_ALL_CHANNELS: u8 = 0;
+    pub const FOR_CURRENT_CHANNEL: u8 = 1;
+    pub const NEVER: u8 = 2;
 }
 
 struct NotificationData {
@@ -61,7 +43,7 @@ struct NotificationData {
 pub struct NotificationStore {
     browser_notifications_enabled: Obs<bool>,
     unread_message_badge_enabled: Obs<bool>,
-    tts_notification_mode: Obs<TtsNotificationMode>,
+    tts_notification_mode: Obs<u8>,
     /// Messages and friendships that somebody was told of.
     notified: RefCell<Lru<()>>,
 }
@@ -69,7 +51,7 @@ pub struct NotificationStore {
 rx::store!(pub fn notification() -> NotificationStore = NotificationStore {
     browser_notifications_enabled: Obs::default(),
     unread_message_badge_enabled: Obs::new(true),
-    tts_notification_mode: Obs::default(),
+    tts_notification_mode: Obs::new(tts_notification_mode::NEVER),
     notified: RefCell::new(Lru::new(CACHE_SIZE, u64::MAX)),
 };);
 
@@ -183,17 +165,15 @@ impl NotificationStore {
     pub fn set_unread_message_badge_enabled(&self, enabled: bool) {
         self.unread_message_badge_enabled.set(enabled);
     }
-    pub fn tts_notification_mode(&self) -> TtsNotificationMode {
+    pub fn tts_notification_mode(&self) -> u8 {
         self.tts_notification_mode.get()
     }
-    pub fn set_tts_notification_mode(&self, mode: TtsNotificationMode) {
+    pub fn set_tts_notification_mode(&self, mode: u8) {
         self.tts_notification_mode.set(mode);
     }
-    pub fn handle_notification_permission_granted(&self) {
-        self.browser_notifications_enabled.set(true);
-    }
-    pub fn handle_notification_permission_denied(&self) {
-        self.browser_notifications_enabled.set(false);
+    /// To switch them on, [`notification_utils::request_permission`] also shows the first one.
+    pub fn set_browser_notifications_enabled(&self, enabled: bool) {
+        self.browser_notifications_enabled.set(enabled);
     }
 
     pub fn is_viewing_channel(&self, channel_id: Id) -> bool {
