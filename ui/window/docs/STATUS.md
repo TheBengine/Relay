@@ -22,6 +22,7 @@
 | P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
+| P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. 21 of 22 `pickers/` gallery scenes give the same elements, pixels and requests, one is a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
 | The other areas | | | |
 
@@ -183,6 +184,18 @@
 - "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
 - Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
 - Not written: `UnreadChannelsContent` (the unread tab of the inbox; it draws messages, so it belongs beside the inbox in `area-messages`) and `ChannelAccessGateModal` (in no package).
+
+## Choices in `area-pickers`
+
+- Left out: premium and its previews of locked stickers and emojis, phones, Firefox, and searching GIFs with a picture.
+- The widths of the panes and what is folded are kept where the present window keeps them.
+- The favourites of channels and communities are in `area-channels`.
+- The present window never shows what is wrong with a name in "Edit sticker" (the fields are not drawn again when saving is refused). Ours shows it.
+- `shared::expressions` has `EmojiListItem`, `EmojiListHeader`, `StickerGridItem`, `EditGuildStickerModal`, `StickerFormFields`, `StickerPreview`
+  and `TagListField`. "Add sticker" (community settings) uses the same `StickerInputs`.
+- Added elsewhere: the slots `SAVE_FILE` and `STICKER_MENU`, `EmojiMenu.event` is the `MouseEvent` itself. In `view`, a pointer that comes from an
+  element that is still on the page but has no handlers no longer counts as coming from outside, as in React.
+- The gallery answers requests from `gallery/texts/answers.json` and compares what both sides asked the server.
 
 ## Choices in `area-frame`
 
