@@ -40,7 +40,7 @@ fn build_search_result_list_items(messages: &[Rc<Message>]) -> Vec<ListItem> {
 }
 
 #[component]
-pub fn SearchResultMessageList(list: slots::SearchResultMessageList) -> Node {
+pub fn SearchResultMessageList(list: slots::MessageResults) -> Node {
     let items = build_search_result_list_items(&list.messages);
     let rows = items.into_iter().map(|item| match item {
         ListItem::Message(message) => {
@@ -51,18 +51,18 @@ pub fn SearchResultMessageList(list: slots::SearchResultMessageList) -> Node {
             let is_spam = kind == ChannelStreamType::MessageGroupSpammer;
             let (variant, name) =
                 if is_spam { (CollapsedVariant::Spammer, "spammer") } else { (CollapsedVariant::Blocked, "blocked") };
-            let change = list.on_group_reveal_change.clone();
+            let change = list.on_reveal.clone();
             jsx! {
                 <BlockedMessageGroups
                     key={format!("{name}-{key}")}
                     channel={list.channel.clone()}
                     messageGroups={items}
-                    revealed={list.revealed_group_keys.contains(&key)}
+                    revealed={list.revealed.contains(&key)}
                     compact={false}
                     messageGroupSpacing={8.0}
                     onReveal={move |message: Option<Id>| change.call((key, message.is_some()))}
                     variant={variant}
-                    className={list.collapsed_group_class_name.clone()}
+                    className={list.collapsed_class_name.clone()}
                     messagePreviewContext={MessagePreviewContext::ListPopout}
                     messageActionsClassName={list.message_actions_class_name.clone()}
                     renderMessageActions={list.render_message_actions.clone()}

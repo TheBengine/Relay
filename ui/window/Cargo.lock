@@ -54,6 +54,7 @@ dependencies = [
  "indexmap",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rustc-hash",
  "rx",

@@ -12,6 +12,7 @@ icons.workspace = true
 indexmap.workspace = true
 js-sys.workspace = true
 markdown.workspace = true
+markdown_ast.workspace = true
 router.workspace = true
 rustc-hash.workspace = true
 rx.workspace = true

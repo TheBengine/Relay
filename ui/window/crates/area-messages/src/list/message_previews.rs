@@ -4,25 +4,17 @@
 
 use super::channel_message_stream::{render_channel_stream, ChannelStreamView};
 use crate::row::{
-    create_channel_stream, get_collapsed_group_version, ChannelMessage, MessageBehaviorOverrides, MessagePreviewContext,
+    create_channel_stream, get_collapsed_group_version, MessagePreviewContext,
     StreamOptions,
 };
 use base::Id;
-use state::slots::{self, MessagePreview, MessageStreamPreview};
+use state::slots::{self, MessageStreamPreview};
 use state::{advanced_settings, user_settings, Channel, Message};
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
 use view::prelude::*;
 
 pub fn register() {
-    slots::MESSAGE_PREVIEW.fill(|MessagePreview { message, channel, on_heading_activate }| {
-        let readonly =
-            MessageBehaviorOverrides { disable_context_menu: true, disable_double_click: true, ..Default::default() };
-        jsx! {
-            <ChannelMessage message={message} channel={channel} previewContext={MessagePreviewContext::ListPopout}
-                behaviorOverrides={readonly} suppressMessageActions={true} onHeadingActivate={on_heading_activate} />
-        }
-    });
     slots::MESSAGE_STREAM_PREVIEW.fill(|asked| {
         let MessageStreamPreview { channel, messages, oldest_unread_message_id, .. } = asked;
         jsx! {

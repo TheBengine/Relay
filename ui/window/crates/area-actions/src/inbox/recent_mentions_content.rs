@@ -15,7 +15,7 @@ use state::app::i18n_display_constants::{EVERYONE_MENTION, RECENT_MENTIONS_RETEN
 use state::messaging::message_commands::ensure_members_for_messages;
 use state::notification::mention_feed_filters::MentionFilters;
 use state::notification::recent_mention_commands;
-use state::slots::{self, MessagePreview};
+use state::slots::{self, MessagePreview, PreviewPlace};
 use state::{channels, guilds, mention_feed, Channel, Message};
 use std::rc::Rc;
 use ui::action_menu::{use_context_menu_trigger, CheckboxItem, MenuGroup, MenuItem};
@@ -144,7 +144,7 @@ fn MentionMessageCard(message: Rc<Message>, channel: Rc<Channel>) -> Node {
             <InboxMessageHeader channel={&channel} onClick={jump.clone()} rightActions={remove} />
             <div className={preview_styles::previewCard} data-message-id={message_id.to_string()} data-is-group-start="true"
                 data-flx="messaging.recent-mentions-content.div--5">
-                {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel, on_heading_activate: Some(jump.clone()) })}
+                {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel, place: PreviewPlace::Inbox(Some(jump.clone())) })}
                 <div className={preview_styles::actionButtons} data-flx="messaging.recent-mentions-content.div--6">
                     <FocusRing offset={-2} data-flx="messaging.recent-mentions-content.focus-ring--3">
                         <button type="button" className={preview_styles::actionButton} onClick={move || jump.run()}

@@ -3,7 +3,7 @@
 
 use super::use_slowmode::has_valid_rate_limit;
 use crate::typing::rolling_typing_sender;
-use base::wire::{self, AllowedMentions, Field, MessageSticker};
+use base::wire::{AllowedMentions, Field};
 use base::{Id, Permissions, Str};
 use state::component_bus as bus;
 use state::emoji::sent_expression_usage::{record_expression_usage_when_sent, SentExpressions};
@@ -16,6 +16,7 @@ use state::messaging::message_submit_utils::{
 use state::messaging::uploading_attachment::UploadingAttachment;
 use state::slowmode::slowmode_commands;
 use state::messaging::upload::cloud_upload::cloud_upload;
+pub use state::slots::OutgoingMessage;
 use state::{permission, slots, slowmode, users, Channel, Message};
 use std::rc::Rc;
 use view::prelude::*;
@@ -35,19 +36,6 @@ fn is_blocked_by_slowmode(channel: &Channel) -> bool {
         slots::SLOWMODE_RATE_LIMITED.call((remaining / 1000.0).ceil());
     }
     remaining > 0.0
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct OutgoingMessage {
-    pub content: Str,
-    pub has_attachments: bool,
-    pub stickers: Vec<MessageSticker>,
-    pub favorite_meme_id: Option<Id>,
-    pub tts: bool,
-    /// Shown until the server has it; not files of the composer.
-    pub attachments: Vec<wire::Attachment>,
-    /// `sendOptimisticMessage`: from a picker. The text and the files in the field stay there.
-    pub beside_the_draft: bool,
 }
 
 #[derive(Clone)]

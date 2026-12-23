@@ -13,7 +13,7 @@ use shared::messaging::use_message_selection_copy::message_selection_copy_of;
 use shared::messaging::use_near_viewport::NEAR_VIEWPORT_SURFACE;
 use state::messaging::message_commands::ensure_members_for_messages;
 use state::messaging::saved_message_commands;
-use state::slots::{self, MessagePreview};
+use state::slots::{self, MessagePreview, PreviewPlace};
 use state::{channels, saved_messages, Channel, Message};
 use std::rc::Rc;
 use ui::components::spinner::Spinner;
@@ -52,7 +52,7 @@ fn SavedMessageCard(message: Rc<Message>, channel: Rc<Channel>) -> Node {
             <InboxMessageHeader channel={&channel} onClick={jump.clone()} rightActions={remove_action} />
             <div className={preview_styles::previewCard} data-message-id={message_id.to_string()} data-is-group-start="true"
                 data-flx="messaging.saved-messages-content.div--5">
-                {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel, on_heading_activate: Some(jump.clone()) })}
+                {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel, place: PreviewPlace::Inbox(Some(jump.clone())) })}
                 <div className={preview_styles::actionButtons} data-flx="messaging.saved-messages-content.div--6">
                     <FocusRing offset={-2} data-flx="messaging.saved-messages-content.focus-ring--2">
                         <button type="button" className={preview_styles::actionButton} onClick={move || jump.run()}

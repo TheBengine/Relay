@@ -2,6 +2,7 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
+use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
 use base::wire::{self, ProfileBadgeResponse, VoiceState};
@@ -87,16 +88,10 @@ crate::slots! {
     pub CHANNEL_PAGE(()) -> Node;
     /// Instead of the page of a community with mature content nobody has agreed to yet.
     pub MATURE_CONTENT_GATE(Id) -> Node;
-    /// `Message` with `previewContext={LIST_POPOUT}`: one message in a list such as the pins, or in a question about it.
-    pub LISTED_MESSAGE(ListedMessage) -> Node;
-    /// `SearchResultMessageList`: messages below each other, those of blocked people folded.
-    pub SEARCH_RESULT_MESSAGE_LIST(SearchResultMessageList) -> Node;
     /// Who writes in a channel now, without oneself and those one has blocked. Followed while drawing.
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
-    /// `Message` in a list such as the pins or the inbox: without menu, hover buttons and double click.
-    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -127,6 +122,12 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
+    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
+    /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
+    pub MESSAGE_RESULTS(MessageResults) -> Node;
+    /// `BarrierBase`: any sentence in place of the composer.
+    pub BARRIER_BASE(BarrierShown) -> Node;
     /// `Messages`: everything said in a channel.
     pub MESSAGE_LIST(Rc<Channel>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
@@ -183,6 +184,8 @@ crate::slots! {
     /// Takes files dropped on or pasted into the messages of a channel.
     pub UPLOAD_MANAGER(UploadManager) -> Node;
     /// `ChannelTextarea`; `true`: a call covers it.
+    /// A composer inside something else, with the channel its rules come from and whether it is switched off.
+    pub EMBEDDED_COMPOSER((Rc<Channel>, bool, EmbeddedComposer)) -> Node;
     pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
     /// `TypingUsers`, told in what it may overflow.
     pub TYPING_USERS_LINE((Rc<Channel>, ElementRef)) -> Node;
@@ -390,6 +393,62 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone, PartialEq)]
+pub struct MessageResults {
+    pub channel: Rc<Channel>,
+    pub messages: Vec<Rc<Message>>,
+    /// The first messages of the folded groups that are open.
+    pub revealed: Vec<Id>,
+    pub on_reveal: Callback<(Id, bool)>,
+    pub render_message: Callback<Rc<Message>, Node>,
+    pub collapsed_class_name: Option<Str>,
+    pub message_actions_class_name: Option<Str>,
+    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
+}
+#[derive(Clone)]
+pub struct BarrierShown {
+    pub icon: Node,
+    pub message: Node,
+    pub action: Node,
+}
+#[derive(Clone, Debug, Default)]
+pub struct OutgoingMessage {
+    pub content: Str,
+    pub has_attachments: bool,
+    pub stickers: Vec<wire::MessageSticker>,
+    pub favorite_meme_id: Option<Id>,
+    pub tts: bool,
+    /// Shown until the server has it; not files of the composer.
+    pub attachments: Vec<wire::Attachment>,
+    /// `sendOptimisticMessage`: from a picker. The text and the files in the field stay there.
+    pub beside_the_draft: bool,
+}
+
+/// What another part does with a composer inside it.
+#[derive(Clone)]
+pub struct ChannelTextareaControls {
+    pub submit: Callback<()>,
+    pub insert_emoji: Callback<Rc<FlatEmoji>>,
+    pub upload_files: Callback<()>,
+    pub focus: Callback<()>,
+}
+
+/// A composer for something that is no channel yet: a post in a forum, a new thread. No replies, no commands and no
+/// editing of the last message there.
+#[derive(Clone, PartialEq)]
+pub struct EmbeddedComposer {
+    pub draft_key: ComposerKey,
+    /// Answers whether it was taken; the field is emptied then.
+    pub on_submit: Callback<OutgoingMessage, bool>,
+    pub placeholder: Str,
+    pub submit_on_enter: bool,
+    /// Only the field and the files.
+    pub bare: bool,
+    pub controls: Option<Ref<Option<ChannelTextareaControls>>>,
+    pub on_value_change: Option<Callback<Str>>,
+    pub on_focus: Option<Callback<()>>,
+}
+
 #[derive(Clone)]
 pub struct EditingMessageInput {
     pub channel: Rc<Channel>,
@@ -456,25 +515,6 @@ pub struct ProfilePreview {
     pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
 
-#[derive(Clone)]
-pub struct ListedMessage {
-    pub channel: Rc<Channel>,
-    pub message: Rc<Message>,
-    /// In `ConfirmModal`: no space above, no menu, no double click.
-    pub in_question: bool,
-}
-#[derive(Clone)]
-pub struct SearchResultMessageList {
-    pub channel: Rc<Channel>,
-    pub messages: Vec<Rc<Message>>,
-    /// The first messages of the folded groups that are open.
-    pub revealed_group_keys: Vec<Id>,
-    pub on_group_reveal_change: Callback<(Id, bool)>,
-    pub render_message: Callback<Rc<Message>, Node>,
-    pub collapsed_group_class_name: Option<Str>,
-    pub message_actions_class_name: Option<Str>,
-    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
-}
 
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
@@ -524,8 +564,16 @@ pub struct MessageAttachments {
 pub struct MessagePreview {
     pub message: Rc<Message>,
     pub channel: Rc<Channel>,
-    /// What the heading for screen readers, "Jump to message from ...", does.
-    pub on_heading_activate: Option<Callback>,
+    pub place: PreviewPlace,
+}
+#[derive(Clone, Default)]
+pub enum PreviewPlace {
+    #[default]
+    List,
+    /// In `ConfirmModal`: no space above, no menu, no double click.
+    Question,
+    /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
+    Inbox(Option<Callback>),
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {

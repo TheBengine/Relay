@@ -15,7 +15,7 @@ use state::channel::channel_pins_commands;
 use state::messaging::channel_textarea_focus_utils::focus_message_after_jump;
 use state::messaging::message_commands::ensure_members_for_messages;
 use state::permissions::permission_utils::format_permission_label;
-use state::slots::{self, ListedMessage, SearchResultMessageList};
+use state::slots::{self, MessagePreview, MessageResults, PreviewPlace};
 use state::{channel_pins, channels, initialization, permission, read_states, Channel, Message};
 use std::rc::Rc;
 use ui::commands::modal_commands;
@@ -31,7 +31,8 @@ fn unpin(message: &Message) -> impl std::future::Future<Output = ()> + 'static {
 }
 
 fn listed(channel: Rc<Channel>, message: Rc<Message>, in_question: bool) -> Node {
-    slots::LISTED_MESSAGE.call(ListedMessage { channel, message, in_question })
+    let place = if in_question { PreviewPlace::Question } else { PreviewPlace::List };
+    slots::MESSAGE_PREVIEW.call(MessagePreview { channel, message, place })
 }
 
 /// Shift: without asking.
@@ -175,18 +176,18 @@ pub fn ChannelPinsContent(channel: Rc<Channel>, on_jump: Option<Callback>) -> No
             </div>
         }
     });
-    let list = slots::SEARCH_RESULT_MESSAGE_LIST.call(SearchResultMessageList {
+    let list = slots::MESSAGE_RESULTS.call(MessageResults {
         channel,
         messages: messages.clone(),
-        revealed_group_keys: revealed.get(),
-        on_group_reveal_change: Callback::new(move |(key, open): (Id, bool)| {
+        revealed: revealed.get(),
+        on_reveal: Callback::new(move |(key, open): (Id, bool)| {
             revealed.update(|all| {
                 all.retain(|one| *one != key);
                 all.extend(open.then_some(key));
             });
         }),
         render_message: Callback::new(render_pin),
-        collapsed_group_class_name: Some(cx![styles::previewCard, styles::collapsedGroup]),
+        collapsed_class_name: Some(cx![styles::previewCard, styles::collapsedGroup]),
         message_actions_class_name: Some(styles::actionButtons.into()),
         render_message_actions: Some(actions),
     });
