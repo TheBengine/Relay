@@ -63,8 +63,9 @@ impl Lookup for Stores {
     fn selected_guild(&self) -> Option<Id> {
         selected_guild().selected_guild_id()
     }
-    fn emoji(&self, _emoji: Id) -> Option<Emoji> {
-        None // TODO: `Emoji.getEmojiById`, when `state::emoji` holds them.
+    fn emoji(&self, emoji: Id) -> Option<Emoji> {
+        let emoji = state::emoji().get_emoji_by_id(emoji)?;
+        Some(Emoji { id: emoji.id?, guild_id: emoji.guild_id, name: emoji.name.clone(), animated: emoji.animated })
     }
     fn can_manage_messages(&self, channel: Id) -> bool {
         permission().can(Permissions::MANAGE_MESSAGES, permissions::permission::On::Channel(channel))

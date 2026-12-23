@@ -8,6 +8,7 @@
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
 | `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
 | `state`: `input`, `keybindings` | server connection | defaults, own shortcuts, their storage, older versions and syncing; keys, mouse, gamepad; what each shortcut does. `scripts/build.sh tests-keys && node tests-keys/run.mjs` gives the source's own code and this the same settings and the same keys: 51,340 made-up events on Windows, macOS and Linux answered the same, down to `preventDefault` and `stopPropagation` | What the shortcuts do is not in that comparison (`default_handlers.rs`, `message_handlers.rs`); choices below |
+| `state`: `emoji`, most of `expressions` | server connection | lists of emojis and stickers, search, most used, favorites, saved media, all synced; whether something may be used in a channel. `node tests-emoji/run.mjs [rounds] [seed]` gives the source's own code and this the same made-up accounts: 4,500 cases answered the same (lists, search, ranking, merging with another computer) | Not in that comparison: stickers and saved media (same counting code), emojis found in a message's text. Not written yet: saved GIFs, GIF search, changing emojis and stickers. Choices below |
 | `ui-base` | scrolling and popups | whole crate written: focus ring, scrollers, virtual list, scroll manager of the message list, tooltips, popouts, focus trap, motion (framer-motion and animejs as far as used, `layout` too), themes, accessibility, keyboard mode, drag and drop with mouse and keyboard, panes, popped-out windows, shared hooks. `scripts/test-ui-base.sh` does the same steps with the original and with ours in one page | choices and callbacks to fill in below. Not tried: WebView2, files dragged in from Windows, popouts in a second window, restoring the scroll at start |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
@@ -46,6 +47,15 @@
 - relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
 - Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
   (needs the `@vvo/tzdb` table), rules that only the server uses.
+
+## Choices in the emojis
+
+- `FlatEmoji` is one type for an emoji of a community and one that everybody has; its picture is asked for with `url()`.
+- The lists are not observed, as in the source: whoever shows them listens to `component_bus::EMOJI_PICKER_RERENDER` and
+  `STICKER_PICKER_RERENDER`.
+- The search looks at every emoji instead of keeping lists for pieces of three letters; what it finds is the same.
+- A skin color chosen on another computer counts at once; in the source only from the next start on.
+- Whoever sends tells `emoji::sent_expression_usage`; whoever reacts calls `emoji().record_reaction_emoji_use(id, name)`.
 
 ## Choices in the shortcuts
 
