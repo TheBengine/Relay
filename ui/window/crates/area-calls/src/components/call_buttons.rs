@@ -135,7 +135,7 @@ pub fn VideoCallButton(channel: Rc<Channel>) -> Node {
         } else if is_in_call {
             let enable = !rx::untracked(|| local_voice_state().get_self_video());
             view::spawn(async move {
-                if let Err(error) = set_camera_enabled(enable, None, true).await {
+                if let Err(error) = set_camera_enabled(enable, true).await {
                     ui::commands::toast_commands::error(error.message);
                 }
             });

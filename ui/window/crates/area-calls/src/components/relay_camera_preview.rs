@@ -23,7 +23,7 @@ pub fn RelayCameraPreview() -> Node {
         }
         busy.set(true);
         view::spawn(async move {
-            match set_camera_enabled(!is_on, None, true).await {
+            match set_camera_enabled(!is_on, true).await {
                 Ok(()) => modal_commands::pop(),
                 Err(error) => LOGGER.error(format!("Failed to toggle camera: {error}")),
             }

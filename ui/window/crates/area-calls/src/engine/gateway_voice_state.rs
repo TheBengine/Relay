@@ -145,7 +145,7 @@ fn handle_own(guild: Option<Id>, state: &VoiceState, previous: Option<&VoiceStat
     }
     if apply && had_video && state.self_video.cloned() == Some(false) && host::relay::is_connected() {
         view::spawn(async {
-            let _ = set_camera_enabled(false, None, false).await;
+            let _ = set_camera_enabled(false, false).await;
         });
     }
     if apply && had_stream && state.self_stream.cloned() == Some(false) && host::relay::is_connected() {

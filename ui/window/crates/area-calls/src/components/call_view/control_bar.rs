@@ -11,6 +11,7 @@ use crate::engine::own_media::{set_camera_enabled, stop_screen_share};
 use crate::engine::stream_watch::{get_stream_key_for_participant_identity, stream_watch};
 use crate::relay::call_state::relay_call_state;
 use crate::state::voice_call_layout::{voice_call_layout, PinnedSource};
+use crate::state::voice_settings::{voice_settings, DeviceSetting};
 use crate::texts::{voice_deafened_by_moderators_status_label, voice_no_speak_permission_label};
 use base::tr;
 use css::VoiceControlBar as styles;
@@ -143,9 +144,24 @@ fn toggle_camera(is_on: bool, is_connected: bool) {
         return;
     }
     view::spawn(async move {
-        // Rust opens the camera chosen in Relay's settings; there is no picture of it before.
-        if let Err(error) = set_camera_enabled(!is_on, None, true).await {
+        // Rust opens the camera; there is no picture of it before.
+        if let Err(error) = set_camera_enabled(!is_on, true).await {
             LOGGER.error(format!("Failed to toggle camera: {error}"));
+        }
+    });
+}
+/// Another camera chosen while one is on: Relay goes over to it at once.
+fn use_switch_camera(is_connected: bool, is_on: bool) {
+    let chosen = voice_settings().device(DeviceSetting::Camera);
+    let previous = use_ref(|| chosen.clone());
+    use_effect((chosen.clone(), is_connected, is_on), move || {
+        let changed = previous.replace(chosen.clone()) != chosen;
+        if changed && is_connected && is_on {
+            view::spawn(async {
+                if let Err(error) = set_camera_enabled(true, true).await {
+                    LOGGER.error(format!("Failed to switch camera: {error}"));
+                }
+            });
         }
     });
 }
@@ -218,6 +234,7 @@ pub fn VoiceControlBar() -> Node {
         is_camera_limit_reached: !camera_on && people > VOICE_CHANNEL_CAMERA_USER_LIMIT as usize,
         is_camera_cap_reached: is_camera_user_cap_blocked(camera_on),
     };
+    use_switch_camera(call.connected, camera_on);
     let mute_label = match signals.mute_label() {
         MuteLabel::ModeratorDeafened => voice_deafened_by_moderators_status_label(true),
         MuteLabel::ModeratorMuted => tr!("Muted by moderators"),

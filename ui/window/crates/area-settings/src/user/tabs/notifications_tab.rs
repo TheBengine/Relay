@@ -132,6 +132,8 @@ fn TextToSpeech() -> Node {
 
 #[component]
 fn NotificationsSections(inline: bool) -> Node {
+    // `useSoundSettings`: a sound that was tried ends with the page.
+    use_effect((), || || state::sound().stop_all_sounds());
     let about_speech = inline.then(|| tr!("Control speech commands and narration for incoming content."));
     jsx! {
         <>

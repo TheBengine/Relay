@@ -55,7 +55,7 @@ fn voice_command(command: VoiceCommand) {
         VoiceCommand::ToggleCamera => {
             let enabled = !untracked(|| local_voice_state().get_self_video());
             view::spawn(async move {
-                if let Err(error) = set_camera_enabled(enabled, None, true).await {
+                if let Err(error) = set_camera_enabled(enabled, true).await {
                     ui::commands::toast_commands::error(error.message);
                 }
             });
