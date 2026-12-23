@@ -36,6 +36,17 @@ impl Handler {
     pub fn call(&self, fired: &Fired) {
         (self.0)(fired)
     }
+
+    /// `(e) => { self(e); then(e); }`; either may be missing.
+    pub fn both(first: Option<Handler>, then: Option<Handler>) -> Option<Handler> {
+        match (first, then) {
+            (Some(first), Some(then)) => Some(Handler(Rc::new(move |fired| {
+                first.call(fired);
+                then.call(fired);
+            }))),
+            (first, then) => first.or(then),
+        }
+    }
 }
 
 /// Who is told which DOM element this became, and that it is gone (`None`).
@@ -148,6 +159,13 @@ impl Attrs {
             Attr::On(handler) if known.strip_prefix("on:") == Some(name) => Some(handler.clone()),
             _ => None,
         })
+    }
+
+    /// Takes the handler for an event such as `"click"` out, for a component that puts its own in its place.
+    pub fn take_handler(&mut self, name: &str) -> Option<Handler> {
+        let handler = self.handler(name)?;
+        *self = std::mem::take(self).without(&[&format!("on:{name}")]);
+        Some(handler)
     }
 
     pub(crate) fn handler_named(&self, name: &str) -> Option<Handler> {
