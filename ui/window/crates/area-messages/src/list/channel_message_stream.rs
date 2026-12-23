@@ -129,7 +129,8 @@ impl Drawing<'_> {
         self.nodes.push(jsx! {
             <ChannelDivider key={key.unwrap_or_else(|| format!("divider-{index}").into())} spacing={if is_date { 16.0 } else { 0.0 }}
                 red={is_unread} isDate={is_date} id={is_unread.then_some("new-messages-bar")}
-                className={self.view.date_divider_class_name.clone()}>
+                className={self.view.date_divider_class_name.clone()}
+                data-flx="channel.channel-message-stream.render-channel-stream.divider">
                 {text}
             </ChannelDivider>
         });

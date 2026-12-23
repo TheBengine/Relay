@@ -8,6 +8,7 @@ use css::ChannelWelcomeSection as styles;
 use state::slots::{self, ChannelIcon};
 use state::{guilds, users, Channel};
 use std::rc::Rc;
+use ui::i18n::Trans;
 use view::prelude::*;
 
 const MS_PER_DAY: f64 = 86_400_000.0;
@@ -42,14 +43,16 @@ pub fn ChannelWelcomeSection(channel: Rc<Channel>) -> Node {
                 {slots::CHANNEL_ICON.call(icon)}
             </div>
             <h1 className={styles::heading} data-flx="channel.channel-welcome-section.heading">
-                {tr!("Welcome to {channel_display_name}", channel_display_name = name.clone())}
+                <Trans>{tr!("Welcome to {channel_display_name}", channel_display_name = name.clone())}</Trans>
             </h1>
             <p className={styles::description} data-flx="channel.channel-welcome-section.description">
-                {if history_limited {
-                    tr!("Older messages are visible after you join.")
-                } else {
-                    tr!("This is the start of {channel_display_name}.", channel_display_name = name)
-                }}
+                <Trans>
+                    {if history_limited {
+                        tr!("Older messages are visible after you join.")
+                    } else {
+                        tr!("This is the start of {channel_display_name}.", channel_display_name = name)
+                    }}
+                </Trans>
             </p>
         </div>
     }
