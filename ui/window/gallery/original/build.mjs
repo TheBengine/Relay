@@ -29,6 +29,8 @@ const result = await esbuild.build({
 	define: {'process.env.NODE_ENV': '"production"', 'import.meta.env.PROD': 'true', 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': '"production"', 'import.meta.env.BUILD_VERSION': '"0"', 'import.meta.env.BUILD_CHANNEL': '"stable"'},
 	loader: {'.svg': 'dataurl', ...Object.fromEntries(empty.map((e) => ['.' + e, 'empty']))},
 	plugins: [{name: 'window', setup(b) {
+		// What stands in a message but belongs to other areas: a box that says what it was given.
+		b.onResolve({filter: /\/(MessageActionBar|MessageAttachments|PreloadableUserPopout|EditingMessageInput|MessageReactions|Poll|CrosspostPublishNudge)$/}, (a) => /channel\/components\/[A-Z]\w+\.tsx$|MessageComponentUtils/.test(a.importer) ? {path: here + '/stand_ins.tsx'} : undefined);
 		b.onResolve({filter: /^@app\//}, from(app));
 		b.onResolve({filter: /^@fluxer\//}, from(packages));
 		b.onResolve({filter: /^@pkgs\//}, from(kit + '/src/fluxer_app/pkgs'));

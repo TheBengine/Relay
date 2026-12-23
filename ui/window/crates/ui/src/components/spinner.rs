@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/Spinner.tsx
 
+use crate::i18n::Trans;
 use base::tr;
 use css::Spinner as styles;
 use view::prelude::*;
@@ -27,7 +28,7 @@ pub fn Spinner(class_name: Option<Str>, #[default(SpinnerSize::Medium)] size: Sp
                 <span className={cx![styles::spinnerItem, size, styles::delay1]} data-flx="ui.spinner.spinner-item--2" />
                 <span className={cx![styles::spinnerItem, size, styles::delay2]} data-flx="ui.spinner.spinner-item--3" />
             </span>
-            <span className={styles::srOnly} data-flx="ui.spinner.sr-only">{tr!("Loading…")}</span>
+            <span className={styles::srOnly} data-flx="ui.spinner.sr-only"><Trans>{tr!("Loading…")}</Trans></span>
         </span>
     }
 }

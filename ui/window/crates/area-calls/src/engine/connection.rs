@@ -54,6 +54,8 @@ pub struct ConnectionState {
     pub connection: Option<Str>,
     pub local_disconnect_reason: Option<LocalDisconnectReason>,
     pub failed: Option<Place>,
+    /// Since when it is connected.
+    pub since: Option<f64>,
 }
 
 impl ConnectionState {
@@ -209,6 +211,7 @@ impl Connection {
                 connected: true,
                 endpoint: server.endpoint.cloned(),
                 connection: Some(server.connection_id.clone()),
+                since: Some(now()),
                 ..Default::default()
             };
         });

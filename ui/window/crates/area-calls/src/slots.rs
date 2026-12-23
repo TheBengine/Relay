@@ -3,15 +3,18 @@
 //! What the other areas see of the call.
 
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
+use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
 use crate::engine::media_engine::{media_engine, ConnectOptions};
 use crate::engine::own_media::set_camera_enabled;
+use crate::participants_list::{CollapsedCategoryVoiceParticipants, CollapsedChannelAvatarStack, VoiceParticipantsList};
 use crate::state::compact_voice_call_height::{compact_voice_call_height, get_guild_voice_call_expansion_key};
 use crate::state::presented_incoming_call::presented_incoming_call;
 use crate::state::voice_call_fullscreen::voice_call_fullscreen;
 use rx::untracked;
 use ::state::slots::*;
+use view::prelude::*;
 use ::state::{call_state, local_voice_state, voice_states};
 
 fn own_audio() -> OwnAudio {
@@ -50,6 +53,11 @@ fn voice_command(command: VoiceCommand) {
 }
 
 pub fn fill() {
+    VOICE_CONNECTION_STATUS.fill(|()| jsx! { <VoiceConnectionStatus /> });
+    VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
+    COLLAPSED_VOICE_PARTICIPANTS
+        .fill(|(guild, channels)| jsx! { <CollapsedCategoryVoiceParticipants guild={guild} voiceChannels={channels} /> });
+    COLLAPSED_VOICE_AVATARS.fill(|at| jsx! { <CollapsedChannelAvatarStack key={at.channel} guild={at.guild} channel={at.channel} /> });
     TOGGLE_SELF_MUTE.fill(|()| voice_state_commands::toggle_self_mute());
     TOGGLE_SELF_DEAFEN.fill(|()| voice_state_commands::toggle_self_deaf());
     OWN_AUDIO.fill(|()| own_audio());
