@@ -3,6 +3,7 @@
 //! `oracle/dragging.tsx` has the same pages with react-dnd itself; both must tell the same story.
 
 mod panes;
+mod popouts;
 
 use crate::log;
 use std::fmt::Display;
@@ -226,6 +227,6 @@ pub fn page(name: &str) -> Option<Node> {
         "only_html5" => jsx! { <DndProvider backend={HTML5_BACKEND}><Boxes /></DndProvider> },
         "scroll_down" => jsx! { <DndContext><Scrolling axis={DragAutoScrollAxis::Vertical} /></DndContext> },
         "scroll_across" => jsx! { <DndContext><Scrolling axis={DragAutoScrollAxis::Horizontal} /></DndContext> },
-        _ => return panes::page(name),
+        _ => return panes::page(name).or_else(|| popouts::page(name)),
     })
 }

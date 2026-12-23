@@ -43,7 +43,7 @@ web-sys = { version = "0.3", features = [
   "ResizeObserverOptions", "ResizeObserverBoxOptions", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "ShadowRoot",
   "StaticRange", "Storage", "StorageEvent", "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text", "TextMetrics", "TimeRanges", "Touch", "TouchEvent", "TouchList",
   "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams", "VisibilityState", "WebSocket", "BinaryType", "CloseEvent", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType", "console",
-  "VisualViewport",
+  "CssRule", "CssRuleList", "CssStyleSheet", "HtmlHeadElement", "HtmlLinkElement", "HtmlStyleElement", "NamedNodeMap", "VisualViewport",
 ] }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }
