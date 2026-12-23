@@ -12,6 +12,7 @@ mod user_image_menu_items;
 mod user_menu_items;
 
 pub use guild_member_context_menu::GuildMemberContextMenu;
+pub use role_menu_items::{use_guild_role_options, RoleCheckboxMenuItem};
 pub use user_context_menu::UserContextMenu;
 pub use user_image_menu_items::*;
 
