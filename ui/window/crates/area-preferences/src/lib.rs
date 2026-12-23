@@ -8,16 +8,25 @@ mod appearance;
 mod chat;
 mod keybinds;
 mod language_tab;
+mod neko_sprite;
 mod settings_preview;
+mod quick_css;
+mod themes;
 
+use state::slots;
 use state::user::settings_utils::settings_tab_components::{register_inline_settings_tab, register_settings_tab};
 use ui::Trans;
 use view::prelude::*;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    neko_sprite::register();
     register_settings_tab("appearance", |_| jsx! { <appearance::AppearanceTab /> });
     register_inline_settings_tab("appearance", |_| jsx! { <appearance::AppearanceInlineContent /> });
+    register_settings_tab("themes", |_| jsx! { <themes::ThemesTab /> });
+    register_inline_settings_tab("themes", |_| jsx! { <themes::ThemesInlineContent /> });
+    slots::TOGGLE_CUSTOM_CSS.fill(|()| themes::commands::toggle_custom_css());
+    slots::TOGGLE_QUICK_CSS_EDITOR_FOCUS.fill(|()| themes::commands::toggle_quick_css_editor_focus());
     register_settings_tab("chat_settings", |_| jsx! { <chat::ChatSettingsTab /> });
     register_inline_settings_tab("chat_settings", |_| jsx! { <chat::ChatSettingsInlineContent /> });
     register_settings_tab("accessibility", |_| jsx! { <accessibility_tab::AccessibilityTab /> });

@@ -321,11 +321,6 @@ fn CachedMessages(channel: Rc<Channel>, allow_auto_ack: bool) -> Node {
             view::spawn(async move { message_commands::ensure_members_for_messages(&messages.to_array()).await });
         }
     }));
-    use_effect((ready, view_is_stale), move || {
-        if ready && !view_is_stale && slots::CHANNEL_CONTENT_RENDERED.is_filled() {
-            slots::CHANNEL_CONTENT_RENDERED.call(());
-        }
-    });
     let unblurred = messages.unblurred_message_id;
     let visibility = use_memo(
         (identity, unblurred, messages.version, collapsed_group_version),

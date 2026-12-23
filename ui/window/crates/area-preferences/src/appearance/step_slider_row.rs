@@ -35,7 +35,8 @@ pub fn StepSliderRow(
     let index_of = |value: f64| stops.iter().position(|stop| *stop == value).unwrap_or(0) as f64;
     let marker = with!((format_value) move |index: f64| {
         let stop = stops[index as usize];
-        if labelled_stops.contains(&stop) { format_value.call(stop).into_node() } else { Node::Empty }
+        // The source gives an empty text, not nothing: its line on the slider is still drawn.
+        if labelled_stops.contains(&stop) { format_value.call(stop).into_node() } else { Node::fragment(Vec::new()) }
     });
     let change = move |index: f64| {
         if let Some(next) = stops.get(index.round() as usize).filter(|next| **next != value) {

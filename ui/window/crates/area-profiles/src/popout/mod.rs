@@ -25,6 +25,21 @@ pub fn register() {
             </PreloadableUserPopout>
         }
     });
+    slots::USER_POPOUT_FOLLOWED.fill(|(shown, on_change)| {
+        let UserPopout { user, guild, channel, position, tooltip, disable_context_menu, child } = shown;
+        let Some(user) = users().get_user(user) else { return child };
+        let position = Placement::parse(position).unwrap_or(Placement::RIGHT_START);
+        let told = |open: bool| {
+            let on_change = on_change.clone();
+            Some(Callback::new(move |()| on_change.call(open)))
+        };
+        jsx! {
+            <PreloadableUserPopout user={user} guildId={guild} channelId={channel} position={position} tooltip={tooltip}
+                disableContextMenu={disable_context_menu} onPopoutOpen={told(true)} onPopoutClose={told(false)}>
+                {child}
+            </PreloadableUserPopout>
+        }
+    });
     // The member list has its own menu on a row.
     slots::MEMBER_POPOUT.fill(|MemberPopout { user, guild, member, channel, child }| jsx! {
         <PreloadableUserPopout user={user} guildId={guild} guildMember={member} channelId={channel} position={Placement::LEFT_START}
