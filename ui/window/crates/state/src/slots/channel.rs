@@ -16,6 +16,4 @@ crate::slots! {
     pub CLOSE_MENUS(());
     /// Picture in picture, voice, stages and webhooks forget a channel.
     pub CHANNEL_GONE(Id);
-    /// `Notification.handleChannelSelect`: its system notifications go away.
-    pub NOTIFICATIONS_OF_CHANNEL_SEEN(Id);
 }

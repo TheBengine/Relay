@@ -10,7 +10,7 @@ use crate::hooks::use_loading_skeleton_retention::use_loading_skeleton_retention
 use crate::layout::app_skeleton::AppSkeleton;
 use crate::layout::KeyboardModeListener;
 use host::session::{session, State};
-use router::{replace_with, transition_to};
+use router::replace_with;
 use state::app::app_shell_presentation_policy::should_show_loading_skeleton;
 use state::app::client_readiness::is_client_booting;
 use state::{initialization, slots};
@@ -25,7 +25,9 @@ pub fn start() {
 }
 
 fn use_last_location_persistence(pathname: &str) {
-    let account = session().account_key().filter(|_| session().state() == State::Authenticated);
+    // `isViewLive`: not before the server has told who is here, or the place to go back to would be lost at once.
+    let is_live = session().state() == State::Authenticated && state::users().is_current_user_hydrated();
+    let account = session().account_key().filter(|_| is_live);
     let pathname = Str::from(pathname.to_string());
     // `isViewLive`. Before that the last place has not been gone back to.
     let is_live = initialization().is_ready() || initialization().is_stale();
@@ -85,7 +87,7 @@ pub fn RootComponent(children: Node) -> Node {
             }
             let last = last_location().get_untracked().filter(|last| !last.is_empty() && **last != *pathname);
             if let Some(last) = last.filter(|_| pathname == routes::ME) {
-                transition_to(&last);
+                replace_with(&last);
             }
         }),
     );

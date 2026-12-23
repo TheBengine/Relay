@@ -2,6 +2,9 @@
 // From fluxer_app/src/features/theme/utils/ThemeLibraryDb.ts and features/platform/utils/BlobDataUrl.ts
 // The same database as the TypeScript window.
 
+// Taken now: `protect_storage` removes the name from the page.
+const indexedDB = window.indexedDB;
+
 const THEMES = 'themes', ASSETS = 'assets', LOCAL_FILES = 'localFiles', META = 'meta';
 
 let opening = null;
@@ -9,8 +12,8 @@ let opening = null;
 function database() {
 	if (opening) return opening;
 	const promise = new Promise((resolve, reject) => {
-		if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
-		const request = window.indexedDB.open('fluxer-theme-library', 1);
+		if (!indexedDB) return reject(new Error('IndexedDB unavailable'));
+		const request = indexedDB.open('fluxer-theme-library', 1);
 		request.onupgradeneeded = () => {
 			const db = request.result;
 			for (const name of [THEMES, ASSETS, LOCAL_FILES]) {

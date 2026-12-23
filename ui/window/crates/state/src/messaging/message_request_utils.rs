@@ -4,7 +4,8 @@
 //! With EmoticonConversionUtils.ts, SilentMessagePrefix.ts, UrlSanitizationUtils.ts and
 //! `hasVisibleContent` of packages/schema/src/primitives/MessageValidators.ts.
 
-use crate::{chat_input_settings, slots, user_settings};
+use crate::{chat_input_settings, user_settings};
+use super::tracking_url_sanitizer::sanitize_tracking_url;
 use base::constants::channel_constants::message_flags;
 use base::unicode_emojis::unicode_emojis;
 use base::wire::{AllowedMentions, Field, MessageReference, MessageSticker, PollRequest};
@@ -215,13 +216,12 @@ fn emoticon_at(content: &Wide, index: i32, end: i32) -> Option<(i32, &'static st
     Some((length, emoji)).filter(|(_, emoji)| !emoji.is_empty())
 }
 
-/// Takes from links what only follows people, if the person wants that. The rules for it are the message area's
-/// (`TrackingUrlSanitizer.ts`).
+/// Takes from links what only follows people, if the person wants that.
 pub fn maybe_sanitize_outgoing_message(content: &str) -> String {
-    if content.is_empty() || !rx::untracked(|| user_settings().get_sanitize_urls()) || !slots::SANITIZE_TRACKING_URL.is_filled() {
+    if content.is_empty() || !rx::untracked(|| user_settings().get_sanitize_urls()) {
         return content.to_string();
     }
-    sanitize_urls_in_content(content, |url| slots::SANITIZE_TRACKING_URL.call(url.to_string().into()).unwrap_or_else(|| url.to_string().into()))
+    sanitize_urls_in_content(content, |url| sanitize_tracking_url(url).into())
 }
 
 fn sanitize_urls_in_content(content: &str, sanitize: impl Fn(&str) -> Str) -> String {

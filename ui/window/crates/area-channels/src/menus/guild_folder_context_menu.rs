@@ -35,7 +35,7 @@ fn set_direct_messages(guilds: &[Id], bots: bool, allow: bool) {
 }
 
 #[component]
-fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
+pub fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
     let is_empty = guilds.is_empty();
     let line = |label: Str, updates: UserGuildSettings| {
         let click = with!((guilds, on_close) move || {
