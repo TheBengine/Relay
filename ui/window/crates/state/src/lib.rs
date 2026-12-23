@@ -86,6 +86,7 @@ pub use input::global_shortcuts::global_shortcuts;
 pub use input::input_keybind::input_keybind;
 pub use invite::invites::invites;
 pub use member::guild_members::guild_members;
+pub use member::member_list::member_list;
 pub use member::member_pending_edits::member_pending_edits;
 pub use member::member_search::member_search;
 pub use member::member_sidebar::member_sidebar;

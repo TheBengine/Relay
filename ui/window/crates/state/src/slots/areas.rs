@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What areas offer each other; keep it sorted by owner.
 
-use crate::{Channel, Guild, Message, User};
+use crate::{Channel, Guild, GuildMember, Message, User};
+use base::wire::VoiceState;
 use base::{Id, Str};
 use std::rc::Rc;
 use view::{Callback, Node};
@@ -18,6 +19,8 @@ crate::slots! {
     pub SHOW_ACCESS_DENIED(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
+    /// `useFluxerDocumentTitle`: puts these before the window's title until the answer is called.
+    pub DOCUMENT_TITLE(Vec<Str>) -> Option<Callback>;
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
@@ -33,6 +36,10 @@ crate::slots! {
     /// Direct messages and friends, with the page beside them; empty: the friends page.
     pub DM_LAYOUT(Node) -> Node;
     pub GUILD_MEMBERS_PAGE(Id) -> Node;
+    /// The members beside this channel, a community's or a group's.
+    pub CHANNEL_MEMBERS(Id) -> Node;
+    /// The menu of a person (first) in a group (second).
+    pub GROUP_DM_MEMBER_CONTEXT_MENU(MenuFor<(Id, Id)>) -> Node;
     pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
     pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
     pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
@@ -40,6 +47,7 @@ crate::slots! {
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    pub CHANNEL_HEADER(ChannelHeader) -> Node;
 
     // P6 area-actions
     /// `ExternalLinkWarningModal`
@@ -54,6 +62,10 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// The same beside the member list, where it slides the other way.
+    pub MEMBER_POPOUT(MemberPopout) -> Node;
+    pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
+    pub VOICE_ACTIVITY_CARD(VoiceActivity) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
@@ -232,6 +244,42 @@ pub struct EmojiMenu {
     pub channel: Option<Id>,
     pub message: Option<Id>,
     pub event: web_sys::MouseEvent,
+}
+/// The bar above a page that is no channel.
+#[derive(Clone)]
+pub struct ChannelHeader {
+    pub left_content: Node,
+    pub show_members_toggle: bool,
+    pub show_pins: bool,
+}
+/// Somebody of a community, where a list shows them.
+#[derive(Clone)]
+pub struct MemberShown {
+    pub user: Rc<User>,
+    pub guild: Id,
+    pub channel: Option<Id>,
+    pub member: Option<Rc<GuildMember>>,
+}
+/// `PreloadableUserPopout` without its own context menu and without a backdrop.
+#[derive(Clone)]
+pub struct MemberPopout {
+    pub user: Rc<User>,
+    pub guild: Option<Id>,
+    pub member: Option<Rc<GuildMember>>,
+    pub channel: Id,
+    pub child: Node,
+}
+/// `UserVoiceActivity`
+#[derive(Clone, PartialEq)]
+pub struct VoiceActivity {
+    pub voice_state: Rc<VoiceState>,
+    pub connection: Str,
+    pub guild: Option<Id>,
+    pub channel: Id,
+    pub is_streaming: bool,
+    pub stream_key: Option<Str>,
+    pub participants: Vec<Id>,
+    pub participant_users: Vec<Rc<User>>,
 }
 /// `PreloadableUserPopout` around whatever stands for the person.
 #[derive(Clone)]
