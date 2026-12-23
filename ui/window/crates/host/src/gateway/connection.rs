@@ -392,6 +392,10 @@ impl Connection {
         socket.send(op::REQUEST_CHANNEL_MEMBER_COUNTS, request);
     }
 
+    pub fn is_connected(&self) -> bool {
+        self.live_socket().is_some()
+    }
+
     pub fn request_forum_unreads(&self, guild: Id, channel: Id, threads: &[ThreadRead]) {
         if let Some(socket) = self.live_socket() {
             let request = json!({"guild_id": guild, "channel_id": channel, "threads": threads});

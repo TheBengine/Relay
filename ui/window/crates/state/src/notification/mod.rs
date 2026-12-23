@@ -6,6 +6,7 @@ pub mod custom_sound_db;
 pub mod entrance_sound_client_validators;
 pub mod entrance_sound_scopes;
 pub mod mention_feed;
+pub mod mention_feed_filters;
 pub mod mention_frecency;
 pub mod mention_reply_preference_utils;
 pub mod message_notification_level;

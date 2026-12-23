@@ -243,7 +243,7 @@ impl InputKeybindStore {
         }
     }
 
-    pub(crate) fn start(&'static self) {
+    pub fn start(&'static self) {
         persist("Keybind")
             .custom(
                 "customKeybinds",

@@ -7,6 +7,7 @@
 | `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
 | `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
+| `state`: `input`, `keybindings` | server connection | defaults, own shortcuts, their storage, older versions and syncing; keys, mouse, gamepad; what each shortcut does. `scripts/build.sh tests-keys && node tests-keys/run.mjs` gives the source's own code and this the same settings and the same keys: 51,340 made-up events on Windows, macOS and Linux answered the same, down to `preventDefault` and `stopPropagation` | What the shortcuts do is not in that comparison (`default_handlers.rs`, `message_handlers.rs`); choices below |
 | `ui-base` | scrolling and popups | whole crate written: focus ring, scrollers, virtual list, scroll manager of the message list, tooltips, popouts, focus trap, motion (framer-motion and animejs as far as used, `layout` too), themes, accessibility, keyboard mode, drag and drop with mouse and keyboard, panes, popped-out windows, shared hooks. `scripts/test-ui-base.sh` does the same steps with the original and with ours in one page | choices and callbacks to fill in below. Not tried: WebView2, files dragged in from Windows, popouts in a second window, restoring the scroll at start |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
@@ -29,6 +30,19 @@
 - relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
 - Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
   (needs the `@vvo/tzdb` table), rules that only the server uses.
+
+## Choices in the shortcuts
+
+- The frame calls `keybind_manager().init()` when the window is shown and `destroy()` when it goes; whoever covers the
+  window or records a shortcut calls `suspend()` and `resume()`.
+- Shortcuts outside of the window (Electron's) are not there: `window.electron` does not exist in Relay.
+- Areas fill the slots in `state/src/slots/keys.rs`; until then their shortcuts do nothing. An answer that is not
+  filled counts as "no": no call rings, none is on the full screen.
+- `state::component_bus` holds the source's ComponentDispatch as one typed bus per message, `FOCUS_TEXTAREA.dispatch(..)`.
+- `keybindings/awaited.rs` stands in for read states, message editing and the focused message until those stores have
+  the methods; an inherent method of the same name takes over, then the trait goes.
+- `misc_help` does nothing, as in Relay today: it has no address to open.
+- A changed list of shortcuts lets go of held keys only when the list really differs; the source does it every time.
 
 ## Choices in `area-relay`
 
