@@ -34,10 +34,14 @@ thread_local! {
 /// Called once by the bridge with its data folder (the egui app's config folder).
 pub(crate) fn open(data_dir: &Path) {
     let path = data_dir.join("preferences.json");
-    let (prefs, unreadable) = match crate::preferences_file::read(&path) {
+    let (mut prefs, unreadable) = match crate::preferences_file::read(&path) {
         Ok(prefs) => (prefs.unwrap_or_default(), None),
         Err(error) => (Map::new(), Some(error)),
     };
+    if unreadable.is_none() && leave_first_voice_timing(&mut prefs) {
+        // Tried again at the next start if it cannot be saved now.
+        let _ = crate::preferences_file::write(&path, &prefs);
+    }
     SHARED.with(|shared| {
         *shared.borrow_mut() = Some(Shared {
             path,
@@ -47,6 +51,26 @@ pub(crate) fn open(data_dir: &Path) {
             engine_error: None,
         })
     });
+}
+
+/// Set once a profile's voice timing was looked at, so that a person who then
+/// chooses the same values keeps them.
+const VOICE_TIMING_CHECKED: &str = "voice_timing_checked";
+
+/// Once per profile: `AudioSettings::leave_first_timing`. True if it changed.
+fn leave_first_voice_timing(prefs: &mut Map<String, Value>) -> bool {
+    if prefs.insert(VOICE_TIMING_CHECKED.into(), true.into()) == Some(Value::Bool(true)) {
+        return false;
+    }
+    let saved = prefs.get("audio").and_then(|audio| serde_json::from_value::<AudioSettings>(audio.clone()).ok());
+    let Some(mut settings) = saved else { return false };
+    if !settings.leave_first_timing() {
+        return false;
+    }
+    match serde_json::to_value(settings) {
+        Ok(audio) => prefs.insert("audio".into(), audio).is_some(),
+        Err(_) => false,
+    }
 }
 
 fn with_shared<R>(run: impl FnOnce(&mut Shared) -> R) -> Option<R> {
@@ -137,4 +161,34 @@ pub(crate) fn apply_audio(settings: AudioSettings) -> Result<(), String> {
         }
         Ok(())
     }).unwrap_or(Ok(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_settings::LatencyMode;
+
+    #[test]
+    fn the_first_voice_timing_is_replaced_once_and_can_be_chosen_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("preferences.json");
+        let mut first = AudioSettings::new_profile();
+        first.set_packet_samples(120);
+        first.set_latency_mode(LatencyMode::LowLatency);
+        let mut prefs = Map::new();
+        prefs.insert("audio".into(), serde_json::to_value(&first).unwrap());
+        prefs.insert("ptt_key".into(), 65.into());
+        crate::preferences_file::write(&path, &prefs).unwrap();
+
+        open(folder.path());
+        assert_eq!(audio_settings(), AudioSettings::new_profile());
+        assert_eq!(ptt_key(), 65);
+        // Saved, so also after a restart.
+        open(folder.path());
+        assert_eq!(audio_settings(), AudioSettings::new_profile());
+        // The person's own choice from now on.
+        prefs_set("audio", &first).unwrap();
+        open(folder.path());
+        assert_eq!(audio_settings(), first);
+    }
 }
