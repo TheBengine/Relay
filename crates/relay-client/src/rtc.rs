@@ -3135,6 +3135,7 @@ async fn start_publication(
             | "relay-owned-concurrent-fixture"
             | "relay-owned-moving-fixture"
             | "relay-owned-still-fixture"
+            | "relay-owned-busy-fixture"
     );
     #[cfg(not(test))]
     let synthetic = false;
@@ -3144,10 +3145,13 @@ async fn start_publication(
         {
             match capture_source.id.as_str() {
                 "relay-owned-moving-fixture" => {
-                    CaptureSession::synthetic_page(sender, generation, options, true)
+                    CaptureSession::synthetic_page(sender, generation, options, true, false)
                 }
                 "relay-owned-still-fixture" => {
-                    CaptureSession::synthetic_page(sender, generation, options, false)
+                    CaptureSession::synthetic_page(sender, generation, options, false, false)
+                }
+                "relay-owned-busy-fixture" => {
+                    CaptureSession::synthetic_page(sender, generation, options, true, true)
                 }
                 _ => CaptureSession::synthetic_raw(sender, generation, options),
             }
