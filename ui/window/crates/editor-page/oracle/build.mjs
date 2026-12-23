@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module';
 const T = process.env.EDITOR_TOOLS ?? '/tmp/ed', esbuild = createRequire(T + '/')('esbuild');
 const K = process.env.RW_HOME ?? '/tmp/rw/kit', S = K + '/src/fluxer_app/src', P = K + '/src/packages', L = K + '/libs';
-const real = [/^features\/lexical\/(?!composer\/(useAutocomplete|useLexicalAutocomplete|LexicalRichInput|SlashSlotAutocompletePlugin|LexicalMessageCommand|SelectionFormattingToolbar$|ComposerTypeaheadPlugin|ComposerInsertion|nodes\/(ComposerMentionPill|ComposerStandardEmoji$|ComposerCustomEmoji$)))/,
+const real = [/^features\/lexical\/(?!composer\/(useAutocomplete|useLexicalAutocomplete|LexicalRichInput|LexicalMessageCommand|SelectionFormattingToolbar$|ComposerInsertion|nodes\/(ComposerMentionPill|ComposerStandardEmoji$|ComposerCustomEmoji$)))/,
 	/^features\/messaging\/utils\/(markdown\/|TextareaSegmentManager|IMEComposition|SilentMessage|ReactionShorthand|AutocompleteTriggerPolicy|SlashCommandUtils)/, /^lib\/(list|react)/, /^features\/platform\/utils\/(RandomUuid|PlatformHelpers)/, /^features\/expressions\/utils\/(EmojiCodepointUtils|UnicodeEmojis|EmojiUtils)/, /^features\/messaging\/utils\/RegexUtils/, /^media\/data/];
 const stub = {
 	'features/app/state/RuntimeConfig': `export default {getSnapshotOrNull: () => ({staticCdnEndpoint: 'https://cdn'})};`,
@@ -13,8 +13,8 @@ const stub = {
 	'features/ui/focus_ring/FocusRing': `export default ({children}) => children;`,
 	'features/platform/utils/AppLogger': `export class Logger { warn(...a){console.warn(...a)} error(...a){console.error(...a)} info(){} debug(){} }`,
 	'features/lexical/composer/SelectionFormattingToolbar': `export const SelectionFormattingToolbarPlugin = () => null;`,
-	'features/lexical/composer/ComposerTypeaheadPlugin': `export const ComposerTypeaheadPlugin = () => null;`,
-	'features/lexical/composer/SlashSlotAutocompletePlugin': `export const SlashSlotAutocompletePlugin = () => null;`,
+	'features/channel/components/Autocomplete': `import React from 'react'; export const Autocomplete = ({options, selectedIndex, setSelectedIndex, onSelect, listboxId, mainAxisOffset}) => React.createElement('ul', {id: listboxId, 'data-offset': mainAxisOffset}, options.map((name, i) => React.createElement('li', {key: i, id: listboxId + '-option-' + i, 'aria-selected': i === selectedIndex, onMouseEnter: () => setSelectedIndex(i), onMouseDown: e => e.preventDefault(), onClick: () => onSelect(name)}, name)));`,
+	'features/channel/components/AutocompleteTypes': `export const getAutocompleteOptionId = (id, i) => id + '-option-' + i;`,
 	'features/lexical/composer/nodes/ComposerMentionPill': `import React from 'react'; export const ComposerMentionPill = ({mentionType, mentionId, display}) => React.createElement('span', {className: 'mention', contentEditable: false, 'data-lexical-mention-type': mentionType}, display);`,
 	'features/lexical/composer/nodes/ComposerStandardEmoji': `import React from 'react'; export const ComposerStandardEmoji = ({surrogate, url, display}) => React.createElement('span', {className: 'emoji', contentEditable: false, 'aria-label': display}, surrogate);`,
 	'features/lexical/composer/nodes/ComposerCustomEmoji': `import React from 'react'; export const ComposerCustomEmoji = ({emojiId, animated, display}) => React.createElement('span', {className: 'custom', contentEditable: false, 'aria-label': display}, emojiId);`,
