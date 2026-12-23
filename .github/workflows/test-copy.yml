@@ -97,12 +97,14 @@ jobs:
             'relay-iroh.exe' { cargo build --locked --release --manifest-path iroh-helper/Cargo.toml --target-dir target; $from = 'release' }
           }
           python scripts/test-copy.py put "target/$from/${{ matrix.file }}"
+      # The two small ones are built from nothing in six minutes, and nobody
+      # waits for them: not worth their share of the room GitHub gives.
       - name: Save the libraries
-        if: env.WANTED == 'true' && steps.rust.outputs.cache-hit != 'true'
+        if: env.WANTED == 'true' && matrix.file == 'relay.exe' && steps.rust.outputs.save == 'true'
         shell: bash
         run: python scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: env.WANTED == 'true' && steps.rust.outputs.cache-hit != 'true'
+        if: env.WANTED == 'true' && matrix.file == 'relay.exe' && steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry

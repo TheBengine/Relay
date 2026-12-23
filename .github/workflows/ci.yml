@@ -11,7 +11,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a run saves the libraries for everyone at its end. Several merges
+  # shortly after each other would leave none.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -37,6 +39,7 @@ jobs:
         with:
           fetch-depth: 2
       - run: python3 scripts/test-changed-parts.py
+      - run: python3 scripts/test-ci-build-cache.py
       - id: parts
         run: python3 scripts/changed-parts.py --github ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--all' }}
 
@@ -112,10 +115,14 @@ jobs:
       - if: steps.web.outputs.cache-hit != 'true'
         run: corepack enable pnpm
       - if: steps.web.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        # Saved by the job above. The same paths, or it is not found.
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/relay-web-ui/fluxer/**/target
-          key: web-ui-tools-${{ hashFiles('scripts/build-web-ui.sh') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/relay-web-ui/fluxer/**/target
+          key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
       - id: rust
         uses: ./.github/actions/rust-build
         with:
@@ -134,10 +141,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           cp target/debug/relay-server target/debug/relay-web target/debug/relay-iroh "$RUNNER_TEMP/bin/"
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -198,10 +205,10 @@ jobs:
           mkdir -p "$RELAY_TEST_WORK_ROOT"
           cargo test --locked -p relay-updater -p relay-protocol -p relay-crypto
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target iroh-helper/target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -242,10 +249,10 @@ jobs:
       - name: New UI bridge tests
         run: cargo test --locked -p relay-fluxer-bridge
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -284,10 +291,10 @@ jobs:
           cargo test --locked -p relay-client --no-default-features --features web-ui-loopback --bin relay crypto_tests:: -- \
             --ignored --test-threads=4 --skip sixty_four_devices --skip one_use_key_package
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -307,10 +314,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: work/rtc-tools
-          key: rtc-tools-v1-${{ hashFiles('scripts/prepare-linux-rtc.sh') }}
       - id: rust
         uses: ./.github/actions/rust-build
         with:
@@ -331,10 +334,10 @@ jobs:
           cp target/debug/relay-server target/debug/examples/slow_home "$RUNNER_TEMP/bin/"
           cp "$tests" "$RUNNER_TEMP/bin/relay-tests"
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -429,13 +432,28 @@ jobs:
         shell: pwsh
         run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
       - name: Save the libraries
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         run: python3 scripts/ci-build-cache.py trim target
       - uses: actions/cache/save@v4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: steps.rust.outputs.save == 'true'
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: ${{ steps.rust.outputs.key }}
+
+  tidy:
+    name: Make room for saved libraries
+    needs: [web-ui, web-ui-starts, helpers, server-linux, encrypted-messages, slow-friend, docker, client-windows]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/ci-build-cache.py tidy
