@@ -3,18 +3,24 @@
 //! The pickers of `area-pickers`, with the communities of `gallery/texts/pickers.json`.
 
 use area_pickers::expressions::emoji_picker_popout::EmojiPickerPopout;
+use area_pickers::expressions::expression_info_card::About;
+use area_pickers::expressions::expression_info_popout::ExpressionInfoPopout;
 use area_pickers::expressions::expression_picker_popout::ExpressionPickerPopout;
+use area_pickers::expressions::modals::meme_modals::{open_add_favorite_meme_modal, NewFavoriteMeme};
 use base::{wire, Id};
 use serde::Deserialize;
 use state::app::runtime_config_snapshot::runtime_snapshot_from_discovery;
 use state::component_bus::ExpressionTab;
 use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
+use state::expressions::expression_metadata_commands::ExpressionKind;
+use state::expressions::favorite_gif_types::FavoriteGifEntry;
 use std::cell::Cell;
 use std::rc::Rc;
 use ui::action_menu::ContextMenu;
 use ui_base::floating::Placement;
 use ui_base::popover::{Popout, PopoutAnimation, PopoutRender, Popouts};
+use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
 use view::prelude::*;
 
 pub const SCENES: &[super::Scene] = &[
@@ -35,11 +41,78 @@ pub const SCENES: &[super::Scene] = &[
             }
         })
     }),
+    ("pickers/stickers", || all(ExpressionTab::Stickers)),
+    ("pickers/stickers-search", || all(ExpressionTab::Stickers)),
+    ("pickers/stickers-keys", || all(ExpressionTab::Stickers)),
+    ("pickers/memes", || all(ExpressionTab::Memes)),
+    ("pickers/memes-search", || all(ExpressionTab::Memes)),
+    ("pickers/memes-keys", || all(ExpressionTab::Memes)),
+    ("pickers/memes-change", || all(ExpressionTab::Memes)),
+    ("pickers/gifs", || all(ExpressionTab::Gifs)),
+    ("pickers/gifs-search", || all(ExpressionTab::Gifs)),
+    ("pickers/gifs-keys", || all(ExpressionTab::Gifs)),
+    ("pickers/gifs-change", || all(ExpressionTab::Gifs)),
+    ("pickers/info", info),
+    ("pickers/save-media", || {
+        fill();
+        refill();
+        let new = NewFavoriteMeme {
+            channel_id: Id(3000000000000000001),
+            message_id: Id(9000000000000000001),
+            attachment_id: Some(Id(8100000000000000001)),
+            embed_index: None,
+            default_name: "cat".into(),
+            default_alt_text: "A cat".into(),
+        };
+        super::dialogs::page(vec![("save", Box::new(move || open_add_favorite_meme_modal(new.clone())))])
+    }),
 ];
 
 #[derive(Deserialize)]
 struct Texts {
     guilds: Vec<wire::GuildReady>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Saved {
+    memes: Vec<wire::FavoriteMeme>,
+    favorite_gifs: Vec<FavoriteGifEntry>,
+}
+
+fn origin() -> String {
+    dom::window().location().origin().unwrap_or_default()
+}
+
+fn refill() {
+    let text = include_str!("../../../gallery/texts/saved.json").replace("\"@/", &format!("\"{}/", origin()));
+    let saved: Saved = serde_json::from_str(&text).expect("saved media");
+    state::favorite_memes().load_favorite_memes(&saved.memes);
+    state::favorite_gif().replace_all(&saved.favorite_gifs);
+}
+
+fn info() -> Node {
+    fill();
+    let one = |id: &'static str, about: About, name: &'static str| {
+        let preview_url = Str::from(format!("{}/media/stickers/7", origin()));
+        jsx! {
+            <ExpressionInfoPopout about={about} label={Str::from(name)} displayName={Str::from(name)} previewUrl={preview_url}>
+                <button type="button" id={id} style={style! { "margin-right" => px(20) }}>{id}</button>
+            </ExpressionInfoPopout>
+        }
+    };
+    let custom = |kind, id, guild| About::Custom(kind, Id(id), guild);
+    jsx! {
+        <div style={style! { "padding-top" => px(100) }}>
+            {one("plain", About::DefaultEmoji, ":tada:")}
+            {one("own", custom(ExpressionKind::Emoji, 1600000000000000001, Some(Id(5000000000000000001))), ":blob:")}
+            {one("open", custom(ExpressionKind::Sticker, 7990000000000000001, None), "Open one")}
+            {one("closed", custom(ExpressionKind::Emoji, 1990000000000000001, None), ":closed:")}
+            {one("gone", custom(ExpressionKind::Sticker, 7990000000000000009, None), "Gone one")}
+            <Popouts />
+            {super::dialogs::page(Vec::new())}
+        </div>
+    }
 }
 
 fn fill() {
@@ -49,7 +122,13 @@ fn fill() {
     }
     area_pickers::register();
     ui_base::state::layer_manager().init();
-    let origin = dom::window().location().origin().unwrap_or_default();
+    connect_focus_blockers(FocusBlockers {
+        has_modal_open: Rc::new(ui::commands::modal_commands::has_modal_open),
+        has_popouts_open: Rc::new(|| !ui_base::state::popouts().in_document(&dom::document()).is_empty()),
+        is_media_viewer_open: Rc::new(|| false),
+        is_quick_switcher_open: Rc::new(|| false),
+    });
+    let origin = origin();
     let endpoints = [
         ("api", "/api"),
         ("api_client", "/api"),
@@ -68,6 +147,7 @@ fn fill() {
     let mut document: serde_json::Value =
         serde_json::from_str(include_str!("../../../gallery/texts/discovery.json")).expect("the answer of a server");
     document["endpoints"] = endpoints.into();
+    host::instance::apply(Rc::new(document.clone())).expect("a server");
     let snapshot = runtime_snapshot_from_discovery(&document.to_string()).expect("a snapshot");
     state::runtime_config().apply_snapshot(snapshot).expect("a known version");
     let texts: Texts = serde_json::from_str(include_str!("../../../gallery/texts/pickers.json")).expect("communities");
@@ -83,6 +163,7 @@ fn picked() -> Callback<(Rc<FlatEmoji>, bool)> {
 
 fn page(shown: fn(Callback) -> Node) -> Node {
     fill();
+    use_memo((), refill);
     let render = move |popout: PopoutRender| shown(popout.on_close);
     let button = style! { "position" => "absolute", "right" => px(40), "bottom" => px(10) };
     jsx! {
@@ -93,6 +174,7 @@ fn page(shown: fn(Callback) -> Node) -> Node {
             </Popout>
             <Popouts />
             <ContextMenu />
+            {super::dialogs::page(Vec::new())}
         </div>
     }
 }
