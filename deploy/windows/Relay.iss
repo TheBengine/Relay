@@ -97,6 +97,7 @@ const
   GenericWrite = $40000000;
   OpenExisting = 3;
   ShareAll = 7;
+  ProgramWaitSeconds = 15;
 
 function FileAttributes(Path: String): LongWord;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -680,6 +681,8 @@ begin
   Result := True;
 end;
 
+var ProgramInUse: String; { The program ProgramsClosed found in use, or empty. }
+
 function ProgramsClosed(Path: String; var Error: String): Boolean;
 var
   I: Integer;
@@ -687,6 +690,7 @@ var
   Handle: THandle;
 begin
   Result := False;
+  ProgramInUse := '';
   for I := 0 to 9 do begin
     case I of
       0: Filename := 'relay.exe';
@@ -705,12 +709,32 @@ begin
     if FileExists(Filename) then begin
       Handle := OpenForWrite(Filename, GenericWrite, ShareAll, 0, OpenExisting, 0, 0);
       if Handle = -1 then begin
+        ProgramInUse := Filename;
         Error := 'Relay or its local server is still running. Close it normally, then try again. Your data is kept.'; exit;
       end;
       CloseFile(Handle);
     end;
   end;
   Result := True;
+end;
+
+{ A program that has ended can still be in use for a moment: Windows' own
+  inventory service (InventorySvc) or an antivirus opens it to look at it. One
+  look then says that Relay is running when it is not. Wait for it instead, and
+  never end the program that holds the file. }
+function WaitForProgramsClosed(Path: String; Seconds: Integer; var Error: String): Boolean;
+var Tries: Integer; Waited: String;
+begin
+  Tries := 0; Waited := '';
+  repeat
+    Result := ProgramsClosed(Path, Error);
+    if Result or (ProgramInUse = '') or (Tries >= Seconds * 10) then break;
+    if ProgramInUse <> Waited then Log('Waiting for a program file that is still in use: ' + ProgramInUse);
+    Waited := ProgramInUse;
+    Tries := Tries + 1;
+    Sleep(100);
+  until False;
+  if Tries > 0 then Log('Waited ' + IntToStr(Tries * 100) + ' ms or more for the program files.');
 end;
 
 function CheckInstalledPaths(Path: String; var Error: String): Boolean;
@@ -882,7 +906,7 @@ begin
   if not Exec(PowerShell, Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then begin
     Error := 'The local server could not finish closing. Wait a moment and click Install again. No process was killed and your data is kept.'; exit;
   end;
-  Result := ProgramsClosed(ExpandConstant('{app}'), Error);
+  Result := WaitForProgramsClosed(ExpandConstant('{app}'), ProgramWaitSeconds, Error);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -945,6 +969,30 @@ begin
     Log('Relay was updated but could not reopen: ' + SysErrorMessage(ResultCode));
     if not WizardSilent then
       MsgBox('Relay was updated, but could not reopen. Open Relay from the Start menu.', mbInformation, MB_OK);
+  end;
+end;
+
+{ An approved update has already closed Relay. When it stops before any file is
+  replaced, open the Relay that was there again and say so: it must never just
+  be gone. An installation that did begin is left for the installer to repair. }
+function UpdateStopped(Reason: String): String;
+var ResultCode: Integer; Path: String;
+begin
+  Result := Reason;
+  if not UpdateRestartApproved or UpdateRestartStarted then exit;
+  Path := AddBackslash(ExpandConstant('{app}'));
+  if (FileAttributes(Path + 'relay-install-pending.ini') <> InvalidAttributes) or
+     (FileAttributes(Path + 'relay-install-pending.tmp') <> InvalidAttributes) then exit;
+  if ProgramInUse <> '' then
+    Result := 'Another program is still using a Relay file (' + ExtractFileName(ProgramInUse) + '). Your data is kept.';
+  Log('The update stopped before any file was replaced: ' + Reason);
+  UpdateRestartStarted := True;
+  InstallationReleasePins;
+  if Exec(Path + 'relay.exe', '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    Result := 'Relay was not updated. The version you had is open again.' + #13#10#13#10 + Result
+  else begin
+    Log('The earlier Relay could not reopen: ' + SysErrorMessage(ResultCode));
+    Result := 'Relay was not updated. Open Relay from the Start menu.' + #13#10#13#10 + Result;
   end;
 end;
 
@@ -1020,7 +1068,13 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then InstallationBegin;
+  if CurStep = ssInstall then begin
+    try
+      InstallationBegin;
+    except
+      RaiseException(UpdateStopped(GetExceptionMessage));
+    end;
+  end;
   if CurStep = ssPostInstall then EnsureWebView2Installed;
   if CurStep = ssDone then begin
     InstallationFinish;
@@ -1034,7 +1088,7 @@ begin
   end;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function PrepareRelayInstall: String;
 var
   Error: String;
 begin
@@ -1050,8 +1104,14 @@ begin
     if Result <> '' then exit;
     if not StopLocalServerForSetup(Error) then begin Result := Error; exit; end;
   end;
-  if not ProgramsClosed(ExpandConstant('{app}'), Error) then begin Result := Error; exit; end;
+  if not WaitForProgramsClosed(ExpandConstant('{app}'), ProgramWaitSeconds, Error) then begin Result := Error; exit; end;
   Result := ValidateSetupRelease;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := PrepareRelayInstall;
+  if Result <> '' then Result := UpdateStopped(Result);
 end;
 
 function InitializeUninstall: Boolean;
@@ -1067,7 +1127,7 @@ begin
   if Result then Result := InstallationCheckTree(ExpandConstant('{app}'), 0, Error);
   if Result then Result := InstallationRecords(ExpandConstant('{app}'), True, HasRecord, Error);
   if Result then Result := CheckInstalledPaths(ExpandConstant('{app}'), Error);
-  if Result then Result := ProgramsClosed(ExpandConstant('{app}'), Error);
+  if Result then Result := WaitForProgramsClosed(ExpandConstant('{app}'), 5, Error);
   if not Result then begin
     Log(Error);
     if not UninstallSilent then MsgBox(Error, mbError, MB_OK);

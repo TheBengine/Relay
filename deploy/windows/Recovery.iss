@@ -445,7 +445,7 @@ var Error, Path: String; HasRecord: Boolean;
 begin
   Path := ExpandConstant('{app}');
   if not SuitableInstallFolder(Path, Error) then RaiseException(Error);
-  if not ProgramsClosed(Path, Error) then RaiseException(Error);
+  if not WaitForProgramsClosed(Path, ProgramWaitSeconds, Error) then RaiseException(Error);
   if not ForceDirectories(Path) then RaiseException('The Relay program folder could not be created.');
   if not InstallationPinAncestors(Path, Error) then RaiseException(Error);
   InstallationEntries := 0;
