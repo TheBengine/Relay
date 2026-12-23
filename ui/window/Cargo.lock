@@ -721,11 +721,13 @@ name = "ui-base-tests"
 version = "0.0.0"
 dependencies = [
  "css",
+ "host",
  "js-sys",
  "rx",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
