@@ -109,7 +109,7 @@ pub fn GuildSettingsModal(guild_id: Id, initial_tab: Option<Tab>) -> Node {
             selected_tab.set(first);
         }
     }));
-    use_effect((guild_id, kinds), move || {
+    use_effect((guild_id, kinds.clone()), move || {
         let navigate = move |wanted: Str| {
             if let Some(tab) = kinds.iter().find(|kind| **kind == &*wanted) {
                 selected_tab.set(tab);

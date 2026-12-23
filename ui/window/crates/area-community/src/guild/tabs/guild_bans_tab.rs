@@ -7,15 +7,16 @@ use crate::said;
 use base::{texts, tr, Id};
 use css::MemberListStyles as styles;
 use icons::{MagnifyingGlassIcon, ProhibitIcon, Weight};
+use shared::match_sorter::match_sorter;
 use state::guild::guild_commands::{self, GuildBan};
 use state::user::{avatar_utils, nickname_utils};
 use ui::action_menu::context_menu_icons::{RevokeBanIcon, ViewDetailsIcon};
 use ui::action_menu::{use_context_menu_trigger, MenuGroup, MenuItem};
 use ui::commands::{context_menu_commands, modal_commands, toast_commands};
 use ui::components::form::Input;
-use ui::components::Spinner;
+use ui::components::spinner::Spinner;
 use ui::dialogs::alerts::show_generic_error_modal_later;
-use ui::dialogs::shared::status_slate::StatusSlate;
+use ui::dialogs::shared::StatusSlate;
 use ui::dialogs::ConfirmModal;
 use ui::ButtonVariant;
 use ui_base::theme::rem_from_px;
@@ -41,36 +42,15 @@ pub fn ban_avatar(ban: &GuildBan) -> Str {
     avatar_utils::get_user_avatar_url(ban.user.id, ban.user.avatar.as_deref(), false, None)
 }
 
-/// How well a text fits: the same, begins with it, has a word that does, has it somewhere.
-fn rank(text: &str, query: &str) -> Option<u8> {
-    let text = text.to_lowercase();
-    if text == query {
-        Some(0)
-    } else if text.starts_with(query) {
-        Some(1)
-    } else if text.contains(&format!(" {query}")) {
-        Some(2)
-    } else {
-        text.contains(query).then_some(3)
-    }
-}
-
 /// The best first, then by name.
 fn matching(bans: &[GuildBan], query: &str) -> Vec<GuildBan> {
-    let query = query.trim().to_lowercase();
+    let query = query.trim();
     if query.is_empty() {
         return bans.to_vec();
     }
-    let rank_of = |ban: &GuildBan| {
-        if ban.user.id.to_string() == query {
-            return Some(0);
-        }
-        let texts = [untruncated_name(ban), ban.user.username.clone(), untruncated_tag(ban), ban.reason.clone().unwrap_or_default()];
-        texts.iter().filter_map(|text| rank(text, &query)).min()
-    };
-    let mut found: Vec<(u8, GuildBan)> = bans.iter().filter_map(|ban| Some((rank_of(ban)?, ban.clone()))).collect();
-    found.sort_by_key(|(rank, ban)| (*rank, untruncated_name(ban).to_lowercase()));
-    found.into_iter().map(|(_, ban)| ban).collect()
+    match_sorter(bans.to_vec(), query, |ban| {
+        vec![untruncated_name(ban), ban.user.username.clone(), untruncated_tag(ban), if ban.user.id.to_string() == query { query.to_owned().into() } else { Str::EMPTY }, ban.reason.clone().unwrap_or_default()]
+    })
 }
 
 #[component]
@@ -170,13 +150,12 @@ pub fn GuildBansTab(guild_id: Id) -> Node {
             let render = move |close: Callback| jsx! { <BannedUserContextMenu ban={ban.clone()} onClose={close} onRevoke={revoke.clone()} /> };
             context_menu_commands::open_from_event(&event, render, menu.with_tracking(Default::default()));
         });
-        jsx! {
-            <Fragment key={user.0}>
-                <UserListItem avatarUrl={ban_avatar(&ban)} displayName={ban_name(&ban)} tag={ban_tag(&ban)}
-                    isMenuActive={menu.is_open() && active_menu_user.get() == Some(user)} onContextMenu={open_menu} />
-                {(index + 1 < count).then(|| jsx! { <div className={styles::divider} data-flx="guild.guild-tabs.guild-bans-tab.divider" /> })}
-            </Fragment>
-        }
+        let item = jsx! {
+            <UserListItem avatarUrl={ban_avatar(&ban)} displayName={ban_name(&ban)} tag={ban_tag(&ban)}
+                isMenuActive={menu.is_open() && active_menu_user.get() == Some(user)} onContextMenu={open_menu} />
+        };
+        let divider = (index + 1 < count).then(|| jsx! { <div className={styles::divider} data-flx="guild.guild-tabs.guild-bans-tab.divider" /> });
+        Node::keyed_fragment(Some(user.to_string().into()), vec![item, divider.into_node()])
     }).collect();
     jsx! {
         <div className={styles::container} data-flx="guild.guild-tabs.guild-bans-tab.container">
@@ -210,19 +189,5 @@ pub fn GuildBansTab(guild_id: Id) -> Node {
                 </div>
             })}
         </div>
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finds_the_best_first() {
-        assert_eq!(rank("Alex", "alex"), Some(0));
-        assert_eq!(rank("Alexander", "alex"), Some(1));
-        assert_eq!(rank("Old alex", "alex"), Some(2));
-        assert_eq!(rank("palex", "alex"), Some(3));
-        assert_eq!(rank("Bob", "alex"), None);
     }
 }

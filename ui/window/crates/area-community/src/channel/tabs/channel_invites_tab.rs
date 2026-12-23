@@ -3,14 +3,15 @@
 
 use crate::invites::{invite_parts, invites_load_failed};
 use crate::said;
-use base::{texts, tr, Id};
+use base::{texts, tr, Id, Permissions};
 use css::ChannelInvitesTab as styles;
 use icons::{UserPlusIcon, WarningOctagonIcon};
 use state::channel::channel_commands;
 use state::invite::invites::FetchStatus;
-use state::{invites, slots};
-use ui::components::Spinner;
-use ui::dialogs::shared::status_slate::{StatusAction, StatusSlate};
+use state::permissions::permission::On;
+use state::{invites, permission, slots};
+use ui::components::spinner::Spinner;
+use ui::dialogs::shared::{StatusAction, StatusSlate};
 use ui::Button;
 use view::prelude::*;
 
@@ -32,7 +33,7 @@ pub fn ChannelInvitesTab(channel_id: Id) -> Node {
             fetch(channel_id);
         }
     });
-    let can_invite = slots::CAN_INVITE.call(channel_id);
+    let can_invite = permission().can(Permissions::CREATE_INSTANT_INVITE, On::Channel(channel_id));
     let create = move || slots::OPEN_INVITE.call(channel_id);
     let list = match (status, found) {
         (FetchStatus::Pending, _) => jsx! {
@@ -51,7 +52,7 @@ pub fn ChannelInvitesTab(channel_id: Id) -> Node {
             }
         }
         (FetchStatus::Success, Some(_)) => {
-            let action = can_invite.then(|| StatusAction { fit_content: false, ..StatusAction::new(said(tr!("Create invite")), create) });
+            let action = can_invite.then(|| StatusAction::new(said(tr!("Create invite")), create));
             jsx! {
                 <StatusSlate icon={UserPlusIcon::ICON} title={said(tr!("No invite links"))} fullHeight
                     description={said(tr!("This channel doesn't have any invite links yet. Create one to invite people to this channel."))}
@@ -61,7 +62,7 @@ pub fn ChannelInvitesTab(channel_id: Id) -> Node {
         (FetchStatus::Error, _) => jsx! {
             <StatusSlate icon={WarningOctagonIcon::ICON} title={said(tr!("Failed to load invites"))} fullHeight
                 description={said(tr!("There was an error loading the invite links for this channel. Try again."))}
-                actions={vec![StatusAction { fit_content: false, ..StatusAction::new(texts::TRY_AGAIN, move || fetch(channel_id)) }]} />
+                actions={vec![StatusAction::new(texts::TRY_AGAIN, move || fetch(channel_id))]} />
         },
         _ => Node::Empty,
     };

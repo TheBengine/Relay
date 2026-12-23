@@ -104,7 +104,7 @@ pub fn DesktopEntitySettingsView(
                         id={format!("{id_prefix}-tab-{kind}")} controlsId={format!("{id_prefix}-tabpanel-{kind}")} />
                 }
             }).collect();
-            jsx! { <SettingsModalSidebarCategory key={at} title={title}>{tabs}</SettingsModalSidebarCategory> }
+            jsx! { <SettingsModalSidebarCategory key={at} title={title.map_or(Node::Empty, |title| title.into_node())}>{tabs}</SettingsModalSidebarCategory> }
         }).collect();
         jsx! {
             <motion::Div key="global" initial={hidden()} animate={shown()} exit={hidden()} transition={transition()} data-flx="app.desktop-entity-settings-view.div--2">

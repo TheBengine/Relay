@@ -69,7 +69,7 @@ pub fn ChannelSettingsModal(channel_id: Id, initial_tab: Option<Tab>) -> Node {
                 data_flx: "app.desktop-channel-settings-view.channel-name-icon".into(),
                 size: None,
             })}
-            <span className={styles::channelNameText} data-flx="app.desktop-channel-settings-view.channel-name">{&channel.name}</span>
+            <span className={styles::channelNameText} data-flx="app.desktop-channel-settings-view.channel-name">{channel.name.clone()}</span>
         </span>
     };
     let close = move || {

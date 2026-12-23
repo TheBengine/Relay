@@ -4,6 +4,7 @@
 
 //! Without "Moderation", "Explore" and "Vanity URL": nothing behind them exists in Relay.
 
+use super::roles::guild_roles_tab;
 use super::tabs::{guild_bans_tab, guild_invites_tab, guild_overview_tab, guild_webhooks_tab};
 use crate::dialogs::desktop_entity_settings_view::Tab;
 use base::{Id, Permissions};
@@ -84,6 +85,8 @@ pub fn get_guild_settings_tab_component(tab: Tab, guild_id: Id) -> Node {
         "webhooks" => jsx! { <guild_webhooks_tab::GuildWebhooksTab key={tab} guildId={guild_id} /> },
         "invites" => jsx! { <guild_invites_tab::GuildInvitesTab key={tab} guildId={guild_id} /> },
         "bans" => jsx! { <guild_bans_tab::GuildBansTab key={tab} guildId={guild_id} /> },
+        "roles" => jsx! { <guild_roles_tab::GuildRolesTab key={tab} guildId={guild_id} /> },
+        "members" => Node::Empty,
         _ => slots::RELAY_GUILD_SETTINGS_TAB.call((tab, guild_id)),
     }
 }

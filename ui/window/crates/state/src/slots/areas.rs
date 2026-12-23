@@ -685,9 +685,9 @@ pub enum InviteListPart {
     /// `InviteDateToggle`
     DateToggle { show_created: bool, on_toggle: Callback<bool> },
     /// `InviteListHeader`
-    Header { show_created: bool },
+    Header { show_channel: bool, show_created: bool },
     /// `InviteListItem`
-    Item { invite: Rc<wire::Invite>, show_created: bool, on_revoke: Callback<Str> },
+    Item { invite: Rc<wire::Invite>, show_channel: bool, show_created: bool, on_revoke: Callback<Str> },
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct InvitableCommunity {

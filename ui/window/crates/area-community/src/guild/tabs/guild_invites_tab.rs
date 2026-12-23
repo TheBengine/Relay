@@ -10,8 +10,8 @@ use state::guild::guild_commands;
 use state::invite::invites::FetchStatus;
 use state::permissions::permission::On;
 use state::{invites, permission, slots};
-use ui::components::Spinner;
-use ui::dialogs::shared::status_slate::{StatusAction, StatusSlate};
+use ui::components::spinner::Spinner;
+use ui::dialogs::shared::{StatusAction, StatusSlate};
 use view::prelude::*;
 
 fn fetch(guild_id: Id) {
@@ -56,7 +56,7 @@ pub fn GuildInvitesTab(guild_id: Id) -> Node {
         (FetchStatus::Error, _) => jsx! {
             <StatusSlate icon={WarningCircleIcon::ICON} title={said(tr!("Failed to load invites"))} fullHeight
                 description={said(tr!("There was an error loading the invites. Try again."))}
-                actions={vec![StatusAction { fit_content: false, ..StatusAction::new(texts::TRY_AGAIN, move || fetch(guild_id)) }]} />
+                actions={vec![StatusAction::new(texts::TRY_AGAIN, move || fetch(guild_id))]} />
         },
         _ => Node::Empty,
     };
