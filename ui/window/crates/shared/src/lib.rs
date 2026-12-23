@@ -2,12 +2,14 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod audio_waveform;
 pub mod add_override_member_search;
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
 pub mod channel_option;
 pub mod channel_view_scaffold;
 pub mod avatar;
+pub mod avatars;
 pub mod avatar_stack;
 pub mod avatar_with_presence;
 pub mod confirm_modal;
@@ -19,6 +21,7 @@ pub mod form_errors;
 pub mod expressions;
 pub mod layout_toggle_buttons;
 pub use markdown::guild_acronym;
+pub mod group_dm_color_utils;
 pub mod guild_banner_collapse;
 pub mod messaging;
 pub mod native_drag_region;
@@ -34,6 +37,12 @@ pub mod match_sorter;
 pub mod mute_options;
 pub mod mute_target_menu_item;
 pub mod role_color;
+pub mod live_badge;
+pub mod inbox_button;
+pub mod keybind_sections;
+pub mod mention_badge;
+pub mod permission_components;
+pub mod recipient_list;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;
@@ -56,4 +65,5 @@ pub mod user_tag;
 pub use channel_chat_layout::ChannelChatLayout;
 pub use channel_header_icon::ChannelHeaderIcon;
 pub use channel_view_scaffold::ChannelViewScaffold;
+pub use inbox_button::InboxButton;
 pub use native_drag_region::NativeDragRegion;

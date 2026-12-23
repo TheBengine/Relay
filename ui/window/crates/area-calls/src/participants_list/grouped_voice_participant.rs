@@ -76,12 +76,14 @@ pub fn GroupedVoiceParticipant(user: Rc<User>, voice_states: Vec<Rc<VoiceState>>
             user: user.clone(),
             participant_name: nickname.clone(),
             guild: Some(guild),
+            channel: None,
             connection: None,
             surface: MenuSurface::ParticipantList,
             source: source.clone(),
             is_grouped_item: true,
             is_parent_grouped_item: true,
             group_contains_local_connection: contains_own,
+            device_group: None,
         });
     });
     let count = voice_states.len();

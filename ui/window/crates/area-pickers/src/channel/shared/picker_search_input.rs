@@ -85,7 +85,7 @@ pub fn PickerSearchInput(
                 <FocusRing offset={Offset::all(-2.0)}>
                     <button type="button" className={styles::backButton} onClick={move || back.run()}
                         aria-label={tr!("Clear search")} data-flx="channel.picker-search-input.back-button">
-                        <ArrowLeftIcon size={rem_from_px(20.0)} weight={Weight::Regular}
+                        <ArrowLeftIcon size={rem_from_px(20.0)} weight={Weight::Regular} className={css::DirectionalIcons::mirrored}
                             data-flx="channel.picker-search-input.arrow-left-icon" />
                     </button>
                 </FocusRing>

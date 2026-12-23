@@ -34,6 +34,13 @@ const result = await esbuild.build({
 		b.onResolve({filter: /^@app\//}, from(app));
 		b.onResolve({filter: /^@fluxer\//}, from(packages));
 		b.onResolve({filter: /^@pkgs\//}, from(kit + '/src/fluxer_app/pkgs'));
+		b.onResolve({filter: /^british-texts$/}, () => ({path: 'british', namespace: 'british'}));
+		b.onLoad({filter: /./, namespace: 'british'}, () => {
+			const texts = fs.readFileSync(app + '/features/i18n/locales/en-GB/messages.po', 'utf8'), said = {};
+			const read = (lines) => JSON.parse('"' + lines.replace(/^"|"$/gm, '').replace(/\n/g, '') + '"');
+			for (const [, id, to] of texts.matchAll(/^msgid ((?:".*"\n)+)msgstr ((?:".*"\n?)+)/gm)) if (id !== to && read(to)) said[read(id)] = read(to);
+			return {contents: JSON.stringify(said), loader: 'json'};
+		});
 		b.onResolve({filter: /^@lingui\/(core|react)\/macro$/}, () => ({path: here + '/macro.tsx'}));
 		b.onResolve({filter: /^all-scenes$/}, (a) => ({path: a.path, namespace: 'all'}));
 		b.onLoad({filter: /.*/, namespace: 'all'}, () => ({resolveDir: here + '/scenes', contents: fs.readdirSync(here + '/scenes').filter((f) => f.endsWith('.tsx')).map((f) => `import './${f}';`).join('\n')}));

@@ -41,7 +41,7 @@ fn MemeFormFields(form: FormHandle<FormInputs>) -> Node {
                 autoFocus={true} type="text" label={tr!("Name")} placeholder={tr!("My awesome media")} maxLength={100}
                 error={form.error("name")} required={true} />
             <Textarea data-flx="expressions.meme-form.meme-form-fields.textarea"
-                {..form.register(field!(alt_text), alt_text)} label={tr!("Alt text")} placeholder={tr!("Describe the media")}
+                {..form.register(field!(alt_text), alt_text)} name="altText" label={tr!("Alt text")} placeholder={tr!("Describe the media")}
                 maxLength={500} minRows={3.0} maxRows={6.0} error={form.error("alt_text")} />
             <TagListField tags={tags.value} onChange={tags.on_change} limit={tag_limit as usize} />
         </>

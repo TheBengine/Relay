@@ -8,10 +8,12 @@
 #[path = "generated/constants.rs"]
 pub mod constants;
 mod id;
+pub mod match_sorter;
 pub mod numbers;
 pub mod perm;
 #[path = "generated/permission_texts.rs"]
 pub mod permission_texts;
+mod remove_accents;
 pub mod rules;
 pub mod text;
 /// Texts used in many places. With values in them: `tr!(texts::X, name = value)`.

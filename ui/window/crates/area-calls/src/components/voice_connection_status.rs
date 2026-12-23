@@ -68,9 +68,9 @@ fn ResolvedVoiceConnectionStatusInner(channel: Rc<Channel>, guild: Option<Rc<Gui
     let sound = relay_call_state().sound();
     let entries = use_voice_participant_avatar_entries(call.guild, Some(channel.id));
     let status = if sound == RelaySound::Reconnecting {
-        tr!("Reconnecting...")
+        tr!("Reconnecting…")
     } else if call.connecting || sound != RelaySound::Up {
-        tr!("Connecting...")
+        tr!("Connecting…")
     } else if call.connected {
         tr!("In voice chat")
     } else {

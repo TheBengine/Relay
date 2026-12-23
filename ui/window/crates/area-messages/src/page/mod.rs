@@ -39,6 +39,9 @@ pub(crate) fn register() {
             onVoiceCallChromePinChange={header.on_chrome_pin}
         />
     });
+    slots::BARRIER_BASE.fill(|slots::BarrierShown { icon, message, action }| jsx! {
+        <barriers::barrier_components::BarrierBase message={message} action={action} icon={icon} />
+    });
     slots::CHANNEL_BARRIER.fill(|barrier| jsx! {
         <barriers::Barrier kind={barrier.kind} channel={barrier.channel} />
     });

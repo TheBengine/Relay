@@ -67,7 +67,7 @@ fn all_tabs() -> [SettingsTab; 20] {
         tab("relay_updates", AppSettings, "Updates", ArrowsClockwiseIcon::ICON),
         tab("relay_help", AppSettings, "Help", LifebuoyIcon::ICON),
         // Never in the list; its name stands in paths to it.
-        tab("authorized_apps", UserSettings, "Authorized apps", icons::RobotIcon::ICON),
+        tab("authorized_apps", UserSettings, "Authorised apps", icons::RobotIcon::ICON),
     ]
 }
 

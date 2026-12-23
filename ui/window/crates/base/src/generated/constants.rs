@@ -1258,7 +1258,7 @@ pub mod discovery_constants {
         pub const _4: &str = "Science & Technology";
         pub const _5: &str = "Streamers & Artists";
         pub const _6: &str = "Anime & Manga";
-        pub const _7: &str = "Movies & TV";
+        pub const _7: &str = "Films & TV";
         pub const _8: &str = "Other";
         pub const ENTRIES: &[(&str, &str)] = &[("0", _0), ("1", _1), ("2", _2), ("3", _3), ("4", _4), ("5", _5), ("6", _6), ("7", _7), ("8", _8)];
     }
