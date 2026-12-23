@@ -1189,10 +1189,10 @@ impl Worker {
                                 &connection.session, authority.as_ref())
                                 .map(|()| connection.remembered = true)
                         } else {
-                            crate::credential_vault::forget(&url)
+                            crate::credential_vault::forget_all(&url)
                         }
                     } else if !enabled {
-                        crate::credential_vault::forget(&url)
+                        crate::credential_vault::forget_all(&url)
                     } else {
                         Ok(())
                     };
@@ -1210,7 +1210,7 @@ impl Worker {
                     for url in urls {
                         // Acknowledgement means the protected credential was
                         // deleted, including saved-only URLs with no live UI.
-                        if let Err(error) = crate::credential_vault::forget(&url) {
+                        if let Err(error) = crate::credential_vault::forget_all(&url) {
                             failure.get_or_insert(error);
                         }
                         if let Err(error) = self.handle(Command::ForgetCommunity { url }) {

@@ -710,7 +710,7 @@ fn leave(core: &mut Core, url: &str, remove: bool) -> Result<(), ApiError> {
 
 /// Takes a signed-out server off the page: Fluxer drops a guild on a
 /// GUILD_DELETE without `unavailable`.
-fn drop_guild(core: &mut Core, server_id: &str) {
+pub(super) fn drop_guild(core: &mut Core, server_id: &str) {
     if core.engine().remove_server(server_id).is_none() {
         return;
     }

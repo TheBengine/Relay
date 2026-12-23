@@ -225,11 +225,16 @@ pub fn save_full(
     let bytes = encode_full(url, server_id, session, authority.as_ref(), host)?;
     #[cfg(any(windows, feature = "web-ui-loopback"))]
     {
+        set_aside(url, server_id);
         native::save(
             &session_target(url, profile().as_deref())?,
             &session.user.id,
             bytes,
         )?;
+        if crate::local_host::is_local_url(url) {
+            // The login just saved is newer than one kept from before.
+            let _ = native::forget(&aside_target(url, server_id, profile().as_deref())?);
+        }
         for alias in retired {
             forget_matching(&alias, server_id, &session.user.id)?;
         }
@@ -258,6 +263,81 @@ pub fn load(url: &str) -> Result<Option<RememberedSession>, String> {
         Ok(None)
     }
 }
+/// Every server this PC hosts answers at the same loopback address, one at a
+/// time. The login of the one that is not in use waits under its own name.
+#[cfg(any(windows, test, feature = "web-ui-loopback"))]
+fn aside_target(
+    url: &str,
+    server_id: &str,
+    profile: Option<&std::ffi::OsStr>,
+) -> Result<String, String> {
+    Ok(format!("{}/server/{server_id}", session_target(url, profile)?))
+}
+
+/// Keeps the saved login of this PC's other server before `server_id` takes
+/// the address. A server whose data is gone has no use for its login.
+#[cfg(any(windows, feature = "web-ui-loopback"))]
+fn set_aside(url: &str, server_id: &str) {
+    if !crate::local_host::is_local_url(url) {
+        return;
+    }
+    let Ok(Some(old)) = load(url) else { return };
+    let Some(other) = old.server_id.filter(|id| id != server_id) else { return };
+    if crate::local_host::community_directory(&other).is_err() {
+        return;
+    }
+    let profile = profile();
+    let kept = session_target(url, profile.as_deref()).and_then(|from| {
+        let bytes = native::load(&from)?.ok_or("The remembered login is gone.")?;
+        native::save(&aside_target(url, &other, profile.as_deref())?, &old.session.user.id, bytes)
+    });
+    if let Err(error) = kept {
+        log_line!("sign-in", "the login of this PC's other server was not kept: {error}");
+    }
+}
+
+/// `server_id`, a server of this PC, is in use at `url` again: so is its login.
+/// True when a login for it is saved there now.
+pub fn bring_back(url: &str, server_id: &str) -> Result<bool, String> {
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
+    {
+        let saved = load(url)?;
+        if saved.is_some_and(|saved| saved.server_id.as_deref() == Some(server_id)) {
+            return Ok(true);
+        }
+        let profile = profile();
+        let aside = aside_target(url, server_id, profile.as_deref())?;
+        let Some(bytes) = native::load(&aside)? else {
+            return Ok(false);
+        };
+        let kept = decode(url, &bytes)?;
+        if kept.server_id.as_deref() != Some(server_id) {
+            return Ok(false);
+        }
+        set_aside(url, server_id);
+        native::save(&session_target(url, profile.as_deref())?, &kept.session.user.id, bytes)?;
+        native::forget(&aside)?;
+        Ok(true)
+    }
+    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
+    {
+        let _ = (url, server_id);
+        Ok(false)
+    }
+}
+
+/// Like `forget`, with the logins of this PC's servers that are not in use.
+pub fn forget_all(url: &str) -> Result<(), String> {
+    forget(url)?;
+    #[cfg(any(windows, feature = "web-ui-loopback"))]
+    if crate::local_host::is_local_url(url) {
+        for server in crate::local_host::saved_communities()? {
+            native::forget(&aside_target(url, &server.server_id, profile().as_deref())?)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(any(windows, feature = "web-ui-loopback"))]
 fn forget_matching(url: &str, server_id: &str, user_id: &str) -> Result<(), String> {
     if let Ok(Some(old)) = load(url) {
@@ -703,6 +783,16 @@ mod tests {
             session_target("http://127.0.0.1:5717/", Some(OsStr::new("profile-one"))).unwrap()
         );
         assert!(session_target("not a community", Some(OsStr::new("profile-one"))).is_err());
+    }
+    #[test]
+    fn each_server_of_this_pc_has_its_own_place_for_a_login_not_in_use() {
+        use std::ffi::OsStr;
+        let url = "http://127.0.0.1:4580";
+        let first = aside_target(url, "first", None).unwrap();
+        assert_ne!(first, session_target(url, None).unwrap());
+        assert_ne!(first, aside_target(url, "second", None).unwrap());
+        assert_ne!(first, aside_target(url, "first", Some(OsStr::new("profile-one"))).unwrap());
+        assert_eq!(first, aside_target("http://127.0.0.1:4580/", "first", None).unwrap());
     }
     #[test]
     fn remembered_session_is_bound_to_canonical_server_and_bounded() {

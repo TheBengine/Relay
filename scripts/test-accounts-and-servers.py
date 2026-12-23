@@ -27,7 +27,13 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 each other in the encrypted channel. Then both PCs lose power:
                 the server, the accounts and the messages are all back. Another
                 PC loses it while "Your server is ready" is still open, and
-                nobody has to sign in there either.
+                nobody has to sign in there either. Its server is then deleted
+                and a new one made, which the old saved sign-in must not stop.
+                With a second server beside it, each keeps its own sign-in
+                when the owner goes back and forth, and after a restart.
+                Someone signed in to their own server, a friend's and the Relay
+                account still is at the next start; with `--before <folder>`
+                that is an update from the earlier Relay in that folder.
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes.
 upkeep          The owner renames an emoji: the new name stays, with no error.
@@ -81,6 +87,7 @@ iroh = beside("test-iroh-join")
 # time can be signing in with it.
 SIGNING_IN = threading.Lock()
 
+FRIENDS_SERVER = "The Boathouse"
 OWN_SERVER = "Relay House"  # What Relay names a server made on this PC.
 WELCOME = "Welcome to my server."
 # The connections the page opens to Relay, from the first script on.
@@ -207,6 +214,7 @@ class Pc:
         self.opened = os.path.join(self.folder, "opened-in-browser")
         self.env = {"RELAY_DEV_VAULT": f"{self.folder}/vault", "RELAY_DEV_BROWSER": self.opened, **(env or {})}
         self.web, self.read = ui.free_port(), 0
+        self.binaries = bench.binaries
         os.makedirs(self.folder)
         os.makedirs(self.out, exist_ok=True)
         self.start = ui.Programs(self.out)
@@ -222,7 +230,7 @@ class Pc:
     def on(self):
         """Opens Relay, as at every start of the PC."""
         count = self.steps.count if self.steps else 0
-        page, address = ui.window(self.start, self.bench.binaries, self.bench.options, self.folder, self.env, self.web)
+        page, address = ui.window(self.start, self.binaries, self.bench.options, self.folder, self.env, self.web)
         self.steps = ui.Walk(page, self.out, count)
         page.call("Page.enable")
         page.call("Page.addScriptToEvaluateOnNewDocument", source=ui.WATCH + CONNECTIONS)
@@ -287,12 +295,12 @@ class Bench:
         self.options, self.folder, self.out = options, folder, out
         self.binaries = pathlib.Path(options.bin).resolve()
 
-    def server(self, start, name, env=None, *extra, port=None):
+    def server(self, start, name, env=None, *extra, port=None, called=ui.COMMUNITY):
         port = port or ui.free_port()
         start(
             name,
             [str(self.binaries / "relay-server"), "--bind", "127.0.0.1", "--port", str(port), "--udp-port", "0"]
-            + ["--data", f"{self.folder}/{name}", "--name", ui.COMMUNITY, *extra],
+            + ["--data", f"{self.folder}/{name}", "--name", called, *extra],
             {**os.environ, **{key: value.replace("PORT", str(port)) for key, value in (env or {}).items()}},
         )
         server = Server(port)
@@ -572,8 +580,9 @@ def make_a_server(bench, start):
 
     def host(owner):
         steps = owner.steps
-        steps.click("Continue as guest", seconds=60)
-        steps.click("Host a server on this PC")
+        if steps.page.evaluate("!location.pathname.startsWith('/channels')"):
+            steps.click("Continue as guest", seconds=60)
+            steps.click("Host a server on this PC")
         steps.click("Create server")
         steps.see("Create the first account", 60)
         steps.done("server-started")
@@ -582,11 +591,17 @@ def make_a_server(bench, start):
         steps.done("server-ready")
         return steps
 
+    def another(owner):
+        owner.steps.click("User settings")
+        owner.steps.click("Network")
+        owner.steps.click("Host a server on this PC")
+
     def power_cut():
-        try:
-            os.killpg(int((data / "test-supervisor").read_text()), signal.SIGKILL)
-        except (OSError, ValueError):
-            pass
+        for running in data.rglob("test-supervisor"):
+            try:
+                os.killpg(int(running.read_text()), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
 
     data = pathlib.Path(bench.folder) / "hurried-server"
     try:
@@ -598,6 +613,115 @@ def make_a_server(bench, start):
             owner.inside()
             owner.enter(OWN_SERVER)
             owner.steps.done("still-signed-in")
+            # Someone who starts over deletes the server and Relay's settings;
+            # Windows still has the sign-in of the old server at this address.
+            owner.start.stop()
+            power_cut()
+            shutil.rmtree(data)
+            for left in ("config", "profile", "browser"):
+                shutil.rmtree(os.path.join(owner.folder, left), ignore_errors=True)
+            listening.unlink(missing_ok=True)
+            owner.on()
+            host(owner)
+            owner.start.stop()
+            owner.on()
+            owner.inside()
+            owner.enter(OWN_SERVER)
+            owner.steps.done("signed-in-to-the-new-server")
+            # A second server at the same address: both keep their sign-in.
+            owner.say(WELCOME)
+            another(owner)
+            host(owner)
+            owner.steps.click("Later")
+            owner.steps.key("Escape", 27)
+            owner.enter(OWN_SERVER)
+            owner.steps.until("the second server's own empty channel", lambda: not owner.steps.has(WELCOME))
+            owner.say(THANKS)
+            owner.steps.done("in-my-second-server")
+            for own, other in ((WELCOME, THANKS), (THANKS, WELCOME)):
+                another(owner)
+                owner.steps.see("Servers hosted on this PC")
+                owner.steps.click(OWN_SERVER, last=True)
+                owner.steps.click("Open local server")
+                owner.steps.see("Your server is ready.", 60)
+                owner.steps.click("Done")
+                owner.steps.key("Escape", 27)
+
+                def reads():
+                    owner.enter(OWN_SERVER)
+                    owner.steps.page.evaluate(f"document.querySelector('[aria-label*={json.dumps(OWN_SERVER)}]')?.click()")
+                    return owner.steps.has(own)
+
+                owner.steps.until("the message written there before", reads, 60)
+                if owner.steps.has(other):
+                    owner.steps.stop("the other server's message is shown")
+                owner.steps.done("back-without-signing-in")
+            owner.start.stop()
+            owner.on()
+            owner.inside()
+            owner.enter(OWN_SERVER)
+            owner.steps.see(THANKS, 60)
+            owner.steps.done("still-signed-in-to-the-second")
+    finally:
+        power_cut()
+    listening.unlink(missing_ok=True)
+
+    # The sign-ins an earlier Relay saved are still there after an update.
+    data = pathlib.Path(bench.folder) / "kept-server"
+    service = AccountService(bench.folder)
+    where = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
+    friends = bench.server(start, "friends", where, "--people")
+    account = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_PEOPLE_URL": friends.base}
+    asked = friends.call("POST", "/api/account-login/challenge", payload={"destination": friends.base, "register": True})
+    proof = {"challenge_id": asked["challenge_id"], "id_token": service.identity(asked["nonce"], "account-of-mira", "mira")}
+    mira = friends.call("POST", "/api/account-login", payload=proof)["token"]
+    theirs = bench.server(start, "a-friends-server", called=FRIENDS_SERVER)
+    theirs.seed()
+    try:
+        with Pc(bench, "everywhere", {**settings(data), **account}) as pc:
+            if bench.options.before:
+                pc.start.stop()
+                pc.binaries = pathlib.Path(bench.options.before).resolve()
+                pc.on()
+            with SIGNING_IN:
+                pc.steps.click("Sign in to Relay", seconds=60)
+                for _ in range(2):
+                    service.visit(pc.account_page(), "noor")
+                pc.inside()
+            another(pc)
+            host(pc)
+            pc.steps.click("Later")
+            pc.steps.click("Add a community")
+            pc.paste(theirs.link())
+            pc.steps.see(f"Join {FRIENDS_SERVER}")
+            pc.steps.click("Use a server account")
+            pc.account("Noor", ui.PASSWORD, "Create account and join")
+            pc.steps.until("the end of the dialog", lambda: not pc.steps.has(f"Join {FRIENDS_SERVER}"), 60)
+            pc.steps.key("Escape", 27)
+            pc.enter(FRIENDS_SERVER)
+            pc.enter(OWN_SERVER)
+            pc.steps.done("signed-in-everywhere")
+            pc.start.stop()
+
+            pc.binaries = bench.binaries
+            for _ in range(2):
+                pc.on()
+                pc.inside()
+                theirs.say(ui.HELLO)
+                pc.enter(FRIENDS_SERVER)
+                pc.steps.see(ui.HELLO, 60)
+                pc.enter(OWN_SERVER)
+                pc.steps.done("still-signed-in-to-both-servers")
+                friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
+                pc.steps.until("the button to one's own messages", lambda: pc.steps.page.evaluate(
+                    "[...document.querySelectorAll('[aria-label]')]"
+                    ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
+                pc.steps.until("the list of requests", lambda: pc.steps.page.evaluate(
+                    "[...document.querySelectorAll('button, [role=tab]')]"
+                    ".some(node => /^Pending/.test(node.innerText.trim()) && (node.click(), true))"))
+                pc.steps.see("mira")
+                pc.steps.done("still-signed-in-to-friends")
+                pc.start.stop()
     finally:
         power_cut()
     listening.unlink(missing_ok=True)
@@ -747,6 +871,7 @@ def main():
     parser.add_argument("--bin", required=True, help="folder with relay-server, relay-web and a debug relay-iroh")
     parser.add_argument("--out", required=True, help="folder for pictures and logs")
     parser.add_argument("--browser")
+    parser.add_argument("--before", help="folder with the relay-web of an earlier Relay, to update from in make-a-server")
     options = parser.parse_args()
     unknown = set(options.parts) - set(PARTS)
     if unknown:
