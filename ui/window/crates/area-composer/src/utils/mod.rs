@@ -6,6 +6,7 @@ pub mod command_utils;
 pub mod file_picker_utils;
 pub mod graphemes;
 pub mod lexical_message_command;
+pub mod markdown_to_segment_utils;
 pub mod message_edit_content_utils;
 pub mod paste_segment_utils;
 pub mod reaction_shorthand_utils;

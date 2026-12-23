@@ -4,7 +4,7 @@
 use super::textarea_button::TextareaButton;
 use base::{texts, tr};
 use css::{TextareaButtons as buttons_styles, TextareaInput as styles};
-use icons::{GifIcon, IconRef, ImageSquareIcon, PaperPlaneRightIcon, SmileyIcon, StickerIcon, Weight};
+use icons::{GifIcon, IconRef, ImageSquareIcon, PaperPlaneRightIcon, SmileyIcon, StickerIcon};
 use state::component_bus::ExpressionTab;
 use state::input::keybind_commands::KeybindCommand;
 use ui::keybind_hint::KeyCombo;
@@ -50,9 +50,8 @@ pub fn TextareaButtons(
     }
     let picker_button = |icon: IconRef, label: Str, tab: ExpressionTab, action: KeybindCommand, trigger: Option<Ref<Option<HtmlElement>>>| {
         let toggle = on_expression_picker_toggle.clone();
-        let weight = if tab == ExpressionTab::Emojis { Weight::Fill } else { Weight::Regular };
         jsx! {
-            <TextareaButton icon={icon} iconWeight={weight} label={label} buttonRef={trigger}
+            <TextareaButton icon={icon} label={label} buttonRef={trigger}
                 isSelected={expression_picker_open && selected_tab == tab}
                 onClick={move || toggle.call(tab)} data-expression-picker-tab={tab_name(tab)} keybindAction={action}
                 data-flx="channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle" />

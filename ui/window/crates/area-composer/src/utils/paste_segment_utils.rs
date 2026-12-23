@@ -9,7 +9,7 @@ use editor::core::wide::Wide;
 use state::user::nickname_utils::format_user_tag_for_streamer_mode;
 use state::{channels, emoji, guilds, users};
 
-fn segment_for_pasted_token(node: &Node, guild_id: Option<Id>) -> Option<(String, MentionSegmentType, Id)> {
+pub fn segment_for_token(node: &Node, guild_id: Option<Id>) -> Option<(String, MentionSegmentType, Id)> {
     match node {
         Node::Emoji { kind: EmojiKind::Custom { id, .. }, .. } => {
             let found = emoji().get_emoji_by_id(Id::parse(id)?)?;
@@ -36,7 +36,7 @@ fn segment_for_pasted_token(node: &Node, guild_id: Option<Id>) -> Option<(String
 pub fn detect_pasted_segments(pasted: &Wide, guild_id: Option<Id>) -> Vec<MentionSegment> {
     let analysis = analyze_composer_markdown(pasted, DEFAULT_COMPOSER_MARKDOWN_FLAGS);
     let segment = |token: &editor::composer::markdown_spans::MarkdownToken| {
-        let (display_text, kind, id) = segment_for_pasted_token(&token.node, guild_id)?;
+        let (display_text, kind, id) = segment_for_token(&token.node, guild_id)?;
         Some(MentionSegment {
             kind,
             id: id.to_string().into(),
