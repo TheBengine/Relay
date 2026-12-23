@@ -22,6 +22,9 @@ const FLOOR_BYTES_PER_SECOND: f64 = 12_000.0;
 /// not ours. The path became longer, or somebody else fills it.
 const NOT_OURS: u32 = 3;
 
+/// More is tried this often while part of it has to wait.
+const SLOWLY: Duration = Duration::from_secs(1);
+
 #[derive(Debug, Default)]
 pub(crate) struct Calm;
 
@@ -39,6 +42,9 @@ impl ControllerFactory for Calm {
 struct Round {
     since: Instant,
     bytes: u64,
+    /// Of those, what came `QUEUE` later than an empty path takes, and half that.
+    late: u64,
+    slow: u64,
     fastest: Duration,
     /// Something had to wait for the window in this round.
     full: bool,
@@ -46,7 +52,7 @@ struct Round {
 
 impl Round {
     fn new(since: Instant) -> Self {
-        Self { since, bytes: 0, fastest: Duration::MAX, full: false }
+        Self { since, bytes: 0, late: 0, slow: 0, fastest: Duration::MAX, full: false }
     }
 }
 
@@ -69,11 +75,13 @@ struct Queue {
     /// Since when every packet came late.
     late: Option<Instant>,
     stuck: u32,
+    /// When `cap` was last set.
+    changed: Instant,
 }
 
 impl Queue {
     fn new(now: Instant, mtu: u16) -> Self {
-        Self { mtu: mtu.into(), cap: None, base: None, round: Round::new(now), late: None, stuck: 0 }
+        Self { mtu: mtu.into(), cap: None, base: None, round: Round::new(now), late: None, stuck: 0, changed: now }
     }
 
     /// `usual` is the window the usual sender would take.
@@ -89,6 +97,10 @@ impl Queue {
         if self.base.is_none_or(|base| round_trip <= base + QUEUE) {
             self.late = None;
         } else {
+            self.round.late += bytes;
+        }
+        if self.base.is_some_and(|base| round_trip > base + QUEUE / 2) {
+            self.round.slow += bytes;
             self.late.get_or_insert(now);
         }
         // The usual sender doubles its window in a round, so a queue which
@@ -108,11 +120,14 @@ impl Queue {
         let base = self.base.map_or(round.fastest, |base| base.min(round.fastest));
         self.base = Some(base);
         let floor = (4 * self.mtu).max((FLOOR_BYTES_PER_SECOND * round.fastest.as_secs_f64()) as u64);
-        if round.fastest > base + QUEUE {
+        // A picture goes out in one piece. Its first packets find the path empty
+        // and the rest wait behind them, and so does what is said meanwhile.
+        if round.fastest > base + QUEUE || round.late * 2 > round.bytes {
             let seconds = now.saturating_duration_since(round.since).as_secs_f64().max(0.001);
             let fits = round.bytes as f64 / seconds * (base + QUEUE / 2).as_secs_f64();
             let cap = self.window(usual).min(fits as u64).max(floor);
             self.cap = Some(cap);
+            self.changed = now;
             self.stuck = if cap == floor { self.stuck + 1 } else { 0 };
             if self.stuck >= NOT_OURS {
                 self.base = Some(round.fastest);
@@ -121,8 +136,11 @@ impl Queue {
             return;
         }
         self.stuck = 0;
-        // Room again: take more only while more is wanted.
-        if let Some(cap) = self.cap.filter(|_| round.full) {
+        // Room again: take more only while more is wanted. What half waits for
+        // already shows how much fits, so then it goes slowly.
+        let soon = round.slow * 2 <= round.bytes || now.saturating_duration_since(self.changed) >= SLOWLY;
+        if let Some(cap) = self.cap.filter(|_| round.full && soon) {
+            self.changed = now;
             let more = cap + (cap / 8).max(self.mtu);
             self.cap = (more < usual).then_some(more);
         }
@@ -236,6 +254,74 @@ mod tests {
     }
 
     const RTT: Duration = Duration::from_millis(40);
+
+    /// A shared screen and a voice: every 100 ms a picture, whose sizes repeat,
+    /// every 10 ms a voice packet, which goes before pictures. Returns how long
+    /// the voice packets were on their way, sorted, and the bytes of pictures
+    /// still waiting at the end.
+    fn call(queue: &mut Queue, seconds: u64, rate: f64, sizes: &[u64]) -> (Vec<Duration>, u64) {
+        let start = queue.round.since;
+        let mut free_at = start;
+        let mut on_the_way: VecDeque<(Instant, Instant, u64)> = VecDeque::new();
+        let (mut pictures, mut voice, mut delays) = (0, VecDeque::new(), Vec::new());
+        for ms in 0..seconds * 1000 {
+            let now = start + Duration::from_millis(ms);
+            while on_the_way.front().is_some_and(|(_, back, _)| *back <= now) {
+                let (sent, _, bytes) = on_the_way.pop_front().unwrap();
+                queue.acked(now, sent, bytes, pictures == 0, 14_000);
+            }
+            if ms % 100 == 0 {
+                pictures += sizes[ms as usize / 100 % sizes.len()];
+            }
+            if ms % 10 == 0 {
+                voice.push_back(now);
+            }
+            loop {
+                let used: u64 = on_the_way.iter().map(|(_, _, bytes)| bytes).sum();
+                let (bytes, said) = match voice.front() {
+                    Some(said) => (300, Some(*said)),
+                    None if pictures > 0 => (PACKET.min(pictures), None),
+                    None => break,
+                };
+                if used + bytes > queue.window(14_000) {
+                    break;
+                }
+                free_at = free_at.max(now) + Duration::from_secs_f64(bytes as f64 / rate);
+                on_the_way.push_back((now, free_at + RTT, bytes));
+                match said {
+                    Some(said) => {
+                        voice.pop_front();
+                        delays.push(free_at + RTT / 2 - said);
+                    }
+                    None => pictures -= bytes,
+                }
+            }
+        }
+        delays.drain(..delays.len() / 4);
+        delays.sort();
+        (delays, pictures)
+    }
+
+    /// The call between two homes on 23 December: 14 kB were on the way at once,
+    /// and voice waited 100 to 170 ms behind each picture.
+    #[test]
+    fn voice_does_not_wait_behind_a_whole_picture() {
+        let mut queue = Queue::new(Instant::now(), PACKET as u16);
+        // 260 kbit/s of pictures and 240 of voice at its peak leave little room.
+        let (delays, waiting) = call(&mut queue, 20, 65_000.0, &[10_000, 1_000, 1_000, 1_000, 1_000]);
+        let slowest = delays[delays.len() * 95 / 100];
+        assert!(waiting < 15_000, "pictures get through too: {waiting}");
+        assert!(slowest < RTT / 2 + Duration::from_millis(70), "{slowest:?}");
+    }
+
+    /// Larger pictures come less often, or after a change of scene.
+    #[test]
+    fn voice_does_not_wait_behind_a_large_picture() {
+        let mut queue = Queue::new(Instant::now(), PACKET as u16);
+        let (delays, _) = call(&mut queue, 20, 125_000.0, &[9_000]);
+        let slowest = delays[delays.len() * 95 / 100];
+        assert!(slowest < RTT / 2 + Duration::from_millis(60), "{slowest:?}");
+    }
 
     #[test]
     fn a_slow_path_which_loses_nothing_keeps_a_short_queue() {
