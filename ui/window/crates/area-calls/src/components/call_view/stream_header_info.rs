@@ -2,9 +2,8 @@
 // From fluxer_app/src/features/voice/components/{StreamFocusHeaderInfo.tsx, CompactVoiceCallStreamHeaderInfo.tsx}; the size and
 // speed of the picture never show, because Relay's engine does not name them here
 
-use super::tile_info::use_viewers;
 use super::tracks::TrackRef;
-use crate::awaiting::with_spectators_popout;
+use crate::components::stream_spectators_popout::{use_stream_spectators, StreamSpectatorsPopout};
 use crate::components::voice_participant_avatar_entries::use_voice_participant_avatar_entries;
 use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
@@ -23,15 +22,20 @@ use view::prelude::*;
 #[component]
 pub fn StreamFocusHeaderInfo(channel: Rc<Channel>, streamer: Id, connection_id: Str, on_open_change: Callback<bool>) -> Node {
     let key = get_stream_key(channel.guild_id, Some(channel.id), &connection_id);
-    let viewers = use_viewers(Some(&key), streamer);
+    let viewers = use_stream_spectators(Some(&key), streamer);
     let Some(user) = users().get_user(streamer) else { return Node::Empty };
     let name = get_nickname(&user, channel.guild_id, Some(channel.id));
-    let spectators = (!viewers.is_empty()).then(|| with_spectators_popout(&viewers, channel.guild_id, Some(channel.id), Some(on_open_change), jsx! {
-        <div className={styles::streamFocusSpectators} data-flx="voice.stream-focus-header-info.stream-focus-spectators">
-            <AvatarStack size={20} maxVisible={5} users={viewers.clone()} guildId={channel.guild_id} channelId={Some(channel.id)}
-                showTooltips={false} />
-        </div>
-    }));
+    let spectators = (!viewers.is_empty()).then(|| {
+        let users: Vec<_> = viewers.iter().map(|viewer| viewer.user.clone()).collect();
+        jsx! {
+            <StreamSpectatorsPopout spectators={viewers} guild={channel.guild_id} channel={Some(channel.id)} onOpenChange={Some(on_open_change)}>
+                <div className={styles::streamFocusSpectators} data-flx="voice.stream-focus-header-info.stream-focus-spectators">
+                    <AvatarStack size={20} maxVisible={5} users={users} guildId={channel.guild_id} channelId={Some(channel.id)}
+                        showTooltips={false} />
+                </div>
+            </StreamSpectatorsPopout>
+        }
+    });
     jsx! {
         <div className={styles::streamFocusInfo} data-flx="voice.stream-focus-header-info.stream-focus-info">
             <div className={styles::streamFocusStreamer} data-flx="voice.stream-focus-header-info.stream-focus-streamer">

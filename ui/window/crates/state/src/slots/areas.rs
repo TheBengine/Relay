@@ -853,6 +853,8 @@ pub struct EmojiMenu {
     pub channel: Option<Id>,
     pub message: Option<Id>,
     pub event: view::MouseEvent,
+    /// Stands below the rest; is given what closes the menu.
+    pub extra: Option<Callback<Callback, Node>>,
 }
 #[derive(Clone)]
 pub struct StickerMenu {

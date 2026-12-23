@@ -241,6 +241,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",

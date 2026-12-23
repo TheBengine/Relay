@@ -546,6 +546,11 @@ pub struct ElementRef {
     read: Rc<dyn Fn() -> Option<web_sys::Element>>,
 }
 impl ElementRef {
+    /// One that is looked up when asked for; `of` is the element it belongs to.
+    pub fn found<T: 'static>(of: Ref<Option<T>>, read: impl Fn() -> Option<web_sys::Element> + 'static) -> Self {
+        Self { id: of.id(), read: Rc::new(read) }
+    }
+
     pub fn get(&self) -> Option<web_sys::Element> {
         (self.read)()
     }

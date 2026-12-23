@@ -335,7 +335,7 @@ pub fn VoiceMoreOptionsMenu(on_close: Callback) -> Node {
                 {checkbox(ViewSetting::ShowNonVideoParticipants, tr!("Show non-video participants"))}
                 <CheckboxItem checked={voice_settings().is(ViewSetting::PrioritizeSpeakingParticipants)}
                     onCheckedChange={|on: bool| voice_settings().set(ViewSetting::PrioritizeSpeakingParticipants, on)}>
-                    {tr!("Prioritize speakers")}
+                    {tr!("Prioritise speakers")}
                 </CheckboxItem>
             </MenuGroup>
             <MenuGroup>

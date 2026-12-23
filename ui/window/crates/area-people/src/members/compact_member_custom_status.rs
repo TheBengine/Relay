@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/CompactMemberCustomStatus.tsx
 
-use super::awaiting::{build_custom_emoji_url, unicode_emoji_url, with_tooltip};
+use super::awaiting::with_tooltip;
+use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
+use state::expressions::emoji_utils::get_emoji_url;
 use base::Id;
 use css::CustomStatusDisplay as shared_styles;
 use ui_base::hooks::{use_text_overflow, TextOverflow};
@@ -20,12 +22,12 @@ fn sanitize_text(text: &str) -> String {
 fn render_emoji(status: &CustomStatus) -> Option<Node> {
     if let Some(id) = status.emoji_id {
         return Some(jsx! {
-            <img src={build_custom_emoji_url(id)} alt={status.emoji_name.clone()} draggable={false}
+            <img src={build_custom_emoji_url(id, false, None)} alt={status.emoji_name.clone()} draggable={false}
                 className={shared_styles::statusEmoji} data-flx="channel.compact-member-custom-status.emoji" />
         });
     }
     let name = status.emoji_name.as_ref()?;
-    let url = unicode_emoji_url(name)?;
+    let url = get_emoji_url(name)?;
     Some(jsx! {
         <img src={url} alt={name} draggable={false} className={shared_styles::statusEmoji}
             data-flx="channel.compact-member-custom-status.unicode-emoji" />
