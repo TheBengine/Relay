@@ -83,6 +83,10 @@ impl Participants {
         self.live.contains(&relay_stream_key(user, source))
     }
 
+    pub fn get(&self, user: Id, connection: &str) -> Option<CallParticipant> {
+        self.all().into_iter().find(|participant| participant.user == user && participant.connection == *connection)
+    }
+
     /// Everybody in this window's call, the own connection first. The pictures of a person belong to that person's
     /// first connection, because Relay names them by person.
     pub fn all(&self) -> Vec<CallParticipant> {

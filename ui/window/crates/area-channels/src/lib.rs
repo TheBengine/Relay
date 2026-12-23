@@ -4,6 +4,7 @@
 
 mod awaiting;
 mod channel;
+mod favorites;
 mod guild;
 mod invite;
 mod layout;
@@ -19,5 +20,34 @@ pub fn register() {
         jsx! { <GuildLayout>{page}</GuildLayout> }
     });
     slots::CHANNEL_ICON.fill(channel::channel_icon::channel_icon);
+    slots::GUILD_CONTEXT_MENU.fill(|slots::MenuFor { about, on_close }| {
+        use menus::guild_context_menu::GuildContextMenu;
+        jsx! { <GuildContextMenu guild={about} on_close={on_close} /> }
+    });
+    slots::GUILD_FOLDER_CONTEXT_MENU.fill(|slots::MenuFor { about: (folder, guilds), on_close }| {
+        use menus::guild_folder_context_menu::GuildFolderContextMenu;
+        jsx! { <GuildFolderContextMenu folder={folder} guilds={guilds} on_close={on_close} /> }
+    });
+    slots::FAVORITES_LAYOUT.fill(|page| {
+        use favorites::favorites_layout::FavoritesLayout;
+        jsx! { <FavoritesLayout>{page}</FavoritesLayout> }
+    });
+    slots::FAVORITES_CONTEXT_MENU.fill(|slots::MenuFor { on_close, .. }| {
+        use favorites::favorites_menus::FavoritesGuildContextMenu;
+        jsx! { <FavoritesGuildContextMenu on_close={on_close} /> }
+    });
+    slots::OPEN_ADD_GUILD.fill(guild::add_guild_modal::open);
+    slots::CONFIRM_HIDE_FAVORITES.fill(favorites::confirm_hide::open);
+    slots::CHANNEL_MENU.fill(menus::channel_context_menu::open);
+    slots::CHANNEL_CONTEXT_MENU.fill(|slots::MenuFor { about, on_close }| {
+        use menus::channel_context_menu::ChannelContextMenu;
+        jsx! { <ChannelContextMenu channel={about} on_close={on_close} /> }
+    });
+    slots::CHANNEL_NOTIFICATION_BUTTON.fill(|channel| {
+        use menus::channel_notification_settings::ChannelNotificationSettingsButton;
+        jsx! { <ChannelNotificationSettingsButton channel={channel} /> }
+    });
+    slots::INVITABLE_COMMUNITIES.fill(invite::invite_to_community::invitable_communities);
+    slots::INVITE_TO_COMMUNITY.fill(invite::invite_to_community::invite_to_community);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }

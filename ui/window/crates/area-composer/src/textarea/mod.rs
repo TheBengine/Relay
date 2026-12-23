@@ -3,4 +3,5 @@
 pub mod slash_command_icon;
 pub mod textarea_button;
 pub mod textarea_buttons;
+pub mod textarea_plus_button;
 pub mod textarea_plus_menu;

@@ -13,6 +13,7 @@ js-sys.workspace = true
 markdown.workspace = true
 router.workspace = true
 rx.workspace = true
+serde_json.workspace = true
 shared.workspace = true
 state.workspace = true
 ui.workspace = true
@@ -20,6 +21,3 @@ ui-base.workspace = true
 view.workspace = true
 wasm-bindgen.workspace = true
 web-sys.workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

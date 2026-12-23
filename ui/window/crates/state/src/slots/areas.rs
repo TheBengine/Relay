@@ -37,6 +37,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
     pub ASK_CHANNEL_GATE(ChannelGate);
     /// Lists of invites are drawn from these.
@@ -95,8 +97,16 @@ crate::slots! {
     // P5 area-media
     /// `MessageAttachments`: everything of a message below its text.
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
+    /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
+    pub MEDIA_VIEWER(()) -> Node;
+    /// Shows a picture that is only on this computer large over the window.
+    pub SHOW_LOCAL_PICTURE(LocalMedia);
+    /// `EmbedVideo` of a film that is only on this computer.
+    pub LOCAL_VIDEO(LocalMedia) -> Node;
 
     // P6 area-actions
+    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
+    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     /// `MessageReactions`: the row of reactions below a message.
     pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
     /// `MessageThreadChip`: the thread that hangs on a message.
@@ -142,6 +152,12 @@ crate::slots! {
     pub THREAD_STARTER_DIVIDER(Rc<Message>) -> Node;
     /// Below the first message of a post in a forum.
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
+    /// `getMessagePermissions`; the channel when it is not the one the store knows.
+    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `requestMessageReply`
+    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
+    /// `requestMessageForward`: opens the window that asks where to.
+    pub FORWARD_MESSAGE(MessageForward);
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
     /// `openCreateThread`: a new thread in this channel, or on this message of it.
@@ -201,6 +217,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
     /// The same beside the member list, where it slides the other way.
     pub MEMBER_POPOUT(MemberPopout) -> Node;
     pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
@@ -233,6 +251,10 @@ crate::slots! {
     /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
     pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `GuildNotificationSettingsModal`
+    pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
+    /// `GuildFolderSettingsModal`, by the number of the folder.
+    pub OPEN_GUILD_FOLDER_SETTINGS(i64);
     /// `AccountGateSlate`: what the account needs before it can do this.
     pub ACCOUNT_GATE(AccountGateResult) -> Node;
     /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.
@@ -275,6 +297,8 @@ crate::slots! {
     pub CALL_PARTICIPANT((Id, Id)) -> bool;
     /// Rings, in a direct conversation or a group.
     pub START_CALL(Id);
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     pub JOIN_VOICE(JoinVoice);
     /// How many are in a voice channel. Followed while drawing.
     pub VOICE_USER_COUNT(VoiceChannel) -> u32;
@@ -288,8 +312,6 @@ crate::slots! {
     pub SHOW_CHAT_OF_CALL(Id);
     /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
     pub CALL_ENCRYPTED(Id) -> bool;
-    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
-    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
     pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
@@ -369,6 +391,8 @@ pub struct EditingMessageInput {
 #[derive(Clone)]
 pub struct ExpressionPicker {
     pub channel: Id,
+    /// No GIFs, media and stickers: `visibleTabs={['emojis']}`.
+    pub only_emojis: bool,
     /// The emoji, and whether Shift was held: then the picker stays.
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,
@@ -428,6 +452,14 @@ pub struct MenuFor<T> {
     pub about: T,
     pub on_close: view::Callback<()>,
 }
+/// A file that is to be sent, by its `blob:` address.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalMedia {
+    pub src: Str,
+    pub width: f64,
+    pub height: f64,
+    pub filename: Str,
+}
 #[derive(Clone)]
 pub struct UploadManager {
     pub channel: Rc<Channel>,
@@ -480,10 +512,29 @@ pub struct MessageMenu {
     pub link_url: Option<Str>,
     /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
     pub inline_media_items: Option<Node>,
+    /// `mediaHandlers`: copying and opening the address, before the submenu; only where there is one.
+    pub media_links: Option<Node>,
     /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
     pub inline_sticker_items: Option<Node>,
-    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu "More media actions".
     pub media_submenu: Option<Node>,
+    pub hide_reply: bool,
+}
+/// What the media viewer offers to do with a message (`getMessagePermissions`).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct MessageAbilities {
+    pub can_reply: bool,
+    pub can_forward: bool,
+}
+#[derive(Clone)]
+pub struct MessageForward {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// Only these files and previews of it; both empty: the whole message.
+    pub attachment_ids: Vec<Id>,
+    pub embed_indices: Vec<usize>,
+    /// Told whether the window goes to where it was sent.
+    pub on_success: Option<Callback<bool>>,
 }
 #[derive(Clone)]
 pub struct StickerPopout {

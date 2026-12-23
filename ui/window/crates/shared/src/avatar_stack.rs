@@ -54,6 +54,8 @@ pub fn AvatarStack(
     class_name: Option<Str>,
     guild_id: Option<Id>,
     channel_id: Option<Id>,
+    /// Draws a person (with size and place) in its own way; one it draws nothing for is left out.
+    render_avatar: Option<Callback<(Rc<User>, u32, usize), Node>>,
     #[default(true)] enable_profile_modal: bool,
     #[default(true)] show_tooltips: bool,
     remaining_content: Option<Node>,
@@ -64,7 +66,13 @@ pub fn AvatarStack(
     let mut seen: HashMap<Id, u32> = HashMap::new();
     let entry = |(index, user): (usize, &Rc<User>)| {
         let display_name = nickname_utils::get_nickname(user, guild_id, channel_id);
-        let avatar = jsx! { <Avatar user={user.clone()} size={size} guildId={guild_id} data-flx="ui.avatars.avatar-stack.avatar" /> };
+        let avatar = match &render_avatar {
+            Some(render) => render.call((user.clone(), size, index)),
+            None => jsx! { <Avatar user={user.clone()} size={size} guildId={guild_id} data-flx="ui.avatars.avatar-stack.avatar" /> },
+        };
+        if avatar.is_empty() {
+            return None;
+        }
         let shown = if enable_profile_modal {
             let button = jsx! {
                 <FocusRing offset={-2}>
@@ -101,13 +109,13 @@ pub fn AvatarStack(
         let occurrence = seen.entry(user.id).and_modify(|times| *times += 1).or_insert(0);
         let key = if *occurrence == 0 { user.id.to_string() } else { format!("{}:{occurrence}", user.id) };
         let masked = index + 1 < visible_count || remaining_count > 0;
-        jsx! {
+        Some(jsx! {
             <div key={key} className={cx![styles::avatar, masked.then_some(styles::withMask)]} data-flx="ui.avatars.avatar-stack.avatar--2">
                 {shown}
             </div>
-        }
+        })
     };
-    let entries: Vec<Node> = users.iter().take(max_visible).enumerate().map(entry).collect();
+    let entries: Vec<Node> = users.iter().take(max_visible).enumerate().filter_map(entry).collect();
     let remaining = (remaining_count > 0).then(|| {
         remaining_content.unwrap_or_else(|| jsx! {
             <div className={styles::remainingCount} data-flx="ui.avatars.avatar-stack.remaining-count">"+"{remaining_count}</div>

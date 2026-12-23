@@ -45,6 +45,14 @@ impl<T> Deref for Ev<T> {
         &self.native
     }
 }
+impl<T: JsCast + Clone> Ev<T> {
+    /// An event that came as the browser's own, such as through a slot: its target stands for the element whose handler runs.
+    pub fn outside(native: T) -> Option<Self> {
+        let event: Event = native.clone().unchecked_into();
+        let current = event.target()?.dyn_into().ok()?;
+        Some(Self { native, fired: Fired { event, current, stopped: Rc::default() } })
+    }
+}
 impl<T> Ev<T> {
     pub fn native(&self) -> &T {
         &self.native
