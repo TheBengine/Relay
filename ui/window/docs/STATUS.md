@@ -237,6 +237,12 @@
   element that is still on the page but has no handlers no longer counts as coming from outside, as in React.
 - The gallery answers requests from `gallery/texts/answers.json` and compares what both sides asked the server.
 
+## What the browser keeps (`scripts/page.py`)
+
+relay-web lets browsers keep `/assets/` for a year. Program and styles therefore lie in `/assets/window-<hash>/`: with
+fixed names an update would have kept showing the old window. `assets/highlight/` and `assets/katex/` still have fixed
+names; rename them when they change.
+
 ## Choices in `area-frame`
 
 - `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).
