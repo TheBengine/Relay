@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After @floating-ui/core: the steps between "beside it" and the final place
 
-use super::compute::{ArrowData, HideData, OffsetData, Overflow, Reset, ShiftData, State, Step};
+use super::compute::{ArrowData, HideData, OffsetData, Overflow, Reset, ShiftData, Placing, Step};
 use super::elements::OffsetParent;
 use super::geometry::{align_sides, clamp, opposite_axis_placements, Axis, Coords, Sides};
 use super::platform::{dimensions, offset_parent};
@@ -48,7 +48,7 @@ pub fn shift(overflow: impl Into<Overflow>) -> Middleware {
 /// `size({apply, padding})`: `apply` writes the size on the element.
 /// As in the source, a new closure from the same place in the code counts as the same one,
 /// so what it captures must not change (read a `Ref` or `State` in it).
-pub fn size<F: Fn(&State, Available) + 'static>(overflow: impl Into<Overflow>, apply: F) -> Middleware {
+pub fn size<F: Fn(&Placing, Available) + 'static>(overflow: impl Into<Overflow>, apply: F) -> Middleware {
     Size { overflow: overflow.into(), apply: Rc::new(apply), id: TypeId::of::<F>() }.into()
 }
 /// `arrow({element})`; nothing happens while the ref is empty.
@@ -56,12 +56,12 @@ pub fn arrow(element: impl Into<ArrowElement>) -> Middleware {
     Arrow { element: element.into(), padding: Sides::default() }.into()
 }
 /// Any other step. Equality as for [`size`].
-pub fn custom<F: Fn(&State) -> Step + 'static>(run: F) -> Middleware {
+pub fn custom<F: Fn(&Placing) -> Step + 'static>(run: F) -> Middleware {
     Middleware::Custom(Custom { run: Rc::new(run), id: TypeId::of::<F>() })
 }
 
 impl Middleware {
-    pub(crate) fn run(&self, state: &mut State) -> Step {
+    pub(crate) fn run(&self, state: &mut Placing) -> Step {
         match self {
             Middleware::Offset(step) => step.run(state),
             Middleware::Flip(step) => step.run(state),
@@ -76,7 +76,7 @@ impl Middleware {
 
 #[derive(Clone)]
 pub struct Custom {
-    run: Rc<dyn Fn(&State) -> Step>,
+    run: Rc<dyn Fn(&Placing) -> Step>,
     id: TypeId,
 }
 impl PartialEq for Custom {
@@ -97,7 +97,7 @@ pub struct Offset {
 }
 
 impl Offset {
-    fn run(&self, state: &mut State) -> Step {
+    fn run(&self, state: &mut Placing) -> Step {
         let Placement { side, align } = state.placement;
         let vertical = side.axis() == Axis::Y;
         let main = self.main_axis * if matches!(side, Side::Left | Side::Top) { -1.0 } else { 1.0 };
@@ -163,7 +163,7 @@ impl Default for Flip {
 }
 
 impl Flip {
-    fn run(&self, state: &mut State) -> Step {
+    fn run(&self, state: &mut Placing) -> Step {
         if state.data.arrow.is_some_and(|arrow| arrow.alignment_offset.is_some_and(|by| by != 0.0)) {
             return Step::default();
         }
@@ -260,7 +260,7 @@ impl Default for Shift {
 }
 
 impl Shift {
-    fn run(&self, state: &mut State) -> Step {
+    fn run(&self, state: &mut Placing) -> Step {
         let overflow = state.overflow(&self.overflow);
         let cross = state.placement.side_axis();
         let main = cross.other();
@@ -289,7 +289,7 @@ impl Shift {
 }
 
 impl Limit {
-    fn apply(&self, state: &State, mut coords: Coords) -> Coords {
+    fn apply(&self, state: &Placing, mut coords: Coords) -> Coords {
         let cross = state.placement.side_axis();
         let main = cross.other();
         let (reference, floating) = (&state.rects.reference, &state.rects.floating);
@@ -324,7 +324,7 @@ pub struct Available {
 #[derive(Clone)]
 pub struct Size {
     overflow: Overflow,
-    apply: Rc<dyn Fn(&State, Available)>,
+    apply: Rc<dyn Fn(&Placing, Available)>,
     id: TypeId,
 }
 impl PartialEq for Size {
@@ -334,7 +334,7 @@ impl PartialEq for Size {
 }
 
 impl Size {
-    fn run(&self, state: &mut State) -> Step {
+    fn run(&self, state: &mut Placing) -> Step {
         let overflow = state.overflow(&self.overflow);
         let Placement { side, align } = state.placement;
         let (width, height) = (state.rects.floating.width, state.rects.floating.height);
@@ -399,7 +399,7 @@ pub struct Arrow {
 }
 
 impl Arrow {
-    fn run(&self, state: &mut State) -> Step {
+    fn run(&self, state: &mut Placing) -> Step {
         let Some(element) = (match &self.element {
             ArrowElement::Ref(element) => element.get(),
             ArrowElement::Element(element) => Some(element.clone()),
@@ -455,7 +455,7 @@ impl Arrow {
 // ---- hide ----
 
 /// Tells whether the reference, or the floating thing, has left the part that can be seen.
-fn hide(overflow: &Overflow, state: &mut State) -> Step {
+fn hide(overflow: &Overflow, state: &mut Placing) -> Step {
     let is_gone = |by: Sides, rect: &super::Rect| {
         by.top >= rect.height || by.right >= rect.width || by.bottom >= rect.height || by.left >= rect.width
     };
