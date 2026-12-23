@@ -86,12 +86,18 @@ impl Node {
     }
 
     /// Runs `f` and makes this node depend on exactly what `f` read.
+    ///
+    /// Here and below, what does not depend on the type stands in functions of its own:
+    /// code around a closure is made once for every closure, and there are thousands.
     pub(crate) fn run_tracked<R>(self: &Rc<Self>, f: impl FnOnce() -> R) -> R {
-        let number = next_number();
-        GRAPH.with(|graph| {
-            graph.runs.borrow_mut().push(Some(Run { number, deps: Vec::new() }));
-        });
+        begin_tracked();
         let result = f();
+        self.end_tracked();
+        result
+    }
+
+    #[inline(never)]
+    fn end_tracked(self: &Rc<Self>) {
         let run = GRAPH
             .with(|graph| graph.runs.borrow_mut().pop())
             .flatten()
@@ -109,7 +115,6 @@ impl Node {
             }
         }
         *self.deps.borrow_mut() = run.deps;
-        result
     }
 
     pub(crate) fn forget_dependencies(&self) {
@@ -213,11 +218,39 @@ pub(crate) fn flush() {
 
 /// Changes made inside `f` are seen together, after `f`: MobX's `runInAction`.
 pub fn batch<R>(f: impl FnOnce() -> R) -> R {
-    GRAPH.with(|graph| graph.batches.set(graph.batches.get() + 1));
+    begin_batch();
     let result = f();
+    end_batch();
+    result
+}
+
+#[inline(never)]
+fn begin_batch() {
+    GRAPH.with(|graph| graph.batches.set(graph.batches.get() + 1));
+}
+
+#[inline(never)]
+fn end_batch() {
     GRAPH.with(|graph| graph.batches.set(graph.batches.get() - 1));
     flush();
-    result
+}
+
+#[inline(never)]
+fn begin_tracked() {
+    let number = next_number();
+    GRAPH.with(|graph| {
+        graph.runs.borrow_mut().push(Some(Run { number, deps: Vec::new() }));
+    });
+}
+
+#[inline(never)]
+fn begin_untracked() {
+    GRAPH.with(|graph| graph.runs.borrow_mut().push(None));
+}
+
+#[inline(never)]
+fn end_untracked() {
+    GRAPH.with(|graph| graph.runs.borrow_mut().pop());
 }
 
 /// Whether a [`batch`] is open.
@@ -227,9 +260,9 @@ pub fn is_batching() -> bool {
 
 /// Reads inside `f` create no dependency.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
-    GRAPH.with(|graph| graph.runs.borrow_mut().push(None));
+    begin_untracked();
     let result = f();
-    GRAPH.with(|graph| graph.runs.borrow_mut().pop());
+    end_untracked();
     result
 }
 
