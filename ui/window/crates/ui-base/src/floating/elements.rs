@@ -8,7 +8,7 @@ use super::geometry::{Coords, Rect};
 use std::rc::Rc;
 use view::prelude::*;
 use wasm_bindgen::prelude::wasm_bindgen;
-use view::web::{CssStyleDeclaration, Document, Element, EventTarget, Window};
+use view::web::{CssStyleDeclaration, Document, Element, EventTarget, NodeList, Window};
 
 #[wasm_bindgen]
 extern "C" {
@@ -288,4 +288,10 @@ pub(crate) fn contains(parent: Option<&Element>, child: Option<&web::Node>) -> b
         next = node.parent_node().or_else(|| as_shadow_root(&node).map(|root| root.host().into()));
     }
     false
+}
+
+/// What `querySelectorAll` found, as a list.
+pub(crate) fn listed(found: Result<NodeList, JsValue>) -> Vec<Element> {
+    let Ok(found) = found else { return Vec::new() };
+    (0..found.length()).filter_map(|n| found.item(n)).map(JsCast::unchecked_into).collect()
 }

@@ -8,7 +8,14 @@ import {openContextMenuForFocusedElement} from '@app/features/accessibility/util
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
 import {fields} from '@app/features/user/state/SyncedField';
-import {ThemePage} from './look_theme';
+import {ExistsPage, ThemePage} from './look_theme';
+import {KeyboardModeListener} from '@app/features/app/components/layout/KeyboardModeListener';
+import {useDocumentClassToggle} from '@app/features/app/hooks/useDocumentClassToggle';
+import {usePlatformClasses} from '@app/features/app/hooks/usePlatformClasses';
+import WindowsFont from '@app/features/theme/state/WindowsFont';
+import FocusRingManager from '@app/features/ui/focus_ring/FocusRingManager';
+import KeyboardMode from '@app/features/ui/state/KeyboardMode';
+import {observer} from 'mobx-react-lite';
 import {type ComponentProps, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
@@ -99,9 +106,27 @@ export const act = (what: string) => {
 	log(`${what}=${result ?? ''} ${document.activeElement?.id}`);
 };
 
+const KeyboardPage = observer(({path}: {path: string}) => {
+	const box = useRef<HTMLTextAreaElement>(null);
+	Object.assign(window, {path, intro: () => log('intro'), focus_box: () => (log('message box'), box.current!.focus())});
+	useDocumentClassToggle('reduced-motion', Accessibility.useReducedMotion);
+	useDocumentClassToggle('unfocused-fully-interactive', Accessibility.stayInteractiveWhenUnfocused);
+	useDocumentClassToggle('windows-fluxer-sans', WindowsFont.useFluxerSans);
+	usePlatformClasses('linux', false);
+	return (
+		<div>
+			<KeyboardModeListener />
+			<i>{`${KeyboardMode.keyboardModeEnabled} ${FocusRingManager.ringsEnabled}`}</i>
+			<button id="b1" type="button">b1</button><p id="p">text</p><input id="i1" /><input id="k1" type="checkbox" />
+			<div role="dialog"><button id="d1" type="button">d1</button></div>
+			<textarea id="box" ref={box} data-channel-textarea="" onKeyDown={(e) => { if (e.key === 'Tab' && box.current!.value) e.preventDefault(); }} />
+		</div>
+	);
+});
+
 export * from './look_theme';
 
-const pages = {focus_ring: Rings, jump: JumpPage, theme: () => <ThemePage into={lines} />};
+const pages = {focus_ring: Rings, jump: JumpPage, theme_exists: ExistsPage, theme: () => <ThemePage into={lines} />, keyboard_mode: () => <KeyboardPage path="/channels/@me" />, keyboard_mode_auth: () => <KeyboardPage path="/login" />};
 
 /** Changes settings and answers what they are then; src/look.rs has the same. */
 export const settings = (patch: string) => {

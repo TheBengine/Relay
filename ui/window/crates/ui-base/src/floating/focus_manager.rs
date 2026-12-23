@@ -204,7 +204,10 @@ pub fn FloatingFocusManager(
                 InitialFocus::Nothing => None,
             };
             let to = wanted.unwrap_or_else(|| content.clone());
-            if !ignores_initial && open && !contains(Some(&content), before.as_deref()) {
+            // `view` draws sooner than React: a popout that closes may give the focus back into this one only now.
+            let now = document_of(&content).active_element();
+            let is_inside = [&before, &now].into_iter().any(|active| contains(Some(&content), active.as_deref()));
+            if !ignores_initial && open && !is_inside {
                 let is_whole = to == content;
                 enqueue_focus(Some(to), is_whole);
             }

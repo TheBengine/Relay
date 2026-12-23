@@ -16,6 +16,8 @@ import {getActiveHolidaySlugs, millisecondsUntilNextLocalMidnight} from '@app/fe
 import {getInstanceBrandVariables} from '@app/features/theme/utils/InstanceBrandColors';
 import {findMissingThemeCssReferences, parseThemeMetadata, upsertThemeCssHeader} from '@app/features/theme/utils/ThemeCssUtils';
 import {gateThemeCss, trustableSiteOf} from '@app/features/theme/utils/ThemeCssUrlGate';
+import {THEME_DARK_DEFAULT_VARIABLE_VALUES as dark, THEME_LIGHT_DEFAULT_VARIABLE_VALUES as light, THEME_VARIABLES} from '@app/features/theme/variables/ThemeVariableManifest';
+import {useThemeExists} from '@app/features/theme/hooks/useThemeExists';
 import {useMemo, useState} from 'react';
 
 void fields;
@@ -97,3 +99,10 @@ export const themes = async (step: string) => {
 	return JSON.stringify([...now, Theme.effectiveTheme, ThemeProfile.themePreference, AccountTheme.syncAcrossDevices, ThemeProfile.customThemeCss,
 		ThemeProfile.enabledThemeIds, ThemeProfile.activeThemeCss, themes, WindowsFont.nagbarDismissed]);
 };
+
+export const variables = () => JSON.stringify(THEME_VARIABLES.map((one) => [one.name, one.kind, one.groupId, one.groupLabel, one.source, dark[one.name], light[one.name]]));
+const [server, nowhere] = [{mediaEndpoint: 'https://media.example/x/'}, {mediaEndpoint: ''}] as Array<any>;
+export function ExistsPage() {
+	const states = [useThemeExists('there', server), useThemeExists('gone', server)], none = useThemeExists('there', nowhere);
+	return <i>{`[${states.join(', ')}] ${none}`}</i>;
+}
