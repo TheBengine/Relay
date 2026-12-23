@@ -4,6 +4,7 @@
 
 pub mod alerts;
 pub mod awaiting;
+pub mod boot_state;
 pub mod hooks;
 pub mod input;
 pub mod layout;

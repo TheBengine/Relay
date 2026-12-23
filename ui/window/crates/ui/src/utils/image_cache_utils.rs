@@ -8,6 +8,7 @@ use super::image_recovery_queue as recovery;
 use super::image_retention::retain_image;
 use super::lru::Lru;
 use js_sys::Date;
+use rustc_hash::FxHashSet;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use view::prelude::*;
@@ -256,6 +257,22 @@ impl Entry {
             self.retry_on_settle.set(true);
         }
     }
+}
+
+thread_local! {
+    /// `restoredImageSources` in `BootViewport.ts`: on the screen when the window was closed.
+    static RESTORED: RefCell<FxHashSet<String>> = RefCell::default();
+}
+
+pub fn remember_restored_images(sources: Vec<String>) {
+    RESTORED.with_borrow_mut(|restored| restored.extend(sources));
+}
+/// Such a picture shows at once, without fading in.
+pub fn was_shown_before_restart(src: &str) -> bool {
+    RESTORED.with_borrow(|restored| restored.contains(src))
+}
+pub fn forget_restored_image(src: &str) {
+    RESTORED.with_borrow_mut(|restored| restored.remove(src));
 }
 
 pub fn has_image(src: &str) -> bool {
