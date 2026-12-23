@@ -89,7 +89,7 @@ fn move_focus(editor: &Editor, event: &MouseEvent, focus_dom: Option<&Node>) {
     let Some(selection) = selection.filter(|selection| !is_caret || selection.is_collapsed()) else { return };
     let (anchor, focus) = (&selection.anchor, &selection.focus);
     if let Some(previous) = previous.filter(|_| !is_press) {
-        anchor.set_place(previous.anchor.place());
+        anchor.take_place_of(previous.anchor.place());
     }
     let (x, y) = (event.client_x() as f64, event.client_y() as f64);
     let document = view::dom::document();

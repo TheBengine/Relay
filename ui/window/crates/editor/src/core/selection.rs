@@ -109,6 +109,9 @@ impl Point {
             self.set(key, offset, kind);
         }
     }
+    pub(super) fn take_place_of(&self, other: (Key, i32, PointKind)) {
+        self.set_if_changed(other.0, other.1, other.2);
+    }
     pub fn caret(&self, dir: Dir) -> Caret {
         match self.kind() {
             PointKind::Text => Caret::text(self.key(), dir, self.offset()),

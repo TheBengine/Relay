@@ -66,6 +66,7 @@ fn defaults(editor: &Editor) -> Vec<Off> {
 
 pub(super) fn attach(editor: &Editor, root: &HtmlElement) -> Attached {
     listen_to_selection();
+    dom::set_editor(root, editor.id());
     EDITORS.with_borrow_mut(|editors| editors.insert(editor.id(), editor.downgrade()));
     let mut listeners = Vec::new();
     let mut on = |kind: &'static str, always: bool, run: fn(&Editor, Event)| {

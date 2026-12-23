@@ -437,6 +437,8 @@ dependencies = [
 name = "editor-page"
 version = "0.0.0"
 dependencies = [
+ "editor",
+ "js-sys",
  "view",
  "wasm-bindgen",
 ]

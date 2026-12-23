@@ -85,7 +85,7 @@ impl NodeData {
         }
     }
     pub fn class_as<T: Class>(&self) -> Option<&T> {
-        self.class.as_any().downcast_ref()
+        (*self.class).as_any().downcast_ref()
     }
 }
 

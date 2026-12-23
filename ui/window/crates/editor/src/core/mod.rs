@@ -10,6 +10,7 @@ pub mod dom;
 mod dom_selection;
 pub mod editor;
 mod events;
+pub mod field;
 pub mod history;
 mod input;
 mod insert;

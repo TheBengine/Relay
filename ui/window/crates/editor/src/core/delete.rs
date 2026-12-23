@@ -117,14 +117,17 @@ impl RangeSel {
     pub fn apply_dom_range(&self, points: &Points) {
         let Some(editor) = Active::editor() else { return };
         if let Some(found) = dom_selection::resolve(points, &editor, editor.state().selection().as_ref()) {
-            self.anchor.set_place(found.anchor.place());
-            self.focus.set_place(found.focus.place());
+            self.anchor.take_place_of(found.anchor.place());
+            self.focus.take_place_of(found.focus.place());
+            if found.is_dirty() {
+                self.set_dirty(true);
+            }
         }
     }
     fn swap_points(&self) {
         let (anchor, focus) = (self.anchor.place(), self.focus.place());
-        self.anchor.set_place(focus);
-        self.focus.set_place(anchor);
+        self.anchor.take_place_of(focus);
+        self.focus.take_place_of(anchor);
     }
     fn shrink_to_root(&self, backward: bool) -> bool {
         let nodes = self.nodes();
