@@ -48,7 +48,7 @@ fn edited_mark(message: &Message, flx: [&'static str; 2]) -> Node {
 
 /// `RelayUnavailableBody`: words in place of a text that cannot be decrypted.
 fn relay_unavailable_body(message: &Rc<Message>, inline: bool) -> Node {
-    jsx!(<>{slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))}" "</>)
+    slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))
 }
 
 /// Everything the three ways to draw a message need of it.
