@@ -10,12 +10,6 @@ pub struct OpenLink {
 }
 
 crate::slots! {
-    /// Goes to a path in place of the present one (`RouterUtils.replaceWith`).
-    pub REPLACE_ROUTE(Str);
-    /// The path the browser's history stands at.
-    pub ROUTER_PATH(()) -> Option<Str>;
-    /// "Back" stops here (`HistoryAdapter.markBoundary`).
-    pub MARK_HISTORY_BOUNDARY(());
     /// `openInAppOrExternalUrl`
     pub OPEN_LINK(OpenLink);
     /// `ContextMenuCommands.close` and `PopoutCommands.closeAll`
