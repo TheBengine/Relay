@@ -1,0 +1,47 @@
+// Screens of a window where nobody is signed in, and of the Friends service (group conversations).
+// Rig: rig qa/qa.py. run: node run.js --screens screens-account.js --nologin 1 --base http://127.0.0.1:53202 --out reference
+// The order matters: the first part is signed out, `account/signed-in` signs noor in, the rest is Friends.
+const {helpers: h} = require('./screens.js');
+const {flx, wait, clean, home, right, pick, editor, type} = h;
+const ask = q => fetch('http://127.0.0.1:53211/' + q).then(r => r.text());
+const S = {}; exports.screens = S;
+const front = async p => { await p.goto(new URL(p.url()).origin + '/login'); await flx(p, 'relay.start-screen').or(flx(p, 'relay.guest.home')).first().waitFor({timeout: 20000}); await wait(p, 700); };
+const guest = async p => { await front(p); await flx(p, 'relay.start.guest').click(); await flx(p, 'relay.guest.home').waitFor(); await wait(p, 500); };
+const box = p => p.locator('[role=dialog]:visible').last();
+const button = (p, n) => box(p).getByRole('button', {name: n, exact: true}).last();
+const join = async (p, q) => { await front(p); await flx(p, 'relay.start.invite').click(); await box(p).waitFor(); await wait(p, 600); if (q) { await box(p).locator('textarea,input').first().fill(q[0] === '=' ? q.slice(1) : await ask(q)); await button(p, 'Join server').click(); } };
+S['account/start'] = front;
+S['account/guest-home'] = guest;
+S['account/guest-more'] = async p => { await guest(p); await p.getByText('Saved servers and other options').click(); await wait(p); };
+S['account/join'] = p => join(p);
+S['account/join-not-a-link'] = async p => { await join(p, '=hello'); await wait(p, 1200); };
+S['account/join-dead-server'] = async p => { await join(p, 'dead'); await box(p).getByText("didn't respond").waitFor({timeout: 25000}); await wait(p); };
+S['account/join-found'] = async p => { await join(p, 'invite'); await box(p).getByText('Join The Commons').first().waitFor({timeout: 20000}); await wait(p); };
+S['account/join-with-account'] = async p => { await S['account/join-found'](p); await button(p, 'Use an account instead').click(); await wait(p, 900); };
+S['account/join-name-taken'] = async p => { await S['account/join-with-account'](p); await box(p).locator('input:not([type=password]):not([type=checkbox])').first().fill('Mira'); await box(p).locator('input[type=password]').first().fill('Proof-Password-2026!'); await button(p, 'Create account and join').click(); await wait(p, 2500); };
+S['account/server-sign-in'] = async p => { await S['account/guest-more'](p); await flx(p, 'relay.start.sign-in').click(); await box(p).waitFor(); await wait(p, 600); };
+S['account/server-sign-in-found'] = async p => { await S['account/server-sign-in'](p); await box(p).locator('input:not([type=password])').first().fill('http://127.0.0.1:53201'); await button(p, 'Continue').click(); await box(p).locator('input[type=password]').first().waitFor({timeout: 15000}); await wait(p); };
+S['account/server-wrong-password'] = async p => { await S['account/server-sign-in-found'](p); await box(p).locator('input:not([type=password]):not([type=checkbox])').first().fill('Mira'); await box(p).locator('input[type=password]').first().fill('wrong-password'); await button(p, 'Sign in').click(); await box(p).getByText(/Wrong username/).waitFor({timeout: 15000}); };
+S['account/host'] = async p => { await guest(p); await flx(p, 'relay.start.host').click(); await box(p).waitFor(); await wait(p, 1500); };
+S['account/relay-account-register'] = async p => { await front(p); await flx(p, 'relay.start.register').click(); await box(p).waitFor(); await wait(p, 1500); };
+S['account/relay-account-refused'] = async p => { await ask('visit'); await wait(p, 1500); };
+S['account/relay-account-sign-in'] = async p => { await front(p); await flx(p, 'relay.account-start.continue').click(); await box(p).waitFor(); await wait(p, 1500); };
+S['account/signed-in'] = async p => { await ask('visit?name=noor'); await ask('visit?name=noor'); await p.waitForURL(u => u.pathname.startsWith('/channels'), {timeout: 30000}); await wait(p, 4000); };
+const dmItem = (p, n) => p.locator('[data-flx^="channel.direct-message.dm-list-item."]:visible').filter({hasText: n}).first();
+const crew = async p => { await home(p); await dmItem(p, 'Weekend crew').click(); await wait(p, 1200); };
+S['group/invitations-row'] = async p => { await home(p); await flx(p, 'relay.group-invitations.row').first().waitFor(); };
+S['group/invitations'] = async p => { await home(p); await flx(p, 'relay.group-invitations.row').first().click(); await flx(p, 'relay.group-invitations.root').first().waitFor(); await wait(p, 600); };
+S['group/invitation-accepted'] = async p => { await S['group/invitations'](p); await box(p).getByRole('button', {name: /^(Accept|Join)/}).first().click(); await wait(p, 1500); };
+S['group/conversation'] = crew;
+S['group/writing'] = async p => { await crew(p); await type(p, 'Hello everyone'); };
+S['group/sent'] = async p => { await crew(p); await type(p, 'Hello everyone'); await p.keyboard.press('Enter'); await wait(p, 1500); };
+S['group/list-menu'] = async p => { await home(p); await right(p, dmItem(p, 'Weekend crew')); };
+S['group/edit'] = async p => { await S['group/list-menu'](p); await pick(p, /Edit group|Change group|Customise|Customize/); };
+S['group/leave'] = async p => { await S['group/list-menu'](p); await pick(p, /^Leave/); };
+S['group/add-friends'] = async p => { await crew(p); await p.locator('[data-flx^="channel.channel-header"]').getByRole('button', {name: /Add friends|Add people|Invite/i}).first().click(); await wait(p, 900); };
+S['group/members'] = async p => { await crew(p); const b = p.locator('[data-flx^="channel.channel-header"]').getByRole('button', {name: /members/i}).first(); if (await b.count()) await b.click(); await wait(p, 900); };
+S['group/member-menu'] = async p => { await crew(p); const m = p.locator('[data-flx^="channel.member-list"]:visible').getByRole('button', {name: /mira/i}).first(); if (!await m.count()) { await p.locator('[data-flx^="channel.channel-header"]').getByRole('button', {name: /members/i}).first().click(); await wait(p, 900); } await right(p, m); };
+S['group/create'] = async p => { await home(p); await flx(p, 'channel.direct-message.dm-list.dm-create-button.open-create-dm-modal').click(); await wait(p, 700); for (const b of await box(p).getByRole('checkbox').all()) await b.click().catch(() => {}); await wait(p, 400); };
+S['account/settings-account'] = async p => { await h.settings(p); await wait(p, 900); };
+S['account/settings-connections'] = async p => { await h.settings(p); await p.locator('[id^=settings-tab-]').filter({hasText: /Connections|Network/}).first().click(); await wait(p, 1200); };
+S['account/no-community-yet'] = async p => { await clean(p); await flx(p, 'app.sidebar-nav.fluxer-button.fluxer-button.select').click(); await wait(p, 800); };
