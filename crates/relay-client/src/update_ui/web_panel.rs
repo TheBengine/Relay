@@ -8,7 +8,7 @@ use crate::relay_web::panel::{Action, Block, Field, PanelView, Section, Variant}
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
 
 impl Controller {
-    pub(crate) fn web_panel(&self, in_call: bool, hosting: bool, busy_work: bool) -> PanelView {
+    pub(crate) fn web_panel(&self, in_call: bool, hosting: bool) -> PanelView {
         let mut section = Section::new("relay-updates", "Updates", Some("Choose when to download a new version of Relay."));
         let releases = Block::Link { text: "View all releases".into(), url: RELEASES_URL.into() };
         if self.notices_enabled {
@@ -64,7 +64,7 @@ impl Controller {
                 section.blocks.push(Block::Note { text: release.notes.clone() });
             }
         }
-        let busy = matches!(self.state, State::Checking | State::Downloading | State::Cancelling) || self.preparing_install();
+        let busy = matches!(self.state, State::Checking | State::Downloading | State::Cancelling) || self.restarting();
         let can_check = self.worker.is_some() && !busy && !matches!(self.state, State::Ready(_)) && self.retry_at.is_none_or(|at| Instant::now() >= at);
         section.actions.push(Action::new("check", "Check for updates", Variant::Secondary).enabled(can_check));
         if matches!(self.state, State::Available(_)) {
@@ -79,7 +79,7 @@ impl Controller {
         if let State::Ready(ready) = &self.state {
             let in_place = self.updates_in_place(ready.release());
             if self.web_can_hand_off(ready.release()) {
-                if self.preparing_install() {
+                if self.restarting() {
                     section.blocks.push(Block::Status { text: "Preparing update… Relay will close when the installer is ready.".into(), busy: true });
                     section.actions.push(Action::new("cancel_install", "Cancel installation", Variant::Secondary));
                 } else {
@@ -93,18 +93,16 @@ impl Controller {
                     if hosting && in_place {
                         action = action.confirm("Restart", "Restarting Relay disconnects members of your local server.", "Restart", None);
                     }
-                    section.actions.push(action.enabled(install_allowed(in_call, hosting, busy_work, in_place)));
+                    section.actions.push(action.enabled(install_allowed(in_call, hosting, in_place)));
                 }
             }
             if in_call {
                 section.blocks.push(Block::Note { text: "Leave the call before installing an update.".into() });
             }
-            if busy_work {
-                section.blocks.push(Block::Note { text: "Finish pending work before updating.".into() });
-            } else if hosting && !in_place {
+            if hosting && !in_place {
                 section.blocks.push(Block::Note { text: "Stop your local server normally and wait for other operations before installing.".into() });
             }
-            if !self.preparing_install() {
+            if !self.restarting() {
                 section.actions.push(Action::new("show_download", "Show download", Variant::Secondary));
             }
         }
@@ -112,7 +110,7 @@ impl Controller {
             State::Available(release) => self.updates_in_place(release),
             _ => false,
         };
-        if can_postpone && !self.preparing_install() {
+        if can_postpone && !self.restarting() {
             if hosting {
                 section.blocks.push(Block::Note { text: "Restarting for the update disconnects the members of the server on this PC.".into() });
             }
@@ -129,8 +127,8 @@ impl Controller {
     }
 
     /// The panel plus its two switches.
-    pub(crate) fn web_panel_with_auto(&self, in_call: bool, hosting: bool, busy_work: bool, automatic_checks: bool, early: bool) -> PanelView {
-        let mut view = self.web_panel(in_call, hosting, busy_work);
+    pub(crate) fn web_panel_with_auto(&self, in_call: bool, hosting: bool, automatic_checks: bool, early: bool) -> PanelView {
+        let mut view = self.web_panel(in_call, hosting);
         if let Some(section) = view.sections.first_mut() {
             section.fields.push(Field::check(
                 "automatic_update_checks",
@@ -167,10 +165,9 @@ impl Controller {
         action: &str,
         in_call: bool,
         hosting: bool,
-        busy_work: bool,
     ) -> Result<(), ApiError> {
         let refused = || ApiError::new(ErrorCode::Busy, "This is not possible right now. The page shows why.");
-        let view = self.web_panel(in_call, hosting, busy_work);
+        let view = self.web_panel(in_call, hosting);
         let allowed = view.sections.iter().flat_map(|s| &s.actions).any(|a| a.id == action && a.enabled);
         if !allowed {
             return Err(refused());

@@ -281,6 +281,12 @@ pub struct PreparedInstaller {
     valid_until: i64,
 }
 impl PreparedInstaller {
+    /// For tests of the steps before the installer starts. Its approval ended
+    /// long ago, so every check refuses it and it can never be run.
+    #[doc(hidden)]
+    pub fn expired(release: Release) -> Self {
+        Self { path: PathBuf::from(&release.installer_target), release, valid_until: 0 }
+    }
     pub fn path(&self) -> &Path {
         &self.path
     }
