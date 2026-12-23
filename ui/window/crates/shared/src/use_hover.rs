@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/app/hooks/useHover.ts (without its delay, which nothing here uses)
+// ui-base: features/app/hooks/useHover.ts (without its delay, which nothing here uses)
 
 use ui_base::utils::window_focus_interaction_guard::{
     can_use_window_focused_hover_controls, on_window_hover_controls_change,

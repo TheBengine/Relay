@@ -574,6 +574,18 @@ fn groups_list_accepted_members_and_leave_out_private_call_rooms() {
 }
 
 #[test]
+fn a_renamed_group_keeps_its_newest_message() {
+    let old = [json!({"id": "7", "type": 3, "name": "Weekend", "last_message_id": null, "recipients": []})];
+    let new = [json!({"id": "7", "type": 3, "name": "Holiday", "last_message_id": null, "recipients": []})];
+    let events = channels::diff(&old, &new);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].event, "CHANNEL_UPDATE");
+    assert_eq!(events[0].data["name"], "Holiday");
+    // The client reads null as "no messages".
+    assert!(events[0].data.get("last_message_id").is_none());
+}
+
+#[test]
 fn a_new_group_invites_friends_and_starts_with_only_its_owner() {
     let mut f = Fixture::new();
     let alex = f.user("fs", "alex");

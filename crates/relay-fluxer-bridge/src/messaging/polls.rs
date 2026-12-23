@@ -249,6 +249,18 @@ impl RelayPoll {
     }
 }
 
+/// The answer to `GET /experiments`. Fluxer turns polls on for a part of its
+/// users at a time, and offers "Create poll" only to those named here. Its
+/// other experiments are left out, which means off.
+pub fn rollout() -> Value {
+    json!({
+        // The longest pause Fluxer accepts between two of these questions.
+        "poll_interval_seconds": 86_400,
+        "poll_jitter_percent": 0,
+        "assignments": {"polls": {"enabled": true, "experiment_enabled": true}},
+    })
+}
+
 pub fn vote_emoji(index: usize) -> String {
     format!("{VOTE_PREFIX}{index}")
 }

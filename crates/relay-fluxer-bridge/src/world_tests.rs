@@ -62,6 +62,36 @@ fn ready_lists_the_community_as_a_guild_with_its_channels() {
 }
 
 #[test]
+fn a_group_of_friends_is_listed_once_and_a_communitys_own_group_stays_in_it() {
+    let (_dir, mut ids) = map();
+    let mut data = bootstrap();
+    data.channels.push(Channel {
+        id: "g1".into(),
+        name: "Weekend".into(),
+        kind: "text".into(),
+        ..Default::default()
+    });
+    data.conversations.push(relay_protocol::ConversationInfo {
+        channel_id: "g1".into(),
+        kind: "group".into(),
+        owner_id: "u1".into(),
+        member_ids: vec!["u1".into(), "u2".into()],
+        ..Default::default()
+    });
+    let mut listed = |data: &Bootstrap| {
+        guild(&scope(), &mut ids, data)["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| channel["name"] == "Weekend")
+    };
+    assert!(listed(&data));
+    // The Friends service: the group is among the private channels.
+    data.capabilities.push(crate::people::FRIENDS_SERVICE.into());
+    assert!(!listed(&data));
+}
+
+#[test]
 fn the_room_of_a_private_call_is_no_channel_of_the_community() {
     let (_dir, mut ids) = map();
     let mut data = bootstrap();

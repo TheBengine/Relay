@@ -2,10 +2,8 @@
 
 //! What the rows of the rail and the hooks beside them still wait for.
 
-mod controls;
-
-pub use controls::*;
-pub use state::controls::use_hover;
+pub use shared::controls::*;
+pub use shared::use_hover::use_hover;
 
 use crate::rail_preferences::{guild_folder_expanded, sidebar_preferences};
 use base::constants::channel_constants::GUILD_TEXT_BASED_CHANNEL_TYPES;
@@ -262,7 +260,14 @@ pub fn sort_voice_participants(
 
 // ---- context menus ----
 
-pub use super::user_area::open_context_menu as open_context_menu_from_event;
+/// ui: ContextMenu.contextMenu.target.target, followed while drawing
+pub fn context_menu_target() -> Option<web::HtmlElement> {
+    ui::state::context_menu::context_menu().current().and_then(|menu| menu.target)
+}
+/// ui: ContextMenuCommands.openFromEvent; `menu` gets what closes it
+pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) -> Node + 'static) {
+    ui::commands::context_menu_commands::open_from_event(e, menu, Default::default());
+}
 /// `FluxerButtonContextMenu`, `FavoritesGuildContextMenu`, `GuildFolderContextMenu`: slots are missing.
 pub fn fluxer_button_context_menu(_on_close: Callback<()>) -> Node {
     Node::Empty

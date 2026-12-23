@@ -114,7 +114,7 @@ fn presence_intent_from_json(intent: &Value) -> Option<AccountPresenceIntent> {
 }
 
 /// How the user was seen when this account was left, until its settings are there.
-pub(crate) fn restore_presence_of_account() {
+pub fn restore_presence_of_account() {
     let intent = session().current_account().and_then(|account| presence_intent_from_json(account.presence_intent.as_ref()?));
     restore_local_presence_intent(intent.as_ref());
 }

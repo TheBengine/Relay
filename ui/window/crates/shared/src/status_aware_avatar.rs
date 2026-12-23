@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/StatusAwareAvatar.tsx
 
-use super::avatar::Avatar;
-use crate::{presence, transient_presence, User};
+use crate::avatar::Avatar;
+use state::{presence, transient_presence, User};
 use base::constants::status_constants::status_types::OFFLINE;
 use base::Id;
 use std::rc::Rc;

@@ -104,7 +104,7 @@ pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("va
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-pub use state::controls::StatusAwareAvatar;
+pub use shared::status_aware_avatar::StatusAwareAvatar;
 pub use ui::action_menu::ContextMenu;
 /// features/ui/toast/Toasts.tsx
 #[component]
@@ -118,6 +118,9 @@ pub fn VoiceOverlays() -> Node {
 }
 /// features/ui/state/LayerManager.ts `init`
 pub fn start_layer_manager() {
+    use ui::state::{above, context_menu::context_menu, modals};
+    above::set_context_menu_open(|document| context_menu().in_document(document).is_some());
+    above::set_close_all_modals(|| modals().pop_all());
     ui::state::layer_manager().init();
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`

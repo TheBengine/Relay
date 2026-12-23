@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::GuildCounts;
-pub use state::controls::{MentionBadgeAnimated, StatusAwareAvatar};
+pub use crate::{mention_badge::MentionBadgeAnimated, status_aware_avatar::StatusAwareAvatar};
+use state::guild::guild_count::GuildCounts;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
 use std::rc::Rc;

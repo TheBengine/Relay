@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/Avatar.tsx
 
-use super::use_hover::use_hover;
-use super::use_should_animate::{use_should_animate, ShouldAnimateKind};
-use crate::user::{avatar_utils, nickname_utils};
-use crate::{guild_members, users, User};
+use crate::use_hover::use_hover;
+use crate::use_should_animate::{use_should_animate, ShouldAnimateKind};
+use state::user::{avatar_utils, nickname_utils};
+use state::{guild_members, users, User};
 use base::Id;
 use std::rc::Rc;
 use ui::components::BaseAvatar;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/MentionBadge.tsx
 
-use crate::user::locale_utils::get_formatting_locale;
+use state::user::locale_utils::get_formatting_locale;
 use css::MentionBadge as styles;
 use ui_base::accessibility::accessibility;
 use ui_base::motion::{AnimePresence, Transition};
