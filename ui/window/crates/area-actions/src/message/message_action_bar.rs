@@ -15,7 +15,7 @@ use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::expressions::skin_tone_utils::get_emoji_display_data;
 use crate::reactions::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
-use state::slots::{self, ChannelIcon, EmojiPick, RecordDebug};
+use state::slots::{self, ChannelIcon, EmojiPick};
 use state::{Channel, Message};
 use std::rc::Rc;
 use ui::accessibility::accessibility;
@@ -133,14 +133,6 @@ pub fn create_thread_icon(size: u32) -> Node {
         data_flx: "ui.action-menu.context-menu-icons.create-thread-icon.chats-icon".into(),
         size: Some(rem_from_px(size)),
     })
-}
-
-pub fn open_message_debug(message: &Message) {
-    slots::RECORD_DEBUG.call(RecordDebug {
-        label: tr!("Message record"),
-        title: tr!("Message debug"),
-        record: serde_json::to_value(message.to_wire()).unwrap_or_default(),
-    });
 }
 
 #[component]
@@ -282,7 +274,7 @@ fn MessageActionBarCore(
         button(tr!("Reply"), jsx! { <ReplyIcon size={20} /> }, false, Callback::new(press))
     };
     let expanded = || {
-        let debug = with!((message) move |_| open_message_debug(&message));
+        let debug = with!((message) move |_| slots::MESSAGE_DEBUG.call(message.clone()));
         let unread = with!((message) move |_| request_mark_message_unread(&message));
         let pin = with!((message) move |event: MouseEvent| request_message_pin(&message, event.shift_key()));
         let pin_label = if message.pinned { tr!("Unpin message") } else { tr!("Pin message") };
