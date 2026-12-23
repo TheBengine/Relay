@@ -5,7 +5,18 @@ const grows = ['click #t', 'press End', 'type  cd', 'press Enter', 'type 😀 e'
 const switches = ['click #a', 'press Space', 'press Enter', 'press Tab', 'press Space', 'click label >> nth=0', 'click #b', 'wait 60', (p) => p.click('#c', {force: true}), 'click #d', 'wait 60'];
 const radios = ['click #x', 'press Tab', 'press ArrowDown', 'press ArrowDown', 'press ArrowDown', 'press ArrowUp', 'press Enter', 'press End', 'press Home', 'press Space', 'press ArrowLeft', 'press Tab', 'press ArrowDown', 'press Space', 'press Shift+Tab', 'press Shift+Tab', 'press Tab',
 	'click [role=radio] >> nth=1', 'click [role=radio] >> nth=1', 'click [role=radio] >> nth=7', 'click #y', 'press Shift+Tab', 'press Shift+Tab'];
+/** Presses the nth slider's track at a part of its length, or drags its thumb there. */
+const track = (n, to, thumb, vertical) => async (p) => {
+	const at = p.locator('[data-flx="ui.slider.base-slider.control.pointer-down"]').nth(n), box = await at.boundingBox();
+	const x = vertical ? box.x + box.width / 2 : box.x + box.width * to, y = vertical ? box.y + box.height * (1 - to) : box.y + box.height / 2;
+	if (thumb) { const t = await at.locator('[data-slider-thumb]').boundingBox(); await p.mouse.move(t.x + t.width / 2 + 2, t.y + t.height / 2); } else await p.mouse.move(x, y);
+	await p.mouse.down();
+	if (thumb) await p.mouse.move(x, y, {steps: 5});
+};
 export default {
+	'forms/slider-use': [track(0, 0.7), 'mouse 300 50', 'mouse 100 60', 'up', 'press ArrowRight', 'press Shift+ArrowUp', 'press ArrowLeft', 'press PageDown', 'press PageUp', 'press Home', 'press ArrowDown', 'press End', 'press x', 'press Tab', 'press Space',
+		'click button >> nth=0', track(0, 0.3, true), 'up', track(1, 0.6), 'up', 'press ArrowRight', track(1, 0.9, true), 'up', 'click button >> nth=1', track(2, 0.5), 'up', 'press ArrowRight', 'press Shift+ArrowRight', track(3, 0.33), 'up', 'click button >> nth=2',
+		track(4, 0.2), 'up', track(0, 0.9), 'up', track(4, 0.4), 'up', track(5, 0.8, false, true), 'up', track(5, 0.1, true, true), 'up', 'press ArrowUp', 'press Tab', 'press Shift+Tab', 'press ArrowRight', 'click button >> nth=2'],
 	'forms/input-shapes': ['click label >> nth=0', 'type bcd', 'click #own-id', 'type x', 'click label >> nth=-1', 'type pw', 'hover button >> nth=-1', 'click button >> nth=-1', 'type x', 'click button >> nth=-1'],
 	'forms/input-controlled': ['type c1d', 'press Home', 'type 2z', 'press Tab', 'type q', 'press Tab', 'type 9', 'click button >> nth=0', 'type 8', 'press Tab', 'type 7', 'press Tab', 'type u', 'click #f', 'type n'],
 	'forms/input-render': ['click input', 'type a', 'press Tab', 'click input', 'press Backspace', 'press Backspace'],

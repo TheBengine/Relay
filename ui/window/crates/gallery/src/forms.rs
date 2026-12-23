@@ -9,6 +9,7 @@ use ui::components::form::{
 };
 use ui::field;
 use ui::components::inline_edit::InlineEdit;
+use ui::components::slider::{MarkerPosition, ResetButtonPlacement, Slider};
 use ui::components::switch_group::{SwitchGroup, SwitchGroupCustomItem, SwitchGroupItem};
 use ui::radio_group::{OptionAlign, RadioGroup, RadioOption};
 use ui::utils::work;
@@ -38,6 +39,8 @@ pub const SCENES: &[Scene] = &[
     ("forms/form", form),
     ("forms/form-remote", form_remote),
     ("forms/form-textarea", form_textarea),
+    ("forms/slider-shapes", slider_shapes),
+    ("forms/slider-use", slider_use),
 ];
 
 fn input_shapes() -> Node {
@@ -363,5 +366,41 @@ fn form_textarea() -> Node {
             <button id="set" type="button" onClick={move || form.set_value(Field { name: "text", ..field!(name) }, "a\nb".into(), SetValue::DIRTY)}>"Set"</button>
             <button id="send" type="submit">"Send"</button>
         </Form>
+    }
+}
+
+fn slider_shapes() -> Node {
+    let below = ResetButtonPlacement::Below;
+    let mark = |mark: f64| if mark == 4.0 { Node::Empty } else { jsx!(<b>{mark} "x"</b>) };
+    jsx! {
+        <div style={style! { "width" => px(400), "margin" => "20px 0" }}>
+            <Slider defaultValue={10.0} factoryDefaultValue={50.0} className="mine" ariaLabel="Named" ariaValueText="ten" />
+            <Slider defaultValue={30.0} factoryDefaultValue={50.0} disabled mini ariaLabelledBy="other" barStyles={style! { "background-color" => "red", "height" => px(9) }} fillStyles={style! { "background-color" => "blue" }}><i>"in"</i></Slider>
+            <Slider defaultValue={50.0} factoryDefaultValue={50.0} minValue={-20.0} maxValue={120.0} step={5.0} showResetButton markers={vec![0.0, 50.0, 100.0]} value={33.0} />
+            <Slider defaultValue={2.0} factoryDefaultValue={2.0} markers={vec![8.0, 1.0, 2.0, 4.0]} equidistant stickToMarkers markerPosition={MarkerPosition::Below} value={3.2} showResetButton resetTooltip="Back" onMarkerRender={mark} />
+            <Slider defaultValue={1.5} factoryDefaultValue={1.0} minValue={0.5} maxValue={3.0} step={0.1} showResetButton resetButtonPlacement={below} resetLabel="Go back" resetAccessory={jsx!(<u>"more"</u>)} />
+            <Slider defaultValue={1.0} factoryDefaultValue={1.0} minValue={1.0} maxValue={1.0} showResetButton resetButtonPlacement={below} />
+            <Slider defaultValue={1.0} factoryDefaultValue={1.0} markers={vec![5.0]} />
+            <div style={style! { "height" => px(120) }}><Slider defaultValue={30.0} factoryDefaultValue={1.0} vertical /></div>
+        </div>
+    }
+}
+fn slider_use() -> Node {
+    let a = use_state(|| 20.0);
+    use_state(|| {
+        for kind in ["slider-drag-start", "slider-drag-end"] {
+            Listener::new(&dom::document(), kind, move |_: web::Event| log(kind)).forever();
+        }
+    });
+    let log = |name: &'static str| move |v: f64| crate::log(format!("{name} {v}"));
+    jsx! {
+        <div style={style! { "width" => px(400), "margin" => "20px 0" }} onClick={|| crate::log("outside")} onPointerDown={|| crate::log("down")} onKeyDown={|e: KeyboardEvent| crate::log(format!("key {}", e.key()))}>
+            <Slider defaultValue={20.0} factoryDefaultValue={40.0} value={a.get()} step={1.0} onValueChange={move |v: f64| { crate::log(format!("a {v}")); a.set(v) }} showResetButton onPointerInteractionChange={|v: bool| crate::log(format!("held {v}"))} />
+            <Slider defaultValue={1.0} factoryDefaultValue={2.0} markers={vec![1.0, 2.0, 4.0, 8.0]} equidistant step={0.1} asValueChanges={log("as")} onValueChange={log("b")} stopEventPropagation showResetButton />
+            <Slider defaultValue={1.0} factoryDefaultValue={2.0} markers={vec![1.0, 2.0, 5.0]} stickToMarkers onValueChange={log("c")} />
+            <Slider defaultValue={a.get()} factoryDefaultValue={2.0} minValue={0.0} maxValue={50.0} step={0.5} onValueChange={log("d")} onReset={|| crate::log("reset")} showResetButton resetButtonPlacement={ResetButtonPlacement::Below} />
+            <Slider defaultValue={a.get()} factoryDefaultValue={2.0} disabled={a.get() > 50.0} onValueChange={log("e")} />
+            <div style={style! { "height" => px(120) }}><Slider defaultValue={30.0} factoryDefaultValue={1.0} vertical onValueChange={log("f")} /></div>
+        </div>
     }
 }

@@ -7,6 +7,7 @@ import {Form} from '@app/features/ui/components/form/Form';
 import {Input, Textarea} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {InlineEdit} from '@app/features/ui/components/InlineEdit';
+import {Slider} from '@app/features/ui/components/Slider';
 import {SwitchGroup, SwitchGroupCustomItem, SwitchGroupItem} from '@app/features/ui/components/SwitchGroup';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {MagnifyingGlassIcon, PlusIcon, XIcon} from '@phosphor-icons/react';
@@ -273,5 +274,35 @@ scene('forms/form-textarea', () => {
 			<button id="set" type="button" onClick={() => form.setValue('text', 'a\nb', {shouldDirty: true})}>Set</button>
 			<button id="send" type="submit">Send</button>
 		</Form>
+	);
+});
+
+const wide = {width: 400, margin: '20px 0'};
+scene('forms/slider-shapes', () => (
+	<div style={wide}>
+		<Slider defaultValue={10} factoryDefaultValue={50} className="mine" ariaLabel="Named" ariaValueText="ten" />
+		<Slider defaultValue={30} factoryDefaultValue={50} disabled mini ariaLabelledBy="other" barStyles={{backgroundColor: 'red', height: 9}} fillStyles={{backgroundColor: 'blue'}}><i>in</i></Slider>
+		<Slider defaultValue={50} factoryDefaultValue={50} minValue={-20} maxValue={120} step={5} showResetButton markers={[0, 50, 100]} value={33} />
+		<Slider defaultValue={2} factoryDefaultValue={2} markers={[8, 1, 2, 4]} equidistant stickToMarkers markerPosition="below" value={3.2} showResetButton resetTooltip="Back" onMarkerRender={(m) => (m === 4 ? null : <b>{m}x</b>)} />
+		<Slider defaultValue={1.5} factoryDefaultValue={1} minValue={0.5} maxValue={3} step={0.1} showResetButton resetButtonPlacement="below" resetLabel="Go back" resetAccessory={<u>more</u>} />
+		<Slider defaultValue={1} factoryDefaultValue={1} minValue={1} maxValue={1} showResetButton resetButtonPlacement="below" />
+		<Slider defaultValue={1} factoryDefaultValue={1} markers={[5]} />
+		<div style={{height: 120}}><Slider defaultValue={30} factoryDefaultValue={1} orientation="vertical" /></div>
+	</div>
+));
+scene('forms/slider-use', () => {
+	const [a, setA] = useState(20);
+	// The empty place for tooltips comes with the tooltips.
+	useState(() => new MutationObserver(() => document.querySelector('[data-tooltip-portal-root]:empty')?.remove()).observe(document.body, {childList: true}));
+	useState(() => { for (const kind of ['slider-drag-start', 'slider-drag-end']) document.addEventListener(kind, () => log(kind)); });
+	return (
+		<div style={wide} onClick={() => log('outside')} onPointerDown={() => log('down')} onKeyDown={(e) => log('key', e.key)}>
+			<Slider defaultValue={20} factoryDefaultValue={40} value={a} step={1} onValueChange={(v) => { log('a', v); setA(v); }} showResetButton onPointerInteractionChange={(v) => log('held', v)} />
+			<Slider defaultValue={1} factoryDefaultValue={2} markers={[1, 2, 4, 8]} equidistant step={0.1} asValueChanges={(v) => log('as', v)} onValueChange={(v) => log('b', v)} stopEventPropagation showResetButton />
+			<Slider defaultValue={1} factoryDefaultValue={2} markers={[1, 2, 5]} stickToMarkers onValueChange={(v) => log('c', v)} />
+			<Slider defaultValue={a} factoryDefaultValue={2} minValue={0} maxValue={50} step={0.5} onValueChange={(v) => log('d', v)} onReset={() => log('reset')} showResetButton resetButtonPlacement="below" />
+			<Slider defaultValue={a} factoryDefaultValue={2} disabled={a > 50} onValueChange={(v) => log('e', v)} />
+			<div style={{height: 120}}><Slider defaultValue={30} factoryDefaultValue={1} orientation="vertical" onValueChange={(v) => log('f', v)} /></div>
+		</div>
 	);
 });
