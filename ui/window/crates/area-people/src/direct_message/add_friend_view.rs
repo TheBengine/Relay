@@ -62,7 +62,7 @@ pub fn AddFriendForm() -> Node {
         Some(codes::NO_USERS_WITH_FLUXERTAG_EXIST) => tr!("No user found with that username."),
         Some(codes::DISCRIMINATOR_REQUIRED) if username_only => tr!("Enter a valid username."),
         Some(codes::DISCRIMINATOR_REQUIRED) => {
-            tr!("Enter a valid username ({exampleFluxerTagFull}).", exampleFluxerTagFull = example.clone())
+            tr!("Enter a valid username ({exampleRelayTagFull}).", exampleRelayTagFull = example.clone())
         }
         _ => get_send_friend_request_error_message(code, message),
     });

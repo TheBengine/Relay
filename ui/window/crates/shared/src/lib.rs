@@ -42,6 +42,7 @@ pub mod use_channel_hover_preload;
 pub mod use_context_menu_hover_state;
 pub mod use_guild_banner_presentation;
 pub mod use_hover;
+pub mod use_member_list_visible;
 pub mod use_save_data;
 pub mod use_should_animate;
 pub mod use_sticker_animation;

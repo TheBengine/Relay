@@ -99,6 +99,10 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
     /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
     pub MEDIA_VIEWER(()) -> Node;
+    /// Shows a picture that is only on this computer large over the window.
+    pub SHOW_LOCAL_PICTURE(LocalMedia);
+    /// `EmbedVideo` of a film that is only on this computer.
+    pub LOCAL_VIDEO(LocalMedia) -> Node;
 
     // P6 area-actions
     /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
@@ -447,6 +451,14 @@ pub struct ProfilePreview {
 pub struct MenuFor<T> {
     pub about: T,
     pub on_close: view::Callback<()>,
+}
+/// A file that is to be sent, by its `blob:` address.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalMedia {
+    pub src: Str,
+    pub width: f64,
+    pub height: f64,
+    pub filename: Str,
 }
 #[derive(Clone)]
 pub struct UploadManager {
