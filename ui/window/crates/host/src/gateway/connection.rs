@@ -29,6 +29,11 @@ pub struct GuildSubscription {
     pub member_list_channels: Option<BTreeMap<Id, Vec<(u32, u32)>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_list_ops: Option<u32>,
+    // STUB: the two for threads, wanted by `ThreadSubscriptions`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threads: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_member_lists: Option<Vec<Id>>,
 }
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct MembersRequest {
