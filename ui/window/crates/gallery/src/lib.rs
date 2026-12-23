@@ -3,7 +3,14 @@
 //! The Rust controls, each shown alone, under the same names as the present
 //! window's own in `gallery/original/scenes`. `gallery/run.sh` compares them.
 
+mod avatars;
 mod button;
+mod color_picker;
+mod combobox;
+mod controls;
+mod dialogs;
+mod forms;
+mod menus;
 
 use icons::{IconStyle, Weight, ICON_STYLE};
 use std::cell::RefCell;
@@ -12,7 +19,16 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 /// A name and what it shows; the function may use hooks.
 type Scene = (&'static str, fn() -> Node);
-const SCENES: &[&[Scene]] = &[button::SCENES];
+const SCENES: &[&[Scene]] = &[
+    avatars::SCENES,
+    button::SCENES,
+    color_picker::SCENES,
+    combobox::SCENES,
+    controls::SCENES,
+    dialogs::SCENES,
+    forms::SCENES,
+    menus::SCENES,
+];
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = RefCell::default();

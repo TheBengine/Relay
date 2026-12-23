@@ -47,10 +47,10 @@ pub trait TakesAttrs: Sized {
     attributes! {
         id "id", style "style", role "role", title "title", dir "dir", lang "lang", hidden "hidden", inert "inert",
         tab_index "tabindex", draggable "draggable", content_editable "contenteditable", spell_check "spellcheck",
-        html_for "for", name "name", value "value", placeholder "placeholder", auto_focus "autofocus",
+        html_for "for", name "name", value "value", default_value "default_value", placeholder "placeholder", auto_focus "autofocus",
         auto_complete "autocomplete", auto_correct "autocorrect", auto_capitalize "autocapitalize", disabled "disabled",
         read_only "readonly", required "required", input_mode "inputmode", max_length "maxlength", min_length "minlength",
-        pattern "pattern", min "min", max "max", step "step", rows "rows", accept "accept", multiple "multiple",
+        pattern "pattern", min "min", max "max", step "step", rows "rows", wrap "wrap", accept "accept", multiple "multiple",
         href "href", target "target", rel "rel", download "download", src "src", alt "alt", width "width", height "height",
         loading "loading", decoding "decoding", r#type "type", form "form",
     }

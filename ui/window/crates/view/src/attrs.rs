@@ -133,6 +133,22 @@ impl Attrs {
         self
     }
 
+    /// As [`Attrs::merge`], but where both have a handler both run, first that of `more`, and styles are put together.
+    pub fn merge_both(self, more: Attrs) -> Self {
+        let both = more.list().iter().map(|(name, value)| {
+            let value = match (self.get(name), value) {
+                (Some(Attr::On(own)), Attr::On(handler)) => {
+                    Handler::both(Some(handler.clone()), Some(own.clone())).map_or(Attr::None, Attr::On)
+                }
+                (Some(Attr::Style(own)), Attr::Style(style)) => Attr::Style(own.clone().merge(style.clone())),
+                _ => value.clone(),
+            };
+            (name.clone(), value)
+        });
+        let both = Attrs(Some(Rc::new(both.collect())));
+        self.merge(both)
+    }
+
     pub fn without(self, names: &[&str]) -> Self {
         if !self.list().iter().any(|(name, _)| names.contains(&name.as_str())) {
             return self;

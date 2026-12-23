@@ -151,8 +151,13 @@ impl<T: MovingTag> MotionBuilder<T> {
         on_drag_over "dragover" on_drag_leave "dragleave" on_drop "drop" on_transition_end "transitionend"
     }
 
-    pub fn node(self, key: Option<Str>, rest: Attrs) -> Node {
-        let props = Props { tag: T::TAG, motion: self.motion, attrs: self.attrs.merge(rest), children: self.children };
+    /// Dashed names and `{..attrs}`, in the order they stand.
+    pub fn more(mut self, add: impl FnOnce(Attrs) -> Attrs) -> Self {
+        self.attrs = add(self.attrs);
+        self
+    }
+    pub fn node(self, key: Option<Str>) -> Node {
+        let props = Props { tag: T::TAG, motion: self.motion, attrs: self.attrs, children: self.children };
         Node::component(T::MOVING, key, Rc::new(props), Attrs::new())
     }
 }
