@@ -200,7 +200,7 @@ pub fn Combobox(value: u32, options: &'static [u32], on_change: Callback<u32>, #
                         </div>
                     </div>
                 </FocusRing>
-                <input id={format!("{id}-hidden-input")} autoComplete="list" tabIndex={-1} aria-hidden="true" readOnly={true}
+                <input id={format!("{id}-hidden-input")} autoComplete="list" tabIndex={-1} aria-hidden="true"
                     value={value.to_string()} style={hidden} />
             </div>
         </div>
