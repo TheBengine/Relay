@@ -64,7 +64,7 @@ pub fn DimmedPlaceholder(user: Option<Rc<User>>, guild: Option<Id>, is_screen: b
         jsx! { <VideoCameraIcon weight={Weight::Fill} className={styles::focusedPlaceholderIcon} data-flx={at("focused-placeholder-icon")} /> }
     };
     jsx! {
-        <div style={style! { "backgroundColor" => background, "opacity" => 1 }} className={surface}
+        <div style={style! { "background-color" => background, "opacity" => 1 }} className={surface}
             data-flx={at(if is_screen { "focused-placeholder-screen-surface" } else { "div" })}>
             <TileAvatar user={user} guild={guild} dimmed={true} flx={flx} />
         </div>
