@@ -37,4 +37,8 @@ crate::slots! {
     pub PLAY_SOUND(Str);
     /// Goes to a path of the router (`RouterUtils.transitionTo`).
     pub NAVIGATE(Str);
+    /// The name that stands first in the title of the page (`setDocumentTitleProductName`).
+    pub DOCUMENT_TITLE_PRODUCT_NAME(Str);
+    /// The font faces of a script: `non-latin`, `sc`, `tc`, `jp` or `kr`. Asked once for each.
+    pub LOAD_SCRIPT_FONT(&'static str);
 }

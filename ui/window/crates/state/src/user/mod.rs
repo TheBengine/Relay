@@ -30,6 +30,7 @@ pub mod user_message_descriptors;
 pub mod user_note;
 pub mod user_pinned_dm;
 pub mod user_profile;
+pub mod user_profile_commands;
 pub mod user_settings;
 pub mod user_settings_commands;
 pub mod user_settings_mutation_presentation;

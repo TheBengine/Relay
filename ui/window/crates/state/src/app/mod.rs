@@ -21,6 +21,7 @@ pub mod instance_snapshot_store;
 pub mod limit_context;
 pub mod limit_resolver_adapter;
 pub mod limit_utils;
+pub mod network_origin;
 pub mod product_constants;
 pub mod resettable_states;
 pub mod runtime_config;

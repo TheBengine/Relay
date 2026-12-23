@@ -1,0 +1,13 @@
+[package]
+name = "router"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+host.workspace = true
+js-sys.workspace = true
+rx.workspace = true
+view.workspace = true
+wasm-bindgen.workspace = true
+web-sys.workspace = true
