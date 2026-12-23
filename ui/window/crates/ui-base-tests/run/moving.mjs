@@ -68,17 +68,23 @@ await scene('place', 700, [[300, 1]]);
 await scene('values', 1700, [[50, 1], [200, 2]]);
 await scene('list', 900, [[250, 1], [400, 2]]);
 await scene('list', 1100, [[250, 1], [700, 2]]);
+await scene('badge', 1500, [[50, 1], [150, 0], [700, 1], [720, 2]]);
+await scene('folder', 1300, [[50, 1], [150, 0], [500, 1], [900, 0]]);
+await scene('bar', 1000, [[300, 1], [480, 0], [500, 1]]);
+await scene('pill', 800, [[400, 1]]);
+await scene('surface', 1300, [[50, 1], [150, 2], [600, 3]]);
 
 // The pointer is over both: ours is on top, so it plays the same events on theirs.
-await test('gestures', async () => {
+for (const name of ['gestures', 'pill']) await test(name, async () => {
 	await oracle('moving');
-	const run = both('gestures', 1600);
+	await page.mouse.move(10, 500);
+	const run = both(name, 1600);
 	const at = [[100, 330, 120], [500, 'down'], [700, 10, 10], [900, 'up'], [1100, 330, 120], [1200, 'down'], [1300, 'up']], start = Date.now();
 	await page.evaluate(() => { const same = e => { if (!e.isTrusted) return; const [a, b] = document.querySelectorAll('[data-k]'); if (e.target === b) a.dispatchEvent(new PointerEvent(e.type, e)); };
-		for (const kind of ['pointerenter', 'pointerleave', 'pointerdown']) document.addEventListener(kind, same, true); });
+		for (const kind of ['pointerenter', 'pointerleave', 'pointerdown', 'pointerup', 'mouseover', 'mouseout']) document.addEventListener(kind, same, true); });
 	for (const [time, x, y] of at) { await new Promise(r => setTimeout(r, time - (Date.now() - start))); typeof x === 'string' ? await page.mouse[x]() : await page.mouse.move(x, y); }
 	const seen = await run; alike(seen);
-	const scales = seen.out.map(([, , ours]) => ours.a[1]); if (Math.max(...scales) < 1.29 || !scales.some(s => Math.abs(s - 0.9) < 0.01)) throw Error('not hovered and pressed');
+	const scales = seen.out.map(([, , ours]) => ours.a[1]); if (Math.max(...scales) < 1.29 || !seen.out.some(([, , {a}]) => name === 'pill' ? a[6] > 7.9 && a[1] > 1.2 : Math.abs(a[1] - 0.9) < 0.01)) throw Error('not hovered and pressed');
 }, {page: false});
 await test('tween', async () => {
 	await page.waitForTimeout(500);

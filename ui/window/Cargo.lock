@@ -155,12 +155,14 @@ dependencies = [
  "js-sys",
  "markdown",
  "router",
+ "rustc-hash",
  "rx",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1060,6 +1062,7 @@ dependencies = [
  "icons",
  "js-sys",
  "router",
+ "rustc-hash",
  "rx",
  "ui-base",
  "view",
