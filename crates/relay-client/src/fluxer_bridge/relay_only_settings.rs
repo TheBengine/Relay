@@ -40,6 +40,8 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
         }))
         .register("audio.chain.preset", |_, params| with_draft(|draft| draft.chain_preset(params)))
         .register("audio.settings.save", audio_save)
+        .register("audio.quick.patch", audio_quick)
+        .register("audio.level", |_, _| Ok(json!(media::if_engine(|engine| engine.call_level()).unwrap_or(0.0))))
         .register("audio.listen.start", listen_start)
         .register("audio.listen.stop", listen_stop)
         .register("audio.setup.get", |_, _| {
@@ -124,6 +126,17 @@ fn audio_save(_: &mut Core, _: &Value) -> Result<Value, ApiError> {
         draft.save()
     });
     media::apply_audio(saved).map_err(|error| ApiError::failed(format!("Could not save voice settings: {error}")))?;
+    with_draft(|_| Ok(()))
+}
+
+/// The menus of a call: used and saved at once, without a "Save changes".
+fn audio_quick(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+    let saved = SETTINGS.with(|settings| {
+        let mut settings = settings.borrow_mut();
+        settings.draft.get_or_insert_with(|| AudioDraft::new(media::audio_settings())).patch_saved(params)
+    })?;
+    media::apply_audio(saved).map_err(|error| ApiError::failed(format!("Could not save voice settings: {error}")))?;
+    super::push(core, "audio");
     with_draft(|_| Ok(()))
 }
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 
 
 def main():
@@ -26,15 +27,29 @@ if((Resolve-RelayDataDirectory) -cne $normal){throw 'Environment data folder cha
 if((Resolve-RelayDataDirectory -DataDirectory 'C:\Explicit choice') -cne 'C:\Explicit choice'){
     throw 'Explicit folder must take precedence'
 }
+# A server that is closing deletes its files while the next start looks at them.
+$folder='__FOLDER__'
+$passing=Join-Path $folder 'server-runtime.json'
+Set-Content -LiteralPath $passing -Value '{}'
+$item=Get-Item -LiteralPath $passing -Force
+Remove-Item -LiteralPath $passing
+if(Test-RelayRedirect $item){throw 'A file that was just deleted is taken for a redirect'}
+$real=New-Item -ItemType Directory -Path (Join-Path $folder 'real')
+$link=New-Item -ItemType Junction -Path (Join-Path $folder 'link') -Value $real.FullName
+if(Test-RelayRedirect $real){throw 'An ordinary folder is taken for a redirect'}
+if(-not(Test-RelayRedirect (Get-Item -LiteralPath $link.FullName -Force))){throw 'A junction is not refused'}
+[IO.Directory]::Delete($link.FullName)
 'Local canonical paths and precedence passed'
 """.replace("__HELPER__", helper)
-    result = subprocess.run(
-        [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", code],
-        capture_output=True, text=True, timeout=20,
-    )
+    with tempfile.TemporaryDirectory() as folder:
+        code = code.replace("__FOLDER__", folder.replace("'", "''"))
+        result = subprocess.run(
+            [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", code],
+            capture_output=True, text=True, timeout=20,
+        )
     if result.returncode:
         raise AssertionError(result.stdout + result.stderr)
-    print(json.dumps({"windows_powershell_canonical_path": True, "argument_precedence": True}))
+    print(json.dumps({"windows_powershell_canonical_path": True, "argument_precedence": True, "deleted_file_is_no_redirect": True}))
 
 
 if __name__ == "__main__":

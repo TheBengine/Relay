@@ -86,6 +86,8 @@ pub const METHODS: &[Method] = &[
     read("audio.settings.get", "R13-R30", "Saved and draft voice settings, whether the draft differs, and the delay estimate for the draft"),
     write("audio.settings.patch", "R13-R30", "Merge a change into the draft; answers like get"),
     write("audio.settings.save", "R13-R30", "Apply the draft to calls and save it"),
+    write("audio.quick.patch", "R13-R30", "Change saved voice settings at once, as the menus of a call do; an open draft keeps its other edits; answers like get"),
+    read("audio.level", "R13", "The microphone's level in the call now (RMS after the input volume, 0 while muted or outside a call)"),
     write("audio.settings.discard", "R13-R30", "Drop the draft"),
     write("audio.settings.reset", "R33", "Reset voice and video settings to a new profile's defaults (into the draft)"),
     write("audio.chain.preset", "R22", "Apply a voice chain preset to the draft"),
