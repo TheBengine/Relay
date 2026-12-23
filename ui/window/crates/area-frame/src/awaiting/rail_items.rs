@@ -2,7 +2,9 @@
 
 //! What the rows of the rail and the hooks beside them still wait for.
 
+pub use shared::avatars::{AvatarStack, GuildAcronym, StatusAwareAvatar};
 pub use shared::controls::*;
+pub use shared::mention_badge::MentionBadgeAnimated;
 pub use shared::use_hover::use_hover;
 
 use crate::rail_preferences::{guild_folder_expanded, sidebar_preferences};

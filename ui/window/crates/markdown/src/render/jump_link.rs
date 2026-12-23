@@ -4,14 +4,15 @@
 //! Links to places in the window, drawn as pills: a channel or message, a page, a settings tab.
 
 use super::mention::channel_icon;
-use crate::guild_acronym::GuildAcronym;
 use crate::lookup::{lookup, AppLink, Channel, Guild};
 use crate::pending::open_external_url;
 use base::constants::channel_constants::channel_types;
 use base::{tr, Id};
-use css::{DirectionalIcons, Markup as styles, MessageJumpLink as pill};
-use icons::{CaretRightIcon, ChatTeardropIcon, Icon, IconRef, LockIcon, Weight};
+use css::{Markup as styles, MessageJumpLink as pill};
+use icons::{ChatTeardropIcon, Icon, IconRef, LockIcon, Weight};
+use shared::avatars::GuildAcronym;
 use state::slots::{self, OpenChannel};
+use ui::icons::directional_icons::CaretRightIcon;
 use view::prelude::*;
 
 /// What every pill is: a button, or plain text where nothing can be pressed.
@@ -62,7 +63,7 @@ fn part(flx: &'static str, icon: Node, name: Node) -> Node {
 fn divider(flx: &'static str, caret_flx: &'static str) -> Node {
     jsx! {
         <span className={pill::divider} aria-hidden="true" data-flx={flx}>
-            <CaretRightIcon className={DirectionalIcons::mirrored} weight="bold" data-flx={caret_flx} />
+            <CaretRightIcon weight="bold" data-flx={caret_flx} />
         </span>
     }
 }
@@ -80,7 +81,7 @@ fn guild_icon(guild: &Guild) -> Node {
             {guild.icon_url.is_none().then(|| jsx! {
                 <GuildAcronym
                     name={guild.name.clone()}
-                    dataFlx="messaging.markdown.renderers.link-renderer.compact-guild-mention-icon.acronym"
+                    data-flx="messaging.markdown.renderers.link-renderer.compact-guild-mention-icon.acronym"
                 />
             })}
         </span>

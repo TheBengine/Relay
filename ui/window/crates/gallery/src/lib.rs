@@ -13,6 +13,7 @@ mod forms;
 mod icon_scenes;
 mod markdown;
 mod menus;
+mod people;
 mod questions;
 mod toasts;
 
@@ -33,6 +34,7 @@ const SCENES: &[&[Scene]] = &[
     forms::SCENES,
     icon_scenes::SCENES,
     menus::SCENES,
+    people::SCENES,
     questions::SCENES,
     toasts::SCENES,
 ];

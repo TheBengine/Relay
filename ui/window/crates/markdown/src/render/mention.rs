@@ -175,7 +175,7 @@ fn user(id: &str, with: &Drawing) -> Node {
     if !slots::USER_POPOUT.is_filled() {
         return child;
     }
-    slots::USER_POPOUT.call(UserPopout { user, guild, position: "right-start", child })
+    slots::USER_POPOUT.call(UserPopout::new(user, guild, child))
 }
 
 fn role(id: &str, with: &Drawing) -> Node {

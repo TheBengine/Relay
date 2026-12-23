@@ -2,9 +2,11 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod avatars;
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod guild_banner_collapse;
+pub mod mention_badge;
 pub mod use_animated_image_url;
 pub mod use_animated_media_playback;
 pub mod use_channel_hover_preload;

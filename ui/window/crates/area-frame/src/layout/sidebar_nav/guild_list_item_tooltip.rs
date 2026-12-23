@@ -36,7 +36,7 @@ fn voice_row(guild: Id, row: SidebarVoiceRow) -> Node {
             {icon}
             <AvatarStack
                 users={row.users}
-                size={28}
+                size={28.0}
                 maxVisible={3}
                 className={styles::guildVoiceAvatarStack}
                 guildId={guild}

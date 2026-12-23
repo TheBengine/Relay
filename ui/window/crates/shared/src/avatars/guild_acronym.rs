@@ -7,7 +7,7 @@ use view::prelude::*;
 
 /// The letters a community has instead of a picture.
 #[component]
-pub fn GuildAcronym(name: Str, class_name: Option<Str>, data_flx: Option<Str>) -> Node {
+pub fn GuildAcronym(name: Str, class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
     let (acronym, scale) = use_memo(name.clone(), || {
         let acronym = Some(get_guild_acronym(&name)).filter(|acronym| !acronym.is_empty());
         let acronym = acronym.unwrap_or_else(|| GUILD_ACRONYM_FALLBACK.to_owned());
@@ -18,7 +18,7 @@ pub fn GuildAcronym(name: Str, class_name: Option<Str>, data_flx: Option<Str>) -
         <span
             className={cx![styles::acronym, class_name]}
             style={style! { "--guild-acronym-font-scale" => scale }}
-            data-flx={data_flx.unwrap_or("guild.guild-acronym.acronym".into())}
+            data-flx={rest.text("data-flx").unwrap_or("guild.guild-acronym.acronym".into())}
         >
             <span className={styles::text} data-flx="guild.guild-acronym.text">{acronym}</span>
         </span>

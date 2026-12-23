@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use state::guild::guild_count::GuildCounts;
-use state::user::locale_utils::get_formatting_locale;
-use state::user::avatar_utils::get_user_avatar_url;
 use base::constants::channel_constants::channel_types;
-use state::{slots, Channel, User};
+use state::{slots, Channel};
 use std::rc::Rc;
-use ui::components::BaseAvatar;
 use ui_base::motion::{Initial, Target, Transition, Val};
 use view::prelude::*;
 
@@ -51,112 +48,11 @@ pub fn AnimeFlx(
     Node::element(tag, None, attrs, vec![children])
 }
 
-/// ui: features/ui/components/MentionBadge.tsx
-#[component]
-pub fn MentionBadgeAnimated(mention_count: u32, #[default("medium")] size: &'static str) -> Node {
-    use css::MentionBadge as styles;
-    let badge = (mention_count > 0).then(|| jsx! {
-        <AnimeFlx tag="flx-ui-mention-badge-surface" className={styles::animatedWrapper}
-            from={Initial::from(ui_base::target! { "opacity" => 0, "scale" => 0.85 })}
-            to={ui_base::target! { "opacity" => 1, "scale" => 1 }}
-            tween={Transition::spring(500.0, 22.0)} data-flx="ui.mention-badge.mention-badge-animated.animated-wrapper">
-            <div className={cx![styles::badge, if size == "small" { styles::badgeSmall } else { styles::badgeMedium }]}
-                data-flx="ui.mention-badge.badge">
-                {format_mention_count(mention_count)}
-            </div>
-        </AnimeFlx>
-    });
-    jsx! { <>{badge}</> }
-}
-fn format_mention_count(count: u32) -> String {
-    match count {
-        100..=999 => "99+".into(),
-        1000.. => {
-            let options = r#"{"notation":"compact","maximumFractionDigits":0}"#;
-            base::time::local_number(count.into(), &get_formatting_locale(), options).replace(char::is_whitespace, "")
-        }
-        _ => base::numbers::number(count.into()),
-    }
-}
-
-/// area-community: features/guild/components/GuildAcronym.tsx; state: GuildAcronymUtils.ts (without measuring wide letters)
-#[component]
-pub fn GuildAcronym(name: Str, #[rest] rest: Attrs) -> Node {
-    use css::GuildAcronym as styles;
-    let acronym = use_memo(name.clone(), || guild_acronym(&name));
-    let font_sizes = [18.0, 18.0, 16.0, 14.0, 12.0, 10.0];
-    let font_size = font_sizes[acronym.chars().count().clamp(1, font_sizes.len()) - 1];
-    let flx = rest.text("data-flx").unwrap_or("guild.guild-acronym.acronym".into());
-    jsx! {
-        <span className={styles::acronym} style={style! { "--guild-acronym-font-scale" => format!("{:.4}", font_size / 48.0) }}
-            data-flx={flx}>
-            <span className={styles::text} data-flx="guild.guild-acronym.text">{acronym}</span>
-        </span>
-    }
-}
-/// The first letter of each word, and all signs: `Tom's Diner & Co` is `TD&C`.
-pub fn guild_acronym(name: &str) -> Str {
-    let mut short = String::new();
-    let mut in_word = false;
-    let mut rest = name.chars().peekable();
-    while let Some(letter) = rest.next() {
-        if matches!(letter, '\'' | '’') {
-            let mut after = rest.clone();
-            if after.next() == Some('s') && after.next().is_some_and(char::is_whitespace) {
-                rest.next();
-                continue;
-            }
-        }
-        let is_word = letter.is_alphanumeric() || letter == '_';
-        if !letter.is_whitespace() && !(is_word && in_word) {
-            short.push(letter);
-        }
-        in_word = is_word;
-    }
-    if short.is_empty() {
-        "?".into()
-    } else {
-        short.into()
-    }
-}
-
 /// area-community: features/guild/components/GuildBadge.tsx; an ordinary community has none.
 #[component]
 pub fn GuildBadge(features: Rc<[Str]>, badge_ids: Rc<[Str]>, visible_custom_badges: u32, on_light_surface: bool) -> Node {
     let _ = (features, badge_ids, visible_custom_badges, on_light_surface);
     Node::Empty
-}
-
-/// ui: features/ui/avatars/AvatarStack.tsx, without its profile, tooltips and the number of those left out
-#[component]
-pub fn AvatarStack(
-    users: Vec<Rc<User>>,
-    size: u32,
-    max_visible: usize,
-    class_name: Option<Str>,
-    guild_id: Option<base::Id>,
-    channel_id: Option<base::Id>,
-    #[rest] rest: Attrs,
-) -> Node {
-    use css::AvatarStack as styles;
-    let _ = (guild_id, channel_id, rest);
-    let avatars = users.iter().take(max_visible).map(|user| jsx! {
-        <div key={user.id} className={styles::avatar}>
-            <StatusAwareAvatar user={user} size={size} disablePresence={true} />
-        </div>
-    });
-    jsx! { <div className={cx![styles::container, class_name]}>{avatars.collect::<Vec<_>>()}</div> }
-}
-
-/// ui: features/ui/components/StatusAwareAvatar.tsx and Avatar.tsx
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: u32, disable_presence: bool, class_name: Option<Str>) -> Node {
-    let _ = disable_presence;
-    jsx! {
-        <BaseAvatar size={f64::from(size)} avatarUrl={get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(f64::from(size)))} className={class_name}
-            data-flx="ui.status-aware-avatar.avatar" data-flx-user-id={user.id.to_string()} data-flx-user-username={&user.username}
-            data-flx-user-name={user.display_name()} data-flx-size={size} />
-    }
 }
 
 /// ui: features/app/components/skeleton/SkeletonLine.tsx
@@ -204,18 +100,4 @@ pub fn group_dm_avatar(channel: &Rc<Channel>, size: u32) -> Node {
 /// `withLiveOnlineCount`: the member list may know of more people.
 pub fn with_live_online_count(counts: GuildCounts, live: Option<u32>) -> GuildCounts {
     GuildCounts { online_count: counts.online_count.max(live.unwrap_or(0)), ..counts }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn acronyms() {
-        for (name, short) in
-            [("The Commons", "TC"), ("Tom's Diner & Co", "TD&C"), ("  ", "?"), ("a-b c_d", "a-bc"), ("Tom's", "T's")]
-        {
-            assert_eq!(guild_acronym(name), short, "{name}");
-        }
-    }
 }

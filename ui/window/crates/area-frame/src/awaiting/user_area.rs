@@ -3,11 +3,10 @@
 //! What the user area, the bars, the hooks and the alerts ask of stores and controls that are not there yet.
 
 use base::Id;
-use state::user::{avatar_utils, nickname_utils};
+use state::user::nickname_utils;
 use state::User;
 use std::rc::Rc;
 use ui::commands::modal_commands;
-use ui::components::BaseAvatar;
 use ui::keybind_hint::KeyCombo;
 use ui_base::theme::windows_font;
 use view::prelude::*;
@@ -82,12 +81,7 @@ pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> N
     event.stop_propagation();
 }
 
-/// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: f64, status: Option<Str>) -> Node {
-    let status = status.unwrap_or_else(|| presence_status(user.id));
-    jsx! { <BaseAvatar size={size} avatar_url={avatar_utils::get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(size))} status={status} data-flx="ui.status-aware-avatar.avatar" /> }
-}
+pub use shared::avatars::StatusAwareAvatar;
 
 /// features/ui/components/NotificationDot.tsx
 #[component]
