@@ -37,6 +37,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
     pub ASK_CHANNEL_GATE(ChannelGate);
     /// Lists of invites are drawn from these.

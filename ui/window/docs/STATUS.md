@@ -156,6 +156,16 @@
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
 
+## Choices in `area-channels`
+
+- Compared with the reference: the `community/` menus, windows and the favourites have the same elements, classes and texts. What still differs: Base UI writes `pointer-events: auto` on an open submenu's parent, here it is absent; ids that are counted up.
+- Left out because the present window never shows it with Relay: stage channels, the staff-only bar, visits to communities one is not in, phone layouts, premium, debug lines, ids, following channels, link channels' own menu lines, vanity addresses and the friend list in the invite window, and everything `relayOffers` hides.
+- `SkeletonLayoutMemory` is left out: the skeleton always has its usual five rows or so, not those the community had last time.
+- Dismissed bars above the channels come back after a reload.
+- "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
+- Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
+- Not written: `UnreadChannelsContent` (the unread tab of the inbox; it draws messages, so it belongs beside the inbox in `area-messages`) and `ChannelAccessGateModal` (in no package).
+
 ## Choices in `area-frame`
 
 - `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).

@@ -167,5 +167,5 @@ pub fn FocusRing(
         merged_focus.set(attrs.handler("focusin"));
         attrs = attrs.on("focusout", managed_blur).on("focusin", managed_focus);
     }
-    child.with_attrs(attrs)
+    child.with_own_attrs(attrs)
 }

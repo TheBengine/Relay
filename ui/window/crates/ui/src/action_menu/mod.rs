@@ -19,7 +19,7 @@ pub mod use_context_menu_trigger;
 pub use context_menu::{
     use_context_menu_close, CheckboxItem, ContextMenu, MenuGroupLabel, MenuItemPrimitive, MenuSeparator, SubMenu,
 };
-pub use data_menu_renderer::{menu_group, DataMenuRenderer, MenuData, MenuEntry};
+pub use data_menu_renderer::{data_menu_items, menu_group, DataMenuRenderer, MenuData, MenuEntry};
 pub use menu_group::MenuGroup;
 pub use menu_groups::MenuGroups;
 pub use menu_item::MenuItem;
