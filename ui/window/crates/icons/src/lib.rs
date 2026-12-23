@@ -141,6 +141,12 @@ impl<I> Default for IconBuilder<I> {
         Self { props: IconProps::default(), icon: None, attrs: Attrs::new(), of: PhantomData }
     }
 }
+/// Everything else goes to the `<svg>`.
+impl<I> view::TakesAttrs for IconBuilder<I> {
+    fn attrs_mut(&mut self) -> &mut Attrs {
+        &mut self.attrs
+    }
+}
 impl<I> IconBuilder<I> {
     setters! { color: Option<Str>, mirrored: bool, alt: Option<Str>, class_name: Option<Str>, children: Node }
 
@@ -153,36 +159,17 @@ impl<I> IconBuilder<I> {
         self.props.weight = weight.into_weight();
         self
     }
-    fn attr(mut self, name: &'static str, value: impl IntoAttr) -> Self {
-        self.attrs = self.attrs.set(name, value);
+    pub fn more(mut self, add: impl FnOnce(Attrs) -> Attrs) -> Self {
+        self.attrs = add(self.attrs);
         self
     }
-    pub fn style(self, value: impl IntoAttr) -> Self {
-        self.attr("style", value)
-    }
-    pub fn width(self, value: impl IntoAttr) -> Self {
-        self.attr("width", value)
-    }
-    pub fn height(self, value: impl IntoAttr) -> Self {
-        self.attr("height", value)
-    }
-    pub fn id(self, value: impl IntoAttr) -> Self {
-        self.attr("id", value)
-    }
-    pub fn role(self, value: impl IntoAttr) -> Self {
-        self.attr("role", value)
-    }
-    pub fn on_click<M>(mut self, handler: impl view::IntoHandler<M>) -> Self {
-        self.attrs = self.attrs.on("click", handler);
-        self
-    }
-    fn show(self, icon: IconRef, key: Option<Str>, rest: Attrs) -> Node {
-        Node::component(ICON_DEF, key, std::rc::Rc::new(Shown { icon, props: self.props }), self.attrs.merge(rest))
+    fn show(self, icon: IconRef, key: Option<Str>) -> Node {
+        Node::component(ICON_DEF, key, std::rc::Rc::new(Shown { icon, props: self.props }), self.attrs)
     }
 }
 impl<I: IsIcon> IconBuilder<I> {
-    pub fn node(self, key: Option<Str>, rest: Attrs) -> Node {
-        self.show(I::ICON, key, rest)
+    pub fn node(self, key: Option<Str>) -> Node {
+        self.show(I::ICON, key)
     }
 }
 
@@ -200,9 +187,9 @@ impl IconBuilder<Chosen> {
         self.icon = Some(icon);
         self
     }
-    pub fn node(mut self, key: Option<Str>, rest: Attrs) -> Node {
+    pub fn node(mut self, key: Option<Str>) -> Node {
         match self.icon.take() {
-            Some(icon) => self.show(icon, key, rest),
+            Some(icon) => self.show(icon, key),
             None => Node::Empty,
         }
     }
