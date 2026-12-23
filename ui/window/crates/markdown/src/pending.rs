@@ -6,19 +6,6 @@ use rx::Obs;
 use std::cell::{Cell, RefCell};
 use view::prelude::*;
 
-/// `features/ui/tooltip/Tooltip.tsx`, without the tooltip itself.
-#[component]
-pub fn Tooltip(
-    text: Callback<(), Node>,
-    #[default("top")] position: &'static str,
-    #[default(0)] delay: i32,
-    max_width: Option<&'static str>,
-    children: Node,
-) -> Node {
-    let _ = (text, position, delay, max_width);
-    children
-}
-
 /// `isKeyboardActivationKey`
 pub fn is_activation_key(key: &str) -> bool {
     matches!(key, "Enter" | " " | "Space" | "Spacebar")
