@@ -420,10 +420,14 @@ name = "editor"
 version = "0.0.0"
 dependencies = [
  "base",
+ "css",
+ "indexmap",
  "js-sys",
  "markdown_ast",
+ "rustc-hash",
  "serde",
  "serde_json",
+ "ui-base",
  "view",
  "wasm-bindgen",
  "web-sys",
@@ -433,6 +437,8 @@ dependencies = [
 name = "editor-page"
 version = "0.0.0"
 dependencies = [
+ "editor",
+ "js-sys",
  "view",
  "wasm-bindgen",
 ]
