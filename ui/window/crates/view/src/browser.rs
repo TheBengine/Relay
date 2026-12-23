@@ -132,9 +132,23 @@ pub fn set_timeout(ms: i32, run: impl FnOnce() + 'static) {
     let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(run.unchecked_ref(), ms);
 }
 
+/// `await new Promise((done) => setTimeout(done, ms))`
+pub async fn sleep(ms: i32) {
+    let done = js_sys::Promise::new(&mut |done, _| {
+        let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms);
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(done).await;
+}
+
 pub fn queue_microtask(run: impl FnOnce() + 'static) {
     let run = Closure::once_into_js(move || rx::batch(run));
     window().queue_microtask(run.unchecked_ref());
+}
+
+/// Runs once in the next frame, whatever happens to the caller.
+pub fn next_frame(run: impl FnOnce() + 'static) {
+    let run = Closure::once_into_js(move |_: f64| rx::batch(run));
+    let _ = window().request_animation_frame(run.unchecked_ref());
 }
 
 /// `requestAnimationFrame`, once ([`Frame::next`]) or until dropped ([`Frame::each`]).
