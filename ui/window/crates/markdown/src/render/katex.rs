@@ -8,18 +8,19 @@ use base::constants::limit_constants::{
 };
 use base::text::utf16_len;
 use rx::Obs;
+use view::dom::own_file;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(inline_js = r#"
 let loading = null, katex = null;
-export function katex_load(done) {
+export function katex_load(style, script, done) {
 	loading ??= (async () => {
 		const sheet = new Promise((resolve, reject) => {
 			const link = document.createElement('link');
-			link.rel = 'stylesheet'; link.href = '/assets/katex/katex.css'; link.onload = resolve; link.onerror = reject;
+			link.rel = 'stylesheet'; link.href = style; link.onload = resolve; link.onerror = reject;
 			document.head.append(link);
 		});
-		await Promise.all([import('/assets/katex/katex.min.js'), sheet]);
+		await Promise.all([import(script), sheet]);
 		katex = globalThis.katex;
 	})();
 	loading.then(done, (error) => console.error('KaTeX did not load', error));
@@ -35,7 +36,7 @@ export function katex_draw(source, maxExpand, failed) {
 }
 "#)]
 extern "C" {
-    fn katex_load(done: &js_sys::Function);
+    fn katex_load(style: &str, script: &str, done: &js_sys::Function);
     fn katex_draw(source: &str, max_expand: u32, failed: &mut dyn FnMut(String)) -> Option<String>;
 }
 
@@ -85,7 +86,7 @@ pub(super) fn is_loaded() -> bool {
 
 pub(super) fn load() {
     let done = wasm_bindgen::closure::Closure::once_into_js(|| LOADED.with(|loaded| loaded.set(true)));
-    katex_load(&done.into());
+    katex_load(&own_file("katex/katex.css"), &own_file("katex/katex.min.js"), &done.into());
 }
 
 pub(super) fn draw(source: &str) -> Drawn {

@@ -30,6 +30,7 @@
 | P10 `area-profiles` | profiles and menus | menus on a person, their dialogs (nickname, note, roles, timeout, kick, ban, block), small profile, profile window, status popout, custom status, role and badge lists, reporting a message, a person or a community On the rig the 25 `people/` screens, `friends/profile-from-row` and `messages/mention-profile` have the same elements in everything laid over the page; pictures differ by 0.0 to 0.2 % of the pixels where the page below is the same. Sending a report (also twice), going back in it, a note, a role, a status, a custom status and blocking ended the same in both windows | reporting a message is written but was never opened (it waits for `MESSAGE_MENU`, P6); timeout, kick and ban were opened, not confirmed; voice activity in a profile was never seen; choices below |
 | P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); stickers never drawn; small window (picture in picture) never pressed; `compare.sh messages/`: in the 24 of 39 screens that open, nothing of this area differs except the viewer's "Reply", which waits for `MESSAGE_ABILITIES` (P6, message menus); the other 15 wait for the message menu. In `text/` a different scene now and then differs by about 370 pixels at its start and is the same when run alone (timing, cause not found); `media/forwarded` differed once by the button "Forwarded from" |
+| P6 `area-actions`: `message` | controls | the bar over a message, its menu with quick reactions, searching, translating and copying the chosen text, retrying and deleting unsent messages; the window for forwarding, which Relay never offers. Gallery: `actions/` 30 of 30. `compare.sh messages/`: all 38 screens open | "Speak message" is missing in the saved menus only because Linux has no voice of its own there. `messages/everyone`: the saved screen also has the `/poll` that `composer/slash-unknown-sent` sends, which is not run with `messages/` |
 | P6 `area-actions`: `threads` | message text | thread beside the channel, the sign below a message, list of threads with search and closed ones, new thread from a channel or a message, field, menu, settings. `compare.sh threads/`: 4 of 5 screens open, 0.959 to 0.970 of the lines the same, pictures 0.14 to 1.63 % off, what is left stands in other parts | `threads/new-from-message` waits for the message menu; the threads button once looked pressed where the saved screen does not; locked threads (Relay has none) never drawn |
 | P6 `area-actions`: `forum` | message text | list and gallery of posts, search, order, new post with preview, emojis and files, menu of a post. `compare.sh forum/`: 5 of 5 screens, no element of this part differs, pictures at most 0.04 % off. Sorting, gallery, search with and without hits, preview, emoji picker, posting with and without a picture, closing a post from its menu: 16 more moments driven against a real relay-server in both windows, all pictures the same | Relay keeps no tags or pinned posts of a forum (`messaging/threads.rs` and `routes.rs` in the bridge), and its first message has another number than the post: tags, their window, `DefaultReactionButton`, pinning, viewer from a card and the buttons below a post (`ForumPostActions`) are written but never drawn; guidelines and more than one page of posts not tried |
 | P1 to P15 | | | |
@@ -242,16 +243,58 @@
 - The layout of the sign-in pages comes from the matched route; `START_PAGE` stands on all of them. Discovery always leads away.
 - If the server does not answer at the start the window is drawn and asks again after 0.5, 1, 2, 5 and then every 10 seconds.
 - Access denied and "link unavailable" are shown through `ERROR_DIALOG`.
-- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, several accounts,
-  web push, the skeleton while loading, the menu of text fields, the badge on the app's icon.
-- Links: a thread mention with Shift opens like any other; a link into the settings passes only its tab; nothing flashes at the message yet.
-- `awaiting/` holds what has no owner yet: voice (states, restoring a call, the bar about software encoding, the push-to-talk hint), turning custom
-  CSS off, the media viewer and quick switcher being open, menus of the home, favourites and folder buttons (no slots yet), the page with
-  which "Create or join" begins, typing dots and the dot on the settings button. Custom emoji and attachment addresses in themes are not refreshed.
+- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, web push, the skeleton
+  while loading, the menu of text fields. The page of roles one picks oneself only knows "nothing to pick", which is all Relay sends.
+- Left out because Relay never asks for them: `set_layers_of_document` (windows popped out of the page) and `refresh_attachment_urls`
+  in themes (Relay signs no attachment addresses).
+- "Create" and "Join" in the menu for adding a community go straight to Relay's own flows.
+- After a restart during a call the bar offers to connect again (`state::voice::voice_session_restore`, for five minutes). Camera and
+  screen are not turned on again.
+- The window opens at the last place. It is saved only once the server has said who is signed in, and restored without a step in the history.
+- `state::messaging::tracking_url_sanitizer`: the rules are made from the source by `scripts/tracking_rules.mjs`. `tests-state/sanitize.mjs`
+  compared 9,294 addresses with the source: none differed.
+- `app/src/crash.js` draws the screen after a crash, without the wasm. It shows the final state at once, without "Checking for updates".
+- Our own files lie in `assets/own-<sum>/`, because Relay lets WebView2 keep `assets/` for a year. Ask for one with `view::dom::own_file`.
+- `view::dom::protect_storage()` hides `localStorage`, `sessionStorage`, `indexedDB` and `caches` at the start, as the present page does.
+  Use `view::dom::local_storage()`; a script must take what it needs while it loads.
 - There is one `layer_manager()` and one `overlay_stack()`, those of `ui-base`. Escape closes what lies on top across menus, windows and popouts.
 - In `view`, what a key or click heard by a `Listener` changes also has its effects run at once, as in React; handlers of `also_on` that
   come back with the attributes they were put on run once.
 - `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
+- Known differences: the box around dialogs on the sign-in pages has another `data-flx` name and one more hidden span for screen readers.
+
+## Together with Relay's Windows program
+
+What the present page and `crates/relay-client` do together. "Yes" means that our window does its part. "Program" means that the program
+does it alone, whatever page it shows. **Nothing here has run in WebView2**: "driven" means Chromium on Linux against a real relay-server,
+where `window.ipc` does not exist; "read" means that both sides were compared in the code only.
+
+| What | Same? | How we know |
+|---|---|---|
+| Server connection as frames over IPC (`web_shell_init.js` replaces `WebSocket`) | yes | read: we open an ordinary `WebSocket`, which the script replaces |
+| Page to program: `relay.invoke`, all 50 methods the present page calls | **all but one** | read: `devices.select` is never sent, so choosing a microphone, speaker or camera is only stored. Belongs to `area-calls` |
+| Program to page: `__relayHost.deliver`, answers and all topics | yes | read: every topic the present page subscribes to has a subscriber |
+| `page.up`, `page.down`, `page.error` (`page_health.js`) | yes | the script reads the page itself; our crash screens carry the names it looks for, compared with the present ones |
+| Crash screen, "Reload app", "Reset app data" | yes | driven: same elements; both buttons bring the window back |
+| Empty or broken window: recovery screen, saved page token, new profile | program | |
+| Window buttons, title bar, least size, saved size and place | program | an ordinary Windows frame; the page draws no buttons in either window |
+| Tray, closing to the tray, starting in the tray | program | the setting is in the panels, which we draw from `panel` |
+| Unread number on the taskbar | program | counted in the program |
+| Window title | yes | driven, in another thread |
+| Updates: panel, progress, button that restarts | yes | read (`area-relay`, `relay_restart.rs`); no update was run |
+| New version, old files kept by WebView2 | yes | the folder name changes with the content; built, not seen in WebView2 |
+| Invitation links, second start, invitation on the clipboard at first start (`screens`, `screens.take`) | yes | read (`relay_startup.rs`) |
+| Notifications (`people.notify`) and the click on one | yes | read (`relay_notifications.rs`) |
+| Sounds through the program | yes | read (`sounds.play`, `sounds.stop`) |
+| Saving files (`files.save`; ordinary downloads are refused) | yes | read (`file_download_utils.rs`) |
+| Links open in the browser, with the warning first | yes | driven up to `window.open`; the program does the rest |
+| Leaving the page's own address, permissions, downloads refused | program | |
+| Video frames through shared buffers | yes | read (`frame_tracks.rs`); never seen with a picture from Windows |
+| Staying signed in: accounts and tokens in the page's storage | yes | the same databases and names; driven in Chromium |
+| Storage names hidden from the page | yes | driven, the same in both |
+| Gamepads, HID and USB hidden from the page | program | we use none of them |
+| Private threads marked in messages (`direct_threads.js`) | yes | driven: messages carry the role and ids it looks for |
+| Going back to a call after a restart | yes | driven: the same bar in both |
 
 ## people/ and settings/ beside the present window
 
@@ -328,7 +371,7 @@ Compared in a real call between this window and the present one (`compare/screen
 three of a direct call.
 
 - Only Relay's own engine. Left out: the browser's voice engine with its rooms, meshes, workers and statistics, stage channels, a call
-  in several places at once, sounds on entering, moving to another region, `VoiceSessionRestore`, a call without ringing (Relay always rings).
+  in several places at once, sounds on entering, moving to another region, a call without ringing (Relay always rings).
 - Windows of their own for a call are left out: Relay never offers them (`call_windows`). `POPPED_OUT_BAR` stays empty.
 - As in the present window: this device always counts as muted in `data-lk-audio-muted`, details say "Measuring…", no volume for the sound of a stream.
 - Watching a screen: three states instead of the source's machine; it has failed after 15 s without a picture (-2303) or when it cannot be attached (-2302).

@@ -51,6 +51,8 @@ crate::slots! {
     /// Of a folder in the rail, with the communities in it.
     pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `BulkGuildSettingsMenuItems`: mute, notifications and privacy of all these communities.
+    pub BULK_GUILD_SETTINGS_MENU_ITEMS(MenuFor<Vec<Id>>) -> Node;
     /// `InviteModal` of a channel.
     pub OPEN_INVITE(Id);
     /// The bell in a channel's header.
@@ -241,10 +243,6 @@ crate::slots! {
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
     pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
-    /// `WebSearchMenuItems` for this text; a group of its own.
-    pub WEB_SEARCH_MENU_ITEMS(MenuFor<Str>) -> Node;
-    /// `TranslateMenuItems` for this text; a group of its own.
-    pub TRANSLATE_MENU_ITEMS(MenuFor<Str>) -> Node;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
@@ -322,7 +320,6 @@ crate::slots! {
     // P13 area-community
     /// `MatureMediaGateDetailsModal`: why a picture is not shown.
     pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
-    pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
     /// `InviteAcceptModal`, by the code of the invitation.
     pub ACCEPT_INVITE(Str);
     /// `GuildSettingsModal`, at a tab.

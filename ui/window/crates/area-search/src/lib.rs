@@ -14,10 +14,6 @@ use view::jsx;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
-    slots::WEB_SEARCH_MENU_ITEMS.fill(|slots::MenuFor { about, on_close }| jsx! { <shared::search_providers::WebSearchMenuItems selection_text={about} on_close={on_close} /> });
-    slots::TRANSLATE_MENU_ITEMS.fill(|slots::MenuFor { about, on_close }| {
-        jsx! { <shared::search_providers::TranslateSelectionMenuItems selection_text={about} on_close={on_close} /> }
-    });
     rules::search_history::start();
     rules::channel_search::start();
     quick::quick_switcher::start();

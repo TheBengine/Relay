@@ -55,6 +55,7 @@ pub mod system_message;
 pub mod system_message_utils;
 pub mod tasks;
 pub mod textarea_attachment_upload_cancellation;
+pub mod tracking_url_sanitizer;
 pub mod upload;
 pub mod textual_preview;
 pub mod uploading_attachment;

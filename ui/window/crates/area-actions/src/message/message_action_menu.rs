@@ -3,7 +3,7 @@
 
 //! The lines of a message's menu, in the groups and the order in which `MessageContextMenu` shows them.
 
-use super::message_action_bar::{create_thread_icon, open_message_debug};
+use super::message_action_bar::create_thread_icon;
 use super::message_action_utils::*;
 use base::constants::channel_constants::message_states;
 use base::tr;
@@ -165,7 +165,7 @@ impl Asked<'_> {
 
     fn id(&self) -> Vec<MenuEntry> {
         menu_group![state::user_settings().developer_mode().then(|| {
-            MenuEntry::action(tr!("Debug message"), self.after_close(|message, _| open_message_debug(message)))
+            MenuEntry::action(tr!("Debug message"), self.after_close(|message, _| slots::MESSAGE_DEBUG.call(message.clone())))
                 .icon(jsx! { <DebugMessageIcon size={20} /> })
         })]
     }
