@@ -3,7 +3,7 @@
 
 pub mod compact_call_view;
 mod compact_metrics;
-mod compact_resize;
+pub mod compact_resize;
 mod consolidation;
 mod control_bar;
 mod corner;

@@ -96,7 +96,7 @@ for (const u of ['/o', '/r']) {
 	const page = await context.newPage(); page.setDefaultTimeout(3000); page.errors = [];
 	page.on('pageerror', (e) => page.errors.push(e.stack ?? String(e))); page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().startsWith('Failed to load resource') ? `Failed to load resource ${m.location().url.replace(/^\w+:\/\/[^/]+/, '')}` : m.text()));
 	page.on('request', (q) => { const to = new URL(q.url()); if (to.pathname.startsWith('/api/v1/')) page.asked.push(`${q.method()} ${to.pathname.slice(7)}${to.search} ${sorted(q.postData())}`); }); page.asked = [];
-	page.open = async () => { await page.goto(base + u, { timeout: 20000 }); await page.waitForFunction(() => window.ready, null, {timeout: 30000}).catch(() => { console.log(`${u === '/o' ? 'original' : 'Rust'} does not start\n   ${page.errors.join('\n').slice(0, 3000)}`); process.exit(1); }); await page.waitForTimeout(100); page.errors.length = 0; };
+	page.open = async () => { await page.goto(base + u, { timeout: 20000 }); await page.waitForFunction(() => window.ready, null, {timeout: 30000}).catch(() => { console.log(`${u === '/o' ? 'original' : 'Rust'} does not start\n   ${page.errors.join('\n').slice(0, 6000)}`); process.exit(1); }); await page.waitForTimeout(100); page.errors.length = 0; };
 	sides.push(page);
 }
 await Promise.all(sides.map((p) => p.open()));
@@ -159,6 +159,9 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		// Something neither side found is part of the scene.
 		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));
+		// A refusal of the server that both write down is no fault.
+		const logged = (e) => /^(%c\[.*\[Error\]|HttpError: )/.test(e);
+		if (sides.every((p) => p.errors.some(logged))) sides[1].errors = sides[1].errors.filter((e) => !logged(e));
 		if (problem && show && sides[0].errors.length) problem += '\n   original says: ' + sides[0].errors.join('\n').slice(0, 1500);
 		if (sides[1].errors.length) problem += '\n   ' + sides[1].errors.join('\n').slice(0, 900);
 		if (problem) throw new Error(`after "${at}"${problem}`);

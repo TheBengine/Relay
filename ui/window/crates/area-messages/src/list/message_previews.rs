@@ -4,25 +4,17 @@
 
 use super::channel_message_stream::{render_channel_stream, ChannelStreamView};
 use crate::row::{
-    create_channel_stream, get_collapsed_group_version, is_new_message_group, ChannelMessage, MessageBehaviorOverrides,
-    MessagePreviewContext, MessagePreviewOverrides, StreamOptions,
+    create_channel_stream, get_collapsed_group_version, is_new_message_group, ChannelMessage, MessagePreviewContext,
+    MessagePreviewOverrides, StreamOptions,
 };
 use base::Id;
-use state::slots::{self, MessagePreview, MessageStreamPreview, MessagesInSettings};
+use state::slots::{self, MessageStreamPreview, MessagesInSettings};
 use state::{advanced_settings, user_settings, Channel, Message};
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
 use view::prelude::*;
 
 pub fn register() {
-    slots::MESSAGE_PREVIEW.fill(|MessagePreview { message, channel, on_heading_activate }| {
-        let readonly =
-            MessageBehaviorOverrides { disable_context_menu: true, disable_double_click: true, ..Default::default() };
-        jsx! {
-            <ChannelMessage message={message} channel={channel} previewContext={MessagePreviewContext::ListPopout}
-                behaviorOverrides={readonly} suppressMessageActions={true} onHeadingActivate={on_heading_activate} />
-        }
-    });
     slots::MESSAGES_IN_SETTINGS.fill(|MessagesInSettings { channel, messages, username_color }| {
         let compact = user_settings().get_message_display_compact();
         let overrides = username_color.map(|color| MessagePreviewOverrides { username_color: Some(color), ..Default::default() });

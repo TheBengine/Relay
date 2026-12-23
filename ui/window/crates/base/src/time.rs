@@ -209,6 +209,11 @@ pub fn days_between(a: f64, b: f64) -> i64 {
     days(a) - days(b)
 }
 
+/// Days from 1 January 1970 to a day (month from 1).
+pub fn utc_days(year: i32, month: i32, day: i32) -> i64 {
+    crate::wire::days(year.into(), month.into(), day.into())
+}
+
 /// 1:02:03 or 2:03
 pub fn duration(seconds: f64) -> String {
     let all = if seconds.is_finite() && seconds >= 0.0 { seconds as u64 } else { 0 };

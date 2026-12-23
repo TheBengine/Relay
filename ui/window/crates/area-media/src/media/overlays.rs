@@ -8,6 +8,7 @@ use base::tr;
 use state::guild::guild_mature_content_agree::MatureContentGateReason;
 use state::slots;
 use ui::alt_text_tooltip::AltTextTooltip;
+use ui::i18n::Trans;
 use ui::{FocusRing, Tooltip, TooltipPosition};
 use view::prelude::*;
 
@@ -22,7 +23,7 @@ pub fn AltTextBadge(alt_text: Option<Str>) -> Node {
             <AltTextTooltip altText={text.clone()} onPopoutToggle={on_popout_toggle}>
                 <FocusRing offset={-2.0}>
                     <button type="button" className={styles::button} aria-label={text} data-flx="channel.embeds.alt-text-badge.button">
-                        {tr!("ALT")}
+                        <Trans>{tr!("ALT")}</Trans>
                     </button>
                 </FocusRing>
             </AltTextTooltip>
@@ -73,9 +74,4 @@ pub fn MatureMediaBlurOverlay(mature: MatureMedia) -> Node {
     }
 }
 
-#[component]
-pub fn GifIndicator() -> Node {
-    jsx! {
-        <div className={css::GifIndicator::indicator} aria-hidden="true" data-flx="channel.embeds.media.gif-indicator.indicator">"GIF"</div>
-    }
-}
+pub use shared::gif_indicator::GifIndicator;

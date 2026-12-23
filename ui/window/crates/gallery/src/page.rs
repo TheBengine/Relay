@@ -2,9 +2,11 @@
 
 use crate::Scene;
 use area_messages::page::barriers::Barrier;
+use area_messages::page::mature_content_channel_gate::MatureContentChannelGate;
 use area_messages::page::ChannelHeader;
 use router::{Route, Router, RouterProvider};
-use state::slots::BarrierKind;
+use state::guild::guild_mature_content_agree::{AgreementScope, MatureContentGateReason};
+use state::slots::{self, BarrierKind, ChannelAccessGate};
 use view::prelude::*;
 
 pub const SCENES: &[Scene] = &[
@@ -20,6 +22,31 @@ pub const SCENES: &[Scene] = &[
             <Barrier kind={BarrierKind::NotMemberLongEnough(3_725_000.0)} />
             <Barrier kind={BarrierKind::TimedOut(65_000.0)} />
         </div> }
+    }),
+    ("page/gates", || {
+        let gate = |reason, scope| jsx! { <MatureContentChannelGate reason={reason} scope={scope} /> };
+        let scopes = [AgreementScope::Guild, AgreementScope::Category, AgreementScope::Channel];
+        jsx! { <div>
+            {scopes.map(|scope| gate(MatureContentGateReason::MatureContentCheckRequired, scope)).to_vec()}
+            {scopes.map(|scope| gate(MatureContentGateReason::ConsentRequired, scope)).to_vec()}
+        </div> }
+    }),
+    ("page/gate-windows", || {
+        slots::CHANNEL_ACCESS_GATE.fill(area_messages::page::modals::channel_access_gate_modal::open);
+        let open = |reason, key: &'static str| -> Box<dyn Fn()> {
+            Box::new(move || slots::CHANNEL_ACCESS_GATE.call(ChannelAccessGate {
+                channel: None,
+                channel_id: None,
+                guild_id: None,
+                reason,
+                on_confirm: None,
+                key: key.into(),
+            }))
+        };
+        super::dialogs::page(vec![
+            ("consent", open(MatureContentGateReason::ConsentRequired, "a")),
+            ("closed", open(MatureContentGateReason::MatureContentCheckRequired, "b")),
+        ])
     }),
     ("page/header", header),
     ("page/header-members", || {

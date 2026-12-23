@@ -58,8 +58,7 @@ fn SidebarThreadRow(thread: Rc<Channel>, is_last: bool, is_selected: bool) -> No
                     (muted, item_styles::channelItemMutedState)
                 ]}
                 isSelected={is_selected}
-                aria-current={is_selected.then_some("page")}
-                aria-label={&name}
+                focus={Attrs::new().set("aria-current", is_selected.then_some("page")).set("aria-label", &name)}
                 onClick={open}
                 onContextMenu={open_menu}
                 data-flx="threads.sidebar-thread-list.sidebar-thread-row.generic-channel-item.click"
