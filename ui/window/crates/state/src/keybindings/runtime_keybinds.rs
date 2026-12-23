@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/keybindings/utils/RuntimeKeybinds.ts
 
+use super::hook_shortcut_ids::hook_shortcut_id_for_action;
 use crate::input::input_keybind::{CustomKeybindEntry, KeybindConfig};
 use crate::input::keybind_commands::KeybindCommand;
 use crate::input::keybind_resolution::{is_active_custom_keybind, key_combo_has_trigger_input};
@@ -18,6 +19,16 @@ impl Deref for RuntimeKeybind {
     type Target = KeybindConfig;
     fn deref(&self) -> &KeybindConfig {
         &self.config
+    }
+}
+
+impl RuntimeKeybind {
+    pub fn source_id(&self) -> Str {
+        source_id_for_keybind(self.id.as_ref(), self.action)
+    }
+    /// `hookShortcutIdForKeybind`
+    pub fn hook_shortcut_id(&self) -> Option<String> {
+        hook_shortcut_id_for_action(self.action, &self.combo)
     }
 }
 

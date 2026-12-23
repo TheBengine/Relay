@@ -10,11 +10,14 @@ use super::keybind_resolution::*;
 use super::keybind_sync_codec::*;
 use super::keyboard_shortcut_layout_utils::*;
 use crate::keybindings::runtime_keybinds::HoldAction;
+use crate::{runtime_config, user_settings};
 use base::Str;
 use host::storage::{app, persist};
+use host::synced::preferences::KeybindSettings;
+use host::synced::{field, synced_field};
 use rx::{batch, untracked, Computed, Obs, ObsSet};
 use serde::{Deserialize, Serialize};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 use ui::keybind_hint::KeyCombo;
 
@@ -162,11 +165,6 @@ pub fn platform() -> Platform {
     Platform::default()
 }
 
-/// Whether the server says that it is its owner's own; Relay's always does.
-fn is_self_hosted() -> bool {
-    host::instance::document().is_some_and(|document| document["features"]["self_hosted"] == true)
-}
-
 type Listed = Rc<Vec<KeybindConfig>>;
 
 /// Every shortcut: the defaults, the person's own, and how the microphone is opened.
@@ -186,7 +184,6 @@ pub struct InputKeybindStore {
     start_dm_call: Obs<KeyCombo>,
     hold_sources: HoldSources,
     voice_activity_denied: Obs<Option<Resolver>>,
-    push_synced: RefCell<Option<Rc<dyn Fn(KeybindSettings)>>>,
     every: Computed<Listed>,
     defaults: Computed<Listed>,
     runtime_defaults: Computed<Listed>,
@@ -225,7 +222,6 @@ impl InputKeybindStore {
             start_dm_call: Obs::new(default_start_dm_call_combo()),
             hold_sources: HoldSources::default(),
             voice_activity_denied: Obs::new(None),
-            push_synced: RefCell::default(),
             every: Computed::new(|| {
                 let store = input_keybind();
                 Rc::new(get_default_keybinds(&Asked {
@@ -233,7 +229,7 @@ impl InputKeybindStore {
                     overlay: store.overlay.get(),
                     start_dm_call: store.start_dm_call.get(),
                     ctrl_alt: store.keeps_ctrl_alt_defaults.get(),
-                    self_hosted: is_self_hosted(),
+                    self_hosted: runtime_config().is_self_hosted(),
                 }))
             }),
             defaults: Computed::new(|| input_keybind().every.with(|every| only(every, |config| config.action.is_in_relay()))),
@@ -264,6 +260,9 @@ impl InputKeybindStore {
             .field("disableBuiltinKeybinds", &self.disable_builtin)
             .version(STORE_VERSION)
             .sync_across_tabs()
+            .start();
+        synced_field(field::KEYBINDS, self, Self::to_message, Self::apply_message)
+            .enabled(|| input_keybind().get_sync_across_devices())
             .start();
         account_keybinds().start();
         self.initialize();
@@ -495,29 +494,25 @@ impl InputKeybindStore {
 
     pub fn set_sync_across_devices(&self, value: bool) {
         if value {
-            let push = self.push_synced.borrow().clone();
-            if let Some(push) = push {
-                push(untracked(|| self.synced_settings()));
-            }
+            untracked(|| self.push_synced_keybinds());
         }
         self.sync_across_devices.set(value);
     }
 
-    /// Who writes the synced preference `keybinds` when the person turns syncing on.
-    pub fn on_push_synced(&self, push: impl Fn(KeybindSettings) + 'static) {
-        self.push_synced.replace(Some(Rc::new(push)));
+    fn push_synced_keybinds(&self) {
+        if user_settings().is_hydrated() {
+            user_settings().set_sub_preference(field::KEYBINDS, Rc::new(self.to_message()));
+        }
     }
 
-    /// `toMessage`: the synced preference `keybinds`; it counts while [`Self::get_sync_across_devices`].
-    pub fn synced_settings(&self) -> KeybindSettings {
+    fn to_message(&self) -> KeybindSettings {
         self.custom.with(|custom| to_synced_keybind_settings(custom, self.transmit_mode.get(), self.release_delay.get()))
     }
 
-    /// `applyMessage`
-    pub fn apply_synced(&self, message: KeybindSettings) {
+    fn apply_message(&self, message: &KeybindSettings) {
         let present = untracked(|| self.custom.get());
         let is_marker = |id: &Str| present.iter().any(|entry| entry.id == *id && is_builtin_disable_marker(entry));
-        let customs = message.custom_keybinds.into_iter().map(from_synced_custom_keybind).map(|entry| match &entry.action {
+        let customs = message.custom_keybinds.iter().map(from_synced_custom_keybind).map(|entry| match &entry.action {
             Some(action) if is_marker(&entry.id) && !key_combo_has_trigger_input(&entry.combo) => {
                 CustomKeybindEntry::disable_marker(action.clone(), entry.combo.global, entry.id)
             }
@@ -525,8 +520,9 @@ impl InputKeybindStore {
         });
         batch(|| {
             self.custom.set(customs.collect());
-            self.transmit_mode.set(normalize_transmit_mode(message.transmit_mode.as_deref()));
-            self.set_push_to_talk_release_delay(message.push_to_talk_release_delay_ms.unwrap_or(DEFAULT_RELEASE_DELAY_MS));
+            self.transmit_mode.set(normalize_transmit_mode(&message.transmit_mode));
+            let delay = message.push_to_talk_release_delay_ms.map_or(DEFAULT_RELEASE_DELAY_MS, f64::from);
+            self.set_push_to_talk_release_delay(delay);
         });
     }
 

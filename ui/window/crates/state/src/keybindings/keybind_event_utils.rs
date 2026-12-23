@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/keybindings/KeybindEventUtils.ts
 
-use crate::input::input_keybind::{EditableFocusShortcutBehavior, KeybindConfig};
+use crate::input::input_keybind::{platform, EditableFocusShortcutBehavior, KeybindConfig};
 use crate::input::keyboard_shortcut_layout_utils::should_prefer_layout_key;
 use base::text::utf16_len;
 use ui::keybind_hint::KeyCombo;
@@ -32,6 +32,35 @@ impl From<&view::web::KeyboardEvent> for KeyPress {
             alt_graph: event.get_modifier_state("AltGraph"),
         }
     }
+}
+
+/// What is held while a key or button goes down.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Held {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub meta: bool,
+}
+impl From<&view::web::KeyboardEvent> for Held {
+    fn from(event: &view::web::KeyboardEvent) -> Self {
+        Self { ctrl: event.ctrl_key(), alt: event.alt_key(), shift: event.shift_key(), meta: event.meta_key() }
+    }
+}
+impl From<&view::web::MouseEvent> for Held {
+    fn from(event: &view::web::MouseEvent) -> Self {
+        Self { ctrl: event.ctrl_key(), alt: event.alt_key(), shift: event.shift_key(), meta: event.meta_key() }
+    }
+}
+
+/// `comboModifiersMatch`: for buttons and held keys. Others than the combination's may be held too.
+pub fn combo_modifiers_match(combo: &KeyCombo, held: Held) -> bool {
+    let main = if platform().mac { held.meta } else { held.ctrl };
+    (!combo.ctrl_or_meta || main)
+        && (!combo.ctrl || held.ctrl)
+        && (!combo.meta || held.meta)
+        && (!combo.alt || held.alt)
+        && (!combo.shift || held.shift)
 }
 
 pub fn normalize_keyboard_shortcut_key(key: &str) -> String {

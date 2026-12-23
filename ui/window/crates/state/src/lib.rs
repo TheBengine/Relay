@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod channel;
+pub mod component_bus;
 pub mod emoji;
 pub mod expressions;
 pub mod forum;
@@ -87,6 +88,7 @@ pub use member::guild_members::guild_members;
 pub use member::member_pending_edits::member_pending_edits;
 pub use member::member_search::member_search;
 pub use member::member_sidebar::member_sidebar;
+pub use keybindings::keybind_manager::keybind_manager;
 pub use messaging::active_iframe_embed::active_iframe_embed;
 pub use messaging::chat_input_settings::chat_input_settings;
 pub use messaging::favorites::favorites;
@@ -122,6 +124,7 @@ pub use relationship::relationships::relationships;
 pub use search::autocomplete::autocomplete;
 pub use slowmode::slowmode::slowmode;
 pub use streamer_mode::streamer_mode::streamer_mode;
+pub use threads::active_composer::active_composer;
 pub use threads::channel_threads::channel_threads;
 pub use threads::thread_guilds::thread_guilds;
 pub use threads::thread_memberships::thread_memberships;
