@@ -5,7 +5,6 @@
 pub mod attachments;
 pub mod components;
 pub mod dialogs;
-pub mod forward;
 pub mod hooks;
 pub mod lexical;
 pub mod textarea;
@@ -32,7 +31,6 @@ pub fn register() {
     dialogs::register();
     slots::EMBEDDED_COMPOSER.fill(embedded_composer);
     slots::RICH_TEXT_FIELD.fill(|field| jsx! { <RichTextFormField field={field} /> });
-    slots::FORWARD_MESSAGE.fill(forward::request_message_forward);
     slots::OPEN_VOICE_MESSAGE_COMPOSER.fill(open_voice_message_composer_modal);
     slots::MESSAGE_UPLOAD_PROGRESS.fill(message_upload_progress);
     slots::UPLOAD_MANAGER.fill(upload_manager);
