@@ -7,6 +7,7 @@ pub mod buffer;
 pub mod commands;
 mod completion_popup;
 mod completions;
+mod elements;
 mod fuzzy;
 mod keys;
 pub mod lines;

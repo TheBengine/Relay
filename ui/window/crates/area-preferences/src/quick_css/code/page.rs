@@ -3,35 +3,16 @@
 //! The editor's elements, with the names and the layout that CodeMirror gives them, and where a
 //! place in the text is on the screen. All lines are drawn, not only those that are seen.
 
+pub use super::elements::{attribute, element, style, text_element, Rect};
+
 use super::buffer::{byte_at, utf16, Selected, Selection};
+use super::elements::{append, pixels, set_class};
 use super::lines::{Line, Part};
 use super::phrases::{phrase, Phrase};
 use view::prelude::*;
-use view::web::{Document, DomRect, Element, Node as DomNode, Range as DomRange};
+use view::web::{Document, Element, Node as DomNode, Range as DomRange};
 
 pub const SWATCH_FROM: &str = "data-swatch-from";
-
-#[derive(Clone, Copy, PartialEq, Debug, Default)]
-pub struct Rect {
-    pub left: f64,
-    pub right: f64,
-    pub top: f64,
-    pub bottom: f64,
-}
-impl Rect {
-    fn of(rect: &DomRect) -> Self {
-        Self { left: rect.left(), right: rect.right(), top: rect.top(), bottom: rect.bottom() }
-    }
-    pub fn of_element(element: &Element) -> Self {
-        Self::of(&element.get_bounding_client_rect())
-    }
-    fn at(self, x: f64) -> Self {
-        Self { left: x, right: x, ..self }
-    }
-    pub fn middle(self) -> f64 {
-        (self.top + self.bottom) / 2.0
-    }
-}
 
 struct Piece {
     from: usize,
@@ -62,37 +43,6 @@ pub struct Page {
     cursors: HtmlElement,
     selections: HtmlElement,
     drawn: Vec<Drawn>,
-}
-
-pub fn element(document: &Document, tag: &str, class: &str) -> HtmlElement {
-    // It belongs to the editor's own document, so `dyn_into` would refuse it.
-    let element: HtmlElement = document.create_element(tag).expect("the name of an element").unchecked_into();
-    if !class.is_empty() {
-        element.set_class_name(class);
-    }
-    element
-}
-pub fn text_element(document: &Document, tag: &str, class: &str, text: &str) -> HtmlElement {
-    let element = element(document, tag, class);
-    element.set_text_content(Some(text));
-    element
-}
-pub fn attribute(element: &Element, name: &str, value: &str) {
-    let _ = element.set_attribute(name, value);
-}
-pub fn style(element: &HtmlElement, name: &str, value: &str) {
-    if element.style().get_property_value(name).unwrap_or_default() != value {
-        let _ = element.style().set_property(name, value);
-    }
-}
-fn pixels(value: f64) -> String {
-    format!("{}px", (value * 1e4).round() / 1e4)
-}
-fn set_class(element: &Element, class: &str, on: bool) {
-    let _ = element.class_list().toggle_with_force(class, on);
-}
-fn append(parent: &DomNode, child: &DomNode) {
-    let _ = parent.append_child(child);
 }
 
 fn special(document: &Document, c: char) -> HtmlElement {

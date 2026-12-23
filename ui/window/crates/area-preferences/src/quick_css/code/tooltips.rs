@@ -43,11 +43,12 @@ pub fn place_beside(dom: &HtmlElement, at: Rect, above: bool) {
     let window = dom.owner_document().and_then(|document| document.document_element());
     let (width, height) = window.map_or((0, 0), |root| (root.client_width(), root.client_height()));
     let (width, height) = (f64::from(width), f64::from(height));
+    // As wide as its contents only once it stands free.
+    style(dom, "position", "fixed");
     let own = Rect::of_element(dom);
     let (own_width, own_height) = (own.right - own.left, own.bottom - own.top);
     let (over, under) = (at.top, height - at.bottom);
     let above = if above { over >= own_height || over > under } else { under < own_height && over > under };
-    style(dom, "position", "fixed");
     style(dom, "left", &format!("{}px", at.left.min(width - own_width).max(0.0)));
     style(dom, "top", &format!("{}px", if above { at.top - own_height } else { at.bottom }));
     let _ = dom.class_list().toggle_with_force("cm-tooltip-above", above);

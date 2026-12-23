@@ -7,15 +7,13 @@ use super::{counted, report, said_done, use_file_field};
 use base::{texts, tr};
 use css::ThemesTab as styles;
 use shared::confirm_modal::ConfirmModal;
-use state::user::nickname_utils::format_name_for_streamer_mode;
-use state::{runtime_config, users};
 use ui::commands::modal_commands;
 use ui::dialogs::alerts::show_generic_error_modal;
 use ui::dialogs::shared::SettingsSection;
 use ui::{Button, ButtonVariant};
 use ui_base::theme::{set_custom_theme_css, theme_library};
 use view::prelude::*;
-use view::web::{File, Url};
+use view::web::File;
 use wasm_bindgen_futures::JsFuture;
 
 fn action_row(title: Str, description: Str, control: Node) -> Node {
@@ -84,8 +82,7 @@ pub fn ShareAndBackUpSection() -> Node {
         "theme-settings.share-and-back-up-section.input.import-library.file",
         import_library,
     );
-    let username = users().current_user().map(|user| format_name_for_streamer_mode(&user.username)).unwrap_or_default();
-    let instance = Url::new(&runtime_config().web_app_endpoint()).map(|url| url.host()).unwrap_or_default();
+    let (username, instance) = crate::account_labels();
     let reset_description = tr!(
         "Deletes the quick CSS for {username} on {instanceName}, and every saved theme, asset and local file reference on this device.",
         username = username,

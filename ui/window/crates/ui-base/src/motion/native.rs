@@ -28,6 +28,13 @@ fn list(items: impl IntoIterator<Item = JsValue>) -> JsValue {
     items.into_iter().collect::<js_sys::Array>().into()
 }
 
+/// Every window and frame counts from when its own page came; how much later than ours that was.
+fn clock_offset(element: &HtmlElement) -> f64 {
+    let origin = |window: web_sys::Window| Some(window.performance()?.time_origin());
+    let theirs = element.owner_document().and_then(|document| origin(document.default_view()?));
+    theirs.zip(origin(view::dom::window())).map_or(0.0, |(theirs, ours)| theirs - ours)
+}
+
 impl Native {
     pub(crate) fn new(
         element: &HtmlElement,
@@ -56,9 +63,10 @@ impl Native {
         set("iterations", timing.turns.into())?;
         set("direction", if timing.back { "alternate" } else { "normal" }.into())?;
         set("fill", "both".into())?;
-        let animate = js_sys::Reflect::get(element, &"animate".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
-        let animation: web_sys::Animation = animate.call2(element, &keyframes, &options).ok()?.dyn_into().ok()?;
-        animation.set_start_time(Some(timing.start));
+        // Those of a frame or another window are of its own classes.
+        let animate = js_sys::Reflect::get(element, &"animate".into()).ok()?.unchecked_into::<js_sys::Function>();
+        let animation: web_sys::Animation = animate.call2(element, &keyframes, &options).ok()?.unchecked_into();
+        animation.set_start_time(Some(timing.start - clock_offset(element)));
         let mut finished = finished;
         let finished = Closure::<dyn FnMut()>::new(move || rx::batch(&mut finished));
         animation.set_onfinish(Some(finished.as_ref().unchecked_ref()));

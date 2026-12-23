@@ -589,3 +589,32 @@ fn query(css: &str, pieces: &[Piece]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn format(css: &str) -> String {
+        format_css(css, "  ", 2)
+    }
+
+    #[test]
+    fn puts_every_declaration_on_a_line() {
+        assert_eq!(format(".a{color:RED;margin:0 auto}"), ".a {\n  color: RED;\n  margin: 0 auto;\n}\n");
+        assert_eq!(format(".b .c,#d{top:0}"), ".b .c,\n#d {\n  top: 0;\n}\n");
+    }
+
+    #[test]
+    fn indents_what_stands_inside() {
+        assert_eq!(
+            format("@media (max-width:600px){.a{color:#00f8}}"),
+            "@media (max-width: 600px) {\n  .a {\n    color: #00f8;\n  }\n}\n"
+        );
+    }
+
+    #[test]
+    fn leaves_what_is_tidy_alone() {
+        let tidy = "/* mine */\n.a {\n  color: red;\n}\n\n.b {\n  top: 1px;\n}\n";
+        assert_eq!(format(tidy), tidy);
+    }
+}

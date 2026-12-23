@@ -50,7 +50,7 @@ pub fn current_variable_value(name: &str) -> String {
     let computed = root.and_then(|root| dom::window().get_computed_style(&root).ok().flatten());
     computed.and_then(|style| style.get_property_value(name).ok()).unwrap_or_default().trim().to_owned()
 }
-fn shown_value(name: &str) -> String {
+pub fn shown_value(name: &str) -> String {
     let value = current_variable_value(name);
     if value.is_empty() || !is_color_variable(name) {
         return value;
