@@ -2,6 +2,7 @@
 
 pub mod channel_groups;
 pub mod channel_item;
+pub mod channel_item_core;
 pub mod channel_item_content;
 pub mod channel_list_content;
 pub mod channel_move_operation;

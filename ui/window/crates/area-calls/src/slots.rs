@@ -2,6 +2,7 @@
 
 //! What the other areas see of the call.
 
+use crate::menus::{copy_voice_diagnostics, voice_participant_menu_item};
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
 use crate::components::call_view::compact_call_view::channel_compact_call_surface;
 use crate::components::call_view::stream_header_info::CompactVoiceCallStreamHeaderInfo;
@@ -125,5 +126,7 @@ pub fn fill() {
         .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
     CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
     VOICE_AUDIO_SETTINGS_MENU.fill(voice_audio_settings_menu);
+    VOICE_PARTICIPANT_MENU_ITEM.fill(voice_participant_menu_item);
+    COPY_VOICE_DIAGNOSTICS.fill(|()| copy_voice_diagnostics());
     CALL_ENCRYPTED.fill(|channel| connection().channel() == Some(channel) && is_channel_call_encrypted(channel));
 }

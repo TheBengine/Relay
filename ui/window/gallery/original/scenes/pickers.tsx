@@ -14,6 +14,7 @@ import {Popouts} from '@app/features/ui/popover/PopoverPopouts';
 import {ExpressionInfoCard} from '@app/features/expressions/components/ExpressionInfoCard';
 import {ExpressionHoverTooltipContent} from '@app/features/expressions/components/ExpressionHoverTooltipContent';
 import {ExpressionInfoPopout} from '@app/features/expressions/components/ExpressionInfoPopout';
+import {AddGuildStickerModal} from '@app/features/expressions/components/modals/AddGuildStickerModal';
 import {AddFavoriteMemeModal} from '@app/features/expressions/components/modals/AddFavoriteMemeModal';
 import {EmojiListHeader, EmojiListItem} from '@app/features/emoji/components/emojis/EmojiListItem';
 import {StickerGridItem} from '@app/features/emoji/components/stickers/StickerGridItem';
@@ -24,6 +25,7 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {type ReactElement, useEffect, useState} from 'react';
 import texts from '../../texts/pickers.json';
+import picture from '../../texts/sticker.json';
 import saved from '../../texts/saved.json';
 import {Page as Windows} from './dialogs';
 import {answers, log, scene} from '../scene';
@@ -151,3 +153,15 @@ const community = (emojis: boolean) => () => {
 };
 for (const more of ['', '-rename']) scene(`pickers/community-emojis${more}`, community(true));
 for (const more of ['', '-edit']) scene(`pickers/community-stickers${more}`, community(false));
+const files = {
+	small: () => new File([Uint8Array.from(atob(picture.png), (c) => c.charCodeAt(0))], 'my cat!.png', {type: 'image/png'}),
+	large: () => new File([`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">${' '.repeat(6_000_000)}</svg>`], 'large.svg', {type: 'image/svg+xml'}),
+};
+scene('pickers/add-sticker', () => {
+	fill();
+	const open = (make: () => File) => () => {
+		const file = make();
+		ModalCommands.push(modal(() => <AddGuildStickerModal guildId="5000000000000000001" file={file} onSuccess={() => log('added')} />));
+	};
+	return <Windows all={{small: open(files.small), large: open(files.large)}} />;
+});

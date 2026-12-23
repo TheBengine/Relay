@@ -2,8 +2,8 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
-use crate::guild::guild_commands::GuildBan;
 use crate::expressions::guild_sticker::GuildSticker;
+use crate::guild::guild_commands::GuildBan;
 use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
@@ -33,6 +33,8 @@ crate::slots! {
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
+    /// `ChannelItemCore`: the row of a text channel that is not there, for "Appearance".
+    pub CHANNEL_ITEM_PREVIEW(ChannelItemPreview) -> Node;
     pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
@@ -74,6 +76,8 @@ crate::slots! {
     pub ADD_FRIENDS_TO_GROUP(Id);
     /// The group and the person whose name in it changes.
     pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// `MuteDMMenuItem`
+    pub MUTE_DM_MENU_ITEM(MenuFor<Rc<Channel>>) -> Node;
     /// Asks first.
     pub LEAVE_GROUP(Id);
     /// Asks whether to close this direct conversation, with the name it is called by.
@@ -96,6 +100,8 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// Messages nobody sent, one after another, as "Appearance" and "Accessibility" show them.
+    pub MESSAGES_IN_SETTINGS(MessagesInSettings) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -216,8 +222,6 @@ crate::slots! {
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
-    /// `StickerContextMenuItems` of a sticker of this community.
-    pub STICKER_MENU(MenuFor<(Id, base::wire::Sticker)>) -> Node;
     /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
     pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.
@@ -269,6 +273,10 @@ crate::slots! {
     /// A line about a person that several menus have.
     pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
+    /// `ManageRolesMenuItem`: the roles of somebody in a community, as a submenu.
+    pub MANAGE_ROLES_MENU_ITEM((Id, Id)) -> Node;
+    /// What several menus of a person do.
+    pub PERSON_ACTION(PersonAction);
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
     /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
@@ -559,6 +567,10 @@ pub struct RichTextFieldHandle {
 pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+    /// Where it will be used: its community's own emojis come along.
+    pub channel: Option<Id>,
+    /// Those used as reactions stand first (`usageHistory`).
+    pub as_reaction: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {
@@ -644,6 +656,18 @@ pub enum PreviewPlace {
     Question,
     /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
     Inbox(Option<Callback>),
+}
+#[derive(Clone)]
+pub struct MessagesInSettings {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<[Rc<Message>]>,
+    pub username_color: Option<Str>,
+}
+#[derive(Clone)]
+pub struct ChannelItemPreview {
+    pub name: Str,
+    pub typing_indicator: Node,
+    pub class_name: Str,
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {
@@ -945,6 +969,23 @@ pub struct UserMenuItem {
     pub user: Rc<User>,
     pub guild: Option<Id>,
     pub on_close: view::Callback<()>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PersonActionKind {
+    /// Opens the direct conversation; asks first about somebody who is blocked.
+    Message,
+    ChangeNickname,
+    Timeout,
+    RemoveTimeout,
+    Kick,
+    Ban,
+}
+#[derive(Clone)]
+pub struct PersonAction {
+    pub kind: PersonActionKind,
+    pub user: Rc<User>,
+    /// Only `Message` goes without a community.
+    pub guild: Option<Id>,
 }
 #[derive(Clone)]
 pub enum ReportAbout {

@@ -4,7 +4,7 @@
 
 mod channel;
 mod dialogs;
-mod expressions;
+pub mod expressions;
 mod forum;
 mod guild;
 mod invite_accept_modal;

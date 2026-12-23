@@ -6,7 +6,8 @@ use super::tile_info::{use_viewers, TileMetadata, TilePills};
 use super::tile_parts::{get_placeholder_avatar_color, CameraHiddenOverlay, DimmedPlaceholder, ScreenShareBufferingFrame, TileAvatar, WatchStreamOverlay};
 use super::tracks::TrackRef;
 use super::video::{use_own_screen_share_preview, VideoTrack};
-use crate::awaiting::{open_voice_participant_menu, stream_preview, DeviceGroup, MenuSource, MenuSurface, VoiceParticipantMenu};
+use crate::awaiting::stream_preview;
+use crate::menus::{DeviceGroup, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
 use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
@@ -203,7 +204,7 @@ pub fn VoiceParticipantTile(
         (false, ..) if is_camera_active => MenuSource::Camera,
         (false, ..) => MenuSource::Participant,
         (_, true, _) => MenuSource::OwnScreenShare,
-        (_, _, true) => MenuSource::WatchedScreenShare { has_audio: false, on_stop_watching: stop_watching.clone() },
+        (_, _, true) => MenuSource::WatchedScreenShare { on_stop_watching: stop_watching.clone() },
         _ => MenuSource::UnwatchedScreenShare { on_watch: start_watching.clone() },
     };
     let is_grouped_item = is_current_user
@@ -213,9 +214,7 @@ pub fn VoiceParticipantTile(
         let Some(user) = user.clone() else { return };
         open_voice_participant_menu(&e, VoiceParticipantMenu {
             user,
-            participant_name: name.clone(),
             guild,
-            channel: channel_id,
             connection: Some(connection_id.clone()),
             surface: MenuSurface::CallTile,
             source: menu_source.clone(),
