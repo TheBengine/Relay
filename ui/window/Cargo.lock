@@ -974,6 +974,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-host"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "rx",
+ "serde_json",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "tests-page"
 version = "0.0.0"
 dependencies = [

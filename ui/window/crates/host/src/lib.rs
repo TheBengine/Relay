@@ -7,6 +7,7 @@ pub mod account_work;
 pub mod client_info;
 pub mod gateway;
 pub mod http;
+pub mod instance;
 mod listeners;
 pub mod log;
 pub mod relay;

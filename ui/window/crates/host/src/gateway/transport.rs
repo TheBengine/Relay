@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(super) enum Heard {
     Open,
     Text(String),
@@ -82,6 +83,7 @@ mod browser {
 pub(super) use still::open;
 
 #[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) mod still {
     use super::{Heard, Rc, Transport};
     use std::cell::{Cell, RefCell};

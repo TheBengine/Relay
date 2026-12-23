@@ -337,6 +337,7 @@ impl Connection {
         }
     }
 
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     /// The page can be seen again, or the network is back (`at_once`).
     pub(crate) fn probe(&self, reason: &str, at_once: bool) {
         if let Some(socket) = self.socket() {
@@ -344,6 +345,7 @@ impl Connection {
         }
     }
 
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn force_reconnect(&self, reason: &str) {
         if let Some(socket) = self.socket() {
             socket.force_reconnect(reason);
