@@ -17,6 +17,7 @@ mod events;
 mod handle;
 mod hooks;
 mod instance;
+mod make;
 mod node;
 mod schedule;
 mod takes;

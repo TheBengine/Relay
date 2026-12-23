@@ -1,0 +1,2 @@
+A new line here measures again on GitHub (rust-window-speed.yml).
+1: after the repair of the 100 ms wait (62825c0e)

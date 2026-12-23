@@ -14,7 +14,9 @@ let failed = 0; const only = process.argv[3];
 const test = async (name, f) => { if (only && only !== name) return; errors.length = 0; await page.evaluate(n => { t.take_log(); t.show(n, document.querySelector('main')); }, name); 
 	try { await f(); if (errors.length) throw Error(errors.join('\n')); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message ?? e).slice(0, 900) + '\n' + errors.join('\n').slice(0, 1500)); }
 	await page.evaluate(() => t.clear()).catch(() => {}); };
-const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(v)); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
+// The order in which an element's attributes were written says nothing.
+const tidy = v => typeof v === 'string' ? v.replace(/<([\w-]+)((?: [\w:-]+="[^"]*")+)/g, (_, tag, all) => `<${tag}${all.match(/ [\w:-]+="[^"]*"/g).sort().join('')}`) : v;
+const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(tidy(v))); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
 const log = () => page.evaluate(() => t.take_log()), html = s => page.evaluate(s => document.querySelector(s).outerHTML, s), text = s => page.evaluate(s => document.querySelector(s).textContent, s);
 await test('counter', async () => { is(await html('#count'), '<button id="count" class="base">Clicked 0 times</button>'); await page.click('#count'); is(await text('#count'), 'Clicked 1 time');
 	await page.click('#count'); await page.click('#count'); is(await html('#count'), '<button id="count" class="base many" disabled="">Clicked 3 times</button>');
@@ -43,6 +45,8 @@ await test('pages', async () => { const shown = () => page.evaluate(() => [locat
 	await page.evaluate(() => { t.go_back(); t.go_to('/channels/3/'); }); await settle(); is(await shown(), '/channels/3 guild3/'); is(await log(), 'guard left:9 guard left:8 -channel', 'back first, then the new page');
 	await page.evaluate(() => t.go_to('/closed')); await settle(); is(await shown(), '/closed none/'); await page.goBack(); await settle(); is(await shown(), '/channels/3 guild3/');
 	await page.evaluate(() => t.go_to('/nowhere')); await settle(); is(await shown(), '/nowhere none/'); is(await page.evaluate(() => { let kept; addEventListener('click', e => { kept = e.defaultPrevented; e.preventDefault(); }, {once: true}); document.querySelector('#out').click(); return kept; }), false); });
+await test('unsteady', async () => { is(errors.length, 0); await page.click('#unsteady'); is(await text('#unsteady'), 'early'); await page.click('#unsteady'); is(await text('#unsteady'), '7'); await page.waitForTimeout(20);
+	const said = errors.splice(0); is(said.length, 1, 'said once'); is(/^Unsteady calls fewer hooks than in its first render, without .*lib\.rs:\d+/.test(said[0]), true, said[0]); });
 await test('many', async () => { const ms = await page.evaluate(() => { const m = document.querySelector('#many'), out = []; for (let i = 0; i < 7; i++) { const s = performance.now(); m.click(); out.push(performance.now() - s); } return out.sort((a, b) => a - b)[3]; }); is(await page.evaluate(() => document.querySelector('.row').dataset.n), '7000'); console.log(`     1,000 new rows: ${ms.toFixed(1)} ms script`); });
 await test('first', async () => { await page.waitForTimeout(30); is(await log(), 'ref'); });
 await browser.close(); server.close(); process.exit(failed ? 1 : 0);

@@ -38,6 +38,9 @@ pub struct CommunityView<'a> {
     pub channel_rules: &'a HashMap<String, Vec<ChannelPermission>>,
     /// `GET /api/members`, when this account moderates.
     pub admin_members: Option<&'a [AdminMember]>,
+    /// The person's own `mention_flags` here ("Reply mention preference"),
+    /// kept on this PC.
+    pub reply_mention: u8,
     /// First-seen time for objects Relay keeps no creation time for.
     pub now_ms: u64,
 }

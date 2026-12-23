@@ -3,6 +3,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tests-page", "tests-host", "tests-keys", "tests-state"]
+exclude = ["libraries"]
 
 [workspace.package]
 version = "0.0.0"
@@ -117,7 +118,8 @@ web-sys = { version = "0.3", features = [
   "HtmlDocument",
   "HtmlElement",
   "HtmlFormElement",
-  "HtmlImageElement",
+  "HtmlIFrameElement",
+    "HtmlImageElement",
   "HtmlInputElement",
   "HtmlLabelElement",
   "HtmlMediaElement",
@@ -215,7 +217,8 @@ web-sys = { version = "0.3", features = [
   "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit", "EventTarget", "File", "FileList",
   "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement",
   "HtmlAudioElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument",
-  "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement",
+  "HtmlElement", "HtmlFormElement", "HtmlIFrameElement",
+    "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement",
   "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement",
   "HtmlVideoElement", "IdleDeadline", "IdleRequestOptions", "ImageBitmap", "ImageData", "InputEvent",
   "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent",
@@ -240,7 +243,8 @@ web-sys = { version = "0.3", features = [
   "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",
   "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap", "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit",
   "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement", "HtmlAudioElement",
-  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
+  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument", "HtmlElement", "HtmlFormElement", "HtmlIFrameElement",
+    "HtmlImageElement", "HtmlInputElement",
   "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement",
   "ImageBitmap", "ImageData", "InputEvent", "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "KeyboardEventInit",
   "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList", "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort",
@@ -254,6 +258,10 @@ web-sys = { version = "0.3", features = [
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
+
+# Three lines shorter than the published one: libraries/README.md.
+[patch.crates-io]
+serde_json = { path = "libraries/serde_json" }
 
 [profile.dev]
 debug = "line-tables-only"

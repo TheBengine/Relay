@@ -33,9 +33,12 @@ impl Drop for Disposer {
 
 /// Runs `f` now and again whenever something it read changes.
 pub fn autorun(f: impl Fn() + 'static) -> Disposer {
+    autorun_of(Rc::new(f))
+}
+
+fn autorun_of(f: Rc<dyn Fn()>) -> Disposer {
     let observer = Rc::new_cyclic(|this: &Weak<Observer>| {
         let this = this.clone();
-        let f = Rc::new(f);
         let again = f.clone();
         let observer = Observer::new(move || {
             if let Some(observer) = this.upgrade() {

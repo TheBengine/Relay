@@ -161,6 +161,7 @@ static EMPTY: std::sync::LazyLock<Community> = std::sync::LazyLock::new(Communit
 fn view_of<'a>(
     bootstrap: &'a Bootstrap,
     community: &'a Community,
+    reply_mention: u8,
     now_ms: u64,
 ) -> CommunityView<'a> {
     CommunityView {
@@ -168,8 +169,15 @@ fn view_of<'a>(
         categories: &community.categories,
         channel_rules: &community.rules,
         admin_members: community.members.as_deref(),
+        reply_mention,
         now_ms,
     }
+}
+
+/// The person's own "Reply mention preference" in one community.
+fn reply_mention(core: &mut Core, server_id: &str) -> u8 {
+    let guild = guild_id(core, server_id);
+    super::people::reply_mention(core, &guild)
 }
 
 /// The pure layer's answer for `request`, with views over every signed-in
@@ -177,6 +185,10 @@ fn view_of<'a>(
 fn plan_for(core: &mut Core, request: &Request) -> Option<Plan> {
     let bootstraps: Vec<Bootstrap> = core.servers().to_vec();
     let now = core.now_ms();
+    let mentions: Vec<u8> = bootstraps
+        .iter()
+        .map(|b| reply_mention(core, &b.server_id))
+        .collect();
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         let State {
@@ -186,7 +198,11 @@ fn plan_for(core: &mut Core, request: &Request) -> Option<Plan> {
         } = &mut *state;
         let views: Vec<CommunityView> = bootstraps
             .iter()
-            .map(|b| view_of(b, communities.get(&b.server_id).unwrap_or(&EMPTY), now))
+            .zip(mentions)
+            .map(|(b, mention)| {
+                let community = communities.get(&b.server_id).unwrap_or(&EMPTY);
+                view_of(b, community, mention, now)
+            })
             .collect();
         routes::route(request, core.ids(), &views, handles)
     })
@@ -200,10 +216,11 @@ fn with_view<T>(
 ) -> Option<T> {
     let bootstrap = core.server(server_id)?.clone();
     let now = core.now_ms();
+    let mention = reply_mention(core, server_id);
     Some(STATE.with(|state| {
         let state = state.borrow();
         let community = state.communities.get(server_id).unwrap_or(&EMPTY);
-        f(core, &view_of(&bootstrap, community, now))
+        f(core, &view_of(&bootstrap, community, mention, now))
     }))
 }
 
@@ -404,6 +421,16 @@ fn carry_out(
                 data: settings.clone(),
             });
             finish(core, existing, Response::ok(settings))
+        }
+        Plan::ReplyMention { server_id, flags } => {
+            let guild = guild_id(core, &server_id);
+            super::people::set_reply_mention(core, &guild, flags);
+            let member = with_view(core, &server_id, |core, view| {
+                let own = view.bootstrap.user.clone();
+                model::member(core.ids(), view, &own)
+            });
+            let response = member.map_or_else(not_connected, Response::ok);
+            finish(core, existing, response)
         }
         Plan::Report { server_id, report } => {
             let mut body = json!({
@@ -897,5 +924,59 @@ mod invite_address_tests {
         assert_eq!(invite_address(local, None, || None), Err(NOT_SHARED_YET));
         let remote = "https://relay.example.org";
         assert_eq!(invite_address(remote, None, || None).unwrap(), remote);
+    }
+}
+
+#[cfg(test)]
+mod reply_mention_tests {
+    use super::*;
+
+    #[test]
+    fn a_community_preference_is_saved_and_comes_back_with_the_guild() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::for_test(
+            dir.path(),
+            serde_json::from_value(json!({
+                "server_name": "Server",
+                "server_id": "srv",
+                "user": {"id": "me", "username": "benjamin", "role": "member"},
+                "members": [
+                    {"id": "me", "username": "benjamin", "role": "member"},
+                    {"id": "friend", "username": "alice", "role": "member"}
+                ],
+                "channels": [], "voice_members": []
+            }))
+            .unwrap(),
+        );
+        let id = guild_id(&mut core, "srv");
+        let request = Request {
+            method: "PATCH".into(),
+            path: format!("/guilds/{id}/members/@me"),
+            query: vec![],
+            raw: Default::default(),
+            body: json!({"mention_flags": 2}),
+        };
+        let Some(Outcome::Now(answer)) = rest(&mut core, &request) else {
+            panic!("no answer at once")
+        };
+        assert_eq!(answer.status, 200, "{:?}", answer.body);
+        assert_eq!(answer.body["mention_flags"], 2);
+        assert_eq!(answer.body["user"]["username"], "benjamin");
+
+        // READY and GUILD_CREATE carry it, for the person alone.
+        let bootstrap = core.server("srv").unwrap().clone();
+        let scope = Scope {
+            server_id: "srv",
+            own_user_id: "me",
+            now_ms: 1,
+        };
+        let mut shown = relay_fluxer_bridge::world::guild(&scope, core.ids(), &bootstrap);
+        guild(&mut core, "srv", &mut shown);
+        for member in shown["members"].as_array().unwrap() {
+            let own = member["user"]["username"] == "benjamin";
+            assert_eq!(member["mention_flags"].as_u64().unwrap_or(0), if own { 2 } else { 0 });
+        }
+        let saved = relay_fluxer_bridge::people::local::Local::open(dir.path()).unwrap();
+        assert_eq!(saved.reply_mention(&id), 2);
     }
 }

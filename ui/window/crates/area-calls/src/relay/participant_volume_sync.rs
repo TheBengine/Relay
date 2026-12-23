@@ -62,6 +62,8 @@ impl ParticipantVolumeSync {
     }
 
     fn push(&'static self) {
+        // Every change counts, also when nobody was known yet.
+        participant_volume().follow();
         let known: Vec<(Id, f64)> = self.relay.borrow().iter().map(|(user, volume)| (*user, *volume)).collect();
         for (user, at_relay) in known {
             let volumes = participant_volume();

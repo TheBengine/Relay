@@ -24,6 +24,8 @@
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P6 `area-actions`, pins and inbox | messages and inbox | pinned messages with resizing, inbox with mentions, bookmarks and unread channels: the six `channel/` screens open | the action bar on the messages shown there. In the saved `channel/pins` the pin button is not yet lit; the present window lights it when run again |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P13 | Relay's screens | `area-community`: community settings (overview, roles, activity log, emojis, stickers, webhooks, invites, bans), channel, forum and category settings, the window that accepts an invitation. the 36 screens of `community-settings/` and `channel-settings/` that show these differ in at most 0.82 % of the pixels, mostly times and log entries of the test itself | not tried: files dragged in, the invitation window against the present one, uploading against a real server |
+| P12 | Relay's screens | `area-preferences`: appearance, themes, chat, accessibility, language, shortcuts, advanced, and the quick CSS editor with its own code field, formatter, suggestions, checks, outline, element picker, docking and separate window. The 7 `settings/quick-css-` screens differ inside the editor by at most 0.016 % of the pixels. 25 actions in the editor were run beside the present window (search, menus, formatting, undo, docking, resizing, picking, separate window): the pictures are the same but for the points below | WebView2; importing files from Windows; composing with an input method; screen readers |
 | P13 | Relay's screens | `area-community`: community settings (overview, roles, activity log, emojis, stickers, webhooks, invites, bans), channel, forum and category settings, the window that accepts an invitation. the 36 screens of `community-settings/` and `channel-settings/` that show these differ in at most 0.82 % of the pixels, mostly times and log entries of the test itself What they do: 35 steps (name and icon of a community, roles, emojis, webhooks, invitations, permissions, saving text, voice, forum and category channels, banning and lifting a ban, deleting a channel) driven in both windows with `scripts/compare-live.sh manage/`; Relay is asked the same apart from the two points below | not tried: files dragged in, the invitation window against the present one, moving roles by dragging |
 | P10 `area-profiles` | profiles and menus | menus on a person, their dialogs (nickname, note, roles, timeout, kick, ban, block), small profile, profile window, status popout, custom status, role and badge lists, reporting a message, a person or a community On the rig the 25 `people/` screens, `friends/profile-from-row` and `messages/mention-profile` have the same elements in everything laid over the page; pictures differ by 0.0 to 0.2 % of the pixels where the page below is the same. Sending a report (also twice), going back in it, a note, a role, a status, a custom status and blocking ended the same in both windows | reporting a message is written but was never opened (it waits for `MESSAGE_MENU`, P6); timeout, kick and ban were opened, not confirmed; voice activity in a profile was never seen; choices below |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); stickers never drawn; small window (picture in picture) never pressed; `compare.sh messages/`: in the 24 of 39 screens that open, nothing of this area differs except the viewer's "Reply", which waits for `MESSAGE_ABILITIES` (P6, message menus); the other 15 wait for the message menu. In `text/` a different scene now and then differs by about 370 pixels at its start and is the same when run alone (timing, cause not found); `media/forwarded` differed once by the button "Forwarded from" |
@@ -31,7 +33,7 @@
 | P6 `area-actions`: `message` | controls | the bar over a message, its menu with quick reactions, searching, translating and copying the chosen text, retrying and deleting unsent messages; the window for forwarding, which Relay never offers. Gallery: `actions/` 30 of 30. `compare.sh messages/`: all 38 screens open | "Speak message" is missing in the saved menus only because Linux has no voice of its own there. `messages/everyone`: the saved screen also has the `/poll` that `composer/slash-unknown-sent` sends, which is not run with `messages/` |
 | P6 `area-actions`: `threads` | message text | thread beside the channel, the sign below a message, list of threads with search and closed ones, new thread from a channel or a message, field, menu, settings. `compare.sh threads/`: 4 of 5 screens open, 0.959 to 0.970 of the lines the same, pictures 0.14 to 1.63 % off, what is left stands in other parts | `threads/new-from-message` waits for the message menu; the threads button once looked pressed where the saved screen does not; locked threads (Relay has none) never drawn |
 | P6 `area-actions`: `forum` | message text | list and gallery of posts, search, order, new post with preview, emojis and files, menu of a post. `compare.sh forum/`: 5 of 5 screens, no element of this part differs, pictures at most 0.04 % off. Sorting, gallery, search with and without hits, preview, emoji picker, posting with and without a picture, closing a post from its menu: 16 more moments driven against a real relay-server in both windows, all pictures the same | Relay keeps no tags or pinned posts of a forum (`messaging/threads.rs` and `routes.rs` in the bridge), and its first message has another number than the post: tags, their window, `DefaultReactionButton`, pinning, viewer from a card and the buttons below a post (`ForumPostActions`) are written but never drawn; guidelines and more than one page of posts not tried |
-| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Pictures against the present window there (run 3): start and sign-in the same, channels 0.28 to 0.43 % off, Notifications, Voice, Encryption, Network 0.14 to 0.16 %; Profile 14 % (no `PROFILE_PREVIEW`), Appearance 3.4 % and Keybinds 27 % (pages empty or unfinished). Channel switch with 40 messages each, middle of 16: 71 and 83 ms, the present window 80 and 94 ms | Run 2 said 0.13 % for Keybinds although our page is empty; not explained, so do not trust one run's pictures alone. Not tried: calls, microphone, sharing, files, real keys and input methods, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
+| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Run 5: calls without a sound card (join, mute, other room, deafen, leave) pass at 100 %, and the first 16 steps at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting). With all pages joined the pictures differ 0.15 to 1.0 %, mostly the avatar's colour, which comes from the account's random number; three pictures more (3.8, 2.5 and 4.9 %, another one at each size) that are not looked into. Middle switch 82 ms (present 90), at 125 % 85 (96). Pictures against the present window (run 3): start and sign-in the same, channels 0.28 to 0.43 % off, Notifications, Voice, Encryption, Network 0.14 to 0.16 %; Profile 14 % (no `PROFILE_PREVIEW`), Appearance 3.4 % and Keybinds 27 % (pages empty or unfinished). Channel switch with 40 messages each, middle of 16: 71 and 83 ms, the present window 80 and 94 ms | Run 2 said 0.13 % for Keybinds although our page is empty; not explained, so do not trust one run's pictures alone. Not tried: a microphone, sharing, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
 | P1 to P15 | | | |
 | P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 23 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
@@ -113,6 +115,9 @@
 
 - Its first connection fails in every run (Linux and Windows): "Gateway zstd-stream decompression failed", then it connects again without
   compression. It costs one connection at each sign-in. This window does not do it.
+- Joining a call without a sound card: Rust says once "Microphone format: ... Relay will retry your selected devices." The source
+  shows it as a toast, but the present window did not show it in any run on Linux, first join or second; probably it
+  begins to listen (`ensureCallRuntime`) after it was said. This window shows it for 5 seconds. Kept, as the source means it.
 
 ## Choices in `area-actions`: threads and forums
 
@@ -217,6 +222,24 @@
   `SELF_ASSIGNABLE_ROLES_PAGE` stay empty: Relay marks nothing as mature and has no such roles.
 - The window that accepts an invitation does not offer accounts on other servers, a look before joining, or reporting the community.
 
+## Choices in `area-preferences`
+
+- Left out because Relay does not have it: zoom level, the desktop's spelling engines and system-wide shortcuts, the espeak voice, the
+  notice about translations, links to pages, the voice entries of Advanced, the desktop theme, trusted sites, linked files and folders,
+  the row "Share" on the Themes page.
+- The recovery kit (`RECOVERY_KIT`) is not filled: Relay's core answers 404 to `/users/@me/recovery-kit`, so nobody can ever get one.
+- "Share" in the editor's menu is there as in the present window, and ends as there in "Couldn't create a theme link". The list of friends
+  that stands behind it has never had a link to send.
+- The code field is our own instead of CodeMirror, with its names and measures. It draws every line, not only those in view, so a
+  very long theme costs more; nothing above 1,300 lines was tried.
+- The formatter follows prettier 3.10.3: none of 1,282 samples differ. Known to differ: `--c:{a:b}` and `margin:- 1px`.
+- Property names in the suggestions come from the browser. AltGr never sets off a shortcut. There is no "undo selection".
+- After folding everything the cursor stands at the edge of the fold; CodeMirror leaves it inside, where it is not seen.
+- Ctrl+Shift+M opens the list of problems; in the present window it did not when tried, though the source binds it.
+- After a click on a button its tooltip stays away; in the present window it can come back while the pointer rests there.
+- Frames and separate windows: `ui::register_mirrored_layers` gives them their dialogs, popups, menus and messages. From the first one on
+  `dyn_into` also knows elements of other windows (`other_documents.js`). Animations count on the clock of their own document.
+
 ## Choices in `area-channels`
 
 - Compared with the reference: the `community/` menus, windows and the favourites have the same elements, classes and texts. What still differs: Base UI writes `pointer-events: auto` on an open submenu's parent, here it is absent; ids that are counted up.
@@ -281,7 +304,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | What | Same? | How we know |
 |---|---|---|
 | Server connection as frames over IPC (`web_shell_init.js` replaces `WebSocket`) | yes | read: we open an ordinary `WebSocket`, which the script replaces |
-| Page to program: `relay.invoke`, all 50 methods the present page calls | **all but one** | read: `devices.select` is never sent, so choosing a microphone, speaker or camera is only stored. Belongs to `area-calls` |
+| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared |
 | Program to page: `__relayHost.deliver`, answers and all topics | yes | read: every topic the present page subscribes to has a subscriber |
 | `page.up`, `page.down`, `page.error` (`page_health.js`) | yes | the script reads the page itself; our crash screens carry the names it looks for, compared with the present ones |
 | Crash screen, "Reload app", "Reset app data" | yes | driven: same elements; both buttons bring the window back |
@@ -305,6 +328,23 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | Private threads marked in messages (`direct_threads.js`) | yes | driven: messages carry the role and ids it looks for |
 | Picture of the last screen while the window starts | yes | driven: kept on closing and shown at the next start in both |
 | Going back to a call after a restart | yes | driven: the same bar in both |
+
+## Sent or read by the present window, but not by ours
+
+Everything the present window can send or keep was listed from its source by script and looked up in ours, on 23 Dec 2026:
+61 methods of `relay.invoke`, 271 kinds of requests to the server, the commands of the live connection, and every stored
+setting. Contents were read side by side. This table holds only what is missing. What Relay's bridge refuses or hides
+in the present window too (Fluxer's accounts, gifts, stages, forwarding, theme links and so on) is not counted.
+
+| Missing | Source | Ours | What one notices |
+|---|---|---|---|
+| `devices.select` | `relay/voice/RelayMediaPort.ts` | `area-calls`, passed on | a chosen microphone, speaker or camera is stored and nothing changes |
+| the quick CSS editor | `theme_settings/components/QuickCssEditorHost.tsx` | nothing fills `slots::QUICK_CSS_EDITOR`; `area-preferences` (themes) | the shortcut for the editor shows nothing (the themes page was still being written) |
+| settings `showAttachmentExpiryIndicator`, `showMediaDeleteButton`, `showSuppressEmbedsButton` | `embeds/attachments/` | read by nothing | nothing: without effect in Relay's present window too, as the bridge sends no expiry and offers neither button |
+| pictures of the quick reactions fetched ahead | `QuickReactionsRow.tsx` | `area-actions` | own emojis there may show a moment later the first time |
+
+Repaired with this check: links inside messages were followed by two pieces of code, of which the last one won and left
+out the question before a channel for adults; a linked profile opened before it was known whether it exists.
 
 ## people/ and settings/ beside the present window
 
@@ -413,8 +453,16 @@ three of a direct call.
 - Sheets for telephones and the pretended call of the developer menu are left out.
 - Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
   of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
-- Menus on devices: choices are kept and handed to Relay's core, the input meter stays at 0, "Automatic" is the only region, and the sound
-  groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
+- Menus on devices (`state/relay_devices.rs`): Relay's own list, and the choice goes to Relay (`devices.select`), as in PR 103 of the shipped app, which is newer than the
+  published window this one is compared with. Seen in a call with an imitated list of devices. A chosen camera goes along with `call.startCamera`.
+- Volumes, noise filter, push-to-talk and input level in those menus (`state/relay_call_audio.rs`): Relay's own, as in PR 105 of the shipped app (f31f3d7a), and
+  "Noise suppression" stands where the source has "Input profile". Seen in a call with imitated answers: the same messages as that PR sends (`audio.quick.patch`,
+  `audio.level` every 80 ms while the menu is open). **Both methods need a Relay with PR 105**: with 2.1.1 and older these controls are refused and go back.
+  The pictures `voice/menu-input`, `voice/menu-output` and `voice/menu-camera` therefore differ from the published window until it has PR 103 and 105.
+- "Listen to Myself" and the levels of the voice settings page: asked for with `audio.live` every 80 ms while the page is open and can be seen, as in the change to the
+  shipped app that comes after PR 105. Seen with imitated answers. An older Relay refuses the method, and then no level is shown.
+- "Automatic" is the only region, and the sound
+  groups of the browser's streaming mode are left out.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
@@ -424,6 +472,40 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Long use, compared with the present window (23 Dec 2026)
+
+Two people in both windows against a real relay-server in headless Chromium on Linux: 129 steps (writing, editing, replying, reactions,
+threads, pins, search, channels made and deleted, all settings, private messages, many messages at once, reload), 480 quick channel
+changes, 4000 messages, the server gone and back, reload while it is gone. No panics, and memory does not keep growing. Differences left on purpose or by
+timing: the quick switcher does not offer the empty "Profile privacy"; a tooltip may miss a frame when a thread closes.
+Both windows leave a channel that was just made at once for the first one: a fault of the present window, copied.
+Not tried: WebView2, a real microphone, more than two people.
+- Tried on 23 December beside the present window, with the same result in both: full screen (entering, menus and tooltips inside, leaving by button and by the
+  browser, a focused tile, hanging up in it); dragging, throwing and declining the card of an incoming call, in a large and a small window; losing the
+  server for 6 and 75 s in the middle of a call (the same messages, and the call comes back by itself after about a second).
+- Muting sends `call.setMicrophoneEnabled {enabled: false}` at once; the present window leaves it to the voice state. Relay's core does nothing with it.
+
+### Calls: what must be tried on Windows
+
+The Linux build of Relay's core refuses screens and cameras, so none of this has ever run with a real picture. Two people in one call, one of them in this window
+and one in the present one; then the other way round.
+
+1. **Share picker**: "Applications" and "Screens" show the real windows and screens with small pictures, and a window opened meanwhile appears. Sharing a screen, a window, and
+   a window with "application sound" (heard by the other); "layered" on and off.
+2. **Own share**: own tile with the picture, "Stop sharing", "Change source" without stopping, closing the shared window, pausing the own preview when Relay is not in front.
+3. **Watching**: click on LIVE, the picture arrives (`frame_tracks.rs`, shared buffers), full size, smooth for five minutes, memory stays the same. Stop watching and watch again.
+   Leaving the call and coming back while the other still shares: the picture comes without a new share (`call.state`).
+4. **A stream that fails**: the watched person ends Relay in Task Manager: "Watching failed" after 15 s, and watching works again when they are back.
+5. **Picture in picture** with a real picture: go to another channel, drag, resize, back to the call; no black picture and no second decoder.
+6. **Camera**: on and off, own tile and mirrored, the other person's camera, two cameras in the menu "Camera settings" and changing between them while filming; no camera; a camera used by
+   another program (the text of the error).
+7. **Losing the line** (Wi-Fi off for 10 s) while sharing and with the camera on: both come back by themselves and the buttons say the truth.
+8. **Full screen in WebView2**: the button, Escape, leaving while a menu is open, on a second screen and at 150 % scaling.
+9. **Sound devices**: pulling the headset out and in during a call; the lists in the menus and in the settings follow. A device chosen in the settings is used.
+10. **Keys**: push to talk and mute as system-wide shortcuts while a game is in front; the rings of who speaks match what is heard.
+11. **Incoming call** with Relay in the background: the ringing, the notification, the taskbar; answering with a video call.
+12. **Volume of one person** to 0, 200 and "Mute": heard at once, and the same after a restart of Relay.
+
 ## Choices in `area-composer`
 
 - Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.

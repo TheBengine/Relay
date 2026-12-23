@@ -9,14 +9,16 @@ use super::routes;
 use base::{tr, Id, Str};
 use host::session::session;
 use state::app::network_origin::Address;
+use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
+use state::channel::channel_gate_commands::{prompt_for_channel_gate, ChannelGateTarget};
 use state::channel::link_channel_commands::{open_link_channel, OpenLinkChannelOptions};
 use state::navigation::app_links::{self, AppPage, ChannelLink, UserSettingsLink};
 use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands;
-use state::slots::{self, ChannelGate, ErrorDialog, InAppLink, OpenChannel};
+use state::slots::{self, ErrorDialog, InAppLink, LinkedProfile, OpenChannel};
 use state::{channels, navigation, Channel};
 use std::rc::Rc;
-use view::Callback;
+use view::prelude::*;
 
 pub fn show_channel_access_denied() {
     slots::ERROR_DIALOG.call(ErrorDialog {
@@ -30,45 +32,36 @@ fn show_link_unavailable() {
         .call(ErrorDialog { title: tr!("Link unavailable"), message: tr!("This link is not available for your account.") });
 }
 
-/// `goToMessage`. The way back and the flash come with the pending jump, once messages keep one.
-pub fn go_to_message(channel: Id, message: Id) {
-    let guild = channels().get_channel(channel).and_then(|channel| channel.guild_id).unwrap_or(Id::ME);
-    let is_same_channel = navigation().channel_id() == Some(channel);
-    let mode = if is_same_channel { NavigationMode::Replace } else { NavigationMode::Push };
-    navigation_commands::navigate_to_message(Some(guild), channel, message, mode);
-}
-
-/// Asks first where a channel is for adults only. Nobody to ask: the page of the channel does it.
-fn past_gate(channel: &Channel, guild: Option<Id>, go: impl Fn() + 'static) {
-    let guild = channel.guild_id.or(guild);
-    let has_gate = state::guild_mature_content_agree().should_show_gate(Some(channel.id), guild);
-    if has_gate && slots::ASK_CHANNEL_GATE.is_filled() {
-        slots::ASK_CHANNEL_GATE.call(ChannelGate { channel: channel.id, guild, on_confirm: Callback::new(move |()| go()) });
-    } else {
-        go();
+/// Asks first where a channel is for adults only (`promptForJumpGate`).
+fn go_to_channel(channel: Rc<Channel>, to: OpenChannel) {
+    let gate = ChannelGateTarget {
+        channel: Some(channel.clone()),
+        channel_id: Some(channel.id),
+        guild_id: channel.guild_id,
+        on_confirm: Some(Rc::new(with!((channel, to) move || go(&channel, &to)))),
+    };
+    if !prompt_for_channel_gate(gate) {
+        go(&channel, &to);
     }
 }
 
-fn go_to_channel(channel: Rc<Channel>, guild: Option<Id>, message: Option<Id>) {
-    let target = channel.clone();
-    past_gate(&target, guild, move || {
-        if open_link_channel(&channel, OpenLinkChannelOptions { skip_gate: true }) {
-            return;
+fn go(channel: &Rc<Channel>, to: &OpenChannel) {
+    if open_link_channel(channel, OpenLinkChannelOptions { skip_gate: true }) {
+        return;
+    }
+    match to.message {
+        Some(message) => {
+            let (return_to_message_id, return_channel_id) = to.back;
+            go_to_message(channel.id, message, MessageJumpOptions { return_channel_id, return_to_message_id, ..Default::default() });
         }
-        match message {
-            Some(message) => go_to_message(channel.id, message),
-            None => navigation_commands::select_channel(guild, Some(channel.id), None, NavigationMode::Push),
-        }
-    });
+        None => navigation_commands::select_channel(channel.guild_id, Some(channel.id), None, NavigationMode::Push),
+    }
 }
 
 pub fn open_channel(to: OpenChannel) {
     rx::untracked(|| match channels().get_channel(to.channel) {
         None => show_channel_access_denied(),
-        Some(channel) => {
-            let guild = channel.guild_id;
-            go_to_channel(channel, guild, to.message);
-        }
+        Some(channel) => go_to_channel(channel, to),
     });
 }
 
@@ -150,7 +143,7 @@ pub fn handle_deep_link(url: &str) -> bool {
         DeepLink::User(user) if is_signed_in => {
             router::transition_to(routes::ME);
             if let Some(user) = Id::parse(&user).filter(|user| user.is_snowflake()) {
-                slots::OPEN_LINKED_PROFILE.call(user);
+                slots::OPEN_LINKED_PROFILE.call(LinkedProfile { user, guild: None });
             }
         }
         DeepLink::User(user) => router::transition_to(&format!("{}?redirect_to=%2Fusers%2F{user}", routes::LOGIN)),
@@ -177,9 +170,9 @@ fn named_place(url: &str, place: &str) -> Option<Str> {
 /// `getInAppLinkAction`; `None` belongs to the browser.
 pub fn get_in_app_link_action(link: InAppLink) -> Option<Callback> {
     let does = |run: Rc<dyn Fn()>| Some(Callback::new(move |()| run()));
-    let InAppLink { url, guild: _, back } = link;
+    let InAppLink { url, guild, back } = link;
     if let Some(user) = named_place(&url, "users").and_then(|user| Id::parse(&user)).filter(|user| user.is_snowflake()) {
-        return does(Rc::new(move || slots::OPEN_LINKED_PROFILE.call(user)));
+        return does(Rc::new(move || slots::OPEN_LINKED_PROFILE.call(LinkedProfile { user, guild })));
     }
     if let Some(ChannelLink { channel, message, .. }) = app_links::parse_channel_link(&url) {
         return does(Rc::new(move || open_channel(OpenChannel { channel, message, back, mention: false, shift: false })));

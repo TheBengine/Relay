@@ -3951,7 +3951,7 @@ async fn remote_close_requires_dispatcher_shutdown_after_disconnect() {
 
 fn notify_video_ready(ctx: &Context) {
     #[cfg(feature = "web-ui")]
-    crate::fluxer_bridge::video_ready(ctx);
+    crate::fluxer_bridge::wake_now(ctx);
     #[cfg(not(feature = "web-ui"))]
     ctx.request_repaint();
 }

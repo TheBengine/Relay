@@ -166,9 +166,14 @@ impl Listening {
     }
 }
 
-/// The body around `into` if that is not our own page's: a popped out window or a frame.
+/// Where to listen for `into` if our own body does not hear it: the body of a popped out window or a frame, or `into`
+/// itself where it stands beside our body.
 fn body_elsewhere(into: &Element) -> Option<web_sys::HtmlElement> {
-    into.owner_document().filter(|document| *document != dom::document())?.body()
+    if into.owner_document() != Some(dom::document()) {
+        return into.owner_document()?.body();
+    }
+    let beside = into.is_connected() && !dom::body().contains(Some(into));
+    beside.then(|| into.clone().unchecked_into())
 }
 
 /// A portal into `into` was made.
@@ -190,7 +195,11 @@ pub(crate) fn portal_closed(into: &Element) {
         let mut pages = pages.borrow_mut();
         // Not by the body of now: the window may have been closed or its page replaced.
         let document = into.owner_document();
-        let Some(place) = pages.iter().position(|(known, _)| known.owner_document() == document) else { return };
+        let ours = document == Some(dom::document());
+        let is_of = |known: &web_sys::HtmlElement| {
+            if ours { ***known == **into } else { known.owner_document() == document }
+        };
+        let Some(place) = pages.iter().position(|(known, _)| is_of(known)) else { return };
         pages[place].1 -= 1;
         if pages[place].1 > 0 {
             return;
