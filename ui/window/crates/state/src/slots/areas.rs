@@ -107,6 +107,12 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
     /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
     pub MEDIA_VIEWER(()) -> Node;
+    /// `openMediaViewer` with the pictures of a post in a forum, beginning with the one whose number this is.
+    pub OPEN_POST_MEDIA(PostMedia);
+    /// "Open image in full view", if the viewer can show this file.
+    pub FULL_VIEW_LABEL(wire::Attachment) -> Option<Str>;
+    /// `isSensitiveMediaHidden`: pictures in this channel are covered or left out. Followed while drawing.
+    pub SENSITIVE_MEDIA_HIDDEN(Id) -> bool;
     /// Shows a picture that is only on this computer large over the window.
     pub SHOW_LOCAL_PICTURE(LocalMedia);
     /// `EmbedVideo` of a film that is only on this computer.
@@ -125,7 +131,6 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
-    /// `Message` as a list outside its channel shows it.
     /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
     pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
@@ -424,6 +429,13 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone)]
+pub struct PostMedia {
+    pub post: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub attachments: Vec<wire::Attachment>,
+    pub first: Id,
+}
 #[derive(Clone, PartialEq)]
 pub struct MessageResults {
     pub channel: Rc<Channel>,

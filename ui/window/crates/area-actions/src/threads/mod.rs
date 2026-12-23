@@ -17,7 +17,7 @@ mod thread_starter_send;
 mod thread_welcome_section;
 mod use_thread_search;
 
-pub use thread_menu::report_thread_action_error;
+pub use thread_menu::{report_thread_action_error, thread_menu_data};
 pub use thread_starter_send::{send_thread_starter, use_thread_create_cooldown_seconds, ThreadStarter};
 
 use base::constants::channel_constants::channel_types;
@@ -60,7 +60,7 @@ fn thread_sign(class_name: &'static str, data_flx: &'static str) -> Node {
 }
 
 /// `preventShiftSelection`: the mouse with Shift would select text.
-fn prevent_shift_selection(event: MouseEvent) {
+pub(crate) fn prevent_shift_selection(event: MouseEvent) {
     if event.shift_key() {
         event.prevent_default();
     }

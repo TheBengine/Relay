@@ -47,6 +47,10 @@ fn is_effective_mature_media(mature: bool, channel_id: Option<Id>) -> bool {
     mature || channel_id.is_some_and(|id| guild_mature_content_agree().get_resolved_context(Some(id), None).effective_mature_content)
 }
 
+pub fn is_sensitive_media_hidden(mature: bool, channel_id: Option<Id>) -> bool {
+    is_effective_mature_media(mature, channel_id) && filter_level(channel_id) != sensitive_media_filter_level::SHOW
+}
+
 pub fn is_sensitive_media_blocked(mature: bool, channel_id: Option<Id>) -> bool {
     is_effective_mature_media(mature, channel_id) && filter_level(channel_id) == sensitive_media_filter_level::BLOCK
 }
