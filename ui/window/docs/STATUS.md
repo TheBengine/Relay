@@ -12,7 +12,8 @@
 | `state` | | `slots!` only | |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names and settings come through `markdown::lookup::fill`, which waits for the stores; tooltips and link menus wait for `ui-base` and `ui`; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | | | |
-| P1 to P16 | | | |
+| P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
+| P1 to P15 | | | |
 
 ## Choices in `base` and `host`
 
@@ -28,3 +29,14 @@
 - relay-web never answers op 8 (members): `GUILD_MEMBERS_CHUNK` is read but was never seen from a real server.
 - Not written, as nothing in the saved screens needs them: prices (Relay sells nothing), the list of time zones for profiles
   (needs the `@vvo/tzdb` table), rules that only the server uses.
+
+## Choices in `area-relay`
+
+- `ui::dialogs` (windows over the page), `ui::nagbar`, `ui::radio_group`, `ui::stepped_carousel` and `ui::Trans` were written with
+  this part. Radio values are text. `FocusManager` and `Overlay` are our own stand-ins for floating-ui's.
+- Left out of the sign-in layout: every page but `/login`, branding pictures, codes by app or mail, single sign-on.
+- Left out of the windows: the pin that holds their size (Electron only) and the "Having fun?" toast.
+- What other areas ask of Relay's core without a screen is in `state::relay`: sounds, notifications, voice messages, how a
+  community protects its messages, what invitations and webhooks may say. `relayOffers` is always false in the source, so what
+  stands behind it is left out.
+- Saving files (`relay/host/RelayFiles.ts`) and the reports page wait for toasts and the settings window.

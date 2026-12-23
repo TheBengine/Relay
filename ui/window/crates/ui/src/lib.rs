@@ -21,6 +21,7 @@ pub mod emoji_tooltip;
 pub mod floating_pane;
 pub mod i18n;
 pub mod keybind_hint;
+pub mod nagbar;
 pub mod pending;
 pub mod radio_group;
 pub mod relay_dialogs;
