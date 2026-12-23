@@ -10,11 +10,13 @@ pub mod lexical;
 pub mod textarea;
 pub mod typing;
 pub mod utils;
+pub mod voice;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
     use state::slots;
     dialogs::register();
+    slots::OPEN_VOICE_MESSAGE_COMPOSER.fill(voice::voice_message_composer_modal::open_voice_message_composer_modal);
     slots::MESSAGE_UPLOAD_PROGRESS.fill(|slots::MessageUpload { message, attachment }| {
         view::jsx! { <attachments::message_upload_progress::MessageUploadProgress message={message} attachment={attachment} /> }
     });
