@@ -13,6 +13,7 @@ use icons::{InfoIcon, Weight};
 use serde_json::json;
 use state::slots::RELAY_SOUNDS_SECTION;
 use state::notification::notification::tts_notification_mode;
+use state::notification::notification_utils::request_permission;
 use state::user::user_commands;
 use state::user::user_message_descriptors::{
     enable_unread_message_badge_descriptor, mention_preference_section_title_descriptor, text_to_speech_notifications_descriptor,
@@ -33,7 +34,7 @@ fn General() -> Node {
                 <Switch label={tr!("Enable desktop notifications")}
                     description={tr!("Uses the OS notification centre. For per-channel/per-community controls, right-click a community icon and open notification settings.")}
                     value={notification().browser_notifications_enabled()}
-                    onChange={|on: bool| notification().set_browser_notifications_enabled(on)}
+                    onChange={|on: bool| if on { request_permission() } else { notification().set_browser_notifications_enabled(false) }}
                     data-flx="user.notifications-tab.notifications.switch.toggle-notifications" />
                 <Switch label={enable_unread_message_badge_descriptor()} value={notification().unread_message_badge_enabled()}
                     onChange={|on: bool| notification().set_unread_message_badge_enabled(on)}
