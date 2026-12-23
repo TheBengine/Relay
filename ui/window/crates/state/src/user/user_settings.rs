@@ -260,7 +260,7 @@ impl UserSettingsStore {
     pub fn is_privacy_setup_pending(&self) -> bool {
         !self.awaiting_account_settings.get()
             && self.privacy_setup_version.get().is_some_and(|version| version < PRIVACY_SETUP_VERSION)
-            && !direct_messages_disabled()
+            && !crate::runtime_config().direct_messages_disabled()
     }
     pub fn get_custom_status(&self) -> Option<CustomStatus> {
         self.custom_status.get()
@@ -426,10 +426,6 @@ fn apply_locale_change(locale: &str) -> Str {
     let locale = if locale.is_empty() { "en-US" } else { locale };
     sync::write("fluxer:i18n:chosen-locale", Some(locale.to_owned()));
     locale.to_owned().into()
-}
-
-fn direct_messages_disabled() -> bool {
-    false
 }
 
 pub fn start() {
