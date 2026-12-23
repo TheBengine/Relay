@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After framer-motion/src/motion
 
-use super::target::{Animate, Initial, MotionStyle, Val, Variants};
+use super::target::{Animate, Initial, MotionStyle, Target, Variants};
+use super::presence::PRESENCE;
+use super::state::Kind;
 use super::transition::Transition;
+use super::visual::Moving;
 use std::any::Any;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -34,10 +37,30 @@ pub(crate) struct Motion {
     pub while_tap: Option<Animate>,
     pub transition: Option<Transition>,
     pub variants: Option<Variants>,
+    /// For variants that depend on it.
+    pub custom: Option<f64>,
     pub layout: Layout,
     pub style: MotionStyle,
     pub on_animation_start: Option<Callback>,
     pub on_animation_complete: Option<Callback>,
+}
+
+impl Motion {
+    pub(crate) fn of(&self, kind: Kind) -> Option<&Animate> {
+        match kind {
+            Kind::Animate => &self.animate,
+            Kind::Hover => &self.while_hover,
+            Kind::Tap => &self.while_tap,
+            Kind::Exit => &self.exit,
+        }
+        .as_ref()
+    }
+    pub(crate) fn resolve(&self, animate: &Animate, custom: Option<f64>) -> Option<Target> {
+        match animate {
+            Animate::To(target) => Some(target.clone()),
+            Animate::Variant(name) => self.variants.as_ref()?.get(name, custom.unwrap_or(0.0)),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -71,19 +94,19 @@ macro_rules! motion_props {
 }
 /// `initial={x}` takes everything that turns into it, and an `Option` of that.
 #[doc(hidden)]
-pub struct OrNone<T>(Option<T>);
+pub struct OrNone<T>(pub(super) Option<T>);
 macro_rules! or_none {
     ($($ty:ty: $($from:ty)*;)*) => {$($(
         impl From<$from> for OrNone<$ty> { fn from(value: $from) -> Self { Self(Some(value.into())) } }
         impl From<Option<$from>> for OrNone<$ty> { fn from(value: Option<$from>) -> Self { Self(value.map(Into::into)) } }
     )*)*};
 }
-use super::target::Target;
 or_none! {
     Initial: Initial Animate Target &Target &'static str bool;
     Animate: Animate Target &Target &'static str;
     Transition: Transition;
-    Variants: Variants;
+    Variants: Variants &Variants;
+    f64: f64 i32;
 }
 
 impl<T: MovingTag> MotionBuilder<T> {
@@ -95,6 +118,7 @@ impl<T: MovingTag> MotionBuilder<T> {
         while_tap: Animate;
         transition: Transition;
         variants: Variants;
+        custom: f64;
     }
     pub fn layout(mut self, layout: impl Into<Layout>) -> Self {
         self.motion.layout = layout.into();
@@ -167,23 +191,36 @@ fn same(a: &dyn Any, b: &dyn Any) -> bool {
     a.downcast_ref::<Props>() == b.downcast_ref::<Props>()
 }
 
-/// Rough: shows the end of each movement at once.
 fn render(props: &dyn Any, rest: &Attrs) -> Node {
-    let props = props.downcast_ref::<Props>().expect("props keep their type");
-    let Motion { animate, style, variants, .. } = &props.motion;
-    let mut shown = style.plain.clone();
-    let target = match animate {
-        Some(Animate::To(target)) => Some(target.clone()),
-        Some(Animate::Variant(name)) => variants.as_ref().and_then(|variants| variants.get(name)).cloned(),
-        None => None,
-    };
-    for (name, value) in target.iter().flat_map(|target| target.values.iter()) {
-        if let Val::Num(number) = value {
-            if name == "opacity" {
-                shown = shown.with("opacity", *number);
-            }
-        }
+    let Some(Props { tag, motion, children }) = props.downcast_ref::<Props>() else { return Node::Empty };
+    let presence = use_context(&PRESENCE);
+    let moving = use_memo((), || Moving::new(motion, presence.clone()));
+    let first_style = use_memo((), || moving.first_style());
+    let element = use_ref(|| None::<HtmlElement>);
+    moving.before_render(motion);
+
+    use_insertion_effect(Always, {
+        let (moving, motion) = (moving.clone(), motion.clone());
+        move || moving.update(&motion, presence)
+    });
+    use_layout_effect((), with!((moving) move || {
+        *moving.element.borrow_mut() = element.get();
+        move || moving.unmount()
+    }));
+    use_layout_effect(Always, with!((moving) move || {
+        moving.listen();
+        moving.leave_or_return();
+        moving.after_render();
+    }));
+    use_effect(Always, with!((moving) move || moving.state.change(&moving, None, None)));
+
+    let mut style = motion.style.as_style();
+    for (name, value) in first_style {
+        style = style.with(name, value);
     }
-    let attrs = rest.clone().set("style", shown);
-    Node::element(props.tag, None, attrs, vec![props.children.clone()])
+    let mut attrs = rest.clone().set("style", style).refer(element);
+    if motion.while_tap.is_some() && attrs.get("tabIndex").or(attrs.get("tabindex")).is_none() {
+        attrs = attrs.set("tabIndex", 0);
+    }
+    Node::element(tag, None, attrs, vec![children.clone()])
 }

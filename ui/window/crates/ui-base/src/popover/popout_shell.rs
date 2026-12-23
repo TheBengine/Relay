@@ -324,7 +324,7 @@ pub(super) fn PopoutItem(popout: Rc<PopoutDefinition>, is_topmost: bool, is_clos
         <div role="dialog" aria-label={label} data-flx="ui.popover.popouts.popout-item.dialog">
             <FloatingFocusManager context={&focus} disabled={!is_topmost} returnFocus={returns}
                 initialFocus={InitialFocus::from(focus.refs.floating)} getInsideElements={inside}>
-                {POPOUT_KEY.provide(Some(key), POPOUT_RESIZE_POSITION.provide(Some(resizing), content))}
+                {POPOUT_KEY.provide(Some(key), POPOUT_RESIZE_POSITION_CONTEXT.provide(Some(resizing), content))}
             </FloatingFocusManager>
         </div>
     }

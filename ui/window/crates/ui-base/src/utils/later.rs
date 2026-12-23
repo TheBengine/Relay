@@ -9,8 +9,8 @@ pub fn later<T: 'static>(guard: T) {
     view::queue_microtask(move || drop(guard));
 }
 
-/// `requestAnimationFrame(run)` that nobody calls off.
-pub fn in_next_frame(run: impl FnOnce() + 'static) {
+/// `requestAnimationFrame(run)` that nobody can call off.
+pub fn next_frame(run: impl FnOnce() + 'static) {
     let run = Closure::once_into_js(move |_: f64| rx::batch(run));
     let _ = view::dom::window().request_animation_frame(run.unchecked_ref());
 }

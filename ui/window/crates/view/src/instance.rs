@@ -218,6 +218,7 @@ impl Instance {
             Node::Fragment(node) => instance.apply_children(&node.children, host, before, svg),
             Node::Provider(node) => instance.apply_children(std::slice::from_ref(&node.children), host, before, svg),
             Node::Portal(node) => {
+                events::portal_opened(&node.into);
                 instance.apply_children(std::slice::from_ref(&node.children), &node.into, &|| None, false)
             }
         }
@@ -583,6 +584,9 @@ impl Instance {
         };
         for child in self.children.take() {
             child.unmount(inside);
+        }
+        if let Node::Portal(node) = &node {
+            events::portal_closed(&node.into);
         }
         if let (true, Some(dom)) = (remove, &self.dom) {
             if let Some(parent) = dom.parent_node() {

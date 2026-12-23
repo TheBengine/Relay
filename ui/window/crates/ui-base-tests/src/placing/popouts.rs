@@ -34,19 +34,19 @@ pub fn popout_facts() -> String {
 #[component]
 fn Menu(name: Str, on_close: Callback) -> Node {
     let resizing = use_popout_resize_position_controller();
-    let session = use_ref(|| None::<PopoutResizeSession>);
+    let session = use_ref(|| None::<PopoutResizePositionSession>);
     let deep = with!((name) move |_: PopoutRender| jsx! {
         <i style={style! { "display" => "block", "width" => px(50), "height" => px(50) }} id={format!("{name}-deep")} />
     });
     let drag = move || {
-        session.set(resizing.as_ref().map(|resizing| resizing.begin.run()));
+        session.set(Some(resizing.begin.run()));
         if let Some(session) = session.get() {
-            session.update_offset.call(ResizeOffset { x: -20.0, y: 15.0 });
+            session.update_offset.call(PopoutResizePositionOffset { x: -20.0, y: 15.0 });
         }
     };
     let drop = move || {
         if let Some(session) = session.get() {
-            session.finish.call(ResizeOffset { x: -2000.0, y: 25.0 });
+            session.finish.call(PopoutResizePositionOffset { x: -2000.0, y: 25.0 });
         }
     };
     jsx! {

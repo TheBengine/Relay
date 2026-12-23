@@ -6,7 +6,7 @@ use super::*;
 use crate::state::{keyboard_mode, popouts};
 use crate::tooltip::{Tooltip, TooltipPosition};
 use crate::utils::window_focus_interaction_guard::{can_use_window_focused_hover_controls, on_window_hover_controls_change};
-use crate::utils::{in_next_frame, later};
+use crate::utils::{later, next_frame};
 use css::PopoverPopout as styles;
 use std::rc::Rc;
 use view::web::Element;
@@ -27,7 +27,7 @@ fn has_selection_inside(target: &Element) -> bool {
 
 fn schedule_menu_item_focus(key: Str, last: bool, document: web::Document) {
     let focus = move || document.get_element_by_id(&key).is_some_and(|root| focus_menu_item(&root, last));
-    in_next_frame(move || {
+    next_frame(move || {
         if !focus() {
             view::set_timeout(0, move || {
                 focus();

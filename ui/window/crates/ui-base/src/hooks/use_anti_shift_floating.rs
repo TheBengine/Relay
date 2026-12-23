@@ -3,7 +3,7 @@
 
 use crate::floating::elements::visual_viewport_of;
 use crate::floating::*;
-use crate::popover::{PopoutResizeSession, ResizeOffset};
+use crate::popover::{PopoutResizePositionSession, PopoutResizePositionOffset};
 use crate::utils::positioning::adaptive_padding;
 use crate::utils::{app_zoom_css_px, later};
 use std::cell::{Cell, RefCell};
@@ -41,7 +41,7 @@ pub struct AntiShiftState {
     pub y: f64,
     pub is_ready: bool,
     /// How far it was moved away by resizing it.
-    pub offset: ResizeOffset,
+    pub offset: PopoutResizePositionOffset,
     /// The side it stands on in the end.
     pub placement: Placement,
 }
@@ -53,7 +53,7 @@ pub struct AntiShiftFloating {
     pub set_floating: Callback<Option<Element>>,
     pub state: AntiShiftState,
     pub update_position: Callback,
-    pub begin_manual_positioning: Callback<(), PopoutResizeSession>,
+    pub begin_manual_positioning: Callback<(), PopoutResizePositionSession>,
 }
 impl AntiShiftFloating {
     pub fn style(&self) -> Style {
@@ -144,7 +144,7 @@ struct Kept {
     session: Ref<Option<u32>>,
     revision: Ref<u32>,
     base: Ref<(f64, f64)>,
-    offset: Ref<ResizeOffset>,
+    offset: Ref<PopoutResizePositionOffset>,
     absolute: Ref<Option<(f64, f64)>>,
 }
 
@@ -182,7 +182,7 @@ impl Kept {
         let offset = self.offset.get();
         let wanted = self.absolute.take().unwrap_or((base.0 + offset.x, base.1 + offset.y));
         let safe = clamp(wanted.0, wanted.1);
-        let offset = ResizeOffset { x: safe.0 - base.0, y: safe.1 - base.1 };
+        let offset = PopoutResizePositionOffset { x: safe.0 - base.0, y: safe.1 - base.1 };
         self.base.set(base);
         self.offset.set(offset);
         let css = floating.style();
@@ -208,22 +208,22 @@ impl Kept {
     fn unplace(self) {
         self.state.update(|state| {
             state.is_ready = false;
-            state.offset = ResizeOffset::default();
+            state.offset = PopoutResizePositionOffset::default();
         });
     }
 
-    fn begin(self, request: Ref<Option<Callback>>) -> PopoutResizeSession {
+    fn begin(self, request: Ref<Option<Callback>>) -> PopoutResizePositionSession {
         let id = self.revision.get() + 1;
         self.revision.set(id);
         self.session.set(Some(id));
         self.pending.set(false);
         later(self.frame.take());
         let (from, base) = (self.offset.get(), self.base.get());
-        let publish = move |by: ResizeOffset| {
+        let publish = move |by: PopoutResizePositionOffset| {
             if self.session.get() != Some(id) {
                 return false;
             }
-            let offset = ResizeOffset { x: from.x + by.x, y: from.y + by.y };
+            let offset = PopoutResizePositionOffset { x: from.x + by.x, y: from.y + by.y };
             self.offset.set(offset);
             self.absolute.set(Some((base.0 + offset.x, base.1 + offset.y)));
             if untracked(|| self.state.with(|state| state.offset != offset)) {
@@ -232,7 +232,7 @@ impl Kept {
             true
         };
         let is_finished = Cell::new(false);
-        PopoutResizeSession {
+        PopoutResizePositionSession {
             update_offset: Callback::new(move |by| {
                 publish(by);
             }),
@@ -259,7 +259,7 @@ pub fn use_anti_shift_floating(target: Option<Reference>, options: AntiShiftOpti
             x: guess.0,
             y: guess.1,
             is_ready: false,
-            offset: ResizeOffset::default(),
+            offset: PopoutResizePositionOffset::default(),
             placement: options.placement,
         }),
         frame: use_ref(|| None),
@@ -267,7 +267,7 @@ pub fn use_anti_shift_floating(target: Option<Reference>, options: AntiShiftOpti
         session: use_ref(|| None),
         revision: use_ref(|| 0),
         base: use_ref(|| guess),
-        offset: use_ref(ResizeOffset::default),
+        offset: use_ref(PopoutResizePositionOffset::default),
         absolute: use_ref(|| None),
     };
     let element = use_state(|| None::<HtmlElement>);
@@ -314,7 +314,7 @@ pub fn use_anti_shift_floating(target: Option<Reference>, options: AntiShiftOpti
         Cleanup::new(move || {
             kept.revision.set(kept.revision.get() + 1);
             kept.session.set(None);
-            kept.offset.set(ResizeOffset::default());
+            kept.offset.set(PopoutResizePositionOffset::default());
             kept.absolute.set(None);
             kept.pending.set(false);
             later((updating, watching, resizes, kept.frame.take()));

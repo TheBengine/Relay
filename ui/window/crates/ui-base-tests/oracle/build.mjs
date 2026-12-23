@@ -6,12 +6,12 @@ const find = base => ['', '.tsx', '.ts', '/index.ts', '/index.tsx'].map(end => b
 /** `<area>.stubs.mjs` may answer other sources: `export default {'@app/x/Y': 'export default ...'}`. */
 const stubsFile = path.resolve(`crates/ui-base-tests/oracle/${area}.stubs.mjs`), stubs = fs.existsSync(stubsFile) ? (await import(stubsFile)).default : {};
 await build({
-	entryPoints: [`crates/ui-base-tests/oracle/${area}.tsx`], outfile: `${home}/oracle/${area}.js`, bundle: true, format: 'esm', target: 'es2022', jsx: 'automatic', logLevel: 'error',
+	entryPoints: [`crates/ui-base-tests/oracle/${area}.tsx`], outfile: `target/oracle/${area}.${process.pid}.js`, bundle: true, format: 'esm', target: 'es2022', jsx: 'automatic', logLevel: 'error',
 	nodePaths: [home + '/oracle/node_modules', home + '/libs'], define: {'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}'},
 	plugins: [{name: 'source', setup(b) {
-		b.onResolve({filter: /^@lingui\//}, ({path: name}) => stubs[name] && {path: name, namespace: 'stub'});
-		b.onResolve({filter: /^@(app|fluxer)\//}, ({path: name}) => {
+		b.onResolve({filter: /^@/}, ({path: name}) => {
 			if (stubs[name]) return {path: name, namespace: 'stub'};
+			if (!/^@(app|fluxer)\//.test(name)) return;
 			if (name.endsWith('.module.css')) return {path: path.basename(name), namespace: 'classes'};
 			const file = find(name.startsWith('@app/') ? app + name.slice(4) : packages + name.slice(7));
 			return file ? {path: file} : {errors: [{text: `${name} is not there`}]};
@@ -20,3 +20,5 @@ await build({
 		b.onLoad({filter: /.*/, namespace: 'classes'}, ({path: name}) => ({contents: `export default new Proxy({}, {get: (_, key) => '${name.replace(/\.css$/, '')}__' + String(key)})`}));
 	}}],
 });
+// Several tests may build the same one at the same time.
+fs.renameSync(`target/oracle/${area}.${process.pid}.js`, `target/oracle/${area}.js`);

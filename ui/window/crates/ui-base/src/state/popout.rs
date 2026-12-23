@@ -3,7 +3,7 @@
 
 use super::keyboard_mode;
 use crate::popover::PopoutDefinition;
-use crate::utils::in_next_frame;
+use crate::utils::next_frame;
 use crate::utils::pointer_activation_focus::should_restore_focus_to;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -202,7 +202,7 @@ fn attempt_focus(meta: FocusMeta, initial: HtmlElement, retries: u32, waited: bo
     let target = given.map(JsCast::unchecked_into).or_else(|| initial.is_connected().then(|| initial.clone()));
     let Some(target): Option<HtmlElement> = target else {
         if retries > 0 {
-            in_next_frame(move || attempt_focus(meta, initial, retries - 1, true));
+            next_frame(move || attempt_focus(meta, initial, retries - 1, true));
         }
         return;
     };
@@ -213,7 +213,7 @@ fn attempt_focus(meta: FocusMeta, initial: HtmlElement, retries: u32, waited: bo
         return;
     }
     if retries > 0 && target.closest("[aria-hidden=\"true\"], [data-floating-ui-inert]").ok().flatten().is_some() {
-        in_next_frame(move || attempt_focus(meta, initial, retries - 1, waited));
+        next_frame(move || attempt_focus(meta, initial, retries - 1, waited));
         return;
     }
     let options = FocusOptions::new();
