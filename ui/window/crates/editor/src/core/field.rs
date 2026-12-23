@@ -59,7 +59,7 @@ fn can_show_placeholder(editor: &Editor) -> bool {
 }
 
 #[component]
-fn Placeholder(editor: Editor, children: Node) -> Node {
+fn Placeholder(editor: Editor, bare: bool, children: Node) -> Node {
     let shown = use_state(|| can_show_placeholder(&editor));
     use_layout_effect((), with!((editor) move || {
         let look = move |editor: &Editor| shown.set(can_show_placeholder(editor));
@@ -77,6 +77,9 @@ fn Placeholder(editor: Editor, children: Node) -> Node {
     if !shown.get() {
         return Node::Empty;
     }
+    if bare {
+        return children;
+    }
     jsx! { <div aria-hidden="true">{children}</div> }
 }
 
@@ -87,6 +90,8 @@ pub fn ContentEditable(
     class_name: Option<Str>,
     tab_index: Option<i32>,
     placeholder: Option<Node>,
+    /// `<PlainTextPlugin placeholder>`: without an element around it.
+    bare_placeholder: bool,
     #[rest] rest: Attrs,
 ) -> Node {
     let editable = use_editable(&editor);
@@ -108,7 +113,9 @@ pub fn ContentEditable(
                 aria-readonly={(!editable).then_some("true")}
                 {..rest}
             />
-            {placeholder.map(|placeholder| jsx! { <Placeholder editor={&editor}>{placeholder}</Placeholder> })}
+            {placeholder.map(|placeholder| jsx! {
+                <Placeholder editor={&editor} bare={bare_placeholder}>{placeholder}</Placeholder>
+            })}
         </>
     }
 }
