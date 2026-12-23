@@ -13,6 +13,8 @@ mod forms;
 mod list;
 mod markdown;
 mod menus;
+mod questions;
+mod toasts;
 
 use icons::{IconStyle, Weight, ICON_STYLE};
 use std::cell::RefCell;
@@ -31,6 +33,8 @@ const SCENES: &[&[Scene]] = &[
     forms::SCENES,
     list::SCENES,
     menus::SCENES,
+    questions::SCENES,
+    toasts::SCENES,
 ];
 
 thread_local! {

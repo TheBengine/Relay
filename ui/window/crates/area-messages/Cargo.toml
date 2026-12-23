@@ -7,10 +7,12 @@ license.workspace = true
 [dependencies]
 base.workspace = true
 css.workspace = true
+editor.workspace = true
 host.workspace = true
 icons.workspace = true
 js-sys.workspace = true
 markdown.workspace = true
+markdown_ast.workspace = true
 router.workspace = true
 rx.workspace = true
 shared.workspace = true

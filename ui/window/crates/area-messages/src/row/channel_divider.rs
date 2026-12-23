@@ -26,7 +26,7 @@ pub fn ChannelDivider(
                 <div className={styles::unreadLine} data-flx="channel.divider.unread-line" />
                 <span className={styles::dateWithUnreadText} data-flx="channel.divider.date-with-unread-text">{children}</span>
                 <div className={styles::unreadLine} data-flx="channel.divider.unread-line--2" />
-                <span className={styles::unreadBadge} data-flx="channel.divider.unread-badge">{tr!("New")}</span>
+                <span className={styles::unreadBadge} data-flx="channel.divider.unread-badge"><ui::Trans>{tr!("New")}</ui::Trans></span>
             </div>
         };
     }
@@ -36,7 +36,7 @@ pub fn ChannelDivider(
                 data-flx="channel.divider.unread-container--2" {..rest}>
                 <div className={styles::unreadLine} data-flx="channel.divider.unread-line--3" />
                 <span className={styles::unreadBadge} data-flx="channel.divider.unread-badge--2">
-                    {if has_children { children } else { tr!("New").into_node() }}
+                    {if has_children { children } else { jsx!(<ui::Trans>{tr!("New")}</ui::Trans>) }}
                 </span>
             </div>
         };
