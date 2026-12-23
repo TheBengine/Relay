@@ -5,3 +5,4 @@
 pub mod context_menu_commands;
 pub mod modal_commands;
 pub mod text_copy_commands;
+pub mod toast_commands;
