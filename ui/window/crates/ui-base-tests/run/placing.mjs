@@ -63,9 +63,9 @@ const both = (name, steps, {shown = name, has = ''} = {}) => test(name, async ()
 				const html = node => { if (node.nodeType !== 1) return node.nodeValue; if (node.localName === 'script') return '';
 					const attrs = [...node.attributes].filter(a => a.name !== 'value' && !(a.name === 'class' && !a.value)).map(a => `${a.name}="${a.name !== 'style' ? plain(a.value) : [...node.style].filter(p => !/^(opacity|transform|will-change)/.test(p)).sort().map(p => p + ':' + node.style.getPropertyValue(p)).join(';')}"`).sort().join(' ');
 					return `<${node.localName} ${attrs}>${[...node.childNodes].map(html).join('')}</>`; };
-				return [window[who].take_log(), 'focus ' + (document.activeElement?.id || document.activeElement?.className || document.activeElement?.localName), html(document.body)]; }, who)]); }
+				const active = document.activeElement; return [window[who].take_log(), html(document.body), 'focus ' + (active?.id ? plain(active.id) : active?.className || active?.localName)]; }, who)]); }
 		await page.evaluate(who => window[who].clear(), who); await page.waitForTimeout(30);
-		await page.evaluate(() => { document.querySelectorAll('body > :not(main, script)').forEach(e => e.childNodes.length || e.remove()); document.activeElement?.blur(); }); return seen; };
+		await page.evaluate(() => { document.querySelectorAll('body > :not(main, script)').forEach(e => e.childNodes.length || e.remove()); document.activeElement?.blur(); document.body.removeAttribute('style'); }); return seen; };
 	const [want, got] = [await run('o'), await run('t')];
 	if (has && !JSON.stringify(want).includes(has)) throw Error('the steps never show ' + has);
 	want.forEach(([what, value], n) => { const [a, b] = [got[n][1], value].map(v => v.join(' | ')); if (a === b) return;
@@ -82,3 +82,9 @@ await both('tooltips-focus', [['mouse mode', focus('#a')], ['blur', blur], ['key
 	['menu', call('set_menu_open', true)], ['menu closed', call('set_menu_open', false)], ['focus d', focus('#d')], ['mode ends', call('set_keyboard_mode', false)], ['over d', over('#d')], ['window left', () => page.evaluate(() => { document.documentElement.className = ''; window.dispatchEvent(new Event('fluxer-window-hover-controls-change')); })], ['over a, not focused', over('#a')]], {shown: 'tooltips'});
 await both('hovers', [['start'], ['over a', over('#a'), 100], ['waited', undefined, 200], ['on the way', over('#a', 1.05), 200], ['inside', over('#inside'), 250], ['down', over('#inside', 0.5, 1.5), 100], ['closed', undefined, 200], ['cold', undefined, 350],
 	['again', over('#a'), 300], ['other side', over('#a', -0.5), 250], ['cold', away, 350], ['once more', over('#a'), 300], ['wheel', async () => { await page.evaluate(() => document.dispatchEvent(new Event('scroll'))); }], ['away', away], ['keyboard', call('set_keyboard_mode', true)], ['focus', focus('#a')], ['blur', blur, 100]], {has: 'open'});
+const key = name => () => page.keyboard.press(name), tabs = [1, 2, 3, 4, 5].map(n => ['tab ' + n, key('Tab')]), back = [1, 2].map(n => ['back ' + n, key('Shift+Tab')]);
+await both('dialogs', [['start'], ['focus x', focus('#x')], ['open x', key('Enter')], ...tabs, ...back, ['open inner', async () => { await page.focus('#x-in'); await page.keyboard.press('Enter'); }], ...tabs, ['escape', key('Escape')], ['escape again', key('Escape')],
+	['mouse on x', () => page.mouse.click(20, 90)], ['open x', press('#x')], ['press outside', () => page.mouse.click(700, 500)], ['closed', undefined],
+	['open y', async () => { await page.focus('#y'); await page.keyboard.press('Space'); }], ...tabs, ...back, ['closes itself', press('#y-2')], ['open y', press('#y')], ['hidden dismiss', press('.over > div button, .over > button')],
+	['open z', async () => { await page.focus('#z'); await page.keyboard.press('Enter'); }], ['tab', key('Tab')], ['focus lost', blur], ['escape', key('Escape')],
+	['tooltip', over('#tip')], ['focus in portal', focus('[role=tooltip] button')], ['and out', focus('#outside')], ['and in', focus('[role=tooltip] button')], ['away', away]], {has: 'inert'});

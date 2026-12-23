@@ -3,7 +3,7 @@
 //! The same pages as `oracle/placing.tsx`.
 
 use crate::log;
-use ui_base::floating::Placement;
+use ui_base::floating::*;
 use ui_base::state::{above, keyboard_mode};
 use ui_base::tooltip::*;
 use view::prelude::*;
@@ -24,6 +24,7 @@ pub fn set_menu_open(on: bool) {
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "tooltips" => jsx!(<Tooltips />),
+        "dialogs" => jsx!(<Dialogs />),
         "hovers" => jsx!(<Hovers />),
         _ => return None,
     })
@@ -81,6 +82,78 @@ fn Hovers() -> Node {
                 <div id="inside" style={style! { "width" => px(80), "height" => px(90) }} />
             </HoverFloatingTooltipSurface>
             <p>{if tooltip.is_open { "open" } else { "closed" }}</p>
+        </div>
+    }
+}
+
+#[component]
+fn Dialog(id: Str, inert: bool, empty: bool, #[default(true)] returns: bool) -> Node {
+    let open = use_state(|| false);
+    let floating = use_floating(FloatingOptions {
+        open: Some(open.get()),
+        on_open_change: Some(Callback::new(with!((id) move |change: OpenChange| {
+            let reason = match change.reason {
+                Reason::Click => "click",
+                Reason::EscapeKey => "escape-key",
+                Reason::OutsidePress => "outside-press",
+                _ => "undefined",
+            };
+            log(format!("{id} {} {reason}", change.open));
+            open.set(change.open);
+        }))),
+        placement: Placement::BOTTOM_START,
+        middleware: vec![offset(4), flip(()), shift(8.0)],
+        while_mounted: Some(AutoUpdate::default()),
+        ..FloatingOptions::default()
+    });
+    let props = use_interactions([
+        use_click(&floating),
+        use_dismiss(&floating, Dismiss::default()),
+        use_role(&floating, "dialog"),
+    ]);
+    let second = use_ref(|| None::<web::HtmlButtonElement>);
+    let inside = use_callback((), |()| dom::document().get_element_by_id("kept").into_iter().collect::<Vec<_>>());
+    jsx! {
+        <>
+            <button type="button" id={&id} ref={&floating.set_reference} {..props.reference(Attrs::new())}>{&id}</button>
+            {open.get().then(|| jsx! {
+                <FloatingPortal>
+                    <FloatingOverlay lockScroll={inert} className="over" style={style! { "z-index" => 3 }}>
+                        <FloatingFocusManager context={&floating} visuallyHiddenDismiss={inert} outsideElementsInert={inert}
+                            returnFocus={ReturnFocus::from(returns)} getInsideElements={inside}
+                            initialFocus={if inert { second.into() } else { InitialFocus::Tabbable(0) }}>
+                            <div ref={&floating.set_floating} id={format!("{id}-content")} style={floating.styles()}
+                                {..props.floating(Attrs::new())}>
+                                {(!empty).then(|| jsx! {
+                                    <>
+                                        <input id={format!("{id}-1")} />
+                                        <button type="button" id={format!("{id}-2")} ref={second} onClick={move || open.set(false)} />
+                                        <button type="button" disabled={true} />
+                                        <input type="radio" name="r" id={format!("{id}-3")} defaultChecked={true} />
+                                        <input type="radio" name="r" />
+                                        <Dialog id={format!("{id}-in")} />
+                                    </>
+                                })}
+                            </div>
+                        </FloatingFocusManager>
+                    </FloatingOverlay>
+                </FloatingPortal>
+            })}
+        </>
+    }
+}
+
+#[component]
+fn Dialogs() -> Node {
+    jsx! {
+        <div style={style! { "height" => px(1500) }}>
+            <p id="kept"><button type="button" id="outside" onClick={|| log("outside")}>"out"</button></p>
+            <p aria-live="polite" />
+            <p aria-hidden="true" />
+            <Dialog id="x" />
+            <Dialog id="y" inert={true} />
+            <Dialog id="z" empty={true} returns={false} />
+            <Tooltip text={|| jsx!(<button type="button">"inside of a portal"</button>)}><button type="button" id="tip" /></Tooltip>
         </div>
     }
 }

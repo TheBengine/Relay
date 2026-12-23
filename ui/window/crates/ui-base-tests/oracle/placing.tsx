@@ -5,8 +5,9 @@ import {HoverFloatingTooltipSurface} from '@app/features/ui/tooltip/HoverFloatin
 import {HoverFloatingTooltipTrigger} from '@app/features/ui/tooltip/HoverFloatingTooltipTrigger';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {useHoverFloatingTooltip} from '@app/features/ui/tooltip/useHoverFloatingTooltip';
+import {autoUpdate, FloatingFocusManager, FloatingOverlay, FloatingPortal, flip, offset, shift, useClick, useDismiss, useFloating, useInteractions, useRole} from '@floating-ui/react';
 import {observer} from 'mobx-react-lite';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
 
@@ -86,4 +87,69 @@ function Hovers() {
 	);
 }
 
-const pages = {tooltips: Tooltips, hovers: observer(Hovers)};
+function Dialog({id, inert, empty, returns = true}: {id: string; inert?: boolean; empty?: boolean; returns?: boolean}) {
+	const [open, setOpen] = useState(false);
+	const {refs, floatingStyles, context} = useFloating({
+		open,
+		onOpenChange: (next, _event, reason) => (log(`${id} ${next} ${reason}`), setOpen(next)),
+		placement: 'bottom-start',
+		middleware: [offset(4), flip(), shift({padding: 8})],
+		whileElementsMounted: autoUpdate,
+	});
+	const {getReferenceProps, getFloatingProps} = useInteractions([useClick(context), useDismiss(context), useRole(context, {role: 'dialog'})]);
+	const second = useRef<HTMLButtonElement>(null);
+	return (
+		<>
+			<button type="button" id={id} ref={refs.setReference} {...getReferenceProps()}>
+				{id}
+			</button>
+			{open && (
+				<FloatingPortal>
+					<FloatingOverlay lockScroll={inert} className="over" style={{zIndex: 3}}>
+						<FloatingFocusManager
+							context={context}
+							visuallyHiddenDismiss={inert}
+							outsideElementsInert={inert}
+							returnFocus={returns}
+							initialFocus={inert ? second : 0}
+							getInsideElements={() => [document.querySelector('#kept')!]}
+						>
+							<div ref={refs.setFloating} id={`${id}-content`} style={floatingStyles} {...getFloatingProps()}>
+								{!empty && (
+									<>
+										<input id={`${id}-1`} />
+										<button type="button" id={`${id}-2`} ref={second} onClick={() => setOpen(false)} />
+										<button type="button" disabled />
+										<input type="radio" name="r" id={`${id}-3`} defaultChecked />
+										<input type="radio" name="r" />
+										<Dialog id={`${id}-in`} />
+									</>
+								)}
+							</div>
+						</FloatingFocusManager>
+					</FloatingOverlay>
+				</FloatingPortal>
+			)}
+		</>
+	);
+}
+
+const Dialogs = () => (
+	<div style={{height: 1500}}>
+		<p id="kept">
+			<button type="button" id="outside" onClick={() => log('outside')}>
+				out
+			</button>
+		</p>
+		<p aria-live="polite" />
+		<p aria-hidden="true" />
+		<Dialog id="x" />
+		<Dialog id="y" inert />
+		<Dialog id="z" empty returns={false} />
+		<Tooltip text={() => <button type="button">inside of a portal</button>}>
+			<button type="button" id="tip" />
+		</Tooltip>
+	</div>
+);
+
+const pages = {dialogs: Dialogs, tooltips: Tooltips, hovers: observer(Hovers)};

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After FloatingPortal of @floating-ui/react
 
-use super::elements::document_of;
+use super::elements::{contains, document_of};
+use super::tabbable::{disable_focus_inside, enable_focus_inside};
 use view::prelude::*;
 
 pub(crate) const PORTAL: &str = "data-floating-ui-portal";
@@ -10,6 +11,8 @@ pub(crate) const PORTAL: &str = "data-floating-ui-portal";
 #[derive(Clone, PartialEq)]
 pub(crate) struct PortalContext {
     pub node: Option<HtmlElement>,
+    /// Whether what a focus manager in it looks after is open; `None` without a manager.
+    pub manager: State<Option<bool>>,
 }
 pub(crate) static PORTAL_CONTEXT: Context<Option<PortalContext>> = Context::new(|| None);
 
@@ -49,5 +52,27 @@ fn use_portal_node(root: Option<HtmlElement>) -> Option<HtmlElement> {
 #[component]
 pub fn FloatingPortal(root: Option<HtmlElement>, children: Node) -> Node {
     let node = use_portal_node(root);
-    PORTAL_CONTEXT.provide(Some(PortalContext { node: node.clone() }), node.map(|node| portal(children, &node)))
+    let manager = use_state(|| None::<bool>);
+    let managed = manager.get();
+    // Tab goes by what is in the portal, unless the focus is in there already.
+    use_effect((node.clone(), managed.is_some()), with!((node) move || {
+        let node = node.filter(|_| managed.is_none());
+        node.map_or(Vec::new(), |node| {
+            let listen = |kind, manage: fn(&web::Element)| {
+                Listener::with(&node, kind, Listen::CAPTURE, with!((node) move |event: web::FocusEvent| {
+                    let related = event.related_target();
+                    if !contains(Some(&node), related.as_ref().map(|related| related.unchecked_ref())) {
+                        manage(&node);
+                    }
+                }))
+            };
+            vec![listen("focusin", enable_focus_inside), listen("focusout", disable_focus_inside)]
+        })
+    }));
+    use_effect((node.clone(), managed), with!((node) move || {
+        if let Some(node) = node.filter(|_| managed != Some(true)) {
+            enable_focus_inside(&node);
+        }
+    }));
+    PORTAL_CONTEXT.provide(Some(PortalContext { node: node.clone(), manager }), node.map(|node| portal(children, &node)))
 }
