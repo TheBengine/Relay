@@ -13,6 +13,7 @@ use super::{Area, Bytes, Core, Outcome};
 use crate::network::{Command, CommandOrigin, Target, Update};
 use crate::search_filters::{ContentKind, SearchFilters};
 use relay_fluxer_bridge::engine::Ticket;
+use relay_fluxer_bridge::ids::Kind;
 use relay_fluxer_bridge::messaging::events::{self, Place};
 use relay_fluxer_bridge::messaging::expressions;
 use relay_fluxer_bridge::messaging::inbox::{self, Author, Content, SearchArea, SearchQuery};
@@ -23,8 +24,9 @@ use relay_fluxer_bridge::messaging::routes::{
     self, Conversation, ConversationKind, Directory, FirstMessage, Page, Plan,
 };
 use relay_fluxer_bridge::messaging::{self as area, polls, readstate, threads};
+use relay_fluxer_bridge::people;
 use relay_fluxer_bridge::world::{self, iso_from_ms, Scope};
-use relay_fluxer_bridge::{Request, Response};
+use relay_fluxer_bridge::{Ids, Request, Response};
 use relay_protocol::{Bootstrap, Message, PinnedMessage, Reaction, User};
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
@@ -463,7 +465,10 @@ impl Directory for View {
         ))
     }
     fn friends_server_id(&self) -> Option<String> {
-        None
+        self.servers
+            .iter()
+            .find(|server| people::is_friends_service(server))
+            .map(|server| server.server_id.clone())
     }
     fn bootstrap(&self, server_id: &str) -> Option<&Bootstrap> {
         self.server(server_id)
@@ -501,8 +506,8 @@ impl Lookup for ServerLookup<'_> {
             .find(|c| c.name == name)
             .map(|c| c.id.clone())
     }
-    fn is_group(&self, _: &str) -> bool {
-        false
+    fn is_group(&self, channel_id: &str) -> bool {
+        people::channels::is_group(self.server, channel_id)
     }
     fn media_origin(&self) -> &str {
         self.origin
@@ -598,8 +603,10 @@ fn failed(error: &str) -> Response {
 }
 
 fn guild_of(core: &mut Core, server_id: &str, target: &Target) -> Option<String> {
-    let own = core.server(server_id)?.user.id.clone();
+    let server = core.server(server_id)?;
+    let own = server.user.id.clone();
     match target {
+        Target::Channel(id) if people::channels::is_group(server, id) => None,
         Target::Channel(_) => Some(
             Scope {
                 server_id,
@@ -1453,6 +1460,36 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
     )
 }
 
+/// What `Command::React` needs to know about the message. A reaction to an
+/// end-to-end encrypted message is encrypted too and names the original by its
+/// sender's id for it; without that id everyone's Relay ignores the reaction.
+/// `None` is a message that was sent without encryption.
+fn reacted_original(
+    server_id: &str,
+    target: &Target,
+    message_id: &str,
+) -> Result<Option<String>, &'static str> {
+    let protection = state(|state| {
+        state
+            .protections
+            .get(&format!("{server_id}/{message_id}"))
+            .cloned()
+    });
+    match protection {
+        Some(Protection::Protected) => cached(server_id, target, message_id)
+            .and_then(|message| message.client_id)
+            .map(Some)
+            .ok_or("Open the conversation again before reacting to this message."),
+        Some(Protection::Legacy) => Ok(None),
+        Some(Protection::Recovered) => {
+            Err("Reactions to transferred history are not available on this PC yet.")
+        }
+        Some(Protection::Unavailable(_)) | None => {
+            Err("Relay cannot read this message yet, so it cannot react to it.")
+        }
+    }
+}
+
 fn react(
     core: &mut Core,
     conversation: &Conversation,
@@ -1461,6 +1498,11 @@ fn react(
 ) -> Outcome {
     let Some(origin) = origin(core, &conversation.server_id) else {
         return Outcome::Now(not_connected());
+    };
+    let target = target_of(conversation);
+    let target_client_id = match reacted_original(&conversation.server_id, &target, message_id) {
+        Ok(id) => id,
+        Err(why) => return Outcome::Now(Response::error(400, "RELAY_REACTION_FAILED", why)),
     };
     let ticket = core.defer();
     let group = state(|state| {
@@ -1480,9 +1522,9 @@ fn react(
         let command = Command::React {
             request_id,
             origin: origin.clone(),
-            target: target_of(conversation),
+            target: target.clone(),
             message_id: message_id.to_owned(),
-            target_client_id: None,
+            target_client_id: target_client_id.clone(),
             emoji,
             active,
         };
@@ -1649,6 +1691,8 @@ fn search_found(
     message: &Message,
     target: &Target,
 ) -> bool {
+    let in_group = matches!(target, Target::Channel(id)
+        if core.server(server_id).is_some_and(|s| people::channels::is_group(s, id)));
     let inside = match &query.area {
         SearchArea::Conversations(list) => list
             .iter()
@@ -1658,8 +1702,8 @@ fn search_found(
             channels, directs, ..
         }
         | SearchArea::Everywhere { channels, directs } => match target {
-            Target::Channel(_) => *channels,
-            Target::Direct(_) => *directs,
+            Target::Channel(_) if !in_group => *channels,
+            Target::Channel(_) | Target::Direct(_) => *directs,
         },
     };
     let ms = message::created_ms(
@@ -1716,6 +1760,8 @@ fn channels_json(core: &mut Core, server_id: &str) -> Vec<Value> {
     server
         .channels
         .iter()
+        // The page has the groups already, as private channels.
+        .filter(|c| !people::channels::is_group(&server, &c.id))
         .filter_map(|c| {
             let mut value = world::channel(&scope, core.ids(), c)?;
             value["guild_id"] = json!(guild);
@@ -3638,12 +3684,25 @@ fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
         own_user_id: &server.user.id,
         now_ms: core.now_ms(),
     };
-    let Some(mut value) = world::channel(&scope, core.ids(), channel) else {
-        return;
+    let mut value = if people::channels::is_group(&server, channel_id) {
+        // The page adds this to the group it has. It has none for the room of
+        // a private call, which is part of a direct conversation.
+        if world::in_call_room(&server, channel) {
+            return;
+        }
+        json!({
+            "id": Ids::snowflake(core.ids(), Kind::GroupDm, channel_id, scope.now_ms),
+            "type": people::channels::GROUP_DM,
+        })
+    } else {
+        let Some(mut value) = world::channel(&scope, core.ids(), channel) else {
+            return;
+        };
+        if let Some(kind) = threads::channel_type(&server, channel_id) {
+            value["type"] = json!(kind);
+        }
+        value
     };
-    if let Some(kind) = threads::channel_type(&server, channel_id) {
-        value["type"] = json!(kind);
-    }
     value["last_message_id"] = json!(message::snowflake(&scope, core.ids(), &newest));
     let channel_flake = value["id"].clone();
     core.dispatch(relay_fluxer_bridge::Dispatch {
@@ -3859,8 +3918,9 @@ fn on_update(core: &mut Core, update: &Update) {
             if let Some(server_id) = server_by_url(core, url) {
                 let target = Target::Channel(channel_id.clone());
                 let guild = guild_of(core, &server_id, &target);
-                let channel = channel_snowflake(core, &server_id, channel_id);
-                core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
+                if let Some(channel) = conversation_channel(core, &server_id, &target) {
+                    core.dispatch(events::pins_changed(&channel, guild.as_deref(), None));
+                }
             }
         }
         Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
@@ -4849,5 +4909,153 @@ mod live_tests {
         assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 2")]);
         change(&mut core, "created", row(2, "friend"));
         assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 2")]);
+    }
+
+    /// The Friends service with one group, and a community beside it.
+    fn friends_core(dir: &std::path::Path) -> Core {
+        let mut core = core(dir);
+        let mut friends = core.server(SERVER).unwrap().clone();
+        friends.server_id = "friends".into();
+        friends.capabilities = vec![people::FRIENDS_SERVICE.into()];
+        friends.channels[0].id = "g1".into();
+        friends.channels[0].name = "Weekend".into();
+        friends.conversations = vec![relay_protocol::ConversationInfo {
+            channel_id: "g1".into(),
+            kind: "group".into(),
+            owner_id: "me".into(),
+            member_ids: vec!["me".into(), "friend".into()],
+            ..Default::default()
+        }];
+        core.connect_for_test(friends);
+        core.events_for_test();
+        core
+    }
+
+    fn group_id(core: &mut Core) -> String {
+        let now = core.now_ms();
+        Ids::snowflake(core.ids(), Kind::GroupDm, "g1", now)
+    }
+
+    fn in_group(sequence: u64, author: &str) -> Message {
+        Message {
+            channel_id: Some("g1".into()),
+            ..row(sequence, author)
+        }
+    }
+
+    fn ask(core: &mut Core, method: &str, path: String, body: Value) -> Option<Plan> {
+        let view = View::of(core);
+        let request = Request {
+            method: method.into(),
+            path,
+            query: Vec::new(),
+            body,
+            raw: Vec::new(),
+        };
+        area::route(&request, core.ids(), &view)
+    }
+
+    #[test]
+    fn a_group_is_read_and_written_on_the_friends_service() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = friends_core(dir.path());
+        let id = group_id(&mut core);
+        let here = Conversation {
+            server_id: "friends".into(),
+            kind: ConversationKind::Channel("g1".into()),
+            fluxer_id: id.clone(),
+        };
+        let path = format!("/channels/{id}/messages");
+        match ask(&mut core, "GET", path.clone(), Value::Null) {
+            Some(Plan::History { conversation, .. }) => assert_eq!(conversation, here),
+            other => panic!("the group's messages are not read: {other:?}"),
+        }
+        match ask(&mut core, "POST", path, json!({"content": "hello", "nonce": "1"})) {
+            Some(Plan::Send { conversation, .. }) => assert_eq!(conversation, here),
+            other => panic!("the message is not sent: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn what_happens_in_a_group_is_told_under_the_groups_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = friends_core(dir.path());
+        let id = group_id(&mut core);
+        let origin = CommandOrigin {
+            url: "https://friends.example".into(),
+            server_id: "friends".into(),
+            user_id: "me".into(),
+        };
+        let message = in_group(3, "friend");
+        on_update(
+            &mut core,
+            &Update::Changes {
+                origin: origin.clone(),
+                changes: vec![relay_protocol::MessageChange {
+                    sequence: 3,
+                    kind: "created".into(),
+                    message_id: message.id.clone(),
+                    channel_id: message.channel_id.clone(),
+                    user_id: "friend".into(),
+                    message: Some(message),
+                    ..Default::default()
+                }],
+            },
+        );
+        on_update(
+            &mut core,
+            &Update::PinsChanged {
+                url: origin.url,
+                channel_id: "g1".into(),
+            },
+        );
+        channel_newest_changed(&mut core, "friends", "g1");
+        let events = core.events_for_test();
+        for (name, field) in [
+            ("MESSAGE_CREATE", "channel_id"),
+            ("CHANNEL_PINS_UPDATE", "channel_id"),
+            ("CHANNEL_UPDATE", "id"),
+        ] {
+            let (_, data) = events
+                .iter()
+                .find(|(event, _)| event == name)
+                .unwrap_or_else(|| panic!("no {name} in {events:?}"));
+            assert_eq!(data[field], json!(id), "{name}");
+            // With a guild the page looks for the channel in that guild.
+            assert!(data.get("guild_id").is_none_or(Value::is_null), "{name}");
+        }
+        let (_, group) = events.iter().find(|(event, _)| event == "CHANNEL_UPDATE").unwrap();
+        assert_eq!(group["type"], people::channels::GROUP_DM);
+        assert!(group["last_message_id"].is_string());
+        // The page keeps what an update leaves out.
+        assert!(group.get("name").is_none());
+    }
+
+    #[test]
+    fn a_reaction_names_the_encrypted_message_it_is_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[row(1, "friend"), row(2, "friend"), row(3, "friend"), row(4, "friend")]);
+        on_update(
+            &mut core,
+            &Update::MessageProtections {
+                origin: CommandOrigin {
+                    url: "https://server.example".into(),
+                    server_id: SERVER.into(),
+                    user_id: "me".into(),
+                },
+                protections: vec![
+                    ("m1".into(), crate::e2ee::MessageProtection::Protected),
+                    ("m2".into(), crate::e2ee::MessageProtection::Legacy),
+                    ("m3".into(), crate::e2ee::MessageProtection::Recovered),
+                ],
+            },
+        );
+        let original = |id: &str| reacted_original(SERVER, &room(), id);
+        assert_eq!(original("m1"), Ok(Some("client-1".into())));
+        assert_eq!(original("m2"), Ok(None));
+        // Sent as if it had worked, nobody would ever see it.
+        assert!(original("m3").is_err());
+        assert!(original("m4").is_err());
     }
 }

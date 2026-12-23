@@ -33,7 +33,9 @@ const keyboard = [active, key('ArrowDown'), mouse('p'), key('Shift'), key('F6'),
 	['window', () => page.evaluate(() => { window.dispatchEvent(new Event('focus')); })], mouse('p'), ['later', () => page.waitForTimeout(110)], mouse('p'), ['off', () => page.evaluate(() => { document.querySelector('#box').disabled = true; document.activeElement.blur(); })], key('Tab'), active,
 	['settings', who => page.evaluate(async who => { window[who].settings('{"stayInteractiveWhenUnfocused":true,"syncReducedMotionWithSystem":false,"reducedMotionOverride":true}'); await window[who].themes('{"sans":true}'); }, who)], active,
 	['settings back', who => page.evaluate(async who => { window[who].settings('{"stayInteractiveWhenUnfocused":false,"reducedMotionOverride":false}'); await window[who].themes('{"sans":false}'); }, who)], active];
+await open(); await oracle('look'); // the present window's store keeps the mode of the test before
 await both('keyboard_mode', keyboard, {has: 'message box'});
+await open(); await oracle('look');
 await both('keyboard_mode_auth', keyboard.slice(0, 14));
 await open();
 

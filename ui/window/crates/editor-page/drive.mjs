@@ -19,7 +19,7 @@ const state = () => { const root = document.querySelector('[data-channel-textare
 	const draw = n => n.nodeType === 3 ? n.data : `<${n.localName}${[...n.attributes].filter(a => a.name !== 'data-focus-ring-managed').map(a => ` ${a.name}="${a.name === 'class' ? a.value.replace(/[\w-]+\.module__(\w+?)___\w+/g, '$1') : a.value}"`).sort().join('')}>${[...n.childNodes].map(draw).join('')}</>`;
 	// A slot's state is JSON in the id; the order of its names tells nothing.
 	const id = t => t.replace(/^slash-slot-state:(.*)$/s, (_, json) => 'slot ' + JSON.stringify(Object.entries(JSON.parse(decodeURIComponent(json))).sort()));
-	return {html: [...document.querySelector('main').childNodes].map(draw).join(''), texts, selection: s.rangeCount ? place(s.anchorNode, s.anchorOffset) + ' ' + place(s.focusNode, s.focusOffset) : 'none', focused: document.activeElement === root,
+	return {html: [...document.querySelector('main').childNodes].map(draw).join(''), texts, toolbar: [...document.querySelectorAll('flx-lexical-selection-formatting-toolbar')].map(bar => draw(bar).replace(/ style="[^"]*"| data-flx="[^"]*"/g, '').replace(/<svg.*?<\/>(<\/>)?/g, '')), focus: document.activeElement?.dataset.formatIndex, selection: s.rangeCount ? place(s.anchorNode, s.anchorOffset) + ' ' + place(s.focusNode, s.focusOffset) : 'none', focused: document.activeElement === root,
 		value: value && {...value, segments: value.segments.map(s => ({...s, id: id(s.id)}))}, range: handle.current.getSelection(), before: handle.current.getTextUpToCursor(), log: log.splice(0)}; };
 
 const words = ['hi', 'Hello', '**b', 'x** ', '*i*', '__u__', '~~s~~', '||sp||', '`c`', '```', '> ', '# ', '-# ', '@everyone', '@here ', ':smile:', ':heart: ', ' ', '  ', 'æøå', '😀', '👨‍👩‍👧', 'https://a.dk/x ', '[l](https://b.dk)', '\\*', '<@1>', '- a', '1. b', '@silent ', '\t', '||', '`', '*', '_', 'שלום', 'é'];
@@ -33,11 +33,12 @@ const kinds = {
 	type: r => ['type', r.of(words)], letter: r => ['type', r.of([...'abc *_~`|>#:@.'])], key: r => ['press', r.of(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])],
 	shift: r => ['press', 'Shift+' + r.of(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'])], word: r => ['press', 'Control+' + r.of(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Shift+ArrowLeft', 'Shift+ArrowRight', 'Home', 'End'])],
 	enter: r => ['press', r.of(['Shift+Enter', 'Shift+Enter', 'Shift+Enter', 'Enter'])], undo: r => ['press', r.of(['Control+z', 'Control+z', 'Control+y', 'Control+Shift+z'])], all: r => ['press', 'Control+a'],
-	format: r => ['press', r.of(['Control+b', 'Control+i', 'Control+u', 'Tab', 'Shift+Tab', 'Escape'])], clip: r => ['press', r.of(['Control+c', 'Control+x', 'Control+v', 'Control+v'])],
+	menu: r => r.n(2) ? ['type', r.of([' @', ' :', ' #', ' @mi', ' :b', '@'])] : ['press', r.of(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape', 'Shift+ArrowDown', 'Shift+Tab', 'Backspace'])],
+	pick: r => ['pick', '#list li', r.n(3)], tool: r => r.n(3) ? ['pick', '[data-format-index]', r.n(6)] : ['press', r.of(['Alt+F10', 'Alt+F10', 'ArrowRight', 'ArrowUp', 'End', 'Escape', 'Enter', 'Tab'])], format: r => ['press', r.of(['Control+b', 'Control+i', 'Control+u', 'Tab', 'Shift+Tab', 'Escape'])], clip: r => ['press', r.of(['Control+c', 'Control+x', 'Control+v', 'Control+v'])],
 	click: r => ['click', r.n(380), r.n(60), r.of([1, 1, 1, 2, 3])], drag: r => ['drag', r.n(380), r.n(60), r.n(380), r.n(60)], insert: r => ['insert', r.of(payloads), r.n(2) > 0], paste: r => ['paste', r.of(words) + r.of(['', '\n' + r.of(words), '\n\n> x\n```js\ncode\n```'])],
 	slash: r => ['slash', r.of(['/ban', '/tag']), options.slice(r.n(4), 4 + r.n(2))], ime: r => ['ime', r.of(['か', 'n', 'ni']), r.of(['かな', 'ñ', '你好', ''])], wrap: r => ['wrap', r.of(['**', '*', '`', '||', '~~'])], plain: r => ['plain'], hydrate: r => ['hydrate', r.of(words) + ' ' + r.of(words) + '\n' + r.of(words)], clear: r => ['clear'], blur: r => ['blur'], disable: r => ['disable'], pause: r => ['pause'],
 };
-const weights = {type: 30, letter: 12, key: 26, shift: 8, word: 5, enter: 8, undo: 8, all: 1, format: 3, clip: 6, click: 6, drag: 2, insert: 7, paste: 4, slash: 2, ime: 4, wrap: 2, plain: .3, hydrate: .6, clear: .4, blur: .6, disable: .2, pause: 1};
+const weights = {menu: 8, pick: 1, tool: 3, type: 30, letter: 12, key: 26, shift: 8, word: 5, enter: 8, undo: 8, all: 1, format: 3, clip: 6, click: 6, drag: 2, insert: 7, paste: 4, slash: 2, ime: 4, wrap: 2, plain: .3, hydrate: .6, clear: .4, blur: .6, disable: .2, pause: 1};
 const random = seed => { const n = m => (seed = seed * 48271 % 2147483647) % m; for (let i = 0; i < 4; i++) n(2); return {n, of: a => a[n(a.length)]}; };
 const pick = r => { const bag = Object.entries(weights).filter(([k]) => !only || only.split(',').includes(k)); let at = r.n(1e6) / 1e6 * bag.reduce((s, [, w]) => s + w, 0); for (const [k, w] of bag) if ((at -= w) < 0) return kinds[k](r); return kinds[bag[0][0]](r); };
 
@@ -54,6 +55,7 @@ const act = async (p, [kind, ...a]) => { switch (kind) {
 	case 'plain': return p.evaluate(() => { chatInputSettings.renderComposerAsPlainText = !chatInputSettings.renderComposerAsPlainText; });
 	case 'disable': await p.evaluate(() => render({disabled: true})); await p.keyboard.type('no'); await p.evaluate(() => { render({disabled: false}); handle.current.focus(); }); return;
 	case 'blur': await p.evaluate(() => document.activeElement?.blur()); return p.evaluate(() => handle.current.focus());
+	case 'pick': { const at = await p.evaluate(([what, i]) => { const r = document.querySelectorAll(what)[i]?.getBoundingClientRect(); return r && [r.x + 5, r.y + 5]; }, a); if (at) await p.mouse.click(...at); return p.mouse.move(415, 395); }
 	case 'pause': return p.evaluate(() => { const now = performance.now.bind(performance), d = Date.now.bind(Date); window.later = (window.later ?? 0) + 1500; if (!window.clock) { window.clock = true; Date.now = () => d() + window.later; } });
 	case 'paste': return p.evaluate(text => { const data = new DataTransfer(); data.setData('text/plain', text); const e = new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}); document.querySelector('[data-channel-textarea]').dispatchEvent(e); }, a[0]);
 	case 'ime': { const c = p.cdp; await c.send('Input.imeSetComposition', {text: a[0], selectionStart: a[0].length, selectionEnd: a[0].length}); if (a[1]) await c.send('Input.imeSetComposition', {text: a[1], selectionStart: a[1].length, selectionEnd: a[1].length}); return c.send('Input.insertText', {text: a[1]}); }
@@ -62,14 +64,14 @@ const act = async (p, [kind, ...a]) => { switch (kind) {
 
 // The clipboard belongs to the whole browser, so every page has one of its own.
 const browsers = []; const failures = [], broken = []; let ran = 0;
-const open = async (server, browser) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); if (process.env.LOG) p.on('console', m => m.type() === 'log' && console.log('AB'[servers.indexOf(server)], m.text())); p.cdp = await context.newCDPSession(p);
+const open = async (server, browser, seed) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); if (process.env.LOG) p.on('console', m => m.type() === 'log' && console.log('AB'[servers.indexOf(server)], m.text())); p.cdp = await context.newCDPSession(p);
 	if (coverage) await p.coverage.startJSCoverage({resetOnNavigation: false}); await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.waitForFunction(() => window.ready); await p.evaluate(() => ready);
-	await p.evaluate(() => { mount({initialValue: '', emojis: true}); handle.current.focus(); }); return p; };
+	await p.evaluate(on => { mount({initialValue: '', emojis: true, suggests: on}); handle.current.focus(); }, seed % 2 === 0); return p; };
 // After the mouse the browser may move the focus and the selection a little later.
-const settle = (p, kind) => p.evaluate(ms => new Promise(r => setTimeout(r, ms)), kind === 'click' || kind === 'drag' || kind === 'blur' ? 40 : 8);
+const settle = (p, kind) => p.evaluate(ms => new Promise(r => setTimeout(r, ms)), kind === 'click' || kind === 'drag' || kind === 'pick' || kind === 'blur' ? 40 : 8);
 const diff = (a, b) => { const out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const [x, y] = [JSON.stringify(a[k]), JSON.stringify(b[k])]; if (x === y) continue; let at = 0; while (x?.[at] === y?.[at] && at < x?.length) at++; const cut = t => (at > 60 ? '…' : '') + t?.slice(Math.max(0, at - 60), at + 160); out.push(`   ${k}\n     A ${cut(x)}\n     B ${cut(y)}`); } return out; };
 const covered = [];
-const run = async (seed, own) => { const r = random(seed * 7919), pages = await Promise.all(servers.map((s, i) => open(s, own[i]))), done = [];
+const run = async (seed, own) => { const r = random(seed * 7919), pages = await Promise.all(servers.map((s, i) => open(s, own[i], seed))), done = [];
 	try { for (let i = 0; i < steps; i++) { const step = pick(r); done.push(JSON.stringify(step)); if (process.env.TRACE) console.log(seed, i, done.at(-1));
 		const seen = await Promise.all(pages.map(async p => { await act(p, step).catch(e => p.errors.push('step: ' + e.message.split('\n')[0])); await settle(p, step[0]); return {...await p.evaluate(state), errors: p.errors.splice(0).map(e => folders.length > 1 && e.startsWith('step') ? e : e.slice(0, 1500))}; }));
 		const what = pages.length > 1 ? diff(...seen) : seen[0].errors; if (show && Number(show) === seed) console.log(done.at(-1) + '\n   ' + JSON.stringify(seen[0])); ran++;

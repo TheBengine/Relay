@@ -10,6 +10,7 @@
 use super::{is_friends_service, user_key, users, View};
 use crate::ids::Kind;
 use crate::{Dispatch, Ids};
+use relay_protocol::Bootstrap;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -219,9 +220,15 @@ pub fn diff(old: &[Value], new: &[Value]) -> Vec<Dispatch> {
             continue;
         };
         if before["name"] != channel["name"] || before["owner_id"] != channel["owner_id"] {
+            let mut data = channel.clone();
+            // The newest message is told by the messaging area. Sent as
+            // unknown here, it would make the client forget it.
+            if let Some(fields) = data.as_object_mut() {
+                fields.remove("last_message_id");
+            }
             out.push(Dispatch {
                 event: "CHANNEL_UPDATE",
-                data: channel.clone(),
+                data,
             });
         }
         let people = |c: &Value| -> BTreeMap<String, Value> {
@@ -251,6 +258,16 @@ pub fn diff(old: &[Value], new: &[Value]) -> Vec<Dispatch> {
         }
     }
     out
+}
+
+/// Whether a channel is a group the page knows as a `GROUP_DM`. Only groups of
+/// the Friends service are: a community's own groups are channels of its guild.
+pub fn is_group(server: &Bootstrap, channel_id: &str) -> bool {
+    is_friends_service(server)
+        && server
+            .conversations
+            .iter()
+            .any(|c| c.channel_id == channel_id && c.kind == "group")
 }
 
 /// Is this server the one groups live on? Groups exist only there.
