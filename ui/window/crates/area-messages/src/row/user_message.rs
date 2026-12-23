@@ -119,6 +119,7 @@ impl Drawn {
                     {get_relative_date_string(message.timestamp)}
                 </TimestampWithTooltip>
                 {slots::RELAY_PROTECTION_MARK.call(message.clone())}
+                {" "}
             </>
         }
     }
@@ -367,6 +368,7 @@ pub fn UserMessage() -> Node {
                         <span className={styles::compactMessageText} data-flx="channel.user-message.compact-message-text">
                             {drawn.markdown()}
                             {relay_unavailable_body(&message, true)}
+                            {" "}
                         </span>
                     })}
                     {is_edited.then(|| {
@@ -432,6 +434,8 @@ pub fn UserMessage() -> Node {
                 {(!has_text_row && !should_group).then(|| drawn.jump_heading.clone())}
                 {(!has_text_row && !should_group).then(|| drawn.heading())}
                 {(!is_editing).then(|| relay_unavailable_body(&message, false))}
+                // Keeps the box from being `:empty`, which gives every message 4 px below.
+                {" "}
                 {(hides_content && !is_editing && !message.content.is_empty() && is_edited).then(|| {
                     edited_mark(&message, ["channel.user-message.edited-label--3", "channel.user-message.edited-label--4"])
                 })}
