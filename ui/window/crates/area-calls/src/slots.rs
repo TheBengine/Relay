@@ -11,6 +11,7 @@ use crate::components::direct_call::use_direct_call;
 use crate::components::incoming_call::IncomingCallManager;
 use crate::components::voice_reconnection_manager::VoiceReconnectionManager;
 use crate::components::voice_e2ee_indicator::{is_channel_call_encrypted, VoiceE2EEIndicator};
+use crate::components::voice_settings_menus::voice_audio_settings_menu;
 use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
@@ -123,5 +124,6 @@ pub fn fill() {
     SHOW_CHAT_OF_CALL
         .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
     CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
+    VOICE_AUDIO_SETTINGS_MENU.fill(voice_audio_settings_menu);
     CALL_ENCRYPTED.fill(|channel| connection().channel() == Some(channel) && is_channel_call_encrypted(channel));
 }
