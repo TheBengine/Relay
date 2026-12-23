@@ -11,6 +11,7 @@ use base::{tr, Id, Permissions};
 use css::{GuildSettingsModal as styles, SettingsModalLayout as layout_styles};
 use state::{channels, permission, slots};
 use ui::commands::modal_commands;
+use ui::state::modal::ModalType;
 use ui::dialogs::shared::settings_modal_layout::SettingsModalContainer;
 use ui::dialogs::{modal, ModalSize};
 use ui::state::{settings_sidebar, unsaved_changes};
@@ -101,5 +102,6 @@ pub fn ChannelSettingsModal(channel_id: Id, initial_tab: Option<Tab>) -> Node {
 }
 
 pub fn open(channel_id: Id, tab: Option<Tab>) {
-    modal_commands::push(move || jsx! { <ChannelSettingsModal channelId={channel_id} initialTab={tab} /> });
+    let window = modal_commands::modal(move || jsx! { <ChannelSettingsModal channelId={channel_id} initialTab={tab} /> });
+    modal_commands::push(window.of_type(ModalType::ChannelSettings));
 }

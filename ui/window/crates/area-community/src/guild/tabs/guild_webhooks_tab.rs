@@ -79,7 +79,7 @@ pub fn GuildWebhooksTab(guild_id: Id) -> Node {
                     <div className={styles::infoBox} data-flx="guild.guild-tabs.guild-webhooks-tab.info-box">
                         {said("To create a webhook, open ")}
                         <strong data-flx="guild.guild-tabs.guild-webhooks-tab.strong">{said(webhooks_path())}</strong>
-                        {said(". You can still edit and organize all existing webhooks here.")}
+                        {said(". You can still edit and organise all existing webhooks here.")}
                     </div>
                 }
             } else {

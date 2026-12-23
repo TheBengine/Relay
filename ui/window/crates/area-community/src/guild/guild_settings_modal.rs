@@ -16,6 +16,7 @@ use state::navigation::{router_utils, routes};
 use state::{emoji_sticker_layout, guild_member_layout, guild_settings_modal, guilds, users, Guild};
 use std::rc::Rc;
 use ui::commands::modal_commands;
+use ui::state::modal::ModalType;
 use ui::dialogs::shared::settings_modal_layout::SettingsModalContainer;
 use ui::dialogs::{modal, ModalSize};
 use ui::state::{settings_sidebar, unsaved_changes};
@@ -145,5 +146,5 @@ pub fn GuildSettingsModal(guild_id: Id, initial_tab: Option<Tab>) -> Node {
 
 pub fn open(guild_id: Id, tab: Option<Tab>) {
     let window = modal_commands::modal(move || jsx! { <GuildSettingsModal guildId={guild_id} initialTab={tab} /> });
-    modal_commands::push_with_key(window, MODAL_KEY);
+    modal_commands::push_with_key(window.of_type(ModalType::GuildSettings), MODAL_KEY);
 }
