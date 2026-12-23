@@ -36,6 +36,7 @@ impl Hook {
 }
 
 /// Finds this call's hook, or makes it in the first render.
+#[cfg_attr(debug_assertions, track_caller)]
 fn hook<R>(make: impl FnOnce(&Rc<Instance>) -> Hook, read: impl FnOnce(&mut Hook) -> R) -> (Rc<Instance>, usize, R) {
     let instance = current();
     let state = instance.component();
@@ -45,8 +46,51 @@ fn hook<R>(make: impl FnOnce(&Rc<Instance>) -> Hook, read: impl FnOnce(&mut Hook
         let made = make(&instance);
         state.hooks.borrow_mut().push(made);
     }
+    #[cfg(debug_assertions)]
+    same_order(&instance, place, std::panic::Location::caller());
     let result = read(&mut state.hooks.borrow_mut()[place]);
     (instance, place, result)
+}
+
+/// In a debug build: says which component calls other hooks than in its first render, and where.
+#[cfg(debug_assertions)]
+fn same_order(instance: &Instance, place: usize, now: &'static std::panic::Location<'static>) {
+    let state = instance.component();
+    let mut called = state.called_at.borrow_mut();
+    match called.get(place) {
+        None => called.push(now),
+        Some(before) if *before == now => return,
+        Some(_) => {}
+    }
+    let what = match state.first_count.get() {
+        None => return,
+        Some(first) if place >= first => format!("more hooks than in its first render, from {now}"),
+        Some(_) => format!("another hook than before: {now} instead of {}", called[place]),
+    };
+    drop(called);
+    say_once(instance, &what);
+}
+
+/// In a debug build: a render is over. An early way out must not leave hooks behind it.
+#[cfg(debug_assertions)]
+pub(crate) fn rendered(instance: &Instance) {
+    let state = instance.component();
+    let now = state.next_hook.get();
+    match state.first_count.get() {
+        None => state.first_count.set(Some(now)),
+        Some(first) if now < first => {
+            let missing = state.called_at.borrow()[now];
+            say_once(instance, &format!("fewer hooks than in its first render, without {missing}"));
+        }
+        Some(_) => {}
+    }
+}
+
+#[cfg(debug_assertions)]
+fn say_once(instance: &Instance, what: &str) {
+    if !instance.component().is_told.replace(true) {
+        web_sys::console::error_1(&format!("{} calls {what}", instance.name()).into());
+    }
 }
 
 fn wrong_order() -> ! {
@@ -107,10 +151,12 @@ impl State<bool> {
 }
 
 /// `useState(init)`.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_state<T: 'static>(init: impl FnOnce() -> T) -> State<T> {
     State(use_handle(|| rx::Obs::new(init())))
 }
 
+#[cfg_attr(debug_assertions, track_caller)]
 fn use_handle<T: 'static>(init: impl FnOnce() -> T) -> Handle<T> {
     // The typed handle is kept next to its id so that it can be given back.
     let (_, _, handle) = hook(
@@ -178,6 +224,7 @@ impl<T> Ref<T> {
     }
 }
 
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_ref<T: 'static>(init: impl FnOnce() -> T) -> Ref<T> {
     Ref(use_handle(|| RefCell::new(init())))
 }
@@ -187,6 +234,7 @@ pub fn use_ref<T: 'static>(init: impl FnOnce() -> T) -> Ref<T> {
 /// `useMemo(make, deps)`: kept while `deps` stay equal. Values it reads from
 /// stores make the component render again as usual, but do not make it run
 /// again by themselves; name them in `deps`, or use [`use_computed`].
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_memo<D: PartialEq + 'static, T: Clone + 'static>(deps: D, make: impl FnOnce() -> T) -> T {
     let (instance, place, kept) = hook(
         |_| Hook::Memo(Box::new(None::<(D, T)>)),
@@ -207,6 +255,7 @@ pub fn use_memo<D: PartialEq + 'static, T: Clone + 'static>(deps: D, make: impl 
 }
 
 /// `useCallback(f, deps)`: the same function object while `deps` stay equal.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_callback<D: PartialEq + 'static, A: 'static, R: 'static>(
     deps: D,
     f: impl Fn(A) -> R + 'static,
@@ -216,6 +265,7 @@ pub fn use_callback<D: PartialEq + 'static, A: 'static, R: 'static>(
 
 /// One function object for the life of the component that always runs the
 /// closure of the last render.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_latest<A: 'static, R: 'static>(f: impl Fn(A) -> R + 'static) -> Callback<A, R> {
     let last = use_ref(|| None::<Callback<A, R>>);
     last.set(Some(Callback::new(f)));
@@ -226,6 +276,7 @@ pub fn use_latest<A: 'static, R: 'static>(f: impl Fn(A) -> R + 'static) -> Callb
 
 /// A value worked out from stores; the component renders again only when the
 /// value itself becomes different. `deps` are the plain values it uses.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_computed<D: PartialEq + 'static, T: Clone + PartialEq + 'static>(
     deps: D,
     compute: impl Fn() -> T + 'static,
@@ -235,6 +286,7 @@ pub fn use_computed<D: PartialEq + 'static, T: Clone + PartialEq + 'static>(
 
 // ---- context ----
 
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_context<T: Clone + PartialEq + 'static>(context: &'static Context<T>) -> T {
     let (_, _, provider) = hook(
         |instance| Hook::Context(instance.provider(context.id()).as_ref().map(Rc::downgrade)),
@@ -322,6 +374,7 @@ impl PartialEq for Always {
     }
 }
 
+#[cfg_attr(debug_assertions, track_caller)]
 fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static, when: When) {
     let (instance, place, changed) = hook(
         |_| Hook::Effect(Effect::default()),
@@ -341,21 +394,25 @@ fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() ->
 }
 
 /// `useEffect(run, deps)`: after the picture is on the screen.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
     effect(deps, run, When::Passive)
 }
 
 /// `useLayoutEffect(run, deps)`: after the page is changed, before it is drawn; the place to measure.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_layout_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
     effect(deps, run, When::Layout)
 }
 
 /// `useInsertionEffect(run, deps)`: before every layout effect; the place to change styles that others measure.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_insertion_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
     effect(deps, run, When::Insertion)
 }
 
 /// Text for `id=` and `aria-labelledby=`, the same for the life of the component.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn use_id() -> crate::Str {
     thread_local! {
         static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
