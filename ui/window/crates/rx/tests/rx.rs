@@ -86,3 +86,21 @@ fn a_store_is_one_and_the_same() {
     total().set(6);
     assert_eq!(total().get(), 6);
 }
+
+/// Told of a value that was read before one worked out from it: both are behind when the observer runs again.
+#[test]
+fn an_observer_stays_told_after_a_computed_changed_while_it_ran() {
+    let told = Rc::new(Cell::new(0));
+    let observer = { let told = told.clone(); Observer::new(move || told.set(told.get() + 1)) };
+    let (open, active) = (Obs::new(true), Rc::new(Obs::new(1)));
+    let is_active = { let active = active.clone(); Computed::new(move || active.get() == 1) };
+    let read = || observer.run(|| (open.get(), is_active.get()));
+    assert_eq!(read(), (true, true));
+    batch(|| {
+        open.set(false);
+        active.set(2);
+    });
+    assert_eq!((told.get(), read()), (1, (false, false)));
+    active.set(1);
+    assert_eq!((told.get(), read()), (2, (false, true)));
+}

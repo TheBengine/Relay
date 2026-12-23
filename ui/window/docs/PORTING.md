@@ -137,6 +137,34 @@ jsx! {
 `form.set_value(field!(name), text, SetValue::DIRTY)`; `reset(values)` -> `form.reset(values)`; `reset()` ->
 `form.reset_to_defaults()`. `useRemoteFormReset` -> `use_remote_form_reset`. `register` is for text, `control` for the rest.
 A prop that is an async function is `Callback<A, Work>`, given as `|a| work(async move { ... })`.
+## Menus
+
+- A menu that is JSX in the source is `<MenuGroup>`, `<MenuItem>`, `<SubMenu>` ... of `ui::action_menu`, with the same props.
+  It is opened with `ui::commands::context_menu_commands`: `open_from_event(&e, move || jsx!(<GuildMenu guild={&guild} />), Default::default())`;
+  `move |on_close: Callback| ...` where an item closes it itself.
+- A menu that is data (`*MenuData.tsx`, `MenuGroupType`) is `MenuData`, a list of groups. `menu_group!` takes entries,
+  `Option`s and lists of them, so `cond && {...}` is `cond.then(|| ...)`:
+
+```rust
+pub fn channel_menu(channel: &Rc<Channel>, muted: bool) -> MenuData {
+    vec![
+        menu_group![
+            MenuEntry::action(tr!("Edit channel"), with!((channel) move || edit(&channel))).icon(jsx!(<EditIcon size={20} />)),
+            can_pin(channel).then(|| MenuEntry::action(tr!("Pin"), pin).hint(tr!("For everyone"))),
+            MenuEntry::submenu(tr!("Notifications"), menu_group![
+                MenuEntry::radio(tr!("All messages"), !muted, || set_muted(false)),
+                MenuEntry::radio(tr!("Nothing"), muted, || set_muted(true)),
+            ]),
+            MenuEntry::checkbox(tr!("Hide names"), hidden, move |on| hide(on)),
+            MenuEntry::slider(tr!("Volume"), volume, 0.0..=200.0, set_volume).step(5.0),
+        ],
+        menu_group![MenuEntry::action(tr!("Delete"), delete).icon(jsx!(<DeleteIcon size={20} />)).danger()],
+    ]
+}
+// jsx! { <DataMenuRenderer groups={channel_menu(&channel, muted)} excludeLabels={vec![tr!("Pin")]} /> }
+```
+
+- The label for typing to an item is the text among its children. A component has none there: use `MenuItemPrimitive` with a `label` then.
 
 ## Stores
 
