@@ -18,14 +18,40 @@
 //! Components follow in `element`; `x`, `y`, `scale`, `rotate` are parts of the
 //! transform, as in framer-motion; the rest are CSS properties.
 
+mod css;
 mod element;
+mod frame;
+mod gestures;
+mod group;
+mod mix;
+mod native;
 mod presence;
+mod projection;
+mod solve;
+mod state;
 mod target;
+mod track;
 mod transition;
 mod value;
+mod visual;
 
 pub use element::*;
-pub use presence::{use_is_present, AnimatePresence, PresenceMode};
+pub use presence::{use_is_present, use_presence, AnimatePresence, PresenceMode};
 pub use target::{Animate, Initial, MotionStyle, Target, Val, Variants};
 pub use transition::{Ease, Repeat, Transition};
-pub use value::{use_motion_value, use_transform, MotionValue};
+pub use value::{
+    animate, use_motion_value, use_motion_value_event, use_reduced_motion, use_transform, Following, MotionValue, Playing,
+};
+
+/// Where a movement stands after each of `times` (ms); for tests.
+#[doc(hidden)]
+pub fn sample(from: Val, to: Val, transition: &Transition, times: &[f64]) -> Vec<Val> {
+    let options = &transition.0;
+    let way = if options.kind == Some(transition::Kind::Spring) {
+        solve::Way::spring(&from, &to, options.velocity.unwrap_or(0.0), None, options)
+    } else {
+        let duration = options.duration.map_or(300.0, |seconds| seconds * 1000.0);
+        solve::Way::frames(&[from, to], options.times.as_deref(), &solve::eases_of(options), duration, options)
+    };
+    times.iter().map(|time| way.at(*time)).chain([Val::Num(way.total)]).collect()
+}
