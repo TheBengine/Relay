@@ -36,6 +36,7 @@ pub mod threads;
 pub mod trusted_domain;
 pub mod typing;
 pub mod user;
+pub mod voice;
 
 pub use channel::channel::Channel;
 pub use guild::guild::Guild;
@@ -162,3 +163,7 @@ pub use user::user_profile::user_profile;
 pub use user::user_settings::user_settings;
 pub use user::users::users;
 pub use user::web_authn_credentials::web_authn_credentials;
+pub use voice::call_initiator::call_initiator;
+pub use voice::call_state::call_state;
+pub use voice::local_voice_state::local_voice_state;
+pub use voice::voice_states::voice_states;
