@@ -5,6 +5,7 @@ pub mod channel_incoming_message_state_machine;
 pub mod channel_messages;
 pub mod channel_messages_load_state_machine;
 pub mod chat_input_settings;
+pub mod content_warning_utils;
 pub mod counted_set_manager;
 pub mod counted_set_state_machine;
 pub mod draft_commands;
