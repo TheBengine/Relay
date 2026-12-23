@@ -112,6 +112,18 @@ pub fn settings(patch: &str) -> String {
     json::stringify(&now.iter().collect::<js_sys::Array>())
 }
 
+/// Opens the database, as the program does before anything else.
+#[wasm_bindgen]
+pub async fn start_storage() {
+    host::storage::app().start().await;
+}
+/// `elsewhere` in `run/look.mjs`: another window keeps something.
+#[wasm_bindgen]
+pub async fn store(key: String, value: String) {
+    host::storage::app().set(&key, value);
+    host::storage::app().flush().await;
+}
+
 #[component]
 fn JumpPage() -> Node {
     let handled = use_ref(|| None::<HtmlElement>);

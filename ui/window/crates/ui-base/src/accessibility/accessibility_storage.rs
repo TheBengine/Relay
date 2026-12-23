@@ -2,8 +2,8 @@
 // From fluxer_app/src/features/accessibility/state/Accessibility.ts: what is kept on this device, under the same keys
 
 use super::accessibility_settings::AccessibilitySettings;
-use crate::state::storage;
 use crate::utils::{js, json};
+use host::storage::{app, keys, raw};
 use view::js_sys::{Object, Reflect};
 use view::prelude::*;
 
@@ -12,7 +12,6 @@ pub const ZOOM_LEVEL_MAX: f64 = 2.0;
 pub const ZOOM_LEVEL_MARKERS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const ZOOM_KEYBOARD_STEP_PCT: f64 = 10.0;
 
-const STORE_KEY: &str = "Accessibility";
 pub const ZOOM_KEY: &str = "Accessibility:zoomLevel";
 pub const CUSTOM_THEME_KEY: &str = "Accessibility:customThemeCss";
 pub const CUSTOM_THEME_SYNC_KEY: &str = "Accessibility:customThemeCssSyncAcrossDevices";
@@ -20,7 +19,6 @@ pub const MOTION_KEY: &str = "Accessibility:motion";
 pub const SHOW_NEKO_KEY: &str = "Accessibility:showNeko";
 pub const KEEP_NEKO_STILL_KEY: &str = "Accessibility:keepNekoStill";
 pub const VIDEO_SEEK_KEY: &str = "Accessibility:videoSeekPreviewThumbnails";
-const ZOOM_PREBOOT_MIRROR_KEY: &str = "fluxer:accessibility:zoom-preboot";
 
 pub fn clamp_zoom_level(level: f64) -> f64 {
     if !level.is_finite() {
@@ -63,7 +61,7 @@ impl Default for MotionSettings {
 
 impl MotionSettings {
     pub fn read() -> Option<Self> {
-        let value = json::parse(&storage::get(MOTION_KEY)?)?;
+        let value = json::parse(&app().get(MOTION_KEY)?)?;
         let flag = |name| json::bool_field(&value, name);
         let override_ = json::field(&value, "reducedMotionOverride")
             .filter(|value| value.is_null() || value.as_bool().is_some())
@@ -97,28 +95,28 @@ impl MotionSettings {
         put("keepAnimatedEmojiUnderReducedMotion", self.keep_emoji.into());
         put("keepGifAutoPlayUnderReducedMotion", self.keep_gif.into());
         put("keepStickerAnimationUnderReducedMotion", self.keep_sticker.into());
-        storage::set(MOTION_KEY, &json::stringify(&value));
+        app().set(MOTION_KEY, json::stringify(&value));
     }
 }
 
 pub fn read_zoom_level() -> Option<f64> {
-    json::parse(&storage::get(ZOOM_KEY)?)?.as_f64().map(clamp_zoom_level)
+    json::parse(&app().get(ZOOM_KEY)?)?.as_f64().map(clamp_zoom_level)
 }
 pub fn write_zoom_level(level: f64) {
-    storage::set(ZOOM_KEY, &clamp_zoom_level(level).to_string());
+    app().set(ZOOM_KEY, clamp_zoom_level(level).to_string());
 }
 /// Only the desktop program of the source starts with a zoom; there is none to remember here.
 pub fn clear_zoom_preboot_mirror() {
-    storage::set_raw(ZOOM_PREBOOT_MIRROR_KEY, None);
+    raw::set(keys::ZOOM_PREBOOT_MIRROR, None);
 }
 
 fn read_bool(key: &str) -> Option<bool> {
-    json::parse(&storage::get(key)?)?.as_bool()
+    json::parse(&app().get(key)?)?.as_bool()
 }
 
 /// What the whole store was once kept as.
 fn legacy_store() -> Option<JsValue> {
-    let value = json::parse(&storage::get(STORE_KEY)?).filter(json::is_record)?;
+    let value = json::parse(&app().get(keys::ACCESSIBILITY)?).filter(json::is_record)?;
     let metadata = json::field(&value, "__mps__").filter(json::is_record);
     match metadata {
         Some(metadata) if json::number_field(&metadata, "version") != Some(1.0) => None,
@@ -145,27 +143,32 @@ pub fn read_startup_settings() -> Option<(f64, MotionSettings)> {
     Some((zoom.unwrap_or(1.0), motion))
 }
 
+/// `readStoredSessionUserId`: whose account is signed in.
+fn session_user_id() -> Option<Str> {
+    app().get(keys::AUTH_SESSION_USER_ID).filter(|id| !matches!(id.as_str(), "" | "undefined" | "null"))
+}
+
 /// A flag of each account; before, there was one for all accounts, which the first to ask inherits.
 fn read_account_flag(key: &str) -> bool {
-    let user_key = storage::session_user_id().map(|id| format!("{key}:{id}"));
+    let user_key = session_user_id().map(|id| format!("{key}:{id}"));
     let value = user_key.as_deref().and_then(read_bool).or_else(|| read_bool(key)).unwrap_or(false);
     if let Some(user_key) = user_key {
-        if storage::get(key).is_some() {
-            if storage::get(&user_key).is_none() {
-                storage::set(&user_key, &value.to_string());
+        if app().get(key).is_some() {
+            if app().get(&user_key).is_none() {
+                app().set(&user_key, value.to_string());
             }
-            storage::remove(key);
+            app().remove(key);
         }
     }
     value
 }
 fn write_account_flag(key: &str, value: bool) {
-    match storage::session_user_id() {
+    match session_user_id() {
         Some(id) => {
-            storage::set(&format!("{key}:{id}"), &value.to_string());
-            storage::remove(key);
+            app().set(&format!("{key}:{id}"), value.to_string());
+            app().remove(key);
         }
-        None => storage::set(key, &value.to_string()),
+        None => app().set(key, value.to_string()),
     }
 }
 
@@ -185,7 +188,7 @@ pub fn write_keep_neko_still(value: bool) {
 pub fn is_neko_key(key: &str) -> bool {
     [SHOW_NEKO_KEY, KEEP_NEKO_STILL_KEY].iter().any(|known| {
         key.strip_prefix(known).is_some_and(|rest| {
-            rest.is_empty() || (rest.starts_with(':') && storage::session_user_id().as_deref() == rest.get(1..))
+            rest.is_empty() || (rest.starts_with(':') && session_user_id().as_deref() == rest.get(1..))
         })
     })
 }
@@ -194,24 +197,24 @@ pub fn read_video_seek_preview_thumbnails() -> bool {
     read_bool(VIDEO_SEEK_KEY).unwrap_or(false)
 }
 pub fn write_video_seek_preview_thumbnails(value: bool) {
-    storage::set(VIDEO_SEEK_KEY, &value.to_string());
+    app().set(VIDEO_SEEK_KEY, value.to_string());
 }
 
 pub fn read_custom_theme_css() -> Option<Str> {
-    let text = match storage::get(CUSTOM_THEME_KEY) {
+    let text = match app().get(CUSTOM_THEME_KEY) {
         Some(raw) => json::parse(&raw)?.as_string(),
         None => json::text_field(&legacy_store()?, "customThemeCss"),
     };
     text.map(Str::from)
 }
 pub fn write_custom_theme_css(css: Option<&str>) {
-    storage::set(CUSTOM_THEME_KEY, &css.map_or_else(|| "null".into(), json::quoted));
+    app().set(CUSTOM_THEME_KEY, css.map_or_else(|| "null".into(), json::quoted));
 }
 pub fn read_custom_theme_css_sync() -> bool {
     read_bool(CUSTOM_THEME_SYNC_KEY).unwrap_or(false)
 }
 pub fn write_custom_theme_css_sync(value: bool) {
-    storage::set(CUSTOM_THEME_SYNC_KEY, &value.to_string());
+    app().set(CUSTOM_THEME_SYNC_KEY, value.to_string());
 }
 
 /// Nothing but spaces is no CSS.
