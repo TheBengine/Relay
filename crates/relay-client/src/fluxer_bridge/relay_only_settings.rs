@@ -44,6 +44,7 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
         .register("audio.level", |_, _| Ok(json!(media::if_engine(|engine| engine.call_level()).unwrap_or(0.0))))
         .register("audio.listen.start", listen_start)
         .register("audio.listen.stop", listen_stop)
+        .register("audio.live", |_, _| Ok(live()))
         .register("audio.setup.get", |_, _| {
             Ok(json!({ "offered": media::prefs_get::<bool>("audio_setup_offered").unwrap_or(false) }))
         })
@@ -171,6 +172,25 @@ fn listen_stop(_: &mut Core, _: &Value) -> Result<Value, ApiError> {
     media::if_engine(|engine| engine.stop_microphone_test());
     SETTINGS.with(|settings| settings.borrow_mut().listening = false);
     Ok(json!({ "listening": false }))
+}
+
+/// The page asks for this several times a second while it is open; without a
+/// call or Listen to Myself there is nothing to read.
+fn live() -> Value {
+    SETTINGS.with(|settings| {
+        let mut settings = settings.borrow_mut();
+        let read = media::if_engine(|engine| {
+            // A call that starts ends Listen to Myself.
+            (engine.is_microphone_test_active(), engine.voice_gate_meter(), engine.voice_chain_meters())
+        });
+        let (testing, gate, chain) = read.unwrap_or((false, None, None));
+        settings.listening &= testing;
+        let used = match settings.draft.as_ref().filter(|_| settings.listening) {
+            Some(editor) => editor.draft.transmission,
+            None => media::audio_settings().transmission,
+        };
+        audio::live(settings.listening, used, gate, chain)
+    })
 }
 
 fn capture_options() -> (CaptureOptions, CaptureOptions) {

@@ -95,6 +95,7 @@ pub const METHODS: &[Method] = &[
     write("audio.ptt_key.set", "R14", "Change the push-to-talk key (the page sends the key's KeyboardEvent.code)"),
     action("audio.listen.start", "R30", "Start Listen to Myself with the draft"),
     action("audio.listen.stop", "R30", "Stop Listen to Myself"),
+    read("audio.live", "R15 R22 R30", "What the voice settings page shows moving: the microphone's level, the level that opens it, what each voice chain stage turns down, and whether Listen to Myself runs"),
     read("audio.setup.get", "R31", "Whether guided sound setup was offered"),
     write("audio.setup.done", "R31", "Remember that guided sound setup was finished or skipped"),
     action("audio.diagnostics.watch", "R33", "Turn live diagnostics events on or off"),
