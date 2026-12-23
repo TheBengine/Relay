@@ -3,6 +3,7 @@
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
 pub mod base_change_nickname_modal;
+pub mod search_providers;
 pub mod audio_waveform;
 pub mod add_override_member_search;
 pub mod channel_chat_layout;

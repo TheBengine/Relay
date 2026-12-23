@@ -6,7 +6,7 @@ use base::tr;
 use css::SearchEnginesTab as styles;
 use icons::{TrashIcon, Weight};
 use shared::confirm_modal::{ConfirmModal, Work};
-use state::search::url_template_providers::{get_search_provider_store, ProviderKind, UrlTemplateProvider};
+use state::search::url_template_providers::{search_providers, SearchProviderMode, UrlTemplateProvider};
 use ui::combobox::{Combobox, ComboboxOption};
 use ui::commands::modal_commands;
 use ui::components::switch_group::{SwitchGroup, SwitchGroupItem};
@@ -25,9 +25,9 @@ struct Texts {
     remove: &'static str,
 }
 
-const fn texts(kind: ProviderKind) -> Texts {
+const fn texts(kind: SearchProviderMode) -> Texts {
     match kind {
-        ProviderKind::Text => Texts {
+        SearchProviderMode::Text => Texts {
             default: ("Default search engine", "Choose which search engine is used by default when searching selected text."),
             built_in: (
                 "Built-in search engines",
@@ -41,7 +41,7 @@ const fn texts(kind: ProviderKind) -> Texts {
             none: "Enable at least one search engine below.",
             remove: "Remove search engine",
         },
-        ProviderKind::Translate => Texts {
+        SearchProviderMode::Translate => Texts {
             default: ("Default translator", "Choose which translator is used by default when translating selected text."),
             built_in: (
                 "Built-in translators",
@@ -55,7 +55,7 @@ const fn texts(kind: ProviderKind) -> Texts {
             none: "Enable at least one translator below.",
             remove: "Remove translator",
         },
-        ProviderKind::Image => Texts {
+        SearchProviderMode::Image => Texts {
             default: (
                 "Default reverse image search",
                 "Choose which reverse image search service is used by default when searching an image.",
@@ -80,11 +80,11 @@ fn flx(part: &str) -> String {
     format!("user.chat-settings-tab.search-engines-tab.engine-section.{part}")
 }
 
-fn ask_remove(kind: ProviderKind, engine: UrlTemplateProvider) {
+fn ask_remove(kind: SearchProviderMode, engine: UrlTemplateProvider) {
     modal_commands::push(move || {
         let id = engine.id.clone();
         let remove = move |_: bool| -> Option<Work> {
-            get_search_provider_store(kind).remove_custom_engine(&id);
+            search_providers(kind).remove_custom_engine(&id);
             None
         };
         jsx! {
@@ -95,10 +95,10 @@ fn ask_remove(kind: ProviderKind, engine: UrlTemplateProvider) {
 }
 
 #[component]
-pub fn EngineSections(kind: ProviderKind) -> Node {
-    let store = get_search_provider_store(kind);
+pub fn EngineSections(kind: SearchProviderMode) -> Node {
+    let store = search_providers(kind);
     let texts = texts(kind);
-    let (built_in, custom): (Vec<_>, Vec<_>) = store.engines().into_iter().partition(|engine| engine.is_built_in);
+    let (built_in, custom): (Vec<_>, Vec<_>) = store.engines.get().into_iter().partition(|engine| engine.is_built_in);
     let options: Vec<_> = store.enabled_engines().into_iter().map(|engine| ComboboxOption::new(engine.id, engine.name)).collect();
     let item = |engine: &UrlTemplateProvider| {
         let id = engine.id.clone();
