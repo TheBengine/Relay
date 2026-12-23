@@ -238,6 +238,7 @@ jobs:
           Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tools.innosetup/7.1.0/tools.innosetup.7.1.0.nupkg -OutFile $package
           if ((Get-FileHash $package).Hash -ne 'aad15c662593c6f5656457a5c001f4591babd72820cacf63f9706d4af5d93b75') { throw 'Another file than expected.' }
           Expand-Archive $package (Join-Path $env:RUNNER_TEMP 'inno')
+      - run: python scripts/tmp-variants.py ${{ matrix.old }} "$env:RUNNER_TEMP\variants"; exit 1
       - name: Update while hosting
         shell: pwsh
         run: >
