@@ -4,7 +4,7 @@
 use crate::channel::channel::Channel;
 use crate::member::guild_members::later::after;
 use crate::user::guild_settings_write_journal::journaled_guild_settings_writes;
-use crate::member::guild_members::waits::{resolve_unread_inbox_visibility, UnreadInboxVisibilityInput};
+use crate::user::unread_inbox_visibility::{resolve_unread_inbox_visibility, UnreadInboxVisibilityInput};
 use crate::{advanced_settings, channels, guilds, initialization};
 use base::constants::notification_constants::message_notifications;
 use base::wire::{self, Field, GuildReady, MuteConfig};

@@ -2,10 +2,9 @@
 // From fluxer_app/src/features/member/state/GuildMembers.ts
 
 pub(crate) mod later;
-pub(crate) mod waits;
 
 use crate::member::guild_member::GuildMember;
-use crate::users;
+use crate::{selected_guild, users};
 use base::wire::{self, GuildReady};
 use base::{Id, Str};
 use host::gateway::connection::{connection, MembersRequest};
@@ -473,7 +472,7 @@ impl GuildMembersStore {
             }
         }
         if !connection().has_completed_guild_sync(guild_id)
-            && rx::untracked(|| waits::selected_guild_id()) == Some(guild_id)
+            && rx::untracked(|| selected_guild().selected_guild_id()) == Some(guild_id)
         {
             connection().sync_guild(guild_id);
         }
