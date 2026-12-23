@@ -6,8 +6,10 @@
 //! window. Where the source hands an icon on as a value (`icon={CrownIcon}`),
 //! the value here is `CrownIcon::ICON`, drawn with `<Icon icon={icon} />`.
 
+mod own;
 mod phosphor;
 
+pub use own::*;
 pub use phosphor::*;
 use std::marker::PhantomData;
 use view::{Attrs, Component, ComponentDef, Context, IntoAttr, IntoProp, Node, Str};
