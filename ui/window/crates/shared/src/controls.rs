@@ -3,7 +3,6 @@
 pub use crate::{avatar::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
 use state::guild::guild_count::GuildCounts;
 pub use crate::avatar_stack::AvatarStack;
-use state::user::locale_utils::get_formatting_locale;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel};
 use std::rc::Rc;

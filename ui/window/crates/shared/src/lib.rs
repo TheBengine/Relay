@@ -29,6 +29,8 @@ pub mod role_color;
 pub mod live_badge;
 pub mod keybind_sections;
 pub mod mention_badge;
+pub mod permission_components;
+pub mod recipient_list;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;

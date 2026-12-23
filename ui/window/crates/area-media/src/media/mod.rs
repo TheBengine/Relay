@@ -5,6 +5,7 @@ pub mod embed_gif;
 pub mod embed_image;
 pub mod embed_video;
 pub mod hooks;
+pub mod media_clipboard;
 pub mod media_container;
 pub mod media_menu;
 pub mod media_viewer;

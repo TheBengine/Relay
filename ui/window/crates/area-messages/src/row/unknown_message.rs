@@ -62,7 +62,8 @@ pub fn UnknownMessage() -> Node {
                             <MessageUsername user={&author} message={&message} guildId={guild} member={member}
                                 className={styles::messageUsername} previewColor={overrides.username_color}
                                 previewName={overrides.display_name} />
-                            {author.bot.then(|| jsx!(<UserTag className={styles::userTagOffset} system={author.system} />))}
+                            {author.bot.then(|| jsx!(<UserTag className={styles::userTagOffset} system={author.system}
+                                data-flx="channel.unknown-message.user-tag-offset" />))}
                         </span>
                         <span aria-hidden="true" className={styles::authorDashSeparator}
                             data-flx="channel.unknown-message.author-dash-separator">" \u{2014} "</span>

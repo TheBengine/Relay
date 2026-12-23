@@ -3,13 +3,14 @@
 
 use super::author_popout::author_popout;
 use super::message_view_context::use_is_message_revealed;
-use crate::pending::{go_to_message, is_user_marked_as_spammer};
+use crate::pending::is_user_marked_as_spammer;
 use base::{tr, Id};
-use css::{Markup as markup, Message as styles};
+use css::{DirectionalIcons, Markup as markup, Message as styles};
 use icons::ArrowBendUpLeftIcon;
 use markdown::render::MarkdownOptions;
 use markdown::{MarkdownContext, SafeMarkdown};
 use shared::avatar::Avatar;
+use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
 use state::messaging::message_references::MessageReferenceState;
 use state::slots::AuthorPopout;
 use state::user::nickname_utils::get_nickname;
@@ -22,7 +23,7 @@ use view::prelude::*;
 fn icon(suffix: &str) -> Node {
     jsx! {
         <div className={styles::repliedIconContainer} data-flx={format!("channel.reply-preview.replied-icon-container{suffix}")}>
-            <ArrowBendUpLeftIcon weight="bold" className={styles::repliedIcon}
+            <ArrowBendUpLeftIcon weight="bold" className={cx![DirectionalIcons::mirrored, styles::repliedIcon]}
                 data-flx={format!("channel.reply-preview.replied-icon{suffix}")} />
         </div>
     }
@@ -40,6 +41,8 @@ pub fn ReplyPreview(message: Rc<Message>, channel_id: Id, guild_id: Option<Id>, 
         let (channel, back) = (reference.channel_id, (message.channel_id, message.id));
         move || {
             if let Some(id) = referenced_id {
+                let (channel_id, message_id) = back;
+                let back = MessageJumpOptions { return_channel_id: Some(channel_id), return_to_message_id: Some(message_id), ..Default::default() };
                 go_to_message(channel, id, back);
             }
         }

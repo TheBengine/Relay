@@ -4,6 +4,7 @@
 use super::interactions::{use_focus_ring, use_hover, use_press};
 use super::popover::{Dialog, Popover};
 use super::ColorPickerPopover;
+use crate::i18n::Trans;
 use crate::utils::password_manager_autocomplete::password_manager_ignore_attributes;
 use base::tr;
 use css::{ColorPickerField as styles, FormSurface as surface_styles};
@@ -149,7 +150,7 @@ pub fn ColorPickerField(
     let background = (default_value.is_some() || value != 0).then_some(effective_value);
     let background_css: Str = background.map_or(NO_COLOR_CSS.into(), |background| number_to_hex(background).into());
     let class = cx![styles::input, show_error.get().then_some(styles::inputError)];
-    let default_description = tr!("Type a colour (hex, rgb(), hsl(), or name) or use the picker.");
+    let default_description = jsx!(<Trans>{tr!("Type a colour (hex, rgb(), hsl(), or name) or use the picker.")}</Trans>);
     jsx! {
         <FocusRing within offset={-2.0} enabled={!disabled} data-flx="ui.form.color-picker-field.focus-ring">
             <fieldset ref={container} className={cx![styles::fieldset, class_name]} data-flx="ui.form.color-picker-field.fieldset">
@@ -192,11 +193,11 @@ pub fn ColorPickerField(
                         </Popover>
                     </div>
                     <p className={cx![styles::description, description_class_name]} data-flx="ui.form.color-picker-field.description">
-                        {description.unwrap_or(default_description)}
+                        {description.map_or(default_description, IntoNode::into_node)}
                     </p>
                     {show_error.get().then(|| jsx!(
                         <p className={styles::errorText} data-flx="ui.form.color-picker-field.error-text">
-                            {tr!("That doesn't look like a valid colour. Try hex, rgb(), hsl(), or a CSS colour name.")}
+                            <Trans>{tr!("That doesn't look like a valid colour. Try hex, rgb(), hsl(), or a CSS colour name.")}</Trans>
                         </p>
                     ))}
                 </div>

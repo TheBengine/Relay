@@ -31,6 +31,7 @@ pub fn EmbedAudio(src: Str, embed_url: Str, title: Option<Str>, duration: Option
         default_alt_text: None,
         natural_width: 0.0,
         natural_height: 0.0,
+        hide_reply: false,
     };
     let card = rem_from_px(ATTACHMENT_CARD_WIDTH);
     let frame = style! {
