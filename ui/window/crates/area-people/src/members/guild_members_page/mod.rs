@@ -24,7 +24,7 @@ pub fn GuildMembersPage(guild_id: Id) -> Node {
     let view_account_key = users().view_account_key().unwrap_or_default();
     use_document_title([Some(tr!(texts::MEMBERS)), guild.map(|guild| guild.name.clone())].into_iter().flatten().collect());
     let left_content = jsx! { <ChannelPageHeaderTitle icon={UsersIcon::ICON} label={tr!(texts::MEMBERS)} /> };
-    let header = slots::CHANNEL_HEADER.call(ChannelHeader { left_content, show_members_toggle: false, show_pins: false });
+    let header = slots::CHANNEL_HEADER.call(ChannelHeader { left: left_content, hide_pins: true, ..Default::default() });
     jsx! {
         <ChannelViewScaffold header={header} chatArea={jsx! { <MembersTableView key={view_account_key} guildId={guild_id} /> }} />
     }

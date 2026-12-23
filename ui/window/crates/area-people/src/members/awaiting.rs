@@ -95,10 +95,7 @@ pub fn member_popout(popout: slots::MemberPopout) -> Node {
 
 /// features/window/hooks/useFluxerDocumentTitle.ts, by its slot
 pub fn use_document_title(parts: Vec<Str>) {
-    use_effect(parts.clone(), move || {
-        let undo = if slots::DOCUMENT_TITLE.is_filled() { slots::DOCUMENT_TITLE.call(parts) } else { None };
-        undo.map(|undo| move || undo.run())
-    });
+    slots::USE_DOCUMENT_TITLE.call(parts);
 }
 
 /// features/expressions/utils/EmojiUtils.ts, getEmojiURL

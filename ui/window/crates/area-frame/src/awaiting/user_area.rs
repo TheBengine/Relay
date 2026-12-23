@@ -9,6 +9,7 @@ use std::rc::Rc;
 use ui::commands::modal_commands;
 use ui::components::BaseAvatar;
 use ui::keybind_hint::KeyCombo;
+use ui::state::toast::{ToastProps, ToastType};
 use ui_base::theme::windows_font;
 use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
 use view::prelude::*;
@@ -78,9 +79,8 @@ pub fn use_context_menu_hover_state(_element: Ref<Option<HtmlElement>>) -> bool 
     false
 }
 /// features/ui/commands/ContextMenuCommands.ts `openFromEvent`; `render` gets what closes the menu
-pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> Node + 'static) {
-    event.prevent_default();
-    event.stop_propagation();
+pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback<()>) -> Node + 'static) {
+    ui::commands::context_menu_commands::open_from_event(event, render, Default::default());
 }
 
 /// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
@@ -101,16 +101,8 @@ pub use shared::typing::Typing;
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-/// features/ui/action_menu/ContextMenu.tsx
-#[component]
-pub fn ContextMenu() -> Node {
-    Node::Empty
-}
-/// features/ui/toast/Toasts.tsx
-#[component]
-pub fn Toasts() -> Node {
-    Node::Empty
-}
+pub use ui::action_menu::ContextMenu;
+pub use ui::toast::Toasts;
 /// features/voice/components/LazyVoiceComponents.tsx `LazyPiPOverlay` and `LazyVoicePopoutHost`, once voice runs
 #[component]
 pub fn VoiceOverlays() -> Node {
@@ -128,8 +120,9 @@ pub fn start_layer_manager() {
     });
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
-pub fn show_info_toast(text: Str, _timeout_ms: u32) {
-    web::console::info_1(&text.as_str().into());
+pub fn show_info_toast(text: Str, timeout_ms: u32) {
+    let timeout = i32::try_from(timeout_ms).unwrap_or(i32::MAX);
+    ui::commands::toast_commands::create_toast(ToastProps::new(ToastType::Info, text).timeout(timeout));
 }
 /// lib/overlay/OverlayContextMenu.tsx: opens `GuildMemberContextMenu` or `UserContextMenu`; `false` when nobody knows the person
 pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Option<Id>, _channel: Option<Id>) -> bool {
@@ -228,6 +221,10 @@ pub fn product_name() -> Str {
 }
 /// features/messaging/utils/InAppLinkUtils.tsx `openInAppOrExternalUrl`
 pub fn open_in_app_or_external_url(url: &str) {
+    let link = state::slots::InAppLink { url: url.to_owned().into(), guild: None, back: (None, None) };
+    if let Some(open) = state::slots::IN_APP_LINK.call(link) {
+        return open.run();
+    }
     let _ = dom::window().open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
 }
 

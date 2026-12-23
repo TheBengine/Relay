@@ -131,7 +131,7 @@ pub fn DMFriendsView() -> Node {
         <MagnifyingGlassIcon weight="bold" className={styles::searchIcon} data-flx="channel.direct-message.dm-friends-view.search-icon" />
     };
     let header = slots::CHANNEL_HEADER.is_filled().then(|| {
-        slots::CHANNEL_HEADER.call(ChannelHeader { left_content: header_content(active, refs), show_members_toggle: false, show_pins: false })
+        slots::CHANNEL_HEADER.call(ChannelHeader { left: header_content(active, refs), hide_pins: true, ..Default::default() })
     });
     let name = name_of(tab);
     jsx! {
