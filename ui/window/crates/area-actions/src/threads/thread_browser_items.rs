@@ -53,7 +53,7 @@ fn ThreadBrowserItem(thread: Rc<Channel>, on_open: OnOpen) -> Node {
 }
 
 fn items(threads: Vec<Rc<Channel>>, on_open: &OnOpen) -> Vec<Node> {
-    let item = |thread: Rc<Channel>| jsx! { <ThreadBrowserItem key={thread.id.to_string()} thread={thread} onOpen={on_open} /> };
+    let item = |thread: Rc<Channel>| jsx! { <ThreadBrowserItem key={thread.id.to_string()} thread={&thread} onOpen={on_open} /> };
     threads.into_iter().map(item).collect()
 }
 

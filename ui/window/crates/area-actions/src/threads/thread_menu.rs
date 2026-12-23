@@ -75,6 +75,7 @@ pub fn mute_label(muted: bool) -> Str {
 }
 
 pub fn build_thread_notification_items(thread: &Rc<Channel>) -> Vec<MenuEntry> {
+    let thread = thread.clone();
     let current = get_thread_notification_setting(thread.id);
     let options = [
         (ThreadNotificationSetting::Default, tr!("Use channel default")),
@@ -93,12 +94,13 @@ pub fn build_thread_notification_items(thread: &Rc<Channel>) -> Vec<MenuEntry> {
 }
 
 fn manage_items(thread: &Rc<Channel>, joined: bool, on_close: &Callback) -> Vec<MenuEntry> {
+    let (thread, on_close) = (thread.clone(), on_close.clone());
     let archived = thread.is_archived();
-    let can_edit = can_patch_thread(thread, ThreadPatch { name: true, ..Default::default() });
+    let can_edit = can_patch_thread(&thread, ThreadPatch { name: true, ..Default::default() });
     let can_toggle = if archived {
-        can_unarchive_thread(thread)
+        can_unarchive_thread(&thread)
     } else {
-        can_patch_thread(thread, ThreadPatch { archived: Some(true), ..Default::default() })
+        can_patch_thread(&thread, ThreadPatch { archived: Some(true), ..Default::default() })
     };
     let edit = with!((thread, on_close) move || {
         let id = thread.id;
@@ -132,11 +134,11 @@ fn manage_items(thread: &Rc<Channel>, joined: bool, on_close: &Callback) -> Vec<
             MenuEntry::action(label, toggle)
                 .icon(jsx! { <ArchiveIcon size={20} data-flx="threads.use-thread-menu-data.archive-icon" /> })
         }),
-        (!joined && can_join_thread_channel(thread)).then(|| {
+        (!joined && can_join_thread_channel(&thread)).then(|| {
             MenuEntry::action(tr!("Join thread"), join)
                 .icon(jsx! { <SignInIcon size={20} data-flx="threads.use-thread-menu-data.join-icon" /> })
         }),
-        (joined && can_leave_thread_channel(thread)).then(|| {
+        (joined && can_leave_thread_channel(&thread)).then(|| {
             let entry = MenuEntry::action(tr!("Leave thread"), leave).icon(jsx! { <LeaveIcon size={20} /> });
             if thread.is_private_thread() { entry.danger() } else { entry }
         }),
@@ -145,6 +147,7 @@ fn manage_items(thread: &Rc<Channel>, joined: bool, on_close: &Callback) -> Vec<
 
 /// `useThreadMenuData`. Followed while drawing.
 pub fn thread_menu_data(thread: &Rc<Channel>, on_close: &Callback) -> MenuData {
+    let (thread, on_close) = (thread.clone(), on_close.clone());
     let id = thread.id;
     let joined = thread_memberships().is_member(id);
     let muted = thread_memberships().is_muted(id);
@@ -180,11 +183,11 @@ pub fn thread_menu_data(thread: &Rc<Channel>, on_close: &Callback) -> MenuData {
         menu_group![
             joined.then(|| MenuEntry::action(mute_label(muted), mute).icon(jsx! { <MuteIcon size={20} /> })),
             joined.then(|| {
-                MenuEntry::submenu(tr!(texts::NOTIFICATION_SETTINGS), build_thread_notification_items(thread))
+                MenuEntry::submenu(tr!(texts::NOTIFICATION_SETTINGS), build_thread_notification_items(&thread))
                     .icon(jsx! { <NotificationSettingsIcon size={20} /> })
             }),
         ],
-        manage_items(thread, joined, on_close),
+        manage_items(&thread, joined, &on_close),
     ];
     groups.into_iter().filter(|group| !group.is_empty()).collect()
 }
@@ -200,9 +203,10 @@ pub fn ThreadContextMenu(thread: Rc<Channel>, on_close: Callback, #[default(Vec:
 
 /// Every menu closes itself when one of `leading_items` is picked.
 pub fn open_thread_menu(event: &MouseEvent, thread: &Rc<Channel>, leading_items: Vec<MenuEntry>) {
+    let thread = thread.clone();
     let menu = with!((thread) move |on_close: Callback| {
         let leading = leading_items.clone();
-        jsx! { <ThreadContextMenu thread={thread} onClose={on_close} leadingItems={leading} /> }
+        jsx! { <ThreadContextMenu thread={&thread} onClose={on_close} leadingItems={leading} /> }
     });
     context_menu_commands::open_from_event(event, menu, Default::default());
 }

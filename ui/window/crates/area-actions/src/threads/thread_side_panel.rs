@@ -41,7 +41,7 @@ fn click_button_in(slot: HtmlElement) {
 fn PanelHeader(thread: Option<Rc<Channel>>, title: Str) -> Node {
     let pins_slot = use_ref(|| None::<HtmlElement>);
     let is_post = thread.as_ref().is_some_and(|thread| get_post_forum(thread).is_some());
-    let actions = thread.as_ref().map(|thread| {
+    let actions = thread.clone().map(|thread| {
         let more = with!((thread) move |event: MouseEvent| {
             let hidden = pins_slot.get().filter(is_hidden);
             let pins = hidden.map(|slot| {
@@ -114,12 +114,12 @@ fn ThreadSidePanel(parent: Rc<Channel>, content: ThreadPanelContent) -> Node {
             let messages = slots::MESSAGE_LIST.call(thread.clone());
             jsx! {
                 <ChannelChatLayout key={thread.id.to_string()} messages={messages}
-                    textarea={jsx! { <ThreadComposerArea thread={thread} /> }} jumpSections={false} />
+                    textarea={jsx! { <ThreadComposerArea thread={&thread} /> }} jumpSections={false} />
             }
         }
         ThreadPanelContent::Create(message_id) => {
             let about = message_id.map(|id| id.to_string()).unwrap_or_default();
-            jsx! { <ThreadCreatePane key={format!("{}:{about}", parent.id)} parent={parent} messageId={message_id} /> }
+            jsx! { <ThreadCreatePane key={format!("{}:{about}", parent.id)} parent={&parent} messageId={message_id} /> }
         }
     };
     jsx! {

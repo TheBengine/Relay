@@ -29,7 +29,7 @@ fn suggested_name(parent: &Channel, message: &Message) -> Str {
     let options = PlaintextOptions {
         channel_id: Some(parent.id),
         include_emoji_names: true,
-        mention_channels: message.mention_channels.clone(),
+        mention_channels: Some(message.mention_channels.clone()),
         ..Default::default()
     };
     let text = parse_and_render_to_plaintext(&message.content, flags_for(MarkdownContext::StandardWithoutJumbo), &options);
