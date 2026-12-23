@@ -8,6 +8,8 @@ mod image_recovery_queue;
 pub mod image_retention;
 pub mod ime_composition_utils;
 pub mod lru;
+pub mod modal_stack_context;
+pub mod modal_utils;
 pub mod password_manager_autocomplete;
 pub mod platform_helpers;
 pub mod status_types;

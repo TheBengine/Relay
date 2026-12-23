@@ -30,13 +30,19 @@ function Get-OwnedStackProcess([int]$ProcessId,[string]$Executable,[string]$Star
     $process=Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
     if(-not $process){return $null}
     try{
+        if($process.HasExited){return $null}
         if($process.Path -eq $Executable -and $process.StartTime.ToUniversalTime() -eq ([DateTime]::Parse($StartedAt).ToUniversalTime())){return $process}
     }catch{}
     return $null
 }
 function Stop-OwnedStackProcess([int]$ProcessId,[string]$Executable,[string]$StartedAt){
     $owned=Get-OwnedStackProcess $ProcessId $Executable $StartedAt
-    if($owned){Stop-Process -Id $owned.Id -ErrorAction Stop}
+    if(-not $owned){return}
+    Stop-Process -Id $owned.Id -ErrorAction Stop
+    # Stop-Process only asks Windows to end it and does not wait. A look right
+    # after it often still finds the video server, and then this stack's
+    # records stayed behind as if the server had not stopped.
+    if(-not $owned.WaitForExit(5000)){Write-Warning 'An owned stack process was still ending after five seconds.'}
 }
 Assert-NoHostingRedirect $record.relay_exe
 Assert-NoHostingRedirect $record.sfu_exe

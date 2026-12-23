@@ -296,6 +296,8 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde",
+ "serde_json",
  "state",
  "ui",
  "ui-base",
@@ -1051,6 +1053,7 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "router",
  "rx",
  "serde",
  "ui-base",
@@ -1070,8 +1073,11 @@ dependencies = [
  "icons",
  "js-sys",
  "rx",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1079,10 +1085,12 @@ dependencies = [
 name = "ui-base-tests"
 version = "0.0.0"
 dependencies = [
+ "base",
  "css",
  "host",
  "js-sys",
  "rx",
+ "serde_json",
  "ui-base",
  "view",
  "wasm-bindgen",
