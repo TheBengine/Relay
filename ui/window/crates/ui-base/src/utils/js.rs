@@ -17,3 +17,8 @@ pub fn parse_int(text: &str) -> Option<f64> {
 pub fn round(value: f64) -> f64 {
     (value + 0.5).floor()
 }
+
+/// `performance.now()`.
+pub fn now() -> f64 {
+    view::dom::window().performance().map_or(0.0, |performance| performance.now())
+}

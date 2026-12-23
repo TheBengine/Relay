@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod messages_page;
 mod scroller_page;
 mod virtual_page;
 
@@ -9,6 +10,7 @@ pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "scroller" => jsx! { <scroller_page::ScrollerPage /> },
         "scroller-horizontal" => jsx! { <scroller_page::ScrollerPage horizontal={true} /> },
+        "messages" => jsx! { <messages_page::MessagesPage /> },
         "virtual list" => jsx! { <virtual_page::VirtualPage /> },
         _ => return None,
     })

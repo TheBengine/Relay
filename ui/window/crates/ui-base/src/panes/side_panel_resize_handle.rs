@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/ui/resizable_pane/SidePanelResizeHandle.tsx
 
 use crate::theme::rem_from_px::REM_BASE_PX;
-use crate::utils::client_point::client_point;
 use crate::utils::later::later;
 use css::SidePanelResizeHandle as styles;
 use std::cell::RefCell;
@@ -21,7 +20,7 @@ fn root_font_size(document: &web::Document) -> Option<f64> {
 pub fn SidePanelResizeHandle(width: f64, on_resize: Callback<f64>, #[rest] rest: Attrs) -> Node {
     let on_pointer_down = move |e: PointerEvent| {
         e.prevent_default();
-        let start_x = client_point(&e).0;
+        let start_x = dom::client_x(&e);
         let handle = e.current_target();
         let document = handle.owner_document().unwrap_or_else(dom::document);
         let window = document.default_view().unwrap_or_else(dom::window);
@@ -34,7 +33,7 @@ pub fn SidePanelResizeHandle(width: f64, on_resize: Callback<f64>, #[rest] rest:
         let listeners: Rc<RefCell<Vec<Listener>>> = Rc::default();
         let on_resize = on_resize.clone();
         let moved = Listener::new(&window, "pointermove", move |e: web::PointerEvent| {
-            on_resize.call(start_width + (start_x - client_point(&e).0));
+            on_resize.call(start_width + (start_x - dom::client_x(&e)));
         });
         let end = |kind| {
             Listener::new(&window, kind, with!((listeners) move |_: web::Event| later(listeners.take())))

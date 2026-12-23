@@ -9,6 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+base.workspace = true
 css.workspace = true
 host.workspace = true
 js-sys.workspace = true

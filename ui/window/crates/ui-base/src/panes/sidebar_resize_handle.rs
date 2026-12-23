@@ -6,7 +6,6 @@ use crate::focus_ring::FocusRing;
 use crate::state::sidebar_width::{
     clamp_sidebar_width, sidebar_width, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
 };
-use crate::utils::client_point::client_point;
 use crate::utils::later::later;
 use base::tr;
 use css::SidebarResizeHandle as styles;
@@ -106,7 +105,7 @@ pub fn SidebarResizeHandle() -> Node {
         let moved = Listener::with(&document, "pointermove", active, move |e: web::PointerEvent| {
             let next = drag.update(|drag| {
                 let drag = drag.as_mut().filter(|drag| drag.pointer_id == e.pointer_id())?;
-                let by = drag.direction * (client_point(&e).0 - drag.start_x) / drag.zoom;
+                let by = drag.direction * (dom::client_x(&e) - drag.start_x) / drag.zoom;
                 drag.latest = clamp_sidebar_width(drag.start_width + by);
                 Some(drag.latest)
             });
@@ -131,7 +130,7 @@ pub fn SidebarResizeHandle() -> Node {
         }
         drag.set(Some(Drag {
             pointer_id: e.pointer_id(),
-            start_x: client_point(&e).0,
+            start_x: dom::client_x(&e),
             direction: growth_direction(&document),
             start_width,
             latest: start_width,

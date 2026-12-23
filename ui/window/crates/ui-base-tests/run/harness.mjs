@@ -27,8 +27,8 @@ export const test = async (name, f, {page: shown = name} = {}) => { if (only && 
 export const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(v)); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
 export const near = (a, b, by = 0.01, what = '') => { if (!(Math.abs(a - b) <= by)) throw Error(`${what}: got ${a}, want ${b} within ${by}`); };
 export const log = () => page.evaluate(() => t.take_log());
-/** Builds oracle/<area>.tsx (the present window's own components) and loads it as `o`: `o.show(name, main)`, `o.clear()`, `o.take_log()`. */
+/** Builds oracle/<area>.tsx (the present window's own components) and loads it as `o`: `o.show(name, main)`, `o.clear()`, `o.take_log()`; `{load: false}` only builds it. */
 const built = new Set();
-export const oracle = async area => { if (!built.has(area)) { built.add(area); execFileSync('scripts/oracle.sh', [area], {stdio: 'inherit'}); }
-	await page.evaluate(async area => { window.o = await import(`/oracle/${area}.js`); }, area); };
+export const oracle = async (area, {load = true} = {}) => { if (!built.has(area)) { built.add(area); execFileSync('scripts/oracle.sh', [area], {stdio: 'inherit'}); }
+	if (load) await page.evaluate(async area => { window.o = await import(`/oracle/${area}.js`); }, area); };
 export const done = async () => { await browser.close(); server.close(); process.exit(failed ? 1 : 0); };

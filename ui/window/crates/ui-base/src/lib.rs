@@ -16,6 +16,7 @@ pub mod motion;
 pub mod overlay;
 pub mod panes;
 pub mod popover;
+pub mod scroll_manager;
 pub mod scroller;
 pub mod state;
 pub mod theme;

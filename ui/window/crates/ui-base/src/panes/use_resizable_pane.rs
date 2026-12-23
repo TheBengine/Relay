@@ -9,7 +9,6 @@ use crate::popover::{
     use_popout_resize_position_controller, PopoutResizePositionController, PopoutResizePositionOffset,
     PopoutResizePositionSession,
 };
-use crate::utils::client_point::client_point;
 use crate::utils::later::later;
 use host::storage::app;
 use view::prelude::*;
@@ -241,7 +240,7 @@ impl ResizablePane {
         e.stop_propagation();
         let session = self.controller.get().begin.run();
         let offset = position_offset(edge, measured, start, zoom);
-        let (start_x, start_y) = client_point(e);
+        let (start_x, start_y) = (dom::client_x(e), dom::client_y(e));
         self.pull.set(Some(Pull {
             edge,
             handle: handle.clone(),
@@ -276,7 +275,7 @@ impl ResizablePane {
             let pull = pull.as_ref().filter(|pull| pull.pointer_id == e.pointer_id() && e.is_primary())?;
             e.prevent_default();
             e.stop_propagation();
-            let (x, y) = client_point(e);
+            let (x, y) = (dom::client_x(e), dom::client_y(e));
             let (delta_x, delta_y) = ((x - pull.start_x) / pull.zoom, (y - pull.start_y) / pull.zoom);
             let along = |forwards: bool, backwards: bool, delta: f64| match (forwards, backwards) {
                 (true, _) => delta,

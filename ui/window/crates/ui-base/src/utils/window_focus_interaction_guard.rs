@@ -31,13 +31,18 @@ pub fn is_unfocused_fully_interactive() -> bool {
 pub fn can_use_window_focused_hover_controls() -> bool {
     can_use(&root())
 }
-fn can_use(root: &Element) -> bool {
+/// `canUseWindowFocusedHoverControls(root)`: of any window's root element.
+pub fn can_use(root: &Element) -> bool {
     let classes = root.class_list();
     (classes.contains(UNFOCUSED_FULLY_INTERACTIVE_CLASS) || classes.contains(WINDOW_FOCUSED_CLASS)) && !is_guarded(root)
 }
 
 pub fn on_window_hover_controls_change(run: impl Fn() + 'static) -> Listener {
-    Listener::new(&dom::window(), WINDOW_HOVER_CONTROLS_CHANGE_EVENT, move |_: web::Event| run())
+    on_window_hover_controls_change_in(&dom::window(), run)
+}
+
+pub fn on_window_hover_controls_change_in(window: &Window, run: impl Fn() + 'static) -> Listener {
+    Listener::new(window, WINDOW_HOVER_CONTROLS_CHANGE_EVENT, move |_: web::Event| run())
 }
 
 /// Follows the focus of a window. Dropping it stops.
