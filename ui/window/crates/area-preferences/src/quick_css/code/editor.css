@@ -150,6 +150,15 @@
 .ͼ1.cm-focused .cm-nonmatchingBracket {background-color: #bb555544;}
 .ͼ1 .cm-foldPlaceholder {background-color: #eee; border: 1px solid #ddd; color: #888; border-radius: .2em; margin: 0 1px; padding: 0 1px; cursor: pointer;}
 .ͼ1 .cm-foldGutter span {padding: 0 1px; cursor: pointer;}
+.ͼ1 .cm-panel.cm-search [name=close] {position: absolute; top: 0; right: 4px; background-color: inherit; border: none; font: inherit; padding: 0; margin: 0;}
+.ͼ1 .cm-panel.cm-search input, .ͼ1 .cm-panel.cm-search button, .ͼ1 .cm-panel.cm-search label {margin: .2em .6em .2em 0;}
+.ͼ1 .cm-panel.cm-search input[type=checkbox] {margin-right: .2em;}
+.ͼ1 .cm-panel.cm-search label {font-size: 80%; white-space: pre;}
+.ͼ1 .cm-panel.cm-search {padding: 2px 6px 4px; position: relative;}
+.ͼ2 .cm-searchMatch {background-color: #ffff0054;}
+.ͼ3 .cm-searchMatch {background-color: #00ffff8a;}
+.ͼ2 .cm-searchMatch-selected {background-color: #ff6a0054;}
+.ͼ3 .cm-searchMatch-selected {background-color: #ff00ff8a;}
 .ͼk {--qcss-comment: var(--text-tertiary); --qcss-property: var(--text-link); --qcss-keyword: var(--accent-purple); --qcss-tag: var(--accent-success); --qcss-selector: var(--accent-warning); --qcss-number: var(--accent-success); --qcss-string: var(--accent-danger); --qcss-punctuation: var(--text-secondary); height: 100%; color: var(--text-primary); background-color: var(--background-secondary); font-size: 13px;}
 .ͼk .cm-scroller {font-family: var(--font-mono, ui-monospace, monospace); line-height: 1.6; padding: 4px 0;}
 .ͼk .cm-content {caret-color: var(--text-primary); padding: 8px 0;}

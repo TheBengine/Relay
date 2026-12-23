@@ -86,10 +86,10 @@ pub fn GlobalOverlays() -> Node {
                 {MEDIA_VIEWER.is_filled().then(|| MEDIA_VIEWER.call(()))}
                 <ModalStack />
             </div>
-            <Popouts />
+            <Popouts ownerDocument={dom::document()} />
             <div id={MEDIA_VIEWER_PORTAL_ROOT_ID} className={styles::mediaViewerPortal} data-overlay-pass-through="true"
                 data-media-viewer-portal-root="true" data-flx="app.global-overlays.media-viewer-portal" />
-            <ContextMenu />
+            <ContextMenu ownerDocument={dom::document()} />
             <Toasts />
             <VoiceOverlays />
         </>

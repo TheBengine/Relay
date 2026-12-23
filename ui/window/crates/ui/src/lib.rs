@@ -24,6 +24,7 @@ pub mod i18n;
 pub mod icons;
 pub mod info_alert;
 pub mod keybind_hint;
+mod mirrored_layers;
 pub mod nagbar;
 pub mod radio_group;
 pub mod relay_dialogs;
@@ -40,6 +41,7 @@ pub mod warning_alert;
 
 pub use button::{Button, ButtonVariant};
 pub use i18n::Trans;
+pub use mirrored_layers::register as register_mirrored_layers;
 pub use ui_base::focus_ring::FocusRing;
 pub use ui_base::scroller::{ScrollAxis, ScrollOverflow, Scroller};
 pub use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
