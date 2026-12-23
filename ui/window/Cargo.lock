@@ -154,6 +154,7 @@ name = "host"
 version = "0.0.0"
 dependencies = [
  "base",
+ "indexmap",
  "js-sys",
  "rx",
  "serde",
