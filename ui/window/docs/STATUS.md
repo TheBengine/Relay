@@ -242,6 +242,20 @@
 - To fill by the calls (P14, P15): `USER_VOICE_ACTIVITIES`, `USE_VOICE_JOIN`, `USE_STREAM_WATCH`, `COPY_VOICE_DIAGNOSTICS`,
   `VOICE_PARTICIPANT_MENU_ITEM`, `VOICE_CONNECTION`. Until then profiles show no voice activity.
 
+## Choices in `area-search`
+
+- The quick switcher does not look in other accounts, because the window has no account switcher. The parts for phones and
+  the preparation while nothing happens are left out too.
+- It recomputes when a channel or this user changes; the source is told by each of the server's events.
+- The present window's switcher also finds seven parts of Privacy and one of Account that `RelayHidden.ts` hides, and they
+  lead to nothing. They are not in the settings table here, so they are not found.
+- An answer to an earlier search that comes late is dropped; the source shows it.
+- `slots::SEARCH_RESULT_MESSAGES` draws messages of one channel outside its list: found, pinned, or a thread's first.
+- `shared::destination_search_sources` and `shared::channel_origin_icon` are meant for the forward window as well.
+- Not written: `SearchEngine`, `ReverseImageSearch`, `UrlTemplateProviderStore` and `SearchProviderPickerModal` (searching
+  the web for a text or a picture from its menu), `SearchFilterChip`.
+- Not tried: more members than the window has loaded, two communities, groups, a forum's posts by name, deep links.
+
 ## Choices in `state`
 
 - Stores hold no other store when they are made. What the source does while its modules load is in `start/`, what an event does in `live/`.

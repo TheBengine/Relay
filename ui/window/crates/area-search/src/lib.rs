@@ -3,9 +3,11 @@
 //! P9: message search, its results, and the quick switcher.
 
 mod bar;
+mod quick;
 mod results;
 mod rules;
 
+use quick::quick_switcher::quick_switcher;
 use rules::channel_search::channel_search;
 use state::slots;
 use view::jsx;
@@ -14,6 +16,10 @@ use view::jsx;
 pub fn register() {
     rules::search_history::start();
     rules::channel_search::start();
+    quick::quick_switcher::start();
+    slots::OPEN_QUICK_SWITCHER.fill(|()| quick_switcher().show());
+    slots::QUICK_SWITCHER_IS_OPEN.fill(|()| quick_switcher().is_open.get_untracked());
+    slots::TOGGLE_QUICK_SWITCHER.fill(|()| quick_switcher().toggle());
     slots::MESSAGE_SEARCH_BAR.fill(|slots::MessageSearchBar { channel, high_contrast, focus }| {
         use bar::message_search_bar::MessageSearchBar;
         jsx! { <MessageSearchBar channel={channel} high_contrast={high_contrast} focus={focus} /> }
