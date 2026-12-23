@@ -20,7 +20,7 @@ await test('compute-position', async () => {
 			else { el = document.createElement('div'); el.style.cssText = `width:${int(4, kind ? 260 : 120) + pick(0, 0, 0.4)}px;height:${int(4, kind ? 220 : 60)}px;box-sizing:${pick('border-box', 'content-box')};padding:${int(0, 6)}px`; }
 			parent.append(el); return el; };
 		for (let page = 0; page < 1500; page++) {
-			main.replaceChildren(); document.documentElement.style.cssText = ''; document.body.style.cssText = '';
+			main.replaceChildren(); document.documentElement.removeAttribute('style'); document.body.removeAttribute('style');
 			if (rnd() < 0.15) document.documentElement.dir = 'rtl'; else document.documentElement.removeAttribute('dir');
 			if (rnd() < 0.3) document.body.style.position = 'relative'; if (rnd() < 0.2) document.body.style.margin = '0'; if (rnd() < 0.1) document.body.style.overflow = pick('hidden', 'auto', 'scroll'); if (rnd() < 0.05) document.documentElement.style.scrollbarGutter = pick('stable', 'stable both-edges'); if (rnd() < 0.08) document.documentElement.style.overflow = 'scroll';
 			const boxes = [main]; for (let n = int(0, 5); n > 0; n--) boxes.push(box(pick(...boxes)));
@@ -46,7 +46,7 @@ await test('compute-position', async () => {
 				if (want.some((v, i) => (typeof v === 'number' ? !(Math.abs(v - got[i]) <= 0.01) : v !== got[i]))) wrong.push({page, n, top, got, want, o: {...o, arrow: !!o.arrow}});
 			}
 		}
-		main.replaceChildren(); document.documentElement.style.cssText = ''; document.body.style.cssText = ''; document.documentElement.removeAttribute('dir'); window.scrollTo(0, 0);
+		main.replaceChildren(); document.documentElement.removeAttribute('style'); document.body.removeAttribute('style'); document.documentElement.removeAttribute('dir'); window.scrollTo(0, 0);
 		return {compared, wrong: wrong.length, first: wrong.slice(0, 3), placements: Object.keys(seen).length};
 	});
 	is(report.first, [], `${report.wrong} of ${report.compared} differ`); is(report.placements, 12); console.log(`     ${report.compared} places compared`);
@@ -63,7 +63,7 @@ const both = (name, steps, {shown = name, has = ''} = {}) => test(name, async ()
 				const html = node => { if (node.nodeType !== 1) return node.nodeValue; if (node.localName === 'script') return '';
 					const attrs = [...node.attributes].filter(a => a.name !== 'value' && !(a.name === 'class' && !a.value)).map(a => `${a.name}="${a.name !== 'style' ? plain(a.value) : [...node.style].filter(p => !/^(opacity|transform|will-change)/.test(p)).sort().map(p => p + ':' + node.style.getPropertyValue(p)).join(';')}"`).sort().join(' ');
 					return `<${node.localName} ${attrs}>${[...node.childNodes].map(html).join('')}</>`; };
-				const active = document.activeElement; return [window[who].take_log(), html(document.body), 'focus ' + (active?.id ? plain(active.id) : active?.className || active?.localName)]; }, who)]); }
+				const active = document.activeElement; return [window[who].take_log(), window[who].popout_facts(), html(document.body), 'focus ' + (active?.id ? plain(active.id) : active?.className || active?.localName)]; }, who)]); }
 		await page.evaluate(who => window[who].clear(), who); await page.waitForTimeout(30);
 		await page.evaluate(() => { document.querySelectorAll('body > :not(main, script)').forEach(e => e.childNodes.length || e.remove()); document.activeElement?.blur(); document.body.removeAttribute('style'); }); return seen; };
 	const [want, got] = [await run('o'), await run('t')];
@@ -88,3 +88,10 @@ await both('dialogs', [['start'], ['focus x', focus('#x')], ['open x', key('Ente
 	['open y', async () => { await page.focus('#y'); await page.keyboard.press('Space'); }], ...tabs, ...back, ['closes itself', press('#y-2')], ['open y', press('#y')], ['hidden dismiss', press('.over > div button, .over > button')],
 	['open z', async () => { await page.focus('#z'); await page.keyboard.press('Enter'); }], ['tab', key('Tab')], ['focus lost', blur], ['escape', key('Escape')],
 	['tooltip', over('#tip')], ['focus in portal', focus('[role=tooltip] button')], ['and out', focus('#outside')], ['and in', focus('[role=tooltip] button')], ['away', away]], {has: 'inert'});
+const facts = call('popout_facts'), at = (x, y) => () => page.mouse.click(x, y);
+await both('popouts', [['start', call('init')], ['over a', over('#a')], ['click a', at(320, 115), 400], ['tab', key('Tab')], ['sub', press('#a-more'), 330], ['escape', key('Escape'), 330], ['escape', key('Escape'), 330],
+	['focus a', focus('#a')], ['arrow', key('ArrowUp'), 330], ['down', key('ArrowDown')], ['drag', press('#a-drag')], ['resize', () => page.setViewportSize({width: 990, height: 700}), 100], ['drop', press('#a-drop'), 100], ['back', () => page.setViewportSize({width: 1000, height: 700}), 100], ['own close', press('#a-1'), 330], ['window'],
+	['enter', async () => { await page.focus('#b'); await page.keyboard.press('Enter'); }, 100], ['typed', () => page.keyboard.type('hi')], ['outside', at(800, 600), 100], ['selected', async () => { await page.mouse.dblclick(420, 110); }, 100], ['b again', press('#b'), 100], ['b again', press('#b'), 100],
+	['over c', over('#c'), 60], ['waited', undefined, 300], ['into c', over('#c-in'), 350], ['away', away, 200], ['gone', undefined, 400], ['click c', press('#c'), 250], ['another', press('#a'), 400], ['backdrop', at(800, 600), 400],
+	['shift', async () => { await page.keyboard.down('Shift'); await page.mouse.click(620, 415); await page.keyboard.up('Shift'); }], ['d', at(620, 415), 330], ['keyboard', call('set_keyboard_mode', true)], ['escape', key('Escape'), 330], ['d', at(620, 415), 330], ['its button goes', press('#gone'), 400],
+	['a and c', press('#a'), 330], ['c', press('#c'), 330], ['all', call('close_popouts'), 200]], {has: 'opens'});

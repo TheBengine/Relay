@@ -18,6 +18,9 @@
 //! Components follow in `element`; `x`, `y`, `scale`, `rotate` are parts of the
 //! transform, as in framer-motion; the rest are CSS properties.
 
+mod anime;
+mod anime_element;
+mod anime_presence;
 mod css;
 mod element;
 mod frame;
@@ -35,6 +38,11 @@ mod transition;
 mod value;
 mod visual;
 
+pub use anime::{anime, Anime};
+pub use anime_element::{AnimeButton, AnimeSpan};
+#[doc(hidden)]
+pub use anime_element::{render as render_anime, same as same_anime, AnimeBuilder, AnimeTag};
+pub use anime_presence::AnimePresence;
 pub use element::*;
 pub use presence::{use_is_present, use_presence, AnimatePresence, PresenceMode};
 pub use target::{Animate, Initial, MotionStyle, Target, Val, Variants};
