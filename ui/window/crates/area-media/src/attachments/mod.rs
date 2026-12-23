@@ -24,7 +24,7 @@ fn is_explicit(attachment: &Attachment) -> bool {
 }
 
 /// `wrapSpoiler`: covers what is inside when it is a spoiler.
-fn wrap_spoiler(is_spoiler: bool, spoiler: &SpoilerState, class_name: Option<&'static str>, children: Node) -> Node {
+pub fn wrap_spoiler(is_spoiler: bool, spoiler: &SpoilerState, class_name: Option<&'static str>, children: Node) -> Node {
     if !is_spoiler {
         return children;
     }

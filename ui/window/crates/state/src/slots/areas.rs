@@ -63,10 +63,24 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
 
     // P6 area-actions
+    /// `MessageReactions`: the row of reactions below a message.
+    pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
+    /// `MessageThreadChip`: the thread that hangs on a message.
+    pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
+    /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
+    pub MESSAGE_MENU(MessageMenu) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
 
+    // P7 area-composer
+    /// `MessageUploadProgress`: instead of the files of a message that is on its way.
+    pub MESSAGE_UPLOAD_PROGRESS(MessageUpload) -> Node;
+
     // P8 area-pickers
+    /// `ExpressionInfoPopout` around a sticker in a message.
+    pub STICKER_POPOUT(StickerPopout) -> Node;
+    /// `StickerInlineMenuItems`
+    pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.
@@ -222,6 +236,37 @@ pub struct MessageAttachments {
     pub is_preview: bool,
     pub suppress_message_actions: bool,
 }
+#[derive(Clone)]
+pub struct MessageReactionsShown {
+    pub message: Rc<Message>,
+    pub is_preview: bool,
+    pub on_popout_toggle: Option<Callback<bool>>,
+}
+#[derive(Clone)]
+pub struct MessageUpload {
+    pub message: Rc<Message>,
+    pub attachment: base::wire::Attachment,
+}
+#[derive(Clone)]
+pub struct MessageMenu {
+    pub message: Rc<Message>,
+    pub source_channel: Option<Rc<Channel>>,
+    /// `true`: without asking first.
+    pub on_delete: Option<Callback<bool>>,
+    pub on_close: Callback<()>,
+    /// `inlineMediaItems`: copying and downloading, in a group of their own near the top.
+    pub inline_media_items: Option<Node>,
+    /// `inlineStickerOrEmojiItems`: groups of the sticker or emoji.
+    pub inline_sticker_items: Option<Node>,
+    /// `mediaGroups` with `attachmentExtraContent`: what stands in the submenu about the file.
+    pub media_submenu: Option<Node>,
+}
+#[derive(Clone)]
+pub struct StickerPopout {
+    pub sticker: base::wire::MessageSticker,
+    pub preview_url: Str,
+    pub child: Node,
+}
 /// A picture, recording or GIF of a message (`useMediaFavorite`).
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct MediaFavorite {
@@ -316,6 +361,8 @@ pub struct ChannelIcon {
     pub kind: u32,
     pub class_name: Str,
     pub data_flx: Str,
+    /// `1rem` for the source's `sm`; `None`: as large as its class makes it.
+    pub size: Option<Str>,
 }
 #[derive(Clone)]
 pub struct ChannelMenu {

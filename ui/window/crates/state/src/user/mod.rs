@@ -2,6 +2,7 @@
 
 pub mod account_gates;
 pub mod account_limit_utils;
+pub mod account_tier_prompt;
 pub mod advanced_settings;
 pub mod avatar_utils;
 pub mod custom_status;

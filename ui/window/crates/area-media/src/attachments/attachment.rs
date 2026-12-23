@@ -17,6 +17,8 @@ use base::wire;
 use css::{Attachment as styles, Message as message_styles, SpoilerOverlay as spoiler_styles};
 use markdown::render::use_spoiler_state;
 use state::messaging::media_proxy_utils::build_animated_image_proxy_url;
+use state::messaging::uploading_attachment::UploadingAttachment;
+use state::slots::{MessageUpload, MESSAGE_UPLOAD_PROGRESS};
 use state::user_settings;
 use std::rc::Rc;
 use ui::utils::dimension_utils::MediaDimensions;
@@ -28,6 +30,10 @@ use view::prelude::*;
 pub fn Attachment(attachment: wire::Attachment, place: MediaPlace, render_in_mosaic: bool) -> Node {
     let is_spoiler = is_spoiler(&attachment);
     let spoiler = use_spoiler_state(is_spoiler, place.channel_id(), Rc::default());
+    if let Some(message) = place.message.clone().filter(|_| UploadingAttachment::is(&attachment)) {
+        let progress = MESSAGE_UPLOAD_PROGRESS.call(MessageUpload { message, attachment });
+        return wrap_spoiler(is_spoiler, &spoiler, None, progress);
+    }
     let with_footnote = |content: Node| jsx! {
         <div className={styles::attachmentWrapper} data-flx="channel.embeds.attachments.attachment.render-with-footnote.attachment-wrapper">
             {content}
