@@ -6,7 +6,6 @@
 use crate::forum::forum_read_state::ForumReadStateStore;
 use crate::guild::guild_read_state::GuildReadStateStore;
 use crate::messaging::favorites::FavoritesStore;
-use crate::messaging::messaging_drafts::MessagingDraftsStore;
 use crate::messaging::messaging_messages::{MessagingMessagesStore, PendingJumpDispatch};
 use crate::messaging::saved_messages::SavedMessagesStore;
 use crate::notification::mention_feed::MentionFeedStore;
@@ -29,12 +28,6 @@ pub trait AwaitedFavorites {
     }
 }
 impl AwaitedFavorites for FavoritesStore {}
-
-// STUB
-pub trait AwaitedDrafts {
-    fn delete_channel_draft(&self, _channel_id: Id) {}
-}
-impl AwaitedDrafts for MessagingDraftsStore {}
 
 // STUB
 pub trait AwaitedChannelDelete {
