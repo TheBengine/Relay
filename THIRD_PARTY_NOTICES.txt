@@ -74016,11 +74016,11 @@ License: MIT
 Repository: https://github.com/HEnquist/realfft
 
 
---- Upstream workspace license: Published Cargo.toml / README MIT declaration ---
+--- Upstream workspace license: Published MIT declaration ---
 MIT License
 
 Published package author: HEnquist <henrik.enquist@gmail.com>
-Upstream offers MIT in Cargo.toml and README.md; no separate copyright notice is supplied.
+Upstream offers MIT in its published package; no separate copyright notice is supplied.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -96577,11 +96577,11 @@ License: MIT OR Apache-2.0
 Repository: https://github.com/chipsenkbeil/typed-path
 
 
---- Upstream workspace license: Published Cargo.toml / README MIT declaration ---
+--- Upstream workspace license: Published MIT declaration ---
 MIT License
 
 Published package author: Chip Senkbeil <chip@senkbeil.org>
-Upstream offers MIT in Cargo.toml and README.md; no separate copyright notice is supplied.
+Upstream offers MIT in its published package; no separate copyright notice is supplied.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
