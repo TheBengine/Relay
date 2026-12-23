@@ -80,7 +80,7 @@
   ordinary links; only an address nobody is given (`relay-app.localhost/invite/<code>`) would show "Unknown invite" in the original.
 - Players: `useVideoDecodability` (only a line in a log), the swap to a renewed address and the halves for small screens
   and Safari are left out. `ui::components::slider::SliderTooltipPortal` was empty and is now carried over, so every
-  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` waits for `area-calls`.
+  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` stays empty (see `area-calls`).
 - Viewer: `MEDIA_VIEWER` draws it (`GlobalOverlays` does); `MESSAGE_ABILITIES`, `REPLY_TO_MESSAGE` and `FORWARD_MESSAGE` wait
   for `area-actions`, without them the viewer has no buttons for answering and forwarding. `PanZoomSurface` knows only the
   settings the viewer uses. Left out: the halves for phones, searching the web for a picture (only pictures from outside Relay).
@@ -269,3 +269,11 @@ three of a direct call.
   rings, and then a call rings without being seen.
 - Reasons for a blocked call know no server that sends mail.
 - Sheets for telephones and the pretended call of the developer menu are left out.
+- Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
+  of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
+- Menus on devices: choices are kept and handed to Relay's core, the input meter stays at 0, "Automatic" is the only region, and the sound
+  groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
+- "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
+- Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
+  voice states changed on the way to the page, in both windows, not with a real screen.
+- `CHANNEL_CONTENT_RENDERED` and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` stay empty: they only serve the browser's own screen capture.
