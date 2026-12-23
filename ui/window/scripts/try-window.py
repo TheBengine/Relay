@@ -162,10 +162,11 @@ def on_windows(start, options, folder):
     where = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
     profile = pathlib.Path(folder) / "profile"
     for part in ("config", "encryption", "server-data"):
-        (profile / part).mkdir(parents=True)
-    (profile / "config/preferences.json").write_text(json.dumps({
-        "username": "test", "close_to_tray": False,
-        "audio": {"sounds_enabled": False, "input_device": "none", "output_device": "none"}}))
+        (profile / part).mkdir(parents=True, exist_ok=True)
+    if not (profile / "config/preferences.json").exists():
+        (profile / "config/preferences.json").write_text(json.dumps({
+            "username": "test", "close_to_tray": False,
+            "audio": {"sounds_enabled": False, "input_device": "none", "output_device": "none"}}))
     env = {name: value for name, value in os.environ.items() if not name.upper().startswith("RELAY_")} | {
         "RELAY_PROFILE_DIR": str(profile), "RELAY_CONFIG_DIR": str(profile / "config"),
         "RELAY_CRYPTO_DIR": str(profile / "encryption"), "RELAY_SERVER_DATA_DIR": str(profile / "server-data"),
@@ -185,9 +186,10 @@ def on_windows(start, options, folder):
 
 @contextlib.contextmanager
 def on_linux(start, options, folder):
-    web, port = ui.free_port(), ui.free_port()
+    # The page keeps what it knows under its address: the same port for a second start.
+    web, port = getattr(options, "web_port", None) or ui.free_port(), ui.free_port()
     env = {**os.environ, "HOME": folder, "RELAY_CONFIG_DIR": f"{folder}/config", "RELAY_CRYPTO_DIR": f"{folder}/crypto",
-           "RELAY_PROFILE_DIR": f"{folder}/profile"}
+           "RELAY_PROFILE_DIR": f"{folder}/profile", "RELAY_DEV_VAULT": f"{folder}/vault"}
     start("relay", [str(options.programs / "relay-web"), "--client", str(options.client), "--loopback", str(web)], env)
     for _ in range(100):
         with contextlib.suppress(OSError):
