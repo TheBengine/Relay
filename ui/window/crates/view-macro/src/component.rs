@@ -73,6 +73,12 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
             Given::Default(value) => quote!(match self.#ident { Some(value) => value, None => #value }),
         }
     });
+    // Only a component with `#[rest]` takes attributes that are no props of its own.
+    let takes = rest.is_some().then(|| quote! {
+        impl ::view::TakesAttrs for #builder {
+            fn attrs_mut(&mut self) -> &mut ::view::Attrs { &mut self.__attrs }
+        }
+    });
     let has = |name: &str, kind: &str| props.iter().any(|prop| prop.ident == name && last_name(&prop.ty).as_deref() == Some(kind));
     let children = if has("children", "Node") { quote!(props.children.clone()) } else { quote!(::view::Node::Empty) };
     let disabled = if has("disabled", "bool") { quote!(props.disabled) } else { quote!(false) };
@@ -87,10 +93,11 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
 
         #[doc(hidden)]
         #[allow(non_camel_case_types)]
-        #vis struct #builder { #(#idents: ::core::option::Option<#types>,)* }
+        #vis struct #builder { __attrs: ::view::Attrs, #(#idents: ::core::option::Option<#types>,)* }
+        #takes
 
         impl ::core::default::Default for #builder {
-            fn default() -> Self { Self { #(#idents: None,)* } }
+            fn default() -> Self { Self { __attrs: ::view::Attrs::new(), #(#idents: None,)* } }
         }
 
         #[allow(non_snake_case)]
@@ -103,7 +110,12 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
                 }
             )*
             pub fn build(self) -> #name { #name { #(#idents: #values,)* } }
-            pub fn node(self, key: ::core::option::Option<::view::Str>, rest: ::view::Attrs) -> ::view::Node {
+            pub fn more(mut self, add: impl FnOnce(::view::Attrs) -> ::view::Attrs) -> Self {
+                self.__attrs = add(self.__attrs);
+                self
+            }
+            pub fn node(mut self, key: ::core::option::Option<::view::Str>) -> ::view::Node {
+                let rest = ::core::mem::take(&mut self.__attrs);
                 #[allow(unused_variables)]
                 static ABOUT: ::view::About = ::view::About {
                     children: |props| props.downcast_ref::<#name>().map_or(::view::Node::Empty, |props| #children),

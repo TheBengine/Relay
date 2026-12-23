@@ -2,7 +2,7 @@
 
 //! Attributes, style, class names, refs and handlers of an element.
 
-use crate::callback::Callback;
+use crate::callback::{Callback, IntoProp};
 use crate::events::{EventArg, Fired};
 use crate::hooks::Ref;
 use crate::text::Str;
@@ -39,12 +39,16 @@ impl Handler {
     pub fn call(&self, fired: &Fired) {
         (self.0)(fired)
     }
-    /// Both, this one first.
-    fn and(self, second: Handler) -> Handler {
-        Handler(Rc::new(move |fired| {
-            self.call(fired);
-            second.call(fired);
-        }))
+
+    /// `(e) => { self(e); then(e); }`; either may be missing.
+    pub fn both(first: Option<Handler>, then: Option<Handler>) -> Option<Handler> {
+        match (first, then) {
+            (Some(first), Some(then)) => Some(Handler(Rc::new(move |fired| {
+                first.call(fired);
+                then.call(fired);
+            }))),
+            (first, then) => first.or(then),
+        }
     }
 }
 
@@ -79,7 +83,7 @@ impl Attrs {
         match list.iter_mut().find(|(known, _)| *known == name) {
             Some((name, old)) => {
                 if let (Attr::On(first), Attr::On(second), true) = (&*old, &value, name.starts_with(ALSO)) {
-                    *old = Attr::On(first.clone().and(second.clone()));
+                    *old = Handler::both(Some(first.clone()), Some(second.clone())).map_or(Attr::None, Attr::On);
                 } else if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
                     // Every ref given along the way is told.
                     for target in new {
@@ -151,12 +155,29 @@ impl Attrs {
         self
     }
 
+    /// `merge`, but what both sides have is kept: class names are joined, styles
+    /// merged and the handlers of both run, those of `more` first.
+    pub fn join(mut self, more: Attrs) -> Self {
+        for (name, value) in more.list() {
+            let value = match (self.get(name), value) {
+                (Some(Attr::Text(old)), Attr::Text(new)) if name == "class" => Attr::Text(crate::cx![old, new]),
+                (Some(Attr::Style(old)), Attr::Style(new)) => Attr::Style(old.clone().merge(new.clone())),
+                (Some(Attr::On(old)), Attr::On(new)) => {
+                    Handler::both(Some(new.clone()), Some(old.clone())).map_or(Attr::None, Attr::On)
+                }
+                _ => value.clone(),
+            };
+            self.put_one(name.clone(), value);
+        }
+        self
+    }
+
     /// As [`Attrs::merge`], but where both have a handler both run, this one's first.
     pub fn chain(self, more: Attrs) -> Self {
         let mut all = self;
         for (name, value) in more.list() {
             let value = match (all.get(name), value) {
-                (Some(Attr::On(first)), Attr::On(second)) if !name.starts_with(ALSO) => Attr::On(first.clone().and(second.clone())),
+                (Some(Attr::On(first)), Attr::On(second)) if !name.starts_with(ALSO) => Handler::both(Some(first.clone()), Some(second.clone())).map_or(Attr::None, Attr::On),
                 _ => value.clone(),
             };
             all.put_one(name.clone(), value);
@@ -192,6 +213,13 @@ impl Attrs {
         })
     }
 
+    /// Takes the handler for an event such as `"click"` out, for a component that puts its own in its place.
+    pub fn take_handler(&mut self, name: &str) -> Option<Handler> {
+        let handler = self.handler(name)?;
+        *self = std::mem::take(self).without(&[&format!("on:{name}")]);
+        Some(handler)
+    }
+
     pub(crate) fn handler_named(&self, name: &str) -> Option<Handler> {
         let own = match self.get(name) {
             Some(Attr::On(handler)) => Some(handler.clone()),
@@ -199,7 +227,7 @@ impl Attrs {
         };
         let is_added = |known: &str| known.strip_prefix(ALSO) == Some(name);
         match self.list().iter().find(|(known, _)| is_added(known)) {
-            Some((_, Attr::On(added))) => Some(own.map_or_else(|| added.clone(), |own| added.clone().and(own))),
+            Some((_, Attr::On(added))) => Handler::both(Some(added.clone()), own),
             _ => own,
         }
     }
@@ -459,5 +487,44 @@ impl IntoRef<()> for RefTarget {
 impl<R: IntoRef<()>> IntoRef<Maybe<()>> for Option<R> {
     fn into_ref(self) -> Option<RefTarget> {
         self?.into_ref()
+    }
+}
+
+/// A prop that names an element: takes a `Ref<Option<HtmlButtonElement>>` (any element type) or an `Option` of one.
+#[derive(Clone)]
+pub struct ElementRef {
+    id: u64,
+    read: Rc<dyn Fn() -> Option<web_sys::Element>>,
+}
+impl ElementRef {
+    pub fn get(&self) -> Option<web_sys::Element> {
+        (self.read)()
+    }
+}
+impl PartialEq for ElementRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl<T: JsCast + Clone + 'static> From<Ref<Option<T>>> for ElementRef {
+    fn from(element: Ref<Option<T>>) -> Self {
+        Self { id: element.id(), read: Rc::new(move || element.get().map(JsCast::unchecked_into)) }
+    }
+}
+#[doc(hidden)]
+pub struct AsElementRef;
+impl<T: JsCast + Clone + 'static> IntoProp<ElementRef, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> ElementRef {
+        self.into()
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        Some(self.into())
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Option<Ref<Option<T>>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        self.map(Into::into)
     }
 }

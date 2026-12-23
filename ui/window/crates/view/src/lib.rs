@@ -19,9 +19,10 @@ mod hooks;
 mod instance;
 mod node;
 mod schedule;
+mod takes;
 mod text;
 
-pub use attrs::{px, Attr, Attrs, Handler, IntoAttr, IntoClass, IntoHandler, IntoRef, RefTarget, Style};
+pub use attrs::{px, Attr, Attrs, ElementRef, Handler, IntoAttr, IntoClass, IntoHandler, IntoRef, RefTarget, Style};
 pub use browser::*;
 pub use callback::{Callback, IntoProp, LazyText};
 pub use context::Context;
@@ -30,6 +31,7 @@ pub use hooks::*;
 pub use instance::Root;
 pub use node::*;
 pub use schedule::{flush, flush_sync, flush_with_effects};
+pub use takes::TakesAttrs;
 pub use text::Str;
 pub use view_macro::{component, jsx};
 pub use wasm_bindgen_futures::spawn_local as spawn;
@@ -61,8 +63,9 @@ pub mod same {
 pub mod prelude {
     pub use crate::{
         component, cx, dom, jsx, portal, px, style, use_callback, use_computed, use_context, use_effect, use_id,
+        use_insertion_effect,
         use_latest, use_layout_effect, use_memo, use_ref, use_state, web, with, Always, Attrs, Callback, Cleanup,
-        Component, Context, IntoNode, Node, Ref, State, Str, Style,
+        Component, Context, ElementRef, IntoNode, Node, Ref, State, Str, Style,
     };
     pub use crate::{
         AnyEvent, ClipboardEvent, CompositionEvent, DragEvent, FocusEvent, InputEvent, KeyboardEvent, MouseEvent,
