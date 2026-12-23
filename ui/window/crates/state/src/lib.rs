@@ -39,7 +39,7 @@ pub use guild::guild::Guild;
 pub use guild::guild_role::GuildRole;
 pub use member::guild_member::GuildMember;
 pub use messaging::messaging_message::Message;
-pub use start::start;
+pub use start::{start, start_stores};
 pub use user::user::User;
 
 pub use app::downloads_store::downloads_store;
