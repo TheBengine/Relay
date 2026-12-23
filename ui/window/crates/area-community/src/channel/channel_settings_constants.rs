@@ -2,7 +2,9 @@
 // From fluxer_app/src/features/user/components/settings_utils/ChannelSettingsConstants.ts and
 // channel/utils/ChannelSettingsModalUtils.ts
 
+use super::permissions::channel_permissions_tab::ChannelPermissionsTab;
 use super::tabs::{channel_invites_tab, channel_webhooks_tab};
+use crate::forum::forum_overview_tab::ChannelOverviewTabForType;
 use crate::dialogs::desktop_entity_settings_view::Tab;
 use base::constants::channel_constants::channel_types;
 use base::{Id, Permissions};
@@ -50,6 +52,8 @@ pub fn get_available_tabs(channel: &Channel) -> Vec<ChannelSettingsTab> {
 
 pub fn get_channel_settings_tab_component(tab: Tab, channel_id: Id) -> Node {
     match tab {
+        "overview" => jsx! { <ChannelOverviewTabForType key={tab} channelId={channel_id} /> },
+        "permissions" => jsx! { <ChannelPermissionsTab key={tab} channelId={channel_id} /> },
         "invites" => jsx! { <channel_invites_tab::ChannelInvitesTab key={tab} channelId={channel_id} /> },
         "webhooks" => jsx! { <channel_webhooks_tab::ChannelWebhooksTab key={tab} channelId={channel_id} /> },
         _ => Node::Empty,

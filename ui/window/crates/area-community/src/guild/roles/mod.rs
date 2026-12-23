@@ -5,7 +5,7 @@
 
 pub mod guild_roles_tab;
 mod role_actions;
-mod role_editor;
+pub mod role_editor;
 mod role_item;
 mod role_move_operation;
 mod role_reorder_state_machine;

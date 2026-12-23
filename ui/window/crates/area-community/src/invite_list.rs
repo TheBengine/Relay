@@ -141,7 +141,7 @@ fn InviteListItem(invite: Rc<wire::Invite>, show_channel: bool, show_created: bo
                 kind: channel.kind,
                 class_name: styles::channelIcon.into(),
                 data_flx: "invite.invite-list-item.channel-icon".into(),
-                size: Some("md".into()),
+                size: Some("1.25rem".into()),
             })}
             <div className={styles::channelInfo} data-flx="invite.invite-list-item.channel-info">
                 <span className={styles::channelName} data-flx="invite.invite-list-item.channel-name">{channel.name.clone()}</span>

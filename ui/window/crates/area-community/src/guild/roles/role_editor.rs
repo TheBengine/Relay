@@ -123,7 +123,7 @@ fn editor(model: RolesModel, view: Rc<RolesView>, original: Rc<GuildRole>, query
                     </div>
                 })}
                 <div className={styles::colorField} data-flx="guild.guild-tabs.guild-roles-tab.color-field">
-                    <ColorPickerField label={tr!("Role color")} description={tr!("Type a color (hex, rgb(), hsl(), or name) or use the picker.")}
+                    <ColorPickerField label={tr!("Role colour")} description={tr!("Type a colour (hex, rgb(), hsl(), or name) or use the picker.")}
                         value={role.color} onChange={move |color| model.change(id, |update| update.color = Some(color))} disabled={disabled} />
                 </div>
             </div>

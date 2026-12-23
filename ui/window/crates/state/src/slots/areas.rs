@@ -164,6 +164,8 @@ crate::slots! {
     pub UPLOAD_MANAGER(UploadManager) -> Node;
     /// `ChannelTextarea`; `true`: a call covers it.
     pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
+    /// `LexicalRichInput` in a form: Markdown with emojis, mentions and suggestions.
+    pub RICH_TEXT_FIELD(RichTextField) -> Node;
     /// `TypingUsers`, told in what it may overflow.
     pub TYPING_USERS_LINE((Rc<Channel>, ElementRef)) -> Node;
     pub TYPING_ANNOUNCER(Rc<Channel>) -> Node;
@@ -404,6 +406,30 @@ pub struct SidebarThreads {
     pub guild: Id,
     pub parent: Id,
     pub collapsed: bool,
+}
+/// `value` and what the callbacks get is Markdown as it is saved, without empty quote lines at its end.
+/// A field with another `key` around it starts again from its `value`.
+#[derive(Clone)]
+pub struct RichTextField {
+    pub channel: Rc<Channel>,
+    pub value: Str,
+    pub placeholder: Str,
+    pub max_length: i32,
+    pub class_name: Str,
+    pub id: Str,
+    pub labelled_by: Str,
+    pub error_id: Option<Str>,
+    pub field: Ref<Option<RichTextFieldHandle>>,
+    pub on_change: Callback<Str>,
+    /// The text as the field reads it, once it stands there.
+    pub on_hydrated: Callback<Str>,
+    pub on_exceed_max_length: Callback,
+}
+#[derive(Clone)]
+pub struct RichTextFieldHandle {
+    pub focus: Callback,
+    /// Whether there was room for it.
+    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
 }
 /// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
 #[derive(Clone)]

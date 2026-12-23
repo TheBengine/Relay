@@ -4,6 +4,7 @@
 
 mod channel;
 mod dialogs;
+mod forum;
 mod guild;
 mod invite_list;
 mod invites;
