@@ -15,4 +15,9 @@ impl Accessibility {
     pub fn use_reduced_motion(&self) -> bool {
         self.reduced_motion.get()
     }
+
+    /// `Accessibility.useSmoothScrolling`.
+    pub fn use_smooth_scrolling(&self) -> bool {
+        !self.use_reduced_motion()
+    }
 }
