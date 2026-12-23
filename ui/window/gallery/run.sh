@@ -15,7 +15,7 @@ if ! cmp -s gallery/original/package.json "$GALLERY_HOME/package.json"; then
 	(cd "$GALLERY_HOME" && npm install --ignore-scripts --no-audit --no-fund --legacy-peer-deps --loglevel error)
 fi
 out="$PWD/dist/gallery"
-if [ ! -e "$out/page/assets/window.css" ]; then mkdir -p "$out/empty"; python3 scripts/page.py "$RW_HOME/web" "$out/empty" "$out/page" none >/dev/null; fi
+if [ ! -e "$out/page/assets/window.css" ] || [ scripts/page.py -nt "$out/page/assets/window.css" ]; then mkdir -p "$out/empty"; python3 scripts/page.py "$RW_HOME/web" "$out/empty" "$out/page" none >/dev/null; fi
 jobs=()
 case "$build" in *original*) node gallery/original/build.mjs "$out/original.js" & jobs+=($!) ;; esac
 case "$build" in *rust*) scripts/build.sh gallery --out "$out/rust" & jobs+=($!) ;; esac
