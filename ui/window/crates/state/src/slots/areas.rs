@@ -76,6 +76,8 @@ crate::slots! {
     pub ADD_FRIENDS_TO_GROUP(Id);
     /// The group and the person whose name in it changes.
     pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// `MuteDMMenuItem`
+    pub MUTE_DM_MENU_ITEM(MenuFor<Rc<Channel>>) -> Node;
     /// Asks first.
     pub LEAVE_GROUP(Id);
     /// Asks whether to close this direct conversation, with the name it is called by.
@@ -271,6 +273,10 @@ crate::slots! {
     /// A line about a person that several menus have.
     pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
+    /// `ManageRolesMenuItem`: the roles of somebody in a community, as a submenu.
+    pub MANAGE_ROLES_MENU_ITEM((Id, Id)) -> Node;
+    /// What several menus of a person do.
+    pub PERSON_ACTION(PersonAction);
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
     /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
@@ -963,6 +969,23 @@ pub struct UserMenuItem {
     pub user: Rc<User>,
     pub guild: Option<Id>,
     pub on_close: view::Callback<()>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PersonActionKind {
+    /// Opens the direct conversation; asks first about somebody who is blocked.
+    Message,
+    ChangeNickname,
+    Timeout,
+    RemoveTimeout,
+    Kick,
+    Ban,
+}
+#[derive(Clone)]
+pub struct PersonAction {
+    pub kind: PersonActionKind,
+    pub user: Rc<User>,
+    /// Only `Message` goes without a community.
+    pub guild: Option<Id>,
 }
 #[derive(Clone)]
 pub enum ReportAbout {
