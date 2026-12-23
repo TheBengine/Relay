@@ -21,6 +21,8 @@ export function is_form_control(node) { const n = node.nodeName; return n === 'I
 // As React does it: the default, which is the attribute or the text inside, follows the value.
 export function set_value(node, value) {
 	const number = node.nodeName === 'INPUT' && node.type === 'number';
+	// A new textarea starts with the cursor before its text, an input with it behind.
+	if (node.nodeName === 'TEXTAREA' && !node.__rt) node.defaultValue = value;
 	if (number ? node.value != value : node.value !== value) node.value = value;
 	if (node.nodeName === 'SELECT') return;
 	const known = number && node.value == value ? node.value : value;

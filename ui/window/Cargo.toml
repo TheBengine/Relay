@@ -32,7 +32,7 @@ web-sys = { version = "0.3", features = [
   "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",
   "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap", "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit",
   "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement", "HtmlAudioElement",
-  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
+  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
   "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement",
   "ImageBitmap", "ImageData", "InputEvent", "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "KeyboardEventInit",
   "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList", "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort",

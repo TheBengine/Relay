@@ -683,6 +683,11 @@ fn write_attr(element: &Element, name: &str, value: &Attr, old: Option<&Attr>) {
             dom::set_property(element, "defaultChecked", &(*value).into());
             return;
         }
+        ("default_value", Attr::Text(text)) if old.is_none() => {
+            // The text the field starts with is its value, so writing goes on at the end.
+            dom::set_value(element, text);
+            return;
+        }
         ("default_value", Attr::Text(text)) => {
             dom::set_default_value(element, text);
             return;
