@@ -174,10 +174,13 @@ fn use_handle<T: 'static>(init: impl FnOnce() -> T) -> Handle<T> {
 
 /// The next hook is a handle. `None` in the first render, which then calls [`remember_handle`].
 #[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
 fn known_handle(of: TypeId) -> Option<u64> {
     let instance = current();
     let state = instance.component();
     let place = state.next_hook.replace(state.next_hook.get() + 1);
+    #[cfg(debug_assertions)]
+    same_order(&instance, place, std::panic::Location::caller());
     let hooks = state.hooks.borrow();
     match hooks.get(place) {
         None => None,
@@ -193,6 +196,7 @@ fn remember_handle(id: u64, of: TypeId) {
 
 /// The next hook is a memo; `look` sees what it holds.
 #[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
 fn look_at_memo(look: &mut dyn FnMut(&dyn Any)) -> (Rc<Instance>, usize) {
     let (instance, place, ()) = hook(
         |_| Hook::Memo(None),
@@ -212,6 +216,7 @@ fn remember_memo(instance: &Instance, place: usize, kept: Box<dyn Any>) {
 
 /// The next hook is an effect; whether it is to run, judged by `same` from what it depended on.
 #[inline(never)]
+#[cfg_attr(debug_assertions, track_caller)]
 fn look_at_effect(same: &dyn Fn(&dyn Any) -> bool) -> Option<(Rc<Instance>, usize)> {
     let (instance, place, changed) = hook(
         |_| Hook::Effect(Effect::default()),
