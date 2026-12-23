@@ -7,7 +7,7 @@ Styles, fonts, pictures and sounds are the present window's own files. Its
 style files are joined in the order in which it loads them (STYLES), so that
 rules of equal weight win or lose as they do there.
 """
-import json, os, re, shutil, sys
+import hashlib, json, os, re, shutil, sys
 
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
@@ -54,11 +54,33 @@ shutil.copy(os.path.join(built, 'assets/1fa49d450022b9d8.css'), os.path.join(out
 
 page = open(os.path.join(built, 'index.html')).read()
 head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S)
-theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()</script>'''
-with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + theme + f'<link rel="stylesheet" href="/assets/window.css"><link rel="modulepreload" href="/assets/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/assets/{crate}_bg.wasm"></head><body><div id="root"></div><script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import start from "/assets/{crate}.js";start({{module_or_path:"/assets/{crate}_bg.wasm"}})</script></body></html>\n')
-for name in os.listdir(made):
-    if name.startswith(crate) or name == 'snippets':
-        source, target = os.path.join(made, name), os.path.join(out, 'assets', name)
-        shutil.copytree(source, target, dirs_exist_ok=True) if os.path.isdir(source) else shutil.copy(source, target)
+theme = '''(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()'''
+
+# relay-web lets the browser keep /assets/ for a year, so what a build changes stands in a folder named after its content.
+files = sorted(os.path.join(folder, name) for start in [crate + '.js', crate + '_bg.wasm', 'snippets']
+               for folder, _, names in ([(made, [], [start])] if not os.path.isdir(os.path.join(made, start)) else os.walk(os.path.join(made, start)))
+               for name in names if os.path.exists(os.path.join(folder, name)))
+if files:
+    digest = hashlib.sha256()
+    for path in [os.path.join(out, 'assets/window.css'), *files]:
+        digest.update(open(path, 'rb').read())
+    build = digest.hexdigest()[:16]
+    for name in os.listdir(os.path.join(out, 'assets')):
+        if name.startswith('window-') and os.path.isdir(os.path.join(out, 'assets', name)):
+            shutil.rmtree(os.path.join(out, 'assets', name))
+    folder = os.path.join(out, 'assets', 'window-' + build)
+    os.makedirs(folder)
+    os.replace(os.path.join(out, 'assets/window.css'), os.path.join(folder, 'window.css'))
+    for path in files:
+        target = os.path.join(folder, os.path.relpath(path, made))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy(path, target)
+    here = '/assets/window-' + build
+    picture = open(os.path.join(os.path.dirname(libraries), 'page/window_picture.js')).read().replace('{{BUILD}}', build)
+    script = lambda code: '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + code + '</script>'
+    # The program is read and compiled at once, but starts after the kept picture shows, or it would hold it up.
+    start = f'''import start from "{here}/{crate}.js";const program=WebAssembly.compileStreaming(fetch("{here}/{crate}_bg.wasm"));await window.__FLUXER_BOOT_FRAME__?.settled;start({{module_or_path:await program}})'''
+    with open(os.path.join(out, 'index.html'), 'w') as f:
+        f.write(f'''{head}<meta name="relay-window-build" content="{build}">{script(theme)}<link rel="stylesheet" href="{here}/window.css"><link rel="modulepreload" href="{here}/{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="{here}/{crate}_bg.wasm">{script(picture)}</head><body><div id="root"></div>{script(start).replace("<script", '<script type="module"', 1)}</body></html>
+''')
 print(out, 'with', len(STYLES), 'style files joined')

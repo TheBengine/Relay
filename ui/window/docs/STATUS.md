@@ -211,6 +211,23 @@
   element that is still on the page but has no handlers no longer counts as coming from outside, as in React.
 - The gallery answers requests from `gallery/texts/answers.json` and compares what both sides asked the server.
 
+## The picture for the next start (`page/`, `app::window_picture`)
+
+- As in the present window the last screen is kept, encrypted, in the browser's database and shown until the window is
+  drawn. It has a database and a mark of its own, because the two windows' pictures need different styles.
+- `page/window_picture.js` (before the program) and `picture.js` (copying the page, repeating what was pressed) stay
+  JavaScript: the first must run before the program is there, the second is nothing but calls to the browser. When a
+  picture is taken or removed is Rust.
+- Only the picture is kept, not the messages, people and scroll places of `BootState*`: the window asks the server
+  for those at every start. So there is no window to use while the server does not answer, where the present one shows its last state.
+- Held text is put into the text field as if it were written, not through the field's handle.
+- Left out: the grey shapes of the present window (`boot-shell.js`) when there is no picture yet, and holding the
+  picture's avatars until the live ones are read (`retainFrameImages`); up to 150 ms are given to them.
+- Friends page: no picture, as in the present window.
+- `scripts/page.py` puts program and styles in `/assets/window-<hash>/`: relay-web lets browsers keep `/assets/`
+  for a year, so with fixed names an update would have kept showing the old window.
+  `assets/highlight/` and `assets/katex/` still have fixed names; rename them when they change.
+
 ## Choices in `area-frame`
 
 - `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).

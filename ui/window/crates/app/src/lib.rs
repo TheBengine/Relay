@@ -2,6 +2,8 @@
 
 //! The window itself.
 
+mod window_picture;
+
 use view::dom;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -31,6 +33,7 @@ fn start() {
     area_calls::register();
     area_sharing::register();
     area_relay::register();
+    window_picture::start();
     let root = dom::document().get_element_by_id("root").expect("in index.html");
     view::spawn(area_frame::window::boot(root));
 }
