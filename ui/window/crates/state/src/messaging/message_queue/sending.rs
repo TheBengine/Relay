@@ -106,7 +106,7 @@ impl MessageQueueStore {
     }
 }
 
-fn multipart(body: &MessageCreateRequest, files: &[LocalFile]) -> Result<web_sys::FormData, SendError> {
+pub(crate) fn multipart(body: &impl serde::Serialize, files: &[LocalFile]) -> Result<web_sys::FormData, SendError> {
     let unwritable = |_| SendError::Other("The message could not be written".into());
     let form = web_sys::FormData::new().map_err(unwritable)?;
     let json = serde_json::to_string(body).map_err(|error| SendError::Other(error.to_string().into()))?;
