@@ -67,6 +67,7 @@ mod rtc;
 mod rtc_media;
 mod server_settings;
 mod upload_policy;
+mod unchanged;
 mod unencrypted_sessions;
 mod social;
 mod takeover_voter;
@@ -894,7 +895,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/login/passkey", post(passkeys::sign_in))
         .route("/api/invites", post(create_invite).get(list_invites))
         .route("/api/invites/{id}", delete(revoke_invite))
-        .route("/api/bootstrap", get(bootstrap))
+        .route("/api/bootstrap", get(bootstrap).layer(axum::middleware::from_fn(unchanged::answer)))
         .route(
             "/api/account-link",
             get(account_identity::status).post(account_identity::change),
@@ -1187,7 +1188,7 @@ pub fn router(state: AppState) -> Router {
             "/api/e2ee/key-packages/consume",
             post(e2ee::consume_package),
         )
-        .route("/api/e2ee/context", get(e2ee::context))
+        .route("/api/e2ee/context", get(e2ee::context).layer(axum::middleware::from_fn(unchanged::answer)))
         .route("/api/e2ee/directory", get(e2ee::directory))
         .route("/api/e2ee/call-inbox", get(e2ee::call_inbox))
         .route(

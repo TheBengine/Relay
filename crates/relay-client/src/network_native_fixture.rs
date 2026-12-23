@@ -45,6 +45,7 @@ pub(crate) fn open_context(
     // Only this explicitly opted-in synthetic fixture grants local acceptance.
     chat.set_open_consent(Some(revision));
     worker.connection = Some(Connection {
+            known: Default::default(),
         url: server.into(),
         session,
         current: None,
