@@ -99,6 +99,15 @@ impl Wide {
     pub fn trim(&self) -> Wide {
         self.head(self.len() - self.0.iter().rev().take_while(|unit| is_space(**unit)).count() as i32).trim_start()
     }
+    pub fn js(&self) -> js_sys::JsString {
+        if self.len() < 64 && self.units().iter().all(|unit| *unit < 0x80) {
+            return self.text().into();
+        }
+        super::dom::from_units(self.units())
+    }
+    pub fn from_js(text: &js_sys::JsString) -> Wide {
+        Wide::from_units(&super::dom::units(text))
+    }
     pub fn from_units(units: &[u16]) -> Wide {
         Self(Rc::from(units))
     }
