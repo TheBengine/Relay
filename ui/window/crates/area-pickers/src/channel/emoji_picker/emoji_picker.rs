@@ -63,6 +63,7 @@ pub fn EmojiPicker(
     let search_term = use_state(Str::default);
     let scroller = use_scroller();
     let viewport = use_scroller_viewport(scroller);
+    let (on_scroll, on_resize) = (viewport.use_scroll_handler(), viewport.use_resize_handler());
     let width = viewport.size().width;
     let grid_columns = use_memo(width, || get_emoji_grid_columns(width));
     let search_input = use_ref(|| None::<HtmlElement>);
@@ -179,7 +180,7 @@ pub fn EmojiPicker(
                     <div className={styles::emojiPickerListWrapper} role="presentation"
                         data-flx="channel.emoji-picker.emoji-picker-list-wrapper">
                         <Scroller handle={scroller} className={cx![styles::list, styles::listWrapper]} fade={false}
-                            key="emoji_picker-scroller" onScroll={viewport.handle_scroll()} onResize={viewport.handle_resize()}
+                            key="emoji_picker-scroller" onScroll={on_scroll} onResize={on_resize}
                             data-flx="channel.emoji-picker.list">
                             <div ref={row_list} id={EMOJI_PICKER_GRID_ID} role="grid" aria-label={tr!("Emojis")} style={list}
                                 data-flx="channel.emoji-picker.row-list">

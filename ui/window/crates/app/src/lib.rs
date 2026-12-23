@@ -2,8 +2,15 @@
 
 //! The window itself.
 
+#[cfg(target_arch = "wasm32")]
+mod small_pieces;
+
 use view::dom;
 use wasm_bindgen::prelude::wasm_bindgen;
+
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static MEMORY: small_pieces::SmallPieces = small_pieces::SmallPieces::new();
 
 #[wasm_bindgen]
 extern "C" {

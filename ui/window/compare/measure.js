@@ -59,6 +59,8 @@ const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 		await p.reload({waitUntil: 'commit'});
 		const {seen, usable} = await (await p.waitForFunction(() => window.started?.usable && started, null, {timeout: 20000})).jsonValue(); await p.waitForTimeout(2000);
 		note(kind + ': seen', seen, NaN); note(kind + ': usable', usable, await work());
+		// The first visit after a start: its messages are not in the page yet and come from the server.
+		await step('channel workshop', 'workshop, not loaded'); await step('channel general', 'general again');
 	}
 	// Opened anew, as when Relay is started: a reload also has to take the old page down, and that time is in its numbers.
 	const url = p.url(), context = p.context(), close = p.close_;

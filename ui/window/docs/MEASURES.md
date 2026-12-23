@@ -84,3 +84,28 @@ in each run. Two people are really in the call; two more and who speaks are told
 - The Rust window does not grow with calls: a separate test gave the Rust window the same number of elements after 4 and after 12 joins (5422). It keeps more old elements than the
   present window (a message field and some search fields), but always the same number.
 - Trap: Playwright's `waitForSelector` keeps the element it found, and with it the whole page of that moment. With it both windows seemed to leak 1400 elements for each join.
+
+## Where the time of a channel change goes
+
+`node compare/switch.js --base …` (with `RIG_DIR` of the rig): 16 changes between two channels of 40 messages that are
+already loaded, no wait for Relay in it. "Shown" is from the click to the second frame that has the new channel, as in
+`scripts/try-window.py`. 23 December, Linux, release build, in turn with the present window; runs differ by about 15 %.
+
+| | Shown | Script in the click | Style | Layout | Painting |
+| --- | --- | --- | --- | --- | --- |
+| Present window | 112-145 ms | 89-113 | 16-21 | 7-9 | 6 |
+| Rust window before | 109, 110 | 71-74 | 21 | 8 | 6 |
+| elements made in one call, old rows freed later, own memory for small pieces | 86-101 | 53-59 | 18-20 | 8 | 6 |
+| rows of the channel list that stay the same are not drawn again | 82-92 | 47-55 | 16-20 | 8 | 6 |
+
+- **Elements** (`crates/view/src/make.rs`): a change wrote 4000-6200 attributes, each with its own call and its texts
+  decoded anew, and removed 900-1300 that were never there. Now each element is one call; texts are kept in the browser
+  under numbers, and elements that share their fixed attributes are copies of one model.
+- **Taken down**: what leaves the page ends its effects at once, but its memory is freed when the browser is idle.
+- **Channel list**: every row was drawn once or twice, because "something was read somewhere" reached all of them.
+  They now draw again only when their own answer changes (`use_computed` in `channel_item.rs`).
+- Dates, the 12-hour question and the sorted list of languages for a text file are kept.
+- **Left**: style and layout (about 28 ms) are the same in both windows, as the elements are. The page has 9800 style
+  rules, of which 2300 belong to something on screen; with only those the style part fell from 24 to 16-18 ms in a trial.
+  Not done: a second style file helps only while it is out of the page. Added after the first picture it costs the same
+  as today, and added when a window first opens the gain ends there; taking it out again draws the whole page anew.
