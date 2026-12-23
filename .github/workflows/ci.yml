@@ -404,6 +404,8 @@ jobs:
       - name: Stopping a server leaves nothing behind
         shell: powershell
         run: .\scripts\test-supervisor-stop.ps1 -WorkDirectory $env:RUNNER_TEMP
+      - name: Folders for hosting
+        run: python scripts/test-host-shell-paths.py
       # Before the Rust build: Cargo compares its times with the files here.
       - id: sdk
         uses: actions/cache@v4

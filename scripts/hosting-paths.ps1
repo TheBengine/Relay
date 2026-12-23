@@ -12,6 +12,13 @@ function ConvertTo-RelayShellPath {
     return [IO.Path]::GetFullPath($Path)
 }
 
+function Test-RelayRedirect {
+    param([Parameter(Mandatory=$true)][IO.FileSystemInfo]$Item)
+    # A file that was deleted after it was looked up has -1 here: every bit is set.
+    $attributes=[int]$Item.Attributes
+    return $attributes -ne -1 -and ($attributes -band [int][IO.FileAttributes]::ReparsePoint) -ne 0
+}
+
 # Selection records contain only relative UUIDs. Do not follow redirected roots
 # while resolving them, including when this helper is used by stop-server.ps1.
 function Get-RelaySelectedHostPath {
@@ -25,7 +32,7 @@ function Get-RelaySelectedHostPath {
         if(-not $part){continue}
         $current=Join-Path $current $part
         if(Test-Path -LiteralPath $current){
-            if((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Redirected server storage is not supported.'}
+            if(Test-RelayRedirect (Get-Item -LiteralPath $current -Force)){throw 'Redirected server storage is not supported.'}
         }
     }
     return $full
