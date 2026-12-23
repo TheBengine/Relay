@@ -76,6 +76,8 @@ crate::slots! {
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `GuildNotificationSettingsModal`
+    pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
 
     // P12 area-preferences
     pub QUICK_CSS_EDITOR(()) -> Node;

@@ -2,12 +2,21 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod add_override_member_search;
 pub mod avatar;
 pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod dnd_types;
+pub mod form_errors;
 pub mod guild_banner_collapse;
+pub mod guild_settings_tabs;
+pub mod leave_confirm_modal;
+pub mod match_sorter;
+pub mod mute_options;
+pub mod mute_target_menu_item;
+pub mod role_color;
+pub mod unread_badges_submenu;
 pub mod top_nagbar_context;
 pub mod typing;
 pub mod use_animated_image_url;
