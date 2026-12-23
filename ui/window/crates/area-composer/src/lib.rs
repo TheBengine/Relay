@@ -2,7 +2,9 @@
 
 //! P7: composer.
 
+pub mod attachments;
 pub mod components;
+pub mod dialogs;
 pub mod hooks;
 pub mod lexical;
 pub mod textarea;
@@ -12,6 +14,16 @@ pub mod utils;
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
     use state::slots;
+    dialogs::register();
+    slots::MESSAGE_UPLOAD_PROGRESS.fill(|slots::MessageUpload { message, attachment }| {
+        view::jsx! { <attachments::message_upload_progress::MessageUploadProgress message={message} attachment={attachment} /> }
+    });
+    slots::UPLOAD_MANAGER.fill(|slots::UploadManager { channel, can_attach_files, can_send_messages }| {
+        view::jsx! {
+            <attachments::upload_manager::UploadManager
+                channel={channel} can_attach_files={can_attach_files} can_send_messages={can_send_messages} />
+        }
+    });
     slots::CHANNEL_TEXTAREA.fill(|(channel, input_suppressed)| {
         view::jsx! { <components::channel_textarea::ChannelTextarea channel={channel} input_suppressed={input_suppressed} /> }
     });

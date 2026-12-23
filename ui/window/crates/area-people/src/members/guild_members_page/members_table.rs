@@ -3,10 +3,10 @@
 // MembersTableEmptyState.tsx and MembersTableFooter.tsx
 
 use super::search_api::{MAX_VISIBLE_PAGES, PAGE_SIZE_OPTIONS};
-use crate::members::awaiting::Combobox;
 use base::{texts, tr};
 use css::GuildMembersPage as styles;
 use icons::{FunnelIcon, MagnifyingGlassIcon};
+use ui::combobox::{Combobox, ComboboxOption};
 use ui::components::form::Input;
 use ui::components::pagination::Pagination;
 use ui::Trans;
@@ -135,7 +135,13 @@ pub fn MembersTableFooter(
                     <Trans>"Rows per page"</Trans>
                 </span>
                 <div className={styles::pageSizeSelect} data-flx="channel.guild-members-page.members-table-view.page-size-select">
-                    <Combobox value={page_size} options={PAGE_SIZE_OPTIONS} onChange={on_page_size_change}
+                    <Combobox value={Some(page_size.to_string().into())}
+                        options={PAGE_SIZE_OPTIONS.iter().map(|size| ComboboxOption::new(size.to_string(), size.to_string())).collect::<Vec<_>>()}
+                        onChange={move |size: Option<Str>| {
+                            if let Some(size) = size.and_then(|size| size.parse().ok()) {
+                                on_page_size_change.call(size);
+                            }
+                        }}
                         data-flx="channel.guild-members-page.members-table-view.select.page-size-change" />
                 </div>
             </div>
