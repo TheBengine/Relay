@@ -204,6 +204,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Every Windows 10 and 11 has qwave.dll and Media Foundation; a server has them as extras.
+      - name: What Windows 11 has and this machine may lack
+        shell: pwsh
+        run: |
+          Install-WindowsFeature qWave, Server-Media-Foundation | Format-List Success, RestartNeeded, FeatureResult
+          foreach ($file in 'qwave.dll', 'mf.dll', 'mfplat.dll', 'mfreadwrite.dll', 'webauthn.dll') {
+            if (-not (Test-Path "$env:SystemRoot\System32\$file")) { throw "$file is missing" }
+          }
       # Relay.iss needs version 7; the machine has 6.
       - name: Inno Setup
         shell: pwsh
