@@ -1,0 +1,179 @@
+name: Test copy
+
+# Ready-made Windows programs of a change, for trying it in the real app
+# without building anything on a PC: scripts/test-copy.py update COPY pr-80
+#
+# Each program is kept under a name made from the files it is built from, so
+# one that a change does not touch is not built again. Unsigned, optimised less
+# than a release, kept in a draft only maintainers see. Never a release.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: test-copy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    name: What must be built
+    # A fork's run may not write, and a stranger's program is not for our PCs.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      missing: ${{ steps.plan.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-test-copy.py
+      - id: plan
+        run: python3 scripts/test-copy.py plan
+
+  windows:
+    name: Build ${{ matrix.file }}
+    needs: plan
+    if: contains(needs.plan.outputs.missing, '.exe')
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [relay.exe, relay-server.exe, relay-iroh.exe]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      WANTED: ${{ contains(fromJSON(needs.plan.outputs.missing), matrix.file) }}
+      # Public settings of Relay's account service, as in a release.
+      RELAY_ACCOUNT_ISSUER: https://relay-accounts.tail787aee.ts.net/realms/relay-accounts
+      RELAY_ACCOUNT_CLIENT_ID: relay-desktop
+    steps:
+      - if: env.WANTED == 'true'
+        uses: actions/checkout@v4
+      - if: env.WANTED == 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      # The same prepared SDK as in ci.yml.
+      - id: sdk
+        if: env.WANTED == 'true' && matrix.file == 'relay.exe'
+        uses: actions/cache@v4
+        with:
+          path: work/webrtc-sdk
+          key: webrtc-sdk-v1-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+      - name: Prepare WebRTC SDK
+        if: env.WANTED == 'true' && matrix.file == 'relay.exe' && steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: Move-Item -LiteralPath (& .\scripts\prepare-webrtc.ps1 -PassThru) -Destination work\webrtc-sdk
+      - if: env.WANTED == 'true'
+        shell: pwsh
+        run: '"LK_CUSTOM_WEBRTC=$PWD\work\webrtc-sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - id: rust
+        if: env.WANTED == 'true'
+        uses: ./.github/actions/rust-build
+        with:
+          name: copy-${{ matrix.file }}
+          iroh: ${{ matrix.file == 'relay-iroh.exe' }}
+      - name: Build
+        if: env.WANTED == 'true'
+        # Not bash: its own link.exe would come before the compiler's.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          switch ('${{ matrix.file }}') {
+            'relay.exe' { cargo build --locked --profile fast -p relay-client --bin relay; $from = 'fast' }
+            'relay-server.exe' { cargo build --locked --profile fast -p relay-server --bin relay-server; $from = 'fast' }
+            'relay-iroh.exe' { cargo build --locked --release --manifest-path iroh-helper/Cargo.toml --target-dir target; $from = 'release' }
+          }
+          python scripts/test-copy.py put "target/$from/${{ matrix.file }}"
+      - name: Save the libraries
+        if: env.WANTED == 'true' && steps.rust.outputs.cache-hit != 'true'
+        shell: bash
+        run: python scripts/ci-build-cache.py trim target
+      - uses: actions/cache/save@v4
+        if: env.WANTED == 'true' && steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust.outputs.key }}
+
+  network:
+    name: Build relay-network.exe
+    needs: plan
+    if: contains(needs.plan.outputs.missing, 'relay-network.exe')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: network-helper/go.mod
+          cache-dependency-path: network-helper/go.sum
+      # The flags of scripts/build-network-helper.ps1.
+      - working-directory: network-helper
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: go build -mod=readonly -trimpath -tags=ts_omit_webclient -ldflags '-s -w' -o "$RUNNER_TEMP/relay-network.exe" .
+      - run: python3 scripts/test-copy.py put "$RUNNER_TEMP/relay-network.exe"
+
+  web:
+    name: Build web.zip
+    needs: plan
+    if: contains(needs.plan.outputs.missing, 'web.zip')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - run: corepack enable pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/relay-web-ui/fluxer/**/target
+          key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
+      - run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --archive "$RUNNER_TEMP/web.zip" --work "$RUNNER_TEMP/relay-web-ui"
+      - run: python3 scripts/test-copy.py put "$RUNNER_TEMP/web.zip"
+
+  ready:
+    name: Test copy is ready
+    needs: [plan, windows, network, web]
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      COPY_NAME: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.COPY_NAME == 'main' || github.event_name == 'pull_request'
+        run: python3 scripts/test-copy.py index "$COPY_NAME"

@@ -79,6 +79,7 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('.github/codeql/', ()),
     ('.github/pull_request_template.md', ()),
     ('.github/workflows/codeql.yml', ()),
+    ('.github/workflows/test-copy.yml', ()),
     ('.github/workflows/update-metadata-watch.yml', ()),
     ('THIRD_PARTY_NOTICES.txt', ('docker',)),
     ('LICENSE', ('docker',)),
