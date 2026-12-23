@@ -47,6 +47,12 @@ thread_local! {
             flush();
         }
     });
+    static GONE: RefCell<Vec<Vec<Rc<Instance>>>> = const { RefCell::new(Vec::new()) };
+    static ASKED_TO_CLEAR: Cell<bool> = const { Cell::new(false) };
+    static CLEAR: Closure<dyn Fn()> = Closure::new(|| {
+        ASKED_TO_CLEAR.with(|asked| asked.set(false));
+        drop(GONE.take());
+    });
     static PASSIVE: Closure<dyn Fn()> = Closure::new(|| {
         SCHEDULE.with(|s| s.asked_passive.set(false));
         flush_with_effects();
@@ -92,6 +98,18 @@ pub(crate) fn wait_passive(waiting: Vec<Waiting>) {
     });
 }
 
+/// What was taken off the page is freed when the browser has nothing else to do: many small pieces, which would hold up
+/// the picture that comes in its place. Their effects have ended and their hooks are free already.
+pub(crate) fn drop_later(gone: Vec<Rc<Instance>>) {
+    if gone.is_empty() {
+        return;
+    }
+    GONE.with_borrow_mut(|all| all.push(gone));
+    if !ASKED_TO_CLEAR.with(|asked| asked.replace(true)) {
+        CLEAR.with(|clear| dom::when_idle(clear.as_ref().unchecked_ref()));
+    }
+}
+
 /// Runs `f` and has its changes on the page when it returns.
 pub fn flush_sync<R>(f: impl FnOnce() -> R) -> R {
     let result = rx::batch(f);
@@ -122,6 +140,8 @@ pub fn flush() {
     if SCHEDULE.with(|s| s.flushing.replace(true)) {
         return;
     }
+    // A root was just drawn: its refs and layout effects come before any ordinary effect of it.
+    run_layout();
     let mut rounds = 0;
     // Rendering itself asked for more (a context changed): still the same change of the page.
     let mut goes_on = false;
@@ -151,17 +171,21 @@ pub fn flush() {
             }
         });
         goes_on = SCHEDULE.with(|s| !s.dirty.borrow().is_empty());
-        let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
-        rx::batch(|| {
-            run_effects(&insertion);
-            run_effects(&layout);
-        });
+        run_layout();
     }
     SCHEDULE.with(|s| s.flushing.set(false));
 }
 
 fn names(dirty: &[Rc<Instance>]) -> String {
     dirty.iter().map(|instance| instance.name()).collect::<Vec<_>>().join(", ")
+}
+
+fn run_layout() {
+    let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
+    rx::batch(|| {
+        run_effects(&insertion);
+        run_effects(&layout);
+    });
 }
 
 fn run_passive() {

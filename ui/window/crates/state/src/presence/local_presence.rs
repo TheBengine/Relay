@@ -35,7 +35,7 @@ rx::store!(pub fn local_presence() -> LocalPresenceStore = LocalPresenceStore::d
 
 /// `Initialization.isStale`: what is shown comes from the last visit.
 fn is_stale() -> bool {
-    false
+    crate::initialization().is_stale()
 }
 
 /// Idle when the user is away, but only for who wants to be seen as online.

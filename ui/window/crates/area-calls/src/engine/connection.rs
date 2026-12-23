@@ -217,6 +217,8 @@ impl Connection {
         });
         self.reconnect.last.set(Some(place));
         self.reconnect.should.set(false);
+        // Relay tells of the running streams again, and sends their buffers again: some began before this call stood.
+        super::own_media::invoke("call.state", serde_json::json!({}));
         true
     }
 

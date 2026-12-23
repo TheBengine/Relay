@@ -32,6 +32,10 @@ impl VolumeOfPeople {
         self.stored.update(change);
         rx::untracked(|| self.stored.with(|stored| app().set_json(self.key, stored)));
     }
+    /// Runs the reader again on any change.
+    pub fn follow(&self) {
+        self.stored.with(|_| ());
+    }
     pub fn volume(&self, user: Id) -> f64 {
         clamp_voice_volume_percent(self.stored.with(|stored| stored.volumes.get(&user).copied()).unwrap_or(100.0))
     }

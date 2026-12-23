@@ -58,7 +58,7 @@ fn me_page(_: RouteProps) -> Node {
 fn user_profile_page(props: RouteProps) -> Node {
     let user = id(&props, "userId");
     use_effect(user, move || match user {
-        Some(user) => slots::OPEN_LINKED_PROFILE.call(user),
+        Some(user) => slots::OPEN_LINKED_PROFILE.call(slots::LinkedProfile { user, guild: None }),
         None => replace_with(routes::ME),
     });
     Node::Empty

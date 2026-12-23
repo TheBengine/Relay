@@ -13,7 +13,7 @@ use crate::gateway::{connection, on_event, Event, PresenceUpdate};
 use crate::http;
 use crate::listeners::{Listeners, Subscription};
 use crate::log::Logger;
-use crate::storage::{keys::GATEWAY_PREBOOT_SESSION, app, flush_pending, raw};
+use crate::storage::{keys::{GATEWAY_PREBOOT_SESSION, PREBOOT_NETWORK_HINT, SHELL_HINT}, app, flush_pending, raw};
 use crate::timers::now;
 use crate::turns::{spawn, Turns, Waiting};
 use base::wire::Field;
@@ -514,6 +514,10 @@ fn write_mirror(account: Option<&Account>) {
     raw::set(USER_ID, user_id.as_deref());
     // The script in the page draws the grey window for somebody who is signed in, else the grey card.
     raw::set(GATEWAY_PREBOOT_SESSION, account.map(|_| "1"));
+    if account.is_none() {
+        raw::set(SHELL_HINT, None);
+        raw::set(PREBOOT_NETWORK_HINT, None);
+    }
 }
 
 fn stored_session() -> Option<(Id, Option<Str>)> {

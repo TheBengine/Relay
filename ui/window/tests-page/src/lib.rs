@@ -46,6 +46,17 @@ fn List() -> Node {
     jsx! { <ul>{(!rows.is_empty()).then(|| jsx!(<b>"first"</b>))}{rows}<i>"last"</i></ul> }
 }
 thread_local! { static SET_ORDER: RefCell<Option<State<String>>> = const { RefCell::new(None) }; }
+/// Not allowed: a hook that is only called sometimes. A debug build says so.
+#[component]
+fn Unsteady() -> Node {
+    let clicks = use_state(|| 0);
+    if clicks.get() == 1 {
+        return jsx! { <button id="unsteady" onClick={move |_: MouseEvent| clicks.set(2)}>"early"</button> };
+    }
+    let last = use_ref(|| 7);
+    jsx! { <button id="unsteady" onClick={move |_: MouseEvent| clicks.set(1)}>{last.get()}</button> }
+}
+
 #[wasm_bindgen]
 pub fn set_order(order: String) {
     SET_ORDER.with(|set| set.borrow().unwrap()).set(order);
@@ -138,6 +149,19 @@ fn Even() -> Node {
     log("even");
     jsx! { <em>{if even { "even" } else { "odd" }}</em> }
 }
+/// Reads a store that a child changes while the page is first made.
+#[component]
+fn First() -> Node {
+    let node = use_ref(|| None::<HtmlElement>);
+    use_effect((), move || log(if node.get().is_some() { "ref" } else { "noref" }));
+    let n = store(Obs::get);
+    jsx! { <p ref={node}>{n}<Changes /></p> }
+}
+#[component]
+fn Changes() -> Node {
+    use_memo((), || store(|n| n.update(|n| *n += 1)));
+    Node::Empty
+}
 #[component]
 fn Store() -> Node {
     log("store");
@@ -211,12 +235,14 @@ pub fn show(name: &str, element: web::Element) {
         "portals" => jsx!(<Portals/>),
         "inside" => jsx!(<Inside/>),
         "inputs" => jsx!(<Inputs/>),
+        "first" => jsx!(<First/>),
         "store" => jsx!(<Store/>),
         "cloned" => jsx!(<Cloned/>),
         "order" => jsx!(<Order/>),
         "wrapped" => jsx!(<Wrapped/>),
         "svg" => jsx!(<Svg/>),
         "pages" => jsx!(<pages::Pages/>),
+        "unsteady" => jsx!(<Unsteady/>),
         "many" => jsx!(<Many n={1000usize}/>),
         _ => panic!("no such test"),
     };

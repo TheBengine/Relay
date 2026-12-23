@@ -377,6 +377,105 @@ pub fn reactions_json(
         .collect()
 }
 
+/// Which part of a list of people the window asks for (`limit`, `after`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UserPage {
+    /// The last id of the page before.
+    pub after: Option<u64>,
+    pub limit: usize,
+}
+
+impl Default for UserPage {
+    fn default() -> Self {
+        Self {
+            after: None,
+            limit: MAX_USER_PAGE,
+        }
+    }
+}
+
+/// Fluxer's largest page of people.
+const MAX_USER_PAGE: usize = 100;
+
+impl UserPage {
+    pub fn of(request: &crate::Request) -> Self {
+        Self {
+            after: request.query_value("after").and_then(|v| v.parse().ok()),
+            limit: request
+                .query_value("limit")
+                .and_then(|v| v.parse().ok())
+                .map_or(MAX_USER_PAGE, |limit: usize| limit.clamp(1, MAX_USER_PAGE)),
+        }
+    }
+
+    /// The `UserPartial`s of this page, ordered by id, and whether more
+    /// follow. Someone who left is still listed, so the names match the count.
+    fn users(
+        &self,
+        scope: &Scope,
+        ids: &mut dyn Ids,
+        lookup: &dyn Lookup,
+        people: &[String],
+    ) -> (Vec<Value>, bool) {
+        let mut rows: Vec<(u64, Value)> = people
+            .iter()
+            .map(|id| {
+                let user = lookup.member(id).unwrap_or_else(|| User {
+                    id: id.clone(),
+                    username: "Former member".into(),
+                    ..Default::default()
+                });
+                let value = world::user(scope, ids, &user);
+                let flake = value["id"].as_str().and_then(|v| v.parse().ok());
+                (flake.unwrap_or(0), value)
+            })
+            .filter(|(id, _)| self.after.is_none_or(|after| *id > after))
+            .collect();
+        rows.sort_by_key(|(id, _)| *id);
+        rows.dedup_by_key(|(id, _)| *id);
+        let more = rows.len() > self.limit;
+        rows.truncate(self.limit);
+        (rows.into_iter().map(|(_, value)| value).collect(), more)
+    }
+}
+
+/// Fluxer's `ReactionUsersPageResponse`: who reacted with `emoji`.
+pub fn reaction_users(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    lookup: &dyn Lookup,
+    message: &Message,
+    emoji: &str,
+    page: &UserPage,
+) -> Value {
+    let people: Vec<String> = message
+        .reactions
+        .iter()
+        .filter(|r| r.emoji == emoji)
+        .flat_map(|r| r.user_ids.iter().cloned())
+        .collect();
+    let (items, more) = page.users(scope, ids, lookup, &people);
+    let next = items.last().filter(|_| more).map(|user| user["id"].clone());
+    json!({"items": items, "has_more": more, "next_after": next})
+}
+
+/// Fluxer's `PollAnswerVotersResponse`; `None` when the message is no poll
+/// or has no such answer.
+pub fn poll_voters(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    lookup: &dyn Lookup,
+    message: &Message,
+    answer_id: i64,
+    page: &UserPage,
+) -> Option<Value> {
+    let poll = RelayPoll::parse(&message.content)?;
+    let index = usize::try_from(answer_id.checked_sub(1)?).ok()?;
+    let people = poll.voters(&message.reactions).into_iter().nth(index)?;
+    let (users, _) = page.users(scope, ids, lookup, &people);
+    Some(json!({"users": users}))
+}
+
 /// A Relay reaction as Fluxer's `ReactionEmojiResponse`. A community's own
 /// emoji is stored as `:name:` (see `expressions`).
 pub fn emoji_json(

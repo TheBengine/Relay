@@ -62,6 +62,7 @@ export function soon(f) {
 	if (!channel) { channel = new MessageChannel(); channel.port1.onmessage = () => { const g = waiting; waiting = undefined; g?.(); }; }
 	waiting = f; channel.port2.postMessage(0);
 }
+export function when_idle(f) { requestIdleCallback(() => f(), {timeout: 1000}); }
 "#)]
 extern "C" {
     pub fn tag(node: &web_sys::Node, id: u32);
@@ -90,6 +91,7 @@ extern "C" {
     pub fn refocus(node: &Element, selection: &JsValue);
     /// Runs after the browser had a chance to draw; the last one asked for wins.
     pub fn soon(f: &js_sys::Function);
+    pub fn when_idle(f: &js_sys::Function);
 }
 
 thread_local! {
@@ -106,18 +108,6 @@ pub fn document() -> Document {
 
 pub fn body() -> HtmlElement {
     DOCUMENT.with(|document| document.body().expect("a body"))
-}
-
-pub(crate) fn create(tag: &'static str, svg: bool) -> Element {
-    DOCUMENT.with(|document| {
-        let tag = wasm_bindgen::intern(tag);
-        if svg {
-            document.create_element_ns(Some(wasm_bindgen::intern("http://www.w3.org/2000/svg")), tag)
-        } else {
-            document.create_element(tag)
-        }
-        .unwrap_or_else(|_| panic!("<{tag}> is no element"))
-    })
 }
 
 /// The address of a file that comes with the window (scripts/page.py): its folder changes with every version.

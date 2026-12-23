@@ -46,7 +46,7 @@ impl<P, R: Default> Slot<P, R> {
         match self.filled.with(|filled| filled.borrow().clone()) {
             Some(f) => f(asked),
             None => {
-                web_sys::console::warn_1(&format!("nothing fills {} yet", self.name).into());
+                empty(self.name);
                 R::default()
             }
         }
@@ -55,6 +55,12 @@ impl<P, R: Default> Slot<P, R> {
     pub fn is_filled(&self) -> bool {
         self.filled.with(|filled| filled.borrow().is_some())
     }
+}
+
+#[cold]
+#[inline(never)]
+fn empty(name: &str) {
+    web_sys::console::warn_1(&format!("nothing fills {name} yet").into());
 }
 
 #[macro_export]
