@@ -23,6 +23,7 @@
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P7 `area-composer` | text field and controls | sending, editing, replying, drafts, suggestions, names and emojis in the field, files, voice messages, sending dialogs: compared step by step with the present window on two real servers, and the 33 `composer/` screens differ only outside the composer | Ctrl+Up waits for `ADJACENT_MESSAGE` (P6); voice messages tried with a pretend core only; not tried: video preview, upload progress on a slow line, WebView2 |
 | The other areas | | | |
 
 ## Choices in `editor`
@@ -225,3 +226,19 @@
 - The widths of the grey placeholder lines come from the channel's id, which Relay gives anew on each server: they differ between any two runs.
 - A dialog makes what is around it `inert`, but goes inside whatever holds an `aria-live` element. Until the search field (P9)
   stands in the header, `inert` therefore sits further out than in the saved screens.
+
+## Choices in `area-composer`
+
+- The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.
+- State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`),
+  `match_sorter`. In `shared`: `AvatarStack`, `UserIdentityRow`, `AudioWaveform` (also for the entrance sound's window).
+- Pictures and videos of files not sent yet are drawn by P5 through `SHOW_LOCAL_PICTURE` and `LOCAL_VIDEO`.
+- The list stays at its bottom through `use_composer_boundary`, not through `ChannelAttachmentArea`.
+- Voice messages have only the way through Relay's core. Closing the window while recording stops the recording first: `clips.discard` alone
+  leaves the microphone open.
+- `TextareaContextMenu` and `Spellcheck` are left out: the source opens that menu only in Electron, so Relay's window shows the browser's own.
+- Left out as well: `/` commands typed as plain text and parsed when sent, new addresses for old saved media, the role menu in suggestions,
+  developer options, gifts, mobile, the offer to buy larger files.
+- `UploadDropZone` and `UploadSlotInfo` are used only by a community's emoji and sticker settings and belong there.
+- Kept from the source though odd: `/me`, `/spoiler` and `/tts` ask twice about a mention of everyone.
+- A file dragged within one drawing over several others can leave a drop mark until the next move; at a hand's speed both windows are the same.
