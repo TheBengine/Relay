@@ -448,7 +448,7 @@ three of a direct call.
   The pictures `voice/menu-input`, `voice/menu-output` and `voice/menu-camera` therefore differ from the published window until it has PR 103 and 105.
 - "Listen to Myself": our meter moves when a message with `meter` comes on the topic `audio` (tried with 0.2 and 0.8), but Relay's core sends none, neither in 2.1.1 nor in PR 105.
 - "Automatic" is the only region, and the sound
-  groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
+  groups of the browser's streaming mode are left out.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
