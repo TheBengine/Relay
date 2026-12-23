@@ -12,6 +12,7 @@ pub mod numbers;
 pub mod perm;
 #[path = "generated/permission_texts.rs"]
 pub mod permission_texts;
+pub mod rules;
 pub mod text;
 /// Texts used in many places. With values in them: `tr!(texts::X, name = value)`.
 #[path = "generated/texts.rs"]
