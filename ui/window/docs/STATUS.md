@@ -15,6 +15,7 @@
 | `host::synced` | live data | settings that follow the account; bytes equal to protobuf-es on 9 messages | not tried with two computers |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
+| P3 | friends and DMs | `area-people`: friends page, DM list, a direct conversation with its welcome part, groups (list, windows, menus, members), member lists, Members page. `friends/`: 8 of 10 screens within 0.05 % of the pixels; `dm/` and `group/` differ only where other parts are missing. 15 native tests | profile windows, notes, nicknames and the person's menu wait for P10; the call's bar for P14; the field below for P7. Not tried: personal notes, a blocked person, a call, a group whose messages load (the kit's server answers 404 for them, for the present window too) |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
@@ -89,6 +90,16 @@
   the methods; an inherent method of the same name takes over, then the trait goes.
 - `misc_help` does nothing, as in Relay today: it has no address to open.
 - A changed list of shortcuts lets go of held keys only when the list really differs; the source does it every time.
+
+## Choices in `area-people`
+
+- `DM_LAYOUT` draws the conversation of the address itself, as the source does; `CHANNEL_PAGE` is not mounted for it.
+- A private call comes whole from its owner through `USE_DIRECT_CALL`: its state, the bar for who is not in it, its participants.
+- `RelationshipChange::{CancelRequest, IgnoreRequest}` ask nothing first, the others do, as in `RelationshipActionUtils`.
+- `shared::controls::PictureStack` is `AvatarStack` with `children`.
+- `markdown::guild_acronym` is where the letters of a community live, since `shared` needs `markdown`; `shared` offers it too.
+- `scripts/compare-account.sh group/` signs in at a Friends service first; `compare.sh` has no groups.
+- Tooltip of "Send friend request" for an unfinished account always says "Add an email"; Relay has no such accounts.
 
 ## Choices in `area-relay`
 

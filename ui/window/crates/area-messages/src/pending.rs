@@ -9,55 +9,6 @@ use state::{Channel, User};
 use std::rc::Rc;
 use view::prelude::*;
 
-/// state: features/member/state/MemberList.ts, kept nowhere yet
-pub struct MemberListStore {
-    is_members_open: Obs<bool>,
-    default_hidden_open: ObsMap<Id, bool>,
-}
-impl Default for MemberListStore {
-    fn default() -> Self {
-        let width = dom::window().inner_width().ok().and_then(|width| width.as_f64()).unwrap_or(1024.0);
-        Self { is_members_open: Obs::new(width >= 1024.0), default_hidden_open: ObsMap::default() }
-    }
-}
-rx::store!(pub fn member_list() -> MemberListStore = MemberListStore::default(););
-impl MemberListStore {
-    pub fn is_members_open(&self) -> bool {
-        self.is_members_open.get()
-    }
-    pub fn toggle_members(&self) {
-        self.is_members_open.set(!untracked(|| self.is_members_open.get()));
-    }
-    pub fn is_members_visible(&self, channel: Option<Id>, default_hidden_for_channel: bool) -> bool {
-        self.is_members_open() && (!default_hidden_for_channel || self.is_default_hidden_channel_members_open(channel))
-    }
-    pub fn is_default_hidden_channel_members_open(&self, channel: Option<Id>) -> bool {
-        channel.is_some_and(|channel| self.default_hidden_open.get(&channel) == Some(true))
-    }
-    pub fn toggle_default_hidden_channel_members(&self, channel: Option<Id>) {
-        let Some(id) = channel else { return };
-        let open = untracked(|| self.is_default_hidden_channel_members_open(channel));
-        self.default_hidden_open.insert(id, !open);
-    }
-}
-
-/// P3: features/member/hooks/useMemberListVisible.ts
-pub fn use_can_fit_member_list() -> bool {
-    const QUERY: &str = "(min-width: 1024px)";
-    let query = || dom::window().match_media(QUERY).ok().flatten();
-    let can_fit = use_state(move || query().is_some_and(|query| query.matches()));
-    use_effect((), move || {
-        let query = query()?;
-        can_fit.set(query.matches());
-        let list = query.clone();
-        Some(Listener::new(&query, "change", move |_: web::Event| can_fit.set(list.matches())))
-    });
-    can_fit.get()
-}
-pub fn use_member_list_visible(channel: Option<Id>, default_hidden_for_channel: bool) -> bool {
-    use_can_fit_member_list() && member_list().is_members_visible(channel, default_hidden_for_channel)
-}
-
 /// P6: `useThreadPanelState`; is a thread, or the form for a new one, open beside this channel?
 pub fn is_thread_panel_open(parent: Option<&Channel>) -> bool {
     let Some(parent) = parent.filter(|parent| state::thread_guilds().is_active(parent.guild_id)) else { return false };
