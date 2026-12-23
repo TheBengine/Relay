@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From ui/fluxer/relay/voice/RelayDevices.ts
+// From ui/fluxer/relay/voice/RelayDevices.ts and fluxer_app/src/features/voice/utils/{VoiceDeviceManager, VoiceMessageDescriptors}.ts
 
 // The microphones, speakers and cameras in the menus of a call. Relay's sound and camera run outside the page, with a list,
 // names and a saved choice of their own.
 
-use super::media_devices::MediaDevice;
 use super::voice_settings::DeviceSetting;
-use base::Str;
+use base::{tr, Str};
 use host::log::Logger;
 use rx::Obs;
 use serde::Deserialize;
@@ -15,6 +14,14 @@ use std::cell::Cell;
 
 const LOGGER: Logger = Logger::new("RelayDevices");
 pub const DEFAULT_DEVICE: &str = "default";
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct MediaDevice {
+    pub id: Str,
+    pub label: Str,
+    /// Whatever Windows uses, `label` being that device's name.
+    is_windows_default: bool,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -76,8 +83,13 @@ impl RelayDevices {
                 DeviceSetting::Camera => &all.cameras,
             };
             let usual = listed.iter().find(|device| device.is_default).map(|device| device.label.clone()).unwrap_or_default();
-            let devices = listed.iter().map(|device| MediaDevice::named(device.device_id.clone(), device.label.clone()));
-            std::iter::once(MediaDevice::windows_default(DEFAULT_DEVICE.into(), usual)).chain(devices).collect()
+            let devices = listed.iter().map(|device| MediaDevice {
+                id: device.device_id.clone(),
+                label: device.label.clone(),
+                is_windows_default: false,
+            });
+            let default = MediaDevice { id: DEFAULT_DEVICE.into(), label: usual, is_windows_default: true };
+            std::iter::once(default).chain(devices).collect()
         })
     }
     /// The saved microphone or speaker, also while it is not connected.
@@ -103,9 +115,24 @@ impl RelayDevices {
 
 rx::store!(pub fn relay_devices() -> RelayDevices = RelayDevices::default(););
 
+/// The chosen device when it is there, else the first.
+pub fn effective_device<'a>(stored: &str, devices: &'a [MediaDevice]) -> Option<&'a MediaDevice> {
+    devices.iter().find(|device| device.id == stored).or(devices.first())
+}
+/// `formatVoiceAudioDeviceLabel`
+pub fn audio_device_label(device: &MediaDevice, fallback: Str) -> Str {
+    match (device.is_windows_default, device.label.is_empty()) {
+        (true, true) => tr!("Windows default"),
+        (true, false) => {
+            tr!("{defaultDeviceLabel} ({endpointLabel})", defaultDeviceLabel = tr!("Windows default"), endpointLabel = device.label.clone())
+        }
+        (false, true) => fallback,
+        (false, false) => device.label.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::media_devices::audio_device_label;
     use super::*;
 
     #[test]
