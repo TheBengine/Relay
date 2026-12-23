@@ -81,7 +81,7 @@ wire! {
         content_warning_level: Field<u32>,
         content_warning_text: Field<Str>,
         explicit_content_filter: Field<u32>,
-        default_message_notifications: Field<u32>,
+        default_message_notifications: Field<i64>,
         disabled_operations: Field<u32>,
         message_history_cutoff: Field<When>,
         self_assignable_role_sections: Field<Vec<SelfAssignableRoleSection>>,

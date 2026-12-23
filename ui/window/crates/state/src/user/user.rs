@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/user/models/User.ts and utils/UserTagUtils.ts
 
-use crate::app::limit_resolver::{resolve_limit, LimitContext};
+use crate::app::limit_resolver_adapter::{resolve_limit, LimitContext};
 use crate::app::runtime_config::runtime_config;
 use base::constants::account_identity_constants::account_identity_modes;
 use base::constants::account_tier_constants::{account_tiers, account_verification_needs};
@@ -259,7 +259,7 @@ macro_rules! limits {
     ($($name:ident = $key:literal;)*) => {
         impl User {
             $(pub fn $name(&self) -> f64 {
-                self.limit($key, crate::app::limit_resolver::stock_limit($key))
+                self.limit($key, crate::app::limit_resolver_adapter::stock_limit($key))
             })*
         }
     };

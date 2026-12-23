@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/models/Guild.ts
 
-use crate::app::limit_resolver::{resolve_guild_limit, LimitContext};
+use crate::app::limit_resolver_adapter::{resolve_guild_limit, LimitContext};
 use crate::guild::guild_role::GuildRole;
 use base::constants::guild_constants::{guild_features, guild_nsfw_level, guild_splash_card_alignment};
 use base::constants::limit_constants::{EMOJI_MAX_SIZE, MAX_GUILD_EMOJIS, MAX_GUILD_STICKERS, STICKER_MAX_SIZE};
@@ -65,7 +65,7 @@ pub struct Guild {
     pub content_warning_level: u32,
     pub content_warning_text: Option<Str>,
     pub explicit_content_filter: u32,
-    pub default_message_notifications: u32,
+    pub default_message_notifications: i64,
     pub disabled_operations: u32,
     /// Milliseconds since 1970, as every moment in the records.
     pub joined_at: Option<f64>,
@@ -287,7 +287,7 @@ impl Guild {
             || self.member_count > gateway_constants::LARGE_GUILD_THRESHOLD
     }
 
-    pub fn effective_message_notifications(&self) -> u32 {
+    pub fn effective_message_notifications(&self) -> i64 {
         if self.is_large_guild() {
             message_notifications::ONLY_MENTIONS
         } else {

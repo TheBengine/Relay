@@ -550,11 +550,17 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
+ "markdown_ast",
+ "rustc-hash",
  "rx",
+ "serde",
+ "serde_json",
  "ui",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
