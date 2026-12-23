@@ -1,6 +1,7 @@
 // The whole of `state` in headless Chromium against a real server and next to the present window:
 //   RIG_PORT=55100 RIG_DIR=/tmp/rig-state compare/rig/up.sh $RW_HOME/web
 //   scripts/build.sh tests-state && RIG_PORT=55100 node tests-state/run.mjs
+// Every run needs a fresh community: signing out makes Relay forget that sending unprotected was accepted.
 // The present window signs in first and then serves as the other side: what it does must arrive in the stores.
 import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), {open} = require('../compare/rig/lib.js'), {screens} = require('../compare/screens.js');
