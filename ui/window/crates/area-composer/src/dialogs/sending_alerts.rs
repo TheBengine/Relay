@@ -90,7 +90,7 @@ pub fn show_mature_content_rejected(channel_id: Option<Id>) {
     let kind = rx::untracked(|| channels().get_channel(channel_id?).map(|channel| channel.kind));
     let message = match kind {
         Some(channel_types::GROUP_DM) => tr!(
-            "This group is not marked for mature content. The group owner can turn on Mature content in the group settings if everyone in the group is 18 or older."
+            "This group isn't marked for mature content. The group owner can turn on Mature content in the group settings if everyone in the group is 18 or older."
         ),
         Some(channel_types::DM) => tr!(
             "You or the person you are messaging has chosen to block sensitive media in direct messages. Each of you can change this in {sensitiveContentSettingsPath}.",

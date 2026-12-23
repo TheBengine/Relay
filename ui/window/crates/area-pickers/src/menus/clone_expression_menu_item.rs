@@ -93,7 +93,7 @@ pub fn CloneExpressionMenuItem(item: ExpressionItem, on_close: Callback) -> Node
         return jsx! {
             <MenuGroup>
                 <MenuItem icon={jsx! { <CopyIcon data-flx="ui.action-menu.items.clone-expression-menu-item.copy-icon" /> }}
-                    disabled={true} hint={tr!("Checking access...")}
+                    disabled={true} hint={tr!("Checking access…")}
                     data-flx="ui.action-menu.items.clone-expression-menu-item.menu-item">{item.clone_label()}</MenuItem>
             </MenuGroup>
         };

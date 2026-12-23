@@ -31,6 +31,8 @@ crate::slots! {
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
+    /// `ChannelItemCore`: the row of a text channel that is not there, for "Appearance".
+    pub CHANNEL_ITEM_PREVIEW(ChannelItemPreview) -> Node;
     pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
@@ -94,6 +96,8 @@ crate::slots! {
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
     /// `Message` in a list such as the pins or the inbox: without menu, hover buttons and double click.
     pub MESSAGE_PREVIEW(MessagePreview) -> Node;
+    /// Messages nobody sent, one after another, as "Appearance" and "Accessibility" show them.
+    pub MESSAGES_IN_SETTINGS(MessagesInSettings) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -591,6 +595,18 @@ pub struct MessagePreview {
     pub channel: Rc<Channel>,
     /// What the heading for screen readers, "Jump to message from ...", does.
     pub on_heading_activate: Option<Callback>,
+}
+#[derive(Clone)]
+pub struct MessagesInSettings {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<[Rc<Message>]>,
+    pub username_color: Option<Str>,
+}
+#[derive(Clone)]
+pub struct ChannelItemPreview {
+    pub name: Str,
+    pub typing_indicator: Node,
+    pub class_name: Str,
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {

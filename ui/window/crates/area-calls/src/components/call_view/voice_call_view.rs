@@ -95,11 +95,11 @@ fn FavoriteButton(channel: Rc<Channel>) -> Node {
 fn connection_state() -> Node {
     let call = connection().state();
     let (text, class_name) = if call.reconnecting {
-        (tr!("Reconnecting..."), styles::statusReconnecting)
+        (tr!("Reconnecting…"), styles::statusReconnecting)
     } else if call.connected {
         return Node::Empty;
     } else if call.connecting {
-        (tr!("Connecting..."), styles::statusConnecting)
+        (tr!("Connecting…"), styles::statusConnecting)
     } else {
         (tr!("Disconnected"), styles::statusDisconnected)
     };

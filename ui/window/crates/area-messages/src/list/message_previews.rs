@@ -4,11 +4,11 @@
 
 use super::channel_message_stream::{render_channel_stream, ChannelStreamView};
 use crate::row::{
-    create_channel_stream, get_collapsed_group_version, ChannelMessage, MessageBehaviorOverrides, MessagePreviewContext,
-    StreamOptions,
+    create_channel_stream, get_collapsed_group_version, is_new_message_group, ChannelMessage, MessageBehaviorOverrides,
+    MessagePreviewContext, MessagePreviewOverrides, StreamOptions,
 };
 use base::Id;
-use state::slots::{self, MessagePreview, MessageStreamPreview};
+use state::slots::{self, MessagePreview, MessageStreamPreview, MessagesInSettings};
 use state::{advanced_settings, user_settings, Channel, Message};
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
@@ -22,6 +22,19 @@ pub fn register() {
             <ChannelMessage message={message} channel={channel} previewContext={MessagePreviewContext::ListPopout}
                 behaviorOverrides={readonly} suppressMessageActions={true} onHeadingActivate={on_heading_activate} />
         }
+    });
+    slots::MESSAGES_IN_SETTINGS.fill(|MessagesInSettings { channel, messages, username_color }| {
+        let compact = user_settings().get_message_display_compact();
+        let overrides = username_color.map(|color| MessagePreviewOverrides { username_color: Some(color), ..Default::default() });
+        let rows = messages.iter().enumerate().map(|(index, message)| {
+            let previous = index.checked_sub(1).map(|index| messages[index].clone());
+            let should_group = !compact && !is_new_message_group(previous.as_deref(), message);
+            jsx! {
+                <ChannelMessage key={message.id.to_string()} channel={channel.clone()} message={message.clone()} prevMessage={previous}
+                    previewContext={MessagePreviewContext::Settings} previewOverrides={overrides.clone()} shouldGroup={should_group} />
+            }
+        });
+        rows.collect::<Vec<_>>().into_node()
     });
     slots::MESSAGE_STREAM_PREVIEW.fill(|asked| {
         let MessageStreamPreview { channel, messages, oldest_unread_message_id, .. } = asked;

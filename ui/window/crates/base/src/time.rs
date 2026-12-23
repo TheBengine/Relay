@@ -39,12 +39,14 @@ export function intl_number(locale, options, n) { return get('NumberFormat', loc
 export function intl_relative(locale, options, n, unit) { return get('RelativeTimeFormat', locale, options).format(n, unit); }
 export function intl_list(locale, options, items) { return get('ListFormat', locale, options).format(items); }
 export function intl_compare(locale, options, a, b) { return get('Collator', locale, options).compare(a, b); }
+export function intl_language(locale, code) { try { return get('DisplayNames', locale, '{"type":"language"}').of(code) ?? code; } catch { return code; } }
 export function own_locale() { return navigator.language || 'en-US'; }
 "#)]
 extern "C" {
     fn intl_date(locale: &str, options: &str, at: f64) -> String;
     fn intl_part(locale: &str, options: &str, at: f64, part: &str) -> String;
     fn intl_12_hours(locale: &str) -> bool;
+    fn intl_language(locale: &str, code: &str) -> String;
     fn intl_number(locale: &str, options: &str, number: f64) -> String;
     fn intl_relative(locale: &str, options: &str, number: f64, unit: &str) -> String;
     fn intl_list(locale: &str, options: &str, items: Vec<String>) -> String;
@@ -81,6 +83,11 @@ pub fn compare(a: &str, b: &str, locale: &str, options: &str) -> std::cmp::Order
 /// Whether this locale writes 1 PM and not 13.
 pub fn uses_12_hours(locale: &str) -> bool {
     intl_12_hours(locale)
+}
+
+/// `new Intl.DisplayNames([locale], {type: 'language'}).of(code)`: "Danish (Denmark)"
+pub fn language_name(code: &str, locale: &str) -> String {
+    intl_language(locale, code)
 }
 
 /// The language of the browser, `navigator.language`.
