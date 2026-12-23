@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-pub mod account_engine_notifications;
 pub mod auto_ack_visibility;
-pub mod custom_sound_db;
-pub mod entrance_sound_client_validators;
-pub mod entrance_sound_scopes;
 pub mod inbox;
 pub mod inbox_commands;
 pub mod mention_feed;
@@ -13,10 +9,12 @@ pub mod mention_frecency;
 pub mod mention_reply_preference_utils;
 pub mod message_notification_level;
 pub mod message_notification_preview;
+#[allow(clippy::module_inception)] // the name of the source's store
+pub mod notification;
 pub mod notification_auto_ack;
 pub mod notification_auto_ack_state_machine;
-pub mod notification_tracker;
 pub mod notification_utils;
 pub mod recent_mention_commands;
-pub mod sound_labels;
+pub mod sound;
+pub mod sound_commands;
 pub mod sound_utils;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod active_iframe_embed;
+pub mod api_attachment_url;
 pub mod channel_incoming_message_state_machine;
 pub mod channel_messages;
 pub mod channel_messages_load_state_machine;
@@ -40,6 +41,7 @@ pub mod messaging_drafts;
 pub mod messaging_message;
 pub mod messaging_messages;
 pub mod poll_commands;
+pub mod poll_utils;
 pub mod polls_rollout;
 pub mod reaction_commands;
 pub mod reaction_users_state_machine;
@@ -49,6 +51,7 @@ pub mod saved_message_commands;
 pub mod saved_messages;
 pub mod send_error;
 pub mod system_message;
+pub mod system_message_utils;
 pub mod tasks;
 pub mod textarea_attachment_upload_cancellation;
 pub mod textarea_focus;

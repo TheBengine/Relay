@@ -11,30 +11,39 @@ pub enum ReplyMentionPreferenceConflict {
     PrefersNoMention,
 }
 
-/// `MentionReplyPreferences`; what is said in the community goes before what is said for all.
+/// One of `mention_reply_preferences`.
 pub fn resolve_mention_reply_preference(author_id: Id, guild_id: Option<Id>) -> u32 {
-    let member = guild_id.and_then(|guild_id| guild_members().get_member(guild_id, author_id));
-    if let Some(flags) = member.map(|member| member.mention_flags).filter(|flags| *flags != NO_PREFERENCE) {
-        return flags;
+    let member = guild_id.and_then(|guild| guild_members().get_member(guild, author_id));
+    if let Some(member) = member.filter(|member| member.mention_flags != NO_PREFERENCE) {
+        return member.mention_flags;
     }
     users().get_user(author_id).map_or(NO_PREFERENCE, |author| author.mention_flags)
 }
 
-pub fn get_reply_mention_preference_conflict(mentioning: bool, preference: u32) -> Option<ReplyMentionPreferenceConflict> {
-    match (mentioning, preference) {
-        (false, PREFER_MENTION) => Some(ReplyMentionPreferenceConflict::PrefersMention),
-        (true, PREFER_NO_MENTION) => Some(ReplyMentionPreferenceConflict::PrefersNoMention),
+pub fn get_reply_mention_preference_conflict(
+    mentioning: bool,
+    preference: u32,
+) -> Option<ReplyMentionPreferenceConflict> {
+    match preference {
+        PREFER_MENTION if !mentioning => Some(ReplyMentionPreferenceConflict::PrefersMention),
+        PREFER_NO_MENTION if mentioning => Some(ReplyMentionPreferenceConflict::PrefersNoMention),
         _ => None,
     }
 }
 
-pub fn get_default_reply_mention(author_id: Id, is_own_message: bool, guild_id: Option<Id>, fallback_mention: Option<bool>) -> bool {
+/// `fallback`: what the person chose last, if anything.
+pub fn get_default_reply_mention(
+    author_id: Id,
+    is_own_message: bool,
+    guild_id: Option<Id>,
+    fallback: Option<bool>,
+) -> bool {
     if is_own_message || guild_id.is_none() {
         return false;
     }
     match resolve_mention_reply_preference(author_id, guild_id) {
         PREFER_MENTION => true,
         PREFER_NO_MENTION => false,
-        _ => fallback_mention.unwrap_or(true),
+        _ => fallback.unwrap_or(true),
     }
 }

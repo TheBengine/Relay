@@ -99,16 +99,18 @@ impl TextareaSubmit {
         }
     }
 
-    /// Asks first when many would be told.
-    async fn check_and_send(self, content: Str, source: Str, tts: bool) {
+    /// Asks first when many would be told; answers whether it asked.
+    async fn check_and_send(&self, content: Str, source: &Str, tts: bool) -> bool {
         if rx::untracked(|| self.has_unavailable_emoji(&content)) {
-            return;
+            return false;
         }
-        let asked = check_mention_confirmation(self.channel_id, self.guild_id, &content, &source, tts).await;
+        let asked = check_mention_confirmation(self.channel_id, self.guild_id, &content, source, tts).await;
+        let has_asked = asked.is_some();
         rx::untracked(|| match asked {
             Some(info) => self.on_mention_confirmation_needed.call(info),
             None => self.send_with_pending_sticker(content, tts),
         });
+        has_asked
     }
 
     async fn run_command(self, command: ParsedCommand) {
@@ -181,18 +183,25 @@ impl TextareaSubmit {
         if let Some(replace) = replace {
             return self.replace_in_last_message(&replace);
         }
+        let wrapped = |mark: &str, content: &Str| Str::from(format!("{mark}{}{mark}", self.resolve_typed_emojis(&(&**content).into())));
         let (content, tts) = match command {
-            Some(ParsedCommand::Me { content }) => (format!("_{}_", self.resolve_typed_emojis(&(&*content).into())).into(), false),
-            Some(ParsedCommand::Spoiler { content }) => {
-                (format!("||{}||", self.resolve_typed_emojis(&(&*content).into())).into(), false)
+            Some(ParsedCommand::Me { content }) => (wrapped("_", &content), false),
+            Some(ParsedCommand::Spoiler { content }) => (wrapped("||", &content), false),
+            Some(ParsedCommand::Tts { content }) if accessibility().enable_tts_command() => (wrapped("", &content), true),
+            None | Some(ParsedCommand::Tts { .. }) => {
+                return view::spawn(async move {
+                    self.check_and_send(resolved, &source, false).await;
+                });
             }
-            Some(ParsedCommand::Tts { content }) if accessibility().enable_tts_command() => {
-                (self.resolve_typed_emojis(&(&*content).into()), true)
-            }
-            None | Some(ParsedCommand::Tts { .. }) => (resolved, false),
             Some(command) => return view::spawn(self.run_command(command)),
         };
-        view::spawn(self.check_and_send(content, source, tts));
+        // As in the source: after the question about a command's text comes one about the field as it stands, and that is
+        // what is sent then.
+        view::spawn(async move {
+            if self.check_and_send(content, &source, tts).await {
+                self.check_and_send(resolved, &source, false).await;
+            }
+        });
     }
 }
 

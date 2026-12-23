@@ -5,6 +5,9 @@
 //!
 //! `FOCUS_TEXTAREA.subscribe(|asked| ...)` listens as long as what it answers is kept, so an effect can answer it.
 
+use crate::expressions::favorite_meme::FavoriteMeme;
+use crate::expressions::gif_commands::Gif;
+use crate::expressions::guild_sticker::GuildSticker;
 use base::Id;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -109,24 +112,21 @@ pub struct FocusTextarea {
     pub channel: Option<Id>,
     pub enter_keyboard_mode: bool,
 }
-/// A GIF picked in the picker.
-#[derive(Clone, PartialEq, Debug)]
-pub struct GifSelect {
-    /// `resolveShareUrl`
-    pub share_url: base::Str,
-    pub auto_send: bool,
-}
-#[derive(Clone, PartialEq, Debug)]
-pub struct MemeSelect {
-    pub meme: Rc<base::wire::FavoriteMeme>,
-    /// `buildShareUrl`, when it came from a GIF provider.
-    pub share_url: Option<base::Str>,
-    pub auto_send: bool,
-}
 #[derive(Clone, PartialEq, Debug)]
 pub struct SettingsTab {
     pub tab: base::Str,
     pub section: Option<base::Str>,
+}
+
+#[derive(Clone)]
+pub struct FavoriteMemeSelect {
+    pub meme: Rc<FavoriteMeme>,
+    pub auto_send: bool,
+}
+#[derive(Clone)]
+pub struct GifSelect {
+    pub gif: Rc<Gif>,
+    pub auto_send: bool,
 }
 
 buses! {
@@ -145,7 +145,7 @@ buses! {
     /// The channel and the message that is edited in it.
     EDITING_EXPRESSION_PICKER_TAB_TOGGLE((Id, Id, ExpressionTab));
     EXPRESSION_PICKER_TAB_TOGGLE((Id, ExpressionTab));
-    FAVORITE_MEME_SELECT(MemeSelect);
+    FAVORITE_MEME_SELECT(FavoriteMemeSelect);
     FOCUS_BOTTOMMOST_MESSAGE(());
     FOCUS_TEXTAREA(FocusTextarea);
     FORCE_JUMP_TO_PRESENT(());
@@ -163,7 +163,7 @@ buses! {
     SCROLL_PAGE_UP(());
     SOUNDBOARD_TOGGLE(());
     STICKER_PICKER_RERENDER(());
-    STICKER_SELECT(std::rc::Rc<crate::expressions::guild_sticker::GuildSticker>);
+    STICKER_SELECT(Rc<GuildSticker>);
     /// The channel; `None`: this composer is of another one. Otherwise whether it began.
     TEXTAREA_SEND_VOICE_MESSAGE(Id) -> Option<bool>;
     /// The channel; did the composer close something of its own (a reply, for one)?

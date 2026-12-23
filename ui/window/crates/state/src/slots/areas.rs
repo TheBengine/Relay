@@ -177,6 +177,8 @@ crate::slots! {
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
     /// "Check access", at the end of a channel's permissions.
+    /// The Sounds part of Voice & video, with the name the menu scrolls to.
+    pub RELAY_SOUNDS_SECTION(Str) -> Node;
     pub RELAY_ACCESS_CHECK(Id) -> Node;
     /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
     pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;

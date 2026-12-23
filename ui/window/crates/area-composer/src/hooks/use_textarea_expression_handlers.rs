@@ -8,7 +8,8 @@ use crate::components::channel_stickers_area::message_sticker;
 use base::Id;
 use editor::composer::textarea_segment_manager::{MentionSegmentType, TextareaSegmentManager};
 use editor::core::wide::Wide;
-use state::component_bus::{self as bus, GifSelect, MemeSelect};
+use state::component_bus::{self as bus, FavoriteMemeSelect, GifSelect};
+use state::expressions::gif_slug_utils::{build_share_url, resolve_share_url};
 use state::expressions::guild_sticker::GuildSticker;
 use state::messaging::composer_key::ComposerKey;
 use state::messaging::uploading_attachment::{UploadingAttachment, UploadingAttachmentDescriptor};
@@ -89,7 +90,8 @@ pub fn use_textarea_expression_handlers(target: ExpressionTarget, send: Callback
     });
     let on_gif = use_latest(with!((send_or_append, target) move |gif: GifSelect| {
         if target.accepts() {
-            send_or_append(&gif.share_url, gif.auto_send);
+            let GifSelect { gif, auto_send } = gif;
+            send_or_append(&resolve_share_url(&gif.provider, &gif.url, Some(&gif.slug)), auto_send);
         }
     }));
     let on_sticker = use_latest(with!((send, target) move |sticker: Rc<GuildSticker>| {
@@ -97,11 +99,12 @@ pub fn use_textarea_expression_handlers(target: ExpressionTarget, send: Callback
             send(OutgoingMessage { stickers: vec![message_sticker(&sticker.to_wire())], ..Default::default() });
         }
     }));
-    let on_meme = use_latest(with!((target) move |MemeSelect { meme, share_url, auto_send }: MemeSelect| {
+    let on_meme = use_latest(with!((target) move |FavoriteMemeSelect { meme, auto_send }: FavoriteMemeSelect| {
         if !target.accepts() {
             return;
         }
-        if let Some(url) = share_url {
+        let slug = meme.gif_provider.value().zip(meme.gif_slug.value());
+        if let Some(url) = slug.and_then(|(provider, slug)| build_share_url(provider, slug)) {
             return send_or_append(&url, auto_send);
         }
         if !auto_send && !is_api_attachment_url(&meme.url) {
