@@ -20,6 +20,10 @@ pub fn register() {
     });
     state::slots::MEDIA_VIEWER.fill(|()| view::jsx! { <viewer::media_viewer_modal::MediaViewerModal /> });
     state::slots::MEDIA_VIEWER_IS_OPEN.fill(|()| rx::untracked(|| media::media_viewer::media_viewer().is_open()));
+    state::slots::SAVE_FILE.fill(|file: state::slots::SaveFile| {
+        let kind = messaging::media_viewer_item_utils::MediaKind::File;
+        messaging::file_download_utils::download(file.src, kind, Some(file.name));
+    });
 }
 
 /// Reads what the last visit left behind. Runs once, after `register`.

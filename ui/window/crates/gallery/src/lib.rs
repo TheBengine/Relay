@@ -15,6 +15,7 @@ mod markdown;
 mod media;
 mod menus;
 mod messages;
+mod pickers;
 mod page;
 mod questions;
 mod toasts;
@@ -37,6 +38,7 @@ const SCENES: &[&[Scene]] = &[
     list::SCENES,
     menus::SCENES,
     messages::SCENES,
+    pickers::SCENES,
     page::SCENES,
     questions::SCENES,
     toasts::SCENES,

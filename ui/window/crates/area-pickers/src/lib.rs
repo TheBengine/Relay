@@ -2,5 +2,9 @@
 
 //! P8: emoji, sticker, GIF and media pickers.
 
-/// Fills the slots this area owns. Runs once, before anything is drawn.
-pub fn register() {}
+pub mod channel;
+pub mod expressions;
+pub mod menus;
+mod slots;
+
+pub use slots::register;
