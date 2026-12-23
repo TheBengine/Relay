@@ -17,7 +17,7 @@ for (const f of fs.readdirSync(here + '/steps')) Object.assign(steps, (await imp
 const types = {js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp'};
 const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" preserveAspectRatio="none" viewBox="0 0 16 9"><path fill="#27496d" d="M0 0h16v9H0z"/><path fill="#e8a33d" d="M0 9 7 3l4 3 2-2 3 5z"/><circle cx="12" cy="2" r="1.2" fill="#f6e7b4"/></svg>';
 const recorded = {'101': ['ogg', 'audio/ogg', '-f lavfi -i sine=frequency=440:duration=12 -c:a libopus'], '102': ['webm', 'video/webm', '-f lavfi -i testsrc=size=640x360:rate=10:duration=8 -f lavfi -i sine=duration=8 -c:v libvpx -b:v 300k -c:a libopus']};
-const texts = {'201': 'one\ntwo\n\nfour is a longer line than the others\n'.repeat(30), '202': 'name,age,city\nAnna,31,"Aarhus, C"\nBo,4,Vejle\n', '203': 'fn main() {\n    println!("hello");\n}\n'};
+const texts = {'201': 'one\ntwo\n\nfour is a longer line than the others\n'.repeat(30), '202': 'name,age,city\nAnna,31,"Aarhus, C"\nBo,4,Vejle\n', '203': 'fn main() {\n    println!("hello");\n}\n', '204': 'n,' + Array.from({length: 55}, (_, i) => 'c' + i).join(',') + '\n' + Array.from({length: 130}, (_, i) => `${i},a "b" ${i}\n`).join('')};
 const media = (u, q, r) => {
 	const id = u.split('/').pop();
 	if (texts[id]) return r.setHeader('content-type', 'text/plain'), r.end(texts[id]);

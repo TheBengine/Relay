@@ -105,6 +105,12 @@ crate::slots! {
     pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
     /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
     pub MESSAGE_MENU(MessageMenu) -> Node;
+    /// `getMessagePermissions`; the channel when it is not the one the store knows.
+    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `requestMessageReply`
+    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
+    /// `requestMessageForward`: opens the window that asks where to.
+    pub FORWARD_MESSAGE(MessageForward);
     /// `SystemMessageUtils.stringify`: "Alex pinned a message to this channel"; nothing for a message somebody wrote.
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
@@ -122,6 +128,8 @@ crate::slots! {
     pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
 
     // P6 area-actions
+    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
+    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
     pub THREADS_BUTTON(Rc<Channel>) -> Node;
     pub THREAD_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
@@ -144,12 +152,6 @@ crate::slots! {
     pub THREAD_STARTER_DIVIDER(Rc<Message>) -> Node;
     /// Below the first message of a post in a forum.
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
-    /// `getMessagePermissions`; the channel when it is not the one the store knows.
-    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
-    /// `requestMessageReply`
-    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
-    /// `requestMessageForward`: opens the window that asks where to.
-    pub FORWARD_MESSAGE(MessageForward);
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
     /// `openCreateThread`: a new thread in this channel, or on this message of it.
@@ -285,8 +287,6 @@ crate::slots! {
     pub CALL_PARTICIPANT((Id, Id)) -> bool;
     /// Rings, in a direct conversation or a group.
     pub START_CALL(Id);
-    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
-    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     pub JOIN_VOICE(JoinVoice);
     /// How many are in a voice channel. Followed while drawing.
     pub VOICE_USER_COUNT(VoiceChannel) -> u32;

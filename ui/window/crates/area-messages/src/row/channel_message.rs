@@ -188,6 +188,7 @@ pub fn ChannelMessage(
                 on_delete: Some(handle_delete.clone()),
                 on_close,
                 inline_media_items: None,
+                media_links: None,
                 inline_sticker_items: None,
                 media_links: None,
                 media_submenu: None,

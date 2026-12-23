@@ -134,6 +134,7 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
         source_channel: menu.source_channel.clone(),
         on_delete: menu.place.on_delete.clone(),
         on_close,
+        link_url: None,
         inline_media_items: (!hides_download).then(|| jsx! {
             <>
                 {offers_copy.then(|| jsx! { <MenuItem onClick={copy}>{labels.copy}</MenuItem> })}
