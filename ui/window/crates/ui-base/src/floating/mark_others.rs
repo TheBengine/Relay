@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After markOthers of @floating-ui/react (from the npm package aria-hidden)
 
-use super::elements::document_of;
+use super::elements::{document_of, listed};
 use super::interactions::INERT as MARKER;
-use super::tabbable::listed;
 use std::cell::RefCell;
 use view::web::Element;
 

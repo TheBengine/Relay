@@ -2,6 +2,9 @@
 
 //! The same pages as `oracle/placing.tsx`.
 
+#[path = "popouts.rs"]
+mod popouts;
+
 use crate::log;
 use ui_base::floating::*;
 use ui_base::state::{above, keyboard_mode};
@@ -24,6 +27,7 @@ pub fn set_menu_open(on: bool) {
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "tooltips" => jsx!(<Tooltips />),
+        "popouts" => jsx!(<popouts::PopoutPage />),
         "dialogs" => jsx!(<Dialogs />),
         "hovers" => jsx!(<Hovers />),
         _ => return None,
