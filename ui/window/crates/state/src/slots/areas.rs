@@ -205,6 +205,9 @@ crate::slots! {
     pub EMOJI_MENU(EmojiMenu);
     /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
     pub EMOJI_PICKER(EmojiPick) -> Node;
+    // P7 area-composer
+    /// `LexicalRichInput` for the words beside something that is sent, with its `MessageCharacterCounter`.
+    pub COMMENT_INPUT(CommentInput) -> Node;
     /// `GifPickerSelectModal`: a GIF to use as a picture.
     pub GIF_PICKER(GifPick);
 
@@ -408,6 +411,30 @@ pub struct ExpressionPicker {
     /// The emoji, and whether Shift was held: then the picker stays.
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,
+}
+/// `LexicalRichInputHandle`
+#[derive(Clone)]
+pub struct RichInputHandle {
+    pub focus: Callback<()>,
+    /// Whether there was room for it.
+    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
+}
+#[derive(Clone)]
+pub struct CommentInput {
+    pub channel: Option<Rc<Channel>>,
+    pub disabled: bool,
+    pub class_name: Str,
+    /// The suggestions stand above this.
+    pub autocomplete_anchor: ElementRef,
+    pub max_length: i32,
+    pub on_exceed_max_length: Callback<()>,
+    pub aria_label: Str,
+    pub aria_described_by: Option<Str>,
+    pub placeholder: Str,
+    pub handle: Ref<Option<RichInputHandle>>,
+    /// The text as it is sent, without empty quoted lines at its end.
+    pub on_change: Callback<Str>,
+    pub on_submit: Callback<()>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceChannel {

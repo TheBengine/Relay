@@ -5,6 +5,7 @@ use base::time::local_number;
 use base::tr;
 use css::SlowmodeIndicator as styles;
 use icons::ClockIcon;
+use shared::slowmode_time::format_slowmode_time;
 use state::user::locale_utils::get_formatting_locale;
 use ui_base::theme::rem_from_px;
 use ui_base::tooltip::Tooltip;
@@ -27,19 +28,6 @@ fn width_of(element: &HtmlElement) -> f64 {
 
 fn format_duration_part(value: f64, unit: &str, locale: &str) -> String {
     local_number(value, locale, &format!(r#"{{"style":"unit","unit":"{unit}","unitDisplay":"short"}}"#))
-}
-
-fn format_time_segment(value: f64, locale: &str) -> String {
-    local_number(value, locale, r#"{"minimumIntegerDigits":2,"useGrouping":false}"#)
-}
-
-/// `hh:mm:ss`, without the hours when there are none.
-pub fn format_slowmode_time(ms: f64, locale: &str) -> String {
-    let total = (ms / 1000.0).ceil();
-    let hours = (total / SECONDS_PER_HOUR).floor();
-    let minutes = ((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE).floor();
-    let short = format!("{}:{}", format_time_segment(minutes, locale), format_time_segment(total % 60.0, locale));
-    if hours > 0.0 { format!("{}:{short}", format_time_segment(hours, locale)) } else { short }
 }
 
 fn format_slowmode_duration(ms: f64, locale: &str) -> String {

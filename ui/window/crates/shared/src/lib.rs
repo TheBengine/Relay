@@ -5,6 +5,7 @@
 pub mod add_override_member_search;
 pub mod channel_chat_layout;
 pub mod channel_header_icon;
+pub mod channel_origin_icon;
 pub mod channel_view_scaffold;
 pub mod avatar;
 pub mod avatars;
@@ -32,6 +33,7 @@ pub mod keybind_sections;
 pub mod mention_badge;
 pub mod permission_components;
 pub mod recipient_list;
+pub mod slowmode_time;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;

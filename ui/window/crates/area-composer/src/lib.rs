@@ -27,6 +27,7 @@ pub fn register() {
     slots::CHANNEL_TEXTAREA.fill(|(channel, input_suppressed)| {
         view::jsx! { <components::channel_textarea::ChannelTextarea channel={channel} input_suppressed={input_suppressed} /> }
     });
+    slots::COMMENT_INPUT.fill(|asked| view::jsx! { <components::comment_input::CommentInput asked={asked} /> });
     slots::EDITING_MESSAGE_INPUT.fill(|slots::EditingMessageInput { channel, message, on_cancel, on_submit }| {
         let key = message.id;
         view::jsx! {
