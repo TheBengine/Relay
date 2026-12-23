@@ -30,18 +30,29 @@ pub enum MenuSource {
     WatchedScreenShare { has_audio: bool, on_stop_watching: Callback },
 }
 
+/// Several connections of one person in one tile.
+#[derive(Clone)]
+pub struct DeviceGroup {
+    pub hidden_connection_count: usize,
+    pub device_connection_count: usize,
+    pub is_expanded: bool,
+    pub on_toggle: Callback,
+}
+
 /// `VoiceParticipantContextMenu`
 #[derive(Clone)]
 pub struct VoiceParticipantMenu {
     pub user: Rc<User>,
     pub participant_name: Str,
     pub guild: Option<Id>,
+    pub channel: Option<Id>,
     pub connection: Option<Str>,
     pub surface: MenuSurface,
     pub source: MenuSource,
     pub is_grouped_item: bool,
     pub is_parent_grouped_item: bool,
     pub group_contains_local_connection: bool,
+    pub device_group: Option<DeviceGroup>,
 }
 
 pub fn open_voice_participant_menu(event: &MouseEvent, menu: VoiceParticipantMenu) {
@@ -81,3 +92,40 @@ pub fn open_camera_settings_menu(event: &MouseEvent) {
     event.prevent_default();
     event.stop_propagation();
 }
+
+/// Which menu a caret of the control bar opens. `anchored`: above the button, otherwise at the pointer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ControlMenu {
+    Input,
+    Output,
+    Camera,
+    ScreenShare,
+    MoreOptions,
+}
+/// `VoiceSettingsMenus`
+pub fn open_control_menu(event: &MouseEvent, menu: ControlMenu, anchored: bool) {
+    event.prevent_default();
+    event.stop_propagation();
+    let _ = (menu, anchored);
+}
+
+/// `useStreamPreview`: the last small picture of a screen nobody here watches.
+pub fn stream_preview(enabled: bool, stream_key: &Str, guild: Option<Id>, channel: Option<Id>) -> Option<Str> {
+    let _ = (enabled, stream_key, guild, channel);
+    None
+}
+
+/// `StreamSpectatorsPopout`
+pub fn with_spectators_popout(
+    viewers: &[Rc<User>],
+    guild: Option<Id>,
+    channel: Option<Id>,
+    on_open_change: Option<Callback<bool>>,
+    child: Node,
+) -> Node {
+    let _ = (viewers, guild, channel, on_open_change);
+    child
+}
+
+/// `preloadScreenSharePickerSources`
+pub fn preload_screen_share_sources() {}
