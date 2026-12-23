@@ -533,6 +533,7 @@ dependencies = [
  "area-messages",
  "base",
  "css",
+ "host",
  "icons",
  "js-sys",
  "markdown",

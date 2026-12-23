@@ -3,15 +3,15 @@
 
 use super::system_message::{system_message_data, SystemMessage, SystemMessageData, SystemMessageUsername};
 use super::system_message_utils::get_guild_join_message;
-use crate::pending::go_to_message;
 use base::constants::channel_constants::channel_types;
 use base::{texts, time, tr, Id};
 use css::{
-    CallMessage as call_styles, GuildJoinMessage as join_styles, Message as styles, RecipientRemoveMessage as remove_styles,
+    CallMessage as call_styles, DirectionalIcons, GuildJoinMessage as join_styles, Message as styles, RecipientRemoveMessage as remove_styles,
 };
 use icons::{
     ArrowRightIcon, ImageSquareIcon, PencilSimpleIcon, PhoneIcon, PushPinIcon, UserMinusIcon, UserPlusIcon, Weight,
 };
+use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
 use state::component_bus as bus;
 use state::slots;
 use state::user::locale_utils::{get_current_locale, get_formatting_locale};
@@ -35,8 +35,8 @@ pub fn GuildJoinMessage(message: Rc<Message>) -> Node {
     let Some(SystemMessageData { author, guild, .. }) = system_message_data(&message) else { return Node::Empty };
     let content = get_guild_join_message(message.id, name(&message, guild, &author));
     jsx! {
-        <SystemMessage icon={ArrowRightIcon::ICON} iconWeight={Weight::Bold} iconClassName={join_styles::icon} message={message}
-            messageContent={content} />
+        <SystemMessage icon={ArrowRightIcon::ICON} iconWeight={Weight::Bold} iconClassName={cx![DirectionalIcons::mirrored, join_styles::icon]}
+            message={message} messageContent={content} />
     }
 }
 
@@ -45,9 +45,10 @@ pub fn PinSystemMessage(message: Rc<Message>) -> Node {
     let Some(SystemMessageData { author, guild, .. }) = system_message_data(&message) else { return Node::Empty };
     let channel_id = message.channel_id;
     let pinned = message.message_reference.as_ref().and_then(|reference| reference.message_id.cloned());
-    let back = (channel_id, message.id);
+    let own = message.id;
     let jump = move |_: MouseEvent| {
         if let Some(pinned) = pinned {
+            let back = MessageJumpOptions { return_channel_id: Some(channel_id), return_to_message_id: Some(own), ..Default::default() };
             go_to_message(channel_id, pinned, back);
         }
     };

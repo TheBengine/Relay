@@ -9,6 +9,7 @@ use super::color_picker_math::{
 };
 use super::color_slider::{ColorSlider, SliderChannel};
 use super::interactions::focus_without_scrolling;
+use crate::i18n::Trans;
 use base::tr;
 use css::ColorPickerPopover as styles;
 use ui_base::focus_ring::FocusRing;
@@ -138,7 +139,7 @@ pub fn ColorPickerPopover(
                 <button type="button" className={styles::resetButton} onClick={move || on_reset.call(())} disabled={!has_custom_color}
                     data-flx="app.floating.color-picker-popover.reset-button"
                 >
-                    <span className={styles::resetButtonText} data-flx="app.floating.color-picker-popover.reset-button-text">{tr!("Reset")}</span>
+                    <span className={styles::resetButtonText} data-flx="app.floating.color-picker-popover.reset-button-text"><Trans>{tr!("Reset")}</Trans></span>
                 </button>
             </FocusRing>
         </div>
