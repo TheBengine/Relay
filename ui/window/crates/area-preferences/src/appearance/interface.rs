@@ -152,16 +152,16 @@ pub fn StreamerModeTabContent() -> Node {
 pub fn ThemesLinkContent() -> Node {
     jsx! {
         <p className={link_styles::text} data-flx="user.appearance-tab.themes-link-content.text">
-            <Trans>
-                {"You can pick a dark or light theme and change colours and quick CSS in "}
+            <>
+                <Trans>{"You can pick a dark or light theme and change colours and quick CSS in "}</Trans>
                 <FocusRing offset={Offset::all(-2.0)}>
                     <button type="button" className={link_styles::link} onClick={|| OPEN_USER_SETTINGS.call(Some("themes"))}
                         data-flx="user.appearance-tab.themes-link-content.link.open-themes-tab.button">
                         {"\"Themes\""}
                     </button>
                 </FocusRing>
-                {"."}
-            </Trans>
+                <Trans>{"."}</Trans>
+            </>
         </p>
     }
 }

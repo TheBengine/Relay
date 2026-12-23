@@ -36,7 +36,7 @@ pub enum MemberListRow {
 
 impl MemberListRow {
     /// `None` where the server names neither a heading nor a person.
-    pub(super) fn read(item: &MemberListItem) -> Option<Self> {
+    pub(crate) fn read(item: &MemberListItem) -> Option<Self> {
         if let Some(group) = item.group.value() {
             return Some(Self::Group(group.clone()));
         }
@@ -44,6 +44,18 @@ impl MemberListRow {
         let mut kept = member.clone();
         let presence = std::mem::take(&mut kept.presence).cloned().map(Rc::new);
         Some(Self::Member { item: MemberListMember::new(kept)?, presence })
+    }
+
+    /// As the server would write it, for the next start.
+    pub(crate) fn write(&self) -> MemberListItem {
+        use base::wire::Field;
+        match self {
+            Self::Group(group) => MemberListItem { group: Field::Is(group.clone()), ..Default::default() },
+            Self::Member { item, presence } => {
+                let presence = presence.as_deref().cloned().map_or(Field::Absent, Field::Is);
+                MemberListItem { member: Field::Is(wire::Member { presence, ..item.member.clone() }), ..Default::default() }
+            }
+        }
     }
 
     pub fn user_id(&self) -> Option<Id> {

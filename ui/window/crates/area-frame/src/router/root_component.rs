@@ -2,11 +2,12 @@
 // From fluxer_app/src/app/router/components/{RootComponent,AuthRootComponent}.tsx,
 // features/navigation/hooks/useLastLocationPersistence.ts and features/ui/state/Location.ts
 
-// Left out: phones, clicks on web push messages, the setup of a new Fluxer server, and `AppSkeleton`,
-// the grey picture of the window while it connects.
+// Left out: phones, clicks on web push messages and the setup of a new Fluxer server.
 
 use super::redirects::{current_search, login_path};
 use super::routes;
+use crate::hooks::use_loading_skeleton_retention::use_loading_skeleton_retention;
+use crate::layout::app_skeleton::AppSkeleton;
 use crate::layout::KeyboardModeListener;
 use host::session::{session, State};
 use router::replace_with;
@@ -28,8 +29,10 @@ fn use_last_location_persistence(pathname: &str) {
     let is_live = session().state() == State::Authenticated && state::users().is_current_user_hydrated();
     let account = session().account_key().filter(|_| is_live);
     let pathname = Str::from(pathname.to_string());
-    use_effect((account.clone(), pathname.clone()), move || {
-        if account.is_some() && (routes::is_channel_route(&pathname) || routes::is_special_page(&pathname)) {
+    // `isViewLive`. Before that the last place has not been gone back to.
+    let is_live = initialization().is_ready() || initialization().is_stale();
+    use_effect((account.clone(), is_live, pathname.clone()), move || {
+        if is_live && account.is_some() && (routes::is_channel_route(&pathname) || routes::is_special_page(&pathname)) {
             last_location().set(Some(pathname));
         }
     });
@@ -89,10 +92,16 @@ pub fn RootComponent(children: Node) -> Node {
         }),
     );
     use_last_location_persistence(&pathname);
-    if is_loading {
-        return Node::Empty;
+    let (is_retained, handle_transition_end) = use_loading_skeleton_retention(is_loading);
+    let page = if is_loading { Node::Empty } else { jsx! { <><KeyboardModeListener />{children}</> } };
+    jsx! {
+        <>
+            {page}
+            {(is_loading || is_retained).then(|| jsx! {
+                <AppSkeleton isExiting={!is_loading} onTransitionEnd={Callback::new(handle_transition_end)} />
+            })}
+        </>
     }
-    jsx! { <><KeyboardModeListener />{children}</> }
 }
 
 #[component]
