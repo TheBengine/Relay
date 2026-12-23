@@ -16,7 +16,8 @@ const server = http.createServer((q, r) => {
 await new Promise(r => server.on('listening', r));
 const browser = await chromium.launch(); export const page = await browser.newPage({viewport: {width: 1000, height: 700}}); const errors = [];
 page.on('pageerror', e => errors.push(e.stack)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-const open = async () => { await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.evaluate(async () => { const m = await import('/ui_base_tests.js'); await m.default(); window.t = m; }); };
+/** A new page, as if the program was started again. */
+export const open = async () => { await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.evaluate(async () => { const m = await import('/ui_base_tests.js'); await m.default(); window.t = m; }); };
 await open(); let failed = 0;
 /** Shows the page called `name` and runs `f`; without a page of that name give `{page: false}`. */
 export const test = async (name, f, {page: shown = name} = {}) => { if (only && only !== name) return; errors.length = 0; const start = Date.now();
@@ -27,6 +28,7 @@ export const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.str
 export const near = (a, b, by = 0.01, what = '') => { if (!(Math.abs(a - b) <= by)) throw Error(`${what}: got ${a}, want ${b} within ${by}`); };
 export const log = () => page.evaluate(() => t.take_log());
 /** Builds oracle/<area>.tsx (the present window's own components) and loads it as `o`: `o.show(name, main)`, `o.clear()`, `o.take_log()`. */
-export const oracle = async area => { execFileSync('scripts/oracle.sh', [area], {stdio: 'inherit'});
+const built = new Set();
+export const oracle = async area => { if (!built.has(area)) { built.add(area); execFileSync('scripts/oracle.sh', [area], {stdio: 'inherit'}); }
 	await page.evaluate(async area => { window.o = await import(`/oracle/${area}.js`); }, area); };
 export const done = async () => { await browser.close(); server.close(); process.exit(failed ? 1 : 0); };

@@ -1,7 +1,14 @@
 // The present window's own components, shown as src/look.rs shows the new ones.
+import Accessibility from '@app/features/accessibility/state/Accessibility';
+import {ScreenReaderAnnouncer} from '@app/features/accessibility/components/ScreenReaderAnnouncer';
+import ScreenReaderAnnouncements from '@app/features/accessibility/state/ScreenReaderAnnouncements';
+import {findTabbableOutside, getTabbableElements} from '@app/features/accessibility/utils/FocusableElements';
+import * as Jump from '@app/features/accessibility/utils/JumpSections';
+import {openContextMenuForFocusedElement} from '@app/features/accessibility/utils/KeyboardContextMenu';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
-import {type ComponentProps, useRef, useState} from 'react';
+import {fields} from '@app/features/user/state/SyncedField';
+import {type ComponentProps, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
 
@@ -57,4 +64,50 @@ function Rings() {
 	);
 }
 
-const pages = {focus_ring: Rings};
+function JumpPage() {
+	const handled = useRef<HTMLDivElement>(null);
+	useEffect(() => Jump.registerJumpSectionFocusHandler(handled.current!, () => (document.getElementById('h2')!.focus(), true)), []);
+	useEffect(() => Jump.installJumpSectionFocusMemory(), []);
+	return (
+		<div onContextMenu={(e) => { log(`menu ${(e.target as Element).id} ${e.clientX},${e.clientY},${e.button}`); if ((e.target as Element).id === 'c1') e.preventDefault(); }}>
+			<div data-jump-section="messages"><a id="m0">no link</a><button id="m1" type="button">m1</button><a id="m2" href="#">m2</a></div>
+			<div data-jump-section="channels" tabIndex={-1} id="c"><button id="c1" type="button">c1</button><div aria-selected="true"><button id="c2" type="button">c2</button></div></div>
+			<div data-jump-section="composer" inert><input id="i1" /></div>
+			<div data-jump-section="other"><div data-jump-section-entry=""><input type="hidden" id="o0" /><input id="o1" /></div><div data-jump-section="nested"><button id="n1" type="button">n1</button></div></div>
+			<div data-jump-section="communities" ref={handled}><button id="h1" type="button">h1</button><button id="h2" type="button">h2</button></div>
+			<div data-jump-section="user-area" style={{display: 'none'}}><button id="u1" type="button">u1</button></div>
+			<ScreenReaderAnnouncer />
+		</div>
+	);
+}
+
+/** src/look.rs has the same. */
+export const act = (what: string) => {
+	const result = ((): unknown => {
+		switch (what) {
+			case 'next': return Jump.moveToAdjacentJumpSection(1);
+			case 'previous': return Jump.moveToAdjacentJumpSection(-1);
+			case 'lost': return Jump.focusJumpSectionIfFocusLost('messages');
+			case 'menu': return openContextMenuForFocusedElement();
+			case 'say': return ScreenReaderAnnouncements.announce('hello');
+			case 'tabbable': return getTabbableElements(document.querySelector('main')!).map((x) => x.id).join();
+			case 'outside': return ['c', 'h1', 'm1'].flatMap((id) => (['before', 'after'] as const).map((way) => findTabbableOutside(document.getElementById(id)!, way)?.id)).join();
+			default: return Jump.focusJumpSection(what as never);
+		}
+	})();
+	log(`${what}=${result ?? ''} ${document.activeElement?.id}`);
+};
+
+const pages = {focus_ring: Rings, jump: JumpPage};
+
+/** Changes settings and answers what they are then; src/look.rs has the same. */
+export const settings = (patch: string) => {
+	const {synced, larger, ...data} = JSON.parse(patch);
+	if (larger !== undefined) void Accessibility.adjustZoom(larger ? 1 : -1);
+	if (synced) fields.get('accessibility').config.applyMessage(Accessibility, {...fields.get('accessibility').config.toMessage(Accessibility), ...Object.fromEntries(Object.entries(synced).map(([name, value]) => [name, value ?? undefined]))});
+	if (Object.keys(data).length > 0) Accessibility.updateSettings(data);
+	const {fontSize, messageGutter, messageGroupSpacing, compactMessageGroupSpacing, saturationFactor, ttsRate, zoomLevel, customThemeCss} = Accessibility;
+	const {customThemeCssSyncAcrossDevices, showNeko, keepNekoStill, showVideoSeekPreviewThumbnails, useReducedMotion, reducedMotionOverride} = Accessibility;
+	return JSON.stringify([fontSize, messageGutter, messageGroupSpacing, compactMessageGroupSpacing, saturationFactor, ttsRate, zoomLevel, customThemeCss,
+		customThemeCssSyncAcrossDevices, showNeko, keepNekoStill, showVideoSeekPreviewThumbnails, useReducedMotion, reducedMotionOverride]);
+};
