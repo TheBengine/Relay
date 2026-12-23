@@ -324,8 +324,8 @@ fn FavoriteButton(gif: Rc<Gif>, favorite_url: Str, is_pending: State<bool>) -> N
             is_pending.set(false);
         });
     };
-    let label = if is_favorited { tr!("Remove from favorites") } else { tr!("Add to favorites") };
-    let tip = if pending { tr!("Updating favorites…") } else { label.clone() };
+    let label = if is_favorited { tr!("Remove from favourites") } else { tr!("Add to favourites") };
+    let tip = if pending { tr!("Updating favourites…") } else { label.clone() };
     let icon = if pending {
         jsx! {
             <span className={styles::favoriteButtonSpinner} aria-hidden="true"
