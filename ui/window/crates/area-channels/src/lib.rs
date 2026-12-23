@@ -20,11 +20,6 @@ pub fn register() {
         jsx! { <GuildLayout>{page}</GuildLayout> }
     });
     slots::CHANNEL_ICON.fill(channel::channel_icon::channel_icon);
-    slots::SIDEBAR_THREADS.fill(|shown| {
-        use layout::sidebar_thread_list::SidebarThreadList;
-        jsx! { <SidebarThreadList shown={shown} /> }
-    });
-    slots::SIDEBAR_THREAD_ACTIVITY.fill(state::threads::sidebar_thread_activity::get_sidebar_thread_activity);
     slots::GUILD_CONTEXT_MENU.fill(|slots::MenuFor { about, on_close }| {
         use menus::guild_context_menu::GuildContextMenu;
         jsx! { <GuildContextMenu guild={about} on_close={on_close} /> }
@@ -54,5 +49,10 @@ pub fn register() {
     });
     slots::INVITABLE_COMMUNITIES.fill(invite::invite_to_community::invitable_communities);
     slots::INVITE_TO_COMMUNITY.fill(invite::invite_to_community::invite_to_community);
+    slots::SIDEBAR_THREADS.fill(|shown| {
+        use layout::sidebar_thread_list::SidebarThreadList;
+        jsx! { <SidebarThreadList shown={shown} /> }
+    });
+    slots::SIDEBAR_THREAD_ACTIVITY.fill(state::threads::sidebar_thread_activity::get_sidebar_thread_activity);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }

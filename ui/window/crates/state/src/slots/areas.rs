@@ -92,8 +92,6 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
-    /// `Message` in a list such as the pins or the inbox: without menu, hover buttons and double click.
-    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -124,6 +122,8 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Message` as a list outside its channel shows it.
+    pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
     pub MESSAGE_RESULTS(MessageResults) -> Node;
     /// `BarrierBase`: any sentence in place of the composer.
@@ -402,6 +402,8 @@ pub struct MessageResults {
     pub on_reveal: Callback<(Id, bool)>,
     pub render_message: Callback<Rc<Message>, Node>,
     pub collapsed_class_name: Option<Str>,
+    pub message_actions_class_name: Option<Str>,
+    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
 }
 #[derive(Clone)]
 pub struct BarrierShown {
@@ -513,6 +515,7 @@ pub struct ProfilePreview {
     pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
 
+
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {
@@ -561,8 +564,16 @@ pub struct MessageAttachments {
 pub struct MessagePreview {
     pub message: Rc<Message>,
     pub channel: Rc<Channel>,
-    /// What the heading for screen readers, "Jump to message from ...", does.
-    pub on_heading_activate: Option<Callback>,
+    pub place: PreviewPlace,
+}
+#[derive(Clone, Default)]
+pub enum PreviewPlace {
+    #[default]
+    List,
+    /// In `ConfirmModal`: no space above, no menu, no double click.
+    Question,
+    /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
+    Inbox(Option<Callback>),
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {
