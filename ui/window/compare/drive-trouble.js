@@ -62,7 +62,7 @@ const acts = {
 	}
 	await p.close_(); process.exit(0);
 })().catch(e => { console.log('STOPPED', e.stack); process.exit(1); });
-const refusal = id => JSON.stringify({kind: 'result', id, ok: false, error: {code: 'failed', message: 'Relay could not do this today.'}});
+const refusal = id => JSON.stringify({kind: 'deliver', value: {kind: 'result', id, ok: false, error: {code: 'failed', message: 'Relay could not do this today.'}}});
 const gone = async p => {
 	const dir = process.env.RIG_DIR, pid = +fs.readFileSync(dir + '/pids', 'utf8').split('\n')[0];
 	const [exe, ...args] = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);

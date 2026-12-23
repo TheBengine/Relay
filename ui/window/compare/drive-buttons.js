@@ -15,7 +15,7 @@ const opened = p => p.locator(DIALOG).last().evaluate(d => [...d.querySelectorAl
 	for (const tab of only) {
 		forget(); await go(p, tab); flush('## ' + tab);
 		// What is folded away counts too.
-		await p.locator(PAGE).evaluateAll((l, edge) => { for (const e of l) if (e.innerText.trim() && e.getAttribute('aria-expanded') === 'false' && e.getBoundingClientRect().left >= edge) e.click(); }, await edge(p));
+		for (const l = p.locator('[role=dialog]:visible').last().locator('[class*=titleButton][aria-expanded=false]:visible'); await l.count();) { await l.first().click(); await wait(p, 600); }
 		await wait(p, 500); forget();
 		const all = await names(p);
 		const drawn = {};

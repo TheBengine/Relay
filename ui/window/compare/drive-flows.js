@@ -1,4 +1,4 @@
-// Whole errands in Relay's own screens: people and their devices, the history backup, moving to another PC, inviting,
+// Whole errands in Relay's own screens: opening a history backup, moving to another PC, inviting,
 // joining, setting a server up, and reporting someone. The rig is started with SEED_PROTECTED=1. node drive-flows.js <port>
 const {open} = require('./rig/lib.js');
 const {screens, helpers: {pick}} = require('./screens.js');
@@ -10,21 +10,16 @@ const long = 'a very long passphrase 2026';
 	const p = await open('Alex', +process.argv[2]); p.setDefaultTimeout(6000); listen(p); await p.reload(); await wait(p, 4000);
 	p.on('download', d => console.log('      saved ' + d.suggestedFilename().replace(/\d+/g, '#')));
 	const part = async (name, run) => { forget(); console.log('## ' + name); try { await run(); } catch (e) { console.log('FAILED ' + e.message.split('\n')[0].slice(0, 200)); } await settle(p); flush('  after'); };
-	const unfold = () => box(p).locator('button[aria-expanded=false]:visible').evaluateAll(l => { const edge = Math.max(...[...document.querySelectorAll('[id^=settings-tab-]')].map(t => t.getBoundingClientRect().right)); for (const e of l) if (e.innerText.trim() && e.getBoundingClientRect().left >= edge) e.click(); });
-	await part('people and devices', async () => {
+	const unfold = async () => { const l = box(p).locator('[class*=titleButton][aria-expanded=false]:visible'); while (await l.count()) { await l.first().click(); await wait(p, 700); } };
+	await part('encryption', async () => {
 		await go(p, 'relay_encryption'); await step(p, 'unfolded', async () => { await unfold(); await wait(p, 800); });
-		for (const n of [/^Verify/, /^Devices/, /^Review/]) { if (!await box(p).getByRole('button', {name: n}).count()) { console.log('      no ' + n); continue; }
-			await step(p, String(n), async () => { await press(p, n); await wait(p, 900); });
-			if (await box(p).getByRole('button', {name: 'They match', exact: true}).count()) await step(p, 'they match', async () => { await press(p, /^They match$/); await wait(p, 1200); });
-			await back(p, 'relay_encryption'); }
 	});
 	await part('backup', async () => {
-		const first = box(p).getByLabel('Backup passphrase'), again = box(p).getByLabel(/Repeat passphrase/);
+		const first = box(p).getByLabel('Backup passphrase');
 		const can = async () => console.log('      ' + (await box(p).getByRole('button', {name: /history backup/}).evaluateAll(l => l.map(e => e.innerText + (e.disabled ? ' off' : ' on')).join(', '))));
 		await can(); await step(p, 'short', () => first.fill('short')); await can();
-		await step(p, 'long', () => first.fill(long)); await can(); await step(p, 'another', () => again.fill('something else here')); await can();
-		await step(p, 'the same', () => again.fill(long)); await can();
-		await step(p, 'create', async () => { await press(p, 'Create history backup'); await wait(p, 3000); });
+		await step(p, 'long', () => first.fill(long)); await can();
+		await step(p, 'open one there is not', async () => { await press(p, 'Open history backup'); await wait(p, 1500); });
 	});
 	await part('another PC', async () => {
 		const code = box(p).getByPlaceholder('Transfer code from your new PC');
@@ -39,6 +34,7 @@ const long = 'a very long passphrase 2026';
 		await step(p, 'done', () => press(p, 'Done')); await back(p, 'relay_help');
 		await step(p, 'join', async () => { await press(p, 'Join with an invitation'); await wait(p, 900); });
 		await step(p, 'nonsense', async () => { await box(p).locator('input,textarea').first().fill('nonsense'); await press(p, 'Join server'); await wait(p, 1200); });
+		await step(p, 'another one', async () => { await press(p, 'Use another invitation'); await wait(p, 900); });
 		await step(p, 'the own server', async () => { await box(p).locator('input,textarea').first().fill(link); await press(p, 'Join server'); await wait(p, 4000); });
 		await back(p, 'relay_help');
 	});

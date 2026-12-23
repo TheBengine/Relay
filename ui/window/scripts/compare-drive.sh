@@ -5,6 +5,7 @@
 #   buttons relay_help,guild:relay_hosts   every button of these pages (drive-buttons.js)
 #   trouble refuse|slow|gone           refused and slow answers, and a server that goes away and comes back (drive-trouble.js)
 #   flows                              whole errands: backup, another PC, invite, join, host, remove, report (drive-flows.js)
+#   devices                            the encryption page with people, devices, codes, a backup and a transfer (drive-devices.js)
 #   signin [last]                      signed out: first start, joining, signing in, wrong answers (drive-signin.js)
 set -uo pipefail
 cd "$(dirname "$0")/.."
