@@ -31,6 +31,10 @@ export function text_data(text) { return text.data; }
 export function replace_data(text, at, remove, insert) { text.replaceData(at, remove, insert); }
 export function add_scroll_top(dom, by) { dom.scrollTop += by; }
 export function caret_from_point(x, y) { const at = document.caretPositionFromPoint?.(x, y, { shadowRoots: [] }); return at ? [at.offsetNode, at.offset] : []; }
+export function position_from_point_js(x, y) { const p = document.caretPositionFromPoint?.(x, y); if (p) return [p.offsetNode, p.offset]; const r = document.caretPositionFromPoint ? null : document.caretRangeFromPoint(x, y); return r ? [r.startContainer, r.startOffset] : []; }
+export function clipboard(event) { return event.clipboardData ?? undefined; }
+export function is_rtl(dom) { return getComputedStyle(dom).direction === 'rtl'; }
+export function random_uuid() { return crypto.randomUUID(); }
 export function range_from_point(x, y) { return document.caretRangeFromPoint(x, y) ?? undefined; }
 export function current_event() { return window.event ?? undefined; }
 export function base_and_extent(selection, a, ao, f, fo) { try { selection.setBaseAndExtent(a, ao, f, fo); } catch {} }
@@ -70,6 +74,10 @@ extern "C" {
     pub fn add_scroll_top(dom: &Element, by: f64);
     /// The node and offset under the mouse; empty when there is none.
     pub fn caret_from_point(x: f64, y: f64) -> js_sys::Array;
+    fn position_from_point_js(x: f64, y: f64) -> js_sys::Array;
+    pub fn clipboard(event: &Event) -> Option<web_sys::DataTransfer>;
+    pub fn is_rtl(dom: &Element) -> bool;
+    pub fn random_uuid() -> String;
     pub fn range_from_point(x: f64, y: f64) -> Option<Range>;
     /// The event the browser is handing out right now.
     pub fn current_event() -> Option<Event>;
@@ -91,6 +99,12 @@ pub fn key_on(dom: &Node, editor: u32) -> Option<Key> {
 }
 pub fn key_near(dom: &Node, editor: u32) -> Option<Key> {
     key_near_js(dom, editor).map(Key)
+}
+
+/// `caretPositionFromPoint`; next to a decorator it says more than the range does.
+pub fn position_from_point(x: f64, y: f64) -> Option<(Node, u32)> {
+    let found = position_from_point_js(x, y);
+    Some((found.get(0).dyn_into().ok()?, found.get(1).as_f64()? as u32))
 }
 
 pub fn as_html(node: &Node) -> Option<&HtmlElement> {

@@ -114,7 +114,7 @@ impl RangeSel {
         }
     }
 
-    pub(super) fn apply_dom_range(&self, points: &Points) {
+    pub fn apply_dom_range(&self, points: &Points) {
         let Some(editor) = Active::editor() else { return };
         if let Some(found) = dom_selection::resolve(points, &editor, editor.state().selection().as_ref()) {
             self.anchor.set_place(found.anchor.place());

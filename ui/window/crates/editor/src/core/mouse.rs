@@ -37,7 +37,7 @@ fn leaf(node: Key, dir: Dir) -> Option<Key> {
 }
 
 /// `$getAdjacentNode`: what lies beside a point.
-fn adjacent(point: &Point, backward: bool) -> Option<Key> {
+pub fn adjacent(point: &Point, backward: bool) -> Option<Key> {
     let node = point.key();
     let offset = point.offset();
     if !point.is_text() {

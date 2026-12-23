@@ -45,6 +45,7 @@ pub(super) type Transform = Rc<dyn Fn(Key)>;
 
 #[derive(Clone)]
 pub struct Editor(pub(super) Rc<Inner>);
+#[derive(Clone)]
 pub struct WeakEditor(Weak<Inner>);
 
 pub struct Inner {

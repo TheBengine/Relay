@@ -175,6 +175,9 @@ impl WideBuf {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    pub fn ends_with(&self, end: char) -> bool {
+        self.0.last().is_some_and(|unit| u32::from(*unit) == end as u32)
+    }
     pub fn done(self) -> Wide {
         Wide(self.0.into())
     }

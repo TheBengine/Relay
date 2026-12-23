@@ -187,13 +187,33 @@ fn outermost(point: Caret) -> Caret {
     caret
 }
 
+/// The field that what is dragged comes from.
+pub fn drag_source(transfer: &DataTransfer) -> Option<u32> {
+    let marker = transfer.get_data(DRAG_KIND).unwrap_or_default();
+    marker.strip_prefix("{\"editorKey\":\"")?.strip_suffix("\"}")?.parse().ok()
+}
+
+pub fn is_shown(field: u32) -> bool {
+    super::events::root_of(field).is_some()
+}
+
+/// Has the field the text was dragged from take it away there.
+pub fn tell_dropped_elsewhere(source: u32) {
+    let Some(root) = super::events::root_of(source) else { return };
+    let init = web_sys::InputEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_input_type("deleteByDrag");
+    if let Ok(event) = web_sys::InputEvent::new_with_event_init_dict("beforeinput", &init) {
+        let _ = root.dispatch_event(&event);
+    }
+}
+
 /// Text dragged from a field: cut there and pasted here. Other things are left to whoever wants them.
 fn drop_text(event: &DragEvent, editor: &Editor) -> bool {
     let Some(transfer) = event.data_transfer() else { return false };
-    let marker = transfer.get_data(DRAG_KIND).unwrap_or_default();
-    let from = marker.strip_prefix("{\"editorKey\":\"").and_then(|rest| rest.strip_suffix("\"}"));
-    let Some((from, drop)) = from.zip(drop_caret(event, editor)) else { return false };
-    let is_own = from == editor.id().to_string();
+    let Some((from, drop)) = drag_source(&transfer).zip(drop_caret(event, editor)) else { return false };
+    let is_own = from == editor.id();
     let selection = update::selection();
     if is_own {
         let Some(selection) = selection.as_ref().filter(|selection| !selection.is_collapsed()) else { return false };
@@ -225,15 +245,7 @@ fn drop_text(event: &DragEvent, editor: &Editor) -> bool {
     update::set_selection(Some(selection.clone()));
     insert_transfer(&transfer, &selection);
     if !is_own {
-        if let Some(root) = from.parse().ok().and_then(super::events::root_of) {
-            let init = web_sys::InputEventInit::new();
-            init.set_bubbles(true);
-            init.set_cancelable(true);
-            init.set_input_type("deleteByDrag");
-            if let Ok(event) = web_sys::InputEvent::new_with_event_init_dict("beforeinput", &init) {
-                let _ = root.dispatch_event(&event);
-            }
-        }
+        tell_dropped_elsewhere(from);
     }
     event.prevent_default();
     true

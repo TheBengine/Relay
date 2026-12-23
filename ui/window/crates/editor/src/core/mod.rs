@@ -13,7 +13,7 @@ mod events;
 pub mod history;
 mod input;
 mod insert;
-mod mouse;
+pub mod mouse;
 mod mutations;
 pub mod node;
 mod normalize;
