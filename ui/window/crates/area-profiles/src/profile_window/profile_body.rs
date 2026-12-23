@@ -246,8 +246,7 @@ fn community_row((guild, nick): (Rc<Guild>, Option<Str>)) -> Node {
         context_menu_commands::open_from_event(&event, menu, Default::default());
     });
     let picture = jsx! {
-        <GuildIcon id={id} name={&guild.name} icon={guild.icon.clone()} className={styles::mutualGuildIcon} sizePx={40.0}
-            data-flx="user.user-profile-modal.mutual-guild-item.guild-icon" />
+        <GuildIcon id={id} name={&guild.name} icon={guild.icon.clone()} className={styles::mutualGuildIcon} sizePx={40.0} />
     };
     let nick = nick.filter(|nick| !nick.is_empty()).map_or(Node::Empty, |nick| jsx! {
         <>

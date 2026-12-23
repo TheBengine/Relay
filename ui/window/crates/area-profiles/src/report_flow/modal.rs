@@ -339,15 +339,16 @@ pub fn ReportFlowModal(context: Context, on_finish: Option<Callback>) -> Node {
     let dir = locale_direction(&locale);
     let direction = session.as_ref().map_or(1, |session| session.walk.direction) * if dir == "rtl" { -1 } else { 1 };
     jsx! {
-        <modal::Root size={ModalSize::Small} centered>
+        <modal::Root size={ModalSize::Small} centered data-flx="moderation.report-flow.report-flow-modal.modal-root">
             <div className={styles::directionScope} dir={dir} data-flx="moderation.report-flow.report-flow-modal.direction-scope">
-                <modal::Header title={title}>
+                <modal::Header title={title} data-flx="moderation.report-flow.report-flow-modal.modal-header">
                     {subtitle.map(|subtitle| jsx! {
                         <p className={styles::subtitle} data-flx="moderation.report-flow.report-flow-modal.subtitle">{subtitle}</p>
                     })}
                 </modal::Header>
                 <modal::Content className={styles::content} dir={dir} data-flx="moderation.report-flow.report-flow-modal.content">
                     <SteppedCarousel step={&step_key} steps={vec![step_key.clone()]} direction={direction} focusOnStepChange
+                        data-flx="moderation.report-flow.report-flow-modal.stepped-carousel"
                         onStepShown={Callback::new(move |key: Str| shown_step_key.set(key))}>
                         {body}
                     </SteppedCarousel>

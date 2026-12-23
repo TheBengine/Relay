@@ -114,7 +114,8 @@ pub fn TargetPreview(context: Context) -> Node {
         }
         Context::About(ReportAbout::User { user, guild }) => jsx! {
             <div className={styles::targetCard} data-flx="moderation.report-flow.report-flow-preview.report-flow-user-preview.user-card">
-                <Avatar user={&user} size={40} guildId={guild} />
+                <Avatar user={&user} size={40} guildId={guild}
+                    data-flx="moderation.report-flow.report-flow-preview.report-flow-user-preview.avatar" />
                 <div className={styles::targetText} data-flx="moderation.report-flow.report-flow-preview.report-flow-user-preview.user-text">
                     <span className={styles::targetName} data-flx="moderation.report-flow.report-flow-preview.report-flow-user-preview.user-name">
                         {get_display_name(&user)}

@@ -111,7 +111,7 @@ fn MoreOptionsMenu(opened: Callback<(), Rc<More>>, on_close: Callback) -> Node {
             })}
             {(!is_current_user && !user.system).then(|| jsx! {
                 <MenuGroup>
-                    <MenuItem icon={jsx! { <FlagIcon data-flx={flx("flag-icon")} /> }} onClick={report} danger>{tr!("Report user profile")}</MenuItem>
+                    <MenuItem icon={jsx! { <FlagIcon data-flx={flx("flag-icon")} /> }} onClick={report} danger>{tr!("Report profile")}</MenuItem>
                     {block}
                 </MenuGroup>
             })}
