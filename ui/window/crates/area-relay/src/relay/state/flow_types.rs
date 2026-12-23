@@ -3,7 +3,8 @@
 
 //! What Relay's core says a step of a dialog, or a panel of the settings, consists of.
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use ui::relay_dialogs::{self, FlowFieldKind, FlowNumber, FlowText};
 use view::Str;
@@ -11,6 +12,12 @@ use view::Str;
 /// `join`, `invite`, `host_setup`, `handover`, `relay_account`, `password_reset`, `sign_in`, `keep_place`.
 pub type FlowKind = Str;
 pub type Params = Map<String, Value>;
+
+/// A newer core may send kinds that this window has never heard of: they are left out, the rest shows.
+fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+    let all = Vec::<Value>::deserialize(from)?;
+    Ok(all.into_iter().filter_map(|one| serde_json::from_value(one).ok()).collect())
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -163,8 +170,9 @@ impl From<FlowField> for relay_dialogs::FlowField {
 #[serde(rename_all = "lowercase")]
 pub enum FlowVariant {
     Primary,
-    Secondary,
     Danger,
+    #[serde(other)]
+    Secondary,
 }
 impl From<FlowVariant> for ui::ButtonVariant {
     fn from(variant: FlowVariant) -> Self {
@@ -217,7 +225,7 @@ pub struct FlowAction {
 pub enum Tone {
     Good,
     Bad,
-    /// And every other word, such as "neutral".
+    /// `muted`, `neutral`
     #[serde(other)]
     Muted,
 }
@@ -247,7 +255,9 @@ pub struct PanelSection {
     pub description: Option<Str>,
     #[serde(default)]
     pub advanced: bool,
+    #[serde(deserialize_with = "known")]
     pub blocks: Vec<FlowBlock>,
+    #[serde(deserialize_with = "known")]
     pub fields: Vec<FlowField>,
     pub actions: Vec<FlowAction>,
     #[serde(default)]
@@ -275,7 +285,9 @@ pub struct FlowView {
     pub title: Str,
     #[serde(default)]
     pub step: Option<Str>,
+    #[serde(deserialize_with = "known")]
     pub blocks: Vec<FlowBlock>,
+    #[serde(deserialize_with = "known")]
     pub fields: Vec<FlowField>,
     pub actions: Vec<FlowAction>,
     #[serde(default)]
@@ -290,4 +302,25 @@ pub struct FlowEvent {
     /// What a finished dialog hands its opener (`relay_account`: `{login}`).
     #[serde(default)]
     pub done: Option<Params>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_unknown_does_not_take_the_page_along() {
+        let view: PanelView = serde_json::from_value(serde_json::json!({"sections": [{
+            "id": "a", "title": "A",
+            "blocks": [{"kind": "map", "text": "?"}, {"kind": "text", "text": "b"}],
+            "fields": [{"kind": "colour", "id": "c"}],
+            "actions": [{"id": "d", "label": "D", "variant": "ghost", "enabled": true}],
+            "rows": [{"id": "e", "title": "E", "badge": {"text": "Not yet", "tone": "neutral"}, "actions": []}],
+        }]})).unwrap();
+        let section = &view.sections[0];
+        assert_eq!(section.blocks, [FlowBlock::Text { text: "b".into() }]);
+        assert!(section.fields.is_empty());
+        assert_eq!(section.actions[0].variant, FlowVariant::Secondary);
+        assert_eq!(section.rows.as_ref().unwrap()[0].badge.as_ref().unwrap().tone, Tone::Muted);
+    }
 }

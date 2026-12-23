@@ -10,14 +10,19 @@ mod base_theme;
 mod colors_and_fonts;
 pub mod commands;
 mod css_variables;
-mod editor_session;
+pub mod editor_session;
 mod quick_css_section;
 pub mod settings_state;
 mod share_and_back_up;
 mod theme_details_modal;
-mod token_groups;
+pub mod token_groups;
 mod token_row;
 mod your_themes;
+
+pub use assets::AssetsSection;
+pub use base_theme::BaseThemeSection;
+pub use colors_and_fonts::ColorsAndFontsSection;
+pub use your_themes::YourThemesSection;
 
 use base::tr;
 use css::{TabInline, ThemesTab as styles};
@@ -32,7 +37,7 @@ use view::prelude::*;
 use view::web::File;
 
 /// `!inSettings`: these parts also stand in the quick CSS editor, which has no button that opens itself.
-static IN_EDITOR: Context<bool> = Context::new(|| false);
+pub static IN_EDITOR: Context<bool> = Context::new(|| false);
 
 fn use_theme_library() {
     use_effect((), || view::spawn(theme_library().init()));
@@ -43,10 +48,10 @@ fn ThemesSections() -> Node {
     use_theme_library();
     jsx! {
         <>
-            <base_theme::BaseThemeSection />
-            <your_themes::YourThemesSection />
-            <colors_and_fonts::ColorsAndFontsSection />
-            <assets::AssetsSection />
+            <BaseThemeSection />
+            <YourThemesSection />
+            <ColorsAndFontsSection />
+            <AssetsSection />
             <share_and_back_up::ShareAndBackUpSection />
             <quick_css_section::QuickCssSection />
         </>
@@ -86,11 +91,11 @@ fn counted(count: usize, one: &str, other: &str) -> String {
 }
 
 /// A hidden file field, and what opens it.
-struct FileField {
-    node: Node,
-    open: Callback,
+pub struct FileField {
+    pub node: Node,
+    pub open: Callback,
 }
-fn use_file_field(accept: &'static str, multiple: bool, data_flx: &'static str, chosen: impl Fn(Vec<File>) + 'static) -> FileField {
+pub fn use_file_field(accept: &'static str, multiple: bool, data_flx: &'static str, chosen: impl Fn(Vec<File>) + 'static) -> FileField {
     let input = use_ref(|| None::<HtmlElement>);
     let change = move |event: AnyEvent| {
         let field: web::HtmlInputElement = event.current();

@@ -107,6 +107,10 @@ class Steps(ui.Walk):
             self.page.picture(os.path.join(self.out, f"{self.count}-{name}{'-failed' if why else ''}.png"))
         except (RuntimeError, OSError) as error:
             why = f"{why or ''} (no picture: {error})"
+        with contextlib.suppress(RuntimeError, OSError):
+            # What stands in the open dialog or the page, for whoever has the log only.
+            words = self.page.evaluate("([...document.querySelectorAll('[role=dialog]')].pop() || document.body).innerText") or ""
+            print(f"   {len(words)} letters, last: {' | '.join(words.split(chr(10)))[-160:]}")
         if why:
             self.failed.append(name)
         print(f"{'FAILED' if why else 'ok'} {name} {time.time() - began:.1f} s {why or ''}", flush=True)
@@ -153,6 +157,8 @@ def on_windows(start, options, folder):
 
     port = 9333
     arguments = f"--remote-debugging-port={port} --lang=en-GB"
+    if options.scale:
+        arguments += f" --force-device-scale-factor={options.scale}"
     where = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
     profile = pathlib.Path(folder) / "profile"
     for part in ("config", "encryption", "server-data"):
@@ -190,7 +196,8 @@ def on_linux(start, options, folder):
         time.sleep(0.2)
     program = start("browser", [
         ui.browser_path(options.browser), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=en-GB",
-        "--window-size=1440,900", f"--user-data-dir={folder}/browser", f"--remote-debugging-port={port}", "about:blank"])
+        f"--window-size={options.size}", f"--user-data-dir={folder}/browser", f"--remote-debugging-port={port}",
+        *([f"--force-device-scale-factor={options.scale}"] if options.scale else []), "about:blank"])
     began = time.time()
     page = find_page(port, 60, program)
     page.call("Page.navigate", url=f"http://127.0.0.1:{web}/")
@@ -289,12 +296,36 @@ def walk(steps, server, measures, began):
         measures["signed_in_load"] = loading(page)
 
 
+def call(steps, server):
+    """In and out of a voice channel, on a machine without a microphone."""
+    with steps.step("call"):
+        time.sleep(2)
+        steps.click(server.voice)
+        steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
+        steps.in_call(server, server.voice, False)
+    with steps.step("call-muted"):
+        steps.click("Mute microphone")
+        steps.in_call(server, server.voice, True)
+    with steps.step("call-other-room"):
+        steps.click(server.other_voice)
+        steps.in_call(server, server.other_voice, True)
+    with steps.step("call-deafened"):
+        steps.click("Deafen")
+        steps.in_call(server, server.other_voice, True, True)
+    with steps.step("call-ended"):
+        steps.click("Disconnect")
+        steps.until("the end of the call", lambda: server.seat() is None and not steps.has("In voice chat"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--client", required=True, type=lambda path: pathlib.Path(path).resolve())
     parser.add_argument("--programs", required=True, type=lambda path: pathlib.Path(path).resolve())
     parser.add_argument("--out", required=True)
     parser.add_argument("--browser")
+    parser.add_argument("--scale", default="", help="1.25 or 1.5: the page as on a screen with that scaling")
+    parser.add_argument("--parts", default="call,hands", help="after the first steps: call, hands (Windows only)")
+    parser.add_argument("--size", default="1440,900", help="of the browser on Linux; the machine on Windows gives 1024 by 768")
     options = parser.parse_args()
     out = os.path.abspath(options.out)
     os.makedirs(out, exist_ok=True)
@@ -319,6 +350,11 @@ def main():
                 steps = Steps(page, out)
                 try:
                     walk(steps, server, measures, began)
+                    if "call" in options.parts:
+                        call(steps, server)
+                    if "hands" in options.parts and WINDOWS:
+                        with steps.step("hands"):
+                            __import__("windows_hands").walk(steps, server, folder, EDITOR)
                 finally:
                     failed = steps.failed
                     with contextlib.suppress(RuntimeError, OSError):

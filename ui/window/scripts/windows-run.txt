@@ -1,2 +1,4 @@
 1: first try
 2: 40 messages in each channel, pictures compared with the present window
+3: what stands in each picture, in the log
+4: real keys, mouse, clipboard, files, calls, 125 and 150 %

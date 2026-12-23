@@ -33,7 +33,7 @@ pub fn webhook_channels(guild_id: Id) -> Vec<ComboboxOption> {
 /// The list, with the channel's name on each where `named` answers one.
 #[component]
 pub fn WebhookList(webhooks: Vec<Rc<Webhook>>, updates: Rc<WebhookUpdates>, options: Vec<ComboboxOption>, named: Option<Callback<Id, Option<Str>>>) -> Node {
-    let expanded = use_state(Vec::<Id>::new);
+    let expanded = updates.expanded;
     webhooks
         .into_iter()
         .map(|webhook| {

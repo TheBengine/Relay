@@ -13,7 +13,7 @@ use crate::gateway::{connection, on_event, Event, PresenceUpdate};
 use crate::http;
 use crate::listeners::{Listeners, Subscription};
 use crate::log::Logger;
-use crate::storage::{app, flush_pending, raw};
+use crate::storage::{keys::GATEWAY_PREBOOT_SESSION, app, flush_pending, raw};
 use crate::timers::now;
 use crate::turns::{spawn, Turns, Waiting};
 use base::wire::Field;
@@ -405,7 +405,6 @@ impl Session {
         if let Err(error) = app().delete_scope(&account.key).await {
             LOG.error(format_args!("The account's settings were not deleted: {error:?}"));
         }
-        crate::storage::last_visit::forget(&account.key).await;
         let left = self.accounts.get_untracked().iter().filter(|known| known.key != account.key).cloned().collect();
         self.set_accounts(left);
     }
@@ -513,6 +512,8 @@ fn write_mirror(account: Option<&Account>) {
     raw::set(ACTIVE_KEY, account.map(|account| &*account.key));
     raw::set(TOKEN, account.map(|account| &*account.token));
     raw::set(USER_ID, user_id.as_deref());
+    // The script in the page draws the grey window for somebody who is signed in, else the grey card.
+    raw::set(GATEWAY_PREBOOT_SESSION, account.map(|_| "1"));
 }
 
 fn stored_session() -> Option<(Id, Option<Str>)> {

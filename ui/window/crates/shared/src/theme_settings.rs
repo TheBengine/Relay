@@ -30,7 +30,7 @@ pub struct AppliedCss {
 }
 
 fn storage() -> Option<Storage> {
-    dom::window().session_storage().ok().flatten()
+    dom::session_storage()
 }
 fn read_custom_css_off() -> bool {
     storage().and_then(|storage| storage.get_item(CUSTOM_CSS_OFF_STORAGE_KEY).ok().flatten()).as_deref() == Some("1")

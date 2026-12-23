@@ -22,6 +22,8 @@ pub struct WebhookUpdates {
     pub on_update: Callback<(Id, WebhookPatch)>,
     /// Counts up when the lists should show what is saved again.
     pub form_version: u32,
+    /// The unfolded ones. Here and not in the list, which goes while they are fetched again after a save.
+    pub expanded: State<Vec<Id>>,
 }
 
 /// Puts `patch` on what was changed before; a webhook that is as it was saved is taken out.
@@ -42,6 +44,7 @@ fn merge(updates: &mut Vec<(Id, WebhookPatch)>, id: Id, patch: WebhookPatch, ori
 
 pub fn use_webhook_updates(tab: &'static str, can_manage: bool, originals: Vec<Rc<Webhook>>) -> WebhookUpdates {
     let updates = use_state(Vec::<(Id, WebhookPatch)>::new);
+    let expanded = use_state(Vec::new);
     let is_saving = use_state(|| false);
     let form_version = use_state(|| 0u32);
     let has_changes = updates.with(|updates| !updates.is_empty());
@@ -89,5 +92,5 @@ pub fn use_webhook_updates(tab: &'static str, can_manage: bool, originals: Vec<R
         let original = originals.iter().find(|webhook| webhook.id == id);
         updates.update(|updates| merge(updates, id, patch, original.map(Rc::as_ref)));
     });
-    WebhookUpdates { on_update, form_version: form_version.get() }
+    WebhookUpdates { on_update, form_version: form_version.get(), expanded }
 }

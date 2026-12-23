@@ -8,6 +8,7 @@ use super::not_found_page::NotFoundPage;
 use super::redirects::*;
 use super::root_component::{AuthRootComponent, RootComponent};
 use super::routes;
+use super::self_assignable_roles_page::SelfAssignableRolesPage;
 use crate::layout::app_layout::AppLayout;
 use crate::window::app_notification_badge::AppBadge;
 use crate::layout::guilds_layout::GuildsLayout;
@@ -146,7 +147,7 @@ fn app_pages() -> Route {
                     .path("/channels/:guildId/members")
                     .page(|props| id(&props, "guildId").map(|guild| slots::GUILD_MEMBERS_PAGE.call(guild)).unwrap_or_default()),
                 Route::new("guildRoles").path("/channels/:guildId/roles").page(|props| {
-                    id(&props, "guildId").map(|guild| slots::SELF_ASSIGNABLE_ROLES_PAGE.call(guild)).unwrap_or_default()
+                    id(&props, "guildId").map(|guild| jsx! { <SelfAssignableRolesPage guild_id={guild} /> }).unwrap_or_default()
                 }),
                 channel.children([
                     message.on_enter(enter_channel).page(channel_page),

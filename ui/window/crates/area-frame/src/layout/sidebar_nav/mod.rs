@@ -6,6 +6,7 @@ pub mod add_guild_button;
 pub mod favorites_button;
 pub mod fluxer_button;
 pub mod fluxer_button_badge_utils;
+pub mod fluxer_button_context_menu;
 pub mod guild_folder_item;
 mod guild_folder_item_parts;
 pub mod guild_list_action_button;

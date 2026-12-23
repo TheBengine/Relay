@@ -4,8 +4,8 @@
 //! The windows of loaded messages of all channels, and what events do to them. They are not observable one by one:
 //! who draws `get_messages(channel)` also reads `version()`, as in the source.
 //!
-//! What the last visit left is put in by [`super::last_visit`] and replaced as a whole when the server answers. So there
-//! is no reconciling, and no messages are held back meanwhile.
+//! Messages of the last visit are put in all at once: none are held back, no older ones put off. They stay on the
+//! screen until the server's own page takes their place (`docs/STATUS.md`).
 
 mod changes;
 mod commands;
@@ -20,7 +20,7 @@ use base::constants::channel_constants::message_states;
 use base::Id;
 use host::account_work;
 use host::gateway::connection;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use rx::{untracked, Disposer, Obs};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -46,6 +46,8 @@ pub struct MessagingMessagesStore {
     update_counter: Obs<u32>,
     cache_generation: Obs<u32>,
     pending_full_hydration: Cell<bool>,
+    /// Shows the last visit; the server has not been asked yet.
+    seeded: RefCell<FxHashSet<Id>>,
 }
 
 impl MessagingMessagesStore {
@@ -67,7 +69,7 @@ impl MessagingMessagesStore {
     }
 
     fn clear_messages(&self, channel_id: Id) {
-        super::last_visit::is_over(channel_id);
+        self.seeded.borrow_mut().remove(&channel_id);
         ChannelMessages::clear(channel_id);
     }
 

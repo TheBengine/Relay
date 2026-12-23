@@ -14,11 +14,12 @@ use view::Str;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProblemState {
-    Connecting,
     Away,
     Refused,
     SignIn,
     SignedOut,
+    #[serde(other)]
+    Connecting,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

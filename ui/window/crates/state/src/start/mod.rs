@@ -42,6 +42,7 @@ pub fn start_stores() {
     sending::start();
     read::start();
     keys::start();
+    crate::boot_state::start();
     crate::live::start();
     crate::slots::NAVIGATE.fill(|path: Str| router_utils::transition_to(path));
     if cfg!(target_arch = "wasm32") {

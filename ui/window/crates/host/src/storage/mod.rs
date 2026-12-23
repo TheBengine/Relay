@@ -10,7 +10,6 @@
 mod app;
 mod backend;
 pub mod keys;
-pub mod last_visit;
 mod persist;
 mod queue;
 pub mod raw;
