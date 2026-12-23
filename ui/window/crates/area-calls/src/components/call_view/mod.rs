@@ -3,7 +3,7 @@
 
 pub mod compact_call_view;
 mod compact_metrics;
-mod compact_resize;
+pub mod compact_resize;
 mod consolidation;
 mod control_bar;
 mod corner;
@@ -15,9 +15,9 @@ mod hud;
 mod layout_content;
 mod members_row_divider;
 pub mod stream_header_info;
-mod tile;
+pub mod tile;
 mod tile_info;
 mod tile_parts;
-mod tracks;
+pub mod tracks;
 mod video;
 pub mod voice_call_view;

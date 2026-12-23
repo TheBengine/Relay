@@ -228,29 +228,31 @@ pub use shared::use_channel_hover_preload::{ensure_members_for_cached_channel_me
 // ---- calls ----
 
 pub type VoiceStates = Rc<[Rc<VoiceState>]>;
-/// area-calls: VoiceRuntime.getAllVoiceStatesInGuild, by channel
-pub fn voice_states_in_guild(_guild: Id) -> Rc<[(Id, VoiceStates)]> {
-    Rc::default()
+/// state: VoiceRuntime.getAllVoiceStatesInGuild, by channel
+pub fn voice_states_in_guild(guild: Id) -> Rc<[(Id, VoiceStates)]> {
+    state::voice_states().get_all_voice_states_in_guild(guild).into()
 }
-/// area-calls: VoiceRuntime.getAllVoiceStatesInChannel(ME, channelId)
-pub fn voice_states_in_dm(_channel: Id) -> VoiceStates {
-    Rc::default()
+/// state: VoiceRuntime.getAllVoiceStatesInChannel(ME, channelId)
+pub fn voice_states_in_dm(channel: Id) -> VoiceStates {
+    state::voice_states().get_all_voice_states_in_channel(None, channel)
 }
 /// area-calls: CallState.hasActiveCall
 pub fn has_active_call(channel: Id) -> bool {
     slots::ACTIVE_CALL.is_filled() && slots::ACTIVE_CALL.call(channel)
 }
-/// area-calls: VoiceParticipantSortUtils.createVoiceParticipantSortSnapshot
-#[derive(Default)]
-pub struct ParticipantSortSnapshot {}
-/// area-calls: VoiceParticipantSortUtils.sortVoiceParticipantItemsWithSnapshot
+pub use state::voice::voice_participant_sort_utils::VoiceParticipantSortSnapshot as ParticipantSortSnapshot;
+/// state: VoiceParticipantSortUtils.sortVoiceParticipantItemsWithSnapshot
 pub fn sort_voice_participants(
     users: Vec<Rc<User>>,
-    _snapshot: Ref<ParticipantSortSnapshot>,
-    _guild: Option<Id>,
-    _channel: Option<Id>,
+    snapshot: Ref<ParticipantSortSnapshot>,
+    guild: Option<Id>,
+    channel: Option<Id>,
 ) -> Vec<Rc<User>> {
-    users
+    snapshot.update(|snapshot| {
+        state::voice::voice_participant_sort_utils::sort_voice_participant_items_with_snapshot(users, snapshot, guild, channel, |user| {
+            (user.id.to_string().into(), user.id)
+        })
+    })
 }
 
 // ---- context menus ----
@@ -263,12 +265,8 @@ pub fn context_menu_target() -> Option<web::HtmlElement> {
 pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) -> Node + 'static) {
     ui::commands::context_menu_commands::open_from_event(e, menu, Default::default());
 }
-/// `FluxerButtonContextMenu`, `FavoritesGuildContextMenu`, `GuildFolderContextMenu`: slots are missing.
-pub fn fluxer_button_context_menu(on_close: Callback<()>) -> Node {
+pub fn favorites_guild_context_menu(on_close: Callback<()>) -> Node {
     slots::FAVORITES_CONTEXT_MENU.call(slots::MenuFor { about: (), on_close })
-}
-pub fn favorites_guild_context_menu(_on_close: Callback<()>) -> Node {
-    Node::Empty
 }
 pub fn guild_folder_context_menu(folder: &state::user::user_settings::GuildFolder, guilds: &[Rc<Guild>], on_close: Callback<()>) -> Node {
     slots::GUILD_FOLDER_CONTEXT_MENU.call(slots::MenuFor { about: (folder.id, guilds.to_vec()), on_close })
@@ -280,7 +278,11 @@ pub enum AddGuildView {
     Create,
     Join,
 }
-/// `slots::OPEN_ADD_GUILD` cannot say yet which page of the window to begin with.
-pub fn open_add_guild(_view: Option<AddGuildView>) {
-    slots::OPEN_ADD_GUILD.call(());
+/// A page of Fluxer's window means nothing to Relay's servers: the menu goes straight to Relay's own flow.
+pub fn open_add_guild(view: Option<AddGuildView>) {
+    match view {
+        None => slots::OPEN_ADD_GUILD.call(()),
+        Some(AddGuildView::Create) => slots::OPEN_RELAY_FLOW.call(("host_setup", Default::default())),
+        Some(AddGuildView::Join) => slots::OPEN_RELAY_FLOW.call(("join", Default::default())),
+    }
 }

@@ -8,14 +8,14 @@ use crate::expressions::expression_picker_popout::{ExpressionPickerPopout, ALL_T
 use state::component_bus::ExpressionTab;
 use crate::expressions::use_media_favorite::{is_favorite, toggle_favorite};
 use crate::menus::emoji_context_menu_items::{EmojiContextMenuItems, EmojiInlineMenuItems};
-use crate::menus::sticker_context_menu_items::StickerInlineMenuItems;
+use crate::menus::sticker_context_menu_items::{StickerContextMenuItems, StickerInlineMenuItems};
 use base::{Id, Str};
 use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::expression_permission_utils::check_emoji_availability;
 use state::expressions::guild_sticker::GuildSticker;
-use state::slots::{self, EmojiMenu, EmojiPick, EmojiPopout, ExpressionPicker, MenuFor, MessageMenu, StickerPopout};
+use state::slots::{self, EmojiMenu, EmojiPick, EmojiPopout, ExpressionPicker, MenuFor, MessageMenu, StickerMenu, StickerPopout};
 use state::{emoji, emoji_sticker, messaging_messages, Channel};
 use std::rc::Rc;
 use ui::commands::context_menu_commands::open_from_event;
@@ -73,6 +73,11 @@ fn sticker_menu_items(MenuFor { about, on_close }: MenuFor<base::wire::MessageSt
     jsx! { <StickerInlineMenuItems sticker={sticker} onClose={on_close} /> }
 }
 
+fn open_sticker_menu(StickerMenu { sticker, event }: StickerMenu) {
+    let menu = move |on_close: Callback| jsx! { <StickerContextMenuItems sticker={sticker.clone()} onClose={on_close} /> };
+    open_from_event(&event, menu, Default::default());
+}
+
 /// With the menu of its message around it, where there is one.
 fn open_emoji_menu(asked: EmojiMenu) {
     let id = Id::parse(&asked.emoji);
@@ -90,9 +95,11 @@ fn open_emoji_menu(asked: EmojiMenu) {
     let message = asked.channel.zip(asked.message);
     let message =
         message.and_then(|(channel, message)| untracked(|| messaging_messages().get_message(channel, message)));
+    let extra = asked.extra;
     let menu = move |on_close: Callback| {
         let Some(message) = &message else {
-            return jsx! { <EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} /> };
+            let below = extra.as_ref().map(|extra| extra.call(on_close.clone()));
+            return jsx! { <><EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} />{below}</> };
         };
         let items = jsx! { <EmojiInlineMenuItems emoji={of_menu.clone()} onClose={on_close.clone()} /> };
         slots::MESSAGE_MENU.call(MessageMenu {
@@ -121,6 +128,7 @@ pub fn register() {
     slots::EMOJI_MENU.fill(open_emoji_menu);
     slots::STICKER_POPOUT.fill(sticker_popout);
     slots::STICKER_MENU_ITEMS.fill(sticker_menu_items);
+    slots::OPEN_STICKER_MENU.fill(open_sticker_menu);
     slots::MEDIA_IS_FAVORITE.fill(is_favorite);
     slots::TOGGLE_MEDIA_FAVORITE.fill(toggle_favorite);
 }

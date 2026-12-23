@@ -2,6 +2,9 @@
 // From fluxer_app/src/features/platform/state/PersistentStorageBackend.ts and AppStorageBroadcast.ts
 // The same database, records and messages as the TypeScript window, so both windows share them.
 
+// Taken now: `protect_storage` removes the name from the page.
+const indexedDB = window.indexedDB;
+
 const NAME = 'fluxer-app-storage', STORE = 'entries', BY_SCOPE = 'scope';
 const TIMEOUT = 5000, BLOCKED_WAIT = 500, ATTEMPTS = 3;
 
@@ -11,7 +14,7 @@ let database = null, opening = null, wall = 0, seq = 0;
 
 function openOnce() {
 	return new Promise((resolve, reject) => {
-		const request = window.indexedDB.open(NAME, 1);
+		const request = indexedDB.open(NAME, 1);
 		let over = false, blocked = false;
 		let timer = setTimeout(() => fail(new Temporary('opening took too long')), TIMEOUT);
 		const fail = (error) => {

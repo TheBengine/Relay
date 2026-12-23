@@ -30,6 +30,10 @@ pub struct MenuEntry {
     pub danger: bool,
     pub disabled: bool,
     pub hint: Option<Str>,
+    /// The keys that do the same, for actions.
+    pub shortcut: Node,
+    /// The menu stays open after an action.
+    pub stays_open: bool,
     pub kind: MenuEntryKind,
 }
 
@@ -51,7 +55,17 @@ impl PartialEq for MenuEntryKind {
 impl MenuEntry {
     fn new(label: impl Into<Str>, kind: MenuEntryKind) -> Self {
         let label = label.into();
-        Self { id: None, icon: Node::Empty, label, danger: false, disabled: false, hint: None, kind }
+        Self {
+            id: None,
+            icon: Node::Empty,
+            label,
+            danger: false,
+            disabled: false,
+            hint: None,
+            shortcut: Node::Empty,
+            stays_open: false,
+            kind,
+        }
     }
 
     /// `on_click` takes nothing or the event, like that of a button.
@@ -88,6 +102,14 @@ impl MenuEntry {
     }
     pub fn hint(mut self, hint: impl Into<Str>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    pub fn shortcut(mut self, keys: Node) -> Self {
+        self.shortcut = keys;
+        self
+    }
+    pub fn stays_open(mut self) -> Self {
+        self.stays_open = true;
         self
     }
     /// Tells lines with the same label apart.
@@ -150,7 +172,7 @@ macro_rules! menu_group {
 pub use crate::menu_group;
 
 fn draw(index: usize, entry: MenuEntry, exclude_labels: &[Str]) -> Node {
-    let MenuEntry { id, icon, label, danger, disabled, hint, kind } = entry;
+    let MenuEntry { id, icon, label, danger, disabled, hint, shortcut, stays_open, kind } = entry;
     let key: Str = format!("{label}-{index}").into();
     match kind {
         MenuEntryKind::Submenu { entries, on_select } => {
@@ -170,7 +192,7 @@ fn draw(index: usize, entry: MenuEntry, exclude_labels: &[Str]) -> Node {
         },
         MenuEntryKind::Action(on_click) => jsx! {
             <MenuItem key={id.unwrap_or(key)} icon={icon} onClick={on_click} danger={danger} disabled={disabled}
-                hint={hint.map(|hint| jsx! { <>{hint}</> }).unwrap_or_default()}>
+                hint={hint.map(|hint| jsx! { <>{hint}</> }).unwrap_or_default()} shortcut={shortcut} closeOnSelect={!stays_open}>
                 {label}
             </MenuItem>
         },

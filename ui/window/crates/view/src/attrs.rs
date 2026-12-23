@@ -249,6 +249,11 @@ impl Attrs {
         })
     }
 
+    /// As `handler`, with what was put beside it by `also_on`.
+    pub fn every_handler(&self, name: &str) -> Option<Handler> {
+        self.handler_named(&format!("on:{name}"))
+    }
+
     /// Takes the handler for an event such as `"click"` out, for a component that puts its own in its place.
     pub fn take_handler(&mut self, name: &str) -> Option<Handler> {
         let handler = self.handler(name)?;
@@ -546,6 +551,11 @@ pub struct ElementRef {
     read: Rc<dyn Fn() -> Option<web_sys::Element>>,
 }
 impl ElementRef {
+    /// One that is looked up when asked for; `of` is the element it belongs to.
+    pub fn found<T: 'static>(of: Ref<Option<T>>, read: impl Fn() -> Option<web_sys::Element> + 'static) -> Self {
+        Self { id: of.id(), read: Rc::new(read) }
+    }
+
     pub fn get(&self) -> Option<web_sys::Element> {
         (self.read)()
     }
@@ -558,6 +568,12 @@ impl PartialEq for ElementRef {
 impl<T: JsCast + Clone + 'static> From<Ref<Option<T>>> for ElementRef {
     fn from(element: Ref<Option<T>>) -> Self {
         Self { id: element.id(), read: Rc::new(move || element.get().map(JsCast::unchecked_into)) }
+    }
+}
+/// One that is looked for each time.
+impl From<Callback<(), Option<web_sys::HtmlElement>>> for ElementRef {
+    fn from(find: Callback<(), Option<web_sys::HtmlElement>>) -> Self {
+        Self { id: find.address() as u64, read: Rc::new(move || find.run().map(Into::into)) }
     }
 }
 #[doc(hidden)]

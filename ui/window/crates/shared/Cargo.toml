@@ -13,6 +13,7 @@ markdown.workspace = true
 markdown_ast.workspace = true
 js-sys.workspace = true
 router.workspace = true
+rustc-hash.workspace = true
 rx.workspace = true
 state.workspace = true
 ui.workspace = true

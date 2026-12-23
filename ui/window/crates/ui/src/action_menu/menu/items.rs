@@ -2,7 +2,7 @@
 // After @base-ui/react/menu/{item,checkbox-item,radio-group,radio-item,group,group-label,separator}
 
 use super::focus;
-use super::state::{MenuRef, MENU};
+use super::state::{use_menu_id, MenuRef, MENU};
 use view::prelude::*;
 use view::Handler;
 
@@ -191,7 +191,7 @@ fn use_list() -> Option<MenuRef> {
 pub fn Item(#[default(Str::default())] label: Str, disabled: bool, children: Node, #[rest] rest: Attrs) -> Node {
     let Some(list) = use_list() else { return Node::default() };
     let line = use_line(&list, label, true);
-    let id = use_id();
+    let id = use_menu_id();
     jsx! { <div id={id} {..line.attrs(disabled, rest)}>{children}</div> }
 }
 
@@ -219,7 +219,7 @@ pub fn CheckboxItem(
 ) -> Node {
     let Some(list) = use_list() else { return Node::default() };
     let line = use_line(&list, label, false);
-    let id = use_id();
+    let id = use_menu_id();
     let click = then(rest.take_handler("click"), move |_: MouseEvent| {
         if let Some(change) = &on_checked_change {
             change.call(!checked);
@@ -254,7 +254,7 @@ pub fn RadioItem(value: Str, #[default(Str::default())] label: Str, disabled: bo
     let Some(list) = use_list() else { return Node::default() };
     let checked = use_context(&CHOSEN).as_ref() == Some(&value);
     let line = use_line(&list, label, false);
-    let id = use_id();
+    let id = use_menu_id();
     let ticked = Ticked { on: checked, disabled, highlighted: line.highlighted };
     let attrs = line.attrs(disabled, rest).set("role", "menuitemradio").merge(ticked.attrs());
     jsx! { <div id={id} aria-checked={if checked { "true" } else { "false" }} {..attrs}>{children}</div> }
@@ -270,7 +270,7 @@ pub fn Group(children: Node, #[rest] rest: Attrs) -> Node {
 
 #[component]
 pub fn GroupLabel(children: Node, #[rest] rest: Attrs) -> Node {
-    let id = use_id();
+    let id = use_menu_id();
     let group = use_context(&GROUP_LABEL);
     use_layout_effect(id.clone(), with!((id) move || {
         if let Some(group) = group {

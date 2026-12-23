@@ -2,6 +2,7 @@
 
 //! The pickers of `area-pickers`, with the communities of `gallery/texts/pickers.json`.
 
+use area_community::expressions::add_guild_sticker_modal::AddGuildStickerModal;
 use area_pickers::expressions::emoji_picker_popout::EmojiPickerPopout;
 use area_pickers::expressions::expression_info_card::About;
 use area_pickers::expressions::expression_info_popout::ExpressionInfoPopout;
@@ -9,12 +10,15 @@ use area_pickers::expressions::expression_picker_popout::ExpressionPickerPopout;
 use area_pickers::expressions::modals::meme_modals::{open_add_favorite_meme_modal, NewFavoriteMeme};
 use base::{wire, Id};
 use serde::Deserialize;
+use shared::expressions::emoji_list_item::{EmojiListHeader, EmojiListItem, EmojiListLayout};
+use shared::expressions::sticker_grid_item::StickerGridItem;
 use state::app::runtime_config_snapshot::runtime_snapshot_from_discovery;
 use state::component_bus::ExpressionTab;
 use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::favorite_gif_types::FavoriteGifEntry;
+use state::expressions::guild_sticker::GuildSticker;
 use std::cell::Cell;
 use std::rc::Rc;
 use ui::action_menu::ContextMenu;
@@ -53,6 +57,11 @@ pub const SCENES: &[super::Scene] = &[
     ("pickers/gifs-keys", || all(ExpressionTab::Gifs)),
     ("pickers/gifs-change", || all(ExpressionTab::Gifs)),
     ("pickers/info", info),
+    ("pickers/community-emojis", || community(true)),
+    ("pickers/community-emojis-rename", || community(true)),
+    ("pickers/community-stickers", || community(false)),
+    ("pickers/community-stickers-edit", || community(false)),
+    ("pickers/add-sticker", add_sticker),
     ("pickers/save-media", || {
         fill();
         refill();
@@ -186,4 +195,95 @@ fn all(tab: ExpressionTab) -> Node {
         state::expression_picker().close();
     });
     page(|on_close| jsx! { <ExpressionPickerPopout channelId={CHANNEL} onEmojiSelect={picked()} onClose={on_close} /> })
+}
+
+/// A picture that must be made smaller, and a drawing that is too large.
+fn add_sticker() -> Node {
+    const GUILD: Id = Id(5000000000000000001);
+    fill();
+    let texts: serde_json::Value = serde_json::from_str(include_str!("../../../gallery/texts/sticker.json")).expect("a picture");
+    let bytes = dom::window().atob(texts["png"].as_str().unwrap_or_default()).unwrap_or_default();
+    let bytes: Vec<u8> = bytes.chars().map(|c| c as u32 as u8).collect();
+    let file = |part: wasm_bindgen::JsValue, name: &str, kind: &str| {
+        let options = web::FilePropertyBag::new();
+        options.set_type(kind);
+        web::File::new_with_u8_array_sequence_and_options(&js_sys::Array::of1(&part), name, &options).expect("a file")
+    };
+    let drawing = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"9\" height=\"9\">{}</svg>", " ".repeat(6_000_000));
+    let files = [
+        ("small", file(js_sys::Uint8Array::from(&bytes[..]).into(), "my cat!.png", "image/png")),
+        ("large", file(js_sys::Uint8Array::from(drawing.as_bytes()).into(), "large.svg", "image/svg+xml")),
+    ];
+    let open = files.map(|(id, file)| -> (&'static str, Box<dyn Fn()>) {
+        let open = move || {
+            let file = file.clone();
+            ui::commands::modal_commands::push(move || {
+                jsx! { <AddGuildStickerModal guildId={GUILD} file={file.clone()} onSuccess={|| super::log("added")} /> }
+            });
+        };
+        (id, Box::new(open))
+    });
+    super::dialogs::page(open.into_iter().collect())
+}
+
+/// The emojis and stickers as the settings of a community show them; the second emoji has nobody who added it.
+fn community(emojis: bool) -> Node {
+    const GUILD: Id = Id(5000000000000000001);
+    fill();
+    let texts: Texts = serde_json::from_str(include_str!("../../../gallery/texts/pickers.json")).expect("communities");
+    let user = || {
+        wire::Field::Is(wire::User {
+            id: Id(1000000000000000002),
+            username: wire::Field::Is("ada".into()),
+            discriminator: wire::Field::Is("0001".into()),
+            global_name: wire::Field::Is("Ada".into()),
+            ..Default::default()
+        })
+    };
+    let Some(guild) = texts.guilds.first() else { return Node::Empty };
+    let shown: Vec<Node> = if emojis {
+        let of = |layout, can_modify: bool, count| {
+            let items = guild.emojis.value().into_iter().flatten().take(count).cloned().enumerate().map(move |(n, mut emoji)| {
+                if n != 1 {
+                    emoji.user = user();
+                }
+                let emoji = Rc::new(emoji);
+                let id = emoji.id.0;
+                jsx! {
+                    <EmojiListItem key={id} guildId={GUILD} layout={layout} canModify={can_modify}
+                        onRename={|(id, name): (Id, Str)| super::log(format!("rename {id} {name}"))}
+                        onRemove={|id: Id| super::log(format!("remove {id}"))} emoji={emoji} />
+                }
+            });
+            items.collect::<Vec<_>>()
+        };
+        let grid = style! { "display" => "grid", "grid-template-columns" => "repeat(6, 1fr)", "gap" => px(8) };
+        vec![jsx! {
+            <>
+                <EmojiListHeader />
+                {of(EmojiListLayout::List, true, 3)}
+                {of(EmojiListLayout::List, false, 2)}
+                <div style={grid}>{of(EmojiListLayout::Grid, true, 3)}{of(EmojiListLayout::Grid, false, 2)}</div>
+            </>
+        }]
+    } else {
+        let items = guild.stickers.value().into_iter().flatten().take(3).cloned().enumerate().map(|(n, mut sticker)| {
+            if n != 1 {
+                sticker.user = user();
+            }
+            let sticker = Rc::new(GuildSticker::new(GUILD, &sticker));
+            let id = sticker.id.0;
+            jsx! { <StickerGridItem key={id} sticker={sticker} canModify={n < 2} onUpdate={|| super::log("update")} /> }
+        });
+        let grid = style! { "display" => "grid", "grid-template-columns" => "repeat(4, 1fr)", "gap" => px(8) };
+        vec![jsx! { <div style={grid}>{items.collect::<Vec<_>>()}</div> }]
+    };
+    jsx! {
+        <div style={style! { "width" => px(800), "padding" => px(20) }}>
+            {shown}
+            <Popouts />
+            <ContextMenu />
+            {super::dialogs::page(Vec::new())}
+        </div>
+    }
 }

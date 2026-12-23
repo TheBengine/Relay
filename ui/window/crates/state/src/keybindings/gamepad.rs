@@ -25,6 +25,17 @@ fn is_gamepad_button_pressed(pads: &[Gamepad], button: u32) -> bool {
     })
 }
 
+/// The buttons that are down now, each with the number of its gamepad.
+pub fn pressed_gamepad_buttons() -> Vec<(u32, u32)> {
+    let pads = connected_gamepads();
+    let pressed = |pad: &Gamepad| {
+        let index = pad.index();
+        let is_down = |button: &u32| is_gamepad_button_pressed(std::slice::from_ref(pad), *button);
+        (0..pad.buttons().length()).filter(is_down).map(|button| (index, button)).collect::<Vec<_>>()
+    };
+    pads.iter().flat_map(pressed).collect()
+}
+
 fn is_gamepad_shortcut(entry: &RuntimeKeybind) -> bool {
     !is_hold_action(entry.action) && entry.combo.gamepad_button.is_some()
 }

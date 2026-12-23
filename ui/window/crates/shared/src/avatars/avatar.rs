@@ -23,6 +23,8 @@ use view::prelude::*;
 pub fn Avatar(
     user: Rc<User>,
     size: u32,
+    /// Stands in place of `size` where it is no whole number.
+    exact_size: Option<f64>,
     status: Option<Str>,
     is_mobile_status: bool,
     force_animate: bool,
@@ -39,9 +41,10 @@ pub fn Avatar(
     animate_status_cutout: bool,
     #[rest] rest: Attrs,
 ) -> Node {
+    let size = exact_size.unwrap_or(f64::from(size));
     let system_avatar_url = get_system_user_branding_avatar_url(user.id);
     let member = guild_id.and_then(|guild| state::guild_members().get_member(guild, user.id));
-    let request_size = media_size.map_or_else(|| f64::from(size) * app_rem_scale(), f64::from);
+    let request_size = media_size.map_or_else(|| size * app_rem_scale(), f64::from);
     let url = |given: Option<Str>, animated: bool| {
         given
             .or_else(|| system_avatar_url.clone())
@@ -101,7 +104,7 @@ pub fn Avatar(
         .merge(rest);
     jsx! {
         <BaseAvatar
-            size={f64::from(size)}
+            size={size}
             avatarUrl={avatar_url}
             hoverAvatarUrl={hover_avatar_url.filter(|_| is_animated_needed)}
             onImageLoaded={image_loaded}

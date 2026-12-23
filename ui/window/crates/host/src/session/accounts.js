@@ -2,6 +2,9 @@
 // From fluxer_app/src/features/auth/state/BrowserAccountStorageRepository.ts
 // The same database and records as the TypeScript window, so whoever is signed in there is signed in here.
 
+// Taken now: `protect_storage` removes the name from the page.
+const indexedDB = window.indexedDB;
+
 const NAME = 'FluxerAccounts', VERSION = 2, STORE = 'accounts', TIMEOUT = 5000;
 
 let opening = null;
@@ -9,7 +12,7 @@ let opening = null;
 function open() {
 	opening ??= new Promise((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error('opening the accounts took too long')), TIMEOUT);
-		const request = window.indexedDB.open(NAME, VERSION);
+		const request = indexedDB.open(NAME, VERSION);
 		request.onupgradeneeded = () => {
 			const database = request.result;
 			if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, {keyPath: 'userId'});

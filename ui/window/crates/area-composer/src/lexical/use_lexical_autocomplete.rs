@@ -8,7 +8,6 @@ use crate::components::autocomplete::Autocomplete;
 use crate::components::autocomplete_types::{is_media_option, is_media_trigger, AutocompleteOption, AutocompleteType};
 use crate::hooks::use_commands::{create_composer_command_replacement, CommandKind};
 use crate::utils::reaction_shorthand_utils::{get_reaction_shortcode_name, get_reaction_shorthand_target_id};
-use base::wire::{Field, ReactionEmoji};
 use base::Permissions;
 use editor::composer::autocomplete_trigger_policy::{is_autocomplete_trigger_allowed, TriggerType};
 use editor::composer::composer_autocomplete_insertion::get_composer_autocomplete_replacement_start;
@@ -26,8 +25,7 @@ use editor::core::wide::Wide;
 use state::component_bus::{
     EMOJI_PICKER_RERENDER, FAVORITE_MEME_SELECT, GIF_SELECT, STICKER_PICKER_RERENDER, STICKER_SELECT,
 };
-use state::emoji::emoji_types::FlatEmoji;
-use state::expressions::skin_tone_utils::get_skin_toned_surrogate;
+use state::messaging::reaction_utils::to_reaction_emoji;
 use state::messaging::{highlight_commands, message_commands, reaction_commands};
 use state::{component_bus as bus, permission, Channel};
 use std::rc::Rc;
@@ -54,19 +52,6 @@ pub struct AutocompleteResult {
     pub on_cursor_move: Callback,
     pub special_mentions_allowed: bool,
     pub is_attached: bool,
-}
-
-/// `toReactionEmoji`
-fn to_reaction_emoji(emoji: &FlatEmoji) -> ReactionEmoji {
-    match emoji.id {
-        Some(id) => ReactionEmoji {
-            id: Field::Is(id),
-            name: emoji.unique_name.clone(),
-            animated: Field::Is(emoji.animated),
-            ..Default::default()
-        },
-        None => ReactionEmoji { name: get_skin_toned_surrogate(emoji).into(), ..Default::default() },
-    }
 }
 
 fn is_member_search_trigger(trigger: TriggerType) -> bool {

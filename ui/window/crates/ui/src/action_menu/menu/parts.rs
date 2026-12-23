@@ -4,16 +4,16 @@
 use super::focus::{self, focus_quietly, tabbable};
 use super::outside_press::{close_on_outside_press, Inside};
 use super::placing::{place, Avoid, Placed, Rect, Sides, Wish};
-use super::state::{is_rtl, logical_side, MenuRef, ShownAt, MENU};
+use super::state::{use_menu_id, is_rtl, logical_side, MenuRef, ShownAt, MENU};
 use super::{hover, keys, mark_others};
 use std::rc::Rc;
-use ui_base::floating::{Align, Placement};
+use ui_base::floating::{dimensions, Align, Placement};
 use view::prelude::*;
 
 /// A menu that is open for as long as it is there.
 #[component]
 pub fn Root(on_close: Callback, children: Node) -> Node {
-    let (id, root_id) = (use_id(), use_id());
+    let (id, root_id) = (use_menu_id(), use_id());
     let menu = use_memo((), move || MenuRef::new(None, &id, root_id));
     menu.on_close.replace(Some(on_close));
     MENU.provide(Some(menu), children)
@@ -41,7 +41,7 @@ fn Guard(outside: bool, on_focus: Callback<Option<web::Node>>, at: Option<Ref<Op
 /// Puts the menu at the end of `container`; a submenu without one goes where its parent is.
 #[component]
 pub fn Portal(container: Option<HtmlElement>, children: Node, #[rest] rest: Attrs) -> Node {
-    let id = use_id();
+    let id = use_menu_id();
     let node = use_ref(|| None::<HtmlElement>);
     let before = use_ref(|| None::<HtmlElement>);
     let after = use_ref(|| None::<HtmlElement>);
@@ -168,7 +168,7 @@ pub fn Positioner(
     let side = logical_side(shown.placement.side, nested && rtl);
     let inert = style! { "position" => "fixed", "inset" => "0", "user-select" => "none", "-webkit-user-select" => "none" };
     let style = style! {
-        "position" => "fixed", "left" => "0", "top" => "0",
+        "position" => "fixed", "top" => "0", "left" => "0",
         "--available-width" => "100vw", "--available-height" => "100vh",
     };
     jsx! {
@@ -204,8 +204,8 @@ fn place_now(menu: &MenuRef, positioner: &HtmlElement, wish: &Wish, anchor: &Cal
     // Telling the room there is can change the size once more.
     for _ in 0..3 {
         let at = anchor.run();
-        let size = (positioner.offset_width(), positioner.offset_height());
-        let placed: Placed = place(wish, at, (size.0.into(), size.1.into()), window);
+        let size = dimensions(positioner);
+        let placed: Placed = place(wish, at, size, window);
         set("transform", format!("translate({}px, {}px)", snap(placed.x), snap(placed.y)));
         if ratio >= 1.5 {
             set("will-change", "transform".into());
@@ -216,7 +216,7 @@ fn place_now(menu: &MenuRef, positioner: &HtmlElement, wish: &Wish, anchor: &Cal
         set("--anchor-height", format!("{}px", snap(at.bottom()) - snap(at.y)));
         set("--transform-origin", format!("{} {}", placed.origin.0.css(), placed.origin.1.css()));
         menu.shown_at.set(ShownAt { placement: placed.placement, anchor_hidden: placed.anchor_hidden });
-        if size == (positioner.offset_width(), positioner.offset_height()) {
+        if size == dimensions(positioner) {
             break;
         }
     }

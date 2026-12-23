@@ -42,6 +42,8 @@ const html = (side) => `<!doctype html><html lang="en-GB" class="platform-web pl
 const server = http.createServer((q, r) => {
 	const u = decodeURIComponent(q.url.split('?')[0]);
 	if (u === '/o' || u === '/r') return r.setHeader('content-type', 'text/html'), r.end(html(u === '/o' ? 'original' : 'rust'));
+	// Asked of the server when a message is about to be deleted.
+	if (u.endsWith('/.well-known/fluxer')) return r.setHeader('content-type', 'application/json'), r.end('{}');
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
 	// Pictures of people and communities; "lost" is none, a moving one ("a_...") looks another way.
@@ -59,17 +61,19 @@ const base = `http://127.0.0.1:${server.address().port}`, browser = await chromi
 
 /** One line per element, attributes sorted, ids numbered in the order they appear. */
 const read = () => {
-	const known = new Map(), nameless = /(?:base-ui-|radix-|floating-ui-)?(?:«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:)|react-aria-?[:\w-]*\d[:\w-]*/g;
+	const known = new Map(), nameless = /(?:base-ui-|radix-|floating-ui-)?(?:«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:)|react-aria-?[:\w-]*\d[:\w-]*|(?<=^blob:.*)[0-9a-f]{8}-[0-9a-f-]{27}/g;
 	const mask = (v) => v.replace(nameless, (id) => { if (!known.has(id)) known.set(id, `#${known.size + 1}`); return known.get(id); });
 	const near = (v) => v.replace(/-?\d+\.\d+/g, (n) => String(Math.round(n * 50) / 50));
 	const lines = [], at = document.activeElement, walk = (node, depth) => {
 		if (node.nodeType === 3) { if (node.data) lines.push(' '.repeat(depth) + JSON.stringify(node.data)); return; }
 		if (node.nodeType !== 1 || /^(SCRIPT|STYLE)$/i.test(node.nodeName)) return;
+		// Lexical's own empty place for suggestions, which the window draws elsewhere.
+		if (node.matches('body > div[aria-hidden]:not([class]):not(:has(> [class], > * > *))')) return;
 		const attrs = [...node.attributes].map(({name, value}) => {
 			if (name === 'class') { value = value.split(/\s+/).filter(Boolean).sort().join(' '); }
 			if (name === 'style') { value = [...node.style].map((p) => `${p}: ${node.style.getPropertyValue(p)}`).sort().join('; '); if (!value) return ''; value = near(value); }
 			// Popouts count on from one scene to the next.
-			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = value.replace(/^/, '_r_') + '_';
+			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = `_r_popout${value}_`;
 			return ` ${name}="${mask(value)}"`;
 		}).sort().join('');
 		const own = 'value' in node && /^(INPUT|TEXTAREA|SELECT)$/.test(node.nodeName) ? ` .value=${JSON.stringify(node.value)}${/^(checkbox|radio)$/.test(node.type) ? ' .checked=' + node.checked : ''}` : '';
@@ -159,6 +163,9 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		// Something neither side found is part of the scene.
 		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));
+		// A refusal of the server that both write down is no fault.
+		const logged = (e) => /^(%c\[.*\[Error\]|HttpError: )/.test(e);
+		if (sides.every((p) => p.errors.some(logged))) sides[1].errors = sides[1].errors.filter((e) => !logged(e));
 		if (problem && show && sides[0].errors.length) problem += '\n   original says: ' + sides[0].errors.join('\n').slice(0, 1500);
 		if (sides[1].errors.length) problem += '\n   ' + sides[1].errors.join('\n').slice(0, 900);
 		if (problem) throw new Error(`after "${at}"${problem}`);

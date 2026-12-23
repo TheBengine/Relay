@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod auth;
+pub mod boot_state;
 pub mod channel;
 pub mod component_bus;
 pub mod emoji;

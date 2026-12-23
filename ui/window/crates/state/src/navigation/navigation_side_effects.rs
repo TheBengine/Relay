@@ -5,7 +5,7 @@
 use crate::forum::forum_channel_utils::get_post_forum;
 use crate::messaging::messaging_messages::PendingJumpDispatch;
 use crate::threads::thread_commands::ensure_thread_loaded;
-use crate::{channels, initialization, messaging_messages, navigation, read_states, slots, thread_guilds, thread_panel};
+use crate::{channels, initialization, messaging_messages, navigation, read_states, thread_guilds, thread_panel};
 use base::constants::jump_constants::jump_types;
 use base::Id;
 use host::log::Logger;
@@ -34,12 +34,6 @@ fn select_channel_messages(guild_id: Option<Id>, channel_id: Id, message_id: Opt
         return;
     }
     messaging_messages().handle_channel_select(guild_id, Some(channel_id), message_id);
-}
-
-fn tell_notifications(channel_id: Id) {
-    if slots::NOTIFICATIONS_OF_CHANNEL_SEEN.is_filled() {
-        slots::NOTIFICATIONS_OF_CHANNEL_SEEN.call(channel_id);
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -109,7 +103,6 @@ impl NavigationSideEffectsStore {
         let Some(channel_id) = channel_id else { return };
         LOGGER.debug(format!("Route change: guild={guild_id:?}, channel={channel_id}, message={message_id:?}"));
         select_channel_messages(guild_id, channel_id, message_id);
-        tell_notifications(channel_id);
     }
 
     pub fn reset(&self) {
@@ -138,10 +131,7 @@ impl NavigationSideEffectsStore {
             if !ensure_thread_loaded(guild_id, thread_id).await || navigation().thread_id() != Some(thread_id) {
                 return;
             }
-            rx::batch(|| {
-                select_channel_messages(Some(guild_id), thread_id, message_id);
-                tell_notifications(thread_id);
-            });
+            select_channel_messages(Some(guild_id), thread_id, message_id);
         });
     }
 }

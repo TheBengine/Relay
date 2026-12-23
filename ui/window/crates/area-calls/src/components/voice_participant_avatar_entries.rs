@@ -2,11 +2,11 @@
 // From fluxer_app/src/features/voice/components/VoiceParticipantAvatarList.tsx (useVoiceParticipantAvatarEntries)
 
 use super::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
-use crate::awaiting::{open_voice_participant_menu, MenuSource, MenuSurface, VoiceParticipantMenu};
+use crate::menus::{MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::engine::connection::connection;
 use crate::engine::local_audio::effective_audio;
 use crate::relay::participants::participants;
-use base::{tr, Id, Str};
+use base::{Id, Str};
 use std::rc::Rc;
 use ::state::user::nickname_utils::{get_nickname, NameScope};
 use ::state::voice::voice_participant_sort_utils::{sort_voice_participant_items_with_snapshot, VoiceParticipantSortSnapshot};
@@ -64,13 +64,10 @@ pub fn use_voice_participant_avatar_entries(guild: Option<Id>, channel: Option<I
     })
 }
 
-pub(super) fn open_entry_menu(event: &MouseEvent, entry: &VoiceParticipantAvatarEntry, guild: Option<Id>, channel: Option<Id>) {
-    let name = display_name(&entry.user, guild, channel);
+pub(super) fn open_entry_menu(event: &MouseEvent, entry: &VoiceParticipantAvatarEntry, guild: Option<Id>) {
     open_voice_participant_menu(event, VoiceParticipantMenu {
         user: entry.user.clone(),
-        participant_name: if name.is_empty() { tr!("Unknown user") } else { name },
         guild,
-        channel,
         connection: Some(entry.connection.clone()),
         surface: MenuSurface::ParticipantAvatarList,
         source: MenuSource::Participant,
@@ -81,6 +78,6 @@ pub(super) fn open_entry_menu(event: &MouseEvent, entry: &VoiceParticipantAvatar
     });
 }
 
-pub(super) fn display_name(user: &User, guild: Option<Id>, channel: Option<Id>) -> Str {
+pub(crate) fn display_name(user: &User, guild: Option<Id>, channel: Option<Id>) -> Str {
     get_nickname(user, guild.map_or(NameScope::NoGuild, NameScope::Guild), channel)
 }

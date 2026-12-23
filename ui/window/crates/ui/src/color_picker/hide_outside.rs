@@ -17,10 +17,12 @@ fn hide_in(element: &Element, keep: &Element, hidden: &RefCell<Vec<HtmlElement>>
         return;
     }
     let holds_announcer = element.query_selector("[data-live-announcer]").ok().flatten().is_some();
-    if element.contains(Some(keep)) || holds_announcer {
+    // What something else made inert is not counted as hidden, so the walk goes on inside it.
+    let is_inert = element.dyn_ref::<HtmlElement>().is_some_and(HtmlElement::inert);
+    if element.contains(Some(keep)) || holds_announcer || is_inert {
         let children = element.children();
         (0..children.length()).filter_map(|n| children.item(n)).for_each(|child| hide_in(&child, keep, hidden));
-    } else if let Some(element) = element.dyn_ref::<HtmlElement>().filter(|element| !element.inert()) {
+    } else if let Some(element) = element.dyn_ref::<HtmlElement>() {
         element.set_inert(true);
         hidden.borrow_mut().push(element.clone());
     }

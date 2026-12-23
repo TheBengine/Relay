@@ -113,7 +113,7 @@ pub fn GroupInvitesModal(channel_id: Id) -> Node {
             let items: Vec<Node> = invites
                 .iter()
                 .map(|invite| {
-                    let part = InviteListPart::Item { invite: invite.clone(), show_created: show_created_date, on_revoke: revoke.clone() };
+                    let part = InviteListPart::Item { invite: invite.clone(), show_channel: false, show_created: show_created_date, on_revoke: revoke.clone() };
                     Node::keyed_fragment(Some(invite.code.clone()), vec![slots::INVITE_LIST_PART.call(part)])
                 })
                 .collect();
@@ -125,7 +125,7 @@ pub fn GroupInvitesModal(channel_id: Id) -> Node {
                     })}
                     <div className={styles::invitesList} data-flx="channel.group-invites-modal.invites-list">
                         <Scroller className={styles::scroller} key="group-invites-scroller" data-flx="channel.group-invites-modal.scroller">
-                            {slots::INVITE_LIST_PART.call(InviteListPart::Header { show_created: show_created_date })}
+                            {slots::INVITE_LIST_PART.call(InviteListPart::Header { show_channel: false, show_created: show_created_date })}
                             <div className={styles::inviteItems} data-flx="channel.group-invites-modal.invite-items">{items}</div>
                         </Scroller>
                     </div>

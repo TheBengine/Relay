@@ -4,6 +4,7 @@
 
 use base::constants::jump_constants::jump_types;
 use base::Id;
+use state::boot_state;
 use state::messaging::channel_messages::ChannelMessages;
 use state::messaging::message_commands::{self, FetchMessagesOptions, JumpToMessageOptions};
 use state::messaging::messaging_messages::PendingJumpDispatch;
@@ -11,7 +12,7 @@ use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands;
 use state::{messaging_messages, navigation};
 use std::rc::Rc;
-use ui_base::scroll_manager::{Jump, JumpType, Location, MessageStores, MessageWindow};
+use ui_base::scroll_manager::{Jump, JumpType, Location, MessageStores, MessageWindow, RestoredScroll};
 
 pub struct Window(pub Rc<ChannelMessages>);
 
@@ -81,7 +82,7 @@ impl MessageStores for Stores {
     fn clear_jump_target(&self, channel_id: Id, clear_return_target: bool) {
         messaging_messages().handle_clear_jump_target(channel_id, clear_return_target);
     }
-    // Messages are put off only when the window opens as it was left, which it does not do yet.
+    // No messages are put off (`state::boot_state`).
     fn has_deferred_older_messages(&self, _: Id) -> bool {
         false
     }
@@ -110,5 +111,14 @@ impl MessageStores for Stores {
     fn location(&self) -> Location {
         let at = navigation();
         Location { guild_id: at.guild_id(), channel_id: at.channel_id(), message_id: at.message_id() }
+    }
+    fn take_restored_scroll(&self, channel_id: Id) -> Option<RestoredScroll> {
+        boot_state::take_restored_scroll(channel_id).map(|scroll| match scroll {
+            boot_state::RestoredScroll::Bottom => RestoredScroll::Bottom,
+            boot_state::RestoredScroll::Anchor { message_id, offset_px } => RestoredScroll::Anchor { message_id, offset_px },
+        })
+    }
+    fn after_boot_reveal(&self, task: Box<dyn FnOnce()>) {
+        boot_state::after_boot_reveal(task);
     }
 }

@@ -31,7 +31,11 @@ fn is_feature_disabled(error: &Error) -> bool {
 fn is_content_blocked(error: &Error) -> bool {
     let blocked = error.has_code(api_error_codes::CONTENT_BLOCKED);
     if blocked {
-        slots::CONTENT_BLOCKED.call(());
+        // features/auth/components/ContentBlockedHandler.tsx, for a server of one's own
+        show_generic_error_modal(
+            tr!("Content blocked"),
+            tr!("Your action could not be completed because it was flagged by our safety systems. If you believe this is a mistake, please contact the administrators of this instance."),
+        );
     }
     blocked
 }

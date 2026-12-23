@@ -28,6 +28,7 @@ use host::gateway::event::VoiceServer;
 use host::log::Logger;
 use host::timers::Timer;
 use rx::{batch, untracked};
+use ::state::voice::voice_session_restore::voice_session_restore;
 use ::state::voice::local_voice_state::LocalVoiceStateSeed;
 use ::state::navigation::navigation_commands::select_channel;
 use ::state::navigation::navigation::NavigationMode;
@@ -40,6 +41,7 @@ use ::state::{channels, guild_mature_content_agree, guild_members, guilds, input
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::commands::toast_commands;
+use view::{web, Listen, Listener};
 use ui::dialogs::alerts::show_generic_error_modal;
 
 const LOGGER: Logger = Logger::new("MediaEngine");
@@ -182,6 +184,9 @@ impl MediaEngine {
             play_sound(SoundType::VoiceDisconnect, false);
             self.forget_call(call.connection.as_ref(), true);
             connection().disconnect(reason);
+            if reason != DisconnectReason::Error {
+                voice_session_restore().clear_snapshot();
+            }
         });
     }
     /// `by_server`: the server moved this person.
@@ -264,6 +269,7 @@ impl MediaEngine {
         stream_watch().replace(&[], false);
         voice_states().remove_voice_state_connection(id);
         local_voice_state().clear_connection_state(Some(id));
+        voice_session_restore().clear_snapshot();
         connection().mark_disconnected(DisconnectReason::Server);
         call_media_prefs().clear_for_call(id);
         true
@@ -460,6 +466,7 @@ impl MediaEngine {
         stream_watch().replace(&[], false);
         self.stop_tracking();
         self.forget_call(untracked(|| connection().connection_id()).as_ref(), false);
+        voice_session_restore().clear_snapshot();
         connection().cleanup();
         voice_states().clear_all_voice_states();
     }
@@ -496,7 +503,23 @@ pub(super) fn migrate_pinned_screen_share_identity(user: Id, previous: Option<&S
     }
 }
 
+/// The browser says up to three times that the page goes away; the first is enough.
+fn watch_for_the_end() {
+    let window = view::dom::window();
+    Listener::with(&window, "pagehide", Listen::CAPTURE, |event: web::PageTransitionEvent| {
+        if !event.persisted() {
+            media_engine().disconnect_voice_for_terminal_unload();
+        }
+    })
+    .forever();
+    for kind in ["beforeunload", "unload"] {
+        Listener::with(&window, kind, Listen::CAPTURE, |_: web::Event| media_engine().disconnect_voice_for_terminal_unload()).forever();
+    }
+}
+
 pub fn start() {
+    ::state::app::resettable_states::register("MediaEngine", || media_engine().handle_logout());
+    watch_for_the_end();
     input_keybind().set_voice_activity_denied_resolver(|| {
         let call = connection().state();
         ::state::voice::voice_permission_utils::is_voice_activity_permission_denied(call.guild, call.channel)

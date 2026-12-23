@@ -15,7 +15,7 @@ thread_local! {
 #[cfg(target_arch = "wasm32")]
 fn usable() -> Option<web_sys::Storage> {
     const PROBE: &str = "fluxer:preboot:storage-probe";
-    let storage = view::dom::window().local_storage().ok()??;
+    let storage = view::dom::local_storage()?;
     let before = storage.get_item(PROBE).ok()?;
     storage.set_item(PROBE, "1").ok()?;
     match before {

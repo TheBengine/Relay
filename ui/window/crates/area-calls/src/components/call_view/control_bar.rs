@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/components/{VoiceControlBar.tsx, VoiceControlBarStateMachine.ts}, without stages and phones
 
-use crate::awaiting::{open_control_menu, open_screen_share_picker, preload_screen_share_sources, ControlMenu};
+use crate::awaiting::{open_control_menu, open_screen_share_picker, ControlMenu};
 use crate::commands::voice_state_commands;
 use crate::components::local_participant_controls::{is_camera_user_cap_blocked, may_stream, VOICE_CHANNEL_CAMERA_USER_LIMIT};
 use crate::engine::connection::{connection, DisconnectReason};
@@ -113,29 +113,29 @@ fn with_keys(label: Str, action: Option<KeybindCommand>) -> impl Fn() -> Node + 
 }
 
 /// The small arrow beside a button.
-fn caret(label: Str, disabled: bool, menu: ControlMenu, on_near: Option<Callback>, flx: &'static str) -> Node {
-    let near = with!((on_near) move || {
-        if let Some(on_near) = &on_near {
-            on_near.run();
-        }
-    });
-    let on_focus = with!((near) move |_: FocusEvent| near());
+fn caret(label: Str, disabled: bool, menu: ControlMenu, flx: &'static str) -> Node {
+    let which = match menu {
+        ControlMenu::Output => ".output-settings",
+        ControlMenu::Camera => "--2",
+        ControlMenu::ScreenShare => ".screen-share-settings",
+        ControlMenu::Input | ControlMenu::MoreOptions => "",
+    };
     jsx! {
         <Tooltip text={&label}>
             <FocusRing offset={-2}>
                 <button type="button" className={styles::settingsButton} onClick={move |e: MouseEvent| open_control_menu(&e, menu, true)}
-                    onFocus={on_focus} onPointerEnter={move |_: PointerEvent| near()}
                     disabled={disabled} aria-label={&label} aria-haspopup="menu" data-flx={flx}>
                     <CaretDownIcon weight={Weight::Bold} className={styles::iconSmall}
-                        data-flx="voice.voice-control-bar.voice-control-bar-inner.icon-small" />
+                        data-flx={format!("voice.voice-control-bar.voice-control-bar-inner.icon-small{which}")} />
                 </button>
             </FocusRing>
         </Tooltip>
     }
 }
 
-fn icon(icon: IconRef, weight: Weight) -> Node {
-    jsx! { <Icon icon={icon} weight={weight} className={styles::icon} data-flx="voice.voice-control-bar.voice-control-bar-inner.icon" /> }
+fn icon(icon: IconRef, weight: Weight, which: &'static str) -> Node {
+    let flx = format!("voice.voice-control-bar.voice-control-bar-inner.icon{which}");
+    jsx! { <Icon icon={icon} weight={weight} className={styles::icon} data-flx={flx} /> }
 }
 
 fn toggle_camera(is_on: bool, is_connected: bool) {
@@ -184,7 +184,7 @@ fn StopWatchingButton() -> Node {
                         }
                     }}
                     data-flx="voice.voice-control-bar.voice-control-bar-inner.stop-watching-button">
-                    {icon(EyeSlashIcon::ICON, Weight::Fill)}
+                    {icon(EyeSlashIcon::ICON, Weight::Fill, "")}
                 </button>
             </FocusRing>
         </Tooltip>
@@ -257,17 +257,6 @@ pub fn VoiceControlBar() -> Node {
     let is_mic_locked = signals.is_mic_locked();
     let is_mute_pressed = signals.is_mute_pressed();
     let is_deafen_pressed = signals.is_deafened || signals.is_guild_deafened;
-    let near_share = (!is_share_disabled).then(|| Callback::new(move |()| {
-        if !sharing {
-            preload_screen_share_sources();
-        }
-    }));
-    let near = with!((near_share) move || {
-        if let Some(near) = &near_share {
-            near.run();
-        }
-    });
-    let near_by_focus = with!((near) move |_: FocusEvent| near());
     let more_label = tr!("More options");
     let disconnect_label = tr!("Disconnect");
     let menu_at_pointer = |menu: ControlMenu| Callback::new(move |e: MouseEvent| open_control_menu(&e, menu, false));
@@ -285,12 +274,12 @@ pub fn VoiceControlBar() -> Node {
                                 onClick={(!is_mic_locked).then(|| Callback::new(|_: MouseEvent| voice_state_commands::toggle_self_mute()))}
                                 onContextMenu={menu_at_pointer(ControlMenu::Input)} disabled={is_mic_locked} aria-label={mute_label}
                                 aria-pressed={pressed(is_mute_pressed)} data-flx="voice.voice-control-bar.voice-control-bar-inner.button.undefined">
-                                {icon(if is_mute_pressed { MicrophoneSlashIcon::ICON } else { MicrophoneIcon::ICON }, Weight::Fill)}
+                                {icon(if is_mute_pressed { MicrophoneSlashIcon::ICON } else { MicrophoneIcon::ICON }, Weight::Fill, if is_mute_pressed { "" } else { "--2" })}
                             </button>
                         </div>
                     </FocusRing>
                 </Tooltip>
-                {caret(tr!("Input settings"), false, ControlMenu::Input, None,
+                {caret(tr!("Input settings"), false, ControlMenu::Input,
                     "voice.voice-control-bar.voice-control-bar-inner.settings-button.input-settings-click")}
             </div>
             <div className={styles::buttonContainer} data-flx="voice.voice-control-bar.voice-control-bar-inner.button-container.output-settings">
@@ -307,12 +296,12 @@ pub fn VoiceControlBar() -> Node {
                                 onContextMenu={menu_at_pointer(ControlMenu::Output)} disabled={signals.is_guild_deafened}
                                 aria-label={deafen_label} aria-pressed={pressed(is_deafen_pressed)}
                                 data-flx="voice.voice-control-bar.voice-control-bar-inner.button.undefined--2">
-                                {icon(if is_deafen_pressed { SpeakerSlashIcon::ICON } else { SpeakerHighIcon::ICON }, Weight::Fill)}
+                                {icon(if is_deafen_pressed { SpeakerSlashIcon::ICON } else { SpeakerHighIcon::ICON }, Weight::Fill, if is_deafen_pressed { "--3" } else { "--4" })}
                             </button>
                         </div>
                     </FocusRing>
                 </Tooltip>
-                {caret(tr!("Output settings"), false, ControlMenu::Output, None,
+                {caret(tr!("Output settings"), false, ControlMenu::Output,
                     "voice.voice-control-bar.voice-control-bar-inner.settings-button.output-settings-click")}
             </div>
             <div className={styles::buttonContainer} data-flx="voice.voice-control-bar.voice-control-bar-inner.button-container--2">
@@ -325,11 +314,11 @@ pub fn VoiceControlBar() -> Node {
                             onContextMenu={(!is_camera_disabled).then(|| menu_at_pointer(ControlMenu::Camera))}
                             disabled={is_camera_disabled} aria-label={&camera_label} aria-pressed={pressed(camera_on)}
                             data-flx="voice.voice-control-bar.voice-control-bar-inner.button.undefined--3">
-                            {icon(if camera_on { VideoCameraIcon::ICON } else { VideoCameraSlashIcon::ICON }, Weight::Fill)}
+                            {icon(if camera_on { VideoCameraIcon::ICON } else { VideoCameraSlashIcon::ICON }, Weight::Fill, if camera_on { "--5" } else { "--6" })}
                         </button>
                     </FocusRing>
                 </Tooltip>
-                {caret(tr!("Camera settings"), false, ControlMenu::Camera, None,
+                {caret(tr!("Camera settings"), false, ControlMenu::Camera,
                     "voice.voice-control-bar.voice-control-bar-inner.settings-button.camera-settings-click")}
             </div>
             <div className={styles::buttonContainer}
@@ -341,14 +330,13 @@ pub fn VoiceControlBar() -> Node {
                             onClick={(!is_share_disabled)
                                 .then(|| Callback::new(move |_: MouseEvent| toggle_screen_share(sharing, connection().connected())))}
                             onContextMenu={(!is_share_disabled).then(|| menu_at_pointer(ControlMenu::ScreenShare))}
-                            onFocus={near_by_focus} onPointerEnter={move |_: PointerEvent| near()}
                             disabled={is_share_disabled} aria-label={&share_label} aria-pressed={pressed(sharing)}
                             data-flx="voice.voice-control-bar.voice-control-bar-inner.button.undefined--4">
-                            {icon(MonitorArrowUpIcon::ICON, Weight::Bold)}
+                            {icon(MonitorArrowUpIcon::ICON, Weight::Bold, "--7")}
                         </button>
                     </FocusRing>
                 </Tooltip>
-                {caret(tr!("Screen share settings"), is_share_disabled, ControlMenu::ScreenShare, near_share,
+                {caret(tr!("Screen share settings"), is_share_disabled, ControlMenu::ScreenShare,
                     "voice.voice-control-bar.voice-control-bar-inner.settings-button.screen-share-settings-click")}
             </div>
             <Tooltip text={&more_label}>
@@ -356,7 +344,7 @@ pub fn VoiceControlBar() -> Node {
                     <button type="button" className={cx![styles::button, styles::buttonMoreOptions]}
                         onClick={|e: MouseEvent| open_control_menu(&e, ControlMenu::MoreOptions, true)} aria-label={&more_label}
                         aria-haspopup="menu" data-flx="voice.voice-control-bar.voice-control-bar-inner.button.more-options-click">
-                        {icon(DotsThreeIcon::ICON, Weight::Bold)}
+                        {icon(DotsThreeIcon::ICON, Weight::Bold, "--8")}
                     </button>
                 </FocusRing>
             </Tooltip>
@@ -367,7 +355,7 @@ pub fn VoiceControlBar() -> Node {
                     <button type="button" className={cx![styles::button, styles::buttonDisconnect]}
                         onClick={|_: MouseEvent| media_engine().disconnect_from_voice_channel(DisconnectReason::User)}
                         aria-label={&disconnect_label} data-flx="voice.voice-control-bar.voice-control-bar-inner.button.disconnect">
-                        {icon(PhoneXIcon::ICON, Weight::Fill)}
+                        {icon(PhoneXIcon::ICON, Weight::Fill, "--9")}
                     </button>
                 </FocusRing>
             </Tooltip>

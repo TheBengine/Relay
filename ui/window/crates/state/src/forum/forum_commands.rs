@@ -27,37 +27,7 @@ pub struct ForumTagInput {
     pub emoji_name: Option<Str>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct ForumDefaultReaction {
-    pub emoji_id: Option<Id>,
-    pub emoji_name: Option<Str>,
-}
-
 /// What is `None` stays as it is; `Some(None)` takes it away.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct ForumChannelPatch {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub topic: Option<Option<Str>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rate_limit_per_user: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_auto_archive_duration: Option<Option<u32>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_thread_rate_limit_per_user: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_reaction_emoji: Option<Option<ForumDefaultReaction>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_sort_order: Option<Option<u32>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_forum_layout: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_tag_setting: Option<Option<Str>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub available_tags: Option<Vec<ForumTagInput>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub flags: Option<u32>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForumPostInput {
     pub name: Str,
@@ -159,7 +129,7 @@ pub async fn create_forum_post(forum: &Channel, input: ForumPostInput) -> Result
     }
 }
 
-pub async fn update_forum_channel(forum: &Channel, patch: &ForumChannelPatch) -> Result<(), Error> {
+pub async fn update_forum_channel(forum: &Channel, patch: &(impl Serialize + ?Sized)) -> Result<(), Error> {
     assert_active(forum)?;
     ingest_channel(http::patch(endpoints::channel(forum.id)).json(patch).send().await?);
     Ok(())

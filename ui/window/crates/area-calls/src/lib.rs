@@ -9,6 +9,7 @@ pub mod components;
 pub mod engine;
 mod events;
 pub mod hooks;
+mod menus;
 pub mod participants_list;
 pub mod relay;
 mod slots;
@@ -21,5 +22,8 @@ pub fn register() {
     events::start();
     state::voice_call_layout::start();
     state::compact_voice_call_height::start();
+    state::voice_prompts::start();
+    state::pip::start();
     engine::media_engine::start();
+    relay::participant_volume_sync::start();
 }
