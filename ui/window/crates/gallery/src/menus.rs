@@ -35,6 +35,7 @@ pub const SCENES: &[Scene] = &[
     ("menus/tracking", || jsx! { <Moving /> }),
     ("menus/data", || page(|| jsx! { <Data /> })),
     ("menus/search", || page(search)),
+    ("menus/icons", all_icons),
     ("menus/sliders", || page(|| jsx! { <Sliders /> })),
 ];
 
@@ -257,4 +258,38 @@ fn Sliders() -> Node {
             <MenuItemSlider label="Fixed" value={50.0} disabled onChange={|_: f64| log("off")} />
         </MenuGroup>
     </> }
+}
+
+/// In the order of their names, plain and with everything one can ask of them.
+fn all_icons() -> Node {
+    use ui::action_menu::context_menu_icons::*;
+    macro_rules! each {
+        ($($name:ident),* $(,)?) => { jsx! { <>
+            $(<$name key={stringify!($name)} />)*
+            <EditIcon size={20} weight={icons::Weight::Bold} /><DeleteIcon size={20} weight={icons::Weight::Bold} className="mine" />
+            <SearchIcon size={24} weight={icons::Weight::Thin} className="mine" /><NextIcon className="mine" />
+            <BookmarkIcon filled /><FavoriteIcon filled /><CollapseCategoryIcon collapsed />
+        </> } };
+    }
+    each![
+        AcceptFriendRequestIcon, AddNoteIcon, AddReactionIcon, BanMemberIcon, BlockUserIcon, BookmarkIcon,
+        BulkTurnOffCameraIcon, CameraOffIcon, CameraOnIcon, CancelFriendRequestIcon, ChangeNicknameIcon,
+        ChangeStreamIcon, CheckIcon, ChevronRightIcon, CloseDMIcon, CloseIcon, CollapseCategoryIcon,
+        CollapseChevronIcon, CollapseIcon, CopyIcon, CopyIdIcon, CopyLinkIcon, CopyMediaIcon, CopyMessageTextIcon,
+        CopyTextIcon, CreateCategoryIcon, CreateChannelIcon, CreateIcon, DeafenIcon, DebugChannelIcon, DebugIcon,
+        DebugMessageIcon, DeleteIcon, DisconnectCallIcon, DisconnectIcon, DownloadMediaIcon, EditGroupIcon, EditIcon,
+        EditMessageIcon, EditProfileIcon, EditSimpleIcon, EndPollIcon, ExpandChevronIcon, ExpandIcon, FavoriteIcon,
+        FilterIcon, FocusIcon, ForwardIcon, GridViewIcon, GroupInvitesIcon, GuildDeafenIcon, GuildMuteIcon, HideIcon,
+        IgnoreFriendRequestIcon, InputDeviceIcon, InviteIcon, InviteToCommunityIcon, InvitesIcon, KickMemberIcon,
+        LeaveIcon, LoadingIcon, LocalDisableVideoIcon, LocalMuteIcon, MarkAsReadIcon, MarkAsUnreadIcon, MembersIcon,
+        MentionUserIcon, MessageUserIcon, MicrophoneOffIcon, MicrophoneOnIcon, MoreIcon, MoreOptionsVerticalIcon,
+        MuteIcon, NewGroupIcon, NextIcon, NotificationSettingsIcon, OpenInCommunityIcon, OpenLinkIcon,
+        OpenMediaLinkIcon, OutputDeviceIcon, OwnerCrownIcon, PinIcon, PopOutIcon, PreviousIcon, PrivacySettingsIcon,
+        RemoveAllReactionsIcon, RemoveFriendIcon, RemoveFromFavoritesIcon, RemoveFromGroupIcon, ReplyIcon,
+        ReportMessageIcon, RetryIcon, RevokeBanIcon, RingIcon, SearchIcon, SelfDeafenIcon, SelfMuteIcon,
+        SendFriendRequestIcon, SendInviteToCommunityIcon, SettingsIcon, SortIcon, SpeakMessageIcon, StopRingingIcon,
+        StopSpeakingIcon, SuppressEmbedsIcon, TimeoutIcon, TransferOwnershipIcon, TranslateIcon, TurnOffCameraIcon,
+        TurnOffStreamIcon, UndeafenIcon, UnfocusIcon, UserFilterIcon, VideoCallIcon, VideoSettingsIcon,
+        ViewDetailsIcon, ViewProfileIcon, ViewReactionsIcon, VoiceCallIcon,
+    ]
 }

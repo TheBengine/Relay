@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {CheckboxItem, ContextMenu, MenuGroupLabel, MenuItem as PlainItem, SubMenu} from '@app/features/ui/action_menu/ContextMenu';
+import * as MenuIcons from '@app/features/ui/action_menu/ContextMenuIcons';
 import {DataMenuRenderer} from '@app/features/ui/action_menu/DataMenuRenderer';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
 import {MenuGroups} from '@app/features/ui/action_menu/MenuGroups';
@@ -212,6 +213,16 @@ scene('menus/search', () => (
 			</>
 		)}
 	/>
+));
+
+const {CreateThreadIcon: _thread, CrosspostIcon: _crosspost, ...icons} = MenuIcons as Record<string, any>;
+scene('menus/icons', () => (
+	<>
+		{Object.keys(icons).sort().map((name) => { const Icon = icons[name]; return <Icon key={name} />; })}
+		<icons.EditIcon size={20} weight="bold" /><icons.DeleteIcon size={20} weight="bold" className="mine" />
+		<icons.SearchIcon size={24} weight="thin" className="mine" /><icons.NextIcon className="mine" />
+		<icons.BookmarkIcon filled /><icons.FavoriteIcon filled /><icons.CollapseCategoryIcon collapsed />
+	</>
 ));
 
 const Sliders = () => {
