@@ -238,3 +238,20 @@
 - The widths of the grey placeholder lines come from the channel's id, which Relay gives anew on each server: they differ between any two runs.
 - A dialog makes what is around it `inert`, but goes inside whatever holds an `aria-live` element. Until the search field (P9)
   stands in the header, `inert` therefore sits further out than in the saved screens.
+
+## Choices in `area-calls`
+
+P14 and P15 both live here: sharing needs the engine at every step, and an area may not use another. `area-sharing` stays empty.
+Compared in a real call between this window and the present one (`compare/screens.js`, `voice/*`): 13 screens of a voice channel and
+three of a direct call.
+
+- Only Relay's own engine. Left out: the browser's voice engine with its rooms, meshes, workers and statistics, stage channels, a call
+  in several places at once, sounds on entering, moving to another region, `VoiceSessionRestore`, a call without ringing (Relay always rings).
+- Windows of their own for a call are left out: Relay never offers them (`call_windows`). `POPPED_OUT_BAR` stays empty.
+- As in the present window: this device always counts as muted in `data-lk-audio-muted`, details say "Measuring…", no volume for the sound of a stream.
+- Watching a screen: three states instead of the source's machine; it has failed after 15 s without a picture (-2303) or when it cannot be attached (-2302).
+- `VoiceSettings` holds only how the call looks. The rest belongs to Relay's core.
+- The page of an incoming call is looked up each time. In the source it is lost for good when leftovers of popouts are swept while nobody
+  rings, and then a call rings without being seen.
+- Reasons for a blocked call know no server that sends mail.
+- Sheets for telephones and the pretended call of the developer menu are left out.

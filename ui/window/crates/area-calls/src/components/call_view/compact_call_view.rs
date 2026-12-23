@@ -67,8 +67,8 @@ pub fn CompactVoiceCallPlaceholder(
     let container_style = style! {
         "--compact-call-participant-count" => "0",
         "height" => height.map(px),
-        "minHeight" => height.map(|_| px(COMPACT_VOICE_CALL_HEIGHT_MIN)),
-        "maxHeight" => height.map(|_| px(resize.max_height)),
+        "min-height" => height.map(|_| px(COMPACT_VOICE_CALL_HEIGHT_MIN)),
+        "max-height" => height.map(|_| px(resize.max_height)),
         "--compact-call-height" => height.map(rounded_px),
         "--compact-call-audio-avatar-padding-top" => rounded_px(around.top),
         "--compact-call-audio-avatar-padding-bottom" => rounded_px(around.bottom),
@@ -187,8 +187,8 @@ pub fn CompactVoiceCallView(
         "--compact-call-audio-avatar-padding-bottom" => rounded_px(around.bottom),
         "--compact-call-edge-gradient-extension" => rounded_px(around.gradient_extension),
         "height" => chosen.map(px),
-        "minHeight" => chosen.map(|_| px(COMPACT_VOICE_CALL_HEIGHT_MIN)),
-        "maxHeight" => chosen.map(|_| px(resize.max_height)),
+        "min-height" => chosen.map(|_| px(COMPACT_VOICE_CALL_HEIGHT_MIN)),
+        "max-height" => chosen.map(|_| px(resize.max_height)),
     };
     let is_full = fullscreen.is_fullscreen;
     let toggle_fullscreen = Callback::new(with!((fullscreen, on_fullscreen) move |()| match &on_fullscreen {
