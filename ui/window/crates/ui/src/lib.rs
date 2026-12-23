@@ -26,6 +26,7 @@ pub mod nagbar;
 pub mod radio_group;
 pub mod relay_dialogs;
 pub mod resizable_pane;
+pub mod searchable_list_popout;
 pub mod segmented_tabs;
 pub mod state;
 pub mod stepped_carousel;
