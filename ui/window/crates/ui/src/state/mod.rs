@@ -2,4 +2,7 @@
 
 //! `features/ui/state`: what the controls remember, of `ui-base` and here.
 
+pub mod context_menu;
+pub mod layer_manager;
+
 pub use ui_base::state::*;

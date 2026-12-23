@@ -48,19 +48,21 @@ pub enum ScrollAxis {
 pub fn Scroller(
     #[default(ScrollAxis::Vertical)] orientation: ScrollAxis,
     fade: bool,
+    #[default("scroll")] overflow: &'static str,
     class_name: Option<Str>,
+    content_class_name: Option<Str>,
     children: Node,
     #[rest] rest: Attrs,
 ) -> Node {
     use css::Scroller as styles;
-    let _ = fade;
+    let _ = (fade, overflow);
     let horizontal = orientation == ScrollAxis::Horizontal;
     let (x, y) = if horizontal { ("auto", "hidden") } else { ("hidden", "auto") };
     jsx! {
         <div role="group" className={cx![styles::scrollerWrap, (horizontal, styles::horizontal)]} data-flx="ui.scroller.group">
             <div role="group" data-fluxer-scroll-container="true" className={cx![styles::scroller, class_name]}
                 style={style! { "overflow-y" => y, "overflow-x" => x }} dir={horizontal.then_some("ltr")} tabIndex={-1} {..rest}>
-                <div className={styles::scrollerChildren} data-flx="ui.scroller.scroller-children">{children}</div>
+                <div className={cx![content_class_name, styles::scrollerChildren]} data-flx="ui.scroller.scroller-children">{children}</div>
             </div>
         </div>
     }
