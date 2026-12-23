@@ -25,6 +25,8 @@ pub fn start() {
 
 fn use_last_location_persistence(pathname: &str) {
     let account = session().account_key().filter(|_| session().state() == State::Authenticated);
+    // `Accounts.isViewLive`: before the person is known, the page is only on its way to where they were.
+    let account = account.filter(|_| state::users().is_current_user_hydrated());
     let pathname = Str::from(pathname.to_string());
     use_effect((account.clone(), pathname.clone()), move || {
         if account.is_some() && (routes::is_channel_route(&pathname) || routes::is_special_page(&pathname)) {
