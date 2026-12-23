@@ -3,8 +3,7 @@
 
 use super::guild_expressions::{use_expressions, FetchStatus};
 use crate::expressions::contain_image::can_use_file;
-use crate::expressions::sticker_grid_item::StickerGridItem;
-use crate::expressions::sticker_modals::AddGuildStickerModal;
+use crate::expressions::add_guild_sticker_modal::AddGuildStickerModal;
 use crate::expressions::upload_area::{UploadDropZone, UploadSlotInfo};
 use crate::said;
 use base::rules::assets::Asset;
@@ -13,11 +12,14 @@ use base::{texts, tr, Id};
 use css::GuildStickersTab as styles;
 use icons::{MagnifyingGlassIcon, WarningCircleIcon, Weight};
 use shared::expressions::file_picker::open_file_picker;
+use shared::expressions::sticker_grid_item::StickerGridItem;
 use shared::expressions::upload::unsupported_file_type;
 use shared::match_sorter::match_sorter;
 use shared::messaging::use_near_viewport::{ScrollSurfaceResolver, NEAR_VIEWPORT_SURFACE};
 use state::emoji::emoji_sticker_layout::{emoji_sticker_layout, StickerViewMode};
+use state::expressions::guild_sticker::GuildSticker;
 use state::guilds;
+use std::rc::Rc;
 use ui::commands::modal_commands;
 use ui::components::form::Input;
 use ui::components::spinner::Spinner;
@@ -102,7 +104,7 @@ pub fn GuildStickersTab(guild_id: Id) -> Node {
     let is_empty = found.is_empty();
     let items: Vec<Node> = found.into_iter().map(|sticker| {
         let (id, can_modify) = (sticker.id, stickers.can_modify(sticker.user.value()));
-        jsx! { <StickerGridItem key={id} guildId={guild_id} sticker={sticker} canModify={can_modify} onUpdate={refresh.clone()} /> }
+        jsx! { <StickerGridItem key={id} sticker={Rc::new(GuildSticker::new(guild_id, &sticker))} canModify={can_modify} onUpdate={refresh.clone()} /> }
     }).collect();
     let density = if view_mode == StickerViewMode::Compact { styles::compactGrid } else { styles::cozyGrid };
     jsx! {

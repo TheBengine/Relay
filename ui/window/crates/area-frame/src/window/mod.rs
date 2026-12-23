@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod app;
+pub mod app_notification_badge;
 mod boot;
 pub mod connect;
-pub mod app_notification_badge;
 pub mod document_title;
 pub mod use_window_event_listeners;
 #[allow(clippy::module_inception)]

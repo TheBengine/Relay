@@ -121,7 +121,7 @@ pub fn CustomStatusModal() -> Node {
             close.run();
             true
         });
-        slots::EMOJI_PICKER.call(EmojiPick { on_select: Callback::new(on_select), on_close: close })
+        slots::EMOJI_PICKER.call(EmojiPick { on_select: Callback::new(on_select), on_close: close, channel: None, as_reaction: false })
     };
     let picker_label = if emoji_preview.is_some() { tr!("Change emoji") } else { tr!("Choose an emoji") };
     let left = jsx! {

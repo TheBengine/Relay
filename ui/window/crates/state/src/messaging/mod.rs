@@ -47,6 +47,7 @@ pub mod reaction_commands;
 pub mod reaction_users_state_machine;
 pub mod reaction_utils;
 pub mod retry_after_utils;
+pub mod spellcheck;
 pub mod saved_message_commands;
 pub mod saved_messages;
 pub mod send_error;

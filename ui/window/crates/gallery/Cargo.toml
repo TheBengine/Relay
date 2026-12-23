@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 area-media.workspace = true
 area-pickers.workspace = true
+area-community.workspace = true
 area-messages.workspace = true
 base.workspace = true
 css.workspace = true

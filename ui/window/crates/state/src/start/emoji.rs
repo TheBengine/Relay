@@ -13,7 +13,6 @@ pub fn start() {
     emoji::sticker_picker::start();
 
     expressions::favorite_gif::start();
-    search::url_template_providers::start();
     expressions::favorite_gif_import::start();
 
     register("ExpressionMetadata", || expression_metadata().reset());

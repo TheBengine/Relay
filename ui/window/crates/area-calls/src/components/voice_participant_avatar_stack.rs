@@ -19,7 +19,7 @@ fn VoiceParticipantPopoutRow(entry: VoiceParticipantAvatarEntry, guild: Option<I
     let user = entry.user.id;
     let row = jsx! {
         <div className={styles::popoutRow} role="button" tabIndex={0}
-            onContextMenu={with!((entry) move |e: MouseEvent| open_entry_menu(&e, &entry, guild, channel))}
+            onContextMenu={with!((entry) move |e: MouseEvent| open_entry_menu(&e, &entry, guild))}
             aria-label={tr!("View profile for {displayName}", displayName = &name)}
             data-flx="voice.voice-participant-avatar-list.voice-participant-popout-row.popout-row.context-menu">
             <div className={styles::popoutRowAvatar} data-flx="voice.voice-participant-avatar-list.voice-participant-popout-row.popout-row-avatar">
@@ -64,7 +64,7 @@ pub fn VoiceParticipantSpeakingAvatarStack(
         event.prevent_default();
         event.stop_propagation();
         if let Some(entry) = entries.get(index) {
-            open_entry_menu(&event, entry, guild, channel);
+            open_entry_menu(&event, entry, guild);
         }
     }));
     let render = Callback::new(with!((entries) move |(user, size, index): (Rc<User>, u32, usize)| {

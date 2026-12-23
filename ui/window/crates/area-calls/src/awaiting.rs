@@ -13,59 +13,6 @@ use std::rc::Rc;
 use ui::commands::context_menu_commands;
 use view::prelude::*;
 
-/// Where a menu about somebody in a call was opened.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MenuSurface {
-    ParticipantList,
-    CallTile,
-    CallAvatar,
-    ParticipantAvatarList,
-}
-
-/// What the menu is about.
-#[derive(Clone, PartialEq)]
-pub enum MenuSource {
-    Participant,
-    /// Of a person whose camera or shared screen comes to the front on "Focus".
-    ParticipantWithCamera,
-    ParticipantWithScreenShare,
-    Camera,
-    OwnScreenShare,
-    UnwatchedScreenShare { on_watch: Callback },
-    WatchedScreenShare { has_audio: bool, on_stop_watching: Callback },
-}
-
-/// Several connections of one person in one tile.
-#[derive(Clone)]
-pub struct DeviceGroup {
-    pub hidden_connection_count: usize,
-    pub device_connection_count: usize,
-    pub is_expanded: bool,
-    pub on_toggle: Callback,
-}
-
-/// `VoiceParticipantContextMenu`
-#[derive(Clone)]
-pub struct VoiceParticipantMenu {
-    pub user: Rc<User>,
-    pub participant_name: Str,
-    pub guild: Option<Id>,
-    pub channel: Option<Id>,
-    pub connection: Option<Str>,
-    pub surface: MenuSurface,
-    pub source: MenuSource,
-    pub is_grouped_item: bool,
-    pub is_parent_grouped_item: bool,
-    pub group_contains_local_connection: bool,
-    pub device_group: Option<DeviceGroup>,
-}
-
-pub fn open_voice_participant_menu(event: &MouseEvent, menu: VoiceParticipantMenu) {
-    event.prevent_default();
-    event.stop_propagation();
-    let _ = menu;
-}
-
 /// `StreamWatchHoverPopout`: a small picture of the shared screen beside its only child.
 pub fn with_stream_watch_hover(enabled: bool, stream_key: Str, guild: Option<Id>, channel: Option<Id>, child: Node) -> Node {
     let _ = (enabled, stream_key, guild, channel);
