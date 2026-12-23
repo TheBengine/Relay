@@ -12,7 +12,7 @@ use crate::read_state::read_state_ack_machine::{resolve_read_state_ack_decision,
 use crate::read_state::read_state_ack_queue::{FlushMode, ReadStateAckQueue};
 use crate::read_state::read_state_entry::ReadStateEntry;
 use crate::read_state::read_states_shared::*;
-use crate::{channel_threads, channels, guilds, notification_auto_ack};
+use crate::{channel_threads, channels, guilds, messaging_messages, notification_auto_ack};
 use base::wire;
 use base::Id;
 use host::http::{self, Error};
@@ -298,9 +298,9 @@ impl ReadStatesStore {
     pub fn get_oldest_unread_jump_target_id(&self, channel_id: Id) -> Option<Id> {
         let state = self.unread_state(channel_id)?;
         let Some(ack_message_id) = state.ack_message_id() else { return state.oldest_unread_message_id() };
-        let messages = get_messages(channel_id);
+        let messages = messaging_messages().get_messages(channel_id);
         let boundary_loaded =
-            !messages.has_more_before || messages.buffered.iter().any(|message| message.id <= ack_message_id);
+            !messages.has_more_before || messages.buffered().any(|message| message.id <= ack_message_id);
         state.oldest_unread_message_id().filter(|_| boundary_loaded).or(Some(ack_message_id))
     }
 

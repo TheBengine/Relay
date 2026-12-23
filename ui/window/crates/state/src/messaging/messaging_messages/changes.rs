@@ -130,8 +130,8 @@ impl MessagingMessagesStore {
     }
 
     /// After [`users`] knows of it.
-    pub fn handle_user_update(&self, user: &wire::User) -> bool {
-        self.patch_author(user.id, None)
+    pub fn handle_user_update(&self, user_id: Id) -> bool {
+        self.patch_author(user_id, None)
     }
 
     pub fn handle_guild_member_update(&self, guild_id: Id, member: &wire::Member) -> bool {

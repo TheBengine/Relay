@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/read_state/commands/ReadStateCommands.ts
 
-use crate::read_state::read_states_shared::{chunk_entries, get_messages};
-use crate::{channels, read_states};
+use crate::read_state::read_states_shared::chunk_entries;
+use crate::{channels, messaging_messages, read_states};
 use base::Id;
 use host::http::Error;
 use host::log::Logger;
@@ -17,12 +17,12 @@ pub struct BulkAckEntry {
 }
 
 fn previous_readable_message_id(channel_id: Id, message_id: Id) -> Option<Id> {
-    let messages = get_messages(channel_id).list;
-    let Some(index) = messages.iter().position(|message| message.id == message_id) else {
+    let messages = messaging_messages().get_messages(channel_id);
+    let Some(index) = messages.index_of(message_id) else {
         LOGGER.debug("Message not found in cache; skipping mark-as-unread request");
         return None;
     };
-    let previous = index.checked_sub(1).and_then(|index| messages.get(index));
+    let previous = index.checked_sub(1).and_then(|index| messages.at_index(index));
     Some(previous.map_or_else(|| message_id.previous_millisecond(), |message| message.id))
 }
 

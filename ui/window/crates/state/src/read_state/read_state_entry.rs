@@ -6,13 +6,13 @@ use crate::read_state::read_state_entry_status_machine::{
     resolve_read_state_entry_status, ReadStateEntryStatusInput, ReadStateEntryStatusModel,
 };
 use crate::read_state::read_state_mention_machine::{resolve_read_state_mention, ReadStateMentionInput};
-use crate::read_state::read_states_shared::{
-    compare_message_ids, get_messages, get_messages_including_deferred, snowflake_timestamp, LoadedMessages,
-};
-use crate::{channels, guild_members, guilds, relationships, thread_memberships, user_guild_settings, users, Message};
+use crate::messaging::channel_messages::ChannelMessages;
+use crate::read_state::read_states_shared::{compare_message_ids, snowflake_timestamp};
+use crate::{channels, guild_members, guilds, messaging_messages, relationships, thread_memberships, user_guild_settings, users, Message};
 use base::constants::channel_constants::channel_types;
 use base::{wire, Id, Str};
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 /// What was read in one channel. Nothing here tells when it changes: `read_states().version()` does.
 #[derive(Debug)]
@@ -177,8 +177,8 @@ impl ReadStateEntry {
         channel.kind == channel_types::DM && channel.recipient_id().is_some_and(|id| relationships().is_blocked(id))
     }
 
-    fn loaded_messages(&self) -> LoadedMessages {
-        get_messages_including_deferred(self.channel_id).unwrap_or_else(|| get_messages(self.channel_id))
+    fn loaded_messages(&self) -> Rc<ChannelMessages> {
+        messaging_messages().get_messages(self.channel_id)
     }
 
     /// Counts again from the messages that are loaded.
@@ -204,7 +204,7 @@ impl ReadStateEntry {
         let mut after_ack = None;
         let mut oldest_unread = None;
         let mut loaded_unread_count = 0;
-        for message in &messages.buffered {
+        for message in messages.buffered() {
             if !found_ack_message {
                 found_ack_message = Some(message.id) == ack;
             } else if after_ack.is_none() {
@@ -225,7 +225,7 @@ impl ReadStateEntry {
         }
         let has_unread_boundary = found_ack_message || loaded_older_messages || !messages.has_more_before;
         let estimated =
-            !messages.has_newest_messages || (!has_unread_boundary && messages.list.len() == loaded_unread_count as usize);
+            !messages.has_newest_messages() || (!has_unread_boundary && messages.length() == loaded_unread_count as usize);
         self.estimated.set(estimated);
         self.set_unread_count(if estimated { previous_unread_count.max(loaded_unread_count) } else { loaded_unread_count });
         let kept = previous_oldest_unread_message_id.filter(|_| estimated && self.unread_count() > 0);
@@ -237,7 +237,7 @@ impl ReadStateEntry {
             return None;
         }
         let messages = self.loaded_messages();
-        if !messages.has_newest_messages {
+        if !messages.has_newest_messages() {
             return None;
         }
         if !self.has_mentions() {
@@ -245,7 +245,7 @@ impl ReadStateEntry {
         }
         let me = users().get_current_user().map(|user| user.id);
         let mut remaining = self.mention_count();
-        for candidate in messages.buffered.iter().rev() {
+        for candidate in messages.buffered().rev() {
             if remaining > 0 && Some(candidate.author.id) != me {
                 remaining -= 1;
             } else if remaining == 0 {
@@ -305,10 +305,10 @@ impl ReadStateEntry {
         }
         let is_private = self.is_private();
         let messages = self.loaded_messages();
-        let counts = |message: &&std::rc::Rc<Message>| {
+        let counts = |message: &&Rc<Message>| {
             message.id.timestamp() > ack_timestamp && self.should_mention_for_record(message, user.id, is_private)
         };
-        messages.buffered.iter().filter(counts).count() as u32
+        messages.buffered().filter(counts).count() as u32
     }
 
     /// Is what was read here behind the newest message?

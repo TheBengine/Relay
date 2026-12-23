@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn pages_come_in_order() {
-        let next = |now: &ReactionUsersSnapshot, event| transition_reaction_users_snapshot(now, event);
+        let next = transition_reaction_users_snapshot;
         let start = create_reaction_users_snapshot(0);
         let added = next(&start, ReactionUsersEvent::UserAdd { user: Rc::new(User::new(&people(&[9])[0])) }).unwrap();
         let first = next(&added, ReactionUsersEvent::FetchPending).unwrap();

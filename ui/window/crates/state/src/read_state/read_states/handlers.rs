@@ -4,7 +4,6 @@
 //! What the server, the loaded messages and the person do to the read states.
 
 use super::*;
-use crate::channel::dimension::dimension;
 use crate::read_state::quiet_stage_message::is_quiet_stage_message;
 use crate::read_state::read_state_ack_journal::journaled_ack_newer_than;
 use crate::read_state::read_state_incoming_message_machine::{
@@ -13,7 +12,7 @@ use crate::read_state::read_state_incoming_message_machine::{
 use crate::read_state::read_state_server_ack_machine::{
     resolve_read_state_server_ack_decision, ReadStateServerAckDecision, ReadStateServerAckInput,
 };
-use crate::{initialization, relationships, users};
+use crate::{initialization, messaging_messages, relationships, users};
 use base::constants::channel_constants::{
     channel_types, message_types, GUILD_TEXT_BASED_CHANNEL_TYPES, TEXT_BASED_CHANNEL_TYPES,
 };
@@ -21,6 +20,7 @@ use base::constants::thread_constants::{THREAD_FEATURE_CHANNEL_TYPES, THREAD_ONL
 use base::Str;
 use host::gateway::event;
 use std::collections::{BTreeMap, HashSet};
+use ui_base::state::dimension::dimension;
 
 fn is_text_or_thread(kind: u32) -> bool {
     TEXT_BASED_CHANNEL_TYPES.contains(&kind) || THREAD_FEATURE_CHANNEL_TYPES.contains(&kind)
@@ -143,9 +143,7 @@ impl ReadStatesStore {
     }
 
     pub fn handle_load_messages(&self, channel_id: Id, is_after: bool, messages: &[wire::Message]) {
-        let boundary = is_reconciling_seeded_window(channel_id).then(|| self.capture_unread_boundary(channel_id)).flatten();
         self.apply_loaded_messages(channel_id, is_after.then_some(messages.len() as u32));
-        self.restore_unread_boundary(channel_id, boundary);
         self.notify_change(Changed::Channel(channel_id));
     }
 
@@ -198,18 +196,18 @@ impl ReadStatesStore {
     fn apply_loaded_messages(&self, channel_id: Id, appended_after_count: Option<u32>) {
         let state = self.get(channel_id);
         state.messages_loaded.set(true);
-        let messages = get_messages(channel_id);
-        let newest = messages.list.last().map(|message| message.id);
+        let messages = messaging_messages().get_messages(channel_id);
+        let newest = messages.last().map(|message| message.id);
         if newest > state.last_message_id() {
             state.set_last_message_id(newest);
         }
         let ack = state.ack_message_id();
         let landed_on_ack = ack.is_some() && messages.jump_destination_id == ack;
-        if state.has_unread() || messages.has_newest_messages || landed_on_ack {
+        if state.has_unread() || messages.has_newest_messages() || landed_on_ack {
             state.rebuild(None, false);
             self.clear_unread_state_if_read(&state);
         } else if let Some(count) = appended_after_count {
-            if ack.is_some_and(|ack| messages.buffered.iter().any(|message| message.id == ack)) {
+            if ack.is_some_and(|ack| messages.has(ack, true)) {
                 state.set_unread_count(state.unread_count() + count);
                 if state.oldest_unread_message_id().is_none() {
                     state.rebuild(None, false);
