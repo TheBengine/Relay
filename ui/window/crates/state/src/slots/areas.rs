@@ -577,13 +577,20 @@ pub struct SidebarThreads {
 /// A field with another `key` around it starts again from its `value`.
 #[derive(Clone)]
 pub struct RichTextField {
-    pub channel: Rc<Channel>,
+    /// `None`: only emojis are suggested.
+    pub channel: Option<Rc<Channel>>,
+    /// `flags_for` of what the text may hold.
+    pub markdown_flags: u32,
+    pub disabled: bool,
+    /// The suggestions stand above this instead of the field.
+    pub anchor: Option<ElementRef>,
     pub value: Str,
     pub placeholder: Str,
     pub max_length: i32,
     pub class_name: Str,
     pub id: Str,
     pub labelled_by: Str,
+    pub described_by: Option<Str>,
     pub error_id: Option<Str>,
     pub field: Ref<Option<RichTextFieldHandle>>,
     pub on_change: Callback<Str>,

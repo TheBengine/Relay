@@ -247,6 +247,15 @@
   come back with the attributes they were put on run once.
 - `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
 
+## people/ and settings/ beside the present window
+
+Both windows driven through the same screens in the same order (23 Dec): 26 `people/` and 30 finished `settings/` screens hold the same elements. What still differs, and why it stays:
+
+- The menu of the microphone button focuses its slider at once. The present window does so from the second opening on; at the first its content is still being loaded.
+- With the password window open, what lies behind it is out of the Tab order already; in the present window it is only behind the window's focus trap. Nobody can notice.
+- Scroll thumbs in the settings differ by up to 2 %, in the present window from one run to the next too: it measures while the window is still growing.
+- Not compared: appearance, themes, chat, accessibility, language, shortcuts and advanced settings, which were still being written.
+
 ## Choices in `area-profiles`
 
 - Left out, as Relay has none of it: copying ids, dates of joining, menus of webhooks, connections, editing on a phone, the
