@@ -21,6 +21,8 @@ pub enum Part {
     Text { text: String, class: Option<&'static str>, marks: Vec<&'static str> },
     /// With its place in UTF-16.
     Swatch(Swatch, usize),
+    /// A letter that is not seen by itself.
+    Special(char),
     Fold(String),
 }
 
@@ -37,6 +39,13 @@ pub struct Line {
 pub struct Mark {
     pub at: Range<usize>,
     pub class: &'static str,
+}
+
+/// As in CodeMirror's `highlightSpecialChars`.
+fn is_special(c: char) -> bool {
+    matches!(c, '\0'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{7f}'..='\u{9f}' | '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}'
+        | '\u{200f}' | '\u{2028}' | '\u{2029}' | '\u{202d}' | '\u{202e}' | '\u{2066}' | '\u{2067}' | '\u{2069}' | '\u{feff}'
+        | '\u{fff9}'..='\u{fffc}')
 }
 
 fn class_of(kind: Kind) -> Option<&'static str> {
@@ -125,6 +134,16 @@ pub fn lines(text: &str, tree: &Tree, folds: &[Range<usize>], marks: &[Mark], sw
                     to = to.min(mark.at.start);
                 }
             }
+            match text[at..to].find(is_special) {
+                Some(0) => {
+                    let special = text[at..].chars().next().unwrap_or_default();
+                    parts.push(Part::Special(special));
+                    at += special.len_utf8();
+                    continue;
+                }
+                Some(before) => to = at + before,
+                None => {}
+            }
             parts.push(Part::Text { text: text[at..to].to_owned(), class, marks: around });
             at = to;
         }
@@ -184,6 +203,7 @@ mod tests {
                 format!("{text}[{name}]")
             }
             Part::Swatch(swatch, at) => format!("<{} {at}>", swatch.color),
+            Part::Special(_) => "•".to_owned(),
             Part::Fold(_) => "…".to_owned(),
         });
         parts.collect()
