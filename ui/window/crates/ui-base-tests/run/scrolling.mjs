@@ -2,7 +2,7 @@
 // Scroller.tsx, ScrollManager.ts... in this browser: `ORACLE=<bundle>` runs the
 // same scripts against a page made from the source and saves what it saw.
 import fs from 'node:fs'; import path from 'node:path';
-import {test, is, page, log} from './harness.mjs';
+import {test, is, page, log, oracle} from './harness.mjs';
 const assets = path.join(process.env.RW_HOME ?? '/tmp/rw/kit', 'web/assets');
 const sheet = fs.readdirSync(assets).filter(f => f.endsWith('.css')).find(f => fs.readFileSync(path.join(assets, f), 'utf8').includes('module__scrollerWrap'));
 if (process.env.ORACLE) await page.route('**/ui_base_tests.js', r => r.fulfill({path: process.env.ORACLE, contentType: 'text/javascript'}));
@@ -76,3 +76,62 @@ await test('virtual list', async () => {
 		['wheel up', async () => { for (let i = 0; i < 12; i++) { await mouse.wheel(0, -200); await wait(30); } await wait(300); }],
 	], () => page.evaluate(() => { const list = document.querySelector('#list'); return `${document.querySelector('.mine').scrollTop} ${list.style.height} ${[...list.children].map(row => `${row.dataset.index}:${row.style.transform.slice(11, -1)}`).join(' ')}`; }));
 });
+
+// The message column: the original manager in a frame beside the new one; both get the same messages and commands.
+const E = 4194304n * 100000n, id = n => String(E + BigInt(n) * 4194304n), rows = (from, to, h = n => 40 + n * 37 % 90) => { const all = []; for (let n = from; n < to; n++) all.push({id: id(n), h: h(n)}); return all; };
+await test('messages', async () => {
+	await oracle('scrolling', {load: false}); await styles();
+	const first = {channel: '5', messages: rows(100, 150), before: true};
+	await page.evaluate(async ({model, href}) => {
+		const frame = Object.assign(document.createElement('iframe'), {id: 'original', src: '/', style: 'position:fixed;left:400px;top:0;width:400px;height:700px;border:0'}); document.body.append(frame); await new Promise(r => frame.onload = r);
+		const w = window.w = frame.contentWindow, d = w.document; d.body.style.margin = 0; d.documentElement.classList.add('window-focused'); const link = Object.assign(d.createElement('link'), {rel: 'stylesheet', href}); d.head.append(link); await new Promise(r => link.onload = r);
+		await w.eval(`import('/oracle/scrolling.js').then(o => { window.o = o; })`); w.model = JSON.parse(model); w.o.show('messages', d.querySelector('main'));
+		for (const x of [w, window]) x.addEventListener('focusin', e => { x.last = e.target; });
+		t.scrolling_model(model); t.show('messages', document.querySelector('main'));
+	}, {model: JSON.stringify(first), href: `/web/assets/${sheet}`});
+	let model = first, ticket = 0; const seen = [];
+	const send = detail => page.evaluate(detail => { for (const x of [w, window]) { x.last?.isConnected && x.last.focus({preventScroll: true}); x.dispatchEvent(new x.CustomEvent('cmd', {detail})); } }, detail);
+	/** `about`: a height that changes in the middle of a glide is met at another pixel by each. */
+	const like = (a, b, about) => { const [x, y] = [a, b].map(v => v.split(/(-?\d+)/)); return x.length === y.length && x.every((part, i) => part === y[i] || (about && Math.abs(part - y[i]) <= 2)); };
+	const both = async (step, act, settle = 60, about = false) => { await act?.(); await wait(settle);
+		const [want, got] = await page.evaluate(() => [[w, w.o, () => w.o.state()], [window, t, () => t.scrolling_state()]].map(([x, m, state]) => { const s = x.document.querySelector('.mine'), a = x.last;
+			return `${s.scrollTop} of ${s.scrollHeight} | ${state()} | ${m.take_log()} | ${a?.dataset?.messageId ?? '-'}`; }));
+		seen.push(`${step}: ${want}`); if (!like(want, got, about)) throw Error(`${step}\n     got  ${got}\n     want ${want}\n     after ${seen.slice(-4, -1).join('\n           ')}`); };
+	const set = patch => { model = {...model, ...patch}; return send('model ' + JSON.stringify(model)); };
+	const drop = {jump: undefined, highlight: false, landed: false, offset: 0, instant: false};
+	const jump = async (name, patch, settle = 1900) => { await both(name, () => set({...drop, ticket: ++ticket, ...patch}), settle); await both(`${name}, target cleared`, () => set(drop), 300); };
+	const at = n => both(`at ${n}`, () => send(`to ${n}`), 300);
+	await both('opens at the end', () => {}, 300);
+	await both('a message comes', () => set({messages: rows(100, 151)}));
+	await both('it grows', () => send(`height ${id(150)} 300px`)); await both('one above grows', () => send(`height ${id(120)} 400px`));
+	await at(3000); await both('grows above the view', () => send(`height ${id(101)} 250px`)); await both('grows below the view', () => send(`height ${id(149)} 250px`)); await both('shrinks above', () => send(`height ${id(101)} 20px`));
+	await both('a message comes meanwhile', () => set({messages: rows(100, 152)}));
+	await both('lower', () => set({height: 300})); await both('higher', () => set({height: 450})); await at(1500); await at(1000);
+	await both('loads older', () => set({loading: true})); await both('older are here', () => set({loading: false, messages: rows(50, 152)}), 300);
+	await at(900); await both('loads', () => set({loading: true})); await both('at the top while loading', () => send('to 100')); await both('the last older ones', () => set({loading: false, before: false, messages: rows(20, 152)}), 300); await both('settled', null, 300);
+	await at(0); await both('nothing older', () => set({loading: true})); await both('load without news', () => set({loading: false}), 300);
+	await both('to the end', () => send('bottom'), 300); await both('lower at the end', () => set({height: 380})); await both('higher at the end', () => set({height: 500})); await both('nearly at the end', async () => { const max = await page.evaluate(() => { const s = document.querySelector('.mine'); return s.scrollHeight - s.offsetHeight; }); await send(`to ${max - 40}`); }, 300);
+	await both('a message comes nearly at the end', () => set({messages: rows(20, 153)})); await at(5000); await both('smoothly to the end', () => send('bottom smooth'), 1900);
+	await at(2000); await both('sends', () => set({messages: rows(20, 154), sending: true})); await both('sent', () => set({sending: false})); await both('page back', () => send('back smooth'), 1900); await both('page forward', () => send('forward'), 300);
+	await at(4000); await jump('jumps', {jump: id(30), highlight: true}); await jump('jumps at once', {jump: id(120), instant: true, highlight: true}); await jump('jumps beside', {jump: id(60), offset: 2}); await jump('jumps to one that is gone', {jump: String(BigInt(id(80)) + 5n), highlight: true}); await jump('to the start', {jump: '5', highlight: true});
+	await jump('jumps far away', {jump: id(1025), messages: rows(1000, 1050), before: true, after: true}); await jump('jumps back', {jump: id(525), messages: rows(500, 550)});
+	await both('loads newer', async () => { await send('to 99999'); }, 300); await both('newer loading', () => set({loading: true})); await both('newer are here', () => set({loading: false, messages: rows(500, 600)}), 300); await both('to the present', () => send('bottom')); await jump('present', {landed: true, messages: rows(2000, 2050), after: false});
+	await jump('jump while loading', {jump: id(1500), loading: true}, 300); await jump('then there', {jump: id(1500), loading: false, messages: rows(1480, 1530), after: true, highlight: true});
+	await both('jump and grow', async () => { await set({...drop, ticket: ++ticket, jump: id(1482)}); await wait(80); await send(`height ${id(1481)} 700px`); }, 1900, true); await at(1200); await both('jump called off', async () => { await set({...drop, ticket: ++ticket, jump: id(1525)}); await send('cancel'); }, 400); await both('nothing to call off', async () => { await set(drop); await send('cancel'); });
+	await both('the wheel ends a jump', async () => { await set({...drop, ticket: ++ticket, jump: id(1525)}); await page.evaluate(() => { for (const x of [w, window]) x.document.querySelector('.mine').dispatchEvent(new x.WheelEvent('wheel', {bubbles: true, deltaY: 1})); }); }, 400, true); await set(drop); await at(1200);
+	await both('return', async () => { await set({back: id(1490)}); await send('return'); }); await both('return from here', async () => { await set({at: id(1490)}); await send('return'); }); await both('no return', async () => { await set({back: undefined}); await send('return'); });
+	await both('focus', () => send(`focus ${id(1510)}`)); await both('focus further', () => send(`focus ${id(1515)}`)); await both('grows with focus', () => send(`height ${id(1505)} 333px`)); await both('keyboard loads', async () => { await send('keyboard on'); await send('more after'); }); await both('keyboard loading', () => set({loading: true})); await both('keyboard loaded', () => set({loading: false, messages: rows(1480, 1580)}), 300); await send('keyboard off');
+	await both('focus anchor', () => set({focus: id(1570)}), 300); await both('no focus anchor', () => set({focus: undefined}));
+	await both('edits', async () => { await at(2500); await send('edit on'); await set({height: 420}); await send('edit off'); });
+	const other = {...drop, channel: '6', messages: rows(100, 150), before: false, after: false, ready: true};
+	await both('another channel', () => set(other), 400); await at(700); await both('back to the first', () => set({...drop, channel: '5', messages: rows(1480, 1580), before: true, after: true}), 400); await both('the other again', () => set(other), 400);
+	await both('a channel that loads', () => set({channel: '8', ready: false, messages: [], before: true}), 300); await both('its messages', () => set({ready: true, messages: rows(100, 150)}), 300);
+	await both('opens at unread', () => set({channel: '9', unread: id(120), messages: rows(100, 150)}), 400); await both('read', () => set({unread: undefined})); await both('opens at a jump', () => set({channel: '10', jump: id(110), ticket: ++ticket, highlight: true}), 400);
+	await both('older kept back', () => set({...drop, channel: '11', deferred: 30}), 400); await at(1500); await both('they come', () => set({deferred: 0, messages: rows(70, 150)}), 300);
+	await both('stored messages', () => set({channel: '12', messages: rows(100, 150), cached: true}), 300); await both('give way to new ones', () => set({cached: false, messages: rows(100, 165)}), 300);
+	await both('empty', () => set({channel: '13', messages: [], before: false}), 300); await both('the first message', () => set({messages: rows(1, 2)})); await both('many', () => set({messages: rows(1, 30)}));
+	for (const [name, x] of [['original', 550], ['new', 150]]) await mouse.move(x, 200).then(() => mouse.wheel(0, -900)); await both('wheel', null, 500);
+	await jump('wheel into a jump', {before: false, messages: rows(1, 60), jump: id(5)}, 1500);
+	await page.evaluate(() => { w.o.clear(); window.last = undefined; document.querySelector('#original').remove(); });
+	if (process.env.SHOW) console.log(seen.join('\n'));
+}, {page: false});

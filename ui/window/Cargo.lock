@@ -710,6 +710,7 @@ dependencies = [
 name = "ui-base-tests"
 version = "0.0.0"
 dependencies = [
+ "base",
  "css",
  "host",
  "js-sys",

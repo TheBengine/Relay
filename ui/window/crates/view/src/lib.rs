@@ -24,7 +24,7 @@ mod text;
 
 pub use attrs::{px, Attr, Attrs, ElementRef, Handler, IntoAttr, IntoClass, IntoHandler, IntoRef, RefTarget, Style};
 pub use browser::*;
-pub use callback::{Callback, IntoProp};
+pub use callback::{Callback, IntoProp, LazyText};
 pub use context::Context;
 pub use events::*;
 pub use hooks::*;

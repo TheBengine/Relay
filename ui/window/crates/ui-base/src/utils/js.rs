@@ -72,3 +72,8 @@ pub fn replace(text: &str, pattern: &str, mut f: impl FnMut(&Match) -> String) -
     }
     out + &String::from(units.slice(at, units.length()))
 }
+
+/// `performance.now()`.
+pub fn now() -> f64 {
+    view::dom::window().performance().map_or(0.0, |performance| performance.now())
+}
