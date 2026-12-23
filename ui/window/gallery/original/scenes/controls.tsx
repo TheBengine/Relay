@@ -214,14 +214,14 @@ scene('controls/floating-pane-ring', () => {
 	);
 });
 const NO_HANDLERS = {} as any;
+const EDGES = ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const EDGE_LABELS = Object.fromEntries(EDGES.map((edge) => [edge, {id: edge, message: `Resize ${edge}`}])) as any;
 scene('controls/resizable-pane', () => {
-	const edges = ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
-	const labels = Object.fromEntries(edges.map((edge) => [edge, {id: edge, message: `Resize ${edge}`}])) as any;
 	const [width, setWidth] = useState(200);
 	return (
 		<>
 			<div style={{position: 'relative', width: 200, height: 120, margin: 20, background: '#444'}}>
-				<ResizablePaneHandles labels={labels} getHandleProps={(edge) => ({...NO_HANDLERS, onPointerDown: () => log('down', edge), onKeyDown: (e: React.KeyboardEvent) => log(edge, e.key)})} />
+				<ResizablePaneHandles labels={EDGE_LABELS} getHandleProps={(edge) => ({...NO_HANDLERS, onPointerDown: () => log('down', edge), onKeyDown: (e: React.KeyboardEvent) => log(edge, e.key)})} />
 			</div>
 			<div style={{position: 'absolute', insetInlineEnd: 0, width, height: 200, background: '#444'}}>
 				<SidePanelResizeHandle width={width} onResize={(next) => { log('width', next); setWidth(Math.max(100, Math.min(300, next))); }} data-flx="own" />
@@ -235,7 +235,7 @@ scene('controls/resizable-pane-popout', () => (
 		{(['bottom-start', 'right-end', 'bottom'] as const).map((place) => (
 			<Popout key={place} position={place} render={() => (
 				<div style={{position: 'relative', width: 200, height: 120, background: '#444'}}>
-					<ResizablePaneHandles labels={{} as any} getHandleProps={() => NO_HANDLERS} />
+					<ResizablePaneHandles labels={EDGE_LABELS} getHandleProps={() => NO_HANDLERS} />
 				</div>
 			)}><button type="button" id={place} style={{margin: 80}}>{place}</button></Popout>
 		))}

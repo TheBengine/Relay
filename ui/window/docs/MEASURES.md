@@ -107,3 +107,5 @@ already loaded, no wait for Relay in it. "Shown" is from the click to the second
 - Dates, the 12-hour question and the sorted list of languages for a text file are kept.
 - **Left**: style and layout (about 28 ms) are the same in both windows, as the elements are. The page has 9800 style
   rules, of which 2300 belong to something on screen; with only those the style part fell from 24 to 16-18 ms in a trial.
+  Not done: a second style file helps only while it is out of the page. Added after the first picture it costs the same
+  as today, and added when a window first opens the gain ends there; taking it out again draws the whole page anew.
