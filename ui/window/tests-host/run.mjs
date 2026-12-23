@@ -50,18 +50,22 @@ await test('live connection', async () => {
 let guild, channel;
 await test('requests', async () => {
 	const me = await ask('GET', '/users/@me'); is(me.ok?.username, 'Alex', JSON.stringify(me));
-	const guilds = (await ask('GET', '/users/@me/guilds')).ok; guild = guilds?.[0]?.id; yes(guild, 'no community'); channel = (await ask('GET', `/guilds/${guild}/channels`)).ok?.find(c => c.name === 'general')?.id; yes(channel, 'no general');
+	[guild, channel] = JSON.parse(await p.evaluate(() => t.channels())).find(c => c[2] === 'general') ?? []; yes(channel, 'no general in READY');
 	const none = await ask('GET', '/channels/1/messages?limit=5'); yes(none.error, 'an unknown channel answered ' + JSON.stringify(none)); if (process.env.SHOW) console.log(none);
-	const sent = await ask('POST', `/channels/${channel}/messages`, {content: 'From Rust', nonce: '1'}); is(sent.ok?.content, 'From Rust', JSON.stringify(sent));
+	const sent = await ask('POST', `/channels/${channel}/messages`, {content: 'From Rust', nonce: '1585219570220660001'}); is(sent.ok?.content, 'From Rust', JSON.stringify(sent));
 	await until(s => s.events.MESSAGE_CREATE >= 1, 'MESSAGE_CREATE'); is((await ask('DELETE', `/channels/${channel}/messages/${sent.ok.id}`)).error, undefined); await until(s => s.events.MESSAGE_DELETE >= 1, 'MESSAGE_DELETE');
 });
-await test('members over the connection', async () => { is(await p.evaluate(g => t.members(g), guild), true); await until(s => s.events.GUILD_MEMBERS_CHUNK >= 1, 'GUILD_MEMBERS_CHUNK'); });
+await test('opening a community', async () => { const {GUILD_SYNC: had = 0} = (await state()).events; await p.evaluate(g => t.open_guild(g), guild); await until(s => s.events.GUILD_SYNC > had, 'GUILD_SYNC'); });
 await test('relay core', async () => { const a = JSON.parse(await p.evaluate(() => t.invoke('no.such.method'))); yes(/unknown_method/.test(a.error), JSON.stringify(a)); });
 await test('settings are there at the next start', async () => {
 	await p.evaluate(() => t.set_setting('rust-test', '{"a":1}')); await rust(); await p.evaluate(() => t.boot()); is(await p.evaluate(() => t.setting('rust-test')), '{"a":1}');
 });
 await test('the present window goes on with it', async () => {
-	await p.goto(`http://127.0.0.1:${port}/`); await p.waitForURL(u => u.pathname.startsWith('/channels'), {timeout: 20000}); await p.getByText('Welcome to The Commons').first().waitFor({timeout: 15000}).catch(async e => { await p.screenshot({path: '/tmp/rust-test.png'}); throw e; });
+	await p.goto(`http://127.0.0.1:${port}/`); await p.waitForURL(u => u.pathname.startsWith('/channels'), {timeout: 20000}); await p.getByText('Mira').first().waitFor({timeout: 15000});
+});
+await test('signing in', async () => {
+	await rust(); await p.evaluate(() => t.boot()); const answer = await ask('POST', '/auth/login', {email: 'Alex', password: 'Proof-Password-2026!'}), got = answer.ok; yes(got?.token, JSON.stringify(answer));
+	is(await p.evaluate(g => t.login(g.token, g.user_id), got), 'Ok(())'); const s = await until(s => s.ready, 'READY'); is([s.state, s.accounts.length, s.accounts[0][2]], ['Authenticated', 1, 'Alex']);
 });
 await test('signing out', async () => {
 	await rust(); await p.evaluate(() => t.boot()); const s = JSON.parse(await p.evaluate(() => t.logout())); if (process.env.SHOW) console.log(s); is([s.state, s.user, s.scope], ['Idle', null, 'unauthenticated']);
