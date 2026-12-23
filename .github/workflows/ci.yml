@@ -245,6 +245,40 @@ jobs:
             target
           key: ${{ steps.rust.outputs.key }}
 
+  # Several apps with their own keys against a real server: sending, deleting,
+  # joining, leaving, calls and restarts. The tests take about three minutes.
+  encrypted-messages:
+    name: Encrypted messages and calls with a real server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: encrypted-messages
+      - name: Build the server and the tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev
+          cargo build --locked -p relay-server --bin relay-server
+          cargo test --locked -p relay-client --no-default-features --features web-ui-loopback --bin relay --no-run
+      # Left out: 64 devices in one conversation and the race for one-use keys,
+      # which wait for the server's sign-in limit for several minutes each.
+      - name: Tests
+        run: |
+          export RELAY_NETWORK_TEST_SERVER="$PWD/target/debug/relay-server"
+          export RELAY_DEV_VAULT="$PWD/target/encrypted-messages/vault"
+          export RELAY_TEST_WORK_ROOT="$PWD/target/encrypted-messages/work"
+          mkdir -p "$RELAY_DEV_VAULT" "$RELAY_TEST_WORK_ROOT"
+          cargo test --locked -p relay-client --no-default-features --features web-ui-loopback --bin relay crypto_tests:: -- \
+            --ignored --test-threads=4 --skip sixty_four_devices --skip one_use_key_package
+
   docker:
     name: Docker image (Linux host)
     needs: changes
