@@ -5,6 +5,7 @@
 mod preloadable_user_popout;
 mod user_profile_popout;
 
+pub use user_profile_popout::use_member_presence;
 use preloadable_user_popout::PreloadableUserPopout;
 use state::slots::{self, AuthorPopout, MemberPopout, UserPopout};
 use state::users;

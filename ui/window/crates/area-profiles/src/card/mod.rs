@@ -14,3 +14,20 @@ pub mod user_profile_badges;
 pub mod user_profile_shared;
 pub mod voice_activity_card;
 pub mod voice_activity_section;
+
+use profile_preview::ProfilePreview;
+use state::slots;
+use user_profile_badges::UserProfileBadges;
+use view::prelude::*;
+use voice_activity_card::VoiceActivityCard;
+
+pub fn register() {
+    slots::VOICE_ACTIVITY_CARD.fill(|activity| jsx! { <VoiceActivityCard activity={activity} /> });
+    slots::PROFILE_BADGES.fill(|shown| jsx! {
+        <UserProfileBadges badges={shown.badges} isModal={shown.is_modal} maxVisible={shown.max_visible} />
+    });
+    slots::PROFILE_PREVIEW.fill(|edited| {
+        let user = edited.user.clone();
+        jsx! { <ProfilePreview user={user} edited={edited} /> }
+    });
+}

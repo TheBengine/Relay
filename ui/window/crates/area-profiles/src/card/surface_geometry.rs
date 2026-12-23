@@ -6,19 +6,19 @@ use ui_base::theme::rem_from_px;
 use view::prelude::*;
 
 const POPOUT_AVATAR_SIZE: f64 = 80.0;
-const MODAL_AVATAR_SIZE: f64 = 120.0;
+pub const MODAL_AVATAR_SIZE: f64 = 120.0;
 const POPOUT_AVATAR_LEFT: f64 = 10.0;
 const POPOUT_AVATAR_TOP: f64 = 55.0;
-const MODAL_AVATAR_LEFT: f64 = 16.0;
+pub const MODAL_AVATAR_LEFT: f64 = 16.0;
 const POPOUT_WIDTH: f64 = 300.0;
 pub const POPOUT_BANNER_HEIGHT: f64 = 105.0;
 pub const POPOUT_HEADER_HEIGHT: f64 = 140.0;
 
-fn border(avatar_size: f64) -> f64 {
+pub fn avatar_status_border(avatar_size: f64) -> f64 {
     status_geometry(avatar_size, false).border_width
 }
 fn outer_radius(avatar_size: f64) -> f64 {
-    avatar_size / 2.0 + border(avatar_size)
+    avatar_size / 2.0 + avatar_status_border(avatar_size)
 }
 
 /// The hole that the picture leaves in the banner.
@@ -55,7 +55,7 @@ pub fn popout_geometry_style() -> Style {
         "--profile-popout-content-height" => rem_from_px(520),
         "--profile-popout-border-width" => rem_from_px(2.5),
         "--profile-popout-avatar-size" => rem_from_px(POPOUT_AVATAR_SIZE),
-        "--profile-popout-avatar-border" => rem_from_px(border(POPOUT_AVATAR_SIZE)),
+        "--profile-popout-avatar-border" => rem_from_px(avatar_status_border(POPOUT_AVATAR_SIZE)),
         "--profile-popout-avatar-left" => rem_from_px(POPOUT_AVATAR_LEFT),
         "--profile-popout-avatar-top" => rem_from_px(POPOUT_AVATAR_TOP),
         "--profile-popout-banner-height" => rem_from_px(POPOUT_BANNER_HEIGHT),
@@ -65,7 +65,7 @@ pub fn popout_geometry_style() -> Style {
 pub fn modal_geometry_style() -> Style {
     style! {
         "--profile-modal-avatar-size" => rem_from_px(MODAL_AVATAR_SIZE),
-        "--profile-modal-avatar-border" => rem_from_px(border(MODAL_AVATAR_SIZE)),
+        "--profile-modal-avatar-border" => rem_from_px(avatar_status_border(MODAL_AVATAR_SIZE)),
         "--profile-modal-avatar-left" => rem_from_px(MODAL_AVATAR_LEFT),
         "--profile-modal-avatar-top" => rem_from_px(-outer_radius(MODAL_AVATAR_SIZE)),
     }

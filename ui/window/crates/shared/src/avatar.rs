@@ -19,6 +19,8 @@ use view::prelude::*;
 pub fn Avatar(
     user: Rc<User>,
     size: u32,
+    /// Stands in place of `size` where it is no whole number.
+    exact_size: Option<f64>,
     status: Option<Str>,
     is_mobile_status: bool,
     force_animate: bool,
@@ -36,8 +38,9 @@ pub fn Avatar(
     #[rest] rest: Attrs,
 ) -> Node {
     let id = user.id;
+    let size = exact_size.unwrap_or(f64::from(size));
     let member = guild_id.and_then(|guild| Some((guild, guild_members().get_member(guild, id)?)));
-    let request_size = media_size.map_or_else(|| f64::from(size) * app_rem_scale(), f64::from);
+    let request_size = media_size.map_or_else(|| size * app_rem_scale(), f64::from);
     let url = |own: Option<Option<Str>>, animated: bool| {
         if let Some(own) = own {
             return own;
@@ -92,7 +95,7 @@ pub fn Avatar(
     jsx! {
         <BaseAvatar
             ref={hover_ref}
-            size={f64::from(size)}
+            size={size}
             avatarUrl={shown}
             hoverAvatarUrl={moving.filter(|_| is_needed)}
             onImageLoaded={on_image_loaded}
@@ -136,6 +139,7 @@ fn status_with_transient_fallback(user: Id) -> Str {
 pub fn StatusAwareAvatar(
     user: Option<Rc<User>>,
     size: u32,
+    exact_size: Option<f64>,
     force_animate: bool,
     force_animate_ignoring_settings: bool,
     is_typing: bool,
@@ -160,6 +164,7 @@ pub fn StatusAwareAvatar(
         <Avatar
             user={user}
             size={size}
+            exactSize={exact_size}
             status={status}
             isMobileStatus={is_mobile}
             forceAnimate={force_animate}

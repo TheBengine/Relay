@@ -179,7 +179,7 @@ fn VoiceActivityContext(guild: Option<Id>, channel: Id, user_id: Id) -> Node {
                             sizePx={16.0} data-flx="user.profile.voice-activity-card.voice-activity-context.context-guild-icon" />
                     </div>
                 </Tooltip>
-                <CaretRightIcon weight="bold" className={styles::contextChevron}
+                <CaretRightIcon weight="bold" className={cx![css::DirectionalIcons::mirrored, styles::contextChevron]}
                     data-flx="user.profile.voice-activity-card.voice-activity-context.context-chevron" />
                 {icon}
                 <span className={styles::contextChannelName}

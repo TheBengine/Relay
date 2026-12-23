@@ -37,7 +37,7 @@ use view::prelude::*;
 const LOGGER: Logger = Logger::new("UserProfilePopout");
 
 /// Asks for what the community knows of this person, for as long as the popout is open.
-fn use_member_presence(user_id: Id, guild_id: Option<Id>, is_webhook: bool, is_given: bool) {
+pub fn use_member_presence(user_id: Id, guild_id: Option<Id>, is_webhook: bool, is_given: bool) {
     use_effect((guild_id, user_id, is_webhook, is_given), move || {
         let guild_id = guild_id.filter(|_| !is_webhook)?;
         member_presence_subscription().touch_member(guild_id, user_id);

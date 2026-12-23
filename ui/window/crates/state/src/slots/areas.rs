@@ -114,6 +114,8 @@ crate::slots! {
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
     /// `Messages`: everything said in a channel.
     pub MESSAGE_LIST(Rc<Channel>) -> Node;
+    /// One message as it stands in a list beside its channel, with nothing to press on it (`ReportFlowMessagePreview`).
+    pub MESSAGE_PREVIEW(Rc<Message>) -> Node;
     /// What stands in place of the composer; the typing people of `channel` above it.
     pub CHANNEL_BARRIER(Barrier) -> Node;
     /// `openChannelFollowModal`; Relay's servers cannot copy announcements yet.

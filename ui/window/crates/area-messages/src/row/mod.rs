@@ -43,6 +43,27 @@ pub use system_message::{SystemMessage, SystemMessageUsername};
 pub use timestamp_with_tooltip::TimestampWithTooltip;
 pub use unread_divider_slot::UnreadDividerSlot;
 
+use state::{channels, Message};
+use std::rc::Rc;
+use view::prelude::*;
+
+/// What is said in a report, as it was when the window opened.
+fn message_preview(message: Rc<Message>) -> Node {
+    let Some(channel) = channels().get_channel(message.channel_id) else { return Node::default() };
+    let overrides = MessageBehaviorOverrides {
+        is_editing: Some(false),
+        is_highlight: Some(false),
+        disable_context_menu: true,
+        disable_context_menu_tracking: true,
+        ..Default::default()
+    };
+    jsx! {
+        <ChannelMessage channel={&channel} message={&message} previewContext={MessagePreviewContext::ListPopout} removeTopSpacing
+            behaviorOverrides={overrides} />
+    }
+}
+
 pub fn register() {
     state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
+    state::slots::MESSAGE_PREVIEW.fill(message_preview);
 }

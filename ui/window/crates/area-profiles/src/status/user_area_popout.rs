@@ -101,7 +101,7 @@ fn StatusMenu(on_close: Callback) -> Node {
                         })}
                     </div>
                     {has_expiry.then(|| jsx! {
-                        <CaretRightIcon size={14} weight="bold" className={styles::statusMenuChevron} data-flx={flx("status-menu-chevron")} />
+                        <CaretRightIcon size={14} weight="bold" className={cx![css::DirectionalIcons::mirrored, styles::statusMenuChevron]} data-flx={flx("status-menu-chevron")} />
                     })}
                 </button>
             </FocusRing>
@@ -139,7 +139,7 @@ fn ActionButton(icon: Node, label: Str, hint: Option<&'static str>, chevron: boo
                     })}
                 </div>
                 {chevron.then(|| jsx! {
-                    <CaretRightIcon size={14} weight="bold" className={styles::actionChevron} aria-hidden="true" data-flx={flx("action-chevron")} />
+                    <CaretRightIcon size={14} weight="bold" className={cx![css::DirectionalIcons::mirrored, styles::actionChevron]} aria-hidden="true" data-flx={flx("action-chevron")} />
                 })}
             </button>
         </FocusRing>

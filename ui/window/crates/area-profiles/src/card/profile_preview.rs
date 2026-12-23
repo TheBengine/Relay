@@ -7,6 +7,7 @@ use super::profile_card_banner::ProfileCardBanner;
 use super::surface_state::{profile_card_display, use_autoplay_expanded_profile_animations};
 use super::user_profile_badges::UserProfileBadges;
 use super::user_profile_shared::{UserProfileBio, UserProfileTimezoneInfo};
+use crate::profile_window::{open_preview, Preview};
 use crate::status::custom_status_display::CustomStatusDisplay;
 use base::tr;
 use base::wire::{self, Field};
@@ -82,7 +83,7 @@ pub fn ProfilePreview(
     let pronouns = person.pronouns.value().cloned();
     let status_of = preview_custom_status.is_none().then_some(user.id);
     let open = Callback::new(with!((person, profile) move |()| {
-        crate::profile_window::open_preview(person.clone(), profile.clone(), overrides.clone());
+        open_preview(Preview { user: person.clone(), profile: profile.clone(), overrides: overrides.clone() });
     }));
     let key_down = with!((open) move |event: KeyboardEvent| {
         if matches!(event.key().as_str(), "Enter" | " ") {
