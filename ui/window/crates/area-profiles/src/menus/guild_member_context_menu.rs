@@ -111,6 +111,7 @@ pub fn GuildMemberContextMenu(
             <MenuGroup>
                 {developer_mode.then(|| debug_user(user, on_close))}
                 {member.as_ref().filter(|_| developer_mode).map(debug_member)}
+                <super::LeftOut />
             </MenuGroup>
         </>
     }

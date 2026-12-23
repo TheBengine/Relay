@@ -73,7 +73,7 @@ pub fn UserContextMenu(
     let user = &user;
     let profile = || jsx! { <UserProfileMenuItem userId={user_id} guildId={guild_id} onClose={&on_close} /> };
     // `CopyUserIdMenuItem` is not offered in Relay, so this is mostly an empty group.
-    let advanced = jsx! { <MenuGroup>{user_settings().developer_mode().then(|| debug_user(user, &on_close))}</MenuGroup> };
+    let advanced = jsx! { <MenuGroup>{user_settings().developer_mode().then(|| debug_user(user, &on_close))}<super::LeftOut /></MenuGroup> };
     let report = (!user.system && !is_current_user).then(|| {
         let is_blocked = relationship_type(user_id) == Some(relationship_types::BLOCKED);
         jsx! {

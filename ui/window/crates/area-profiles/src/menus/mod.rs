@@ -50,3 +50,9 @@ fn user_menu_item(asked: UserMenuItem) -> Node {
         }
     }
 }
+
+/// Items that Relay leaves out and that draw nothing. Their group stays, as the present window has it.
+#[component]
+fn LeftOut() -> Node {
+    Node::Empty
+}
