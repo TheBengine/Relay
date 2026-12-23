@@ -2,5 +2,9 @@
 
 //! P6: message actions, reactions, pins, inbox, threads, forum.
 
+pub mod inbox;
+
 /// Fills the slots this area owns. Runs once, before anything is drawn.
-pub fn register() {}
+pub fn register() {
+    inbox::register();
+}

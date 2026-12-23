@@ -18,3 +18,4 @@ pub mod recent_mention_commands;
 pub mod sound;
 pub mod sound_commands;
 pub mod sound_utils;
+pub mod unread_channels;
