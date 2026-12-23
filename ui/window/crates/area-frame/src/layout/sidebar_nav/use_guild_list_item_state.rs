@@ -4,12 +4,13 @@
 use super::guild_list_item_props::GuildListItemProps;
 use super::voice_badge::VoiceBadgeActivity;
 use crate::awaiting::rail_items::{
-    can_in_guild, combo_of_action, formatted_date_time, formatting_locale, guild_counts, guild_is_unread, guild_mute,
+    can_in_guild, combo_of_action, formatted_date_time, guild_counts, guild_is_unread, guild_mute,
     live_online_count, mention_count_for_guild, voice_states_in_guild, with_live_online_count, GuildCounts,
 };
 use crate::hooks::use_sidebar_voice_summary::{
     use_sidebar_voice_summary, SidebarVoiceRow, SidebarVoiceSummary, SidebarVoiceSummaryInput,
 };
+use state::user::locale_utils::get_formatting_locale as formatting_locale;
 use base::perm::Permissions;
 use base::tr;
 use std::cmp::Ordering;

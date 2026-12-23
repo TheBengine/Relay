@@ -149,6 +149,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -204,10 +205,12 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "shared",
@@ -357,10 +360,12 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "serde_json",
@@ -524,12 +529,16 @@ name = "gallery"
 version = "0.0.0"
 dependencies = [
  "area-media",
+ "area-messages",
  "base",
  "css",
  "icons",
+ "js-sys",
  "markdown",
+ "router",
  "serde",
  "serde_json",
+ "shared",
  "state",
  "ui",
  "view",
@@ -716,7 +725,6 @@ dependencies = [
  "markdown_ast",
  "rx",
  "serde_json",
- "shared",
  "state",
  "ui",
  "ui-base",
@@ -946,6 +954,8 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "state",
@@ -953,6 +963,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

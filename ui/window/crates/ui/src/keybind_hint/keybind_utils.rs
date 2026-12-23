@@ -143,7 +143,7 @@ pub fn format_primary_key_symbol(key: &str, mac: bool) -> Str {
         "BrowserRefresh" => "Browser refresh",
         "BrowserStop" => "Browser stop",
         "BrowserSearch" => "Browser search",
-        "BrowserFavorites" => "Browser favorites",
+        "BrowserFavorites" => "Browser favourites",
         "BrowserHome" => "Browser home",
         "LaunchMail" => "Launch mail",
         "LaunchMediaPlayer" => "Launch media",

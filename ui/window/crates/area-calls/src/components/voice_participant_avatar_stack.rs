@@ -60,17 +60,15 @@ pub fn VoiceParticipantSpeakingAvatarStack(
 ) -> Node {
     let entries = Rc::new(if deduplicate_users { deduplicate_entries_by_user(entries) } else { entries });
     let users: Vec<_> = entries.iter().map(|entry| entry.user.clone()).collect();
-    // `AvatarStack` gives the person and not the place; of somebody there twice the first entry stands for both.
-    let find = |entries: &Rc<Vec<VoiceParticipantAvatarEntry>>, user: &User| entries.iter().find(|entry| entry.user.id == user.id).cloned();
-    let open_menu = Callback::new(with!((entries) move |(event, user): (MouseEvent, Rc<User>)| {
+    let open_menu = Callback::new(with!((entries) move |(event, _, index): (MouseEvent, Rc<User>, usize)| {
         event.prevent_default();
         event.stop_propagation();
-        if let Some(entry) = find(&entries, &user) {
-            open_entry_menu(&event, &entry, guild, channel);
+        if let Some(entry) = entries.get(index) {
+            open_entry_menu(&event, entry, guild, channel);
         }
     }));
-    let render = Callback::new(with!((entries) move |(user, size): (Rc<User>, u32)| {
-        let Some(entry) = find(&entries, &user) else { return Node::Empty };
+    let render = Callback::new(with!((entries) move |(user, size, index): (Rc<User>, u32, usize)| {
+        let Some(entry) = entries.get(index) else { return Node::Empty };
         jsx! {
             <div className={cx![styles::stackAvatar, entry.speaking.then_some(styles::stackAvatarSpeaking)]}
                 data-speaking={if entry.speaking { "true" } else { "false" }}

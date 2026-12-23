@@ -4,7 +4,7 @@
 use super::voice_participant_avatar_entries::{open_entry_menu, VoiceParticipantAvatarEntry};
 use base::Id;
 use css::VoiceParticipantAvatarList as styles;
-use shared::avatar_stack::rem_from_px;
+use ui_base::theme::rem_from_px;
 use shared::avatar_with_presence::AvatarWithPresence;
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
@@ -136,7 +136,7 @@ pub fn VoiceParticipantWrappedAvatarList(
     });
     jsx! {
         <div ref={container} className={cx![styles::wrapContainer, class_name]}
-            style={style! { "--voice-participant-avatar-size" => rem_from_px(avatar_size.into()) }}
+            style={style! { "--voice-participant-avatar-size" => rem_from_px(avatar_size) }}
             data-flx="voice.voice-participant-avatar-list.voice-participant-wrapped-avatar-list.wrap-container">
             {nodes.collect::<Vec<_>>()}
         </div>

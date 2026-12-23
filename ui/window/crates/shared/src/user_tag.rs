@@ -3,6 +3,7 @@
 
 use base::tr;
 use css::ChannelUserTag as styles;
+use ui::Trans;
 use view::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -26,7 +27,7 @@ pub fn UserTag(class_name: Option<Str>, system: bool, variant: Option<UserTagVar
     jsx! {
         <span className={cx![styles::tag, if large { styles::tagLg } else { styles::tagSm }, class_name]} data-flx="channel.user-tag.tag" {..rest}>
             <span className={cx![styles::text, if large { styles::textLg } else { styles::textSm }]} data-flx="channel.user-tag.text">
-                {label}
+                <Trans>{label}</Trans>
             </span>
         </span>
     }

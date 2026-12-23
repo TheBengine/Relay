@@ -1,39 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/ui/avatars/{AvatarStack.tsx,AvatarStackGeometry.ts}
+// From fluxer_app/src/features/ui/avatars/AvatarStack.tsx and AvatarStackGeometry.ts
 
 use crate::avatar::Avatar;
 use base::{tr, Id};
 use css::AvatarStack as styles;
-use state::slots::{self, UserPopout};
-use state::user::nickname_utils::{get_nickname, NameScope};
+use state::slots::{UserPopout, USER_POPOUT};
+use state::user::nickname_utils;
 use state::User;
+use std::collections::HashMap;
 use std::rc::Rc;
 use ui_base::focus_ring::FocusRing;
+use ui_base::theme::rem_from_px;
 use ui_base::tooltip::Tooltip;
 use view::prelude::*;
 
-pub fn rem_from_px(px: f64) -> Str {
-    format!("{}rem", px / 16.0).into()
+const AVATAR_STACK_OVERLAP_RATIO: f64 = -0.35;
+const AVATAR_STACK_OUTLINE_RATIO: f64 = 0.05;
+const AVATAR_STACK_MIN_OUTLINE_PX: f64 = 1.0;
+const AVATAR_STACK_MAX_OUTLINE_PX: f64 = 3.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarStackGeometry {
+    pub size_rem: Str,
+    pub overlap_rem: Str,
+    pub outline_rem: Str,
+    pub step_rem: Str,
 }
 
-struct Geometry {
-    size: Str,
-    overlap: Str,
-    outline: Str,
+/// `Math.round`: a half goes up, also below zero.
+fn round(value: f64) -> f64 {
+    (value + 0.5).floor()
 }
-fn resolve_avatar_stack_geometry(size: u32, overlap: Option<f64>) -> Geometry {
-    let size = f64::from(size);
-    // `Math.round`: halves go up, also below zero.
-    let overlap = overlap.unwrap_or_else(|| (-0.35 * size + 0.5).floor());
-    Geometry {
-        size: rem_from_px(size),
-        overlap: rem_from_px(overlap),
-        outline: rem_from_px((size * 0.05).round().clamp(1.0, 3.0)),
+
+pub fn resolve_avatar_stack_geometry(size_px: u32, overlap_px: Option<f64>) -> AvatarStackGeometry {
+    let size = f64::from(size_px);
+    let overlap = overlap_px.unwrap_or_else(|| round(AVATAR_STACK_OVERLAP_RATIO * size));
+    let outline = round(size * AVATAR_STACK_OUTLINE_RATIO).clamp(AVATAR_STACK_MIN_OUTLINE_PX, AVATAR_STACK_MAX_OUTLINE_PX);
+    AvatarStackGeometry {
+        size_rem: rem_from_px(size),
+        overlap_rem: rem_from_px(overlap),
+        outline_rem: rem_from_px(outline),
+        step_rem: rem_from_px(size + overlap),
     }
 }
 
-/// People side by side, each over the one before; a click opens the profile.
-/// `render_avatar` draws a person in its own way; one it draws nothing for is left out.
+/// Avatars that lie over each other, with the number of those left out behind them.
 #[component]
 pub fn AvatarStack(
     users: Vec<Rc<User>>,
@@ -43,90 +54,83 @@ pub fn AvatarStack(
     class_name: Option<Str>,
     guild_id: Option<Id>,
     channel_id: Option<Id>,
-    render_avatar: Option<Callback<(Rc<User>, u32), Node>>,
+    /// Draws a person (with size and place) in its own way; one it draws nothing for is left out.
+    render_avatar: Option<Callback<(Rc<User>, u32, usize), Node>>,
     #[default(true)] enable_profile_modal: bool,
     #[default(true)] show_tooltips: bool,
-    remaining_content: Node,
-    on_user_context_menu: Option<Callback<(MouseEvent, Rc<User>)>>,
-    #[rest] rest: Attrs,
+    remaining_content: Option<Node>,
+    on_user_context_menu: Option<Callback<(MouseEvent, Rc<User>, usize)>>,
 ) -> Node {
-    let _ = rest;
-    let entry = |user: &Rc<User>| {
-        let display_name = get_nickname(user, guild_id.map_or(NameScope::NoGuild, NameScope::Guild), channel_id);
+    let visible_count = users.len().min(max_visible);
+    let remaining_count = users.len() - visible_count;
+    let mut seen: HashMap<Id, u32> = HashMap::new();
+    let entry = |(index, user): (usize, &Rc<User>)| {
+        let display_name = nickname_utils::get_nickname(user, guild_id, channel_id);
         let avatar = match &render_avatar {
-            Some(render) => render.call((user.clone(), size)),
+            Some(render) => render.call((user.clone(), size, index)),
             None => jsx! { <Avatar user={user.clone()} size={size} guildId={guild_id} data-flx="ui.avatars.avatar-stack.avatar" /> },
         };
         if avatar.is_empty() {
             return None;
         }
-        let node = if enable_profile_modal {
+        let shown = if enable_profile_modal {
             let button = jsx! {
-                <FocusRing offset={-2} data-flx="ui.avatars.avatar-stack.focus-ring">
-                    <button type="button" className={styles::avatarButton} aria-label={tr!("Open profile for {displayName}", displayName = &display_name)}
+                <FocusRing offset={-2}>
+                    <button type="button" className={styles::avatarButton}
+                        aria-label={tr!("Open profile for {displayName}", displayName = display_name.clone())}
                         data-flx="ui.avatars.avatar-stack.avatar-button">
                         {avatar}
                     </button>
                 </FocusRing>
             };
-            let popout = if slots::USER_POPOUT.is_filled() {
-                slots::USER_POPOUT.call(UserPopout { user: user.id, guild: guild_id, position: "right-start", child: button })
+            let button = if show_tooltips { jsx! { <Tooltip text={display_name.clone()}>{button}</Tooltip> } } else { button };
+            if USER_POPOUT.is_filled() {
+                USER_POPOUT.call(UserPopout { user: user.id, guild: guild_id, position: "right-start", child: button })
             } else {
                 button
-            };
-            if show_tooltips { jsx! { <Tooltip text={&display_name}>{popout}</Tooltip> } } else { popout }
+            }
         } else {
-            let content = jsx! {
-                <div className={styles::avatarContent} data-flx="ui.avatars.avatar-stack.avatar-content">{avatar}</div>
-            };
-            if show_tooltips { jsx! { <Tooltip text={&display_name}>{content}</Tooltip> } } else { content }
+            let content = jsx! { <div className={styles::avatarContent} data-flx="ui.avatars.avatar-stack.avatar-content">{avatar}</div> };
+            if show_tooltips { jsx! { <Tooltip text={display_name.clone()}>{content}</Tooltip> } } else { content }
         };
-        let user = user.clone();
-        Some(match on_user_context_menu.clone() {
-            Some(open) => jsx! {
-                <div className={styles::avatarContextMenuWrap} onContextMenu={with!((open, user) move |e: MouseEvent| open.call((e, user.clone())))}
-                    role="group" aria-label={display_name}
-                    data-flx="ui.avatars.avatar-stack.wrap-with-context-menu.avatar-context-menu-wrap.user-context-menu">
-                    {node}
-                </div>
-            },
-            None => node,
+        let shown = match on_user_context_menu.clone() {
+            Some(open) => {
+                let user = user.clone();
+                jsx! {
+                    <div className={styles::avatarContextMenuWrap} role="group" aria-label={display_name}
+                        onContextMenu={move |event: MouseEvent| open.call((event, user.clone(), index))}
+                        data-flx="ui.avatars.avatar-stack.wrap-with-context-menu.avatar-context-menu-wrap.user-context-menu">
+                        {shown}
+                    </div>
+                }
+            }
+            None => shown,
+        };
+        let occurrence = seen.entry(user.id).and_modify(|times| *times += 1).or_insert(0);
+        let key = if *occurrence == 0 { user.id.to_string() } else { format!("{}:{occurrence}", user.id) };
+        let masked = index + 1 < visible_count || remaining_count > 0;
+        Some(jsx! {
+            <div key={key} className={cx![styles::avatar, masked.then_some(styles::withMask)]} data-flx="ui.avatars.avatar-stack.avatar--2">
+                {shown}
+            </div>
         })
     };
-    let mut entries: Vec<(Str, Node)> = Vec::new();
-    for (at, user) in users.iter().enumerate() {
-        let occurrence = users.iter().take(at).filter(|other| other.id == user.id).count();
-        let key = if occurrence == 0 { user.id.to_string() } else { format!("{}:{occurrence}", user.id) };
-        if let Some(node) = entry(user) {
-            entries.push((key.into(), node));
-        }
-    }
-    let remaining = entries.len().saturating_sub(max_visible);
-    entries.truncate(max_visible);
-    let last = entries.len().saturating_sub(1);
-    let geometry = resolve_avatar_stack_geometry(size, overlap);
-    let place = style! {
-        "--avatar-size" => geometry.size,
-        "--avatar-overlap" => geometry.overlap,
-        "--avatar-outline" => geometry.outline,
-    };
-    let shown = entries.into_iter().enumerate().map(|(at, (key, node))| jsx! {
-        <div key={key} className={cx![styles::avatar, (at < last || remaining > 0).then_some(styles::withMask)]}
-            data-flx="ui.avatars.avatar-stack.avatar--2">
-            {node}
-        </div>
+    let entries: Vec<Node> = users.iter().take(max_visible).enumerate().filter_map(entry).collect();
+    let remaining = (remaining_count > 0).then(|| {
+        remaining_content.unwrap_or_else(|| jsx! {
+            <div className={styles::remainingCount} data-flx="ui.avatars.avatar-stack.remaining-count">"+"{remaining_count}</div>
+        })
     });
-    let more = match (remaining, remaining_content.is_empty()) {
-        (0, _) => Node::Empty,
-        (_, false) => remaining_content,
-        (more, true) => jsx! {
-            <div className={styles::remainingCount} data-flx="ui.avatars.avatar-stack.remaining-count">{format!("+{more}")}</div>
-        },
+    let geometry = resolve_avatar_stack_geometry(size, overlap);
+    let sizes = style! {
+        "--avatar-size" => geometry.size_rem,
+        "--avatar-overlap" => geometry.overlap_rem,
+        "--avatar-outline" => geometry.outline_rem,
     };
     jsx! {
-        <div className={cx![styles::container, class_name]} style={place} data-flx="ui.avatars.avatar-stack.container">
-            {shown.collect::<Vec<_>>()}
-            {more}
+        <div className={cx![styles::container, class_name]} style={sizes} data-flx="ui.avatars.avatar-stack.container">
+            {entries}
+            {remaining}
         </div>
     }
 }

@@ -30,7 +30,7 @@ fn use_people_in_calls(guild: Id, channels: &[Id], sort_channel: Option<Id>) -> 
 
 fn stack(guild: Id, channel: Option<Id>, people: Vec<(Rc<User>, Id)>) -> Node {
     let users: Vec<_> = people.iter().map(|(user, _)| user.clone()).collect();
-    let render = Callback::new(move |(user, size): (Rc<User>, u32)| {
+    let render = Callback::new(move |(user, size, _): (Rc<User>, u32, usize)| {
         let Some((_, channel)) = people.iter().find(|(other, _)| other.id == user.id) else { return Node::Empty };
         jsx! { <StackUserAvatar guild={guild} channel={*channel} userId={user.id} size={size} /> }
     });
