@@ -74,7 +74,7 @@ pub(super) fn Emoji(kind: EmojiKind, drawing: Rc<Drawing>) -> Node {
             guild,
             channel,
             message,
-            event: e.native().clone(),
+            event: e.clone(),
         });
     });
     let identity = Attrs::new()

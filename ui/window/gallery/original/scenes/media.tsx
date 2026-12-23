@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {MessageAttachments} from '@app/features/channel/components/MessageAttachments';
 import {MessageViewContextProvider} from '@app/features/channel/components/MessageViewContext';
+import {Poll} from '@app/features/channel/components/Poll';
 import Channels from '@app/features/channel/state/Channels';
 import {MediaViewerModal} from '@app/features/messaging/components/modals/MediaViewerModal';
 import {Message} from '@app/features/messaging/models/MessagingMessage';
+import {ContextMenu} from '@app/features/ui/action_menu/ContextMenu';
 import * as MediaViewerCommands from '@app/features/ui/commands/MediaViewerCommands';
 import {useEffect} from 'react';
 import './markdown';
@@ -24,6 +26,6 @@ for (const [name, more] of Object.entries(all as Record<string, any>)) {
 			author: {id: '1000000000000000001', username: 'alex', discriminator: '0001', flags: 0}, ...more,
 		} as any);
 		const value = {channel: Channels.getChannel('3000000000000000001'), message, handleDelete: () => log('delete')} as any;
-		return <MessageViewContextProvider value={value}><MessageAttachments /><MediaViewerModal /><Closes /></MessageViewContextProvider>;
+		return <MessageViewContextProvider value={value}>{message.poll && <Poll message={message} poll={message.poll} />}<MessageAttachments /><MediaViewerModal /><ContextMenu /><Closes /></MessageViewContextProvider>;
 	});
 }

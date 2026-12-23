@@ -2,3 +2,6 @@
 /Cargo.toml merge=union
 /docs/STATUS.md merge=union
 /crates/state/src/slots/areas.rs merge=union
+/crates/area-*/src/lib.rs merge=union
+/crates/gallery/src/lib.rs merge=union
+/crates/shared/src/lib.rs merge=union

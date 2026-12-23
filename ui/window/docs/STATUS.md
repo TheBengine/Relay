@@ -17,10 +17,11 @@
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
 | `state`: `notification` | server connection | when a sound is heard and which (`sound()`, `sound_commands`), when somebody is told of a message or a friend (`notification()`), its text, the greeting and other words of system messages (`system_message_utils`), what a screen reader hears | Unit tests of settings, cooldowns and texts only; no notification has been shown by a signed-in window yet |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
-| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys): 32 gallery scenes and 8 of the viewer (`gallery/run.sh media/,viewer/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen): 32 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | viewer, menus, invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
-| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | The other areas | | | |
 
 ## Choices in `editor`
@@ -71,6 +72,9 @@
 
 ## Choices in `area-media`
 
+- Left out of polls, because Relay's never have them: an end (and `PollResultMessage` with it), emoji in answers, the note of anonymous votes.
+- `InviteEmbed` and `ThemeEmbed` are left out. Relay's invitations are `https://thebengine.github.io/Relay/#…` and `relay://join`, which are
+  ordinary links; only an address nobody is given (`relay-app.localhost/invite/<code>`) would show "Unknown invite" in the original.
 - Players: `useVideoDecodability` (only a line in a log), the swap to a renewed address and the halves for small screens
   and Safari are left out. `ui::components::slider::SliderTooltipPortal` was empty and is now carried over, so every
   `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` waits for `area-calls`.
@@ -78,6 +82,9 @@
   for `area-actions`, without them the viewer has no buttons for answering and forwarding. `PanZoomSurface` knows only the
   settings the viewer uses. Left out: the halves for phones, searching the web for a picture (only pictures from outside Relay).
 - The menu of a picture gives `MESSAGE_MENU` its parts: `inline_media_items`, `media_links` and `media_submenu`.
+- Text previews: the button with a search field in its list is `ui::combobox::SearchCombobox`, for others too; its list comes
+  into the page when it opens, the original's already when the button has the focus. The original side of the gallery takes the
+  library that colours code from our `libraries/highlight`.
 - `MediaPlace` carries what the source hands to every picture one by one: message, attachment, place in the list.
 - Left out, as Relay's server never sends it: Bluesky and YouTube previews, videos that play as GIFs, files that run out,
   blurred regions, sounds drawn as waves; and deleting one of several files, hiding previews, changing descriptions
@@ -183,3 +190,10 @@
   Whoever ports `ScreenReaderAnnouncer` reads `screen_reader_announcements().message()`; calls carry over the reading aloud of messages.
 - Slots to fill before `state::start`: `WINDOW_IS_FOCUSED` (without it nothing is marked as read by itself), `MEDIA_VIEWER_IS_OPEN`,
   `GUILD_VOICE_CALL_IS_EXPANDED`, `CALL_FULLSCREEN_SCOPE_KEY`. The dialogs are in `slots/{sending,user,app,channel,synced}.rs`.
+
+## Choices in `area-messages`
+
+- `node compare/compare.js <reference> <out> channel/ --all` prints every line that differs, not only the first four.
+- The widths of the grey placeholder lines come from the channel's id, which Relay gives anew on each server: they differ between any two runs.
+- A dialog makes what is around it `inert`, but goes inside whatever holds an `aria-live` element. Until the search field (P9)
+  stands in the header, `inert` therefore sits further out than in the saved screens.

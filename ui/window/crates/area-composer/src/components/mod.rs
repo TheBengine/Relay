@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod autocomplete;
+pub mod autocomplete_emoji;
+pub mod autocomplete_expression_icons;
+pub mod autocomplete_gif;
+pub mod autocomplete_item;
+pub mod autocomplete_lists;
+pub mod autocomplete_mention;
+pub mod autocomplete_types;
 pub mod avatar_slot;
 pub mod channel_reply_bar;
 pub mod channel_stickers_area;
