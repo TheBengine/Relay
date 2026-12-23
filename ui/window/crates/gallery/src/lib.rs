@@ -10,6 +10,7 @@ mod combobox;
 mod controls;
 mod dialogs;
 mod forms;
+mod list;
 mod markdown;
 mod menus;
 mod page;
@@ -31,6 +32,7 @@ const SCENES: &[&[Scene]] = &[
     controls::SCENES,
     dialogs::SCENES,
     forms::SCENES,
+    list::SCENES,
     menus::SCENES,
     page::SCENES,
     questions::SCENES,

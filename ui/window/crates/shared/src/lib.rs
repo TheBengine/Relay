@@ -10,6 +10,7 @@ pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod guild_banner_collapse;
+pub mod messaging;
 pub mod native_drag_region;
 pub mod use_animated_image_url;
 pub mod use_animated_media_playback;
