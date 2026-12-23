@@ -26,9 +26,9 @@ pub(super) fn handle_guild_member_update(data: &event::GuildMember) {
     guild_members().handle_member_add(guild_id, &data.member);
     member_pending_edits().observe_echo(guild_id, user_id);
     permission().handle_guild_member_update(user_id);
-    //LATER guild_read_state().handle_guild_member_update(user_id, guild_id);
+    guild_read_state().handle_guild_member_update(user_id, guild_id);
     presence().handle_guild_member_update(guild_id, user_id);
-    //LATER messaging_messages().handle_guild_member_update(guild_id, &data.member);
+    messaging_messages().handle_guild_member_update(guild_id, &data.member);
     guild_verification().handle_guild_member_update(guild_id);
     member_search().handle_member_update(guild_id, user_id);
 }
@@ -52,7 +52,7 @@ pub(super) fn handle_guild_members_chunk(data: &event::GuildMembersChunk) {
     if let Some(me) = users().current_user_id() {
         if data.members.iter().any(|member| member.user.value().is_some_and(|user| user.id == me)) {
             permission().handle_guild_member_update(me);
-            //LATER guild_read_state().handle_guild_member_update(me, guild_id);
+            guild_read_state().handle_guild_member_update(me, guild_id);
         }
     }
     let records: Vec<_> = data.members.iter().map(|member| Rc::new(GuildMember::new(guild_id, member))).collect();

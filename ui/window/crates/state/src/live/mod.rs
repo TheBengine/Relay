@@ -150,6 +150,7 @@ fn route(event: &Event) {
 
 pub fn start() {
     on_event(|event| rx::batch(|| rx::untracked(|| route(event)))).forever();
+    crate::slots::CHANNEL_GONE.fill(|id| news::tell(News::ChannelGone(id)));
     connection::start();
 }
 

@@ -220,6 +220,11 @@ pub fn batch<R>(f: impl FnOnce() -> R) -> R {
     result
 }
 
+/// Whether a [`batch`] is open.
+pub fn is_batching() -> bool {
+    GRAPH.with(|graph| graph.batches.get() > 0)
+}
+
 /// Reads inside `f` create no dependency.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
     GRAPH.with(|graph| graph.runs.borrow_mut().push(None));

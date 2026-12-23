@@ -257,7 +257,10 @@ fn run(event: &Event, f: impl FnOnce()) {
     DEPTH.with(|depth| depth.set(depth.get() - 1));
     if DEPTH.with(Cell::get) == 0 {
         let kind = event.type_();
-        if is_discrete(&kind) {
+        // Caused by code that is still running (`focus()`, `click()`): the page changes when that is done, unless a
+        // field has to get its value back now.
+        let is_caused = rx::is_batching() && RESTORE.with_borrow(Vec::is_empty);
+        if is_discrete(&kind) && !is_caused {
             schedule::flush_with_effects();
         }
         for target in RESTORE.with(RefCell::take) {
