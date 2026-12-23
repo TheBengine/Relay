@@ -4,7 +4,8 @@
 use crate::member::guild_members::later::{after, promise, spawn, Resolver};
 use crate::user::guild_settings_write_journal::{merge_guild_settings, record_guild_settings_write};
 use crate::user::user_guild_settings::ChannelOverride;
-use crate::{advanced_settings, user_guild_settings};
+use crate::member::guild_members::waits;
+use crate::user_guild_settings;
 use base::constants::notification_constants::message_notifications;
 use base::wire::{self, Field, UserGuildSettings};
 use base::Id;
@@ -204,7 +205,7 @@ pub fn update_message_notifications(guild_id: Option<Id>, level: i64, channel_id
 }
 
 pub fn update_unread_badges_level(guild_id: Option<Id>, level: Option<i64>, channel_id: Option<Id>, persist_immediately: bool) {
-    if !rx::untracked(|| advanced_settings().unread_badge_customization_enabled()) {
+    if !rx::untracked(|| waits::unread_badge_customization_enabled()) {
         return;
     }
     let unread_badges = level.and_then(|level| u32::try_from(level).ok()).into();
