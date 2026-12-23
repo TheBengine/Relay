@@ -124,6 +124,7 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
       - name: Browser and fonts
+        timeout-minutes: 8
         run: |
           tar xf kit/kit.tar -C "$RUNNER_TEMP" && tar xf app/app.tar -C ui/window
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2t64 ffmpeg python3-pil
