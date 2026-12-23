@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/dialogs/Modal.tsx
 
-use super::focus_manager::{FocusManager, Overlay};
 use super::modal_motion::*;
 use super::use_modal_back_handler::use_modal_back_handler;
 use crate::state::keyboard_mode;
@@ -12,12 +11,13 @@ use base::texts;
 use css::Modal as styles;
 use icons::{Weight, XIcon};
 use ui_base::accessibility::accessibility;
-use ui_base::floating::FloatingPortal;
+use ui_base::floating::{use_floating, FloatingFocusManager, FloatingOptions, FloatingOverlay, FloatingPortal, InitialFocus, ReturnFocus};
 use ui_base::focus_ring::{set_rings_enabled, FocusRing, FocusRingScope};
 use ui_base::motion;
 use ui_base::overlay::dismiss_guard::was_pointer_down_inside;
 use ui_base::overlay::use_portal_host;
 use ui_base::scroller::Scroller;
+use ui_base::state::popouts;
 use view::prelude::*;
 
 static MODAL_CONTEXT: Context<Option<ModalContextValue>> = Context::new(|| None);
@@ -45,15 +45,22 @@ pub fn Root(
 ) -> Node {
     let _ = centered;
     let surface = use_ref(|| None::<HtmlElement>);
-    let focus_lock = use_ref(|| None::<HtmlElement>);
+    let floating = use_floating(FloatingOptions { open: Some(true), ..FloatingOptions::default() });
     let is_backdrop_contaminated = use_ref(|| false);
     let portal_host = use_portal_host();
     let document = portal_host.as_ref().and_then(|host| host.owner_document()).unwrap_or_else(dom::document);
     let place = use_context(&MODAL_STACK_CONTEXT);
+    // The stack gives the focus back by itself.
+    let returns_focus = ReturnFocus::from(place.restore_focus_on_close && !place.is_stacked);
     let still = accessibility().use_reduced_motion();
     let ModalLogic { context, handle_close, is_click_left_over } = use_modal_logic(on_close, &document);
     use_modal_back_handler(handle_close.clone(), disable_history_management);
-    // TODO: the first window closes every popout, once they are in this crate (PopoutCommands.closeAllForDocument).
+    let is_first = place.stack_index == 0;
+    use_effect((is_first, document.clone()), with!((document) move || {
+        if is_first {
+            popouts().close_all_for_document(&document);
+        }
+    }));
     let should_animate_root = !still && transition_preset != ModalTransitionPreset::Instant;
     let is_root_animating = use_state(|| false);
     let motion_spec = resolve_modal_motion_spec(transition_preset, still);
@@ -86,6 +93,7 @@ pub fn Root(
         }
     };
     let overlay_style = style! {
+        "inset" => 0,
         "z-index" => z_index,
         "display" => "flex",
         "align-items" => "center",
@@ -113,7 +121,7 @@ pub fn Root(
                     data-flx="app.modal.modal-backdrop"
                 />
             })}
-            <Overlay
+            <FloatingOverlay
                 lockScroll={is_interactive}
                 className="modal-backdrop"
                 aria-hidden={!is_interactive}
@@ -132,14 +140,16 @@ pub fn Root(
                     role="dialog"
                     data-flx="app.modal.layer"
                 >
-                    <FocusManager
-                        floating={focus_lock}
-                        initialFocus={initial_focus_ref}
+                    <FloatingFocusManager
+                        context={&floating}
+                        initialFocus={initial_focus_ref.map_or(InitialFocus::Tabbable(0), InitialFocus::To)}
+                        returnFocus={returns_focus}
                         disabled={!is_interactive}
-                        visuallyHiddenDismiss
-                        insideElements={move || modal_focus_inside_elements(&document)}
+                        outsideElementsInert={is_interactive}
+                        visuallyHiddenDismiss={is_interactive}
+                        getInsideElements={move || if is_interactive { modal_focus_inside_elements(&document) } else { Vec::new() }}
                     >
-                        <div ref={focus_lock} className={styles::focusLock} role="group" tabIndex={-1} data-flx="app.modal.focus-lock">
+                        <div ref={&floating.set_floating} className={styles::focusLock} role="group" tabIndex={-1} data-flx="app.modal.focus-lock">
                             <div ref={surface} className={styles::surface} data-flx="app.modal.surface">
                                 <FocusRingScope containerRef={surface}>
                                     <motion::Div
@@ -167,9 +177,9 @@ pub fn Root(
                                 </FocusRingScope>
                             </div>
                         </div>
-                    </FocusManager>
+                    </FloatingFocusManager>
                 </div>
-            </Overlay>
+            </FloatingOverlay>
         </FloatingPortal>
     }
 }
