@@ -1,6 +1,8 @@
 import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
 import {LexicalComposerInput} from '@app/features/lexical/composer/LexicalComposerInput';
 import {loadMarkdownParserWasm} from '@app/features/messaging/utils/markdown/parser/MarkdownParserWasm';
+import {initializeEmojiParser} from '@app/features/messaging/utils/markdown/EmojiProviderSetup';
+initializeEmojiParser();
 const resolver: any = (name: string) => name === 'smile' ? {kind: 'standard', name, surrogate: '😄', url: null, display: ':smile:'} : name === 'troll' ? {kind: 'custom', emojiId: '99', animated: false, display: ':troll:', wire: '<:troll:99>'} : null;
 const resolvers: any = {resolveUser: (q: string) => q.toLowerCase() === '@mira' ? {id: '7'} : null, resolveChannel: () => null, resolveRole: () => null};
 let root: any; const w = window as any;

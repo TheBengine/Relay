@@ -62,15 +62,16 @@ const act = async (p, [kind, ...a]) => { switch (kind) {
 
 // The clipboard belongs to the whole browser, so every page has one of its own.
 const browsers = []; const failures = [], broken = []; let ran = 0;
-const open = async (server, browser) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); p.cdp = await context.newCDPSession(p);
+const open = async (server, browser) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); if (process.env.LOG) p.on('console', m => m.type() === 'log' && console.log('AB'[servers.indexOf(server)], m.text())); p.cdp = await context.newCDPSession(p);
 	if (coverage) await p.coverage.startJSCoverage({resetOnNavigation: false}); await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.waitForFunction(() => window.ready); await p.evaluate(() => ready);
 	await p.evaluate(() => { mount({initialValue: '', emojis: true}); handle.current.focus(); }); return p; };
-const settle = p => p.evaluate(() => new Promise(r => setTimeout(r, 8)));
+// After the mouse the browser may move the focus and the selection a little later.
+const settle = (p, kind) => p.evaluate(ms => new Promise(r => setTimeout(r, ms)), kind === 'click' || kind === 'drag' || kind === 'blur' ? 40 : 8);
 const diff = (a, b) => { const out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const [x, y] = [JSON.stringify(a[k]), JSON.stringify(b[k])]; if (x === y) continue; let at = 0; while (x?.[at] === y?.[at] && at < x?.length) at++; const cut = t => (at > 60 ? '…' : '') + t?.slice(Math.max(0, at - 60), at + 160); out.push(`   ${k}\n     A ${cut(x)}\n     B ${cut(y)}`); } return out; };
 const covered = [];
 const run = async (seed, own) => { const r = random(seed * 7919), pages = await Promise.all(servers.map((s, i) => open(s, own[i]))), done = [];
 	try { for (let i = 0; i < steps; i++) { const step = pick(r); done.push(JSON.stringify(step)); if (process.env.TRACE) console.log(seed, i, done.at(-1));
-		const seen = await Promise.all(pages.map(async p => { await act(p, step).catch(e => p.errors.push('step: ' + e.message.split('\n')[0])); await settle(p); return {...await p.evaluate(state), errors: p.errors.splice(0).map(e => folders.length > 1 && e.startsWith('step') ? e : e.slice(0, 1500))}; }));
+		const seen = await Promise.all(pages.map(async p => { await act(p, step).catch(e => p.errors.push('step: ' + e.message.split('\n')[0])); await settle(p, step[0]); return {...await p.evaluate(state), errors: p.errors.splice(0).map(e => folders.length > 1 && e.startsWith('step') ? e : e.slice(0, 1500))}; }));
 		const what = pages.length > 1 ? diff(...seen) : seen[0].errors; if (show && Number(show) === seed) console.log(done.at(-1) + '\n   ' + JSON.stringify(seen[0])); ran++;
 		// The present field gives up when half a slash command was deleted; the Rust one goes on.
 		if (pages.length > 1 && seen[0].errors.some(e => e.includes('Invariant failed')) && !seen[1].errors.length) { broken.push(seed); break; }
