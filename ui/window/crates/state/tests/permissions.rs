@@ -10,7 +10,7 @@ use state::{channels, guild_members, guilds, permission, thread_guilds, users, C
 
 fn begin() {
     let me: wire::User = serde_json::from_str(r#"{"id":"1","username":"me"}"#).unwrap();
-    host::session::session().sign_in_for_test(Id(1));
+    host::session::session().pretend(Id(1), "token");
     users().handle_gateway_ready("test", &me, false);
     let guilds_sent: Vec<wire::GuildReady> = serde_json::from_value(serde_json::json!([
         {

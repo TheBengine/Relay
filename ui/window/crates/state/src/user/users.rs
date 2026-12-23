@@ -180,10 +180,11 @@ mod tests {
 
     #[test]
     fn the_own_account_ignores_public_payloads() {
-        session().sign_in_for_test(Id(5));
+        session().pretend(Id(5), "token");
+        let key = session().account_key().unwrap();
         users().cache_users([&wire(r#"{"id":"5","username":"early"}"#)]);
         assert!(users().current_user().is_none() && users().get_user(Id(5)).is_none(), "not before the server said who it is");
-        users().handle_gateway_ready("test", &wire(r#"{"id":"5","username":"a","email":"e","bio":"b"}"#), true);
+        users().handle_gateway_ready(&key, &wire(r#"{"id":"5","username":"a","email":"e","bio":"b"}"#), true);
         assert_eq!((users().user_count(), users().current_user().unwrap().username.as_str()), (1, "a"));
         users().cache_users([&wire(r#"{"id":"5","username":"old","bio":"x"}"#), &wire(r#"{"id":"6","username":"c"}"#)]);
         assert_eq!((users().user_count(), users().current_user().unwrap().username.as_str()), (2, "a"));
@@ -197,7 +198,7 @@ mod tests {
         assert!(Rc::ptr_eq(&before, &users().get_user(Id(6)).unwrap()), "the same stays the same");
         users().handle_gateway_ready("other", &wire(r#"{"id":"5"}"#), false);
         assert_eq!(users().user_count(), 2);
-        users().handle_gateway_ready("test", &wire(r#"{"id":"5","username":"a"}"#), false);
+        users().handle_gateway_ready(&key, &wire(r#"{"id":"5","username":"a"}"#), false);
         assert_eq!(users().user_count(), 1);
     }
 }

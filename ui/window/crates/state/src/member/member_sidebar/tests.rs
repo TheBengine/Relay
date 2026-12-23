@@ -85,7 +85,7 @@ fn updates_wait_for_each_other() {
     let after = member_sidebar().get_list(GUILD, CHANNEL).unwrap();
     assert!(Rc::ptr_eq(&before.items[&4], &after.items[&4]), "the same person stays the same");
 
-    session().sign_in_for_test(Id(1));
+    session().pretend(Id(1), "token");
     tell(json!({"groups": groups, "ops": [sync(2, 2, vec![person(1, "dnd")])]}));
     assert_eq!(member_sidebar().get_presence(GUILD, CHANNEL, Id(1)).as_deref(), Some("dnd"), "the own status at once");
     member_sidebar().handle_local_presence_update(Id(1), &"idle".into(), None);

@@ -630,9 +630,7 @@ mod tests {
         let settings = signed_in(&SyncedPreferences::default());
         settings.set_sub_preference(field::PRIVACY, hidden(true));
         let conflict = || {
-            let mut failure = http::Failure { status: 409, ..Default::default() };
-            failure.code = Some("SYNCED_PREFERENCES_CONFLICT".into());
-            http::Error::from(failure)
+            http::Error::from_reply(http::Reply::of(409, serde_json::json!({"code": "SYNCED_PREFERENCES_CONFLICT"})))
         };
         let flight = settings.finish_flush(sent(), Err(conflict())).expect("fetch again");
         settings.finish_refetch(flight, Ok(answer(&SyncedPreferences { chat_input: Some(chat()), ..Default::default() })));
@@ -645,7 +643,7 @@ mod tests {
     fn too_many_requests_wait_longer_each_time() {
         let settings = signed_in(&SyncedPreferences::default());
         settings.set_sub_preference(field::PRIVACY, hidden(true));
-        let slow = |retry_after| http::Error::from(http::Failure { status: 429, retry_after, ..Default::default() });
+        let slow = |retry_after: Option<f64>| http::Error::from_reply(http::Reply::of(429, serde_json::json!({"retry_after": retry_after})));
         settings.finish_flush(sent(), Err(slow(None)));
         let (ms, run) = outside().after.borrow_mut().pop().unwrap();
         assert_eq!(ms, 2000);

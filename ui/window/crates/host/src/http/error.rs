@@ -73,6 +73,11 @@ impl Error {
         Self(Rc::new(Refusal { kind, method, path, status: 0, code: None, message: None, retry_after: None, body: None, reply: None }))
     }
 
+    /// For tests: what a request gives when the server answers like this.
+    pub fn from_reply(reply: Reply) -> Self {
+        Self::refused(Method::Get, "", reply)
+    }
+
     pub(super) fn unreadable(method: Method, path: &str, reply: Reply, why: String) -> Self {
         let mut refusal = Refusal { status: reply.status, message: Some(why.into()), reply: Some(reply), ..(*Self::new(Kind::Unreadable, method, path).0).clone() };
         refusal.body = None;

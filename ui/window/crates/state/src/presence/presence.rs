@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn who_is_online_where() {
-        session().sign_in_for_test(Id(1));
+        session().pretend(Id(1), "token");
         let store = presence();
         let user: wire::User = serde_json::from_str(r#"{"id":"1"}"#).unwrap();
         let guilds: Vec<wire::GuildReady> = serde_json::from_str(
