@@ -7,8 +7,9 @@ const both = async (name, ms, steps = []) => page.evaluate(async ({name, ms, ste
 	main.style.cssText = 'position:relative;display:block'; const [a, b] = main.children;
 	for (const side of [a, b]) side.style.cssText = 'position:absolute;top:0;left:0;width:1000px';
 	t.take_log(); o.take_log();
+	const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
 	const read = side => Object.fromEntries([...side.querySelectorAll('[data-k]')].map(e => { const s = getComputedStyle(e), m = s.transform === 'none' ? [1, 0, 0, 1, 0, 0] : s.transform.match(/-?[\d.e-]+/g).map(Number).slice(-6);
-		const back = s.backgroundColor.match(/[\d.]+/g).map(Number); return [e.dataset.k, [+s.opacity, ...m, parseFloat(s.height), parseFloat(s.width), parseFloat(s.borderTopLeftRadius), ...back, back.length < 4 ? 1 : 0, +e.inert].slice(0, 15)]; }));
+		const back = s.backgroundColor.match(/[\d.]+/g).map(Number); return [e.dataset.k, [+s.opacity, ...m, parseFloat(s.height), parseFloat(s.width), parseFloat(s.borderTopLeftRadius), ...back, back.length < 4 ? 1 : 0, +e.inert].slice(0, 15).concat(box(e))]; }));
 	o.show(name, a); t.show(name, b);
 	const out = [], start = performance.now(), todo = [...steps];
 	await new Promise(done => { const frame = () => { const now = performance.now() - start; out.push([now, read(a), read(b)]);
@@ -68,6 +69,12 @@ await scene('place', 700, [[300, 1]]);
 await scene('values', 1700, [[50, 1], [200, 2]]);
 await scene('list', 900, [[250, 1], [400, 2]]);
 await scene('list', 1100, [[250, 1], [700, 2]]);
+// Where they are seen, not only how they are written: the box is measured too.
+await scene('tabs', 1500, [[50, 1], [130, 2], [180, 0], [900, 3]]);
+await scene('tabs around', 1200, [[100, 1], [250, 2]]);
+await scene('tiles', 700, [[50, 1], [130, 0], [150, 1]]);
+await scene('row', 2400, [[50, 1], [130, 2], [900, 0]]);
+await scene('grows', 1400, [[50, 1], [400, 0]]);
 await scene('badge', 1500, [[50, 1], [150, 0], [700, 1], [720, 2]]);
 await scene('folder', 1300, [[50, 1], [150, 0], [500, 1], [900, 0]]);
 await scene('bar', 1000, [[300, 1], [480, 0], [500, 1]]);
@@ -91,4 +98,12 @@ await test('tween', async () => {
 	const asked = await page.evaluate(async () => { let n = 0; const real = window.requestAnimationFrame; window.requestAnimationFrame = f => { n++; return real.call(window, f); };
 		await new Promise(r => setTimeout(r, 300)); window.requestAnimationFrame = real; return n; });
 	is(asked, 0, 'frames while nothing moves');
+});
+// While the window is made wider or narrower nothing glides.
+await test('tabs', async () => {
+	const size = page.viewportSize();
+	await page.setViewportSize({width: size.width - 100, height: size.height}); await page.waitForTimeout(40);
+	const seen = await page.evaluate(async () => { window.dispatchEvent(new CustomEvent('go', {detail: 1})); await new Promise(r => setTimeout(r, 40)); return document.querySelector('main [data-k]').style.transform; });
+	await page.setViewportSize(size);
+	if (seen && seen !== 'none') throw Error(`glides: ${seen}`);
 });

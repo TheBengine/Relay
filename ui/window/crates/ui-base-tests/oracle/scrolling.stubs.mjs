@@ -12,7 +12,14 @@ export default {
 	'@app/features/app/state/ResettableStates': `export const ResettableStates = {register() {}};`,
 	'@app/features/platform/utils/AppLogger': `export class Logger { debug() {} info() {} warn() {} error(...a) { console.warn(...a); } }`,
 	'@app/features/app/hooks/usePressable': `export const usePressable = () => ({isPressed: false, pressableProps: {}}); export const isTouchDevice = false;`,
-	'@app/features/ui/utils/WindowFocusInteractionGuard': `export const canUseWindowFocusedHoverControls = () => true; export const subscribeWindowHoverControlsChange = () => () => {};`,
+	'@app/features/ui/utils/WindowFocusInteractionGuard': `export const canUseWindowFocusedHoverControls = () => true; export const isUnfocusedFullyInteractive = () => true; export const subscribeWindowHoverControlsChange = () => () => {};`,
+	'@app/features/ui/state/MobileLayout': `export default {enabled: false};`,
+	'@app/features/platform/types/Platform': `export const Platform = {isMobileBrowser: false};`,
+	'@app/features/ui/utils/NativeUtils': `export const isNativeMacOS = () => false;`,
+	'@app/features/ui/state/Modal': `export default {hasModalOpen: () => !!globalThis.modal};`,
+	'@app/features/search/state/QuickSwitcher': `export default {getIsOpen: () => !!globalThis.switcher};`,
+	'@app/features/ui/state/ContextMenu': `import {observable} from 'mobx'; export const isContextMenuNodeTarget = t => t instanceof Node;
+		const target = globalThis.menuTarget = observable.box(null, {deep: false}); export default {get contextMenu() { const t = target.get(); return t && {target: {target: t}}; }};`,
 	'@app/features/messaging/commands/MessageCommands': `${log}
 		export const fetchMessages = (c, before, after, limit) => log('fetch ' + (before ?? '-') + ' ' + (after ?? '-') + ' ' + limit);
 		export const jumpToLiveEdge = (c, limit) => log('edge ' + limit);

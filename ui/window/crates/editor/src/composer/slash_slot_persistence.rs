@@ -55,13 +55,13 @@ struct SlotStateJson<'a> {
     option_name: &'a str,
     option_type: SlashSlotType,
     required: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    allow_empty: Option<bool>,
     description: &'a str,
     choices: &'a [CommandChoice],
     validity: &'static str,
     validation_error: Option<&'static str>,
     touched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    allow_empty: Option<bool>,
 }
 
 #[derive(Serialize)]

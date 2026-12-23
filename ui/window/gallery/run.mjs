@@ -63,7 +63,7 @@ for (const u of ['/o', '/r']) {
 	const context = await browser.newContext({viewport: {width: 900, height: 640}, locale: 'en-GB', timezoneId: 'Europe/Copenhagen', reducedMotion: args.includes('--reduced') ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write']});
 	const page = await context.newPage(); page.setDefaultTimeout(3000); page.errors = [];
 	page.on('pageerror', (e) => page.errors.push(e.stack ?? String(e))); page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
-	page.open = async () => { await page.goto(base + u); await page.waitForFunction(() => window.ready, null, {timeout: 30000}).catch(() => { console.log(`${u === '/o' ? 'original' : 'Rust'} does not start\n   ${page.errors.join('\n').slice(0, 3000)}`); process.exit(1); }); await page.waitForTimeout(100); page.errors.length = 0; };
+	page.open = async () => { await page.goto(base + u, { timeout: 20000 }); await page.waitForFunction(() => window.ready, null, {timeout: 30000}).catch(() => { console.log(`${u === '/o' ? 'original' : 'Rust'} does not start\n   ${page.errors.join('\n').slice(0, 3000)}`); process.exit(1); }); await page.waitForTimeout(100); page.errors.length = 0; };
 	sides.push(page);
 }
 await Promise.all(sides.map((p) => p.open()));

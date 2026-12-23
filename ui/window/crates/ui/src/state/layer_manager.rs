@@ -80,6 +80,13 @@ impl LayerManager {
         self.layers.borrow().iter().any(|layer| layer.kind == kind)
     }
 
+    /// `PopoutCommands.closeAllForDocument`
+    pub fn close_popouts(&self, of: &Document) {
+        let is_open = |layer: &&Layer| layer.kind == LayerType::Popout && layer.owner_document == *of;
+        let closing: Vec<_> = self.layers.borrow().iter().filter(is_open).filter_map(|layer| layer.on_close.clone()).collect();
+        closing.iter().for_each(|on_close| on_close.run());
+    }
+
     pub fn close_all(&self) {
         super::modals().pop_all();
         let popouts: Vec<_> = self.layers.take().into_iter().filter(|layer| layer.kind == LayerType::Popout).collect();

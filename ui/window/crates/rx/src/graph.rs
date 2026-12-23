@@ -167,7 +167,11 @@ impl Node {
             Kind::Computed(compute) => {
                 if self.fresh.replace(Fresh::Clean) == Fresh::Dirty && compute() {
                     for sub in self.subscribers() {
-                        sub.fresh.set(Fresh::Dirty);
+                        // A clean one is running and has yet to read this value: marked now, it would stay
+                        // marked without waiting for its turn, and never hear of a change again.
+                        if sub.fresh.get() != Fresh::Clean {
+                            sub.fresh.set(Fresh::Dirty);
+                        }
                     }
                 }
             }
