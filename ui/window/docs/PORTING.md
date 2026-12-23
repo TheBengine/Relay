@@ -107,6 +107,37 @@ pub fn Row(
 - `i18n._(msg)`/`t`: the window is English only, so the English text stands in the code:
   `tr!("Community owner")`, `tr!("{count, plural, one {# member} other {# members}}", count = n)`.
 
+## Forms
+
+`react-hook-form` is `ui::components::form::use_form`; the values are a struct, a field of it is `field!(name)`.
+
+```rust
+#[derive(Clone, PartialEq, Default)]
+struct Inputs { name: String, is_open: bool }
+
+let form = use_form(|| Inputs { name: guild.name.clone(), is_open: false });       // useForm({defaultValues}); `Copy`
+let is_open = form.control(field!(is_open), Rules::new());                          // <Controller name="isOpen">
+let submit = move |values: Inputs| work(async move {
+    if let Err(error) = save(values).await {
+        form.set_error("name", FieldError::server(error.message));                  // setError('name', {type: 'server', message})
+    }
+});
+jsx! {
+    <Form onSubmit={form.submit(submit)} aria-label={tr!("Edit")}>                  // <Form form={form} onSubmit={submit}>
+        <Input {..form.register(field!(name), Rules::new().required(tr!("Name it")).max_length(100, tr!("Too long")))}
+            label={tr!("Name")} error={form.error("name")} />
+        <Switch label={tr!("Open")} value={is_open.value} onChange={is_open.on_change} />
+    </Form>
+    <Button submitting={form.is_submitting()} disabled={!form.is_dirty()}           // formState.isSubmitting, isDirty
+        onClick={move || view::spawn(form.handle_submit(Callback::new(submit)))}>...</Button>
+}
+```
+
+`watch` -> `form.watch(field!(name))`; `getValues` -> `form.values()`; `setValue(.., {shouldDirty: true})` ->
+`form.set_value(field!(name), text, SetValue::DIRTY)`; `reset(values)` -> `form.reset(values)`; `reset()` ->
+`form.reset_to_defaults()`. `useRemoteFormReset` -> `use_remote_form_reset`. `register` is for text, `control` for the rest.
+A prop that is an async function is `Callback<A, Work>`, given as `|a| work(async move { ... })`.
+
 ## Stores
 
 ```rust
