@@ -214,12 +214,13 @@ mod tests {
     fn codes_in_links() {
         let bases = code_link_bases("invite", ["https://relay.example:8443/invite/".into(), "relay.gg".into()]);
         assert_eq!(bases, ["relay.example:8443/invite", "relay.gg"]);
+        let too_long = format!("relay.gg/{}", "a".repeat(33));
         let at = |text| code_at_start(text, &bases);
         assert_eq!(at("https://relay.example:8443/invite/aB-9?x=1"), Some("aB-9"));
         assert_eq!(at("HTTP://RELAY.example:8443/#/invite/abc"), Some("abc"));
         assert_eq!(at("relay.gg/abc/def"), Some("abc"));
         assert_eq!(at("relay.gg/a"), None);
-        assert_eq!(at(&format!("relay.gg/{}", "a".repeat(33))), None);
+        assert_eq!(at(&too_long), None);
         assert_eq!(at("https://other.gg/https://relay.gg/abc"), None);
         assert_eq!(find_code("se https://relay.gg/abc ☀", &bases).as_deref(), Some("abc"));
         assert_eq!(find_code("æ relay.gg", &bases), None);
@@ -227,12 +228,12 @@ mod tests {
 
     #[test]
     fn codes_of_a_message() {
-        let base = invite_link_bases().first().cloned().unwrap_or_default();
-        let link = |code: &str| format!("https://{base}/{code}");
-        let text = format!("{} {} ||{}|| `{}`", link("one"), link("one"), link("two"), link("three"));
-        assert_eq!(find_code_links(&text).invites.to_vec(), ["one", "two"]);
+        let link = |code: &str| format!("https://fluxer.app/theme/{code}");
+        let text = format!("{} {} ||{}|| `{}` fluxer.com/theme/four", link("one"), link("one"), link("two"), link("three"));
+        start();
+        assert_eq!(find_code_links(&text).themes.to_vec(), ["one", "two", "four"]);
         let links = extract_embeddable_code_link_content(&text);
-        assert_eq!(find_spoilered_invites(&links).len(), 1);
+        assert_eq!(find_spoilered_themes(&links).len(), 1);
         assert_eq!(find_code_links("nothing here"), CodeLinks::default());
     }
 }
