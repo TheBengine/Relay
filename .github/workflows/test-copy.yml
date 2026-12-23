@@ -34,11 +34,17 @@ jobs:
       contents: write
     outputs:
       missing: ${{ steps.plan.outputs.missing }}
+      update: ${{ steps.update.outputs.update }}
     steps:
+      # For a pull request this is it merged into main: main first, then it.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - run: python3 scripts/test-test-copy.py
       - id: plan
         run: python3 scripts/test-copy.py plan
+      - id: update
+        run: python3 scripts/test-real-update.py wanted
 
   windows:
     name: Build ${{ matrix.file }}
@@ -179,3 +185,42 @@ jobs:
       - uses: actions/checkout@v4
       - if: env.COPY_NAME == 'main' || github.event_name == 'pull_request'
         run: python3 scripts/test-copy.py index "$COPY_NAME"
+
+  # The published older Relay hosts a server and is updated to this one with a
+  # real installer, as on a member's PC. Relay 2.1.0's could not do that.
+  real-update:
+    name: Real update from ${{ matrix.old }}
+    needs: [plan, ready]
+    if: ${{ !cancelled() && needs.ready.result == 'success' && needs.plan.outputs.update == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The release before this source, and one from before its fixes.
+        old: [previous, v2.0.12]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      # To see the draft that holds the programs.
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # Relay.iss needs version 7; the machine has 6.
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'inno.zip'
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tools.innosetup/7.1.0/tools.innosetup.7.1.0.nupkg -OutFile $package
+          if ((Get-FileHash $package).Hash -ne 'aad15c662593c6f5656457a5c001f4591babd72820cacf63f9706d4af5d93b75') { throw 'Another file than expected.' }
+          Expand-Archive $package (Join-Path $env:RUNNER_TEMP 'inno')
+      - name: Update while hosting
+        shell: pwsh
+        run: >
+          python scripts/test-real-update.py run --old ${{ matrix.old }} --compiler "$env:RUNNER_TEMP\inno\tools\ISCC.exe"
+          --work "$env:RUNNER_TEMP\real-update" --out "$env:RUNNER_TEMP\shots"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: real-update-${{ matrix.old }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
