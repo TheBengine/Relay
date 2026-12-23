@@ -6,7 +6,7 @@
 use super::all_settings_renderer::AllSettingsRenderer;
 use super::client_info::ClientInfo;
 use super::settings_status_badge::SettingsStatusBadge;
-use crate::user::status_aware_avatar::StatusAwareAvatar;
+use shared::avatar::StatusAwareAvatar;
 use base::{texts, tr};
 use css::{DesktopSettingsView as styles, DirectionalIcons, UserSettingsModal as user_settings_styles};
 use icons::{ArrowLeftIcon, ArrowRightIcon, PencilIcon, SignOutIcon, Weight};
@@ -119,7 +119,7 @@ fn UserProfileButton(selected: bool, on_click: Callback) -> Node {
         <button type="button" className={cx![styles::userProfile, (selected, styles::userProfileSelected)]} onClick={move || on_click.run()}
             data-flx="app.desktop-settings-view.user-profile.profile-tab-select">
             <div className={styles::userProfileInfo} data-flx="app.desktop-settings-view.div--3">
-                {user.map(|user| jsx! { <StatusAwareAvatar size={40.0} user={user} /> })}
+                {user.map(|user| jsx! { <StatusAwareAvatar size={40} user={user} /> })}
                 <div className={styles::userProfileText} data-flx="app.desktop-settings-view.user-profile-text">
                     <div className={styles::userProfileName} data-flx="app.desktop-settings-view.div--4">{name}</div>
                     <div className={styles::userProfileHint} data-flx="app.desktop-settings-view.user-profile-hint">
