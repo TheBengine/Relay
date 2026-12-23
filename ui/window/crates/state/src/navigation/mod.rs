@@ -3,5 +3,6 @@
 pub mod navigation;
 pub mod navigation_commands;
 pub mod navigation_side_effects;
+pub mod routes;
 pub mod selected_channel;
 pub mod selected_guild;
