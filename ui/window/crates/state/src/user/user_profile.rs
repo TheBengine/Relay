@@ -159,8 +159,6 @@ impl UserProfileStore {
 
 rx::store!(pub fn user_profile() -> UserProfileStore = UserProfileStore::default(););
 
-/// What the source does when its module loads. A change of language, which clears it too, does not happen here.
-pub fn start() {}
 
 #[cfg(test)]
 mod tests {
