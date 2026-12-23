@@ -2,7 +2,7 @@
 
 use crate::member::guild_member::GuildMember;
 use base::wire;
-use base::Id;
+use base::{Id, Str};
 use host::gateway::event::{MemberListGroup, MemberListItem};
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -16,6 +16,12 @@ pub struct MemberListMember {
 }
 
 impl MemberListMember {
+    /// `None` for a member without a person.
+    pub fn new(member: wire::Member) -> Option<Rc<Self>> {
+        let user_id = member.user.value()?.id;
+        Some(Rc::new(Self { user_id, member, materialized: OnceCell::new() }))
+    }
+
     /// `materializeItemMember`
     pub(super) fn materialize(&self, guild_id: Id) -> Rc<GuildMember> {
         self.materialized.get_or_init(|| Rc::new(GuildMember::with_user_cached(guild_id, &self.member, false))).clone()
@@ -37,12 +43,7 @@ impl MemberListRow {
         let member = item.member.value()?;
         let mut kept = member.clone();
         let presence = std::mem::take(&mut kept.presence).cloned().map(Rc::new);
-        Some(Self::Member { item: Self::member(kept)?, presence })
-    }
-
-    pub(super) fn member(member: wire::Member) -> Option<Rc<MemberListMember>> {
-        let user_id = member.user.value()?.id;
-        Some(Rc::new(MemberListMember { user_id, member, materialized: OnceCell::new() }))
+        Some(Self::Member { item: MemberListMember::new(kept)?, presence })
     }
 
     pub fn user_id(&self) -> Option<Id> {
@@ -56,6 +57,18 @@ impl MemberListRow {
     pub(super) fn is_empty_group(&self) -> bool {
         matches!(self, Self::Group(group) if group.count == 0)
     }
+}
+
+/// A list as it is kept for the next start (`BootStateCodec.ts`).
+#[derive(Clone, Debug)]
+pub struct BootStateMemberList {
+    pub guild_id: Id,
+    pub channel_id: Id,
+    pub list_id: Str,
+    pub groups: Vec<MemberListGroup>,
+    pub rows: Vec<(u32, MemberListRow)>,
+    pub member_count: u32,
+    pub online_count: u32,
 }
 
 /// `areMemberIdentitiesEqual`
