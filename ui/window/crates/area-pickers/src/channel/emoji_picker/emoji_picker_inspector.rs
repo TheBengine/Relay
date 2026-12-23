@@ -8,6 +8,7 @@ use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::{emoji, guilds};
 use std::rc::Rc;
+use ui::i18n::Trans;
 use view::prelude::*;
 
 /// Below the emojis: the one under the pointer, larger and with its names.
@@ -54,7 +55,8 @@ pub fn EmojiPickerInspector(hovered_emoji: Option<Rc<FlatEmoji>>) -> Node {
                     {source_guild.map(|guild| jsx! {
                         <span className={styles::inspectorSourceText}
                             data-flx="channel.emoji-picker.emoji-picker-inspector.inspector-source-text">
-                            "from " <strong data-flx="channel.emoji-picker.emoji-picker-inspector.strong">{guild.name.clone()}</strong>
+                            <Trans>"from "</Trans>
+                            <strong data-flx="channel.emoji-picker.emoji-picker-inspector.strong"><Trans>{guild.name.clone()}</Trans></strong>
                         </span>
                     })}
                 </div>

@@ -20,37 +20,45 @@ import FavoriteMemes from '@app/features/expressions/state/FavoriteMemes';
 import {http} from '@app/features/platform/transport/RestTransport';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
-import {type ReactElement, useState} from 'react';
-import './markdown';
+import {type ReactElement, useEffect, useState} from 'react';
 import texts from '../../texts/pickers.json';
-import discovery from '../../texts/discovery.json';
 import saved from '../../texts/saved.json';
 import {Page as Windows} from './dialogs';
-import {log, scene} from '../scene';
+import {answers, log, scene} from '../scene';
 
-const answer = (store: object, name: string, value: unknown) => Object.defineProperty(store, name, {configurable: true, writable: true, value});
 const guilds = texts.guilds as Array<any>;
-const known = new Map(guilds.map((guild) => [guild.id, new Guild({...guild, ...guild.properties})]));
-const others = Guilds.getGuild.bind(Guilds);
-let filled = false;
-const fill = () => {
-	if (filled) return;
-	filled = true;
-	answer(Guilds, 'getGuild', (id: string) => known.get(id) ?? others(id));
-	answer(Guilds, 'getGuilds', () => [...known.values()]);
-	answer(RuntimeConfig, 'gifEnabled', true);
-	Object.assign(RuntimeConfig.getSnapshotOrNull() as any, {
-		gifEnabled: true, appPublic: {branding: {productName: 'Relay', product_name: 'Relay'}}, features: {self_hosted: true, discovery_enabled: discovery.features.discovery_enabled}, community: {singleCommunity: false, directMessagesDisabled: true},
-		gifProvider: 'giphy', gifProviderDisplayName: 'GIPHY', gifAttributionRequired: true,
-		limits: {version: 2, traitDefinitions: [], rules: [{id: 'relay', limits: {feature_global_expressions: 1}}]},
-	});
-	delete (Emoji as any).getEmojiById;
-	GuildList.guilds = [...known.values()];
-	Emoji.handleGatewayReady({guilds});
-	Sticker.handleGatewayReady(guilds);
-	http.configure({baseUrl: `${location.origin}/api`, apiVersion: 1});
+const at = location.origin;
+const runtime = {
+	staticCdnEndpoint: `${at}/static`, mediaEndpoint: `${at}/media`, webAppEndpoint: at, apiEndpoint: `${at}/api`, apiPublicEndpoint: `${at}/api`,
+	inviteEndpoint: `${at}/invite`, giftEndpoint: `${at}/gift`, marketingEndpoint: at, services: {gif_enabled: true}, registration: {}, sso: null, guildBadges: [],
+	features: {self_hosted: true, discovery_enabled: true}, community: {singleCommunity: false, directMessagesDisabled: true},
+	gifEnabled: true, gifProvider: 'giphy', gifProviderDisplayName: 'GIPHY', gifAttributionRequired: true, appPublic: {branding: {product_name: 'Relay'}, legal: {}},
+	limits: {version: 2, traitDefinitions: [], rules: [{id: 'relay', limits: {feature_global_expressions: 1}}]},
 };
-
+const own = answers([
+	[RuntimeConfig, 'getSnapshotOrNull', () => runtime],
+	[RuntimeConfig, 'readableSnapshot', () => runtime],
+	[RuntimeConfig, 'gifEnabled', true],
+	[RuntimeConfig, 'localInstanceDomain', 'here'],
+]);
+const known = new Map<string, Guild>();
+const others = Guilds.getGuild.bind(Guilds);
+const places = answers([
+	[Guilds, 'getGuild', (id: string) => known.get(id) ?? others(id)],
+	[Guilds, 'getGuilds', () => [...known.values()]],
+]);
+const fill = () => {
+	own.put();
+	useEffect(() => () => (places.takeBack(), own.takeBack()), []);
+	if (known.size === 0) for (const guild of guilds) known.set(guild.id, new Guild({...guild, ...guild.properties}));
+	places.put();
+	useState(() => {
+		GuildList.guilds = [...known.values()];
+		Emoji.handleGatewayReady({guilds});
+		Sticker.handleGatewayReady(guilds);
+		http.configure({baseUrl: `${at}/api`, apiVersion: 1});
+	});
+};
 const refill = () => {
 	const all = JSON.parse(JSON.stringify(saved).replaceAll('"@/', `"${location.origin}/`));
 	FavoriteMemes.loadFavoriteMemes(all.memes);
