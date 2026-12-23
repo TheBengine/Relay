@@ -45,6 +45,8 @@ crate::slots! {
     pub INVITABLE_COMMUNITIES(Id) -> Vec<InvitableCommunity>;
     /// Makes an invite and sends it to them.
     pub INVITE_TO_COMMUNITY((Id, InvitableCommunity));
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
     /// `InviteModal` of a channel.
     pub OPEN_INVITE(Id);

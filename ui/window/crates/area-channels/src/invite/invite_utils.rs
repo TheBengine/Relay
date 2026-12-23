@@ -5,7 +5,8 @@ use base::constants::channel_constants::{channel_types, GUILD_TEXT_BASED_CHANNEL
 use base::{Id, Permissions};
 use state::channel::channel_ordering::compare_channel_ordering;
 use state::permissions::permission::On;
-use state::{channels, guilds, permission, runtime_config, selected_channel, Channel, Guild};
+use state::threads::thread_action_rules::is_sync_excluded_channel_id;
+use state::{channels, guilds, permission, selected_channel, Channel, Guild};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use view::Str;
@@ -68,6 +69,9 @@ pub struct InviteCapability {
 
 pub fn get_invite_capability(channel_id: Option<Id>, guild_id: Option<Id>) -> InviteCapability {
     let (Some(channel_id), Some(guild_id)) = (channel_id, guild_id) else { return InviteCapability::default() };
+    if is_sync_excluded_channel_id(Some(channel_id)) {
+        return InviteCapability::default();
+    }
     if permission().can(Permissions::CREATE_INSTANT_INVITE, On::either(Some(channel_id), Some(guild_id))) {
         return InviteCapability { can_invite: true, vanity_url_code: None };
     }
@@ -80,8 +84,4 @@ pub fn get_invite_capability(channel_id: Option<Id>, guild_id: Option<Id>) -> In
 
 pub fn can_invite_to_channel(channel_id: Option<Id>, guild_id: Option<Id>) -> bool {
     get_invite_capability(channel_id, guild_id).can_invite
-}
-
-pub fn get_vanity_invite_url(vanity_url_code: &str) -> Str {
-    format!("{}/{vanity_url_code}", runtime_config().invite_endpoint()).into()
 }
