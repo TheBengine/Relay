@@ -446,7 +446,8 @@ three of a direct call.
   "Noise suppression" stands where the source has "Input profile". Seen in a call with imitated answers: the same messages as that PR sends (`audio.quick.patch`,
   `audio.level` every 80 ms while the menu is open). **Both methods need a Relay with PR 105**: with 2.1.1 and older these controls are refused and go back.
   The pictures `voice/menu-input`, `voice/menu-output` and `voice/menu-camera` therefore differ from the published window until it has PR 103 and 105.
-- "Listen to Myself": our meter moves when a message with `meter` comes on the topic `audio` (tried with 0.2 and 0.8), but Relay's core sends none, neither in 2.1.1 nor in PR 105.
+- "Listen to Myself" and the levels of the voice settings page: asked for with `audio.live` every 80 ms while the page is open and can be seen, as in the change to the
+  shipped app that comes after PR 105. Seen with imitated answers. An older Relay refuses the method, and then no level is shown.
 - "Automatic" is the only region, and the sound
   groups of the browser's streaming mode are left out.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
