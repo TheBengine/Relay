@@ -249,6 +249,11 @@ impl Attrs {
         })
     }
 
+    /// As `handler`, with what was put beside it by `also_on`.
+    pub fn every_handler(&self, name: &str) -> Option<Handler> {
+        self.handler_named(&format!("on:{name}"))
+    }
+
     /// Takes the handler for an event such as `"click"` out, for a component that puts its own in its place.
     pub fn take_handler(&mut self, name: &str) -> Option<Handler> {
         let handler = self.handler(name)?;

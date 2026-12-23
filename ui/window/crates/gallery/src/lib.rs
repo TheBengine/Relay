@@ -3,6 +3,7 @@
 //! The Rust controls, each shown alone, under the same names as the present
 //! window's own in `gallery/original/scenes`. `gallery/run.sh` compares them.
 
+mod actions;
 mod avatars;
 mod button;
 mod color_picker;
@@ -31,6 +32,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 /// A name and what it shows; the function may use hooks.
 type Scene = (&'static str, fn() -> Node);
 const SCENES: &[&[Scene]] = &[
+    actions::SCENES,
     avatars::SCENES,
     button::SCENES,
     color_picker::SCENES,

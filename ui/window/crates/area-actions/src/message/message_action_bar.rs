@@ -44,7 +44,7 @@ fn MessageActionBarButton(
     data_action: Option<Str>,
     #[rest] rest: Attrs,
 ) -> Node {
-    let given = rest.handler("click");
+    let given = rest.every_handler("click");
     let click = move |event: MouseEvent| {
         event.prevent_default();
         event.stop_propagation();

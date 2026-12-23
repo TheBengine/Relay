@@ -18,12 +18,12 @@ import {log, scene} from '../scene';
 
 const answer = (store: object, name: string, value: unknown) => Object.defineProperty(store, name, {configurable: true, writable: true, value});
 const guilds = texts.guilds as Array<any>;
-const known = new Map(guilds.map((guild) => [guild.id, new Guild({...guild, ...guild.properties})]));
 const others = Guilds.getGuild.bind(Guilds);
 let filled = false;
 const fill = () => {
 	if (filled) return;
 	filled = true;
+	const known = new Map(guilds.map((guild) => [guild.id, new Guild({...guild, ...guild.properties})]));
 	answer(Guilds, 'getGuild', (id: string) => known.get(id) ?? others(id));
 	answer(Guilds, 'getGuilds', () => [...known.values()]);
 	answer(RuntimeConfig, 'gifEnabled', true);

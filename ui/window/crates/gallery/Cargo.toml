@@ -9,6 +9,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+area-actions.workspace = true
+area-channels.workspace = true
 area-media.workspace = true
 area-pickers.workspace = true
 area-messages.workspace = true

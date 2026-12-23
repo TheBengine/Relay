@@ -34,6 +34,8 @@ const html = (side) => `<!doctype html><html lang="en-GB" class="platform-web pl
 const server = http.createServer((q, r) => {
 	const u = decodeURIComponent(q.url.split('?')[0]);
 	if (u === '/o' || u === '/r') return r.setHeader('content-type', 'text/html'), r.end(html(u === '/o' ? 'original' : 'rust'));
+	// Asked of the server when a message is about to be deleted.
+	if (u.endsWith('/.well-known/fluxer')) return r.setHeader('content-type', 'application/json'), r.end('{}');
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
 	// Pictures of people and communities; "lost" is none, a moving one ("a_...") looks another way.

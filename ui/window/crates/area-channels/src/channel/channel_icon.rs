@@ -113,11 +113,12 @@ pub fn ChannelIcon(
 /// For [`slots::CHANNEL_ICON`].
 pub fn channel_icon(asked: slots::ChannelIcon) -> Node {
     let slots::ChannelIcon { channel, kind, class_name, data_flx, size } = asked;
+    let class_name = Some(class_name).filter(|name| !name.is_empty());
     jsx! { <KnownChannelIcon id={channel} kind={kind} size={size} className={class_name} data_flx={data_flx} /> }
 }
 
 #[component]
-fn KnownChannelIcon(id: Option<Id>, kind: u32, size: Option<Str>, class_name: Str, data_flx: Str) -> Node {
+fn KnownChannelIcon(id: Option<Id>, kind: u32, size: Option<Str>, class_name: Option<Str>, data_flx: Str) -> Node {
     let channel = id.and_then(|id| channels().get_channel(id));
     jsx! { <ChannelIcon channel={channel} kind={kind} size={size} className={class_name} data_flx={data_flx} /> }
 }

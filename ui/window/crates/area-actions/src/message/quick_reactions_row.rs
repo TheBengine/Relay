@@ -27,7 +27,7 @@ pub fn QuickReactionEmoji(emoji: Rc<FlatEmoji>) -> Node {
     let src = use_reaction_menu_emoji_src(&emoji);
     jsx! {
         <ReactionImage src={src} alt={&emoji.name} aria-hidden={true} draggable={false} className={styles::emojiImg}
-            data-flx="channel.quick-reactions-row.render-quick-reaction-emoji.emoji-img" />
+            data-flx="ui.action-menu.message-context-menu.quick-reaction-context-menu-item.quick-reaction-emoji" />
     }
 }
 

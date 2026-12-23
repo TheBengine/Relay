@@ -31,6 +31,8 @@ const result = await esbuild.build({
 	plugins: [{name: 'window', setup(b) {
 		// What stands in a message but belongs to other areas: a box that says what it was given.
 		b.onResolve({filter: /\/(MessageActionBar|MessageAttachments|PreloadableUserPopout|EditingMessageInput|MessageReactions|Poll|CrosspostPublishNudge)$/}, (a) => /channel\/components\/[A-Z]\w+\.tsx$|MessageComponentUtils/.test(a.importer) ? {path: here + '/stand_ins.tsx'} : undefined);
+		// What a message's bar and menu ask other areas for.
+		b.onResolve({filter: /\/(WebSearchMenuItems|TranslateMenuItems|ThreadNavigation|ReportActionUtils)$/}, (a) => /\/(MessageActionBar|MessageActionMenu|MessageContextMenu)\.tsx$/.test(a.importer) ? {path: here + '/stand_ins.tsx'} : undefined);
 		b.onResolve({filter: /^@app\//}, from(app));
 		b.onResolve({filter: /^@fluxer\//}, from(packages));
 		b.onResolve({filter: /^@pkgs\//}, from(kit + '/src/fluxer_app/pkgs'));

@@ -1,0 +1,705 @@
+{
+ "me": {
+  "id": "1000000000000000001",
+  "username": "alex",
+  "discriminator": "0001",
+  "global_name": "Alex",
+  "avatar": null,
+  "avatar_color": null,
+  "flags": 0
+ },
+ "users": [
+  {
+   "id": "1000000000000000002",
+   "username": "bea",
+   "discriminator": "0002",
+   "global_name": "Bea B.",
+   "avatar": null,
+   "avatar_color": null,
+   "flags": 0
+  },
+  {
+   "id": "1000000000000000003",
+   "username": "carl",
+   "discriminator": "0003",
+   "global_name": null,
+   "avatar": null,
+   "avatar_color": null,
+   "flags": 0
+  },
+  {
+   "id": "1000000000000000004",
+   "username": "helper",
+   "discriminator": "0004",
+   "global_name": "Helper",
+   "avatar": null,
+   "avatar_color": null,
+   "flags": 0,
+   "bot": true
+  },
+  {
+   "id": "1000000000000000005",
+   "username": "dora",
+   "discriminator": "0005",
+   "global_name": "Dora",
+   "avatar": null,
+   "avatar_color": null,
+   "flags": 0
+  },
+  {
+   "id": "1000000000000000006",
+   "username": "spammy",
+   "discriminator": "0006",
+   "global_name": "Spammy",
+   "avatar": null,
+   "avatar_color": null,
+   "flags": 0
+  }
+ ],
+ "guilds": [
+  {
+   "id": "5000000000000000001",
+   "properties": {
+    "id": "5000000000000000001",
+    "name": "Home",
+    "icon": null,
+    "owner_id": "1000000000000000002",
+    "features": [],
+    "verification_level": 0,
+    "system_channel_flags": 0
+   },
+   "channels": [
+    {
+     "id": "3000000000000000001",
+     "guild_id": "5000000000000000001",
+     "name": "general",
+     "type": 0,
+     "position": 0,
+     "permission_overwrites": []
+    },
+    {
+     "id": "3000000000000000002",
+     "guild_id": "5000000000000000001",
+     "name": "news",
+     "type": 0,
+     "position": 1,
+     "permission_overwrites": []
+    },
+    {
+     "id": "3000000000000000005",
+     "guild_id": "5000000000000000001",
+     "name": "ideas",
+     "type": 0,
+     "position": 2,
+     "permission_overwrites": []
+    }
+   ],
+   "roles": [
+    {
+     "id": "5000000000000000001",
+     "name": "@everyone",
+     "color": 0,
+     "position": 0,
+     "permissions": "2252109051718720",
+     "hoist": false,
+     "mentionable": false
+    }
+   ],
+   "emojis": [],
+   "stickers": [],
+   "members": [
+    {
+     "user": {
+      "id": "1000000000000000001",
+      "username": "alex",
+      "discriminator": "0001",
+      "global_name": "Alex",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000002",
+      "username": "bea",
+      "discriminator": "0002",
+      "global_name": "Bea B.",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000003",
+      "username": "carl",
+      "discriminator": "0003",
+      "global_name": null,
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": "Carlos",
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false,
+     "communication_disabled_until": "2099-01-01T10:00:00.000+00:00"
+    },
+    {
+     "user": {
+      "id": "1000000000000000004",
+      "username": "helper",
+      "discriminator": "0004",
+      "global_name": "Helper",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0,
+      "bot": true
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000005",
+      "username": "dora",
+      "discriminator": "0005",
+      "global_name": "Dora",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    }
+   ],
+   "member_count": 5,
+   "joined_at": "2026-02-17T22:13:20.000+00:00",
+   "presences": [],
+   "voice_states": [],
+   "threads": []
+  },
+  {
+   "id": "5000000000000000002",
+   "properties": {
+    "id": "5000000000000000002",
+    "name": "Quiet",
+    "icon": null,
+    "owner_id": "1000000000000000002",
+    "features": [],
+    "verification_level": 0,
+    "system_channel_flags": 0
+   },
+   "channels": [
+    {
+     "id": "3000000000000000004",
+     "guild_id": "5000000000000000002",
+     "name": "read only",
+     "type": 0,
+     "position": 0,
+     "permission_overwrites": []
+    }
+   ],
+   "roles": [
+    {
+     "id": "5000000000000000002",
+     "name": "@everyone",
+     "color": 0,
+     "position": 0,
+     "permissions": "66560",
+     "hoist": false,
+     "mentionable": false
+    }
+   ],
+   "emojis": [],
+   "stickers": [],
+   "members": [
+    {
+     "user": {
+      "id": "1000000000000000001",
+      "username": "alex",
+      "discriminator": "0001",
+      "global_name": "Alex",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000002",
+      "username": "bea",
+      "discriminator": "0002",
+      "global_name": "Bea B.",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000003",
+      "username": "carl",
+      "discriminator": "0003",
+      "global_name": null,
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": "Carlos",
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false,
+     "communication_disabled_until": "2099-01-01T10:00:00.000+00:00"
+    },
+    {
+     "user": {
+      "id": "1000000000000000004",
+      "username": "helper",
+      "discriminator": "0004",
+      "global_name": "Helper",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0,
+      "bot": true
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    },
+    {
+     "user": {
+      "id": "1000000000000000005",
+      "username": "dora",
+      "discriminator": "0005",
+      "global_name": "Dora",
+      "avatar": null,
+      "avatar_color": null,
+      "flags": 0
+     },
+     "nick": null,
+     "avatar": null,
+     "banner": null,
+     "accent_color": null,
+     "roles": [],
+     "joined_at": "2026-02-17T22:13:20.000+00:00",
+     "mute": false,
+     "deaf": false
+    }
+   ],
+   "member_count": 5,
+   "joined_at": "2026-02-17T22:13:20.000+00:00",
+   "presences": [],
+   "voice_states": []
+  }
+ ],
+ "group": {
+  "id": "3000000000000000003",
+  "type": 3,
+  "name": "The group",
+  "recipients": [
+   {
+    "id": "1000000000000000003",
+    "username": "carl",
+    "discriminator": "0003",
+    "global_name": null,
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   }
+  ],
+  "owner_id": "1000000000000000001",
+  "icon": null
+ },
+ "messages": {
+  "own": {
+   "id": "1477636773642240001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000001",
+    "username": "alex",
+    "discriminator": "0001",
+    "global_name": "Alex",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "my own words, see https://example.com/page",
+   "timestamp": "2026-03-01T12:01:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "other": {
+   "id": "1477637025300480001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "Hello **everybody**, come and look",
+   "timestamp": "2026-03-01T12:02:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [
+    {
+     "emoji": {
+      "name": "🎉"
+     },
+     "count": 2,
+     "me": false
+    },
+    {
+     "emoji": {
+      "name": "👍"
+     },
+     "count": 1,
+     "me": true
+    }
+   ],
+   "guild_id": "5000000000000000001"
+  },
+  "pinned": {
+   "id": "1477637276958720001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000003",
+    "username": "carl",
+    "discriminator": "0003",
+    "global_name": null,
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": true,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "keep this in mind",
+   "timestamp": "2026-03-01T12:03:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "files": {
+   "id": "1477637528616960001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "",
+   "timestamp": "2026-03-01T12:04:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [
+    {
+     "id": "8000000000000000001",
+     "filename": "a  b.png",
+     "size": 10,
+     "flags": 0
+    },
+    {
+     "id": "8000000000000000002",
+     "filename": "c.txt",
+     "description": "A text",
+     "size": 10,
+     "flags": 0
+    }
+   ],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "link": {
+   "id": "1477637780275200001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000003",
+    "username": "carl",
+    "discriminator": "0003",
+    "global_name": null,
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "https://example.com/a.png",
+   "timestamp": "2026-03-01T12:05:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [
+    {
+     "type": "image",
+     "url": "https://example.com/a.png",
+     "thumbnail": {
+      "url": "https://example.com/a.png",
+      "flags": 0
+     },
+     "flags": 0
+    }
+   ],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "quiet": {
+   "id": "1477638031933440001",
+   "channel_id": "3000000000000000004",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "nobody may answer",
+   "timestamp": "2026-03-01T12:06:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000002"
+  },
+  "group": {
+   "id": "1477638283591680001",
+   "channel_id": "3000000000000000003",
+   "author": {
+    "id": "1000000000000000003",
+    "username": "carl",
+    "discriminator": "0003",
+    "global_name": null,
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "in the group",
+   "timestamp": "2026-03-01T12:07:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": []
+  },
+  "long": {
+   "id": "1477638535249920001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000002",
+    "username": "bea",
+    "discriminator": "0002",
+    "global_name": "Bea B.",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "line 1 of many\nline 2 of many\nline 3 of many\nline 4 of many\nline 5 of many\nline 6 of many\nline 7 of many\nline 8 of many\nline 9 of many\nline 10 of many\nline 11 of many\nline 12 of many\nline 13 of many\nline 14 of many\nline 15 of many\nline 16 of many\nline 17 of many\nline 18 of many\nline 19 of many\nline 20 of many\nline 21 of many\nline 22 of many\nline 23 of many\nline 24 of many\nline 25 of many\nline 26 of many\nline 27 of many\nline 28 of many\nline 29 of many\nline 30 of many",
+   "timestamp": "2026-03-01T12:08:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001"
+  },
+  "sending": {
+   "id": "1477638786908160001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000001",
+    "username": "alex",
+    "discriminator": "0001",
+    "global_name": "Alex",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "on its way",
+   "timestamp": "2026-03-01T12:09:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001",
+   "state": "SENDING",
+   "nonce": "111"
+  },
+  "failed": {
+   "id": "1477639038566400001",
+   "channel_id": "3000000000000000001",
+   "author": {
+    "id": "1000000000000000001",
+    "username": "alex",
+    "discriminator": "0001",
+    "global_name": "Alex",
+    "avatar": null,
+    "avatar_color": null,
+    "flags": 0
+   },
+   "type": 0,
+   "flags": 0,
+   "pinned": false,
+   "mention_everyone": false,
+   "tts": false,
+   "content": "did not arrive",
+   "timestamp": "2026-03-01T12:10:00.000+00:00",
+   "edited_timestamp": null,
+   "mentions": [],
+   "mention_roles": [],
+   "embeds": [],
+   "attachments": [],
+   "stickers": [],
+   "reactions": [],
+   "guild_id": "5000000000000000001",
+   "state": "FAILED",
+   "nonce": "222"
+  }
+ }
+}
