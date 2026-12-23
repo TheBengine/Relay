@@ -16,6 +16,35 @@ mod web_panel;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// How long an approved restart waits for work that is already running, such
+/// as a refresh. The installer waits 30 s for its go-ahead, and closing the
+/// connection may take 16 s of them.
+const WORK_BUDGET: Duration = Duration::from_secs(10);
+
+#[derive(Debug, PartialEq)]
+enum Consent {
+    Go,
+    Wait,
+    Stop,
+}
+
+/// Whether an approved restart goes on. A call ends it at once; other work
+/// only delays it, because most of it is over in a moment.
+fn consent_step(allowed: bool, busy: bool, busy_since: &mut Option<Instant>, now: Instant) -> Consent {
+    if !allowed {
+        return Consent::Stop;
+    }
+    if !busy {
+        *busy_since = None;
+        return Consent::Go;
+    }
+    if now.saturating_duration_since(*busy_since.get_or_insert(now)) < WORK_BUDGET {
+        Consent::Wait
+    } else {
+        Consent::Stop
+    }
+}
+
 /// Wait before Relay tries a failed check or download again by itself. A
 /// laptop that woke up without Wi-Fi should not wait six hours for an update.
 fn retry_after(failures: u32) -> Duration {
@@ -69,8 +98,12 @@ pub(crate) struct Controller {
     waiting: Option<relay_updater::handoff::WaitingInstaller>,
     install_error: Option<String>,
     // One explicit click approves only these verified release contents. A
-    // cancelled/busy operation never resumes installation on its own.
+    // cancelled operation never resumes installation on its own.
     install_consent: Option<Box<Release>>,
+    // The approved restart has not started its installer yet.
+    start_when_idle: bool,
+    // Since when other work has held the approved restart back.
+    busy_since: Option<Instant>,
     download_release: Option<Box<Release>>,
     // GitHub notices never grant download verification or installation permission.
     notices_enabled: bool,
@@ -150,6 +183,8 @@ impl Controller {
             waiting: None,
             install_error: None,
             install_consent: None,
+            start_when_idle: false,
+            busy_since: None,
             download_release: None,
             notices_enabled: false,
             notice_job: None,
@@ -177,6 +212,8 @@ impl Controller {
             waiting: None,
             install_error: None,
             install_consent: None,
+            start_when_idle: false,
+            busy_since: None,
             download_release: None,
             notices_enabled: false,
             notice_job: None,
@@ -196,7 +233,7 @@ impl Controller {
     /// "Get new versions early" was turned on or off. What was offered from the
     /// other choice is dropped, and Relay looks again.
     pub(crate) fn set_follow_early(&mut self, on: bool) {
-        if self.follow_early == on || self.preparing_install() || matches!(self.state, State::Cancelling) {
+        if self.follow_early == on || self.restarting() || matches!(self.state, State::Cancelling) {
             return;
         }
         let Some(worker) = self.worker.as_mut() else { return };
@@ -338,7 +375,7 @@ impl Controller {
     /// What the window's recovery screen says and offers about updates.
     pub(crate) fn recovery_step(&self) -> crate::page_watch::UpdateStep {
         use crate::page_watch::UpdateStep;
-        if self.preparing_install() {
+        if self.restarting() {
             return UpdateStep::Working("Preparing the update…".into());
         }
         if let Some(error) = &self.install_error {
@@ -370,9 +407,15 @@ impl Controller {
         }
     }
 
-    fn consent_allowed(&self, in_call: bool, hosting: bool, busy: bool) -> bool {
+    /// The person approved a restart, and it is being prepared or waits for
+    /// other work to finish.
+    fn restarting(&self) -> bool {
+        self.preparing_install() || (self.start_when_idle && self.install_consent.is_some())
+    }
+
+    fn consent_allowed(&self, in_call: bool, hosting: bool) -> bool {
         self.install_consent.as_deref().is_some_and(|release| {
-            install_allowed(in_call, hosting, busy, in_place_update(release))
+            install_allowed(in_call, hosting, in_place_update(release))
                 && match &self.state {
                     State::Ready(ready) => consent_matches(Some(release), ready.release()),
                     _ => false,
@@ -438,7 +481,15 @@ impl Controller {
             }
             ctx.request_repaint_after(self.next_check.saturating_duration_since(now));
         }
-        if self.install_consent.is_some() && !self.consent_allowed(in_call, hosting, busy) {
+        let step = self.install_consent.is_some().then(|| {
+            let allowed = self.consent_allowed(in_call, hosting);
+            consent_step(allowed, busy, &mut self.busy_since, Instant::now())
+        });
+        if step == Some(Consent::Wait) {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if step == Some(Consent::Stop) {
+            log_line!("update", "the restart was stopped (call: {in_call}, other work: {busy})");
             self.install_consent = None;
             self.install_error = Some("Update paused because a call or another operation started. Relay stays open; choose Restart when you're ready.".into());
             self.banner_hidden = false;
@@ -457,7 +508,11 @@ impl Controller {
             _ => {}
         }
         #[cfg(windows)]
-        let consent_allowed = self.consent_allowed(in_call, hosting, busy);
+        let consent_allowed = self.consent_allowed(in_call, hosting);
+        #[cfg(windows)]
+        if consent_allowed && self.start_when_idle && step == Some(Consent::Go) {
+            self.begin_install(ctx);
+        }
         #[cfg(windows)]
         if let Some(job) = self.install.as_mut() {
             if !consent_allowed {
@@ -490,7 +545,7 @@ impl Controller {
                     "Installation stopped because another operation started. Relay was left open."
                         .into(),
                 );
-            } else {
+            } else if step == Some(Consent::Go) {
                 match shutdown() {
                     crate::network::ShutdownPoll::Pending(remaining) => {
                         ctx.request_repaint_after(remaining.min(Duration::from_millis(100)))
@@ -567,13 +622,18 @@ impl Controller {
     #[cfg(windows)]
     fn approve_install(&mut self, ctx: &egui::Context) {
         let State::Ready(ready) = &self.state else { return; };
-        if !self.can_hand_off(ready.release()) { return; }
+        if self.restarting() || !self.can_hand_off(ready.release()) { return; }
         self.install_consent = Some(Box::new(ready.release().clone()));
-        self.begin_install(ctx);
+        self.install_error = None;
+        // `tick` starts the installer as soon as no other work is running.
+        self.start_when_idle = true;
+        self.busy_since = None;
+        ctx.request_repaint();
     }
 
     #[cfg(windows)]
     fn begin_install(&mut self, ctx: &egui::Context) {
+        self.start_when_idle = false;
         if self.preparing_install() { return; }
         let State::Ready(ready) = &self.state else {
             return;
@@ -619,8 +679,8 @@ fn consent_matches(consent: Option<&Release>, ready: &Release) -> bool {
     consent.is_some_and(|consent| consent == ready)
 }
 
-pub(crate) fn install_allowed(in_call: bool, hosting: bool, busy: bool, in_place: bool) -> bool {
-    !in_call && !busy && (!hosting || in_place)
+pub(crate) fn install_allowed(in_call: bool, hosting: bool, in_place: bool) -> bool {
+    !in_call && (!hosting || in_place)
 }
 
 fn download_progress_label(
@@ -734,9 +794,9 @@ mod tests {
         let mut c = Controller::inactive(State::Available(Box::new(v2_release())));
         c.in_place = true;
         for action in ["update_restart", "install", "restart_false_fake"] {
-            assert!(c.web_action(&ctx, action, false, false, false).is_err());
+            assert!(c.web_action(&ctx, action, false, false).is_err());
         }
-        c.web_action(&ctx, "download", false, false, false).unwrap();
+        c.web_action(&ctx, "download", false, false).unwrap();
         assert!(c.install_consent.is_none());
         c.auto_postponed = false;
         for automatic in [false, true] {
@@ -758,7 +818,7 @@ mod tests {
         // While hosting Relay may fetch the update, and nothing more than that.
         assert!(c.install_consent.is_none() && !c.preparing_install());
         c.state = State::Available(Box::new(v2_release()));
-        c.web_action(&ctx, "later", false, true, false).unwrap();
+        c.web_action(&ctx, "later", false, true).unwrap();
         c.tick(&ctx, false, false, false, true, || panic!("postponed"));
         assert!(c.auto_postponed && c.install_consent.is_none());
     }
@@ -769,7 +829,7 @@ mod tests {
         let mut portable = Controller::inactive(State::Available(Box::new(v2_release())));
         portable.in_place = false;
         let actions: Vec<_> = portable
-            .web_panel(false, false, false)
+            .web_panel(false, false)
             .sections
             .into_iter()
             .flat_map(|s| s.actions)
@@ -780,14 +840,14 @@ mod tests {
         let mut in_place = Controller::inactive(State::Available(Box::new(v2_release())));
         in_place.in_place = true;
         let in_call_actions: Vec<_> = in_place
-            .web_panel(true, true, false)
+            .web_panel(true, true)
             .sections
             .into_iter()
             .flat_map(|s| s.actions)
             .collect();
         assert!(in_call_actions.iter().any(|a| a.id == "download" && !a.enabled));
         let hosting_only_actions: Vec<_> = in_place
-            .web_panel(false, true, false)
+            .web_panel(false, true)
             .sections
             .into_iter()
             .flat_map(|s| s.actions)
@@ -796,7 +856,7 @@ mod tests {
 
         let disabled = Controller::inactive(State::Disabled);
         let disabled_actions: Vec<_> = disabled
-            .web_panel(false, false, false)
+            .web_panel(false, false)
             .sections
             .into_iter()
             .flat_map(|s| s.actions)
@@ -820,7 +880,7 @@ mod tests {
             let mut controller = Controller::inactive(State::Downloading);
             controller.install_consent = Some(Box::new(release.clone()));
             controller.download_release = Some(Box::new(release.clone()));
-            assert!(!controller.consent_allowed(false, true, false));
+            assert!(!controller.consent_allowed(false, true));
             assert!(!controller.tick(&ctx, in_call, true, busy, false, || {
                 panic!("A call or pending work must not shut down Relay")
             }));
@@ -836,12 +896,30 @@ mod tests {
     }
 
     #[test]
-    fn install_allowed_blocks_calls_work_and_non_in_place_hosting() {
-        assert!(install_allowed(false, false, false, false));
-        assert!(!install_allowed(true, false, false, true));
-        assert!(!install_allowed(false, false, true, true));
-        assert!(!install_allowed(false, true, false, false));
-        assert!(install_allowed(false, true, false, true));
+    fn install_allowed_blocks_calls_and_non_in_place_hosting() {
+        assert!(install_allowed(false, false, false));
+        assert!(!install_allowed(true, false, true));
+        assert!(!install_allowed(false, true, false));
+        assert!(install_allowed(false, true, true));
+    }
+
+    #[test]
+    fn short_work_delays_an_approved_restart_and_only_long_work_or_a_call_stops_it() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut since = None;
+        assert_eq!(consent_step(true, false, &mut since, at(0)), Consent::Go);
+        assert_eq!(consent_step(true, true, &mut since, at(100)), Consent::Wait);
+        assert_eq!(consent_step(true, true, &mut since, at(9_000)), Consent::Wait);
+        // The work ended: go on, and the next work gets its own time.
+        assert_eq!(consent_step(true, false, &mut since, at(9_100)), Consent::Go);
+        assert_eq!(consent_step(true, true, &mut since, at(12_000)), Consent::Wait);
+        assert_eq!(consent_step(true, true, &mut since, at(22_000)), Consent::Stop);
+        // A call never waits, with or without other work.
+        assert_eq!(consent_step(false, false, &mut None, at(0)), Consent::Stop);
+        assert_eq!(consent_step(false, true, &mut None, at(0)), Consent::Stop);
+        // Waiting and closing the connection must fit in the installer's 30 s.
+        assert!(WORK_BUDGET + Duration::from_secs(16) < Duration::from_secs(30));
     }
 
     #[test]
