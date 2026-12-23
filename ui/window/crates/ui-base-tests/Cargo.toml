@@ -1,0 +1,20 @@
+[package]
+name = "ui-base-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+css.workspace = true
+host.workspace = true
+js-sys.workspace = true
+rx.workspace = true
+ui-base.workspace = true
+view.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true

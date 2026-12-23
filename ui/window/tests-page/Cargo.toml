@@ -1,0 +1,14 @@
+[package]
+name = "tests-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+router.workspace = true
+view.workspace = true
+wasm-bindgen.workspace = true
