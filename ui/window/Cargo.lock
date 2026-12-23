@@ -146,6 +146,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery"
+version = "0.0.0"
+dependencies = [
+ "icons",
+ "ui",
+ "view",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -158,6 +168,8 @@ dependencies = [
  "base",
  "js-sys",
  "rx",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -676,6 +688,19 @@ dependencies = [
  "icons",
  "js-sys",
  "rx",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-base-tests"
+version = "0.0.0"
+dependencies = [
+ "css",
+ "js-sys",
+ "rx",
+ "ui-base",
  "view",
  "wasm-bindgen",
  "web-sys",

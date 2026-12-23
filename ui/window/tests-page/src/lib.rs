@@ -133,6 +133,13 @@ fn Cloned() -> Node {
     child.with_attrs(Attrs::new().set("aria-label", "new").set("id", "cloned").refer(b).on("click", || log("clone")))
 }
 
+/// What stands later wins, also on a component.
+#[component]
+fn Order() -> Node {
+    let rest = Attrs::new().set("title", "rest").set("lang", "rest").set("aria-busy", "rest").set("data-size", 9);
+    jsx! { <Button title="own" aria-busy="own" {..rest} lang="own" data-size={4}>"o"</Button> }
+}
+
 #[component]
 fn Svg() -> Node {
     jsx! { <svg viewBox="0 0 8 8" strokeWidth={2} style={style! { "--a" => "1", "width" => px(8), "height" => None::<Str> }}><path d="M0 0h8" fillRule="evenodd"/><foreignObject><div>"html"</div></foreignObject></svg> }
@@ -157,6 +164,7 @@ pub fn show(name: &str, element: web::Element) {
         "inputs" => jsx!(<Inputs/>),
         "store" => jsx!(<Store/>),
         "cloned" => jsx!(<Cloned/>),
+        "order" => jsx!(<Order/>),
         "svg" => jsx!(<Svg/>),
         "many" => jsx!(<Many n={1000usize}/>),
         _ => panic!("no such test"),
