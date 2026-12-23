@@ -27,10 +27,14 @@ pub struct GuildSubscription {
     pub members: Option<Vec<Id>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_list_channels: Option<BTreeMap<Id, Vec<(u32, u32)>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member_list_ops: Option<u32>,
 }
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct MembersRequest {
     pub guild_id: Id,
+    /// Instead of `guild_id`, to ask several at once.
+    pub guild_ids: Option<Vec<Id>>,
     pub query: Option<Str>,
     pub limit: Option<u32>,
     pub user_ids: Option<Vec<Id>>,
@@ -45,4 +49,8 @@ impl Connection {
     pub fn request_channel_member_counts(&self, _channels: &[(Id, Id)]) {}
     pub fn request_forum_unreads(&self, _guild: Id, _channel: Id, _threads: &[(Id, Id)]) {}
     pub fn sync_guild(&self, _guild: Id) {}
+    // STUB: `hasCompletedGuildSync`
+    pub fn has_completed_guild_sync(&self, _guild: Id) -> bool {
+        false
+    }
 }

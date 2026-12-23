@@ -93,6 +93,8 @@ wire! {
         guild_id: Field<Id>,
         user: Field<User>,
         status: Field<Str>,
+        /// Only sent: when this window became idle, 0 while it is not.
+        since: Field<u64>,
         afk: Field<bool>,
         mobile: Field<bool>,
         custom_status: Field<CustomStatus>,

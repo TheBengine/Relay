@@ -118,6 +118,11 @@ impl Request {
         Err(Error::default())
     }
 }
+impl From<Failure> for Error {
+    fn from(failure: Failure) -> Self {
+        Self(Rc::new(failure))
+    }
+}
 
 /// STUB. Where the API is (`http.configure`), as the server's description says it; `None` while there is none.
 pub fn configure(_base_url: Option<&str>, _api_version: u32) {}
