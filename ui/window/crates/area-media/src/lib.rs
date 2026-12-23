@@ -23,6 +23,7 @@ pub fn register() {
     state::slots::SAVE_FILE.fill(|file: state::slots::SaveFile| {
         let kind = messaging::media_viewer_item_utils::MediaKind::File;
         messaging::file_download_utils::download(file.src, kind, Some(file.name));
+    });
     state::slots::SHOW_LOCAL_PICTURE.fill(|state::slots::LocalMedia { src, width, height, filename }| {
         let item = messaging::media_viewer_item_utils::MediaViewerItem {
             original_src: src.clone(),
