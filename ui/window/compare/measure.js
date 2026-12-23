@@ -8,7 +8,7 @@ const {open} = require('./rig/lib.js');
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 (async () => {
-	const p = await open('Alex', +new URL(arg('base', 'http://127.0.0.1:53101')).port), rounds = +arg('rounds', 5);
+	let p = await open('Alex', +new URL(arg('base', 'http://127.0.0.1:53101')).port), rounds = +arg('rounds', 5);
 	const cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable', {timeDomain: 'threadTicks'});
 	const work = async () => (await cdp.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000;
 	const list = n => `[role=list][aria-label="Messages in ${n}"] [role=article]`, item = n => `[data-flx="app.generic-channel-item.focus-target"][aria-label^="${n}"]`;
@@ -44,7 +44,7 @@ const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 	const used = await private_();
 	// Looked at in the page at every frame: Playwright's own waiting looks only every half second.
 	// The present window first shows a kept picture of the last screen (#fluxer-boot-frame). It is usable once that is gone.
-	await p.addInitScript(() => {
+	await p.context().addInitScript(() => {
 		window.started = {};
 		const look = () => {
 			const at = '[role=list][aria-label^="Messages in"] [role=article]', message = document.querySelector(at) ?? document.getElementById('fluxer-boot-frame')?.shadowRoot?.querySelector(at);
@@ -60,6 +60,13 @@ const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 		const {seen, usable} = await (await p.waitForFunction(() => window.started?.usable && started, null, {timeout: 20000})).jsonValue(); await p.waitForTimeout(2000);
 		note(kind + ': seen', seen, NaN); note(kind + ': usable', usable, await work());
 	}
+	// Opened anew, as when Relay is started: a reload also has to take the old page down, and that time is in its numbers.
+	const url = p.url(), context = p.context(), close = p.close_;
+	for (let r = 0; r < rounds + 4; r++) {
+		await p.close(); await new Promise(done => setTimeout(done, 500)); p = await context.newPage(); await p.goto(url, {waitUntil: 'commit'});
+		const {seen, usable} = await (await p.waitForFunction(() => window.started?.usable && started, null, {timeout: 20000})).jsonValue(); await p.waitForTimeout(2000);
+		note('opened anew: seen', seen, NaN); note('opened anew: usable', usable, NaN);
+	}
 	const loaded = await p.evaluate(() => {
 		const sum = {}; for (const e of performance.getEntriesByType('resource')) { const kind = /\.(js|css|wasm|woff2)$/.exec(e.name.split('?')[0])?.[1]; if (kind) sum[kind] = (sum[kind] ?? 0) + e.decodedBodySize; }
 		return Object.entries(sum).map(([kind, bytes]) => `${kind} ${(bytes / 1e6).toFixed(1)} MB`).join(', ');
@@ -68,5 +75,5 @@ const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 	console.log('memory: script', (heap.usedSize / 1e6).toFixed(1), 'MB, buffers', (heap.backingStorageSize / 1e6).toFixed(1), 'MB, embedder', (heap.embedderHeapUsedSize / 1e6).toFixed(1), 'MB,', nodes, 'nodes');
 	console.log('memory of the page\'s process:', used.toFixed(0), 'MB');
 	console.log('read during a start:', loaded);
-	await p.close_(); process.exit(0);
+	await close(); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
