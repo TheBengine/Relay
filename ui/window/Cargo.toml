@@ -34,15 +34,14 @@ web-sys = { version = "0.3", features = [
   "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",
   "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap", "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit",
   "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement", "HtmlAudioElement",
-  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
-  "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement", "IdleDeadline", "IdleRequestOptions",
+  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement", "IdleDeadline", "IdleRequestOptions", "HtmlDocument",
   "ImageBitmap", "ImageData", "InputEvent", "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "KeyboardEventInit",
   "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList", "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort",
   "MouseEvent", "MouseEventInit", "MutationObserver", "MutationObserverInit", "MutationRecord", "Navigator", "Node", "NodeList", "Notification", "Performance",
   "PointerEvent", "PopStateEvent", "PromiseRejectionEvent", "Range", "Request", "RequestInit", "RequestCredentials", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverSize",
   "ResizeObserverOptions", "ResizeObserverBoxOptions", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "ShadowRoot",
   "StaticRange", "Storage", "StorageEvent", "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text", "TextMetrics", "TimeRanges", "Touch", "TouchEvent", "TouchList",
-  "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams", "VisibilityState", "WebSocket", "BinaryType", "CloseEvent", "WheelEvent", "Window", "Worker", "XmlHttpRequest", "XmlHttpRequestResponseType", "XmlHttpRequestUpload", "ProgressEvent", "console",
+  "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams", "VisibilityState", "WebSocket", "BinaryType", "CloseEvent", "WheelEvent", "Window", "Worker", "XmlHttpRequest", "XmlHttpRequestResponseType", "XmlHttpRequestUpload", "ProgressEvent", "console", "WorkerOptions", "WorkerType",
 ] }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }

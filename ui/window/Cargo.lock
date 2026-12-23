@@ -80,10 +80,22 @@ dependencies = [
 name = "editor"
 version = "0.0.0"
 dependencies = [
+ "base",
  "js-sys",
+ "markdown_ast",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "editor-page"
+version = "0.0.0"
+dependencies = [
+ "view",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -318,7 +330,9 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "markdown_ast",
  "rx",
+ "serde_json",
  "state",
  "ui",
  "view",
@@ -670,6 +684,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -683,6 +698,19 @@ dependencies = [
  "icons",
  "js-sys",
  "rx",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "ui-base-tests"
+version = "0.0.0"
+dependencies = [
+ "css",
+ "js-sys",
+ "rx",
+ "ui-base",
  "view",
  "wasm-bindgen",
  "web-sys",
