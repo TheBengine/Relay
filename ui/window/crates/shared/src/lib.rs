@@ -21,6 +21,8 @@ pub mod guild_icon;
 pub mod live_badge;
 pub mod keybind_sections;
 pub mod mention_badge;
+pub mod permission_components;
+pub mod recipient_list;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;
@@ -36,6 +38,7 @@ pub mod use_save_data;
 pub mod use_should_animate;
 pub mod use_sticker_animation;
 pub mod use_text_overflow;
+pub mod user_identity_row;
 pub mod user_tag;
 
 pub use channel_chat_layout::ChannelChatLayout;

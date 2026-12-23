@@ -9,6 +9,7 @@ import {buildMessageSelectionCopyTextForRange} from '@app/features/messaging/uti
 import {useLingui} from '@lingui/react/macro';
 import copying from '../../texts/copying.txt';
 import {log, scene} from '../scene';
+import {useMarkdownStores} from './markdown';
 
 const made = new Function(copying)();
 const told = (value: unknown) => <p>{JSON.stringify(value)}</p>;
@@ -21,6 +22,7 @@ for (const part of [0, 1, 2]) {
 		return <div key={seed}>{seed}{told(buildMessageSelectionCopyTextForRange({rootElement: root, selectionRange: range, getMessagePlaintext}))}</div>;
 	})}</>);
 	scene(`list/copy-message-${part}`, () => {
+		useMarkdownStores();
 		const {i18n} = useLingui();
 		return <>{seeds(part, 500).map((seed) => <div key={seed}>{seed}{told(buildMessagePlaintextCopyText(new Message(made.message(seed)), i18n))}</div>)}</>;
 	});

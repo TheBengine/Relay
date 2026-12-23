@@ -133,6 +133,7 @@ pub fn EmbedVideo(
         default_alt_text: alt.clone(),
         natural_width: 0.0,
         natural_height: 0.0,
+        hide_reply: false,
     };
     let probes = probe_armed.get() && loads && !fill_container && !is_blob && !has_played.get();
     jsx! {

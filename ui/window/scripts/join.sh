@@ -13,6 +13,8 @@ for branch in "$@"; do
 	git merge --no-edit -q FETCH_HEAD || { python3 scripts/union_mods.py && git commit -q --no-edit; } || exit 4
 	git log -1 --format='%h %s'
 done
+python3 scripts/slot_doubles.py
+git diff --quiet || git commit -qam 'Window in Rust: slots that two branches brought, once'
 cargo check -q --target wasm32-unknown-unknown --workspace 2>&1 | grep -E '^(warning|error)' | sort | uniq -c | sort -rn | head -20 || true
 cargo check -q --target wasm32-unknown-unknown --workspace 2>/dev/null
 cargo test -q --workspace --exclude tests-page --exclude tests-keys --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c

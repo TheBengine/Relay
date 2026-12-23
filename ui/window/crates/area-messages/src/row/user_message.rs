@@ -13,7 +13,6 @@ use super::message_view_context::{MessageViewContextValue, MESSAGE_VIEW_CONTEXT}
 use super::reply_preview::ReplyPreview;
 use super::role_icon::RoleIcon;
 use super::timestamp_with_tooltip::TimestampWithTooltip;
-use crate::pending::build_message_content_copy_text;
 use base::constants::channel_constants::{message_flags, message_states, message_types};
 use base::{texts, tr, Id};
 use css::{Markup as markup, Message as styles};
@@ -21,6 +20,7 @@ use icons::{ArrowsClockwiseIcon, BellSlashIcon, EyeIcon, WarningCircleIcon};
 use markdown::render::{MarkdownOptions, SpoilerSyncProvider};
 use markdown::text::parse_cache::parse_markdown_content;
 use markdown::{MarkdownContext, SafeMarkdown};
+use shared::messaging::message_copy_text_utils::{build_message_content_copy_text, CopyContext};
 use shared::user_tag::{UserTag, UserTagVariant};
 use state::app::i18n_display_constants::SILENT_MENTION;
 use state::forum::forum_channel_utils::is_original_poster;
@@ -48,7 +48,7 @@ fn edited_mark(message: &Message, flx: [&'static str; 2]) -> Node {
 
 /// `RelayUnavailableBody`: words in place of a text that cannot be decrypted.
 fn relay_unavailable_body(message: &Rc<Message>, inline: bool) -> Node {
-    slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))
+    jsx!(<>{slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))}" "</>)
 }
 
 /// Everything the three ways to draw a message need of it.
@@ -119,7 +119,7 @@ impl Drawn {
                     {get_relative_date_string(message.timestamp)}
                 </TimestampWithTooltip>
                 {slots::RELAY_PROTECTION_MARK.call(message.clone())}
-                {" "}
+                " "
             </>
         }
     }
@@ -162,7 +162,8 @@ impl Drawn {
             <span className={styles::messageAuthorRow} data-flx="channel.user-message.message-author-row">
                 <span className={styles::messageAuthorPart} data-flx="channel.user-message.message-author-part">
                     {self.username()}
-                    <UserTag className={styles::userTagOffset} system={self.author.system} />
+                    <UserTag className={styles::userTagOffset} system={self.author.system}
+                        data-flx="channel.user-message.user-tag-offset" />
                 </span>
                 {self.timestamp("channel.user-message.author-dash-separator")}
             </span>
@@ -215,10 +216,11 @@ impl Drawn {
                         </span>
                         {(self.author.bot || copy).then(|| jsx! {
                             <UserTag className={styles::userTagOffset} system={self.author.system}
-                                variant={copy.then_some(UserTagVariant::Community)} />
+                                variant={copy.then_some(UserTagVariant::Community)} data-flx="channel.user-message.user-tag-offset--2" />
                         })}
                         {is_original_poster(message.channel_id, self.author.id).then(|| jsx! {
-                            <UserTag className={styles::userTagOffset} variant={UserTagVariant::Op} />
+                            <UserTag className={styles::userTagOffset} variant={UserTagVariant::Op}
+                                data-flx="channel.user-message.user-tag-offset--op1" />
                         })}
                     </span>
                     {self.timestamp("channel.user-message.author-dash-separator--2")}
@@ -308,7 +310,9 @@ pub fn UserMessage() -> Node {
     let guild = channel.guild_id.and_then(|id| guilds().get_guild(id)).map(|guild| guild.id);
     let nodes = parse_markdown_content(&message.content, MarkdownContext::StandardWithJumbo);
     let copy_text = use_memo((message.content.clone(), message.id, message.channel_id, message.mention_channels.clone()), || {
-        build_message_content_copy_text(&nodes, message.channel_id, message.mention_channels.clone())
+        let context =
+            CopyContext { channel_id: message.channel_id, mention_channels: Some(message.mention_channels.clone()) };
+        Str::from(build_message_content_copy_text(&nodes, &context))
     });
     let drawn = Drawn {
         guild,
@@ -368,7 +372,6 @@ pub fn UserMessage() -> Node {
                         <span className={styles::compactMessageText} data-flx="channel.user-message.compact-message-text">
                             {drawn.markdown()}
                             {relay_unavailable_body(&message, true)}
-                            {" "}
                         </span>
                     })}
                     {is_edited.then(|| {
@@ -433,9 +436,7 @@ pub fn UserMessage() -> Node {
             <div className={styles::container} data-flx="channel.user-message.container--3">
                 {(!has_text_row && !should_group).then(|| drawn.jump_heading.clone())}
                 {(!has_text_row && !should_group).then(|| drawn.heading())}
-                {(!is_editing).then(|| relay_unavailable_body(&message, false))}
-                // Keeps the box from being `:empty`, which gives every message 4 px below.
-                {" "}
+                {if is_editing { " ".into_node() } else { relay_unavailable_body(&message, false) }}
                 {(hides_content && !is_editing && !message.content.is_empty() && is_edited).then(|| {
                     edited_mark(&message, ["channel.user-message.edited-label--3", "channel.user-message.edited-label--4"])
                 })}
