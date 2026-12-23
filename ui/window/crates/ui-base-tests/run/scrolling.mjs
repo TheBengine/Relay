@@ -64,3 +64,15 @@ await test('scroller-horizontal', async () => {
 		['wheel', async () => { await mouse.move(150, 20); await mouse.wheel(0, 120); await wait(300); }], doing('nearest 30'), doing('end'),
 	], see);
 });
+
+await test('virtual list', async () => {
+	await styles(); await mouse.move(600, 600); await frames(4);
+	const step = (c, after = 4) => [c, async () => { await cmd(c); await frames(after); }];
+	const settle = name => [name, () => wait(250)];
+	await same('virtual list', [
+		['at first', () => frames()], step('to 200'), settle('200 at rest'), step('to 3000'), settle('3000 at rest'), step('grow 45'), step('to 2900'), settle('2900 at rest'),
+		step('to 2600'), settle('2600 at rest'), step('grow 2'), step('to 0'), settle('0 at rest'), step('to 99999'), settle('end at rest'), step('count 60'), settle('60 at rest'), step('count 90'), step('count 0'), step('count 5'),
+		['wheel down', async () => { await cmd('count 200'); await cmd('to 0'); await wait(250); await mouse.move(150, 150); for (let i = 0; i < 12; i++) { await mouse.wheel(0, 250); await wait(30); } await wait(300); }],
+		['wheel up', async () => { for (let i = 0; i < 12; i++) { await mouse.wheel(0, -200); await wait(30); } await wait(300); }],
+	], () => page.evaluate(() => { const list = document.querySelector('#list'); return `${document.querySelector('.mine').scrollTop} ${list.style.height} ${[...list.children].map(row => `${row.dataset.index}:${row.style.transform.slice(11, -1)}`).join(' ')}`; }));
+});
