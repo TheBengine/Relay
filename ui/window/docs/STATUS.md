@@ -283,7 +283,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | What | Same? | How we know |
 |---|---|---|
 | Server connection as frames over IPC (`web_shell_init.js` replaces `WebSocket`) | yes | read: we open an ordinary `WebSocket`, which the script replaces |
-| Page to program: `relay.invoke`, all 50 methods the present page calls | **all but one** | read: `devices.select` is never sent, so choosing a microphone, speaker or camera is only stored. Belongs to `area-calls` |
+| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared. The present window has the code for `devices.select`, but nothing in it ever calls it, so it never sends it either: what the menus of the control bar choose as microphone and speaker is only stored in both windows (the device pages in the settings do work, through `audio.settings.patch`) |
 | Program to page: `__relayHost.deliver`, answers and all topics | yes | read: every topic the present page subscribes to has a subscriber |
 | `page.up`, `page.down`, `page.error` (`page_health.js`) | yes | the script reads the page itself; our crash screens carry the names it looks for, compared with the present ones |
 | Crash screen, "Reload app", "Reset app data" | yes | driven: same elements; both buttons bring the window back |
@@ -394,7 +394,8 @@ three of a direct call.
 - Sheets for telephones and the pretended call of the developer menu are left out.
 - Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
   of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
-- Menus on devices: choices are kept and handed to Relay's core, the input meter stays at 0, "Automatic" is the only region, and the sound
+- Menus on devices: as in the present window a chosen microphone or speaker is only kept (nothing there calls `devices.select`; a fault of the present window, not
+  repaired here), a chosen camera goes along with `call.startCamera`. The input meter stays at 0, "Automatic" is the only region, and the sound
   groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
@@ -405,6 +406,32 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+- Tried on 23 December beside the present window, with the same result in both: full screen (entering, menus and tooltips inside, leaving by button and by the
+  browser, a focused tile, hanging up in it); dragging, throwing and declining the card of an incoming call, in a large and a small window; losing the
+  server for 6 and 75 s in the middle of a call (the same messages, and the call comes back by itself after about a second).
+- Muting sends `call.setMicrophoneEnabled {enabled: false}` at once; the present window leaves it to the voice state. Relay's core does nothing with it.
+
+### Calls: what must be tried on Windows
+
+The Linux build of Relay's core refuses screens and cameras, so none of this has ever run with a real picture. Two people in one call, one of them in this window
+and one in the present one; then the other way round.
+
+1. **Share picker**: "Applications" and "Screens" show the real windows and screens with small pictures, and a window opened meanwhile appears. Sharing a screen, a window, and
+   a window with "application sound" (heard by the other); "layered" on and off.
+2. **Own share**: own tile with the picture, "Stop sharing", "Change source" without stopping, closing the shared window, pausing the own preview when Relay is not in front.
+3. **Watching**: click on LIVE, the picture arrives (`frame_tracks.rs`, shared buffers), full size, smooth for five minutes, memory stays the same. Stop watching and watch again.
+   Leaving the call and coming back while the other still shares: the picture comes without a new share (`call.state`).
+4. **A stream that fails**: the watched person ends Relay in Task Manager: "Watching failed" after 15 s, and watching works again when they are back.
+5. **Picture in picture** with a real picture: go to another channel, drag, resize, back to the call; no black picture and no second decoder.
+6. **Camera**: on and off, own tile and mirrored, the other person's camera, two cameras in the menu "Camera settings" and changing between them while filming; no camera; a camera used by
+   another program (the text of the error).
+7. **Losing the line** (Wi-Fi off for 10 s) while sharing and with the camera on: both come back by themselves and the buttons say the truth.
+8. **Full screen in WebView2**: the button, Escape, leaving while a menu is open, on a second screen and at 150 % scaling.
+9. **Sound devices**: pulling the headset out and in during a call; the lists in the menus and in the settings follow. A device chosen in the settings is used.
+10. **Keys**: push to talk and mute as system-wide shortcuts while a game is in front; the rings of who speaks match what is heard.
+11. **Incoming call** with Relay in the background: the ringing, the notification, the taskbar; answering with a video call.
+12. **Volume of one person** to 0, 200 and "Mute": heard at once, and the same after a restart of Relay.
+
 ## Choices in `area-composer`
 
 - Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.

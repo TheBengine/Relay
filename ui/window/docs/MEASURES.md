@@ -54,3 +54,24 @@ numbers of a start (such as "usable after 1034 ms") are too high and are left ou
 
 `node compare/start-picture.js --base …` tries the kept picture: that it shows, that it equals the
 window that replaces it (0 pixels off), and that what is written, sent and clicked meanwhile is not lost.
+
+## Calls
+
+`node compare/measure-calls.js --port 53100` (the port of the rig's server). 23 December, release build, three runs of each window in turn, medians of 11 joins
+in each run. Two people are really in the call; two more and who speaks are told to the page, the same way in both windows. No sound card and no pictures.
+
+| | Present window (2.1.0) | Rust window |
+| --- | --- | --- |
+| Click on a voice channel until the call view stands | 436, 385, 444 ms | 281, 308, 287 ms |
+| the same until the panel says "In voice chat" | 483, 425, 492 ms | 293, 327, 307 ms |
+| Processor time for one join | 444, 377, 456 ms | 205, 219, 215 ms |
+| Four people, nobody speaks: processor time per second | 69.5, 68.7, 70.1 ms | 11.5, 11.3, 10.4 ms |
+| Four people, rings change four times a second | 198.4, 186.1, 183.5 ms | 64, 65.5, 64.7 ms |
+| Memory after one join and leave: script + buffers + WebAssembly | 72, 72, 72 MB | 19, 19, 19 MB |
+| the same after ten more | 77, 77, 77 MB | 19, 19, 19 MB |
+| of the page itself (embedder), after one and after ten more | 9.5 → 9.5, 9 → 9.3, 9.2 → 9.4 MB | 8.9 → 9.6, 8.8 → 9.9, 8.9 → 9.7 MB |
+| Elements, after one and after ten more | 4391 → 2458, 4391 → 2458, 4391 → 2458 | 3995 → 5517, 3995 → 5517, 3995 → 5517 |
+
+- The Rust window does not grow with calls: a separate test gave the Rust window the same number of elements after 4 and after 12 joins (5422). It keeps more old elements than the
+  present window (a message field and some search fields), but always the same number.
+- Trap: Playwright's `waitForSelector` keeps the element it found, and with it the whole page of that moment. With it both windows seemed to leak 1400 elements for each join.

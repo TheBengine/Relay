@@ -57,9 +57,11 @@ const LEAVE = '[data-flx="voice.voice-connection-status.voice-connection-status-
 			performance.now() - begin > 15000 ? fail(new Error('no call after 15 s')) : setTimeout(look, 4);
 		}; look();
 	}), [LOUNGE, TILE]);
-	const leave = async () => { await p.locator(LEAVE).first().click({force: true}); await p.locator(LEAVE).waitFor({state: 'detached'}); await p.locator(GENERAL).click({force: true}); await p.waitForSelector(LIST); await p.waitForTimeout(700); };
+	// waitForSelector would keep each element it found, and with it the whole page of that moment.
+	const there = () => p.waitForFunction(q => !!document.querySelector(q), LIST);
+	const leave = async () => { await p.locator(LEAVE).first().click({force: true}); await p.locator(LEAVE).waitFor({state: 'detached'}); await p.locator(GENERAL).click({force: true}); await there(); await p.waitForTimeout(700); };
 	const view = [], connected = [], cost = [];
-	await p.locator(GENERAL).click({force: true}); await p.waitForSelector(LIST); await p.waitForTimeout(700);
+	await p.locator(GENERAL).click({force: true}); await there(); await p.waitForTimeout(700);
 	const once = async () => { const a = await work(), t = await join(); await p.waitForTimeout(1200); view.push(t.view); connected.push(t.connected); cost.push(await work() - a); await leave(); };
 	await once(); const first = await memory(); for (let i = 0; i < 10; i++) await once(); const last = await memory();
 	// Four people. The core tells the page who speaks each time that changes.
