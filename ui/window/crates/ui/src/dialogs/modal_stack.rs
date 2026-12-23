@@ -11,6 +11,7 @@ use view::web::Document;
 /// Draws the open windows of a document. Stands once in every window.
 #[component]
 pub fn ModalStack(owner_document: Option<Document>) -> Node {
+    use_layout_effect(Always, || modals().drawn.set(modals().drawn.get() + 1));
     let ordered = modals().ordered(&owner_document.unwrap_or_else(dom::document));
     let shown = ordered.into_iter().map(|modal| {
         let place = ModalStackPlacement {

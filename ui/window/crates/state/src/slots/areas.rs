@@ -53,6 +53,8 @@ crate::slots! {
     pub OPEN_INVITE(Id);
     /// The bell in a channel's header.
     pub CHANNEL_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
+    /// `ChannelNotificationSettingsDropdown`: the menu that bell opens.
+    pub CHANNEL_NOTIFICATION_SETTINGS(MenuFor<Rc<Channel>>) -> Node;
     pub CHANNEL_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
 
     // P3 area-people
@@ -90,6 +92,8 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// The messages of a channel one after another, as the inbox shows what is unread.
+    pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
     pub SIDEBAR_THREADS(SidebarThreads) -> Node;
     /// Activity and mentions in the threads under a channel.
@@ -124,6 +128,7 @@ crate::slots! {
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
     pub CHANNEL_HEADER(ChannelHeader) -> Node;
+    /// `Message` as a list outside its channel shows it.
     /// `Message` with `MessagePreviewContext.LIST_POPOUT`: one message as a list outside its channel shows it.
     pub MESSAGE_PREVIEW(MessagePreview) -> Node;
     /// `SearchResultMessageList`: messages of one channel, those of people one has blocked folded together.
@@ -416,6 +421,8 @@ pub struct MessageResults {
     pub on_reveal: Callback<(Id, bool)>,
     pub render_message: Callback<Rc<Message>, Node>,
     pub collapsed_class_name: Option<Str>,
+    pub message_actions_class_name: Option<Str>,
+    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
 }
 #[derive(Clone)]
 pub struct BarrierShown {
@@ -527,6 +534,7 @@ pub struct ProfilePreview {
     pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
 
+
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {
@@ -570,6 +578,34 @@ pub struct MessageAttachments {
     /// Shown somewhere else than in its channel: pins, search, a question before deleting.
     pub is_preview: bool,
     pub suppress_message_actions: bool,
+}
+#[derive(Clone)]
+pub struct MessagePreview {
+    pub message: Rc<Message>,
+    pub channel: Rc<Channel>,
+    pub place: PreviewPlace,
+}
+#[derive(Clone, Default)]
+pub enum PreviewPlace {
+    #[default]
+    List,
+    /// In `ConfirmModal`: no space above, no menu, no double click.
+    Question,
+    /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
+    Inbox(Option<Callback>),
+}
+#[derive(Clone)]
+pub struct MessageStreamPreview {
+    pub channel: Rc<Channel>,
+    /// The oldest first.
+    pub messages: Rc<[Rc<Message>]>,
+    pub oldest_unread_message_id: Option<Id>,
+    pub message_row_class_name: Str,
+    pub message_actions_class_name: Str,
+    pub date_divider_class_name: Str,
+    /// Beside each message.
+    pub render_message_actions: Callback<Rc<Message>, Node>,
+    pub on_heading_activate: Callback<Id>,
 }
 #[derive(Clone)]
 pub struct MessageReactionsShown {
@@ -781,8 +817,16 @@ pub struct VoiceActivity {
 pub struct UserPopout {
     pub user: Id,
     pub guild: Option<Id>,
+    pub channel: Option<Id>,
     pub position: &'static str,
+    pub tooltip: Option<Str>,
+    pub disable_context_menu: bool,
     pub child: Node,
+}
+impl UserPopout {
+    pub fn new(user: Id, guild: Option<Id>, child: Node) -> Self {
+        Self { user, guild, channel: None, position: "right-start", tooltip: None, disable_context_menu: false, child }
+    }
 }
 #[derive(Clone)]
 pub enum InviteListPart {

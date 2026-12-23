@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A server to know of before the scenes are read: some of them make communities and people at once.
+// What the server says of itself, for every scene that does not answer it in its own way.
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+import {answers} from './scene';
 
 const at = location.origin;
 const runtime = {
-	staticCdnEndpoint: `${at}/static/`, mediaEndpoint: `${at}/media`, webAppEndpoint: at, apiEndpoint: `${at}/api`, apiPublicEndpoint: `${at}/api`,
-	inviteEndpoint: `${at}/invite`, giftEndpoint: `${at}/gift`, marketingEndpoint: at, features: {}, community: {}, services: {}, appPublic: {branding: {product_name: 'Fluxer'}}, registration: {}, sso: null, limits: null, guildBadges: [],
+	staticCdnEndpoint: `${at}/static`, mediaEndpoint: `${at}/media`, webAppEndpoint: at, apiEndpoint: `${at}/api`, apiPublicEndpoint: `${at}/api`,
+	inviteEndpoint: `${at}/invite`, giftEndpoint: `${at}/gift`, marketingEndpoint: at, features: {}, community: {}, services: {}, registration: {}, sso: null, limits: null, guildBadges: [],
+	appPublic: {branding: {product_name: 'Relay'}, legal: {}},
 };
-for (const name of ['getSnapshotOrNull', 'readableSnapshot']) Object.defineProperty(RuntimeConfig, name, {configurable: true, writable: true, value: () => runtime});
-Object.defineProperty(RuntimeConfig, 'transportApiEndpoint', {configurable: true, writable: true, value: `${at}/api`});
+/** `put` only when all is imported: some stores ask the server as soon as they are made and there is one. */
+export const running = answers([[RuntimeConfig, 'getSnapshotOrNull', () => runtime], [RuntimeConfig, 'readableSnapshot', () => runtime]]);

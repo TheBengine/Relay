@@ -130,8 +130,8 @@ pub fn MemberListItem(
                                 guildId={guild_id}
                                 status={&status}
                                 isMobile={is_mobile}
-                                avatarUrl={avatar_url(false)}
-                                hoverAvatarUrl={avatar_url(true)}
+                                avatarUrl={avatar_url(false).flatten()}
+                                hoverAvatarUrl={avatar_url(true).flatten()}
                                 animateStatusCutout={true}
                             />
                         </div>

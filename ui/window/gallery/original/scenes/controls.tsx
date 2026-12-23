@@ -7,6 +7,9 @@ import {Spinner} from '@app/features/ui/components/Spinner';
 import {EmojiTooltipContent} from '@app/features/ui/emoji_tooltip_content/EmojiTooltipContent';
 import {FloatingPaneResizeHandles} from '@app/features/ui/floating_pane';
 import {KeybindHint, TooltipWithKeybind} from '@app/features/ui/keybind_hint/KeybindHint';
+import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
+import {Popout} from '@app/features/ui/popover/PopoverPopout';
+import {Popouts} from '@app/features/ui/popover/PopoverPopouts';
 import {ResizablePaneHandles} from '@app/features/ui/resizable_pane/ResizablePaneHandles';
 import {SidePanelResizeHandle} from '@app/features/ui/resizable_pane/SidePanelResizeHandle';
 import {SegmentedTabs} from '@app/features/ui/segmented_tabs/SegmentedTabs';
@@ -27,7 +30,7 @@ import type {FlowBlock, FlowField} from '@app/relay/state/FlowTypes';
 import {useLingui} from '@lingui/react';
 import {PlusIcon} from '@phosphor-icons/react';
 import type React from 'react';
-import {type ReactNode, useState} from 'react';
+import {type ReactNode, useRef, useState} from 'react';
 import {log, scene} from '../scene';
 
 const PICTURE = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="8" height="8"%3E%3Crect width="8" height="8" fill="red"/%3E%3C/svg%3E';
@@ -157,6 +160,15 @@ scene('controls/accordion', () => {
 		</Later>
 	);
 });
+scene('controls/accordion-anchor', () => {
+	const [open, setOpen] = useState('a');
+	return (
+		<div data-settings-scroll-container="" id="box" style={{height: 200, overflowY: 'auto', overflowAnchor: 'none'}}>
+			{['a', 'b', 'c'].map((id) => <Accordion key={id} id={id} title={id} expanded={open === id} onExpandedChange={(next) => setOpen(next ? id : '')}><div style={{height: 300}}>Inside {id}</div></Accordion>)}
+			<div style={{height: 400}} />
+		</div>
+	);
+});
 scene('controls/stepped-carousel', () => {
 	const steps = ['first', 'second', 'third'];
 	const [step, setStep] = useState('first');
@@ -188,6 +200,19 @@ scene('controls/floating-pane', () => {
 		</>
 	);
 });
+scene('controls/floating-pane-ring', () => {
+	const box = useRef<HTMLDivElement>(null);
+	const [size, setSize] = useState(100);
+	return (
+		<div ref={box} style={{position: 'relative', height: 400}}>
+			<FocusRingScope containerRef={box}>
+				<div style={{position: 'absolute', left: 50 + size, top: size, width: 200, height: 90, background: '#444'}}>
+					<FloatingPaneResizeHandles createResizeHandler={() => () => {}} label="Resize" gripCorner="bottom-right" onGripKeyDown={(e) => { if (e.key === 'ArrowRight') setSize(size + 20); }} onGripDoubleClick={() => {}} />
+				</div>
+			</FocusRingScope>
+		</div>
+	);
+});
 const NO_HANDLERS = {} as any;
 scene('controls/resizable-pane', () => {
 	const edges = ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -204,6 +229,18 @@ scene('controls/resizable-pane', () => {
 		</>
 	);
 });
+scene('controls/resizable-pane-popout', () => (
+	<>
+		<Popouts />
+		{(['bottom-start', 'right-end', 'bottom'] as const).map((place) => (
+			<Popout key={place} position={place} render={() => (
+				<div style={{position: 'relative', width: 200, height: 120, background: '#444'}}>
+					<ResizablePaneHandles labels={{} as any} getHandleProps={() => NO_HANDLERS} />
+				</div>
+			)}><button type="button" id={place} style={{margin: 80}}>{place}</button></Popout>
+		))}
+	</>
+));
 const BLOCKS: Array<FlowBlock> = [
 	{kind: 'text', text: 'Text'}, {kind: 'note', text: 'Note'}, {kind: 'success', text: 'It worked'}, {kind: 'error', text: 'It did not'},
 	{kind: 'warning', title: 'Careful', text: 'Think first'}, {kind: 'status', text: 'Working', busy: true}, {kind: 'status', text: 'Working…', busy: true},

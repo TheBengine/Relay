@@ -49,7 +49,7 @@ pub fn microphone_label(signals: &MicrophoneSignals, push_to_talk_key: impl FnOn
         tr!("You can't speak in this channel")
     } else if signals.is_push_to_talk_effective && !is_self_muted {
         match push_to_talk_key() {
-            Some(key) => tr!("Push to talk is on. Hold {pushToTalkHint} to speak.", pushToTalkHint = key),
+            Some(key) => tr!("Push-to-talk is on. Hold {pushToTalkHint} to speak.", pushToTalkHint = key),
             None => tr!("Push-to-talk is on. Hold your push-to-talk key to speak."),
         }
     } else if select_user_area_microphone_state(signals).effective_muted {
@@ -115,7 +115,7 @@ mod tests {
         let mut signals = heard(OwnAudio { mute_reason: Some(MuteReason::PushToTalk), ..Default::default() });
         assert_eq!(state(&signals), (true, false));
         signals.is_push_to_talk_effective = true;
-        assert_eq!((state(&signals), label(&signals)), ((false, false), "Push to talk is on. Hold F8 to speak.".into()));
+        assert_eq!((state(&signals), label(&signals)), ((false, false), "Push-to-talk is on. Hold F8 to speak.".into()));
         assert_eq!(microphone_label(&signals, || None), "Push-to-talk is on. Hold your push-to-talk key to speak.");
         signals.audio.mute_reason = Some(MuteReason::SelfMuted);
         assert_eq!((state(&signals), label(&signals)), ((true, false), "Unmute microphone".into()));

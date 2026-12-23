@@ -16,8 +16,8 @@ pub fn WindowsFontNagbar() -> Node {
         <Nagbar backgroundColor={tone.background_color} textColor={tone.text_color} dismissible={true}
             onDismiss={dismiss_windows_font_bar}>
             <NagbarContent
-                message={tr!("Text on Windows now uses the system font. You can switch back to Fluxer Sans in settings.")}
-                actions={jsx! { <NagbarButton onClick={open_windows_font_setting}>{tr!("Switch back to Fluxer Sans")}</NagbarButton> }} />
+                message={tr!("Text on Windows now uses the system font. You can switch back to Relay Sans in settings.")}
+                actions={jsx! { <NagbarButton onClick={open_windows_font_setting}>{tr!("Switch back to Relay Sans")}</NagbarButton> }} />
         </Nagbar>
     }
 }

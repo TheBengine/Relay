@@ -3,11 +3,16 @@
 //! What the other areas see of the call.
 
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
+use crate::components::call_view::compact_call_view::channel_compact_call_surface;
+use crate::components::call_view::stream_header_info::CompactVoiceCallStreamHeaderInfo;
+use crate::components::call_view::voice_call_view;
+use crate::components::voice_e2ee_indicator::{is_channel_call_encrypted, VoiceE2EEIndicator};
 use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
 use crate::engine::media_engine::{media_engine, ConnectOptions};
 use crate::engine::own_media::set_camera_enabled;
+use crate::hooks::use_channel_call::use_channel_call;
 use crate::participants_list::{CollapsedCategoryVoiceParticipants, CollapsedChannelAvatarStack, VoiceParticipantsList};
 use crate::state::compact_voice_call_height::{compact_voice_call_height, get_guild_voice_call_expansion_key};
 use crate::state::presented_incoming_call::presented_incoming_call;
@@ -74,4 +79,13 @@ pub fn fill() {
         .fill(|channel| compact_voice_call_height().get_expanded_for_key(&get_guild_voice_call_expansion_key(channel), true));
     INCOMING_CALL.fill(|()| presented_incoming_call().channel());
     VOICE_COMMAND.fill(voice_command);
+    USE_CHANNEL_CALL.fill(|channel| use_channel_call(&channel));
+    COMPACT_CALL_SURFACE.fill(channel_compact_call_surface);
+    VOICE_CALL_VIEW.fill(|view| jsx! {
+        <voice_call_view::VoiceCallView channel={view.channel} fullscreenRequest={view.fullscreen_request} onClose={view.on_close} />
+    });
+    CALL_STREAM_INFO
+        .fill(|(channel, on_open_change)| jsx! { <CompactVoiceCallStreamHeaderInfo channel={channel} onOpenChange={on_open_change} /> });
+    VOICE_E2EE_INDICATOR.fill(|channel| jsx! { <VoiceE2EEIndicator channel={channel} /> });
+    CALL_ENCRYPTED.fill(|channel| connection().channel() == Some(channel) && is_channel_call_encrypted(channel));
 }

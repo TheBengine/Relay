@@ -4,6 +4,7 @@
 use crate::floating_pane::ResizeEdge;
 use css::ResizablePaneHandles as styles;
 use ui_base::floating::{Align, Placement, Side};
+use ui_base::popover::use_popout_resize_placement;
 use view::prelude::*;
 
 const KEY_SHORTCUTS: &str = "ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Backspace Delete";
@@ -50,11 +51,8 @@ fn class_of(edge: ResizeEdge) -> &'static str {
 pub fn ResizablePaneHandles(
     get_handle_props: Callback<ResizeEdge, Attrs>,
     labels: Callback<ResizeEdge, Str>,
-    /// Where the popout around it stands.
-    // TODO: the source reads it with `usePopoutResizePlacement` (features/ui/popover), which is not there yet.
-    placement: Option<Placement>,
 ) -> Node {
-    let edges = placement.map_or_else(|| ResizeEdge::ALL.to_vec(), edges_away_from_anchor);
+    let edges = use_popout_resize_placement().map_or_else(|| ResizeEdge::ALL.to_vec(), edges_away_from_anchor);
     let handles = edges.into_iter().map(|edge| jsx! {
         <button
             key={edge.as_str()}

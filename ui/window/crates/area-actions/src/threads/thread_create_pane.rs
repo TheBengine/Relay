@@ -162,7 +162,7 @@ pub fn ThreadCreatePane(parent: Rc<Channel>, message_id: Option<Id>) -> Node {
                 />
                 {source_message.map(|message| jsx! {
                     <div className={styles::sourcePreview} data-flx="threads.thread-create-pane.source-preview">
-                        {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel: parent.clone() })}
+                        {slots::MESSAGE_PREVIEW.call(MessagePreview { message, channel: parent.clone(), place: Default::default() })}
                     </div>
                 })}
             </div>
