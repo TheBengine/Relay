@@ -3,5 +3,6 @@
 //! What Relay's core, outside the window, says about the call.
 
 pub mod call_state;
+pub mod connection_line;
 pub mod first_join;
 pub mod participants;

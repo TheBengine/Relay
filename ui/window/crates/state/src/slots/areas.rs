@@ -197,6 +197,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
     /// The same beside the member list, where it slides the other way.
     pub MEMBER_POPOUT(MemberPopout) -> Node;
     pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
