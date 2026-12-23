@@ -2,6 +2,7 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
+use crate::expressions::guild_sticker::GuildSticker;
 use crate::guild::guild_commands::GuildBan;
 use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
@@ -32,6 +33,8 @@ crate::slots! {
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
+    /// `ChannelItemCore`: the row of a text channel that is not there, for "Appearance".
+    pub CHANNEL_ITEM_PREVIEW(ChannelItemPreview) -> Node;
     pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
@@ -97,6 +100,8 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// Messages nobody sent, one after another, as "Appearance" and "Accessibility" show them.
+    pub MESSAGES_IN_SETTINGS(MessagesInSettings) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -217,8 +222,8 @@ crate::slots! {
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
-    /// `StickerContextMenuItems` of a sticker of this community.
-    pub STICKER_MENU(MenuFor<(Id, base::wire::Sticker)>) -> Node;
+    /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
+    pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.
@@ -562,6 +567,10 @@ pub struct RichTextFieldHandle {
 pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+    /// Where it will be used: its community's own emojis come along.
+    pub channel: Option<Id>,
+    /// Those used as reactions stand first (`usageHistory`).
+    pub as_reaction: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {
@@ -647,6 +656,18 @@ pub enum PreviewPlace {
     Question,
     /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
     Inbox(Option<Callback>),
+}
+#[derive(Clone)]
+pub struct MessagesInSettings {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<[Rc<Message>]>,
+    pub username_color: Option<Str>,
+}
+#[derive(Clone)]
+pub struct ChannelItemPreview {
+    pub name: Str,
+    pub typing_indicator: Node,
+    pub class_name: Str,
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {
@@ -835,6 +856,11 @@ pub struct EmojiMenu {
     pub guild: Option<Id>,
     pub channel: Option<Id>,
     pub message: Option<Id>,
+    pub event: view::MouseEvent,
+}
+#[derive(Clone)]
+pub struct StickerMenu {
+    pub sticker: Rc<GuildSticker>,
     pub event: view::MouseEvent,
 }
 /// Somebody of a community, where a list shows them.

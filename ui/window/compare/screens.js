@@ -196,7 +196,7 @@ S['composer/channel-autocomplete'] = async p => { await channel(p, 'planning'); 
 S['composer/emoji-autocomplete'] = async p => { await channel(p, 'planning'); await type(p, ':sm'); };
 S['composer/slash-commands'] = async p => { await channel(p, 'planning'); await type(p, '/'); };
 S['composer/plus-menu'] = async p => { await channel(p, 'planning'); await clearEditor(p); await p.getByRole('button', {name: 'Open menu'}).click(); await wait(p); };
-S['composer/plus-menu-customise'] = async p => { await S['composer/plus-menu'](p); await sub(p, 'Customise'); };
+S['composer/plus-menu-customise'] = async p => { await S['composer/plus-menu'](p); await sub(p, /Customi[sz]e/); };
 S['composer/slash-unknown-sent'] = async p => { await channel(p, 'planning'); await type(p, '/poll'); await p.keyboard.press('Enter'); await wait(p, 900); };
 S['composer/create-thread'] = async p => { await S['composer/plus-menu'](p); await pick(p, 'Create thread', 900); };
 S['composer/voice-message'] = async p => { await S['composer/plus-menu'](p); await pick(p, /voice message/i, 900); };

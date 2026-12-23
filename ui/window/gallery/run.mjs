@@ -59,7 +59,7 @@ const base = `http://127.0.0.1:${server.address().port}`, browser = await chromi
 
 /** One line per element, attributes sorted, ids numbered in the order they appear. */
 const read = () => {
-	const known = new Map(), nameless = /(?:base-ui-|radix-|floating-ui-)?(?:«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:)|react-aria-?[:\w-]*\d[:\w-]*/g;
+	const known = new Map(), nameless = /(?:base-ui-|radix-|floating-ui-)?(?:«r[0-9a-z]+»|_r_[0-9a-z]+_|:r[0-9a-z]+:)|react-aria-?[:\w-]*\d[:\w-]*|(?<=^blob:.*)[0-9a-f]{8}-[0-9a-f-]{27}/g;
 	const mask = (v) => v.replace(nameless, (id) => { if (!known.has(id)) known.set(id, `#${known.size + 1}`); return known.get(id); });
 	const near = (v) => v.replace(/-?\d+\.\d+/g, (n) => String(Math.round(n * 50) / 50));
 	const lines = [], at = document.activeElement, walk = (node, depth) => {
@@ -159,6 +159,9 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		// Something neither side found is part of the scene.
 		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));
+		// A refusal of the server that both write down is no fault.
+		const logged = (e) => /^(%c\[.*\[Error\]|HttpError: )/.test(e);
+		if (sides.every((p) => p.errors.some(logged))) sides[1].errors = sides[1].errors.filter((e) => !logged(e));
 		if (problem && show && sides[0].errors.length) problem += '\n   original says: ' + sides[0].errors.join('\n').slice(0, 1500);
 		if (sides[1].errors.length) problem += '\n   ' + sides[1].errors.join('\n').slice(0, 900);
 		if (problem) throw new Error(`after "${at}"${problem}`);
