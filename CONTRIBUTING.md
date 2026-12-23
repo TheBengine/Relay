@@ -42,6 +42,8 @@ Tips that save time:
 - While you fix something, build and test only its crate. To try it in the real
   app, build with `--profile fast`: optimised enough for calls and screen
   sharing, and a rebuild takes a fraction of `--release`, which is for releases.
+- Maintainers can try any pull request in the real app on Windows without
+  building it: `scripts/test-copy.py` turns one fixed test copy into that change.
 - Don't run `cargo fmt` over a whole crate. Parts of the repository aren't
   rustfmt-clean and some files use CRLF line endings, so a full format produces a
   huge unrelated diff. Format only the code you changed.
