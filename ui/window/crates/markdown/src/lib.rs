@@ -4,6 +4,9 @@
 
 pub mod highlight;
 pub mod lookup;
+mod pending;
+pub mod render;
 pub mod text;
 
 pub use markdown_ast::MarkdownContext;
+pub use render::{MarkdownOptions, SafeMarkdown};
