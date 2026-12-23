@@ -2333,7 +2333,10 @@ impl Worker {
         )
     }
     /// For what is fetched every few seconds, see `unchanged`.
-    fn get_unless_unchanged<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
+    fn get_unless_unchanged<T: DeserializeOwned>(
+        &self,
+        path: &str,
+    ) -> Result<(T, Option<u64>), String> {
         let request = self.request(reqwest::Method::GET, path)?;
         let c = self.connection.as_ref().ok_or("Connect to a server first.")?;
         c.known.get(&self.http, request, 2 * 1024 * 1024)
@@ -4826,11 +4829,12 @@ impl Worker {
             return;
         }
         match self.get_unless_unchanged::<call_alerts::BootstrapReply>("/api/bootstrap") {
-            Ok(call_alerts::BootstrapReply {
-                bootstrap: mut b,
-                cursor,
-            }) => {
+            Ok((call_alerts::BootstrapReply { bootstrap: mut b, cursor }, time)) => {
                 let call_received = Instant::now();
+                // An unchanged answer still holds the time it was first sent.
+                if let Some(time) = time {
+                    b.social.server_time = time;
+                }
                 let c = self.connection.as_ref().expect("active refresh");
                 if let Err(error) =
                     validate_bootstrap_identity(&c.server_id, &c.session.user.id, &b)

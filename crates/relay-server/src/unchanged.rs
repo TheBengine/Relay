@@ -13,6 +13,10 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
+/// Names the time an answer holds as `server_time`. It is no news, so the tag
+/// leaves it out, and the app reads it here when the text is not sent.
+pub(crate) const TIME: &str = "relay-time";
+
 pub(crate) async fn answer(request: Request, next: Next) -> Response {
     let known = request.headers().get(header::IF_NONE_MATCH).cloned();
     let response = next.run(request).await;
@@ -24,7 +28,15 @@ pub(crate) async fn answer(request: Request, next: Next) -> Response {
     let Ok(bytes) = to_bytes(body, usize::MAX).await else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let tag = format!("\"{:.32}\"", format!("{:x}", Sha256::digest(&bytes)));
+    let mut hash = Sha256::new();
+    match parts.headers.get(TIME).and_then(|time| time_in(&bytes, time)) {
+        Some(at) => {
+            hash.update(&bytes[..at.start]);
+            hash.update(&bytes[at.end..]);
+        }
+        None => hash.update(&bytes),
+    }
+    let tag = format!("\"{:.32}\"", format!("{:x}", hash.finalize()));
     let tag = HeaderValue::from_str(&tag).expect("a hexadecimal tag");
     parts
         .headers
@@ -38,6 +50,14 @@ pub(crate) async fn answer(request: Request, next: Next) -> Response {
         return Response::from_parts(parts, Body::empty());
     }
     Response::from_parts(parts, Body::from(bytes))
+}
+
+/// Where the text says the time. Quotes inside a JSON string are escaped, so
+/// nothing a person wrote can look like it.
+fn time_in(bytes: &[u8], time: &HeaderValue) -> Option<std::ops::Range<usize>> {
+    let field = [b"\"server_time\":", time.as_bytes()].concat();
+    let start = bytes.windows(field.len()).position(|part| part == field)?;
+    Some(start..start + field.len())
 }
 
 #[cfg(test)]
@@ -56,6 +76,28 @@ mod tests {
         let status = response.status();
         let tag = response.headers().get("etag").map(|v| v.to_str().unwrap().to_owned());
         (status, tag, to_bytes(response.into_body(), usize::MAX).await.unwrap().len())
+    }
+
+    /// Every answer holds the server's time. That alone is no change.
+    #[tokio::test]
+    async fn a_later_second_is_not_a_change() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = crate::AppState::open(temp.path(), "Quiet", 0).unwrap();
+        let app = crate::router(state);
+        let anna = crate::tests::signup(&app, "Anna", "").await;
+        let (_, tag, _) = ask(&app, &anna.token, None).await;
+        let tag = tag.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let before = crate::now();
+        let request = Request::builder()
+            .uri("/api/bootstrap")
+            .header("authorization", format!("Bearer {}", anna.token))
+            .header("if-none-match", &tag);
+        let response = app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+        // The app reads the time here instead: calls ring by it.
+        let time = response.headers().get(TIME).expect("the time now").to_str().unwrap();
+        assert!((before..=crate::now()).contains(&time.parse().unwrap()));
     }
 
     #[tokio::test]

@@ -348,7 +348,7 @@ impl Worker {
             Target::Channel(id) => request.query(&[("channel_id", id)]),
             Target::Direct(id) => request.query(&[("peer_id", id)]),
         };
-        let context: CryptoContext = c.known.get(&self.http, request, 8 * 1024 * 1024)?;
+        let (context, _): (CryptoContext, _) = c.known.get(&self.http, request, 8 * 1024 * 1024)?;
         if context.server_id != c.server_id
             || context.target != crypto_target(target)
             || context.roster.len() > relay_crypto::MAX_MEMBERS
