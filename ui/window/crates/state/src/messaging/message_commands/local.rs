@@ -5,7 +5,7 @@
 
 use super::LOGGER;
 use crate::messaging::tasks::spawn;
-use crate::messaging::textarea_focus::{focus_textarea, FocusTextarea};
+use crate::component_bus::{FocusTextarea, FOCUS_TEXTAREA};
 use crate::{message_edit, message_reply, messaging_messages};
 use base::{wire, Id};
 use host::timers::sleep;
@@ -28,7 +28,7 @@ pub fn reveal_message(channel_id: Id, message_id: Option<Id>) {
 pub fn start_reply(channel_id: Id, message_id: Id, mentioning: bool) {
     LOGGER.debug(format!("Starting reply to message {message_id} in channel {channel_id}, mentioning={mentioning}"));
     message_reply().start_reply(channel_id, message_id, mentioning);
-    let focus = move || focus_textarea(FocusTextarea { channel_id: Some(channel_id), enter_keyboard_mode: false });
+    let focus = move || FOCUS_TEXTAREA.dispatch(FocusTextarea { channel: Some(channel_id), enter_keyboard_mode: false });
     focus();
     #[cfg(target_arch = "wasm32")]
     std::mem::forget(view::Frame::next(move |_| focus()));
