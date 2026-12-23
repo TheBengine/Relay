@@ -2,7 +2,7 @@
 
 //! Attributes, style, class names, refs and handlers of an element.
 
-use crate::callback::Callback;
+use crate::callback::{Callback, IntoProp};
 use crate::events::{EventArg, Fired};
 use crate::hooks::Ref;
 use crate::text::Str;
@@ -118,6 +118,27 @@ impl Attrs {
         }
         for (name, value) in more.list() {
             self.put_one(name.clone(), value.clone());
+        }
+        self
+    }
+
+    /// `merge`, but what both sides have is kept: class names are joined, styles
+    /// merged and the handlers of both run, those of `more` first.
+    pub fn join(mut self, more: Attrs) -> Self {
+        for (name, value) in more.list() {
+            let value = match (self.get(name), value) {
+                (Some(Attr::Text(old)), Attr::Text(new)) if name == "class" => Attr::Text(crate::cx![old, new]),
+                (Some(Attr::Style(old)), Attr::Style(new)) => Attr::Style(old.clone().merge(new.clone())),
+                (Some(Attr::On(old)), Attr::On(new)) => {
+                    let (old, new) = (old.clone(), new.clone());
+                    Attr::On(Handler(Rc::new(move |fired| {
+                        new.call(fired);
+                        old.call(fired);
+                    })))
+                }
+                _ => value.clone(),
+            };
+            self.put_one(name.clone(), value);
         }
         self
     }
@@ -412,5 +433,44 @@ impl IntoRef<()> for RefTarget {
 impl<R: IntoRef<()>> IntoRef<Maybe<()>> for Option<R> {
     fn into_ref(self) -> Option<RefTarget> {
         self?.into_ref()
+    }
+}
+
+/// A prop that names an element: takes a `Ref<Option<HtmlButtonElement>>` (any element type) or an `Option` of one.
+#[derive(Clone)]
+pub struct ElementRef {
+    id: u64,
+    read: Rc<dyn Fn() -> Option<web_sys::Element>>,
+}
+impl ElementRef {
+    pub fn get(&self) -> Option<web_sys::Element> {
+        (self.read)()
+    }
+}
+impl PartialEq for ElementRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl<T: JsCast + Clone + 'static> From<Ref<Option<T>>> for ElementRef {
+    fn from(element: Ref<Option<T>>) -> Self {
+        Self { id: element.id(), read: Rc::new(move || element.get().map(JsCast::unchecked_into)) }
+    }
+}
+#[doc(hidden)]
+pub struct AsElementRef;
+impl<T: JsCast + Clone + 'static> IntoProp<ElementRef, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> ElementRef {
+        self.into()
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        Some(self.into())
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Option<Ref<Option<T>>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        self.map(Into::into)
     }
 }
