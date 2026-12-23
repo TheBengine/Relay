@@ -3,14 +3,15 @@
 //! The hard cases of the counting, with values worked out from the TypeScript source.
 
 use super::*;
-use crate::channel::dimension::{dimension, ChannelDimensions};
+use crate::messaging::channel_messages::LoadCompleteOptions;
 use crate::navigation::navigation::{RouteParams, RouterLocation};
 use crate::{
     forum_read_state, guild_read_state, notification_auto_ack, slots, thread_guilds, thread_memberships, user_guild_settings,
-    users, Message,
+    users,
 };
 use host::gateway::event;
 use serde_json::{json, Value};
+use ui_base::state::dimension::{dimension, ChannelDimensions};
 
 thread_local! {
     static FOCUSED: Cell<bool> = const { Cell::new(true) };
@@ -112,14 +113,16 @@ fn comes(id: u64, channel: Id, author: u32, more: Value) {
 
 /// These messages of person 3 are loaded, to the newest.
 fn loads(channel: Id, ids: &[u64]) {
-    loads_as(channel, ids, |_| ());
+    loads_as(channel, ids, false);
 }
-fn loads_as(channel: Id, ids: &[u64], change: impl FnOnce(&mut LoadedMessages)) {
-    let list: Vec<Rc<Message>> = ids.iter().map(|id| Rc::new(Message::new(&message(*id, channel, 3, json!({}))))).collect();
-    let mut loaded = LoadedMessages { buffered: list.clone(), list, has_newest_messages: true, ..LoadedMessages::default() };
-    change(&mut loaded);
-    MESSAGES_IN_TEST.with_borrow_mut(|all| all.insert(channel, loaded));
-    rx::batch(|| read_states().handle_load_messages(channel, false, &[]));
+fn loads_as(channel: Id, ids: &[u64], has_more_before: bool) {
+    // The server sends the newest first.
+    let window: Vec<wire::Message> = ids.iter().rev().map(|id| message(*id, channel, 3, json!({}))).collect();
+    let page = LoadCompleteOptions { window_messages: &window, has_more_before, ..LoadCompleteOptions::default() };
+    rx::batch(|| {
+        messaging_messages().handle_load_messages_success(channel, &page);
+        read_states().handle_load_messages(channel, false, &window);
+    });
 }
 
 fn opens(channel: Id) {
@@ -184,11 +187,11 @@ fn a_message_in_the_open_channel_is_read_and_told_together() {
     assert_eq!(read_states().get(TEXT).in_flight_ack_message_id.get(), None);
 
     // Scrolled up: not read, and read again only when somebody asks.
-    let scrolled = |top| Some(ChannelDimensions { scroll_top: top, scroll_height: 1000.0, offset_height: 400.0 });
-    dimension().record_channel_dimensions(TEXT, scrolled(100.0));
+    let scrolled = |top| ChannelDimensions { scroll_top: top, scroll_height: 1000.0, offset_height: 400.0 };
+    dimension().record_channel(TEXT, scrolled(100.0));
     comes(203, TEXT, 3, json!({}));
     assert_eq!(counts(TEXT), (true, 1, 0));
-    dimension().record_channel_dimensions(TEXT, scrolled(599.0));
+    dimension().record_channel(TEXT, scrolled(599.0));
     read_states().handle_channel_ack_with_sticky_unread(TEXT);
     assert_eq!(counts(TEXT), (false, 0, 0));
     assert_eq!(read_states().get_visual_unread_message_id(TEXT), Some(Id(203)), "the line stays");
@@ -197,7 +200,7 @@ fn a_message_in_the_open_channel_is_read_and_told_together() {
 
     // The window lies behind another.
     FOCUSED.set(false);
-    dimension().record_channel_dimensions(TEXT, scrolled(600.0));
+    dimension().record_channel(TEXT, scrolled(600.0));
     comes(205, TEXT, 3, json!({}));
     assert_eq!(counts(TEXT), (true, 1, 0));
 }
@@ -322,12 +325,11 @@ fn counts_again_from_what_is_loaded() {
     assert_eq!(read_states().get_oldest_unread_jump_target_id(TEXT), Some(Id(196)));
     // The place where it was read is further up: at least so many.
     state.set_ack_message_id(Some(Id(100)));
-    loads_as(TEXT, &[196, 197, 200], |loaded| loaded.has_more_before = true);
+    loads_as(TEXT, &[196, 197, 200], true);
     assert_eq!((counts(TEXT), state.estimated.get()), ((true, 3, 0), true));
     assert_eq!(read_states().get_oldest_unread_jump_target_id(TEXT), Some(Id(100)));
-    MESSAGES_IN_TEST.with_borrow_mut(|all| all.get_mut(&TEXT).unwrap().list.clear());
-    MESSAGES_IN_TEST.with_borrow_mut(|all| all.get_mut(&TEXT).unwrap().has_more_before = false);
-    MESSAGES_IN_TEST.with_borrow_mut(|all| all.get_mut(&TEXT).unwrap().buffered.pop());
+    loads(TEXT, &[196, 197, 200]);
+    messaging_messages().handle_message_delete(Id(197), TEXT);
     read_states().handle_message_delete(TEXT);
     assert_eq!((counts(TEXT), state.estimated.get()), ((true, 2, 0), false), "one was deleted");
 }
