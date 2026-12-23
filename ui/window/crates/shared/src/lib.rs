@@ -17,6 +17,7 @@ pub use markdown::guild_acronym;
 pub mod guild_banner_collapse;
 pub mod messaging;
 pub mod native_drag_region;
+pub mod notification_dot;
 pub mod guild_icon;
 pub mod live_badge;
 pub mod keybind_sections;

@@ -83,6 +83,10 @@ crate::slots! {
     pub CHANNEL_PAGE(()) -> Node;
     /// Instead of the page of a community with mature content nobody has agreed to yet.
     pub MATURE_CONTENT_GATE(Id) -> Node;
+    /// `Message` with `previewContext={LIST_POPOUT}`: one message in a list such as the pins, or in a question about it.
+    pub LISTED_MESSAGE(ListedMessage) -> Node;
+    /// `SearchResultMessageList`: messages below each other, those of blocked people folded.
+    pub SEARCH_RESULT_MESSAGE_LIST(SearchResultMessageList) -> Node;
     /// Who writes in a channel now, without oneself and those one has blocked. Followed while drawing.
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
@@ -438,6 +442,26 @@ pub struct ProfilePreview {
     pub accent_color: Option<u32>,
     pub global_name: Option<Str>,
     pub badges: Option<Vec<ProfileBadgeResponse>>,
+}
+
+#[derive(Clone)]
+pub struct ListedMessage {
+    pub channel: Rc<Channel>,
+    pub message: Rc<Message>,
+    /// In `ConfirmModal`: no space above, no menu, no double click.
+    pub in_question: bool,
+}
+#[derive(Clone)]
+pub struct SearchResultMessageList {
+    pub channel: Rc<Channel>,
+    pub messages: Vec<Rc<Message>>,
+    /// The first messages of the folded groups that are open.
+    pub revealed_group_keys: Vec<Id>,
+    pub on_group_reveal_change: Callback<(Id, bool)>,
+    pub render_message: Callback<Rc<Message>, Node>,
+    pub collapsed_group_class_name: Option<Str>,
+    pub message_actions_class_name: Option<Str>,
+    pub render_message_actions: Option<Callback<Rc<Message>, Node>>,
 }
 
 /// A context menu about something; `on_close` closes it.

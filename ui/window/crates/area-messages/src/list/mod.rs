@@ -11,11 +11,9 @@ pub mod new_message_announcer;
 pub mod new_messages_bar;
 pub mod placeholder_specs;
 pub mod scroll_filler_skeleton;
-pub mod use_message_list_keyboard_navigation;
 
 pub use channel_message_stream::{render_channel_stream, ChannelStreamView};
 pub use channel_messages::ChannelMessages;
-pub use use_message_list_keyboard_navigation::{use_message_list_keyboard_navigation, MessageListKeyboardNavigation};
 
 use view::prelude::*;
 

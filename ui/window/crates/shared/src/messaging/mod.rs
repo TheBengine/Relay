@@ -11,5 +11,6 @@ pub mod message_plaintext_copy_utils;
 pub mod message_selection_copy_text;
 pub mod message_selection_copy_utils;
 pub mod typing;
+pub mod use_message_list_keyboard_navigation;
 pub mod use_message_selection_copy;
 pub mod use_near_viewport;

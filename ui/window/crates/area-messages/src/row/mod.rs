@@ -24,6 +24,7 @@ pub mod message_username;
 pub mod message_view_context;
 pub mod reply_preview;
 pub mod role_icon;
+pub mod search_result_message_list;
 pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
@@ -31,6 +32,8 @@ pub mod timestamp_with_tooltip;
 pub mod unknown_message;
 pub mod unread_divider_slot;
 pub mod user_message;
+
+use view::prelude::*;
 
 pub use blocked_message_groups::{BlockedMessageGroups, CollapsedVariant};
 pub use channel_divider::ChannelDivider;
@@ -45,4 +48,21 @@ pub use unread_divider_slot::UnreadDividerSlot;
 
 pub fn register() {
     state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
+    state::slots::LISTED_MESSAGE.fill(|listed| jsx! {
+        <ChannelMessage
+            channel={listed.channel}
+            message={listed.message}
+            previewContext={MessagePreviewContext::ListPopout}
+            removeTopSpacing={listed.in_question}
+            behaviorOverrides={listed.in_question.then(|| MessageBehaviorOverrides {
+                is_editing: Some(false),
+                is_highlight: Some(false),
+                disable_context_menu: true,
+                disable_double_click: true,
+                disable_context_menu_tracking: true,
+                ..Default::default()
+            })}
+        />
+    });
+    state::slots::SEARCH_RESULT_MESSAGE_LIST.fill(|list| jsx! { <search_result_message_list::SearchResultMessageList list={list} /> });
 }
