@@ -144,3 +144,45 @@ pub fn suspend(yes: bool) {
 pub fn told() -> String {
     Value::from(LOG.take()).to_string()
 }
+
+/// For `addresses.mjs`: goes by this document of a server.
+#[wasm_bindgen]
+pub fn serve(document: &str) -> Option<String> {
+    let snapshot = state::app::runtime_config_snapshot::runtime_snapshot_from_discovery(document);
+    snapshot.and_then(|snapshot| state::runtime_config().apply_snapshot(snapshot)).err().map(|why| why.to_string())
+}
+
+/// For `addresses.mjs`: what each reader of addresses makes of one.
+#[wasm_bindgen]
+pub fn address(url: &str) -> String {
+    use state::expressions::{favorite_gif_types::*, favorite_meme_utils::*, gif_slug_utils::*, klipy_utils::*, tenor_utils::*};
+    use state::messaging::api_attachment_url::*;
+    let named = base::wire::EmbedMedia { url: url.to_string().into(), ..Default::default() };
+    let share = |provider| {
+        json!([
+            resolve_share_id(provider, "id", Some(url), None),
+            resolve_share_id(provider, "", None, Some(url)),
+            resolve_share_url(provider, url, None),
+            build_share_url(provider, url),
+        ])
+    };
+    json!([
+        extract_klipy_slug(url),
+        parse_title_from_url(url),
+        extract_tenor_slug_id(url),
+        is_provider_page_url(url),
+        is_usable_media_source(url),
+        share("klipy"),
+        share("tenor"),
+        share("other"),
+        strip_own_attachment_signature(url),
+        derive_default_name_from_embed_media(&named, None),
+        is_api_attachment_url(url),
+        api_attachment_request_path(url),
+        api_attachment_file_key(url),
+        read_attachment_token(url),
+        with_attachment_token(url, "a b"),
+        ui_base::theme::attachment_cdn_url::attachment_url_may_need_refresh(url, 1.7e12),
+    ])
+    .to_string()
+}

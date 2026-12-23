@@ -12,5 +12,10 @@ pub fn start() {
     emoji::memes_picker::start();
     emoji::sticker_picker::start();
 
+    expressions::favorite_gif::start();
+    expressions::favorite_gif_import::start();
+
+    register("ExpressionMetadata", || expression_metadata().reset());
+    register("ExpressionSource", || expression_source().reset());
     register("FavoriteMemes", || favorite_memes().reset());
 }
