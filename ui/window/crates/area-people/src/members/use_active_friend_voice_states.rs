@@ -19,10 +19,11 @@ pub fn use_active_friend_voice_states() -> Vec<VoiceActivity> {
     for (guild, channels) in all_voice_states() {
         let guild = (guild != Id::ME).then_some(guild);
         for (channel, states) in channels {
-            let found = states.iter().find(|(_, voice)| {
+            let found = states.iter().find(|voice| {
                 Some(voice.user_id) == me || (friends.contains(&voice.user_id) && voice.channel_id.value().is_some())
             });
-            let Some((connection, voice_state)) = found else { continue };
+            let Some(voice_state) = found else { continue };
+            let connection = voice_state.connection_id.value().cloned().unwrap_or_default();
             if !seen_channels.insert(channel) {
                 continue;
             }
@@ -33,10 +34,10 @@ pub fn use_active_friend_voice_states() -> Vec<VoiceActivity> {
             });
             let mut seen_users = FxHashSet::default();
             let participants: Vec<Id> =
-                states.iter().map(|(_, voice)| voice.user_id).filter(|user| seen_users.insert(*user)).collect();
+                states.iter().map(|voice| voice.user_id).filter(|user| seen_users.insert(*user)).collect();
             activities.push(VoiceActivity {
                 voice_state: voice_state.clone(),
-                connection: connection.clone(),
+                connection,
                 guild,
                 channel,
                 is_streaming,

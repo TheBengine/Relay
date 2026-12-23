@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 base.workspace = true
+indexmap.workspace = true
 css.workspace = true
 host.workspace = true
 icons.workspace = true
