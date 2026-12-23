@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/hooks/useChannelHoverPreload.ts
 
-use crate::awaiting::rail_items::{are_threads_active, ensure_members_for_cached_channel_messages, preload_latest_page};
 use base::constants::channel_constants::channel_types;
 use base::Id;
 use state::Channel;
@@ -32,7 +31,7 @@ pub fn use_channel_hover_preload(channel: Option<Rc<Channel>>, guild: Option<Id>
             }) else {
                 return;
             };
-            if channel.is_thread_only() || (channel.is_thread() && !are_threads_active(channel.guild_id)) {
+            if channel.is_thread_only() || (channel.is_thread() && !state::thread_guilds().is_active(channel.guild_id)) {
                 return;
             }
             if !preload_latest_page(channel.id, guild.or(channel.guild_id)) {
@@ -52,3 +51,12 @@ pub fn use_channel_hover_preload(channel: Option<Rc<Channel>>, guild: Option<Id>
     use_effect((), move || move || timer.set(None));
     ChannelHoverPreload { schedule_channel_preload, cancel_channel_preload, preload_channel_now }
 }
+
+// Wait for `state::messaging`.
+
+/// `MessagingMessages.preloadLatestPage`; false when they are there already
+fn preload_latest_page(_channel: Id, _guild: Option<Id>) -> bool {
+    true
+}
+/// `MessageCommands.ensureMembersForMessages(MessagingMessages.getCachedMessages(channelId))`
+fn ensure_members_for_cached_channel_messages(_channel: Id) {}

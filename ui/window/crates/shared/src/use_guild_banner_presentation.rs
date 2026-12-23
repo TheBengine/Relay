@@ -4,7 +4,6 @@
 use super::guild_banner_collapse::*;
 use super::use_animated_image_url::use_animated_image_url;
 use super::use_should_animate::ShouldAnimateKind;
-use crate::awaiting::rail_items::{clamp_wide_asset_aspect_ratio, guild_banner_url};
 use base::constants::guild_constants::guild_features;
 use state::Guild;
 use ui_base::motion::{use_motion_value, use_transform, MotionValue};
@@ -157,4 +156,13 @@ pub fn use_guild_banner_presentation(guild: &Guild, scroll_y: &MotionValue) -> G
         glass_opacity,
         scrim_opacity,
     }
+}
+
+/// AvatarUtils.getGuildBannerURL; empty without a banner.
+pub fn guild_banner_url(guild: &Guild, animated: bool) -> Str {
+    state::user::avatar_utils::get_guild_banner_url(guild.id, guild.banner.as_deref(), animated)
+}
+/// AssetImageGeometry.clampWideAssetAspectRatio: 16:9 to 32:9.
+pub fn clamp_wide_asset_aspect_ratio(aspect_ratio: f64) -> f64 {
+    aspect_ratio.clamp(16.0 / 9.0, 32.0 / 9.0)
 }
