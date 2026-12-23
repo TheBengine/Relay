@@ -535,6 +535,7 @@ dependencies = [
  "area-pickers",
  "base",
  "css",
+ "host",
  "icons",
  "js-sys",
  "markdown",
