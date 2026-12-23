@@ -87,7 +87,7 @@
   ordinary links; only an address nobody is given (`relay-app.localhost/invite/<code>`) would show "Unknown invite" in the original.
 - Players: `useVideoDecodability` (only a line in a log), the swap to a renewed address and the halves for small screens
   and Safari are left out. `ui::components::slider::SliderTooltipPortal` was empty and is now carried over, so every
-  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` stays empty (see `area-calls`).
+  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core takes the sound of a shared window itself.
 - Viewer: `MEDIA_VIEWER` draws it (`GlobalOverlays` does); `MESSAGE_ABILITIES`, `REPLY_TO_MESSAGE` and `FORWARD_MESSAGE` wait
   for `area-actions`, without them the viewer has no buttons for answering and forwarding. `PanZoomSurface` knows only the
   settings the viewer uses. Left out: the halves for phones, searching the web for a picture (only pictures from outside Relay).
@@ -318,7 +318,7 @@ three of a direct call.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
-- `CHANNEL_CONTENT_RENDERED` and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` stay empty: they only serve the browser's own screen capture.
+- `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
 ## Choices in `area-composer`
 
 - The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.

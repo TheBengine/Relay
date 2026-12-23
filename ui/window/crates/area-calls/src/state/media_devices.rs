@@ -223,10 +223,7 @@ impl MediaDevicesStore {
         }
         if let Some(browser) = media_devices_of_browser() {
             self.changes.get_or_init(|| {
-                Listener::new(browser.unchecked_ref(), "devicechange", move |_: web_sys::Event| {
-                    self.is_known.set(false);
-                    self.ensure();
-                })
+                Listener::new(browser.unchecked_ref(), "devicechange", move |_: web_sys::Event| self.refresh())
             });
         }
         view::spawn(async move {
@@ -238,6 +235,11 @@ impl MediaDevicesStore {
                 }
             }
         });
+    }
+    /// `refreshMediaDeviceLists`: one list holds all three kinds.
+    pub fn refresh(&'static self) {
+        self.is_known.set(false);
+        self.ensure();
     }
 }
 
