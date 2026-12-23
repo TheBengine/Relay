@@ -9,6 +9,7 @@ pub mod image_cache_utils;
 mod image_recovery_queue;
 pub mod image_retention;
 pub mod ime_composition_utils;
+pub mod keyboard_utils;
 pub mod keyed_action_guard;
 pub mod list_lru_map;
 pub mod list_queue;

@@ -4,6 +4,9 @@
 //! The open windows, the topmost last. `commands::modal_commands` opens and closes them.
 
 use crate::state::keyboard_mode;
+use crate::state::toast::{toasts, ToastProps, ToastType};
+use base::tr;
+use std::cell::Cell;
 use std::rc::Rc;
 use ui_base::utils::pointer_activation_focus::should_restore_focus_to;
 use view::prelude::*;
@@ -121,6 +124,20 @@ impl Modals {
             portal_host,
         };
         self.modals.update(|modals| modals.push(entry));
+        self.check_alternating_stack_pattern();
+    }
+
+    /// Two windows that open each other over and over.
+    fn check_alternating_stack_pattern(&self) {
+        thread_local! { static HAS_SHOWN: Cell<bool> = const { Cell::new(false) }; }
+        let last: Vec<Node> = rx::untracked(|| {
+            self.modals.with(|modals| modals.iter().rev().take(5).map(|entry| entry.modal.node()).collect())
+        });
+        let [a, b, c, d, e] = &last[..] else { return };
+        if !HAS_SHOWN.get() && a != b && c == a && d == b && e == a {
+            HAS_SHOWN.set(true);
+            toasts().create_toast(ToastProps::new(ToastType::Info, tr!("Having fun?")).timeout(3000));
+        }
     }
 
     /// Draws the window with this key anew; `portal_host` moves it as well.
