@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/hooks/useContextMenuHoverState.ts
 
-use crate::awaiting::rail_items::context_menu_target;
 use std::cell::{Cell, RefCell};
 use view::prelude::*;
 
@@ -20,12 +19,12 @@ thread_local! {
 
 /// One look at the menu for all rows together.
 fn sync_subscribers() {
-    let target = context_menu_target();
+    let target = ui::state::context_menu::context_menu().current().and_then(|menu| menu.target);
     let subscribers = SUBSCRIBERS.with_borrow(|all| all.clone());
     for Subscriber { element, told, .. } in subscribers {
         let element = element.get();
         let contains = target.as_ref().is_some_and(|target| {
-            element.as_ref().is_some_and(|element| element.contains(Some(target)))
+            element.as_ref().is_some_and(|element| element.contains(Some(target.as_ref())))
         });
         told.call(contains);
     }

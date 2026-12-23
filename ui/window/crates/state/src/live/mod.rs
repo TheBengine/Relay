@@ -19,7 +19,7 @@ mod relationship;
 mod thread;
 mod user;
 
-pub(crate) use connection::restore_presence_of_account;
+pub use connection::restore_presence_of_account;
 pub use news::{on_news, News};
 
 #[allow(unused_imports)] // a store's own method goes first

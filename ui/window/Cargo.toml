@@ -2,8 +2,7 @@
 # the shipped app, and the main workspace never builds it.
 [workspace]
 resolver = "2"
-members = ["crates/*", "tests-page", "tests-host", "tests-state"]
-members = ["crates/*", "tests-page", "tests-host", "tests-keys"]
+members = ["crates/*", "tests-page", "tests-host", "tests-keys", "tests-state"]
 
 [workspace.package]
 version = "0.0.0"
@@ -33,6 +32,7 @@ host = { path = "crates/host" }
 fluxer_markdown_parser = { path = "crates/markdown_parser" }
 markdown = { path = "crates/markdown" }
 markdown_ast = { path = "crates/markdown_ast" }
+shared = { path = "crates/shared" }
 state = { path = "crates/state" }
 ui = { path = "crates/ui" }
 ui-base = { path = "crates/ui-base" }
