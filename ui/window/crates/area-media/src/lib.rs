@@ -24,6 +24,30 @@ pub fn register() {
         let kind = messaging::media_viewer_item_utils::MediaKind::File;
         messaging::file_download_utils::download(file.src, kind, Some(file.name));
     });
+    state::slots::OPEN_POST_MEDIA.fill(|state::slots::PostMedia { post, message, attachments, first }| {
+        let items = messaging::media_viewer_item_utils::attachments_to_viewer_items(&attachments);
+        let at = messaging::media_viewer_item_utils::find_viewer_item_index(&items, Some(first));
+        let source = media::media_viewer::MediaViewerSource {
+            message: Some(message),
+            source_channel: Some(post.clone()),
+            source_post: Some(post),
+        };
+        media::media_viewer::media_viewer().open(items, at, source);
+    });
+    state::slots::FULL_VIEW_LABEL.fill(|attachment| {
+        use messaging::media_viewer_item_utils::MediaKind;
+        if !attachments::attachment_utils::is_media_attachment(&attachment) {
+            return None;
+        }
+        Some(match messaging::media_viewer_item_utils::determine_media_type(&attachment) {
+            MediaKind::Video => base::tr!("Open video in full view"),
+            MediaKind::Gifv => base::tr!("Open animated GIF video in full view"),
+            MediaKind::Gif => base::tr!("Open animated GIF in full view"),
+            _ => base::tr!("Open image in full view"),
+        })
+    });
+    state::slots::SENSITIVE_MEDIA_HIDDEN
+        .fill(|channel_id| media::use_mature_media::is_sensitive_media_hidden(false, Some(channel_id)));
     state::slots::SHOW_LOCAL_PICTURE.fill(|state::slots::LocalMedia { src, width, height, filename }| {
         let item = messaging::media_viewer_item_utils::MediaViewerItem {
             original_src: src.clone(),

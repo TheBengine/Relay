@@ -83,4 +83,8 @@ export default {
 		'wait 500', editSticker, 'press Control+a', 'type x', 'type yz ', 'click [data-flx$="input.text--3"]', 'type more', 'press Enter', 'click [data-flx$="remove-tag"] >> nth=0', 'wait 200',
 		'click [data-flx$="button.save"]', 'wait 600',
 	],
+	'pickers/add-sticker': [
+		'click #large', 'wait 600', 'click [data-flx$="button.save"]', 'wait 800', 'press Escape', 'wait 500', 'press Escape', 'wait 500',
+		'click #small', 'wait 600', 'press Control+a', 'type Red dot ', 'click [data-flx$="button.save"]', 'wait 1200',
+	],
 };

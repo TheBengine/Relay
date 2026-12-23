@@ -10,4 +10,8 @@ pub mod voice_participant_avatar_entries;
 pub mod voice_participant_avatar_stack;
 pub mod voice_participant_display_state;
 pub mod voice_participant_wrapped_avatar_list;
+pub mod call_buttons;
 pub mod call_view;
+pub mod direct_call;
+pub mod incoming_call;
+pub mod voice_reconnection_manager;

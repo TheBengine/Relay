@@ -49,6 +49,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "fluxer_markdown_parser",
  "host",
  "icons",
  "indexmap",
@@ -127,12 +128,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -311,6 +314,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -349,12 +353,16 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "js-sys",
  "markdown",
  "router",
+ "rustc-hash",
  "rx",
+ "serde",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -538,6 +546,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-community",
  "area-media",
  "area-messages",
  "area-pickers",

@@ -228,29 +228,31 @@ pub use shared::use_channel_hover_preload::{ensure_members_for_cached_channel_me
 // ---- calls ----
 
 pub type VoiceStates = Rc<[Rc<VoiceState>]>;
-/// area-calls: VoiceRuntime.getAllVoiceStatesInGuild, by channel
-pub fn voice_states_in_guild(_guild: Id) -> Rc<[(Id, VoiceStates)]> {
-    Rc::default()
+/// state: VoiceRuntime.getAllVoiceStatesInGuild, by channel
+pub fn voice_states_in_guild(guild: Id) -> Rc<[(Id, VoiceStates)]> {
+    state::voice_states().get_all_voice_states_in_guild(guild).into()
 }
-/// area-calls: VoiceRuntime.getAllVoiceStatesInChannel(ME, channelId)
-pub fn voice_states_in_dm(_channel: Id) -> VoiceStates {
-    Rc::default()
+/// state: VoiceRuntime.getAllVoiceStatesInChannel(ME, channelId)
+pub fn voice_states_in_dm(channel: Id) -> VoiceStates {
+    state::voice_states().get_all_voice_states_in_channel(None, channel)
 }
 /// area-calls: CallState.hasActiveCall
 pub fn has_active_call(channel: Id) -> bool {
     slots::ACTIVE_CALL.is_filled() && slots::ACTIVE_CALL.call(channel)
 }
-/// area-calls: VoiceParticipantSortUtils.createVoiceParticipantSortSnapshot
-#[derive(Default)]
-pub struct ParticipantSortSnapshot {}
-/// area-calls: VoiceParticipantSortUtils.sortVoiceParticipantItemsWithSnapshot
+pub use state::voice::voice_participant_sort_utils::VoiceParticipantSortSnapshot as ParticipantSortSnapshot;
+/// state: VoiceParticipantSortUtils.sortVoiceParticipantItemsWithSnapshot
 pub fn sort_voice_participants(
     users: Vec<Rc<User>>,
-    _snapshot: Ref<ParticipantSortSnapshot>,
-    _guild: Option<Id>,
-    _channel: Option<Id>,
+    snapshot: Ref<ParticipantSortSnapshot>,
+    guild: Option<Id>,
+    channel: Option<Id>,
 ) -> Vec<Rc<User>> {
-    users
+    snapshot.update(|snapshot| {
+        state::voice::voice_participant_sort_utils::sort_voice_participant_items_with_snapshot(users, snapshot, guild, channel, |user| {
+            (user.id.to_string().into(), user.id)
+        })
+    })
 }
 
 // ---- context menus ----
