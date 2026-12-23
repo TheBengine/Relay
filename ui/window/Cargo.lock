@@ -257,6 +257,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",
@@ -267,6 +268,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -532,6 +534,7 @@ version = "0.0.0"
 dependencies = [
  "area-media",
  "area-messages",
+ "area-pickers",
  "base",
  "css",
  "host",
@@ -544,6 +547,7 @@ dependencies = [
  "shared",
  "state",
  "ui",
+ "ui-base",
  "view",
  "wasm-bindgen",
 ]
