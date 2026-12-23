@@ -2,6 +2,7 @@
 import {
 	AccountTooNewBarrier, DefaultBarrier, NotMemberLongEnoughBarrier, SendMessageDisabledBarrier, TimeoutBarrier,
 } from '@app/features/channel/components/barriers/BarrierComponents';
+import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import Updater from '@app/features/app/state/Updater';
 import {MatureContentChannelGate} from '@app/features/channel/components/MatureContentChannelGate';
 import {ChannelAccessGateModal} from '@app/features/channel/components/modals/ChannelAccessGateModal';
@@ -29,13 +30,18 @@ scene('page/barriers-timed', () => (
 	</div>
 ));
 const {MATURE_CONTENT_CHECK_REQUIRED: closed, CONSENT_REQUIRED: consent} = MatureContentGateReason;
-scene('page/gates', () => (
+/** Relay is a server of one's own: without help pages. */
+const Gates = () => {
+	Object.defineProperty(RuntimeConfig, 'isSelfHosted', {configurable: true, value: () => true});
+	return (
 	<div>
 		{[closed, consent].flatMap((reason) => (['guild', 'category', 'channel'] as const).map((scope) => (
 			<MatureContentChannelGate key={reason + scope} reason={reason} scope={scope} />
 		)))}
 	</div>
-));
+);
+};
+scene('page/gates', () => <Gates />);
 const gate = (reason: MatureContentGateReason, key: string) => () =>
 	ModalCommands.pushWithKey(modal(() => <ChannelAccessGateModal reason={reason} />), key);
 scene('page/gate-windows', () => <Page all={{consent: gate(consent, 'a'), closed: gate(closed, 'b')}} />);
