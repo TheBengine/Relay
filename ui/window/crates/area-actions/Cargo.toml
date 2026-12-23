@@ -12,6 +12,7 @@ icons.workspace = true
 js-sys.workspace = true
 markdown.workspace = true
 markdown_ast.workspace = true
+fluxer_markdown_parser.workspace = true
 router.workspace = true
 rx.workspace = true
 shared.workspace = true

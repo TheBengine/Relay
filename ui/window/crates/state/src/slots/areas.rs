@@ -100,6 +100,12 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
     /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
     pub MEDIA_VIEWER(()) -> Node;
+    /// `openMediaViewer` with the pictures of a post in a forum, beginning with the one whose number this is.
+    pub OPEN_POST_MEDIA(PostMedia);
+    /// "Open image in full view", if the viewer can show this file.
+    pub FULL_VIEW_LABEL(wire::Attachment) -> Option<Str>;
+    /// `isSensitiveMediaHidden`: pictures in this channel are covered or left out. Followed while drawing.
+    pub SENSITIVE_MEDIA_HIDDEN(Id) -> bool;
     /// Shows a picture that is only on this computer large over the window.
     pub SHOW_LOCAL_PICTURE(LocalMedia);
     /// `EmbedVideo` of a film that is only on this computer.
@@ -389,6 +395,13 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone)]
+pub struct PostMedia {
+    pub post: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub attachments: Vec<wire::Attachment>,
+    pub first: Id,
+}
 #[derive(Clone)]
 pub struct MessagePreview {
     pub message: Rc<Message>,

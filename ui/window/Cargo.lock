@@ -49,6 +49,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "fluxer_markdown_parser",
  "host",
  "icons",
  "js-sys",
