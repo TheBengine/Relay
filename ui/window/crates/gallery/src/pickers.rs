@@ -2,6 +2,7 @@
 
 //! The pickers of `area-pickers`, with the communities of `gallery/texts/pickers.json`.
 
+use area_community::expressions::add_guild_sticker_modal::AddGuildStickerModal;
 use area_pickers::expressions::emoji_picker_popout::EmojiPickerPopout;
 use area_pickers::expressions::expression_info_card::About;
 use area_pickers::expressions::expression_info_popout::ExpressionInfoPopout;
@@ -60,6 +61,7 @@ pub const SCENES: &[super::Scene] = &[
     ("pickers/community-emojis-rename", || community(true)),
     ("pickers/community-stickers", || community(false)),
     ("pickers/community-stickers-edit", || community(false)),
+    ("pickers/add-sticker", add_sticker),
     ("pickers/save-media", || {
         fill();
         refill();
@@ -193,6 +195,35 @@ fn all(tab: ExpressionTab) -> Node {
         state::expression_picker().close();
     });
     page(|on_close| jsx! { <ExpressionPickerPopout channelId={CHANNEL} onEmojiSelect={picked()} onClose={on_close} /> })
+}
+
+/// A picture that must be made smaller, and a drawing that is too large.
+fn add_sticker() -> Node {
+    const GUILD: Id = Id(5000000000000000001);
+    fill();
+    let texts: serde_json::Value = serde_json::from_str(include_str!("../../../gallery/texts/sticker.json")).expect("a picture");
+    let bytes = dom::window().atob(texts["png"].as_str().unwrap_or_default()).unwrap_or_default();
+    let bytes: Vec<u8> = bytes.chars().map(|c| c as u32 as u8).collect();
+    let file = |part: wasm_bindgen::JsValue, name: &str, kind: &str| {
+        let options = web::FilePropertyBag::new();
+        options.set_type(kind);
+        web::File::new_with_u8_array_sequence_and_options(&js_sys::Array::of1(&part), name, &options).expect("a file")
+    };
+    let drawing = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"9\" height=\"9\">{}</svg>", " ".repeat(6_000_000));
+    let files = [
+        ("small", file(js_sys::Uint8Array::from(&bytes[..]).into(), "my cat!.png", "image/png")),
+        ("large", file(js_sys::Uint8Array::from(drawing.as_bytes()).into(), "large.svg", "image/svg+xml")),
+    ];
+    let open = files.map(|(id, file)| -> (&'static str, Box<dyn Fn()>) {
+        let open = move || {
+            let file = file.clone();
+            ui::commands::modal_commands::push(move || {
+                jsx! { <AddGuildStickerModal guildId={GUILD} file={file.clone()} onSuccess={|| super::log("added")} /> }
+            });
+        };
+        (id, Box::new(open))
+    });
+    super::dialogs::page(open.into_iter().collect())
 }
 
 /// The emojis and stickers as the settings of a community show them; the second emoji has nobody who added it.

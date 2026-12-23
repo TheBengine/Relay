@@ -2,7 +2,8 @@
 // From fluxer_app/src/features/app/components/layout/VoiceParticipantItem.tsx
 
 use super::VoiceStateIcons;
-use crate::awaiting::{open_voice_participant_menu, with_stream_watch_hover, with_user_popout, MenuSource, MenuSurface, VoiceParticipantMenu};
+use crate::awaiting::{with_stream_watch_hover, with_user_popout};
+use crate::menus::{FocusOn, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
 use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
@@ -66,9 +67,9 @@ pub fn VoiceParticipantItem(
     let own = is_current_user_connection.then(OwnState::now);
     let shown = resolve_voice_participant_display_state(participant.as_ref(), Some(state), own, permission_muted);
     let source = if shown.camera_on {
-        MenuSource::ParticipantWithCamera
+        MenuSource::ParticipantWith(FocusOn::Camera)
     } else if shown.streaming {
-        MenuSource::ParticipantWithScreenShare
+        MenuSource::ParticipantWith(FocusOn::ScreenShare)
     } else {
         MenuSource::Participant
     };
@@ -82,9 +83,7 @@ pub fn VoiceParticipantItem(
     let on_context_menu = with!((user, nickname, connection_id) move |e: MouseEvent| {
         open_voice_participant_menu(&e, VoiceParticipantMenu {
             user: user.clone(),
-            participant_name: nickname.clone(),
             guild: Some(guild),
-            channel: None,
             connection: Some(connection_id.clone()),
             surface: MenuSurface::ParticipantList,
             source: source.clone(),

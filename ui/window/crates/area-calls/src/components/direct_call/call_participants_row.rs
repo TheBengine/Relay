@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/channel_view/dm_channel_view/{CallParticipantsRow.tsx,shared.ts}
 
-use crate::awaiting::{open_voice_participant_menu, MenuSource, MenuSurface, VoiceParticipantMenu};
+use crate::menus::{MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_avatar_entries::{display_name, VoiceParticipantAvatarEntry};
 use base::{tr, Id};
 use css::DMChannelView as styles;
@@ -74,12 +74,9 @@ fn open_menu(event: &MouseEvent, user: Rc<User>, entry: Option<&VoiceParticipant
         open_from_event(event, move |on_close| USER_CONTEXT_MENU.call(MenuFor { about: user.clone(), on_close }), Default::default());
         return;
     };
-    let name = display_name(&user, channel.guild_id, Some(channel.id));
     open_voice_participant_menu(event, VoiceParticipantMenu {
-        participant_name: if name.is_empty() { user.id.to_string().into() } else { name },
         user,
         guild: channel.guild_id,
-        channel: Some(channel.id),
         connection: Some(entry.connection.clone()),
         surface: MenuSurface::CallAvatar,
         source: MenuSource::Participant,
