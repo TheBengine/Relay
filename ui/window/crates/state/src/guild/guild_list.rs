@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/state/GuildList.ts
 
-use crate::user::user_settings::GuildFolder;
 use crate::guild::guild::Guild;
 use crate::user::user_settings::GuildFolder;
 use base::constants::user_constants::UNCATEGORIZED_FOLDER_ID;

@@ -23,7 +23,6 @@ pub mod guild_visits;
 pub mod guild_visits_rollout;
 pub mod guilds;
 pub mod hidden_guild_list_buttons;
-pub mod pending;
 pub mod self_assignable_role_editor;
 pub mod self_assignable_roles;
 pub mod self_assignable_roles_rollout;

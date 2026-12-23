@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/utils/SelfAssignableRoles.ts and packages/constants/src/SelfAssignableRoleRules.ts
 
-#[allow(unused_imports)]
-use crate::guild::pending::*;
 use crate::guild::guild::{Guild, SelfAssignableRole, SelfAssignableRoleSection};
 use crate::guild::guild_role::GuildRole;
 use crate::permissions::permission::On;
