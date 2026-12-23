@@ -203,6 +203,8 @@ pub struct EditingMessageInput {
 #[derive(Clone)]
 pub struct ExpressionPicker {
     pub channel: Id,
+    /// No GIFs, media and stickers: `visibleTabs={['emojis']}`.
+    pub only_emojis: bool,
     /// The emoji, and whether Shift was held: then the picker stays.
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,
