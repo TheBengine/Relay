@@ -21,6 +21,7 @@
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen): 32 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | viewer, menus, invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P10 `area-profiles` | profiles and menus | menus on a person, their dialogs (nickname, note, roles, timeout, kick, ban, block), small profile, profile window, status popout, custom status, role and badge lists, reporting a message, a person or a community On the rig the 25 `people/` screens, `friends/profile-from-row` and `messages/mention-profile` have the same elements in everything laid over the page; pictures differ by 0.0 to 0.2 % of the pixels where the page below is the same. Sending a report (also twice), going back in it, a note, a role, a status, a custom status and blocking ended the same in both windows | reporting a message is written but was never opened (it waits for `MESSAGE_MENU`, P6); timeout, kick and ban were opened, not confirmed; voice activity in a profile was never seen; choices below |
 | P1 to P15 | | | |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
 | The other areas | | | |
@@ -200,6 +201,19 @@
 - In `view`, what a key or click heard by a `Listener` changes also has its effects run at once, as in React; handlers of `also_on` that
   come back with the attributes they were put on run once.
 - `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
+
+## Choices in `area-profiles`
+
+- Left out, as Relay has none of it: copying ids, dates of joining, menus of webhooks, connections, editing on a phone, the
+  admin panel, reverse image search, reporting on the authorities' form.
+- A profile in the settings is one component, `PROFILE_PREVIEW`; a press on it opens the profile window with nothing fetched.
+- `ReportFlowMessagePreview` draws the message it was given through `MESSAGE_PREVIEW`, as pins and inbox do: messages
+  never change in place here, so no copy is made.
+- "Finish account setup" in a report opens the questions about the account through `ACCOUNT_GATE_FLOW`, also on a server that does not
+  tell account levels; the source opens the same window without its reason there.
+- `ExternalLink` and `openExternalUrl` stand in `shared`, `InfoAlert` in `ui`.
+- To fill by the calls (P14, P15): `USER_VOICE_ACTIVITIES`, `USE_VOICE_JOIN`, `USE_STREAM_WATCH`, `COPY_VOICE_DIAGNOSTICS`,
+  `VOICE_PARTICIPANT_MENU_ITEM`, `VOICE_CONNECTION`. Until then profiles show no voice activity.
 
 ## Choices in `state`
 

@@ -19,6 +19,7 @@ fn status_with_transient_fallback(user: Id) -> Str {
 pub fn StatusAwareAvatar(
     user: Option<Rc<User>>,
     size: u32,
+    exact_size: Option<f64>,
     force_animate: bool,
     force_animate_ignoring_settings: bool,
     is_typing: bool,
@@ -43,6 +44,7 @@ pub fn StatusAwareAvatar(
         <Avatar
             user={user}
             size={size}
+            exactSize={exact_size}
             status={status}
             isMobileStatus={is_mobile}
             forceAnimate={force_animate}
