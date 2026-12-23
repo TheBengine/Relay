@@ -54,6 +54,8 @@ pub(super) struct RootOptions {
     /// `None`: everything is shown, whatever stands in the field.
     pub filter: Option<Callback<(ComboboxOption, Str), bool>>,
     pub open_on_input_click: bool,
+    /// The field stands in the popup: it starts empty and only searches.
+    pub is_input_inside: bool,
     pub on_value_change: Callback<(Option<usize>, Reason)>,
     /// Answers whether it may; the owner sets `open`.
     pub on_open_change: Callback<(bool, Reason), bool>,
@@ -73,6 +75,7 @@ pub(super) struct Root {
     pub transition: Option<Transition>,
     pub disabled: bool,
     pub open_on_input_click: bool,
+    pub is_input_inside: bool,
     pub input_value: State<Str>,
     pub active: State<Option<usize>>,
     pub popup_side: State<Side>,
@@ -206,7 +209,7 @@ pub(super) fn when_still(element: Option<Element>, run: impl FnOnce() + 'static)
 }
 
 pub(super) fn use_combobox_root(given: RootOptions) -> Root {
-    let RootOptions { id, options, selected, open, disabled, filter, open_on_input_click, .. } = given;
+    let RootOptions { id, options, selected, open, disabled, filter, open_on_input_click, is_input_inside, .. } = given;
     let (on_value_change, on_open_change, on_input_value_change) =
         (given.on_value_change, given.on_open_change, given.on_input_value_change);
     let query_changed_after_open = use_state(|| false);
@@ -217,6 +220,7 @@ pub(super) fn use_combobox_root(given: RootOptions) -> Root {
         has_query: bool,
     }
     let pending_highlight = use_ref(|| None::<PendingHighlight>);
+    let label_of = move |options: &Options, place| if is_input_inside { Str::default() } else { label_of(options, place) };
     let selected_label = label_of(&options, selected);
     let first_input_value = use_ref(|| selected_label.clone());
     let input_value = use_state(|| selected_label.clone());
@@ -428,6 +432,7 @@ pub(super) fn use_combobox_root(given: RootOptions) -> Root {
         transition,
         disabled,
         open_on_input_click,
+        is_input_inside,
         input_value,
         active,
         popup_side: use_state(|| Side::Bottom),

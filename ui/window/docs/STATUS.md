@@ -15,9 +15,13 @@
 | `host::synced` | live data | settings that follow the account; bytes equal to protobuf-es on 9 messages | not tried with two computers |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
+| `state`: `notification` | server connection | when a sound is heard and which (`sound()`, `sound_commands`), when somebody is told of a message or a friend (`notification()`), its text, the greeting and other words of system messages (`system_message_utils`), what a screen reader hears | Unit tests of settings, cooldowns and texts only; no notification has been shown by a signed-in window yet |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
-| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys): 32 gallery scenes and 8 of the viewer (`gallery/run.sh media/,viewer/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping): 32 gallery scenes, 8 of the viewer and 14 of text files (`gallery/run.sh media/,viewer/,text/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); invites and polls missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
+| P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites and polls missing; stickers never drawn; not run on whole screens (`messages/`) yet |
+| The other areas | | | |
 
 ## Choices in `editor`
 
@@ -74,6 +78,9 @@
   for `area-actions`, without them the viewer has no buttons for answering and forwarding. `PanZoomSurface` knows only the
   settings the viewer uses. Left out: the halves for phones, searching the web for a picture (only pictures from outside Relay).
 - The menu of a picture gives `MESSAGE_MENU` its parts: `inline_media_items`, `media_links` and `media_submenu`.
+- Text previews: the button with a search field in its list is `ui::combobox::SearchCombobox`, for others too; its list comes
+  into the page when it opens, the original's already when the button has the focus. The original side of the gallery takes the
+  library that colours code from our `libraries/highlight`.
 - `MediaPlace` carries what the source hands to every picture one by one: message, attachment, place in the list.
 - Left out, as Relay's server never sends it: Bluesky and YouTube previews, videos that play as GIFs, files that run out,
   blurred regions, sounds drawn as waves; and deleting one of several files, hiding previews, changing descriptions
@@ -108,6 +115,17 @@
   stands behind it is left out.
 - Saving files (`relay/host/RelayFiles.ts`) and the reports page wait for toasts and the settings window.
 
+## Choices in `area-settings`
+
+- Profile page and the windows for choosing and cutting a picture (`shared::expressions`): same elements as the saved screens; a real
+  picture turned, cut and saved against a real server. `EMOJI_PICKER`, `GIF_PICKER` and `PROFILE_PREVIEW` are empty until those areas fill them.
+- Moving pictures (GIF, WebP, APNG) cannot be cut: the source does it with 1,300 lines of worker code. "Skip cropping" uses them as they
+  are; saving a cut shows an error. Moving AVIF is always refused. Whether a picture can be cut is tried on the file, not read from its format.
+- "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
+- Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
+- Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
+- Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
+
 ## `ui-base`: what others fill in
 
 - At the start: `layer_manager().init()`, `overlay::dismiss_guard::install()`, `migrate_theme_profiles().await`, `theme_library().init().await`,
@@ -128,6 +146,23 @@
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
 
+## Choices in `area-frame`
+
+- `window/connect.rs` answers what the lower crates ask of the stores (`register()` before the stores start, `connect()` after).
+- The layout of the sign-in pages comes from the matched route; `START_PAGE` stands on all of them. Discovery always leads away.
+- If the server does not answer at the start the window is drawn and asks again after 0.5, 1, 2, 5 and then every 10 seconds.
+- Access denied and "link unavailable" are shown through `ERROR_DIALOG`.
+- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, several accounts,
+  web push, the skeleton while loading, the menu of text fields, the badge on the app's icon.
+- Links: a thread mention with Shift opens like any other; a link into the settings passes only its tab; nothing flashes at the message yet.
+- `awaiting/` holds what has no owner yet: voice (states, restoring a call, the bar about software encoding, the push-to-talk hint), turning custom
+  CSS off, the media viewer and quick switcher being open, menus of the home, favourites and folder buttons (no slots yet), the page with
+  which "Create or join" begins, typing dots and the dot on the settings button. Custom emoji and attachment addresses in themes are not refreshed.
+- There is one `layer_manager()` and one `overlay_stack()`, those of `ui-base`. Escape closes what lies on top across menus, windows and popouts.
+- In `view`, what a key or click heard by a `Listener` changes also has its effects run at once, as in React; handlers of `also_on` that
+  come back with the attributes they were put on run once.
+- `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
+
 ## Choices in `state`
 
 - Stores hold no other store when they are made. What the source does while its modules load is in `start/`, what an event does in `live/`.
@@ -138,5 +173,10 @@
 - `messaging_messages().get_messages(..)` is not followed, as in the source; read `.version()` too. Reactions and votes are followed without subscribing.
 - Copied faults: a call's `ended_timestamp` is lost when a message is updated; a mute of more than 24.8 days overflows the timer.
 - `PollsRollout`, guild visits and self-assignable roles answer false: Relay does not answer `/experiments`.
+- Sounds: only Relay's core plays them, so the browser's playing, its queue, previews and own sound files are left out, and with them
+  `CustomSoundDB`, `SoundLabels`, entrance sounds (Relay hides them) and `PLAY_SOUND`. Calls set `sound().set_self_deafened_resolver(..)`.
+- Notifications: only Relay's own. Left out: `AccountEngineNotifications` (Electron), web push, `NotificationTracker` (nothing can be closed), icons.
+  `markdown::start` fills `PLAINTEXT_PREVIEW`; without it the text is shown as it was written.
+  Whoever ports `ScreenReaderAnnouncer` reads `screen_reader_announcements().message()`; calls carry over the reading aloud of messages.
 - Slots to fill before `state::start`: `WINDOW_IS_FOCUSED` (without it nothing is marked as read by itself), `MEDIA_VIEWER_IS_OPEN`,
   `GUILD_VOICE_CALL_IS_EXPANDED`, `CALL_FULLSCREEN_SCOPE_KEY`. The dialogs are in `slots/{sending,user,app,channel,synced}.rs`.

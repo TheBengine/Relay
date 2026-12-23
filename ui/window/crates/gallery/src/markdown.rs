@@ -155,3 +155,8 @@ pub fn Texts(name: Str) -> Node {
         if texts.sync { jsx! { <SpoilerSyncProvider>{rows}</SpoilerSyncProvider> } } else { Node::fragment(rows) }
     })
 }
+
+/// The same people and channels, for pages that show messages too.
+pub fn use_known() {
+    use_memo((), fill);
+}

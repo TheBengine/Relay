@@ -9,7 +9,7 @@ pub mod render;
 mod stores;
 pub mod text;
 
-pub use shared::guild_acronym;
+pub mod guild_acronym;
 pub use markdown_ast::MarkdownContext;
 pub use render::{MarkdownOptions, SafeMarkdown};
 pub use pending::{is_activation_key, open_external_url};

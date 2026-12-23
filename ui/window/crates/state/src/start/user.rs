@@ -10,6 +10,5 @@ pub fn start() {
     register("OwnProfileBadges", || crate::own_profile_badges().clear());
     register("UserProfile", || crate::user_profile().handle_gateway_ready());
     register("AuthSession", || crate::auth_sessions().reset());
-    crate::notification::notification::start();
     crate::presence::presence::start();
 }

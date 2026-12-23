@@ -38,7 +38,23 @@ const still = (step) => async (p) => {
 	await p.waitForTimeout(900);
 };
 const wheel = async (p) => { await p.mouse.wheel(60, 90); await p.waitForTimeout(200); };
+const text = (name) => `[data-flx="channel.embeds.attachments.textual-attachment-${name}"]`;
+const unfold = press(text('preview-footer.expand-button.toggle-expanded'));
+const whole = press(text('preview-footer.control-button.open-fullscreen'));
+const more = press(text('preview-footer.control-button.more-options'));
+const language = press(text('language-combobox.trigger'));
 export default {
+	'text/plain': ['wait 300', `hover ${text('preview-footer.expand-button.toggle-expanded')}`, 'wait 300', 'press Tab', 'press Tab'],
+	'text/open': [unfold, 'wait 400', unfold, 'wait 400'],
+	'text/full': [whole, 'wait 700', 'press Escape', 'wait 700'],
+	'text/language': [language, 'wait 400', `hover ${text('language-combobox.item')} >> nth=3`, 'wait 300', `click ${text('language-combobox.item')} >> nth=3`, 'wait 700'],
+	'text/language-search': [language, 'wait 400', 'type rus', 'wait 300', 'press Enter', 'wait 700', language, 'wait 400', 'type qqq', 'wait 300', 'press Escape', 'wait 400'],
+	'text/language-keys': [language, 'wait 400', 'press ArrowDown', 'press ArrowDown', 'wait 200', 'press ArrowUp', 'press ArrowUp', 'press ArrowUp', 'wait 300', 'press Escape', 'wait 400', 'press ArrowDown', 'wait 400', 'press Tab', 'wait 400'],
+	'text/language-away': [language, 'wait 400', 'mouse 5 5', 'down', 'up', 'wait 400'],
+	'text/menu': [more, 'wait 500', 'press ArrowDown', 'press ArrowDown', 'press Enter', 'wait 500', 'press Escape', 'wait 500'],
+	'text/copy': [press('[data-flx="ui.copy-button.button.copy"]'), 'wait 300'],
+	'text/csv-long': [unfold, 'wait 500'],
+	'text/csv-full': [whole, 'wait 900'],
 	'viewer/one': [
 		`click ${picture}`, 'wait 700', `hover ${button('Zoom in')}`, 'wait 300', press(`${button('Zoom in')}`), 'wait 1200',
 		press(`${button('Zoom in')}`), 'wait 1200', 'mouse 450 300', 'wait 400', wheel, 'down', 'mouse 380 250', 'wait 200', 'up', 'wait 300',

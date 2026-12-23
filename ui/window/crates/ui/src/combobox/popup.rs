@@ -59,7 +59,7 @@ fn write_sizes(at: &Placing, room: ui_base::floating::Available) {
     }
 }
 
-fn write_origin(at: &Placing, covers: bool) -> Step {
+fn write_origin(at: &Placing, covers: bool, side_offset: f64) -> Step {
     let shift = at.data.shift.map_or((0.0, 0.0), |shift| (shift.x, shift.y));
     let across = if shift.0.abs() <= 1.0 {
         if (at.placement.align == Some(Align::Start)) == at.is_rtl() { "100%".to_owned() } else { "0%".to_owned() }
@@ -67,28 +67,34 @@ fn write_origin(at: &Placing, covers: bool) -> Step {
         format!("{}px", at.data.arrow.and_then(|arrow| arrow.x).unwrap_or(0.0))
     };
     let reference = &at.rects.reference;
-    let along = if covers && shift.1.abs() > SIDE_OFFSET {
+    let along = if covers && shift.1.abs() > side_offset {
         format!("{}px", reference.y + reference.height / 2.0 - at.y)
     } else if at.placement.side == Side::Top {
-        format!("calc(100% + {SIDE_OFFSET}px)")
+        format!("calc(100% + {side_offset}px)")
     } else {
-        format!("{}px", -SIDE_OFFSET)
+        format!("{}px", -side_offset)
     };
     let _ = at.floating.unchecked_ref::<HtmlElement>().style().set_property("--transform-origin", &format!("{across} {along}"));
     Step::default()
 }
 
-/// Stands beside the field and says where: useAnchorPositioning with `align: 'start'` and `align: 'shift'`.
+/// Stands beside the field and says where: useAnchorPositioning with `align: 'shift'`.
 #[component]
 pub(super) fn ComboboxPositioner(
     root: Root,
-    menu_placement: ComboboxMenuPlacement,
+    #[default(ComboboxMenuPlacement::Auto)] menu_placement: ComboboxMenuPlacement,
+    #[default(SIDE_OFFSET)] side_offset: f64,
+    #[default(Align::Start)] align: Align,
+    /// Where it goes when there is room on both sides.
+    #[default(Side::Bottom)] preferred_side: Side,
     popup_class: Str,
-    popup_style: Style,
+    #[default(Style::default())] popup_style: Style,
+    /// More for the popup itself.
+    #[default(Attrs::new())] popup: Attrs,
     children: Node,
     #[rest] rest: Attrs,
 ) -> Node {
-    let wanted = if menu_placement == ComboboxMenuPlacement::Top { Side::Top } else { Side::Bottom };
+    let wanted = if menu_placement == ComboboxMenuPlacement::Top { Side::Top } else { preferred_side };
     let flips = menu_placement == ComboboxMenuPlacement::Auto;
     // Once turned over it stays so until it closes.
     let turned = use_state(|| None::<Side>);
@@ -100,22 +106,22 @@ pub(super) fn ComboboxPositioner(
     let extra = |of: Side| PADDING + 1.0 + f64::from(u8::from(wanted == of));
     let edges = Sides { top: extra(Side::Bottom), bottom: extra(Side::Top), left: PADDING + 1.0, right: PADDING + 1.0 };
     let mut middleware: Vec<Middleware> = vec![
-        offset(SIDE_OFFSET),
+        offset(side_offset),
         Shift { overflow: all.clone(), main_axis: true, cross_axis: !flips, limit: Some(Limit::default()) }.into(),
         Flip { overflow: Overflow::padding(edges), main_axis: flips, cross_axis: CrossAxis::Ignore, ..Flip::default() }.into(),
         size(all, write_sizes),
     ];
     middleware.extend(no_arrow.map(arrow));
-    middleware.push(custom(move |at| write_origin(at, covers.get())));
+    middleware.push(custom(move |at| write_origin(at, covers.get(), side_offset)));
     middleware.push(Middleware::Hide(Overflow::default()));
     let floating = use_floating(FloatingOptions {
-        placement: Placement { side, align: Some(Align::Start) },
+        placement: Placement { side, align: Some(align) },
         strategy: Strategy::Fixed,
         middleware,
         while_mounted: Some(AutoUpdate::default()),
         ..FloatingOptions::default()
     });
-    let anchor = root.group.get().or_else(|| root.input.get());
+    let anchor = if root.is_input_inside { root.trigger.get() } else { root.group.get().or_else(|| root.input.get()) };
     let set_reference = floating.set_position_reference.clone();
     use_layout_effect(anchor.clone(), move || set_reference.call(anchor.map(Reference::Element)));
     let (is_positioned, shown) = (floating.is_positioned, floating.placement);
@@ -139,12 +145,12 @@ pub(super) fn ComboboxPositioner(
         .set("data-open", flag(root.open))
         .set("data-closed", flag(!root.open))
         .set("data-side", side_name(shown.side))
-        .set("data-align", "start")
+        .set("data-align", if align == Align::End { "end" } else { "start" })
         .set("data-anchor-hidden", flag(floating.data.hide.reference_hidden))
         .set("data-empty", flag(root.is_empty()));
     let rest = rest.refer(place).refer(floating.set_floating.clone());
     let popup_style = popup_style.merge(style! { "transition" => still });
-    let guards = root.open && root.trigger_is_reference.get();
+    let guards = root.open && (root.is_input_inside || root.trigger_is_reference.get());
     use_leaving(&root);
     let focus = with!((root) move |event: FocusEvent| {
         let target = event.target_element();
@@ -158,24 +164,39 @@ pub(super) fn ComboboxPositioner(
             close_by_escape(&root, &event);
         }
     });
-    let guard = || jsx! {
-        <span data-type="inside" tabIndex={0} aria-hidden="true" {..Attrs::new().set("data-base-ui-focus-guard", "")} style={visually_hidden(true)} />
+    let guard = |is_after: bool| jsx! {
+        <span onFocus={with!((root) move |event: FocusEvent| if root.is_input_inside { leave_by_tab(&root, is_after, &event) })}
+            data-type="inside" tabIndex={0} aria-hidden="true" {..Attrs::new().set("data-base-ui-focus-guard", "")} style={visually_hidden(true)} />
     };
     jsx! {
         <div role="presentation" {..state.clone()} {..rest} style={style}>
-            {guards.then(guard)}
+            {guards.then(|| guard(false))}
             <div role="presentation" tabIndex={-1} {..state} {..Attrs::new().set(FOCUSABLE, "")} ref={root.popup}
                 className={popup_class} style={popup_style}
                 data-starting-style={Transition::attribute(root.transition, Transition::Starting)}
                 data-ending-style={Transition::attribute(root.transition, Transition::Ending)}
-                onFocus={focus} onKeyDown={escape} data-flx="ui.form.combobox.popup"
+                onFocus={focus} onKeyDown={escape} data-flx="ui.form.combobox.popup" {..popup}
             >
                 {children}
             </div>
-            <DismissButton root={&root} target={root.end_dismiss} />
-            {guards.then(guard)}
+            {(!root.is_input_inside).then(|| jsx!(<DismissButton root={&root} target={root.end_dismiss} />))}
+            {guards.then(|| guard(true))}
         </div>
     }
+}
+
+/// Tab goes on from the button that opened it.
+fn leave_by_tab(root: &Root, is_after: bool, event: &FocusEvent) {
+    let Some(trigger) = untracked(|| root.trigger.get()) else { return };
+    let elements = ui_base::accessibility::tabbable_elements(&dom::body());
+    let is_own = |element: &HtmlElement| element.closest("[data-base-ui-portal]").ok().flatten().is_some() || element.has_attribute("data-base-ui-focus-guard");
+    let elements = elements.into_iter().filter(|element| !is_own(element)).collect::<Vec<_>>();
+    let at = elements.iter().position(|element| *element == *trigger.unchecked_ref::<HtmlElement>());
+    let next = at.and_then(|at| if is_after { at.checked_add(1) } else { at.checked_sub(1) });
+    if let Some(next) = next.and_then(|next| elements.get(next)) {
+        let _ = next.focus();
+    }
+    root.set_open_by(false, Reason::FocusOut, event);
 }
 
 /// What closes it from elsewhere: Escape, pressing outside, and the focus going on (useDismiss, FloatingFocusManager).
@@ -191,11 +212,14 @@ fn use_leaving(root: &Root) {
     use_effect(deps.clone(), with!((floating, field) move || {
         let floating = floating.filter(|_| is_open)?;
         let root = newest.get();
+        if root.is_input_inside {
+            return Some(hide_others(&floating, None));
+        }
         let mut keep: Vec<Element> = vec![floating.clone()];
         keep.extend([root.start_dismiss.get(), root.end_dismiss.get(), field.filter(|_| !by_trigger)].into_iter().flatten());
         let guards = floating.query_selector_all("[data-base-ui-focus-guard]").ok();
         keep.extend(guards.iter().flat_map(|all| (0..all.length()).filter_map(|n| all.item(n)).map(|guard| guard.unchecked_into())));
-        Some(hide_others(&floating, keep))
+        Some(hide_others(&floating, Some(keep)))
     }));
 
     use_effect((is_open, floating.clone()), with!((floating) move || {
@@ -232,7 +256,7 @@ fn use_leaving(root: &Root) {
             view::queue_microtask(with!((is_pressing, floating) move || {
                 let root = newest.get();
                 let is_around = |element: &Option<Element>| element.as_ref().is_some_and(|element| element.contains(Some(&to)));
-                let reference = if by_trigger { root.trigger } else { root.input };
+                let reference = if by_trigger || root.is_input_inside { root.trigger } else { root.input };
                 let is_own = to.contains(Some(&floating))
                     || to.closest("[data-base-ui-portal]").ok().flatten().is_some_and(|portal| portal.contains(Some(&floating)))
                     || is_around(&untracked(|| reference.get()))
@@ -308,7 +332,7 @@ pub(super) fn ComboboxList(root: Root, children: Node, #[rest] rest: Attrs) -> N
     let navigation = root.navigation.clone();
     jsx! {
         <div {..rest} ref={place} id={&root.list_id} role="listbox" tabIndex={-1}
-            aria-activedescendant={active_item(&root).filter(|_| root.trigger_is_reference.get())} data-empty={flag(root.is_empty())}
+            aria-activedescendant={active_item(&root).filter(|_| root.is_input_inside || root.trigger_is_reference.get())} data-empty={flag(root.is_empty())}
             onKeyDown={on_key_down} onPointerMove={move |_: PointerEvent| navigation.pointer_moved()}>
             {children}
         </div>

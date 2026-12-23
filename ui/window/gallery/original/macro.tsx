@@ -10,7 +10,7 @@ export const msg = (d, ...v) =>
 export const defineMessage = msg;
 export const t = (d, ...v) => (Array.isArray(d) || typeof d === 'string' ? text(d, v) : i18n._(msg(d)));
 export const Trans = ({children}) => <>{children}</>;
-export const plural = (n, o) => String(o[`=${n}`] ?? o[n === 1 ? 'one' : 'other'] ?? o.other).replace('#', n);
+export const plural = (value, o) => { const n = typeof value === 'object' ? Object.values(value)[0] : value; return String(o[`=${n}`] ?? o[n === 1 ? 'one' : 'other'] ?? o.other).replace('#', n); };
 export const Plural = ({value, ...o}) => <>{plural(value, o)}</>;
 export const selectOrdinal = plural;
 export const SelectOrdinal = Plural;

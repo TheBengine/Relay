@@ -4,7 +4,7 @@
 //! Links to places in the window, drawn as pills: a channel or message, a page, a settings tab.
 
 use super::mention::channel_icon;
-use shared::guild_acronym::GuildAcronym;
+use crate::guild_acronym::GuildAcronym;
 use crate::lookup::{lookup, AppLink, Channel, Guild};
 use crate::pending::open_external_url;
 use base::constants::channel_constants::channel_types;

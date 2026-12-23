@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::Message;
+use crate::{Channel, Message};
 use base::{Id, Str};
 use std::rc::Rc;
 
@@ -46,6 +46,9 @@ crate::slots! {
     pub MESSAGE_SEND_FAILED(MessageSendFailed);
     pub ATTACHMENT_UPLOAD_CONNECTIVITY(());
     pub FILE_SIZE_TOO_LARGE(());
+    pub TOO_MANY_ATTACHMENTS(());
+    /// `showAttachmentPermissionDeniedModal`
+    pub ATTACHMENT_PERMISSION_DENIED(Rc<Channel>);
     /// Of a channel, if it is one.
     pub MATURE_CONTENT_REJECTED(Option<Id>);
     /// Seconds.
