@@ -6,8 +6,12 @@
 mod shared;
 pub mod text_entry_element_policy;
 mod use_hover_deferred_ordered_items;
+mod use_media_loading;
+mod use_near_viewport;
 mod use_roving_focus_list;
 
 pub use shared::Shared;
 pub use use_hover_deferred_ordered_items::{use_hover_deferred_ordered_items, HoverDeferredOrder};
+pub use use_media_loading::{use_media_loading, MediaLoading};
+pub use use_near_viewport::{use_near_viewport, NearViewport, NEAR_VIEWPORT_SURFACE};
 pub use use_roving_focus_list::{use_roving_focus_list, RovingFocus};
