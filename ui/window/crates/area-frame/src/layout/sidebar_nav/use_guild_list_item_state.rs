@@ -5,7 +5,7 @@ use super::guild_list_item_props::GuildListItemProps;
 use super::voice_badge::VoiceBadgeActivity;
 use crate::awaiting::rail_items::{
     can_in_guild, combo_of_action, formatted_date_time, formatting_locale, guild_counts, guild_is_unread, guild_mute,
-    live_online_count, mention_count_for_guild, voice_states_in_guild, GuildCounts,
+    live_online_count, mention_count_for_guild, voice_states_in_guild, with_live_online_count, GuildCounts,
 };
 use crate::hooks::use_sidebar_voice_summary::{
     use_sidebar_voice_summary, SidebarVoiceRow, SidebarVoiceSummary, SidebarVoiceSummaryInput,
@@ -26,7 +26,7 @@ pub struct GuildListItemState {
     pub has_voice_activity: bool,
     pub voice_badge_activity: Option<VoiceBadgeActivity>,
     pub guild_counts: Option<GuildCounts>,
-    pub formatting_locale: &'static str,
+    pub formatting_locale: Str,
     pub navigation_keybind: Option<KeyCombo>,
     pub guild_aria_label: Str,
 }
@@ -87,7 +87,7 @@ pub fn use_guild_list_item_state(row: &GuildListItemProps) -> GuildListItemState
         voice_rows,
         has_voice_activity,
         voice_badge_activity: badge_activity,
-        guild_counts: guild_counts(guild.id).map(|counts| counts.with_live_online(live_online_count(guild.id))),
+        guild_counts: guild_counts(guild.id).map(|counts| with_live_online_count(counts, live_online_count(guild.id))),
         formatting_locale: formatting_locale(),
         navigation_keybind: resolve_navigation_keybind(row.guild_index, row.selected_guild_index),
         guild_aria_label: parts.join(", ").into(),

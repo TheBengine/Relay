@@ -17,7 +17,7 @@ use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use crate::layout::dnd::dnd_types::{DragItemType, GuildDragItem};
 use crate::layout::dnd::guild_reorder_state_machine::{GuildReorderIndicator, GuildReorderTarget};
 use base::constants::user_constants::{guild_folder_flags, UNCATEGORIZED_FOLDER_ID};
-use base::wire::GuildFolder;
+use state::user::user_settings::GuildFolder;
 use base::{tr, Id};
 use css::{GuildFolderItem as styles, GuildsLayout as guild_styles};
 use router::use_location;
@@ -48,7 +48,7 @@ pub fn GuildFolderItem(
     register_scroll_target: Option<Callback<Str, Callback<Option<web::Element>>>>,
 ) -> Node {
     let location = use_location();
-    let own_id = folder.id.value().copied();
+    let own_id = folder.id;
     let expansion_id = own_id.unwrap_or(UNCATEGORIZED_FOLDER_ID);
     let is_expanded = is_folder_expanded(expansion_id);
     let (hover_ref, is_hovering) = use_hover();
@@ -58,12 +58,11 @@ pub fn GuildFolderItem(
     let context_menu_open = use_context_menu_hover_state(item_ref, true);
     let folder_name: Str = folder
         .name
-        .value()
+        .clone()
         .filter(|name| !name.is_empty())
-        .cloned()
         .or_else(|| Some(derive_guild_folder_name(&guilds)).filter(|name| !name.is_empty()).map(Str::from))
         .unwrap_or_else(|| tr!("Folder"));
-    let folder_color = get_folder_color(folder.color.value().copied(), is_light_theme());
+    let folder_color = get_folder_color(folder.color, is_light_theme());
     let folder_id: Str = own_id.map_or("folder-null".into(), |id| format!("folder-{id}").into());
     let has_unread_messages = guilds.iter().any(|guild| guild_is_unread(guild.id));
     let total_mention_count: u32 = guilds.iter().map(|guild| mention_count_for_guild(guild.id)).sum();
@@ -118,7 +117,7 @@ pub fn GuildFolderItem(
     let folder_icon = |flx: &'static str| {
         jsx! {
             <flx-app-guild-folder-item-icon className={cx![FLX, styles::folderHeaderButton]} data-flx={flx}>
-                {render_collapsed_folder_icon(&folder.icon.cloned().unwrap_or_default())}
+                {render_collapsed_folder_icon(&folder.icon)}
             </flx-app-guild-folder-item-icon>
         }
     };
@@ -151,7 +150,7 @@ pub fn GuildFolderItem(
     });
     let collapsed_folder = || {
         let show_icon = guild_folder_flags::SHOW_ICON_WHEN_COLLAPSED;
-        let folder_visual = if folder.flags.or(0) & show_icon == show_icon {
+        let folder_visual = if folder.flags & show_icon == show_icon {
             folder_icon("app.sidebar-nav.guild-folder-item.render-collapsed-folder.folder-header-button")
         } else {
             let first_four = guilds.iter().take(4).map(|guild| jsx! { <MiniGuildIcon key={guild.id} guild={guild} /> });

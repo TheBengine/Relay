@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::{formatting_locale, media_url, GuildCounts};
+use super::{formatting_locale, GuildCounts};
+use state::user::avatar_utils::get_user_avatar_url;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
 use std::rc::Rc;
@@ -71,7 +72,7 @@ fn format_mention_count(count: u32) -> String {
         100..=999 => "99+".into(),
         1000.. => {
             let options = r#"{"notation":"compact","maximumFractionDigits":0}"#;
-            base::time::local_number(count.into(), formatting_locale(), options).replace(char::is_whitespace, "")
+            base::time::local_number(count.into(), &formatting_locale(), options).replace(char::is_whitespace, "")
         }
         _ => base::numbers::number(count.into()),
     }
@@ -151,7 +152,7 @@ pub fn AvatarStack(
 pub fn StatusAwareAvatar(user: Rc<User>, size: u32, disable_presence: bool, class_name: Option<Str>) -> Node {
     let _ = disable_presence;
     jsx! {
-        <BaseAvatar size={f64::from(size)} avatarUrl={media_url("avatars", user.id, user.avatar.as_ref())} className={class_name}
+        <BaseAvatar size={f64::from(size)} avatarUrl={get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(f64::from(size)))} className={class_name}
             data-flx="ui.status-aware-avatar.avatar" data-flx-user-id={user.id.to_string()} data-flx-user-username={&user.username}
             data-flx-user-name={user.display_name()} data-flx-size={size} />
     }
@@ -199,11 +200,9 @@ pub fn group_dm_avatar(channel: &Rc<Channel>, size: u32) -> Node {
     slots::GROUP_DM_AVATAR.call(slots::GroupAvatar { channel: channel.clone(), size })
 }
 
-impl GuildCounts {
-    /// `withLiveOnlineCount`: the member list may know of more people.
-    pub fn with_live_online(self, live: Option<u32>) -> Self {
-        Self { online_count: self.online_count.max(live.unwrap_or(0)), ..self }
-    }
+/// `withLiveOnlineCount`: the member list may know of more people.
+pub fn with_live_online_count(counts: GuildCounts, live: Option<u32>) -> GuildCounts {
+    GuildCounts { online_count: counts.online_count.max(live.unwrap_or(0)), ..counts }
 }
 
 #[cfg(test)]

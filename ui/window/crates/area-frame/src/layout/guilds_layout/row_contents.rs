@@ -96,7 +96,7 @@ impl RowContents {
             OrganizedItem::Folder { folder, guilds } => item_slot(
                 "app.guilds-layout.render-guild-navigation-row.guild-list-item-slot--2",
                 rows::guild_folder_item(FolderItem {
-                    folder: folder.clone(),
+                    folder: folder.clone().into(),
                     guilds: guilds.clone(),
                     is_selected,
                     is_sorting_list: self.is_dragging,

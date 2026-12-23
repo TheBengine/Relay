@@ -4,6 +4,7 @@
 
 mod dm_visibility;
 mod dividers;
+mod frame;
 pub mod guild_folders;
 mod guild_list;
 mod guild_list_dm_animation;
@@ -14,4 +15,5 @@ mod row_contents;
 pub mod rows;
 mod scroll_targets;
 
+pub use frame::GuildsLayout;
 pub use guild_list::GuildList;

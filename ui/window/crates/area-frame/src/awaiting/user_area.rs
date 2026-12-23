@@ -3,6 +3,7 @@
 //! What the user area, the bars, the hooks and the alerts ask of stores and controls that are not there yet.
 
 use base::Id;
+use state::user::{avatar_utils, nickname_utils};
 use state::User;
 use std::rc::Rc;
 use ui::commands::modal_commands;
@@ -18,28 +19,28 @@ pub fn network_online() -> bool {
     true
 }
 /// features/presence/state/Presence.ts `getStatus`
-pub fn presence_status(_user: Id) -> Str {
-    Str::Static(base::constants::status_constants::status_types::ONLINE)
+pub fn presence_status(user: Id) -> Str {
+    state::presence().get_status(user)
 }
 /// features/presence/state/Presence.ts `getCustomStatus`
-pub fn has_custom_status(_user: Id) -> bool {
-    false
+pub fn has_custom_status(user: Id) -> bool {
+    state::presence().get_custom_status(user).is_some()
 }
 /// features/user/utils/NicknameUtils.ts `getNickname` (own nickname, shortened while streaming)
 pub fn nickname(user: &User) -> Str {
-    user.display_name()
+    nickname_utils::get_nickname(user, None, None)
 }
 /// features/user/utils/NicknameUtils.ts `formatTagForStreamerMode`
 pub fn tag_for_streamer_mode(user: &User) -> Str {
-    user.tag()
+    nickname_utils::format_user_tag_for_streamer_mode(user)
 }
 /// features/user/state/UserSettings.ts `isPrivacySetupPending`
 pub fn privacy_setup_pending() -> bool {
-    false
+    state::user_settings().is_privacy_setup_pending()
 }
 /// features/user/state/Users.ts `currentUser`
 pub fn current_user() -> Option<Rc<User>> {
-    state::users().current_user_id().and_then(|id| state::users().get_user(id))
+    state::users().current_user()
 }
 
 // ---- keys ----
@@ -68,8 +69,8 @@ pub fn push_to_talk_key() -> Option<Str> {
 // ---- controls ----
 
 /// features/ui/hooks/usePopout.ts `isOpen`
-pub fn popout_open(_unique_id: &'static str) -> bool {
-    false
+pub fn popout_open(unique_id: &'static str) -> bool {
+    ui_base::state::popouts().is_open(unique_id)
 }
 /// features/app/hooks/useContextMenuHoverState.ts: is a context menu open that was asked for on this element?
 pub fn use_context_menu_hover_state(_element: Ref<Option<HtmlElement>>) -> bool {
@@ -81,26 +82,11 @@ pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> N
     event.stop_propagation();
 }
 
-/// features/ui/popover/PopoverPopout.tsx `Popout`: gives its child what a closed one gives.
-#[component]
-pub fn Popout(
-    children: Node,
-    unique_id: &'static str,
-    render: Callback<(), Node>,
-    container_class: Option<Str>,
-    #[default("top")] position: &'static str,
-    offset_main_axis: f64,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (render, container_class, position, offset_main_axis, rest);
-    children.only().with_attrs(Attrs::new().set("aria-expanded", popout_open(unique_id).to_string()).set("aria-haspopup", "true"))
-}
-
 /// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
 #[component]
 pub fn StatusAwareAvatar(user: Rc<User>, size: f64, status: Option<Str>) -> Node {
     let status = status.unwrap_or_else(|| presence_status(user.id));
-    jsx! { <BaseAvatar size={size} avatar_url={""} status={status} data-flx="ui.status-aware-avatar.avatar" /> }
+    jsx! { <BaseAvatar size={size} avatar_url={avatar_utils::get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(size))} status={status} data-flx="ui.status-aware-avatar.avatar" /> }
 }
 
 /// features/ui/components/NotificationDot.tsx
@@ -128,11 +114,7 @@ pub fn Typing(class_name: Option<Str>, #[default(40.0)] size: f64, #[default("va
 
 // ---- layers ----
 
-/// features/ui/popover/PopoverPopouts.tsx
-#[component]
-pub fn Popouts() -> Node {
-    Node::Empty
-}
+pub use ui_base::popover::{Popout, Popouts};
 /// features/ui/action_menu/ContextMenu.tsx
 #[component]
 pub fn ContextMenu() -> Node {
@@ -167,7 +149,7 @@ pub fn has_modal_open() -> bool {
 }
 /// features/ui/state/Popout.ts `getPopouts().length > 0`
 pub fn has_popouts_open() -> bool {
-    false
+    !ui_base::state::popouts().in_document(&dom::document()).is_empty()
 }
 /// features/ui/state/MediaViewer.ts `isOpen`
 pub fn media_viewer_open() -> bool {
@@ -221,39 +203,35 @@ pub fn logout() {
 
 /// features/app/state/ClientReadiness.ts `isClientBooting`
 pub fn client_booting() -> bool {
-    false
+    state::app::client_readiness::is_client_booting()
 }
 /// features/app/state/ClientReadiness.ts `isClientReconnecting` (with it: `!Initialization.isReady`)
 pub fn client_reconnecting() -> bool {
-    !client_booting() && host::gateway::connection().interrupted.get()
+    state::app::client_readiness::is_client_reconnecting()
 }
 /// features/app/state/Initialization.ts `hasError`
 pub fn start_failed() -> bool {
-    false
+    state::initialization().has_error()
 }
 /// features/app/ConnectionRecovery.ts `retryStalledConnection`
 pub fn retry_stalled_connection() {
     host::gateway::connection().start();
 }
 
-/// `InstanceNotice` of packages/schema/src/domains/instance/InstanceSchemas.ts
-#[derive(Clone, PartialEq, Debug, Default)]
-pub struct InstanceNotice {
-    pub id: Str,
-    pub message: Str,
-    pub url: Option<Str>,
-    pub starts_at: Option<Str>,
-    pub ends_at: Option<Str>,
-}
+pub use state::app::runtime_config_snapshot::InstanceNotice;
 /// features/app/state/RuntimeConfig.ts `instanceNotice`
 pub fn instance_notice() -> Option<InstanceNotice> {
-    None
+    state::runtime_config().instance_notice()
 }
 /// features/app/state/RuntimeConfig.ts `revalidateDiscovery`
-pub fn revalidate_discovery() {}
+pub fn revalidate_discovery() {
+    view::spawn(async {
+        let _ = state::runtime_config().revalidate_discovery().await;
+    });
+}
 /// features/app/state/RuntimeConfig.ts `productName`
 pub fn product_name() -> Str {
-    Str::Static("Relay")
+    state::app::active_instance_product_name::get_active_instance_product_name()
 }
 /// features/messaging/utils/InAppLinkUtils.tsx `openInAppOrExternalUrl`
 pub fn open_in_app_or_external_url(url: &str) {
@@ -262,12 +240,16 @@ pub fn open_in_app_or_external_url(url: &str) {
 
 /// features/streamer_mode/state/StreamerMode.ts `shouldShowNagbar`
 pub fn streamer_mode_shows_bar() -> bool {
-    false
+    state::streamer_mode().should_show_nagbar()
 }
 /// features/streamer_mode/state/StreamerMode.ts `dismissNagbar`
-pub fn dismiss_streamer_mode_bar() {}
+pub fn dismiss_streamer_mode_bar() {
+    state::streamer_mode().dismiss_nagbar();
+}
 /// features/streamer_mode/state/StreamerMode.ts `disable`
-pub fn disable_streamer_mode() {}
+pub fn disable_streamer_mode() {
+    state::streamer_mode().disable();
+}
 
 /// features/theme_settings/state/ThemeSettingsState.ts `customCssOff`
 pub fn custom_css_off() -> bool {
@@ -334,7 +316,7 @@ pub fn voice_connecting() -> bool {
 }
 /// features/channel/utils/ChannelUtils.ts `getDMDisplayName`
 pub fn dm_display_name(channel: &state::Channel) -> Str {
-    channel.name.clone().unwrap_or_default()
+    state::channel::channel_utils::get_dm_display_name(channel)
 }
 
 // ---- forms ----

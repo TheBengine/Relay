@@ -68,11 +68,11 @@ pub fn GuildListItemTooltip(
     is_muted: bool,
     muted_text: Option<Str>,
     guild_counts: Option<GuildCounts>,
-    formatting_locale: &'static str,
+    formatting_locale: Str,
     voice_rows: Vec<SidebarVoiceRow>,
     navigation_keybind: Option<KeyCombo>,
 ) -> Node {
-    let format_number = |number: u32| base::time::local_number(number.into(), formatting_locale, "{}");
+    let format_number = |number: u32| base::time::local_number(number.into(), &formatting_locale, "{}");
     let (online_part, member_part) = ("render-online-count", "render-member-count");
     let (online_count, member_count) = match guild_counts {
         None => (

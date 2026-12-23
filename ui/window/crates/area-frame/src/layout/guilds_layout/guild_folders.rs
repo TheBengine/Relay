@@ -7,7 +7,6 @@ use super::navigation_rows::organized_item_key;
 use super::rows::{GuildDragItem, GuildDropPosition, GuildDropResult};
 use crate::awaiting::rail::{GuildFolder, OrganizedItem};
 use base::constants::user_constants::{DEFAULT_GUILD_FOLDER_ICON, UNCATEGORIZED_FOLDER_ID};
-use base::wire::Field;
 use base::Id;
 
 /// One place in the rail.
@@ -23,7 +22,7 @@ fn folder_id_of_key(key: &str) -> Option<i64> {
 }
 
 fn id_of(folder: &GuildFolder) -> Option<i64> {
-    folder.id.value().copied()
+    folder.id
 }
 
 fn next_folder_id(folders: &[GuildFolder]) -> i64 {
@@ -32,11 +31,11 @@ fn next_folder_id(folders: &[GuildFolder]) -> i64 {
 
 fn new_folder(id: i64, guild_ids: Vec<Id>) -> GuildFolder {
     GuildFolder {
-        id: Field::Is(id),
-        name: Field::Null,
-        color: Field::Null,
-        flags: Field::Is(0),
-        icon: Field::Is(DEFAULT_GUILD_FOLDER_ICON.into()),
+        id: Some(id),
+        name: None,
+        color: None,
+        flags: 0,
+        icon: DEFAULT_GUILD_FOLDER_ICON.into(),
         guild_ids,
     }
 }

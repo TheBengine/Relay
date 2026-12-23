@@ -43,7 +43,7 @@ pub fn set_document_title_badge(mention_count: u32, has_unread: bool) {
 }
 
 pub fn use_document_title(parts: Vec<Str>) {
-    let parts: Vec<Str> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).map(Str::from).collect();
+    let parts: Vec<Str> = parts.iter().map(|part| Str::from(part.trim().to_string())).filter(|part| !part.is_empty()).collect();
     use_effect(parts.clone(), move || push_document_title_parts(parts));
 }
 

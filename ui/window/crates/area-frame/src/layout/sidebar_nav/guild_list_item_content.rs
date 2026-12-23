@@ -41,7 +41,7 @@ pub fn GuildListItemContent(
     let show_hover_state = interaction.is_hovering || interaction.context_menu_open;
     let show_guild_indicator = state.has_unread_messages || is_selected || show_hover_state;
     let (can_manage_guild, is_muted) = (state.can_manage_guild, state.is_muted);
-    let (guild_counts, formatting_locale) = (state.guild_counts, state.formatting_locale);
+    let (guild_counts, formatting_locale) = (state.guild_counts, state.formatting_locale.clone());
     let render_tooltip = with!((guild) move |()| {
         if is_sorting_list {
             return Node::Empty;
@@ -53,7 +53,7 @@ pub fn GuildListItemContent(
                 isMuted={is_muted}
                 mutedText={state.muted_text.clone()}
                 guildCounts={guild_counts}
-                formattingLocale={formatting_locale}
+                formattingLocale={formatting_locale.clone()}
                 voiceRows={state.voice_rows.clone()}
                 navigationKeybind={state.navigation_keybind.clone()}
             />

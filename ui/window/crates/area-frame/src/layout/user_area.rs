@@ -140,8 +140,8 @@ pub fn UserArea(user: Rc<User>) -> Node {
             })}
             <div className={styles::userAreaContainer} data-flx="app.user-area.user-area-inner.user-area-container">
                 <Popout data-flx="app.user-area.user-area-inner.popout" uniqueId={"user-area"}
-                    render={|| slots::USER_AREA_POPOUT.call(())} containerClass={styles::popoutContainer}
-                    position={"top"} offsetMainAxis={12.0}>
+                    render={|_: ui_base::popover::PopoutRender| slots::USER_AREA_POPOUT.call(())} containerClass={styles::popoutContainer}
+                    position={ui_base::floating::Placement::TOP} offsetMainAxis={12.0}>
                     <FocusRingWrapper focusRingOffset={-2.0} data-flx="app.user-area.user-area-inner.focus-ring-wrapper">
                         <div className={cx![styles::userInfo, (is_popout_open, styles::active)]} role="button"
                             aria-label={tr!("Open user menu for {displayName}", displayName = &display_name)}

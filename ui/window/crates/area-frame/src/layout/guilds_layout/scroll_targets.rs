@@ -33,7 +33,7 @@ pub fn guild_target(guild: Id) -> Str {
 }
 
 fn is_expanded(folder: &GuildFolder) -> bool {
-    is_folder_expanded(folder.id.or(UNCATEGORIZED_FOLDER_ID))
+    is_folder_expanded(folder.id.unwrap_or(UNCATEGORIZED_FOLDER_ID))
 }
 
 /// The row a target is in.
@@ -63,7 +63,7 @@ pub fn create_guild_target_rows(
                 }
             }
             OrganizedItem::Folder { folder, .. } => {
-                rows.insert(folder_key(folder.id.value().copied()), GuildListTargetRow { row_key, nested_index: None });
+                rows.insert(folder_key(folder.id), GuildListTargetRow { row_key, nested_index: None });
             }
             OrganizedItem::Guild(guild) => {
                 rows.insert(guild_target(guild.id), GuildListTargetRow { row_key, nested_index: None });
@@ -144,7 +144,7 @@ fn scroll_indicator_targets(dm_list_rows: &[DMListRow], organized_items: &[Organ
             OrganizedItem::Folder { folder, guilds } if is_expanded(folder) => {
                 guilds.iter().for_each(|guild| push(guild_target(guild.id), guild_severity(guild.id)));
             }
-            OrganizedItem::Folder { folder, guilds } => push(folder_key(folder.id.value().copied()), folder_severity(guilds)),
+            OrganizedItem::Folder { folder, guilds } => push(folder_key(folder.id), folder_severity(guilds)),
             OrganizedItem::Guild(guild) => push(guild_target(guild.id), guild_severity(guild.id)),
         }
     }
