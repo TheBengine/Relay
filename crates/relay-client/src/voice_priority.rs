@@ -39,6 +39,21 @@ pub(crate) fn report_bandwidth_limit(at: Instant) {
     }
 }
 
+/// Bits per second a viewer of our call gets, while pictures wait for them.
+/// Only the newest one counts.
+static VIEWER_BEHIND: std::sync::Mutex<Option<(Instant, u64)>> = std::sync::Mutex::new(None);
+
+pub(crate) fn report_viewer_behind(kbit: u32) {
+    if let Ok(mut last) = VIEWER_BEHIND.lock() {
+        *last = Some((Instant::now(), u64::from(kbit) * 1000));
+    }
+}
+
+#[cfg(feature = "native-rtc")]
+pub(crate) fn viewer_behind() -> Option<(Instant, u64)> {
+    VIEWER_BEHIND.lock().ok().and_then(|last| *last)
+}
+
 /// Read by the video, upload and replica workers.
 pub(crate) fn pressured() -> bool {
     PRESSURE.load(Ordering::Acquire)

@@ -651,6 +651,8 @@ struct Publication {
     rate_bitrate: Option<u64>,
     /// The viewers' limit the software encoder was last told.
     told_limit: Option<u64>,
+    /// The newest report of a viewer whose pictures wait that was acted on.
+    viewer_behind_at: Option<Instant>,
     adaptive_samples: u64,
     #[cfg(test)]
     recovery_pause: Option<RecoveryPause>,
@@ -3193,6 +3195,7 @@ async fn start_publication(
         keyframes_due: Vec::new(),
         rate_bitrate: None,
         told_limit: None,
+        viewer_behind_at: None,
         adaptive_samples: 0,
         #[cfg(test)]
         recovery_pause: None,
@@ -3624,6 +3627,19 @@ fn degradation(options: CaptureOptions) -> Option<DegradationPreference> {
     }
 }
 
+/// Passes the viewers' limit on. The hardware encoder reads it with every frame.
+fn tell_encoder(publication: &mut Publication, state: &WorkerState, camera: bool) {
+    let limit = publication.adaptation.viewer_limit();
+    if limit == publication.told_limit || publication.pipeline.hardware() {
+        return;
+    }
+    let track = state.tracks.lock().ok().and_then(|tracks| tracks.get(&camera).cloned());
+    let most = limit.unwrap_or(publication.options.target_bitrate().into());
+    if track.is_some_and(|track| track.set_max_bitrate(most)) {
+        publication.told_limit = limit;
+    }
+}
+
 async fn update_video_adaptation(publication: &mut Publication, state: &WorkerState, camera: bool) {
     if !current_source(state, camera, publication.generation) {
         return;
@@ -3631,6 +3647,24 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
     publication
         .adaptation
         .set_voice_first(crate::voice_priority::pressured());
+    if let Some((at, takes)) = crate::voice_priority::viewer_behind().filter(|(at, _)| {
+        Some(*at) != publication.viewer_behind_at && at.elapsed() < Duration::from_secs(1)
+    }) {
+        publication.viewer_behind_at = Some(at);
+        let before = publication.adaptation.viewer_limit();
+        publication.adaptation.viewer_behind(takes, at);
+        let limit = publication.adaptation.viewer_limit();
+        if let Some(limit) = limit.filter(|_| limit != before) {
+            log_line!(
+                "video",
+                "{}: pictures wait for a viewer who gets {} kbit/s, now at most {} kbit/s",
+                if camera { "camera" } else { "screen" },
+                takes / 1000,
+                limit / 1000,
+            );
+        }
+        tell_encoder(publication, state, camera);
+    }
     if publication
         .stats_task
         .as_ref()
@@ -3722,15 +3756,7 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
         if publication.options.adaptive_video {
             publication.adaptation.observe(pressure, now);
         }
-        let limit = publication.adaptation.viewer_limit();
-        if limit != publication.told_limit && !publication.pipeline.hardware() {
-            // The hardware encoder reads the limit with every frame.
-            let track = state.tracks.lock().ok().and_then(|tracks| tracks.get(&camera).cloned());
-            let most = limit.unwrap_or(publication.options.target_bitrate().into());
-            if track.is_some_and(|track| track.set_max_bitrate(most)) {
-                publication.told_limit = limit;
-            }
-        }
+        tell_encoder(publication, state, camera);
     }
     if publication.stats_task.is_none() && Instant::now() >= publication.next_stats {
         publication.next_stats = Instant::now() + Duration::from_secs(2);

@@ -711,9 +711,41 @@ impl AppState {
                 recipient_id: None,
                 typing: None,
                 expires_at_ms: None,
+                kbit: None,
             },
             audience,
         });
+    }
+
+    /// Pictures wait for `viewer`, who gets `kbit` thousand bits per second.
+    /// Whoever shares in that call lowers what they send. False if nobody does.
+    fn tell_viewer_behind(&self, channel: &str, viewer: &str, kbit: u32) -> bool {
+        let sharing: Vec<String> = lock(&self.0.voice)
+            .values()
+            .filter(|session| {
+                session.channel_id == channel
+                    && session.user.id != viewer
+                    && (session.state.sharing || session.state.camera)
+                    && session.alive_at(now())
+            })
+            .map(|session| session.user.id.clone())
+            .collect();
+        if sharing.is_empty() || self.takeover_blocked() {
+            return false;
+        }
+        let notice = Notice {
+            event: Event {
+                kind: relay_protocol::VIEWER_BEHIND_EVENT.into(),
+                channel_id: Some(channel.into()),
+                user_id: None,
+                recipient_id: None,
+                typing: None,
+                expires_at_ms: None,
+                kbit: Some(kbit),
+            },
+            audience: Some(sharing),
+        };
+        self.0.events.send(notice).is_ok()
     }
 
     fn remove_voice(&self, db: &Connection, user_id: &str, token: Option<&str>) -> ApiResult<()> {
@@ -1245,6 +1277,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/admin/backup", get(snapshot_backup))
         .route("/api/rtc/token", post(rtc::rtc_token))
         .route("/api/rtc/media", get(rtc_media::upgrade))
+        .route(relay_protocol::VIEWER_BEHIND_PATH, post(rtc::viewer_behind))
         .route("/rtc", get(rtc::rtc_proxy))
         .route("/rtc/v1", get(rtc::rtc_proxy))
         .route("/rtc/validate", get(rtc::rtc_validate))
@@ -1492,6 +1525,14 @@ async fn rate_limit(
     // handler bounds each ingress before reading the body. Exact POST routes, Friends only.
     if state.0.config.people
         && host_locator_directory::is_route(request.uri().path(), request.method())
+    {
+        return next.run(request).await;
+    }
+    // This computer's own helper says that pictures wait for a friend. It has no
+    // login; the handler knows the friend by the address the helper vouches for,
+    // reads no body and limits how often.
+    if request.uri().path() == relay_protocol::VIEWER_BEHIND_PATH
+        && request.extensions().get::<NetworkIngress>().is_some()
     {
         return next.run(request).await;
     }

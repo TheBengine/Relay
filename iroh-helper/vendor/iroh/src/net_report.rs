@@ -810,6 +810,13 @@ impl Client {
 
         let now = Instant::now();
         const MAX_AGE: Duration = Duration::from_secs(5 * 60);
+        // Relay: only full reports ask over HTTPS, every five minutes, and one
+        // answer can take many times longer than the next. A few of them have
+        // to be looked at together, or one slow answer moves us far away.
+        const HTTPS_MAX_AGE: Duration = Duration::from_secs(21 * 60);
+        // A relay which two full reports in a row did not hear is gone.
+        const HTTPS_GONE: Duration = Duration::from_secs(11 * 60);
+        let mut heard_prev = false;
 
         // relay ID => its best recent latency in last MAX_AGE
         let mut best_recent = RelayLatencies::default();
@@ -823,8 +830,14 @@ impl Client {
 
         let mut to_remove = Vec::new();
         for (t, pr) in prevs_iter {
+            heard_prev |= now.duration_since(*t) <= HTTPS_GONE
+                && prev_relay.as_ref().is_some_and(|prev| pr.relay_latency.get(prev).is_some());
             if now.duration_since(*t) > MAX_AGE {
-                to_remove.push(*t);
+                if now.duration_since(*t) > HTTPS_MAX_AGE || pr.relay_latency.https_is_empty() {
+                    to_remove.push(*t);
+                } else {
+                    best_recent.merge_https(&pr.relay_latency);
+                }
                 continue;
             }
             best_recent.merge(&pr.relay_latency);
@@ -844,6 +857,10 @@ impl Client {
             for (_, url, _) in r.relay_latency.iter() {
                 if Some(url) == prev_relay.as_ref() {
                     old_relay_cur_latency = r.relay_latency.get(url).unwrap_or_default();
+                    // Relay: the newest HTTPS answer alone says too little.
+                    if best_recent.only_https(url) {
+                        old_relay_cur_latency = best_recent.get(url).unwrap_or_default();
+                    }
                 }
                 if let Some(best) = best_recent.get(url)
                     && (r.preferred_relay.is_none() || best < best_any)
@@ -856,6 +873,7 @@ impl Client {
             // Relay: an incremental report measures over UDP only, so it says
             // nothing about a relay which was picked on its HTTPS answer.
             if let Some(prev) = &prev_relay
+                && heard_prev
                 && r.relay_latency.get(prev).is_none()
                 && best_recent.only_https(prev)
             {
@@ -1125,6 +1143,57 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn relay_one_slow_https_answer_does_not_move_us_far_away() {
+        let url = |name: &str| -> RelayUrl { format!("http://{name}.com").parse().unwrap() };
+        let tls = CaTlsConfig::insecure_skip_verify()
+            .client_config(default_provider())
+            .expect("infallible");
+        let mut client = Client::new(
+            DnsResolver::new(),
+            RelayMap::empty(),
+            Options::new(tls),
+            Default::default(),
+        );
+        // As seen on 22 December: the near relay answers over HTTPS only.
+        let full = |client: &mut Client, near: u64| {
+            let mut report = Report::default();
+            let mut add = |name, ms, probe| {
+                let latency = Duration::from_millis(ms);
+                report.relay_latency.update_relay(url(name), latency, probe);
+            };
+            add("near", near, Probe::Https);
+            add("far", 200, Probe::Https);
+            add("far", 90, Probe::QadIpv4);
+            client.add_report_history_and_set_preferred_relay(&mut report);
+            report.preferred_relay.unwrap()
+        };
+        assert_eq!(full(&mut client, 130), url("near"));
+        for (minutes, near) in [(6, 308), (6, 250), (6, 140)] {
+            tokio::time::advance(Duration::from_secs(minutes * 60)).await;
+            assert_eq!(full(&mut client, near), url("near"), "after an answer in {near} ms");
+        }
+        // Not heard once, and then gone.
+        let without = |client: &mut Client| {
+            let mut report = Report::default();
+            let latency = Duration::from_millis(90);
+            report.relay_latency.update_relay(url("far"), latency, Probe::QadIpv4);
+            client.add_report_history_and_set_preferred_relay(&mut report);
+            report.preferred_relay.unwrap()
+        };
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+        assert_eq!(without(&mut client), url("near"));
+        tokio::time::advance(Duration::from_secs(7 * 60)).await;
+        assert_eq!(without(&mut client), url("far"));
+        // It comes back, and really becomes slow: then the other one is right.
+        full(&mut client, 130);
+        for _ in 0..4 {
+            tokio::time::advance(Duration::from_secs(6 * 60)).await;
+            full(&mut client, 600);
+        }
+        assert_eq!(full(&mut client, 600), url("far"));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn test_add_report_history_set_preferred_relay() -> Result {
         fn relay_url(i: u16) -> RelayUrl {
             format!("http://{i}.com").parse().unwrap()

@@ -137,6 +137,8 @@ async fn atomic_answer_validates_before_replacing_exact_seat_and_preserves_mute_
             room: "successor-room".into(),
             token_hash: crate::session_hash(&f.recipient.token),
             can_publish: true,
+            peer: None,
+            behind_told: None,
         },
     );
     assert_eq!(
@@ -173,6 +175,8 @@ async fn exact_release_rejects_other_device_protection_or_instance_without_revok
             room: "current-room".into(),
             token_hash: crate::session_hash(&f.recipient.token),
             can_publish: true,
+            peer: None,
+            behind_told: None,
         },
     );
     for failure in ["device", "protection", "instance"] {

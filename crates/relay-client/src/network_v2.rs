@@ -267,6 +267,10 @@ pub(super) fn queue_chat_event(inbox: &ChatEventInbox, refresh: &AtomicBool, eve
             queue.pop_front();
         }
         queue.push_back(event);
+    } else if event.kind == relay_protocol::VIEWER_BEHIND_EVENT {
+        if let Some(kbit) = event.kbit {
+            crate::voice_priority::report_viewer_behind(kbit);
+        }
     } else if !event.kind.starts_with("media") {
         refresh.store(true, Ordering::Relaxed);
     }
@@ -4224,6 +4228,11 @@ mod tests {
         );
         assert_eq!(inbox.lock().unwrap().len(), 64);
         assert_eq!(inbox.lock().unwrap().back().unwrap().typing, Some(false));
+        let behind = json!({"kind":"media-behind","channel_id":"room","kbit":411});
+        queue_chat_event(&inbox, &dirty, serde_json::from_value(behind).unwrap());
+        #[cfg(feature = "native-rtc")]
+        assert_eq!(crate::voice_priority::viewer_behind().unwrap().1, 411_000);
+        assert_eq!(inbox.lock().unwrap().len(), 64);
         assert!(!dirty.load(Ordering::Relaxed));
         queue_chat_event(
             &inbox,

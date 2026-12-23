@@ -31,6 +31,8 @@ pub(crate) struct AdaptiveVideo {
     /// What the slowest viewer's connection takes. Not used for layered shares:
     /// there the server gives each viewer the layers that fit.
     viewers: Option<ViewerPath>,
+    /// The first step whose picture looks right at the rate the viewers get.
+    viewer_step: usize,
 }
 
 impl AdaptiveVideo {
@@ -49,6 +51,7 @@ impl AdaptiveVideo {
             voice_first: false,
             viewers: (options.adaptive_video && !options.layered_screen)
                 .then(|| ViewerPath::new(options.target_bitrate().into(), Instant::now())),
+            viewer_step: 0,
         }
     }
 
@@ -58,6 +61,15 @@ impl AdaptiveVideo {
         if let Some(viewers) = &mut self.viewers {
             viewers.observe(asked, sent, now);
         }
+        self.choose_step();
+    }
+
+    /// The server says pictures wait for a viewer, who gets `takes` bits per second.
+    pub(crate) fn viewer_behind(&mut self, takes: u64, now: Instant) {
+        if let Some(viewers) = &mut self.viewers {
+            viewers.behind(takes, now);
+        }
+        self.choose_step();
     }
 
     /// Someone joined, or the keys of the call changed.
@@ -71,11 +83,23 @@ impl AdaptiveVideo {
         self.viewers.as_ref().and_then(ViewerPath::limit)
     }
 
-    /// The first step whose picture looks right at the rate the viewers get.
+    /// Every new size begins with a large key frame, so a larger picture has to
+    /// fit with room to spare before it comes back.
+    fn choose_step(&mut self) {
+        let Some(limit) = self.viewer_limit() else {
+            self.viewer_step = 0;
+            return;
+        };
+        self.viewer_step = self.viewer_step.max(self.fitting(limit)).min(self.fitting(limit * 4 / 5));
+    }
+
     fn step(&self) -> usize {
-        let Some(limit) = self.viewer_limit() else { return self.index };
+        self.index.max(self.viewer_step)
+    }
+
+    fn fitting(&self, limit: u64) -> usize {
         let last = self.profiles.len() - 1;
-        (self.index..last)
+        (0..last)
             .find(|step| {
                 let VideoProfile { quality, fps } = self.profiles[*step];
                 let (width, height) = quality.dimensions();
@@ -390,6 +414,26 @@ mod tests {
             assert_eq!(policy.viewer_limit(), None);
             assert_eq!(policy.profile().quality, CaptureQuality::P1080);
         }
+    }
+
+    #[test]
+    fn a_larger_picture_comes_back_only_with_room_to_spare() {
+        let now = Instant::now();
+        let mut policy = AdaptiveVideo::new(CaptureOptions {
+            quality: CaptureQuality::P720, fps: 30, adaptive_video: true, ..Default::default()
+        });
+        let height = |policy: &AdaptiveVideo| policy.profile().quality.dimensions().1;
+        // 720p needs 829 kbit/s.
+        policy.viewer_behind(950_000, now);
+        assert_eq!((policy.viewer_limit(), height(&policy)), (Some(712_500), 480));
+        policy.observe_viewers(false, 700_000, now + Duration::from_secs(100));
+        assert_eq!((policy.viewer_limit(), height(&policy)), (Some(1_068_750), 720));
+        policy.viewer_behind(1_150_000, now + Duration::from_secs(105));
+        assert_eq!((policy.viewer_limit(), height(&policy)), (Some(862_500), 720), "it still fits");
+        policy.viewer_behind(900_000, now + Duration::from_secs(110));
+        assert_eq!((policy.viewer_limit(), height(&policy)), (Some(675_000), 480));
+        policy.viewer_behind(1_150_000, now + Duration::from_secs(120));
+        assert_eq!((policy.viewer_limit(), height(&policy)), (Some(675_000), 480), "never up");
     }
 
     #[test]

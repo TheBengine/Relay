@@ -11,7 +11,7 @@ use crate::{
 };
 use anyhow::Result;
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full};
+use http_body_util::{combinators::BoxBody, BodyExt, Empty, Full};
 use hyper::{
     body::Incoming,
     header::{HeaderName, HeaderValue},
@@ -77,6 +77,7 @@ struct Shared {
     connections: Arc<Semaphore>,
     failures: Mutex<HashMap<EndpointId, (u32, Instant)>>,
     client: Client<HttpConnector, Incoming>,
+    reports: Client<HttpConnector, Empty<Bytes>>,
 }
 
 impl HostService {
@@ -98,6 +99,7 @@ impl HostService {
         let client = Client::builder(TokioExecutor::new())
             .pool_idle_timeout(Duration::from_secs(30))
             .build(connector);
+        let reports = Client::builder(TokioExecutor::new()).build(HttpConnector::new());
         let shared = Arc::new(Shared {
             token_digest: Mutex::new(protocol::digest(&config.token)),
             peer_port: config.peer_port,
@@ -108,6 +110,7 @@ impl HostService {
             connections: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
             failures: Mutex::new(HashMap::new()),
             client,
+            reports,
         });
         let accept = tokio::spawn(accept_loop(endpoint.clone(), shared.clone()));
         Ok(Self {
@@ -260,6 +263,28 @@ async fn serve_http(
     let _ = http.serve_connection(io, service).with_upgrades().await;
 }
 
+/// Tells the server that pictures wait for this friend.
+pub(crate) struct TellServer {
+    shared: Arc<Shared>,
+    peer_ip: Ipv4Addr,
+}
+
+impl TellServer {
+    /// The friend gets `kbit` thousand bits per second. True if whoever shares
+    /// hears about it; an older server does not know this request.
+    pub(crate) async fn behind(&self, kbit: u32) -> bool {
+        // `relay_protocol::VIEWER_BEHIND_PATH`
+        let url = format!("http://127.0.0.1:{}/api/rtc/behind?kbit={kbit}", self.shared.peer_port);
+        let request = Request::post(url)
+            .header("x-relay-network-ingress", self.shared.ingress_token.clone())
+            .header("x-relay-network-peer", self.peer_ip.to_string())
+            .body(Empty::new());
+        let Ok(request) = request else { return false };
+        let answer = timeout(Duration::from_secs(2), self.shared.reports.request(request)).await;
+        matches!(answer, Ok(Ok(answer)) if answer.status() == StatusCode::NO_CONTENT)
+    }
+}
+
 fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
     let mut response = Response::new(
         Full::new(Bytes::from_static(text.as_bytes()))
@@ -272,7 +297,7 @@ fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
 
 async fn forward(
     mut request: Request<Incoming>,
-    shared: &Shared,
+    shared: &Arc<Shared>,
     peer_ip: Ipv4Addr,
     connection: Connection,
 ) -> Response<Body> {
@@ -282,6 +307,7 @@ async fn forward(
             shared.media_udp_port,
             shared.media_slots.clone(),
             connection,
+            TellServer { shared: shared.clone(), peer_ip },
         )
         .await;
     }
@@ -334,15 +360,15 @@ async fn forward(
                     let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
                     return;
                 }
-                let (mut from_client, mut to_client) = tokio::io::split(client);
-                let (from_server, mut to_server) = tokio::io::split(server);
-                let backlog = ShortBacklog::new(connection);
+                let (from_client, mut to_client) = tokio::io::split(client);
+                let (from_server, to_server) = tokio::io::split(server);
+                let backlog = ShortBacklog::told(connection);
+                let (tell, behind) = tokio::sync::mpsc::channel(1);
                 tokio::select! {
-                    _ = tokio::io::copy(&mut from_client, &mut to_server) => {},
-                    _ = crate::media::pass_on(from_server, &mut to_client, Framing::WebSocket, backlog) => {},
+                    _ = crate::media::pass_back(from_client, to_server, behind) => {},
+                    _ = crate::media::pass_on(from_server, &mut to_client, Framing::WebSocket, backlog, Some(&tell)) => {},
                 }
                 let _ = to_client.shutdown().await;
-                let _ = to_server.shutdown().await;
             });
         }
     }

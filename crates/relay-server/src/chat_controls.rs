@@ -272,6 +272,7 @@ fn emit_typing(state: &AppState, key: &TypingKey, typing: bool, expires_at_ms: u
             recipient_id: recipient,
             typing: Some(typing),
             expires_at_ms: Some(expires_at_ms),
+            kbit: None,
         },
         audience,
     });

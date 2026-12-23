@@ -206,6 +206,10 @@ pub(super) struct RtcMembership {
     pub room: String,
     pub token_hash: String,
     pub can_publish: bool,
+    /// The friend's computer the ticket went to, when a helper vouches for it.
+    pub peer: Option<std::net::Ipv4Addr>,
+    /// When whoever shares was last told that pictures wait for this member.
+    pub behind_told: Option<std::time::Instant>,
 }
 impl AppState {
     pub(super) fn revoke_rtc(&self, user: &str, token: Option<&str>) {
@@ -290,6 +294,7 @@ impl AppState {
 }
 pub async fn rtc_token(
     State(state): State<AppState>,
+    ingress: Option<axum::Extension<NetworkIngress>>,
     headers: HeaderMap,
     Json(input): Json<VoiceJoin>,
 ) -> ApiResult<Json<RtcTicket>> {
@@ -318,6 +323,8 @@ pub async fn rtc_token(
             room: room.clone(),
             token_hash: auth.token_hash,
             can_publish,
+            peer: ingress.map(|network| network.peer_ip),
+            behind_told: None,
         },
     );
     Ok(Json(RtcTicket {
@@ -326,6 +333,34 @@ pub async fn rtc_token(
         room,
         media_bridge,
     }))
+}
+#[derive(Deserialize)]
+pub struct Behind {
+    kbit: u32,
+}
+/// This computer's helper says that pictures wait for a friend's computer. The
+/// video goes past the server there, so only the address tells who that is.
+pub async fn viewer_behind(
+    State(state): State<AppState>,
+    ingress: Option<axum::Extension<NetworkIngress>>,
+    Query(behind): Query<Behind>,
+) -> ApiResult<StatusCode> {
+    let peer = ingress.ok_or_else(forbidden)?.peer_ip;
+    let viewers: Vec<_> = lock(&state.0.rtc_members)
+        .iter_mut()
+        .filter(|(_, member)| member.peer == Some(peer))
+        // At most twice a second, whoever says so.
+        .filter(|(_, member)| member.behind_told.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)))
+        .map(|(user, member)| {
+            member.behind_told = Some(std::time::Instant::now());
+            (user.clone(), member.channel_id.clone())
+        })
+        .collect();
+    let mut told = false;
+    for (user, channel) in viewers {
+        told |= state.tell_viewer_behind(&channel, &user, behind.kbit);
+    }
+    Ok(if told { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT })
 }
 #[derive(Deserialize)]
 pub struct RtcAuthorizeQuery {

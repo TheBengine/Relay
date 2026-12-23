@@ -13,6 +13,7 @@ exclude = ["vendor/iroh"]
 
 [patch.crates-io]
 iroh = { path = "vendor/iroh" }
+netwatch = { path = "vendor/netwatch" }
 
 [lib]
 name = "relay_iroh"
