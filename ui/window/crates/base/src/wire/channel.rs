@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::{wire, Field, Member, User, When};
-use crate::Id;
+use crate::{Id, Permissions};
 use std::collections::BTreeMap;
 use view::Str;
 
 wire! {
+    /// One rule of a channel, for a role or a member.
+    #[derive(Copy)]
     pub struct Overwrite {
         id: Id,
         /// 0 a role, 1 a member.
         #[serde(rename = "type")]
         r#type: u32,
-        /// Decimal text of 64 bits.
-        allow: Str,
-        deny: Str,
+        allow: Permissions,
+        deny: Permissions,
     }
 
     pub struct MuteConfig {

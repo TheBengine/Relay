@@ -22,9 +22,11 @@ dependencies = [
 name = "base"
 version = "0.0.0"
 dependencies = [
+ "js-sys",
  "serde",
  "serde_json",
  "view",
+ "wasm-bindgen",
 ]
 
 [[package]]

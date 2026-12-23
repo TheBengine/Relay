@@ -19,6 +19,7 @@ pub use guild::*;
 pub use message::*;
 pub use people::*;
 pub use settings::*;
+pub(crate) use when::days;
 pub use when::When;
 
 /// Structs of the wire: every key has a default, unknown keys are passed over,

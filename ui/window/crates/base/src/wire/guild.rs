@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::{wire, Channel, Field, Member, Presence, User, VoiceState, When};
-use crate::Id;
+use crate::{Id, Permissions};
 use view::Str;
 
 wire! {
@@ -11,8 +11,7 @@ wire! {
         color: Field<u32>,
         position: Field<i32>,
         hoist_position: Field<i32>,
-        /// Decimal text of 64 bits.
-        permissions: Field<Str>,
+        permissions: Field<Permissions>,
         hoist: Field<bool>,
         mentionable: Field<bool>,
         icon: Field<Str>,
