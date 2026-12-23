@@ -97,6 +97,7 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -184,12 +185,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -517,6 +520,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-media",
  "base",
  "css",
  "icons",
@@ -707,6 +711,7 @@ dependencies = [
  "markdown_ast",
  "rx",
  "serde_json",
+ "shared",
  "state",
  "ui",
  "ui-base",
@@ -970,6 +975,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "indexmap",
@@ -1048,12 +1054,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-keys"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "serde_json",
+ "state",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "tests-page"
 version = "0.0.0"
 dependencies = [
  "router",
  "view",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "tests-state"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "router",
+ "serde_json",
+ "state",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

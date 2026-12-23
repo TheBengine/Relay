@@ -2,9 +2,6 @@
 // From fluxer_app/src/features/guild/events/*.ts
 
 #[allow(unused_imports)] // a store's own method goes first
-use crate::channel::awaited::*;
-#[allow(unused_imports)]
-use crate::live::awaited::*;
 use crate::live::news::{tell, News};
 use crate::slots::{Toast, TOAST};
 use crate::*;
@@ -45,11 +42,11 @@ pub(super) fn handle_guild_create(data: &Rc<GuildReady>, is_sync: bool) {
         channel_threads().ingest_guild_threads(id, threads);
     }
     guild_members().handle_guild_create(data, is_sync);
-    //LATER guild_read_state().handle_guild_create(data);
+    guild_read_state().handle_guild_create(data);
     presence().handle_guild_create(data);
     tell(News::GuildCreated(data.clone()));
-    //LATER messaging_messages().handle_guild_create(data);
-    //LATER read_states().handle_guild_create(data);
+    messaging_messages().handle_guild_create(data);
+    read_states().handle_guild_create(data);
     if let Some(emojis) = data.emojis.value().filter(|emojis| !emojis.is_empty()) {
         emoji().handle_guild_emoji_updated(id, emojis);
     }
@@ -95,7 +92,7 @@ pub(super) fn handle_guild_delete(data: &event::GuildDelete) {
     guild_members().handle_guild_delete(id);
     guild_count().handle_guild_delete(id);
     channel_member_count().handle_guild_delete(id);
-    //LATER guild_read_state().handle_guild_delete(data);
+    guild_read_state().handle_guild_delete(data);
     guild_verification().handle_guild_delete(id);
     thread_guilds().handle_guild_delete(id, unavailable);
     channels().handle_guild_delete(id);
@@ -106,9 +103,9 @@ pub(super) fn handle_guild_delete(data: &event::GuildDelete) {
     presence().handle_guild_delete(id);
     tell(News::GuildGone { guild_id: id, unavailable });
     member_sidebar().handle_guild_delete(id);
-    //LATER messaging_messages().handle_guild_unavailable(id, unavailable);
+    messaging_messages().handle_guild_unavailable(id, unavailable);
     messaging_messages().handle_cleanup();
-    //LATER mention_feed().handle_guild_delete(id);
+    mention_feed().handle_guild_delete(id);
     user_profile().handle_guild_delete(unavailable);
     tell(News::PlacesChanged);
     if let Some(visit) = ended_visit.filter(|guild| guild.visiting) {
@@ -127,7 +124,7 @@ pub(super) fn handle_guild_health_update(data: &event::GuildHealth) {
 
 fn roles_changed(guild_id: Id) {
     permission().handle_guild_role(guild_id);
-    //LATER guild_read_state().handle_guild_update(guild_id);
+    guild_read_state().handle_guild_update(guild_id);
 }
 
 pub(super) fn handle_guild_role_create(data: &event::GuildRole) {
@@ -160,8 +157,8 @@ pub(super) fn handle_guild_role_update_bulk(data: &event::GuildRoles) {
 
 pub(super) fn handle_passive_updates(data: &Rc<event::PassiveUpdates>) {
     let changed_channels = channels().handle_passive_last_message_updates(data.guild_id, &data.channels);
-    //LATER read_states().handle_passive_last_message_updates(&data.channels, Some(data.guild_id));
-    //LATER messaging_messages().handle_passive_last_message_updates(&data.channels);
+    read_states().handle_passive_last_message_updates(&data.channels, Some(data.guild_id));
+    messaging_messages().handle_passive_last_message_updates(&data.channels);
     if changed_channels {
         tell(News::PlacesChanged);
     }

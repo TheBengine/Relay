@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod account_gates;
+pub mod account_limit_utils;
+pub mod account_tier_prompt;
 pub mod advanced_settings;
 pub mod avatar_utils;
 pub mod custom_status;
@@ -19,6 +21,7 @@ pub mod profile_guild_membership;
 pub mod profile_utils;
 pub mod recovery_kit_commands;
 pub mod recovery_kit_status;
+pub mod settings_utils;
 pub mod status_expiry;
 pub mod status_page;
 pub mod unread_inbox_visibility;
@@ -28,6 +31,7 @@ pub mod user_guild_settings;
 pub mod user_guild_settings_commands;
 pub mod user_message_descriptors;
 pub mod user_note;
+pub mod user_note_commands;
 pub mod user_pinned_dm;
 pub mod user_profile;
 pub mod user_profile_commands;

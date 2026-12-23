@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/keybindings/keybind_manager/handlers/messageHandlers.ts
 
-use super::awaited::AwaitedMessageFocus;
 use super::keybind_manager::KeybindManager;
 use crate::input::keybind_commands::KeybindCommand;
 use crate::slots::{AdjacentMessage, AskedOfMessage, MessageCommand, ADJACENT_MESSAGE, MESSAGE_COMMAND};
