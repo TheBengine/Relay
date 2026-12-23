@@ -116,7 +116,7 @@ impl UserProfileStore {
         }
     }
 
-    pub(crate) fn clear_all_profiles(&self) {
+    fn clear_all_profiles(&self) {
         let timeouts = self.profile_timeouts.take();
         drop(timeouts);
         self.retained.borrow_mut().clear();

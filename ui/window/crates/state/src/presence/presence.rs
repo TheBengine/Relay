@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/presence/state/Presence.ts
 
-use waits::{from_gateway_custom_status, CustomStatus};
-use crate::{guild_members, guilds, relationships, transient_presence, users};
+use crate::user::custom_status::{from_gateway_custom_status, CustomStatus};
+use crate::user::user_settings::normalize_status;
+use crate::{channels, guild_members, guilds, relationships, transient_presence, users};
 use base::constants::status_constants::status_types;
 use base::constants::user_constants::relationship_types;
 use base::wire;
@@ -11,12 +12,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use rx::{Obs, ObsMap, ObsSet};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-
-/// `normalizeStatus` of `StatusConstants.ts`: what is no status counts as offline.
-pub fn normalize_status(value: &str) -> Str {
-    let known = status_types::ENTRIES.iter().find(|(_, status)| *status == value);
-    Str::Static(known.map_or(status_types::OFFLINE, |(_, status)| status))
-}
 
 /// `isOfflineStatus` of `StatusConstants.ts`.
 pub fn is_offline_status(status: &str) -> bool {
@@ -87,7 +82,7 @@ fn current_user_id() -> Option<Id> {
 
 fn emit_presence_change_soon(user_id: Id) {
     #[cfg(target_arch = "wasm32")]
-    view::queue_microtask(move || waits::emit_presence_change(user_id));
+    view::queue_microtask(move || crate::user::custom_status_emitter::custom_status_emitter().emit_presence_change(user_id));
     #[cfg(not(target_arch = "wasm32"))]
     let _ = user_id;
 }
@@ -307,7 +302,7 @@ impl PresenceStore {
 
     fn seed_snapshot_presence(&self, user_id: Id, row: &SnapshotPresenceRow) {
         let guild_ids = if row.guild_ids.is_empty() { vec![Id::ME] } else { row.guild_ids.clone() };
-        let presence = FlattenedPresence { status: normalize_status(&row.status), mobile: row.mobile, guild_ids };
+        let presence = FlattenedPresence { status: normalize_status(Some(&row.status)), mobile: row.mobile, guild_ids };
         self.put(user_id, presence, from_gateway_custom_status(row.custom_status.as_ref()));
     }
 
@@ -360,7 +355,7 @@ impl PresenceStore {
         if Some(user_id) == current_user_id() {
             return;
         }
-        let status = normalize_status(presence.status.value().map_or("", |status| status.as_str()));
+        let status = normalize_status(presence.status.value().map(|status| status.as_str()));
         let custom_status = from_gateway_custom_status(presence.custom_status.value());
         let guild_id = presence.guild_id.or(Id::ME);
         rx::batch(|| {
@@ -411,7 +406,7 @@ impl PresenceStore {
         if has_me_context || guild_ids.is_empty() {
             guild_ids.push(Id::ME);
         }
-        let status = normalize_status(presence.status.value().map_or("", |status| status.as_str()));
+        let status = normalize_status(presence.status.value().map(|status| status.as_str()));
         let new = FlattenedPresence { status, mobile: presence.mobile.or(false), guild_ids };
         self.put(user_id, new, from_gateway_custom_status(presence.custom_status.value()));
         self.bump_presence_version();
@@ -442,7 +437,7 @@ impl PresenceStore {
                 .filter(|known| known.kind == relationship_types::FRIEND || known.kind == relationship_types::INCOMING_REQUEST)
                 .map(|known| known.id)
                 .collect();
-            for channel in waits::get_private_channels().iter().filter(|channel| channel.is_group_dm()) {
+            for channel in channels().get_private_channels().iter().filter(|channel| channel.is_group_dm()) {
                 user_ids.extend(channel.recipient_ids.iter().copied().filter(|id| *id != current_user_id));
             }
             user_ids
@@ -495,34 +490,27 @@ rx::store!(pub fn presence() -> PresenceStore = PresenceStore::default(););
 
 /// What the source does when its modules have loaded.
 pub fn start() {
+    crate::app::resettable_states::register("Presence", || presence().handle_session_invalidated());
     rx::reaction(|| (local::status(), local::custom_status()), |_, _| presence().sync_local_presence()).forever();
 }
 
-/// WAITS for the stores around it.
-mod waits {
-    use super::*;
-    pub type CustomStatus = wire::CustomStatus;
-    pub fn from_gateway_custom_status(payload: Option<&wire::CustomStatus>) -> Option<CustomStatus> {
-        payload.cloned()
-    }
-    #[allow(dead_code)]
-    pub fn emit_presence_change(_user_id: Id) {}
-    pub fn get_private_channels() -> Vec<Rc<crate::Channel>> {
-        Vec::new()
-    }
-}
+/// What this file asks of the stores around it.
 mod local {
     use super::*;
+    use crate::{initialization, local_presence, member_sidebar};
+
     pub fn status() -> Str {
-        Str::Static(status_types::ONLINE)
+        local_presence().get_status()
     }
     pub fn custom_status() -> Option<CustomStatus> {
-        None
+        local_presence().custom_status()
     }
     pub fn is_stale() -> bool {
-        false
+        initialization().is_stale()
     }
-    pub fn tell_member_sidebar(_user_id: Id, _status: &Str, _custom_status: Option<&CustomStatus>) {}
+    pub fn tell_member_sidebar(user_id: Id, status: &Str, custom_status: Option<&CustomStatus>) {
+        member_sidebar().handle_local_presence_update(user_id, status, custom_status);
+    }
 }
 
 #[cfg(test)]

@@ -2,8 +2,9 @@
 // From fluxer_app/src/features/user/utils/NicknameUtils.ts
 
 use crate::member::guild_member::GuildMember;
+use crate::theme::script_font_loader::note_text;
 use crate::user::user::User;
-use crate::{channels, guild_members, relationships};
+use crate::{channels, guild_members, relationships, selected_guild, streamer_mode};
 use base::{Id, Str};
 
 /// In which community a name is wanted. `None` of an `Option` is the source's `undefined`: that of the channel, or the one
@@ -28,16 +29,8 @@ impl From<Id> for NameScope {
     }
 }
 
-// WAITS for the stores of other helpers
-fn should_truncate() -> bool {
-    false
-}
-fn note_text(_text: &str) {}
 fn product_name() -> Option<Str> {
     crate::runtime_config().get_snapshot_or_null().map(|snapshot| snapshot.app_public.branding.product_name.clone())
-}
-fn selected_guild_id() -> Option<Id> {
-    None
 }
 
 fn is_fluxerbot(id: Id) -> bool {
@@ -45,7 +38,7 @@ fn is_fluxerbot(id: Id) -> bool {
 }
 
 pub fn format_name_for_streamer_mode(name: &str) -> Str {
-    if should_truncate() { truncate_streamer_mode_name(name) } else { name.to_string().into() }
+    if streamer_mode().should_truncate_usernames() { truncate_streamer_mode_name(name) } else { name.to_string().into() }
 }
 
 pub fn format_tag_for_streamer_mode(tag: &str) -> Str {
@@ -100,7 +93,7 @@ pub fn get_untruncated_nickname(user: &User, guild_id: impl Into<NameScope>, cha
         NameScope::Guild(id) => Some(id),
         NameScope::Current => match channel.as_ref().and_then(|channel| channel.guild_id) {
             Some(id) => Some(id),
-            None if channel_id.is_none() => selected_guild_id(),
+            None if channel_id.is_none() => selected_guild().selected_guild_id(),
             None => None,
         },
     };

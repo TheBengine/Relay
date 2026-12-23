@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/relationship/state/Relationships.ts
 
+use crate::initialization;
 use crate::relationship::relationship::Relationship;
 use base::constants::user_constants::relationship_types;
 use base::wire;
@@ -13,15 +14,10 @@ pub struct RelationshipsStore {
     relationships: ObsMap<Id, Rc<Relationship>>,
 }
 
-/// `Initialization.isStale`
-fn is_stale() -> bool {
-    false // WAITS for initialization()
-}
-
 impl RelationshipsStore {
     pub fn load_relationships(&self, relationships: &[wire::Relationship]) {
         rx::batch(|| {
-            if !rx::untracked(is_stale) {
+            if !rx::untracked(|| initialization().is_stale()) {
                 self.relationships.clear();
             }
             for id in rx::untracked(|| self.relationships.keys()) {
