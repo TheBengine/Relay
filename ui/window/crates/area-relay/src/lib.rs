@@ -17,6 +17,7 @@ use view::prelude::*;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    relay::settings::register();
     slots::START_PAGE.fill(|()| jsx! { <layout::StartPage/> });
     slots::START_RELAY.fill(|()| relay::relay_startup::start_relay());
     slots::RELAY_CONNECTION_BAR.fill(|()| jsx! { <relay_connection_bar::RelayConnectionBar/> });
@@ -28,6 +29,8 @@ pub fn register() {
     slots::RELAY_UNAVAILABLE_BODY.fill(|(message, inline)| jsx! { <RelayUnavailableBody message={message} inline={inline} /> });
     slots::RELAY_KIND_MARK.fill(|(guild, size)| jsx! { <RelayKindMark guild={guild} size={size} /> });
     slots::RELAY_KIND_NOTICE.fill(|(guild, margin)| jsx! { <RelayKindNotice guild={guild} marginBottom={margin} /> });
+    slots::RELAY_ACCESS_CHECK.fill(relay::settings::access_check);
+    slots::RELAY_GUILD_SETTINGS_TAB.fill(|(tab, guild)| relay::guild_admin::settings_tab(tab, guild));
     slots::OPEN_RELAY_FLOW.fill(|(kind, params)| screens::open_flow(kind, params, None));
     slots::OPEN_RELAY_VERIFY.fill(screens::open_verify);
     slots::OPEN_RELAY_SQUADS.fill(screens::open_squads);

@@ -16,6 +16,8 @@ crate::slots! {
     pub OPEN_DEEP_LINK(Str);
     pub OPEN_ROLES_PAGE(Id);
     pub SHOW_ACCESS_DENIED(());
+    /// `LogoutModal`: "Sign out?"
+    pub OPEN_LOGOUT(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
 
@@ -70,6 +72,10 @@ crate::slots! {
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
+    /// The tab and the part of it to begin with, such as `("my_profile", "profile-badges")`.
+    pub OPEN_USER_SETTINGS_SECTION((&'static str, Str));
+    /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
+    pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
 
     // P12 area-preferences
@@ -116,6 +122,10 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// "Check access", at the end of a channel's permissions.
+    pub RELAY_ACCESS_CHECK(Id) -> Node;
+    /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
+    pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
     /// Compare security codes with one person.
