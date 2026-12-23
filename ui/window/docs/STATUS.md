@@ -255,8 +255,7 @@ names; rename them when they change.
 - The layout of the sign-in pages comes from the matched route; `START_PAGE` stands on all of them. Discovery always leads away.
 - If the server does not answer at the start the window is drawn and asks again after 0.5, 1, 2, 5 and then every 10 seconds.
 - Access denied and "link unavailable" are shown through `ERROR_DIALOG`.
-- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, web push, the skeleton
-  while loading, the menu of text fields. The page of roles one picks oneself only knows "nothing to pick", which is all Relay sends.
+- Left out: phones, Electron, gifts and payments, the set-up of a server of one's own, moving between browsers, web push, the menu of text fields. The page of roles one picks oneself only knows "nothing to pick", which is all Relay sends.
 - Left out because Relay never asks for them: `set_layers_of_document` (windows popped out of the page) and `refresh_attachment_urls`
   in themes (Relay signs no attachment addresses).
 - "Create" and "Join" in the menu for adding a community go straight to Relay's own flows.
@@ -306,6 +305,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | Storage names hidden from the page | yes | driven, the same in both |
 | Gamepads, HID and USB hidden from the page | program | we use none of them |
 | Private threads marked in messages (`direct_threads.js`) | yes | driven: messages carry the role and ids it looks for |
+| Picture of the last screen while the window starts | yes | driven: kept on closing and shown at the next start in both |
 | Going back to a call after a restart | yes | driven: the same bar in both |
 
 ## people/ and settings/ beside the present window
