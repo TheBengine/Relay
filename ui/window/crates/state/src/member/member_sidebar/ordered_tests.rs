@@ -14,7 +14,7 @@ fn frame(value: Value) -> MemberListUpdate {
 }
 fn first() -> Value {
     json!({
-        "version": 1, "ranges": [[0, 99]], "digest": 4000739981,
+        "version": 1, "ranges": [[0, 99]], "digest": 4000739981u32,
         "groups": [{"id": "online", "count": 2}, {"id": "offline", "count": 1}],
         "ops": [{"op": "SYNC", "range": [0, 99], "items": [group("online", 2), person(1), person(2), group("offline", 1), person(3)]}],
     })
