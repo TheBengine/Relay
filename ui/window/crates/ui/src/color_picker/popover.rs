@@ -283,7 +283,7 @@ fn next_tabbable(container: &Element, from: &Element, is_back: bool) -> Option<H
 
 /// The dialog in the popover. Takes the focus unless something in it has it.
 #[component]
-pub(super) fn Dialog(class_name: Str, children: Node, #[rest] rest: Attrs) -> Node {
+pub(super) fn Dialog(class_name: Option<Str>, children: Node, #[rest] rest: Attrs) -> Node {
     let section = use_ref(|| None::<Element>);
     use_effect((), move || {
         let has_focus = contains(section, dom::document().active_element().as_ref());
