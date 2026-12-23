@@ -8,6 +8,7 @@ mod appearance;
 mod chat;
 mod keybinds;
 mod language_tab;
+mod neko_sprite;
 mod settings_preview;
 mod themes;
 
@@ -18,6 +19,7 @@ use view::prelude::*;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    neko_sprite::register();
     register_settings_tab("appearance", |_| jsx! { <appearance::AppearanceTab /> });
     register_inline_settings_tab("appearance", |_| jsx! { <appearance::AppearanceInlineContent /> });
     register_settings_tab("themes", |_| jsx! { <themes::ThemesTab /> });

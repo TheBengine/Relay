@@ -341,6 +341,9 @@ three of a direct call.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
 ## Choices in `area-composer`
 
+- Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.
+- Slots taken away because nothing needs them: `WINDOW` (`app` draws the page itself), `CHANNEL_CONTENT_RENDERED` (the source waits with loading the call engine, which is part of this program), `POLL_RESULT_MESSAGE` (no poll ends in Relay), `CONTENT_BLOCKED` (now an ordinary dialog).
+
 - Forwarding a message is left out: the present window never offers it (`relayOffers('forward')`, `RelayKeybinds.ts`), so nothing can open that window. It was written before this was seen and stands in commit 99bbf016 (`area-composer/src/forward`, not tried in a window), should Relay get forwarding. The slot `FORWARD_MESSAGE` stays empty.
 - The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.
 - State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`),

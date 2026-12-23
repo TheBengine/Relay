@@ -50,6 +50,10 @@ pub fn register() {
         use menus::channel_notification_settings::ChannelNotificationSettingsButton;
         jsx! { <ChannelNotificationSettingsButton channel={channel} /> }
     });
+    slots::CHANNEL_NOTIFICATION_SETTINGS.fill(|slots::MenuFor { about, on_close }| {
+        use menus::channel_notification_settings::ChannelNotificationSettingsDropdown;
+        jsx! { <ChannelNotificationSettingsDropdown channel={about} on_close={on_close} /> }
+    });
     slots::INVITABLE_COMMUNITIES.fill(invite::invite_to_community::invitable_communities);
     slots::INVITE_TO_COMMUNITY.fill(invite::invite_to_community::invite_to_community);
     slots::SIDEBAR_THREADS.fill(|shown| {
