@@ -250,7 +250,10 @@ impl Recorder {
     /// A take that was not sent is dropped; one being sent stays until the core is done with it.
     fn dispose(self) {
         self.is_open.set(false);
-        drop(self.recording.take());
+        if self.recording.take().is_some() {
+            // Dropping the take alone would leave the microphone open.
+            spawn(async { drop(relay_clips::stop().await) });
+        }
         drop(self.playback.take());
         if !self.is_sent.get() {
             relay_clips::discard();

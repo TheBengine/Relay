@@ -27,6 +27,7 @@
 | P1 to P15 | | | |
 | P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 22 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P7 `area-composer` | text field and controls | sending, editing, replying, drafts, suggestions, names and emojis in the field, files, voice messages, sending dialogs: compared step by step with the present window on two real servers, and the 33 `composer/` screens differ only outside the composer | Ctrl+Up waits for `ADJACENT_MESSAGE` (P6); voice messages tried with a pretend core only; not tried: video preview, upload progress on a slow line, WebView2 |
 | The other areas | | | |
 
 ## Choices in `editor`
@@ -282,3 +283,18 @@ three of a direct call.
   rings, and then a call rings without being seen.
 - Reasons for a blocked call know no server that sends mail.
 - Sheets for telephones and the pretended call of the developer menu are left out.
+## Choices in `area-composer`
+
+- The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.
+- State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`),
+  `match_sorter`. In `shared`: `AvatarStack`, `UserIdentityRow`, `AudioWaveform` (also for the entrance sound's window).
+- Pictures and videos of files not sent yet are drawn by P5 through `SHOW_LOCAL_PICTURE` and `LOCAL_VIDEO`.
+- The list stays at its bottom through `use_composer_boundary`, not through `ChannelAttachmentArea`.
+- Voice messages have only the way through Relay's core. Closing the window while recording stops the recording first: `clips.discard` alone
+  leaves the microphone open.
+- `TextareaContextMenu` and `Spellcheck` are left out: the source opens that menu only in Electron, so Relay's window shows the browser's own.
+- Left out as well: `/` commands typed as plain text and parsed when sent, new addresses for old saved media, the role menu in suggestions,
+  developer options, gifts, mobile, the offer to buy larger files.
+- `UploadDropZone` and `UploadSlotInfo` are used only by a community's emoji and sticker settings and belong there.
+- Kept from the source though odd: `/me`, `/spoiler` and `/tts` ask twice about a mention of everyone.
+- A file dragged within one drawing over several others can leave a drop mark until the next move; at a hand's speed both windows are the same.

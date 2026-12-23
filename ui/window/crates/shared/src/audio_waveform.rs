@@ -136,7 +136,7 @@ pub fn AudioWaveform(
     max_selection: f64,
     playhead: Option<f64>,
     on_selection_change: Callback<AudioSelection>,
-    data_flx: Option<Str>,
+    #[rest] rest: Attrs,
 ) -> Node {
     let root = use_ref(|| None::<Element>);
     let canvas = use_ref(|| None::<Element>);
@@ -198,7 +198,7 @@ pub fn AudioWaveform(
     };
     jsx! {
         <div ref={root} className={styles::root} onPointerMove={on_pointer_move} onPointerUp={end_drag}
-            onPointerCancel={end_drag} data-flx={data_flx}>
+            onPointerCancel={end_drag} {..rest}>
             <canvas ref={canvas} className={styles::canvas} aria-hidden={true} data-flx="voice.audio-waveform.canvas" />
             <div className={cx![styles::selection, dragging_region.get().then_some(styles::selectionDragging)]}
                 style={style! { "left" => format!("{start}%"), "width" => format!("{}%", (end - start).max(0.0)) }}
