@@ -57,7 +57,7 @@ pub fn ForumPostActions(post: Rc<Channel>) -> Node {
             close.run();
             true
         });
-        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close })
+        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close, channel: Some(id), as_reaction: true })
     };
     let size = rem_from_px(16.0);
     let smiley = jsx! { <SmileyIcon size={size.clone()} weight={Weight::Bold} data-flx="forum.forum-post-actions.smiley-icon" /> };

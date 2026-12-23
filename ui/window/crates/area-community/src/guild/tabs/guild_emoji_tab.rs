@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
 
 use super::guild_expressions::{use_expressions, FetchStatus};
-use crate::expressions::emoji_list_item::{emoji_list_header, EmojiListItem};
 use crate::expressions::emoji_upload::upload_emojis;
 use crate::expressions::upload_area::{UploadDropZone, UploadSlotInfo};
 use crate::said;
@@ -11,9 +10,11 @@ use base::wire::Emoji;
 use base::{tr, Id};
 use css::GuildEmojiTab as styles;
 use icons::{MagnifyingGlassIcon, WarningCircleIcon, Weight};
+use shared::expressions::emoji_list_item::{EmojiListHeader, EmojiListItem};
 use shared::expressions::file_picker::open_file_picker;
 use shared::match_sorter::match_sorter;
 use state::guilds;
+use std::rc::Rc;
 use ui::components::form::Input;
 use ui::components::spinner::Spinner;
 use ui_base::theme::rem_from_px;
@@ -59,12 +60,12 @@ pub fn GuildEmojiTab(guild_id: Id) -> Node {
         let flx = |part: &str| format!("guild.guild-tabs.guild-emoji-tab.{part}{number}");
         let items: Vec<Node> = shown.into_iter().map(|emoji| {
             let (id, can_modify) = (emoji.id, emojis.can_modify(emoji.user.value()));
-            jsx! { <EmojiListItem key={id} guildId={guild_id} emoji={emoji} canModify={can_modify} onRename={rename.clone()} onRemove={remove.clone()} /> }
+            jsx! { <EmojiListItem key={id} guildId={guild_id} emoji={Rc::new(emoji)} canModify={can_modify} onRename={rename.clone()} onRemove={remove.clone()} /> }
         }).collect();
         (!items.is_empty()).then(|| jsx! {
             <div className={styles::emojiSection} data-flx={flx("emoji-section")}>
                 <h3 className={styles::emojiSectionTitle} data-flx={flx("emoji-section-title")}>{title}</h3>
-                {emoji_list_header()}
+                <EmojiListHeader />
                 <div className={styles::emojiItemsList} data-flx={flx("emoji-items-list")}>{items}</div>
             </div>
         })

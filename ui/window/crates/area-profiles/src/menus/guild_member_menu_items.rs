@@ -67,7 +67,7 @@ pub fn ManageRolesMenuItem(guild_id: Id, user_id: Id) -> Node {
 }
 
 #[component]
-fn ChangeNicknameModal(guild_id: Id, user: Rc<User>, member: Rc<GuildMember>) -> Node {
+pub fn ChangeNicknameModal(guild_id: Id, user: Rc<User>, member: Rc<GuildMember>) -> Node {
     let user_id = user.id;
     let is_current_user = users().current_user_id() == Some(user_id);
     let save = move |nick: Option<Str>| -> Saving {
