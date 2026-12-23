@@ -55,7 +55,7 @@ pub const SCENES: &[Scene] = &[
 ];
 
 /// The header asks for the address.
-fn routed(shown: Node) -> Node {
+pub fn routed(shown: Node) -> Node {
     let router = use_state(|| Router::new(Route::new("all"), "all")).get();
     jsx! { <RouterProvider router={router}>{shown}</RouterProvider> }
 }
