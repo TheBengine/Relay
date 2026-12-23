@@ -18,6 +18,13 @@ impl Session {
     pub fn account_key(&self) -> Option<Str> {
         self.account_key.get()
     }
+    /// STUB: after a change of password the server gives a new token. It counts from now on for requests, for the live
+    /// connection, and `auth_session_id_hash` names the new login.
+    pub fn renew(&self, token: Str, _auth_session_id_hash: Option<Str>) {
+        self.token.set(Some(token));
+    }
+    /// STUB: the password that was asked for (sudo) does not count any longer.
+    pub fn clear_sudo_token(&self) {}
     /// STUB only: tests sign in with it.
     pub fn sign_in_for_test(&self, user: Id) {
         self.user_id.set(Some(user));

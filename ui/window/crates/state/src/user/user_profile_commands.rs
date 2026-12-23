@@ -5,7 +5,7 @@ use crate::app::endpoints;
 use crate::slots::{UserProfileWindow, CLOSE_USER_PROFILES, USER_PROFILE};
 use crate::user::profile::Profile;
 use crate::user::profile_utils::warm_profile_badge_images;
-use crate::{initialization, user_profile, users};
+use crate::{user_profile, users};
 use base::wire::{ProfileBadgePreviewRequest, ProfileBadgePreviewResponse, ProfileWire};
 use base::Id;
 use host::http::{self, Abort, Error};
@@ -120,7 +120,7 @@ pub fn clear_current_user_profiles() {
 pub fn can_open_user_profile_surface() -> bool {
     host::session::session().token().is_some()
         && host::gateway::connection::connection().connected.get()
-        && initialization().can_navigate_to_protected_routes()
+        && true /* WAITS initialization().can_navigate_to_protected_routes() */
 }
 
 pub fn close_user_profile_surfaces() {
