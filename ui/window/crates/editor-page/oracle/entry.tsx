@@ -1,5 +1,6 @@
 import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
 import {LexicalComposerInput} from '@app/features/lexical/composer/LexicalComposerInput';
+import {LexicalSearchInput} from '@app/features/lexical/search/LexicalSearchInput';
 import {loadMarkdownParserWasm} from '@app/features/messaging/utils/markdown/parser/MarkdownParserWasm';
 import {initializeEmojiParser} from '@app/features/messaging/utils/markdown/EmojiProviderSetup';
 initializeEmojiParser();
@@ -18,3 +19,9 @@ w.mount = (options: any = {}) => { w.unmount(); const main = document.querySelec
   w.render = (more: any = {}) => { options = {...options, ...more}; flushSync(() => root.render(<Field placeholder="Message #general" disabled={false} handleRef={ref} specialMentionsAllowed autocompleteType="mention" autocompleteQuery="" autocompleteReferenceElement={null} autocompleteListboxId="list"
     onChange={(display, segments, wire) => { w.value = {display, segments, wire}; }} onEnter={() => { w.log.push('enter'); }} onArrowUp={() => { w.log.push('up'); return false; }} {...options} emojiShortcodeResolver={options.emojis ? resolver : undefined} slotResolvers={options.emojis ? resolvers : undefined} />)); }; w.render(); };
 w.unmount = () => { root?.unmount(); root = null; };
+// The search field, held by a component that keeps its value.
+const SearchField = ({initialValue}: any) => { const [value, setValue] = React.useState(initialValue ?? ''), [open, setOpen] = React.useState(false); w.setValue = setValue; w.setOpen = setOpen; w.value = value; const told = (what: string) => () => { w.log.push(what); };
+	const keep = React.useCallback((input: any) => { w.input = input; }, []);
+	return <LexicalSearchInput value={value} placeholder="Search" isAutocompleteOpen={open} inputRef={keep} onValueChange={next => { w.log.push('value ' + next); setValue(next); }} onKeyDown={event => { if (event.key === 'Enter') w.log.push('enter ' + event.defaultPrevented); }} onFocus={told('focus')} onBlur={told('blur')} onMouseDown={told('down')} ariaProps={{'aria-expanded': open}} />; };
+w.mountSearch = (options: any = {}) => { w.unmount(); root = createRoot(document.querySelector('main')!); w.log = []; flushSync(() => root.render(<SearchField {...options} />));
+	w.handle = {current: {focus: () => w.input.focus(), blur: () => w.input.blur(), select: () => w.input.select(), setRange: (start: number, end: number, direction: any) => w.input.setSelectionRange(start, end, direction), getSelection: () => ({start: w.input.selectionStart, end: w.input.selectionEnd, direction: w.input.selectionDirection}), getTextUpToCursor: () => w.input.value}}; };

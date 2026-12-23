@@ -3,3 +3,4 @@ main { width: 380px; }
 p { margin: 0; }
 flx-lexical-selection-formatting-toolbar { position: fixed !important; left: 10px !important; top: 330px !important; visibility: visible !important; }
 flx-lexical-selection-formatting-toolbar button { width: 28px; height: 28px; padding: 0; }
+flx-lexical-search-input { display: flex; align-items: center; min-height: 36px; }

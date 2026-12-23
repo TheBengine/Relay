@@ -12,10 +12,26 @@
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
-| `editor` | text field | the message field works in Chromium; 63 of 64 random runs of 60 steps the same as the present one | one test fails (`createSlashSlotStateSegmentId`, 5 of 844 calls); typeahead menus, toolbar and search field missing |
+| `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
+
+## Choices in `editor`
+
+- What P7 gives `LexicalComposerInput`: `suggestions` (list, listbox id, what choosing does, and a callback that draws `Autocomplete`), the look
+  of mentions and emoji in the context `COMPOSER_PILLS`, resolvers, `plain_text`. `LexicalRichInput.tsx` and `useLexicalAutocomplete.ts`
+  are left to P7: they are stores and lists around this field.
+- What the search gives `LexicalSearchInput`: `tokenize`, the chips of a query (`SearchQueryParser.ts` with its dates is the search's).
+- Only Chromium's ways of Lexical, and only what the window uses: no node selection, no state as JSON, no slots, no listeners for
+  changes in the page. Faults are logged, not thrown. Texts are not cached.
+- The suggestions' unseen anchor element is not made; when the written word is scrolled out of sight the menu closes at once, not
+  at the next scroll event.
+- Copying writes `text/plain` alone, as the source does. Pasting trusts a serialized message only when it reads exactly.
+- The present field breaks when half a slash command was deleted ("Invariant failed"); this one goes on.
+- `allowEmpty` stands last in the state of a slash command's slot, as the source writes it.
+- One known difference: after a delete at the very end the caret may stand inside the last text instead of behind it; same place to see.
+- The bench leaves out where the buttons stand (`use_anti_shift_floating` is compared by itself) and their tooltips.
 
 ## Choices in `base` and `host`
 
