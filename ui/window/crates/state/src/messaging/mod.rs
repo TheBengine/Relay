@@ -11,6 +11,7 @@ pub mod draft_commands;
 pub mod embeddable_code_link_content;
 pub mod favorites;
 pub mod highlight_commands;
+pub mod media_proxy_utils;
 pub mod mention_confirmation_state_machine;
 pub mod message_commands;
 pub mod message_edit;
