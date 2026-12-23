@@ -166,7 +166,7 @@
   picture turned, cut and saved against a real server. `EMOJI_PICKER`, `GIF_PICKER` and `PROFILE_PREVIEW` are empty until those areas fill them.
 - Moving pictures (GIF, WebP, APNG) cannot be cut: the source does it with 1,300 lines of worker code. "Skip cropping" uses them as they
   are; saving a cut shows an error. Moving AVIF is always refused. Whether a picture can be cut is tried on the file, not read from its format.
-- "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
+- Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
 - Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
 - Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
 - Notification settings of a community, folder settings and the cogwheel's menu: compared or tried against a real server (saving, overrides,
@@ -175,7 +175,7 @@
 - `CHOOSE_IMAGE`, `shared::{permission_components, recipient_list}` and `state::search::{forward_destination_search, search_text_matching}` are
   written; the search has unit tests, the others were never drawn. The quick switcher needs the same search.
 - Fluxer's own microphone test and voice page are left out: Relay has its own. They only showed in the settings search.
-- Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
+- Community-side panels, Reports and Access check were never drawn.
 
 ## `ui-base`: what others fill in
 
@@ -254,7 +254,12 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - The menu of the microphone button focuses its slider at once. The present window does so from the second opening on; at the first its content is still being loaded.
 - With the password window open, what lies behind it is out of the Tab order already; in the present window it is only behind the window's focus trap. Nobody can notice.
 - Scroll thumbs in the settings differ by up to 2 %, in the present window from one run to the next too: it measures while the window is still growing.
-- Not compared: appearance, themes, chat, accessibility, language, shortcuts and advanced settings, which were still being written.
+- Appearance, chat, accessibility, language, shortcuts and advanced settings: the same too. In the settings search the voice part is
+  Relay's own page instead of Fluxer's, as chosen under `area-settings`. Choosing Danish leaves the window English.
+- Files of these packages without a counterpart hold only texts and search lists that stand elsewhere in Rust, single sign-on, or
+  system-wide shortcuts through a Linux desktop (`SystemShortcutsSection`, `SystemShortcutRowHint`), which Relay for Windows never shows.
+- The list beside the settings may stand scrolled in one picture and not in the other: the test's own click scrolls it.
+- Not compared: themes and the CSS editor, which were still being written.
 
 ## Choices in `area-profiles`
 
