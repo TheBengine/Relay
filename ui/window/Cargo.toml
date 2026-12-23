@@ -2,7 +2,7 @@
 # the shipped app, and the main workspace never builds it.
 [workspace]
 resolver = "2"
-members = ["crates/*", "tests-page", "tests-host"]
+members = ["crates/*", "tests-page", "tests-host", "tests-keys", "tests-state"]
 
 [workspace.package]
 version = "0.0.0"
@@ -88,6 +88,7 @@ web-sys = { version = "0.3", features = [
   "EventInit",
   "EventTarget",
   "File",
+  "FilePropertyBag",
   "FileList",
   "FileReader",
   "FocusEvent",

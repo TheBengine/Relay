@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/navigation/state/NavigationSideEffects.ts
 
 #[allow(unused_imports)]
-use crate::channel::awaited::*;
 use crate::forum::forum_channel_utils::get_post_forum;
 use crate::messaging::messaging_messages::PendingJumpDispatch;
 use crate::threads::thread_commands::ensure_thread_loaded;

@@ -48,10 +48,16 @@ pub enum VoiceCommand {
     /// Whether a key is needed for talking has changed.
     PushToTalkModeChanged,
     ToggleCamera,
-    Connect { guild: Option<Id>, channel: Id },
+    Connect {
+        guild: Option<Id>,
+        channel: Id,
+    },
     Disconnect,
     /// Call the other side of a direct message; asks and refuses like the button.
-    StartCall { channel: Id, silent: bool },
+    StartCall {
+        channel: Id,
+        silent: bool,
+    },
     AcceptCall(Id),
     DeclineCall(Id),
 }

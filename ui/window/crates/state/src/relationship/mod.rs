@@ -2,4 +2,5 @@
 
 pub mod friends_tab;
 pub mod relationship;
+pub mod relationship_commands;
 pub mod relationships;

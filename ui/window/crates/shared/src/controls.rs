@@ -2,11 +2,10 @@
 
 use state::guild::guild_count::GuildCounts;
 use state::user::locale_utils::get_formatting_locale;
-use state::user::avatar_utils::get_user_avatar_url;
+pub use crate::avatar::StatusAwareAvatar;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
 use std::rc::Rc;
-use ui::components::BaseAvatar;
 use ui_base::motion::{Initial, Target, Transition, Val};
 use view::prelude::*;
 
@@ -142,21 +141,10 @@ pub fn AvatarStack(
     let _ = (guild_id, channel_id, rest);
     let avatars = users.iter().take(max_visible).map(|user| jsx! {
         <div key={user.id} className={styles::avatar}>
-            <StatusAwareAvatar user={user} size={size} disablePresence={true} />
+            <StatusAwareAvatar user={user.clone()} size={size} disablePresence={true} />
         </div>
     });
     jsx! { <div className={cx![styles::container, class_name]}>{avatars.collect::<Vec<_>>()}</div> }
-}
-
-/// ui: features/ui/components/StatusAwareAvatar.tsx and Avatar.tsx
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: u32, disable_presence: bool, class_name: Option<Str>) -> Node {
-    let _ = disable_presence;
-    jsx! {
-        <BaseAvatar size={f64::from(size)} avatarUrl={get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(f64::from(size)))} className={class_name}
-            data-flx="ui.status-aware-avatar.avatar" data-flx-user-id={user.id.to_string()} data-flx-user-username={&user.username}
-            data-flx-user-name={user.display_name()} data-flx-size={size} />
-    }
 }
 
 /// ui: features/app/components/skeleton/SkeletonLine.tsx
@@ -191,6 +179,7 @@ pub fn voice_channel_icon(class_name: &'static str, data_flx: &'static str) -> N
         kind: channel_types::GUILD_VOICE,
         class_name: class_name.into(),
         data_flx: data_flx.into(),
+        size: None,
     })
 }
 /// `GroupDMAvatar`; the slot takes neither `disableStatusIndicator` nor `data-flx`.

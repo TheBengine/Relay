@@ -4,6 +4,7 @@
 //! Small building blocks for settings that only Relay has, made of the same controls as the rest.
 
 use super::FlowOption;
+use crate::combobox::{ComboboxOption, CompactComboboxRow, CompactComboboxWidth};
 use crate::components::slider::{can_reset_slider_value, Slider, SliderResetIconButton};
 use css::RelaySettings as styles;
 use view::prelude::*;
@@ -83,10 +84,20 @@ pub fn ChoiceRow(
     disabled: bool,
     on_change: Callback<Str>,
 ) -> Node {
-    // TODO: a `CompactComboboxRow` with `controlWidth="wide"`, `menuMinWidth={280}` and
-    // `dataFlx={format!("relay.choice.{id}")}`; it waits for the combobox.
-    let _ = (id, label, description, value, options, disabled, on_change);
-    Node::Empty
+    let options = options.into_iter().map(|option| ComboboxOption::new(option.value, option.label));
+    jsx! {
+        <CompactComboboxRow
+            label={label}
+            description={description}
+            value={value}
+            options={options.collect::<Vec<_>>()}
+            onChange={move |next: Option<Str>| on_change.call(next.unwrap_or_default())}
+            disabled={disabled}
+            controlWidth={CompactComboboxWidth::Wide}
+            menuMinWidth={280.0}
+            dataFlx={format!("relay.choice.{id}")}
+        />
+    }
 }
 
 #[component]

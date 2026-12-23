@@ -33,7 +33,7 @@ pub(super) fn handle_ready(data: &Rc<Ready>) {
     let previous = PREVIOUS_SESSION_ID.replace(Some(session_id.clone()));
     if previous.as_ref().is_some_and(|previous| *previous != session_id) {
         LOGGER.debug(format!("New session detected (previous: {previous:?}, current: {session_id}), clearing message state"));
-        //LATER messaging_messages().handle_session_invalidated();
+        messaging_messages().handle_session_invalidated();
         member_sidebar().handle_session_invalidated();
         guild_count().handle_session_invalidated();
         channel_member_count().handle_session_invalidated();
@@ -65,28 +65,28 @@ pub(super) fn handle_ready(data: &Rc<Ready>) {
     channel_threads().handle_gateway_ready(guilds_sent);
     thread_subscriptions().handle_connection_ready();
     forum_posts().handle_gateway_ready();
-    //LATER forum_read_state().handle_gateway_ready();
+    forum_read_state().handle_gateway_ready();
     navigation_side_effects().handle_gateway_ready();
     tell(News::AuthSession(data.auth_session_id_hash.cloned()));
     if !is_stale {
-        //LATER message_reactions().handle_gateway_ready();
-        //LATER message_poll_votes().handle_gateway_ready();
+        message_reactions().handle_gateway_ready();
+        message_poll_votes().handle_gateway_ready();
     }
     emoji_sticker().handle_gateway_ready(guilds_sent);
     emoji().handle_gateway_ready(guilds_sent);
     permission().handle_gateway_ready();
     member_search().handle_gateway_ready();
-    //LATER saved_messages().handle_gateway_ready();
-    //LATER mention_feed().handle_gateway_ready();
+    saved_messages().handle_gateway_ready();
+    mention_feed().handle_gateway_ready();
     channel_pins().handle_gateway_ready();
     user_guild_settings().handle_gateway_ready(list(&data.user_guild_settings));
     web_authn_credentials().handle_gateway_ready(data.webauthn_credentials.value().map(|all| &all[..]));
-    //LATER read_states().handle_gateway_ready(list(&data.read_states), &all);
-    //LATER guild_read_state().handle_gateway_ready();
+    read_states().handle_gateway_ready(list(&data.read_states), &all);
+    guild_read_state().handle_gateway_ready();
     presence().handle_gateway_ready(&data.user, guilds_sent, data.presences.value().map(|all| &all[..]));
     tell(News::Ready(data.clone()));
     initialization().set_ready();
-    //LATER messaging_messages().handle_gateway_ready();
+    messaging_messages().handle_gateway_ready();
     schedule_account_ready_work(data.user.id);
 }
 

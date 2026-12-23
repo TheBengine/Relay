@@ -159,9 +159,7 @@ fn key_of(node: &Node) -> Str {
 fn elements(node: &Node, into: &mut Vec<Node>) {
     match node {
         Node::Empty | Node::Text(_) => {}
-        Node::Fragment(_) if node.key().is_none() => {
-            node.to_vec().iter().for_each(|child| if !matches!(child, Node::Text(_)) { into.push(child.clone()) });
-        }
+        Node::Fragment(group) if node.key().is_none() => group.children().iter().for_each(|child| elements(child, into)),
         other => into.push(other.clone()),
     }
 }
