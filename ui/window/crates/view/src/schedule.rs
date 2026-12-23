@@ -11,9 +11,17 @@ use wasm_bindgen::prelude::*;
 /// An effect that waits: which component, which hook.
 pub(crate) type Waiting = (Weak<Instance>, usize);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum When {
+    Insertion,
+    Layout,
+    Passive,
+}
+
 #[derive(Default)]
 struct Schedule {
     dirty: RefCell<Vec<Weak<Instance>>>,
+    insertion: RefCell<Vec<Waiting>>,
     layout: RefCell<Vec<Waiting>>,
     passive: RefCell<Vec<Waiting>>,
     asked: Cell<bool>,
@@ -48,6 +56,10 @@ pub(crate) fn mark_dirty(instance: Weak<Instance>) {
             });
         }
     });
+}
+
+pub(crate) fn wait_insertion(waiting: Vec<Waiting>) {
+    SCHEDULE.with(|s| s.insertion.borrow_mut().extend(waiting));
 }
 
 pub(crate) fn wait_layout(waiting: Vec<Waiting>) {
@@ -97,7 +109,7 @@ pub fn flush() {
     loop {
         let mut dirty: Vec<Rc<Instance>> =
             SCHEDULE.with(|s| s.dirty.take()).iter().filter_map(Weak::upgrade).filter(|i| i.is_dirty()).collect();
-        if dirty.is_empty() && SCHEDULE.with(|s| s.layout.borrow().is_empty()) {
+        if dirty.is_empty() && SCHEDULE.with(|s| s.insertion.borrow().is_empty() && s.layout.borrow().is_empty()) {
             break;
         }
         rounds += 1;
@@ -114,8 +126,11 @@ pub fn flush() {
                 }
             }
         });
-        let layout = SCHEDULE.with(|s| s.layout.take());
-        rx::batch(|| run_effects(&layout));
+        let (insertion, layout) = SCHEDULE.with(|s| (s.insertion.take(), s.layout.take()));
+        rx::batch(|| {
+            run_effects(&insertion);
+            run_effects(&layout);
+        });
     }
     SCHEDULE.with(|s| s.flushing.set(false));
 }
