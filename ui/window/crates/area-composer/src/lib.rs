@@ -4,6 +4,7 @@
 
 pub mod components;
 pub mod hooks;
+pub mod textarea;
 pub mod typing;
 pub mod utils;
 

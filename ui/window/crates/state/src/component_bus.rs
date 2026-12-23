@@ -109,6 +109,20 @@ pub struct FocusTextarea {
     pub channel: Option<Id>,
     pub enter_keyboard_mode: bool,
 }
+/// A GIF picked in the picker.
+#[derive(Clone, PartialEq, Debug)]
+pub struct GifSelect {
+    /// `resolveShareUrl`
+    pub share_url: base::Str,
+    pub auto_send: bool,
+}
+#[derive(Clone, PartialEq, Debug)]
+pub struct MemeSelect {
+    pub meme: Rc<base::wire::FavoriteMeme>,
+    /// `buildShareUrl`, when it came from a GIF provider.
+    pub share_url: Option<base::Str>,
+    pub auto_send: bool,
+}
 #[derive(Clone, PartialEq, Debug)]
 pub struct SettingsTab {
     pub tab: base::Str,
@@ -131,9 +145,11 @@ buses! {
     /// The channel and the message that is edited in it.
     EDITING_EXPRESSION_PICKER_TAB_TOGGLE((Id, Id, ExpressionTab));
     EXPRESSION_PICKER_TAB_TOGGLE((Id, ExpressionTab));
+    FAVORITE_MEME_SELECT(MemeSelect);
     FOCUS_BOTTOMMOST_MESSAGE(());
     FOCUS_TEXTAREA(FocusTextarea);
     FORCE_JUMP_TO_PRESENT(());
+    GIF_SELECT(GifSelect);
     INBOX_OPEN(());
     /// The person.
     INSERT_MENTION(Id);
@@ -147,6 +163,7 @@ buses! {
     SCROLL_PAGE_UP(());
     SOUNDBOARD_TOGGLE(());
     STICKER_PICKER_RERENDER(());
+    STICKER_SELECT(std::rc::Rc<crate::expressions::guild_sticker::GuildSticker>);
     /// The channel; `None`: this composer is of another one. Otherwise whether it began.
     TEXTAREA_SEND_VOICE_MESSAGE(Id) -> Option<bool>;
     /// The channel; did the composer close something of its own (a reply, for one)?
