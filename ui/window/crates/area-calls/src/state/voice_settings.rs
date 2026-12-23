@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/state/VoiceSettings.ts
 
-// How a call is shown, and what the menus of the control bar set. Sound, camera and screen sharing are set in Relay
-// itself (`relay/settings/voice`): what these menus choose is only kept, as in the present window. The rest belongs to
-// the browser's voice engine; what stands stored is left as it is.
+// How a call is shown, and the chosen camera. Sound is Relay's own (`relay_devices`, `relay_call_audio`). The rest belongs
+// to the browser's voice engine; what stands stored is left as it is.
 
 use base::Str;
 use host::storage::app;
@@ -58,20 +57,6 @@ impl DeviceSetting {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum VolumeSetting {
-    Input,
-    Output,
-}
-impl VolumeSetting {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Input => "inputVolume",
-            Self::Output => "outputVolume",
-        }
-    }
-}
-
 pub const VOICE_VOLUME_MAX_PERCENT: f64 = 200.0;
 pub fn clamp_voice_volume_percent(value: f64) -> f64 {
     if value.is_finite() { value.clamp(0.0, VOICE_VOLUME_MAX_PERCENT) } else { 100.0 }
@@ -109,40 +94,11 @@ impl VoiceSettings {
     pub fn set_device(&self, which: DeviceSetting, id: &Str) {
         self.update(&[(which.name(), id.as_str().into())]);
     }
-    pub fn volume(&self, which: VolumeSetting) -> f64 {
-        clamp_voice_volume_percent(self.number(which.name(), 100.0))
-    }
-    pub fn set_volume(&self, which: VolumeSetting, percent: f64) {
-        self.update(&[(which.name(), clamp_voice_volume_percent(percent).into())]);
-    }
     pub fn hide_stream_preview(&self) -> bool {
         self.0.with(|all| all.get("hideStreamPreview").and_then(Value::as_bool)).unwrap_or(false)
     }
     pub fn show_connection_volume_controls(&self) -> bool {
         self.0.with(|all| all.get("showConnectionVolumeControls").and_then(Value::as_bool)).unwrap_or(false)
-    }
-    /// How a microphone is treated: `voice`, `studio` or `custom`, chosen for each microphone by its label.
-    pub fn voice_processing_mode(&self, device_label: Option<&str>) -> Str {
-        let known = |mode: &str| matches!(mode, "voice" | "studio" | "custom");
-        let by_label = device_label.filter(|label| !label.is_empty()).and_then(|label| {
-            self.0.with(|all| all.get("voiceProcessingModeByDeviceLabel")?.get(label)?.as_str().map(str::to_owned))
-        });
-        match by_label.filter(|mode| known(mode)) {
-            Some(mode) => mode.into(),
-            None => Some(self.text("voiceProcessingMode", "voice")).filter(|mode| known(mode)).unwrap_or("voice".into()),
-        }
-    }
-    /// The present window forgets the oldest of more than 16 microphones; here all stay.
-    pub fn set_voice_processing_mode(&self, device_label: Option<&str>, mode: &str) {
-        let Some(label) = device_label.filter(|label| !label.is_empty()) else {
-            return self.update(&[("voiceProcessingMode", mode.into())]);
-        };
-        let mut by_label: Vec<(String, Value)> = self.0.with(|all| {
-            let modes = all.get("voiceProcessingModeByDeviceLabel").and_then(Value::as_object);
-            modes.into_iter().flatten().filter(|(of, _)| *of != label).map(|(of, mode)| (of.clone(), mode.clone())).collect()
-        });
-        by_label.push((label.to_owned(), mode.into()));
-        self.update(&[("voiceProcessingModeByDeviceLabel", Value::Object(by_label.into_iter().collect()))]);
     }
     pub fn set(&self, setting: ViewSetting, value: bool) {
         let (name, _, persists) = setting.about();

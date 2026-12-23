@@ -46,6 +46,11 @@ impl RelayAudioSettings {
     pub fn open(&'static self) {
         self.live.borrow_mut().get_or_insert_with(|| {
             relay::on_topic("audio", |value| {
+                if value.is_null() {
+                    // Something outside this page changed the settings: read them again.
+                    view::spawn(self.run("audio.settings.get", Value::Null));
+                    return;
+                }
                 if let Ok(event) = AudioLiveEvent::deserialize(value) {
                     self.told(event);
                 }
