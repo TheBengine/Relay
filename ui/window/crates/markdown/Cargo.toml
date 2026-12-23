@@ -9,6 +9,7 @@ base.workspace = true
 css.workspace = true
 host.workspace = true
 icons.workspace = true
+markdown_ast.workspace = true
 rx.workspace = true
 state.workspace = true
 ui.workspace = true
@@ -16,3 +17,6 @@ view.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 web-sys.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
