@@ -14,5 +14,5 @@ for branch in "$@"; do
 done
 cargo check -q --target wasm32-unknown-unknown --workspace 2>&1 | grep -E '^(warning|error)' | sort | uniq -c | sort -rn | head -20 || true
 cargo check -q --target wasm32-unknown-unknown --workspace 2>/dev/null
-cargo test -q --workspace --exclude tests-page --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c
+cargo test -q --workspace --exclude tests-page --exclude tests-keys --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c
 git push -q

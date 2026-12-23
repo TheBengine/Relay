@@ -107,6 +107,65 @@ pub fn Row(
 - `i18n._(msg)`/`t`: the window is English only, so the English text stands in the code:
   `tr!("Community owner")`, `tr!("{count, plural, one {# member} other {# members}}", count = n)`.
 
+## Forms
+
+`react-hook-form` is `ui::components::form::use_form`; the values are a struct, a field of it is `field!(name)`.
+
+```rust
+#[derive(Clone, PartialEq, Default)]
+struct Inputs { name: String, is_open: bool }
+
+let form = use_form(|| Inputs { name: guild.name.clone(), is_open: false });       // useForm({defaultValues}); `Copy`
+let is_open = form.control(field!(is_open), Rules::new());                          // <Controller name="isOpen">
+let submit = move |values: Inputs| work(async move {
+    if let Err(error) = save(values).await {
+        form.set_error("name", FieldError::server(error.message));                  // setError('name', {type: 'server', message})
+    }
+});
+jsx! {
+    <Form onSubmit={form.submit(submit)} aria-label={tr!("Edit")}>                  // <Form form={form} onSubmit={submit}>
+        <Input {..form.register(field!(name), Rules::new().required(tr!("Name it")).max_length(100, tr!("Too long")))}
+            label={tr!("Name")} error={form.error("name")} />
+        <Switch label={tr!("Open")} value={is_open.value} onChange={is_open.on_change} />
+    </Form>
+    <Button submitting={form.is_submitting()} disabled={!form.is_dirty()}           // formState.isSubmitting, isDirty
+        onClick={move || view::spawn(form.handle_submit(Callback::new(submit)))}>...</Button>
+}
+```
+
+`watch` -> `form.watch(field!(name))`; `getValues` -> `form.values()`; `setValue(.., {shouldDirty: true})` ->
+`form.set_value(field!(name), text, SetValue::DIRTY)`; `reset(values)` -> `form.reset(values)`; `reset()` ->
+`form.reset_to_defaults()`. `useRemoteFormReset` -> `use_remote_form_reset`. `register` is for text, `control` for the rest.
+A prop that is an async function is `Callback<A, Work>`, given as `|a| work(async move { ... })`.
+## Menus
+
+- A menu that is JSX in the source is `<MenuGroup>`, `<MenuItem>`, `<SubMenu>` ... of `ui::action_menu`, with the same props.
+  It is opened with `ui::commands::context_menu_commands`: `open_from_event(&e, move || jsx!(<GuildMenu guild={&guild} />), Default::default())`;
+  `move |on_close: Callback| ...` where an item closes it itself.
+- A menu that is data (`*MenuData.tsx`, `MenuGroupType`) is `MenuData`, a list of groups. `menu_group!` takes entries,
+  `Option`s and lists of them, so `cond && {...}` is `cond.then(|| ...)`:
+
+```rust
+pub fn channel_menu(channel: &Rc<Channel>, muted: bool) -> MenuData {
+    vec![
+        menu_group![
+            MenuEntry::action(tr!("Edit channel"), with!((channel) move || edit(&channel))).icon(jsx!(<EditIcon size={20} />)),
+            can_pin(channel).then(|| MenuEntry::action(tr!("Pin"), pin).hint(tr!("For everyone"))),
+            MenuEntry::submenu(tr!("Notifications"), menu_group![
+                MenuEntry::radio(tr!("All messages"), !muted, || set_muted(false)),
+                MenuEntry::radio(tr!("Nothing"), muted, || set_muted(true)),
+            ]),
+            MenuEntry::checkbox(tr!("Hide names"), hidden, move |on| hide(on)),
+            MenuEntry::slider(tr!("Volume"), volume, 0.0..=200.0, set_volume).step(5.0),
+        ],
+        menu_group![MenuEntry::action(tr!("Delete"), delete).icon(jsx!(<DeleteIcon size={20} />)).danger()],
+    ]
+}
+// jsx! { <DataMenuRenderer groups={channel_menu(&channel, muted)} excludeLabels={vec![tr!("Pin")]} /> }
+```
+
+- The label for typing to an item is the text among its children. A component has none there: use `MenuItemPrimitive` with a `label` then.
+
 ## Stores
 
 ```rust

@@ -33,6 +33,9 @@ impl Pattern {
         let mut given = pathname.strip_prefix('/')?.split('/');
         let mut found = Vec::new();
         for wanted in pattern.strip_prefix('/')?.split('/') {
+            if wanted == "*" {
+                return given.next().is_some().then(|| Params(found.into()));
+            }
             let Some(name) = wanted.strip_prefix(':') else {
                 if given.next() != Some(wanted) {
                     return None;
@@ -58,6 +61,13 @@ impl Pattern {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn star_takes_the_rest() {
+        let any = Pattern::new(Some("/channels/*"));
+        assert!(any.exec("/channels/@me").is_some() && any.exec("/channels/1/2").is_some());
+        assert!(any.exec("/channels").is_none() && any.exec("/login").is_none());
+    }
 
     fn run(pattern: &'static str, path: &str) -> Option<Vec<(&'static str, String)>> {
         Pattern::new(Some(pattern)).exec(path).map(|p| p.0.iter().map(|(n, v)| (*n, v.to_string())).collect())

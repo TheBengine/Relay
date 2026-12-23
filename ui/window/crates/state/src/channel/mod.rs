@@ -11,6 +11,7 @@ pub mod channel_frecency;
 pub mod channel_frecency_calculator;
 pub mod channel_message_descriptors;
 pub mod channel_ordering;
+pub mod channel_organization;
 pub mod channel_pins;
 pub mod channel_sticker;
 pub mod channel_utils;

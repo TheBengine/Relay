@@ -15,8 +15,12 @@ const servers = await Promise.all(folders.map(dir => new Promise(done => { const
 const state = () => { const root = document.querySelector('[data-channel-textarea]'); if (!root) return 'no field';
 	const place = (node, offset) => { if (!root.contains(node)) return 'outside'; const at = []; for (let n = node; n !== root; n = n.parentNode) at.unshift([...n.parentNode.childNodes].indexOf(n)); return at.join('.') + ':' + offset; };
 	const s = getSelection(); const texts = []; const walk = n => { for (const c of n.childNodes) c.nodeType === 3 ? texts.push(c.data) : walk(c); }; walk(root);
-	return {html: document.querySelector('main').innerHTML, texts, selection: s.rangeCount ? place(s.anchorNode, s.anchorOffset) + ' ' + place(s.focusNode, s.focusOffset) : 'none', focused: document.activeElement === root,
-		value, range: handle.current.getSelection(), before: handle.current.getTextUpToCursor(), log: log.splice(0)}; };
+	// Attributes by name; class names as they stand in the .module.css file.
+	const draw = n => n.nodeType === 3 ? n.data : `<${n.localName}${[...n.attributes].filter(a => a.name !== 'data-focus-ring-managed').map(a => ` ${a.name}="${a.name === 'class' ? a.value.replace(/[\w-]+\.module__(\w+?)___\w+/g, '$1') : a.value}"`).sort().join('')}>${[...n.childNodes].map(draw).join('')}</>`;
+	// A slot's state is JSON in the id; the order of its names tells nothing.
+	const id = t => t.replace(/^slash-slot-state:(.*)$/s, (_, json) => 'slot ' + JSON.stringify(Object.entries(JSON.parse(decodeURIComponent(json))).sort()));
+	return {html: [...document.querySelector('main').childNodes].map(draw).join(''), texts, selection: s.rangeCount ? place(s.anchorNode, s.anchorOffset) + ' ' + place(s.focusNode, s.focusOffset) : 'none', focused: document.activeElement === root,
+		value: value && {...value, segments: value.segments.map(s => ({...s, id: id(s.id)}))}, range: handle.current.getSelection(), before: handle.current.getTextUpToCursor(), log: log.splice(0)}; };
 
 const words = ['hi', 'Hello', '**b', 'x** ', '*i*', '__u__', '~~s~~', '||sp||', '`c`', '```', '> ', '# ', '-# ', '@everyone', '@here ', ':smile:', ':heart: ', ' ', '  ', 'æøå', '😀', '👨‍👩‍👧', 'https://a.dk/x ', '[l](https://b.dk)', '\\*', '<@1>', '- a', '1. b', '@silent ', '\t', '||', '`', '*', '_', 'שלום', 'é'];
 const emoji = {kind: 'standardEmoji', name: 'smile', surrogate: '😄', url: null, display: ':smile:'};
@@ -56,24 +60,26 @@ const act = async (p, [kind, ...a]) => { switch (kind) {
 	default: throw Error(kind);
 } };
 
-const browser = await chromium.launch(); const failures = []; let ran = 0;
-const open = async (server, seed) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); p.cdp = await context.newCDPSession(p);
+// The clipboard belongs to the whole browser, so every page has one of its own.
+const browsers = []; const failures = [], broken = []; let ran = 0;
+const open = async (server, browser) => { const context = await browser.newContext({viewport: {width: 420, height: 400}, permissions: ['clipboard-read', 'clipboard-write'], locale: 'en-GB'}), p = await context.newPage(); p.setDefaultTimeout(5000); p.errors = []; p.on('pageerror', e => p.errors.push(e.stack)); p.on('console', m => m.type() === 'error' && p.errors.push(m.text())); if (process.env.LOG) p.on('console', m => m.type() === 'log' && console.log('AB'[servers.indexOf(server)], m.text())); p.cdp = await context.newCDPSession(p);
 	if (coverage) await p.coverage.startJSCoverage({resetOnNavigation: false}); await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.waitForFunction(() => window.ready); await p.evaluate(() => ready);
 	await p.evaluate(() => { mount({initialValue: '', emojis: true}); handle.current.focus(); }); return p; };
-const settle = p => p.evaluate(() => new Promise(r => setTimeout(r, 8)));
-const diff = (a, b) => { const out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const [x, y] = [JSON.stringify(a[k]), JSON.stringify(b[k])]; if (x !== y) out.push(`   ${k}\n     A ${x}\n     B ${y}`); } return out; };
+// After the mouse the browser may move the focus and the selection a little later.
+const settle = (p, kind) => p.evaluate(ms => new Promise(r => setTimeout(r, ms)), kind === 'click' || kind === 'drag' || kind === 'blur' ? 40 : 8);
+const diff = (a, b) => { const out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const [x, y] = [JSON.stringify(a[k]), JSON.stringify(b[k])]; if (x === y) continue; let at = 0; while (x?.[at] === y?.[at] && at < x?.length) at++; const cut = t => (at > 60 ? '…' : '') + t?.slice(Math.max(0, at - 60), at + 160); out.push(`   ${k}\n     A ${cut(x)}\n     B ${cut(y)}`); } return out; };
 const covered = [];
-const run = async seed => { const r = random(seed * 7919), pages = await Promise.all(servers.map(s => open(s, seed))), done = [];
+const run = async (seed, own) => { const r = random(seed * 7919), pages = await Promise.all(servers.map((s, i) => open(s, own[i]))), done = [];
 	try { for (let i = 0; i < steps; i++) { const step = pick(r); done.push(JSON.stringify(step)); if (process.env.TRACE) console.log(seed, i, done.at(-1));
-		// one after the other: the clipboard belongs to the whole browser
-		const seen = []; for (const p of pages) { await act(p, step).catch(e => p.errors.push('step: ' + e.message.split('\n')[0])); await settle(p); seen.push({...await p.evaluate(state), errors: p.errors.splice(0).map(e => folders.length > 1 && e.startsWith('step') ? e : e.slice(0, 1500))}); }
+		const seen = await Promise.all(pages.map(async p => { await act(p, step).catch(e => p.errors.push('step: ' + e.message.split('\n')[0])); await settle(p, step[0]); return {...await p.evaluate(state), errors: p.errors.splice(0).map(e => folders.length > 1 && e.startsWith('step') ? e : e.slice(0, 1500))}; }));
 		const what = pages.length > 1 ? diff(...seen) : seen[0].errors; if (show && Number(show) === seed) console.log(done.at(-1) + '\n   ' + JSON.stringify(seen[0])); ran++;
+		// The present field gives up when half a slash command was deleted; the Rust one goes on.
+		if (pages.length > 1 && seen[0].errors.some(e => e.includes('Invariant failed')) && !seen[1].errors.length) { broken.push(seed); break; }
 		if (what.length) { failures.push(seed); console.log(`seed ${seed} step ${i} after\n   ${done.slice(-8).join('\n   ')}\n${what.join('\n').slice(0, 3000)}`); break; } } }
 	catch (e) { failures.push(seed); console.log(`seed ${seed}: ${e.message}`); }
 	if (coverage) covered.push(...await pages[0].coverage.stopJSCoverage()); await Promise.all(pages.map(p => p.context().close())); };
-// The clipboard is shared, so seeds that run side by side get a browser of their own.
 const queue = Array.from({length: to - from + 1}, (_, i) => from + i); const started = Date.now();
-await Promise.all(Array.from({length: Math.min(jobs, queue.length)}, async () => { while (queue.length) await run(queue.shift()); }));
+await Promise.all(Array.from({length: Math.min(jobs, queue.length)}, async () => { const own = await Promise.all(servers.map(() => chromium.launch())); browsers.push(...own); while (queue.length) await run(queue.shift(), own); }));
 if (coverage) { const file = covered.filter(c => c.url.endsWith('/entry.js')), hits = new Map(); for (const c of file) for (const f of c.functions) { const g = f.ranges[0], key = g.startOffset + '-' + g.endOffset; hits.set(key, [f.functionName, (hits.get(key)?.[1] ?? 0) + g.count]); } fs.writeFileSync(coverage, JSON.stringify([...hits])); }
-console.log(`${ran} steps, ${failures.length} of ${to - from + 1} runs failed${failures.length ? ': ' + failures.join(' ') : ''} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
-await browser.close(); servers.forEach(s => s.close()); process.exit(failures.length ? 1 : 0);
+console.log(`${ran} steps, ${failures.length} of ${to - from + 1} runs failed${broken.length ? `, ${broken.length} ended where the present field breaks (${broken.sort((a, b) => a - b).join(' ')})` : ''}${failures.length ? ': ' + failures.join(' ') : ''} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+await Promise.all(browsers.map(b => b.close())); servers.forEach(s => s.close()); process.exit(failures.length ? 1 : 0);

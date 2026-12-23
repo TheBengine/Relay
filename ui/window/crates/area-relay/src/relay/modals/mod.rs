@@ -2,11 +2,22 @@
 
 //! The dialogs only Relay has.
 
+// For the settings pages, which wait for the settings window.
+#[expect(dead_code)]
+mod backup_viewer_modal;
 mod flow_modal;
+mod group_invitations_modal;
+mod sound_setup_modal;
+mod squads_modal;
+#[expect(dead_code)]
 mod typed_confirm_modal;
+mod verify_security_code_modal;
 
 pub use flow_modal::FlowModal;
-pub use typed_confirm_modal::{Typed, TypedConfirmModal};
+pub use group_invitations_modal::GroupInvitationsModal;
+pub use sound_setup_modal::SoundSetupModal;
+pub use squads_modal::SquadsModal;
+pub use verify_security_code_modal::VerifySecurityCodeModal;
 
 /// Whether any window lies over the page.
 pub fn is_any_open() -> bool {

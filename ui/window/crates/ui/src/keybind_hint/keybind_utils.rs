@@ -1,43 +1,67 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/input/utils/KeybindUtils.ts: what a key cap needs. How the
-// settings write a combination (formatKeyCombo, formatAriaKeyShortcut) is not here.
+// settings write a combination (formatKeyCombo, formatAriaKeyShortcut) is in state::input::keybind_utils.
 
 use base::tr;
+use serde::{Deserialize, Serialize};
 use view::Str;
 
-/// `KeyCombo` of InputKeybind.ts, as far as it is shown.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
+/// `KeyCombo` of InputKeybind.ts, also as it is stored.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct KeyCombo {
     pub key: Str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Str>,
+    #[serde(skip_serializing_if = "is_false")]
     pub ctrl_or_meta: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub ctrl: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub alt: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub shift: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub meta: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub global: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mouse_button: Option<i32>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub modifier_only: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub both_sides: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gamepad_button: Option<u32>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl KeyCombo {
-    pub(crate) fn has_key(&self) -> bool {
+    pub fn has_key(&self) -> bool {
         !self.key.is_empty() || self.code.as_ref().is_some_and(|code| !code.is_empty())
     }
 }
 
-pub(crate) fn is_shift_key_name(key: &str) -> bool {
+pub fn is_shift_key_name(key: &str) -> bool {
     matches!(key, "Shift" | "ShiftLeft" | "ShiftRight")
 }
-fn is_control_key_name(key: &str) -> bool {
+pub fn is_control_key_name(key: &str) -> bool {
     matches!(key, "Control" | "ControlLeft" | "ControlRight")
 }
-fn is_alt_key_name(key: &str) -> bool {
+pub fn is_alt_key_name(key: &str) -> bool {
     matches!(key, "Alt" | "AltLeft" | "AltRight")
 }
-fn is_meta_key_name(key: &str) -> bool {
+pub fn is_meta_key_name(key: &str) -> bool {
     matches!(key, "Meta" | "MetaLeft" | "MetaRight")
 }
 
 /// `KeyA` is `A`, `Digit1` is `1`.
-pub(crate) fn letter_or_digit(key: &str) -> Option<&str> {
+pub fn letter_or_digit(key: &str) -> Option<&str> {
     let one = |start, is: fn(&u8) -> bool| key.strip_prefix(start).filter(|rest| rest.len() == 1 && rest.bytes().all(|c| is(&c)));
     one("Key", u8::is_ascii_uppercase).or_else(|| one("Digit", u8::is_ascii_digit))
 }

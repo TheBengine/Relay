@@ -1,48 +1,88 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/ui/stepped_carousel/SteppedCarousel.tsx and SteppedCarouselStateMachine.ts
+// From fluxer_app/src/features/ui/stepped_carousel/SteppedCarousel.tsx
 
+use super::stepped_carousel_state_machine::{resolve_height, Event, Given, Height, Snapshot};
 use css::SteppedCarousel as styles;
-use ui_base::accessibility::accessibility;
-use ui_base::motion::{self, AnimatePresence, Ease, PresenceMode, Transition};
+use ui_base::motion::{self, AnimatePresence, Ease, PresenceMode, Target, Transition, Val};
 use ui_base::target;
 use view::prelude::*;
-use web::FocusOptions;
 
-const SLIDE_DISTANCE_PX: f64 = 24.0;
-const FOCUSABLE_SELECTOR: &str = "[data-step-focus=\"true\"],input:not([type=\"hidden\"]):not([disabled]):not([tabindex=\"-1\"]),button:not([disabled]):not([tabindex=\"-1\"]),a[href]:not([tabindex=\"-1\"]),select:not([disabled]):not([tabindex=\"-1\"]),textarea:not([disabled]):not([tabindex=\"-1\"]),[tabindex]:not([tabindex=\"-1\"])";
+const SLIDE_DISTANCE_PX: i32 = 24;
+const FOCUSABLE: &str = "[data-step-focus=\"true\"],\
+    input:not([type=\"hidden\"]):not([disabled]):not([tabindex=\"-1\"]),\
+    button:not([disabled]):not([tabindex=\"-1\"]),\
+    a[href]:not([tabindex=\"-1\"]),\
+    select:not([disabled]):not([tabindex=\"-1\"]),\
+    textarea:not([disabled]):not([tabindex=\"-1\"]),\
+    [tabindex]:not([tabindex=\"-1\"])";
 
-fn slide_offset(direction: i32) -> f64 {
-    f64::from(direction.signum()) * SLIDE_DISTANCE_PX
+fn prefers_reduced_motion() -> bool {
+    let query = dom::window().match_media("(prefers-reduced-motion)").ok().flatten();
+    query.is_some_and(|query| query.matches())
 }
 
-#[derive(Clone, PartialEq)]
-struct Shown {
+fn is_right_to_left() -> bool {
+    dom::document().document_element().and_then(|html| html.get_attribute("dir")).as_deref() == Some("rtl")
+}
+
+/// Meeting a request for focus and measuring belong to the pane that is there, so each step is a pane of its own.
+#[component]
+fn Pane(
     step: Str,
-    steps: Vec<Str>,
-    direction: i32,
+    slide_direction: i32,
+    reduced_motion: bool,
     focus_on_step_change: bool,
-    focus_request: u32,
-}
-
-impl Shown {
-    /// The same with what the parent says now.
-    fn told(&self, step: Str, steps: Vec<Str>, direction: Option<i32>, focus_on_step_change: bool) -> Self {
-        let place = |of: &Str| steps.iter().position(|step| step == of).map(|at| at as i32);
-        let way = match (place(&step), place(&self.step)) {
-            (Some(now), Some(before)) => now - before,
-            _ => 0,
-        };
-        let asks = focus_on_step_change && (self.step != step || !self.focus_on_step_change);
-        Self {
-            direction: direction.unwrap_or(if step == self.step { self.direction } else { way }),
-            focus_request: self.focus_request + u32::from(asks),
-            step,
-            steps,
-            focus_on_step_change,
+    /// The last request for focus, and the last one that was met.
+    focus_request: Ref<(u32, u32)>,
+    on_step_shown: Callback<Str>,
+    on_measure: Callback<HtmlElement>,
+    children: Node,
+) -> Node {
+    let pane = use_ref(|| None::<HtmlElement>);
+    use_layout_effect((), move || {
+        let element = pane.get()?;
+        let (asked, met) = focus_request.get();
+        if asked != met {
+            focus_request.set((asked, asked));
+            if !element.contains(dom::document().active_element().as_deref()) {
+                let inside = element.query_selector(FOCUSABLE).ok().flatten();
+                let target = inside.and_then(|inside| inside.dyn_into().ok()).unwrap_or_else(|| element.clone());
+                let options = web::FocusOptions::new();
+                options.set_prevent_scroll(true);
+                let _ = target.focus_with_options(&options);
+            }
         }
+        on_step_shown.call(step);
+        let watched = element.clone();
+        Some(ResizeWatch::new(&[&watched], move |_| on_measure.call(element.clone())))
+    });
+    let away = |direction: i32| -> Target {
+        let x = if reduced_motion { 0 } else { direction.signum() * SLIDE_DISTANCE_PX };
+        target! { "opacity" => 0, "x" => x }
+    };
+    let (enter, mut center, mut exit) =
+        (away(slide_direction), target! { "opacity" => 1, "x" => 0 }, away(-slide_direction));
+    if !reduced_motion {
+        center = center.with_transition(Transition::spring(520.0, 42.0).mass(0.7));
+        exit = exit.with_transition(Transition::tween(0.08).ease(Ease::EaseIn));
+    }
+    jsx! {
+        <motion::Div
+            ref={pane}
+            className={styles::pane}
+            initial={enter}
+            animate={center}
+            exit={exit}
+            transition={reduced_motion.then(Transition::none)}
+            tabIndex={focus_on_step_change.then_some(-1)}
+            data-flx="ui.stepped-carousel.pane"
+        >
+            {children}
+        </motion::Div>
     }
 }
 
+/// Shows one step of several; the next one slides in from the side it lies on, and the height follows.
 #[component]
 pub fn SteppedCarousel(
     step: Str,
@@ -54,96 +94,71 @@ pub fn SteppedCarousel(
     aria_label: Option<Str>,
     #[rest] rest: Attrs,
 ) -> Node {
-    let still = accessibility().use_reduced_motion();
-    let shown = use_ref(|| Shown {
-        step: step.clone(),
-        steps: steps.clone(),
-        direction: direction.unwrap_or(0),
-        focus_on_step_change,
-        focus_request: 0,
-    });
-    shown.update(|shown| {
-        let turned = direction.is_some_and(|direction| direction != shown.direction);
-        if shown.step != step || shown.focus_on_step_change != focus_on_step_change || turned || shown.steps != steps {
-            *shown = shown.told(step.clone(), steps, direction, focus_on_step_change);
+    let reduced_motion = use_memo((), prefers_reduced_motion);
+    let given = Given { step, steps, direction, focus_on_step_change };
+    let snapshot = use_state(with!((given) move || Snapshot::new(given)));
+    let mut shown = snapshot.get();
+    if shown.differs_from(&given) {
+        shown = shown.after(Event::PropsChanged(given));
+        snapshot.set(shown.clone());
+    }
+    let slide_direction = if is_right_to_left() { -shown.direction } else { shown.direction };
+    let focus_request = use_ref(|| (0, 0));
+    focus_request.update(|request| request.0 = shown.focus_request_id);
+    let tell = use_latest(move |step: Str| {
+        if let Some(on_step_shown) = &on_step_shown {
+            on_step_shown.call(step);
         }
     });
-    let model = shown.get();
-    let height = use_state(|| None::<f64>);
-    let pane = use_ref(|| None::<HtmlElement>);
-    let focused = use_ref(|| 0u32);
-    let request = model.focus_request;
-    // The pane of a step that is still leaving is not this one.
-    let place = use_callback((), move |node: Option<web::Element>| {
-        if let Some(node) = node {
-            pane.set(Some(node.unchecked_into()));
+    let measure = use_latest(move |pane: HtmlElement| {
+        let (offset_height, scroll_height) = (pane.offset_height(), pane.scroll_height());
+        let now = untracked(|| snapshot.get());
+        if now.content_height != resolve_height(offset_height, scroll_height) {
+            snapshot.set(now.after(Event::Measured { offset_height, scroll_height }));
         }
     });
-    use_layout_effect(model.step.clone(), with!((step) move || {
-        let node = pane.get();
-        if let Some(node) = &node {
-            if request != focused.get() {
-                focused.set(request);
-                if !node.contains(dom::document().active_element().as_deref()) {
-                    let first = node.query_selector(FOCUSABLE_SELECTOR).ok().flatten();
-                    let options = FocusOptions::new();
-                    options.set_prevent_scroll(true);
-                    let _ = first.map_or(node.clone(), |first| first.unchecked_into()).focus_with_options(&options);
-                }
-            }
-            if let Some(told) = &on_step_shown {
-                told.call(step);
-            }
-        }
-        node.map(|node| {
-            let watched = node.clone();
-            ResizeWatch::new(&[&watched], move |_| {
-                let measured = f64::from(node.offset_height().max(node.scroll_height()));
-                height.set((measured > 0.0).then_some(measured));
-            })
-        })
-    }));
-    let offset = if still { 0.0 } else { slide_offset(model.direction) };
-    let away = Transition::tween(0.08).ease(Ease::EaseIn);
-    let height = match height.get() {
-        Some(height) => target! { "height" => height },
-        None => target! { "height" => "auto" },
+    let height = match shown.content_height {
+        Height::Auto => Val::from("auto"),
+        Height::Px(height) => Val::from(height),
     };
-    let named = aria_label.is_some();
+    let transition = if reduced_motion { Transition::none() } else { Transition::spring(460.0, 40.0).mass(0.7) };
+    let named = aria_label.as_ref().is_some_and(|label| !label.is_empty());
     jsx! {
         <motion::Div
             className={styles::container}
-            animate={height}
-            transition={if still { Transition::none() } else { Transition::spring(460.0, 40.0).mass(0.7) }}
+            animate={target! { "height" => height }}
+            transition={transition}
             aria-label={aria_label}
             role={named.then_some("group")}
             data-flx="ui.stepped-carousel.container"
             {..rest}
         >
-            <AnimatePresence mode={PresenceMode::Wait} initial={false}>
-                <motion::Div
-                    key={model.step.clone()}
-                    ref={place}
-                    className={styles::pane}
-                    initial={target! { "opacity" => 0, "x" => offset }}
-                    animate={target! { "opacity" => 1, "x" => 0 }}
-                    exit={target! { "opacity" => 0, "x" => -offset }.with_transition(if still { Transition::none() } else { away })}
-                    transition={if still { Transition::none() } else { Transition::spring(520.0, 42.0).mass(0.7) }}
-                    tabIndex={focus_on_step_change.then_some(-1)}
-                    data-flx="ui.stepped-carousel.pane"
+            // TODO: the source gives `custom={slideDirection}`, so that the step that leaves knows the way
+            // of the one that comes. `AnimatePresence` has no `custom` yet: it leaves the way it came.
+            <AnimatePresence mode={PresenceMode::Wait} initial={false} data-flx="ui.stepped-carousel.stepped-carousel.animate-presence">
+                <Pane
+                    key={&shown.step}
+                    step={shown.step.clone()}
+                    slide_direction={slide_direction}
+                    reduced_motion={reduced_motion}
+                    focus_on_step_change={focus_on_step_change}
+                    focus_request={focus_request}
+                    on_step_shown={tell}
+                    on_measure={measure}
                 >
                     {children}
-                </motion::Div>
+                </Pane>
             </AnimatePresence>
         </motion::Div>
     }
 }
 
+/// The buttons under a step.
 #[component]
 pub fn SteppedCarouselActions(children: Node, class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
-    jsx! {
-        <flx-ui-stepped-carousel-actions className={cx!["flx-element", styles::actions, class_name]} data-flx="ui.stepped-carousel.actions" {..rest}>
-            {children}
-        </flx-ui-stepped-carousel-actions>
-    }
+    let attrs = Attrs::new()
+        .set("class", cx!["flx-element", styles::actions, class_name])
+        .set("data-flx", "ui.stepped-carousel.actions")
+        .merge(rest);
+    Node::element("flx-ui-stepped-carousel-actions", None, attrs, vec![children])
 }

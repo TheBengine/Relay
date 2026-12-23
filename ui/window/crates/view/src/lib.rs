@@ -30,7 +30,7 @@ pub use events::*;
 pub use hooks::*;
 pub use instance::Root;
 pub use node::*;
-pub use schedule::{flush, flush_sync, flush_with_effects};
+pub use schedule::{before_changes, flush, flush_sync, flush_with_effects};
 pub use takes::TakesAttrs;
 pub use text::Str;
 pub use view_macro::{component, jsx};

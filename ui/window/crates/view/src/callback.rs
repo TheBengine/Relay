@@ -122,12 +122,18 @@ impl LazyText {
 macro_rules! lazy_texts {
     ($($ty:ty)*) => {$(
         impl IntoProp<LazyText, AsText> for $ty { fn into_prop(self) -> LazyText { LazyText::Text(self.into()) } }
+        impl IntoProp<Option<LazyText>, AsText> for $ty { fn into_prop(self) -> Option<LazyText> { Some(LazyText::Text(self.into())) } }
     )*};
 }
 lazy_texts!(&'static str String &String Str &Str);
 impl<F: Fn() -> crate::Node + 'static> IntoProp<LazyText, AsPlainFn> for F {
     fn into_prop(self) -> LazyText {
         LazyText::Make(Callback::new(move |()| self()))
+    }
+}
+impl<F: Fn() -> crate::Node + 'static> IntoProp<Option<LazyText>, AsPlainFn> for F {
+    fn into_prop(self) -> Option<LazyText> {
+        Some(self.into_prop())
     }
 }
 impl IntoProp<LazyText, AsFn> for Callback<(), crate::Node> {
