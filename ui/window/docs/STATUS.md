@@ -203,7 +203,8 @@
   give themselves, voice settings of a channel, vanity addresses, a sticker's description and tags, "Purge", "Allow cloning".
 - The activity log: Relay sends neither changes, options nor reasons, so no line opens. Of the 3,000 lines that word changes only the
   sentences remain that come out of who, what and which. When Relay starts to send changes, those have to be written.
-- Emojis are always a list; nothing in the source sets the grid. A new name is sent once (the source sends it twice).
+- Emojis are always a list; nothing in the source sets the grid. A new name is sent once. The source sends it twice and then once more with the old
+  name, and may say "Couldn't rename this emoji" although it did (seen in the present window with `scripts/compare-live.sh manage/`).
 - Settings windows are pushed `of_type`, which keeps them drawn behind the windows they open.
 - The slots of the age gates (`MATURE_CONTENT_GATE`, `ASK_CHANNEL_GATE`, `CHANNEL_ACCESS_GATE`, `OPEN_MATURE_MEDIA_GATE_DETAILS`) and
   `SELF_ASSIGNABLE_ROLES_PAGE` stay empty: Relay marks nothing as mature and has no such roles.

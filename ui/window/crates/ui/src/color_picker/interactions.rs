@@ -48,7 +48,7 @@ fn watch_modality() {
     for kind in ["pointerdown", "pointermove", "pointerup"] {
         Listener::with(&document, kind, Listen::CAPTURE, |_: web::Event| MODALITY.set(Some(Modality::Pointer))).forever();
     }
-    Listener::with(&document, "click", Listen::CAPTURE, |event: web::PointerEvent| {
+    Listener::with(&document, "click", Listen::CAPTURE, |event: web::MouseEvent| {
         if is_virtual_click(&event) {
             MODALITY.set(Some(Modality::Virtual));
         }
@@ -56,8 +56,9 @@ fn watch_modality() {
     .forever();
 }
 
-fn is_virtual_click(event: &web::PointerEvent) -> bool {
-    event.detail() == 0 && event.pointer_type().is_empty()
+/// `element.click()` makes a click that is no `PointerEvent`: asked for its pointer it would stop the whole window.
+fn is_virtual_click(event: &web::MouseEvent) -> bool {
+    event.detail() == 0 && event.dyn_ref::<web::PointerEvent>().is_none_or(|event| event.pointer_type().is_empty())
 }
 
 fn is_focus_visible() -> bool {
@@ -227,7 +228,7 @@ pub(super) fn use_press(is_disabled: bool, on_press: impl Fn() + 'static) -> (bo
         }
         event.stop_propagation();
         let by_pointer = press.with(|press| press.pointer.is_some());
-        if !is_disabled && (by_pointer || is_virtual_click(&event.cast::<web::PointerEvent>())) {
+        if !is_disabled && (by_pointer || is_virtual_click(&event)) {
             end();
             on_press.call(());
         }
