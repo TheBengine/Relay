@@ -45,6 +45,6 @@ pub use interactions::{
 pub use middleware::*;
 pub use overlay::FloatingOverlay;
 pub use placement::{Align, Placement, Side};
-pub use platform::{Boundary, RootBoundary};
+pub use platform::{dimensions, Boundary, RootBoundary};
 pub use portal::FloatingPortal;
 pub use use_floating::{use_floating, Elements, Floating, FloatingOptions, Refs};

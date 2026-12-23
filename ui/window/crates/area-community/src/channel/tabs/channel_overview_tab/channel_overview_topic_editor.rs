@@ -7,6 +7,7 @@ use base::tr;
 use css::{ChannelOverviewTab as styles, FormInput as form_styles, FormSurface as surface_styles};
 use icons::{SmileyIcon, Weight};
 use state::emoji::emoji_types::FlatEmoji;
+use markdown_ast::{flags_for, MarkdownContext};
 use state::slots::{EmojiPick, RichTextField, RichTextFieldHandle, EMOJI_PICKER, RICH_TEXT_FIELD};
 use state::Channel;
 use std::rc::Rc;
@@ -64,13 +65,17 @@ pub fn ChannelOverviewTopicEditor(channel: Rc<Channel>, form: FormHandle<FormInp
     });
     let error = form.error("topic").filter(|error| !error.is_empty());
     let input = RICH_TEXT_FIELD.call(RichTextField {
-        channel,
+        channel: Some(channel),
+        markdown_flags: flags_for(MarkdownContext::StandardWithoutJumbo),
+        disabled: false,
+        anchor: None,
         value: initial,
         placeholder: tr!("Add a topic to this channel"),
         max_length: MAX_TOPIC_LENGTH,
         class_name: styles::topicInput.into(),
         id: editable_id.clone(),
         labelled_by: label_id.clone(),
+        described_by: error.as_ref().map(|_| error_id.clone()),
         error_id: error.as_ref().map(|_| error_id.clone()),
         field,
         on_change: Callback::new(move |now: Str| topic.set(now)),

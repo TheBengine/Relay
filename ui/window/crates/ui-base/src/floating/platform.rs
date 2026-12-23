@@ -35,7 +35,8 @@ fn css_dimensions(element: &Element) -> (f64, f64, bool) {
     }
 }
 
-pub(crate) fn dimensions(element: &Element) -> (f64, f64) {
+/// `getCssDimensions`: fractions of a pixel stay, and transforms do not count.
+pub fn dimensions(element: &Element) -> (f64, f64) {
     let (width, height, _) = css_dimensions(element);
     (width, height)
 }

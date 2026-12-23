@@ -204,8 +204,8 @@ fn place_now(menu: &MenuRef, positioner: &HtmlElement, wish: &Wish, anchor: &Cal
     // Telling the room there is can change the size once more.
     for _ in 0..3 {
         let at = anchor.run();
-        let size = (positioner.offset_width(), positioner.offset_height());
-        let placed: Placed = place(wish, at, (size.0.into(), size.1.into()), window);
+        let size = ui_base::floating::dimensions(positioner);
+        let placed: Placed = place(wish, at, size, window);
         set("transform", format!("translate({}px, {}px)", snap(placed.x), snap(placed.y)));
         if ratio >= 1.5 {
             set("will-change", "transform".into());
@@ -216,7 +216,7 @@ fn place_now(menu: &MenuRef, positioner: &HtmlElement, wish: &Wish, anchor: &Cal
         set("--anchor-height", format!("{}px", snap(at.bottom()) - snap(at.y)));
         set("--transform-origin", format!("{} {}", placed.origin.0.css(), placed.origin.1.css()));
         menu.shown_at.set(ShownAt { placement: placed.placement, anchor_hidden: placed.anchor_hidden });
-        if size == (positioner.offset_width(), positioner.offset_height()) {
+        if size == ui_base::floating::dimensions(positioner) {
             break;
         }
     }
