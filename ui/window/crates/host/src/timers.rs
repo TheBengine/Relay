@@ -17,22 +17,23 @@ pub struct Timer {
 
 #[cfg(target_arch = "wasm32")]
 impl Timer {
-    pub fn after(ms: f64, run: impl FnOnce() + 'static) -> Self {
-        Self { browser: Some(view::Timer::after(whole(ms), run)) }
+    pub fn after(ms: impl Into<f64>, run: impl FnOnce() + 'static) -> Self {
+        Self { browser: Some(view::Timer::after(whole(ms.into()), run)) }
     }
-    pub fn every(ms: f64, run: impl Fn() + 'static) -> Self {
-        Self { browser: Some(view::Timer::every(whole(ms), run)) }
+    pub fn every(ms: impl Into<f64>, run: impl Fn() + 'static) -> Self {
+        Self { browser: Some(view::Timer::every(whole(ms.into()), run)) }
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Timer {
-    pub fn after(ms: f64, run: impl FnOnce() + 'static) -> Self {
+    pub fn after(ms: impl Into<f64>, run: impl FnOnce() + 'static) -> Self {
         let run = Cell::new(Some(run));
         let run = move || if let Some(run) = run.take() { run() };
-        Self { browser: None, _still: still::wait(ms, None, Box::new(run)) }
+        Self { browser: None, _still: still::wait(ms.into(), None, Box::new(run)) }
     }
-    pub fn every(ms: f64, run: impl Fn() + 'static) -> Self {
+    pub fn every(ms: impl Into<f64>, run: impl Fn() + 'static) -> Self {
+        let ms = ms.into();
         Self { browser: None, _still: still::wait(ms, Some(ms), Box::new(run)) }
     }
 }
@@ -142,8 +143,8 @@ pub struct Debounce<A = ()> {
 }
 
 impl<A: 'static> Debounce<A> {
-    pub fn new(ms: f64, run: impl Fn(A) + 'static) -> Self {
-        Self { ms, calls: Calls::new(run) }
+    pub fn new(ms: impl Into<f64>, run: impl Fn(A) + 'static) -> Self {
+        Self { ms: ms.into(), calls: Calls::new(run) }
     }
     pub fn call(&self, argument: A) {
         self.calls.last.replace(Some(argument));
@@ -165,8 +166,8 @@ pub struct Throttle<A = ()> {
 }
 
 impl<A: 'static> Throttle<A> {
-    pub fn new(ms: f64, run: impl Fn(A) + 'static) -> Self {
-        Self { ms, calls: Calls::new(run) }
+    pub fn new(ms: impl Into<f64>, run: impl Fn(A) + 'static) -> Self {
+        Self { ms: ms.into(), calls: Calls::new(run) }
     }
     pub fn call(&self, argument: A) {
         if self.calls.timer.borrow().is_some() {

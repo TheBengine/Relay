@@ -240,6 +240,28 @@ pub fn short_relative(at: f64, now: f64, least_minute: bool) -> (Unit, u64) {
     }
 }
 
+#[wasm_bindgen(inline_js = r#"
+export function zone_offset(zone) {
+	try {
+		const now = new Date(), at = {};
+		const parts = new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+			hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(now);
+		for (const part of parts) at[part.type] = Number(part.value);
+		return Math.round((Date.UTC(at.year, at.month - 1, at.day, at.hour, at.minute, at.second) - now.getTime()) / 60000);
+	} catch { return NaN; }
+}
+"#)]
+extern "C" {
+    fn zone_offset(zone: &str) -> f64;
+}
+
+/// `getCurrentTimeZoneOffsetMinutes`: how many minutes a zone like `Europe/Copenhagen` is ahead of UTC now.
+pub fn time_zone_offset(zone: &str) -> Option<i32> {
+    let zone = zone.trim();
+    let minutes = if zone.is_empty() { f64::NAN } else { zone_offset(zone) };
+    minutes.is_finite().then_some(minutes as i32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
