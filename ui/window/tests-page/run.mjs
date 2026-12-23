@@ -44,4 +44,5 @@ await test('pages', async () => { const shown = () => page.evaluate(() => [locat
 	await page.evaluate(() => t.go_to('/closed')); await settle(); is(await shown(), '/closed none/'); await page.goBack(); await settle(); is(await shown(), '/channels/3 guild3/');
 	await page.evaluate(() => t.go_to('/nowhere')); await settle(); is(await shown(), '/nowhere none/'); is(await page.evaluate(() => { let kept; addEventListener('click', e => { kept = e.defaultPrevented; e.preventDefault(); }, {once: true}); document.querySelector('#out').click(); return kept; }), false); });
 await test('many', async () => { const ms = await page.evaluate(() => { const m = document.querySelector('#many'), out = []; for (let i = 0; i < 7; i++) { const s = performance.now(); m.click(); out.push(performance.now() - s); } return out.sort((a, b) => a - b)[3]; }); is(await page.evaluate(() => document.querySelector('.row').dataset.n), '7000'); console.log(`     1,000 new rows: ${ms.toFixed(1)} ms script`); });
+await test('first', async () => { await page.waitForTimeout(30); is(await log(), 'ref'); });
 await browser.close(); server.close(); process.exit(failed ? 1 : 0);
