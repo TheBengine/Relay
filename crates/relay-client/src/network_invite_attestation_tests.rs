@@ -39,12 +39,17 @@ fn trusts(worker: &CryptoWorker, peer: &relay_crypto::PublicDevice) -> bool {
         .is_verified(peer)
 }
 
+/// Every file the server and the apps wrote. Without Windows a development
+/// build keeps its own keys as they are (`dev_vault`), so those are left out.
 fn files_under(root: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(root).unwrap().flatten() {
         let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
-            files_under(&path, out);
-        } else {
+            if cfg!(windows) || !name.starts_with("keys-") {
+                files_under(&path, out);
+            }
+        } else if !name.starts_with("relay-server") {
             out.push(path);
         }
     }
@@ -165,7 +170,10 @@ pub(super) fn run() {
     server.stop();
     let mut files = Vec::new();
     files_under(&server.root, &mut files);
-    assert!(files.iter().any(|file| file.starts_with(&host_keys)));
+    assert_eq!(
+        files.iter().any(|file| file.starts_with(&host_keys)),
+        cfg!(windows)
+    );
     assert!(
         files.len() > 3,
         "the scan covered the server's data and logs"

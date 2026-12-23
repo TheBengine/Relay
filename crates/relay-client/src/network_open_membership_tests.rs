@@ -1,29 +1,6 @@
 //! Real Open-call transitions; synthetic audio, virtual output, no native devices.
 use super::*;
 
-fn audio_pair(
-    a: &(VoiceTicket, Arc<crate::e2ee::CallKeys>),
-    b: &(VoiceTicket, Arc<crate::e2ee::CallKeys>),
-) {
-    assert_eq!(a.1.epoch, b.1.epoch);
-    let mut first = crate::media::LivingVoiceProbe::start(&a.0, a.1.clone());
-    let mut second = crate::media::LivingVoiceProbe::start(&b.0, b.1.clone());
-    let until = Instant::now() + Duration::from_secs(4);
-    while !first.played() || !second.played() {
-        first.feed();
-        second.feed();
-        assert!(
-            Instant::now() < until,
-            "fresh Open membership must pass actual Opus both ways"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
-    first.assert_healthy();
-    second.assert_healthy();
-    first.finish();
-    second.finish();
-}
-
 fn changed(actor: &mut CryptoWorker) -> (VoiceTicket, Arc<crate::e2ee::CallKeys>) {
     actor.worker.refresh_encryption();
     let updates = actor.drain();
@@ -68,6 +45,77 @@ fn stable(actor: &mut CryptoWorker, channel: &str, epoch: u64) {
     }
 }
 
+/// One person in the call, with the sound running as in the app.
+struct Caller {
+    keys: Arc<crate::e2ee::CallKeys>,
+    voice: crate::media::LivingVoiceProbe,
+}
+
+impl Caller {
+    fn new((ticket, keys): (VoiceTicket, Arc<crate::e2ee::CallKeys>)) -> Self {
+        let voice = crate::media::LivingVoiceProbe::start(&ticket, keys.clone());
+        Self { keys, voice }
+    }
+
+    /// Someone joined or left. Every app here can change keys in place, so
+    /// this call's transport, sound and sharing go on. Returns whether the
+    /// older keys were dropped at once.
+    fn follow(&mut self, actor: &mut CryptoWorker) -> bool {
+        // As when the server says that something changed: who is in the call is
+        // read first, then the keys.
+        actor.worker.refresh();
+        let updates = actor.drain();
+        assert!(!updates.iter().any(|u| matches!(
+            u,
+            Update::VoiceEncryptionPaused { .. }
+                | Update::VoiceEncryptionChanged { .. }
+                | Update::VoiceJoined { .. }
+        )));
+        let (keys, immediate) = updates
+            .into_iter()
+            .rev()
+            .find_map(|update| match update {
+                Update::VoiceKeysRotated {
+                    keys, immediate, ..
+                } => Some((keys, immediate)),
+                _ => None,
+            })
+            .expect("a membership change gives the running call new keys");
+        let c = actor.worker.connection.as_ref().unwrap();
+        assert!(c.sharing && c.camera, "sharing goes on while people come and go");
+        assert!(c.crypto.is_none());
+        self.voice.change_keys(keys.clone(), immediate);
+        self.keys = keys;
+        immediate
+    }
+}
+
+/// Both hear each other on the keys they have now. What was still on its way
+/// from before is thrown away first.
+fn hear_each_other(first: &Caller, second: &Caller) {
+    assert_eq!(first.keys.epoch, second.keys.epoch);
+    let settled = Instant::now() + Duration::from_millis(400);
+    while Instant::now() < settled {
+        first.voice.feed();
+        second.voice.feed();
+        first.voice.take_rendered();
+        second.voice.take_rendered();
+        thread::sleep(Duration::from_millis(10));
+    }
+    let until = Instant::now() + Duration::from_secs(4);
+    while !first.voice.played() || !second.voice.played() {
+        first.voice.feed();
+        second.voice.feed();
+        assert!(
+            Instant::now() < until,
+            "a membership change must leave actual Opus running both ways"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    first.voice.assert_healthy();
+    second.voice.assert_healthy();
+}
+
 pub(super) fn run() {
     let server = CryptoServer::start_with_udp();
     let (mut host, mut one, mut two, _text) = workers(&server);
@@ -93,80 +141,80 @@ pub(super) fn run() {
         .unwrap()
         .id
         .clone();
-    let initial = host.handle(Command::JoinVoiceRequest {
-        channel_id: channel.clone(),
-        request_id: 9400,
-    });
-    let initial = latest_voice_transport(initial).unwrap();
-    let first_join = one.handle(Command::JoinVoiceRequest {
-        channel_id: channel.clone(),
-        request_id: 9401,
-    });
-    let first_join = latest_voice_transport(first_join).unwrap();
-    let first_host = changed(&mut host);
-    assert!(first_host.1.epoch > initial.1.epoch);
-    assert_eq!(first_host.1.sender_keys.len(), 2);
-    audio_pair(&first_host, &first_join);
-    stable(&mut host, &channel, first_host.1.epoch);
-    stable(&mut one, &channel, first_host.1.epoch);
-
+    let join = |actor: &mut CryptoWorker, request_id| {
+        let updates = actor.handle(Command::JoinVoiceRequest {
+            channel_id: channel.clone(),
+            request_id,
+        });
+        Caller::new(latest_voice_transport(updates).unwrap())
+    };
     // Logical capture flags only: no camera, microphone or screen is opened.
-    for actor in [&mut host, &mut one] {
+    let share = |actor: &mut CryptoWorker| {
         let c = actor.worker.connection.as_mut().unwrap();
         c.sharing = true;
         c.camera = true;
-    }
-    let third = two.handle(Command::JoinVoiceRequest {
-        channel_id: channel.clone(),
-        request_id: 9402,
-    });
-    let third = latest_voice_transport(third).unwrap();
-    let with_third_host = changed(&mut host);
-    let with_third_one = changed(&mut one);
-    assert!(with_third_host.1.epoch > first_host.1.epoch);
-    assert_eq!(with_third_host.1.epoch, third.1.epoch);
-    assert_eq!(with_third_host.1.sender_keys.len(), 3);
-    assert_ne!(with_third_host.0.key, first_host.0.key);
-    audio_pair(&with_third_host, &with_third_one);
+    };
+    let mut host_call = join(&mut host, 9400);
+    share(&mut host);
+    let alone = host_call.keys.epoch;
+    let mut one_call = join(&mut one, 9401);
+    share(&mut one);
+    assert!(!host_call.follow(&mut host));
+    assert!(host_call.keys.epoch > alone);
+    assert_eq!(host_call.keys.sender_keys.len(), 2);
+    hear_each_other(&host_call, &one_call);
+    let pair = host_call.keys.epoch;
+    stable(&mut host, &channel, pair);
+    stable(&mut one, &channel, pair);
+
+    let two_call = join(&mut two, 9402);
+    assert!(!host_call.follow(&mut host));
+    assert!(!one_call.follow(&mut one));
+    let three = two_call.keys.epoch;
+    assert!(three > pair);
+    assert_eq!(host_call.keys.sender_keys.len(), 3);
+    hear_each_other(&host_call, &one_call);
+    hear_each_other(&host_call, &two_call);
     for actor in [&mut host, &mut one, &mut two] {
-        stable(actor, &channel, third.1.epoch);
+        stable(actor, &channel, three);
     }
 
     two.handle(Command::LeaveVoice);
     assert!(two.worker.protected_call_keys(&channel).is_err());
-    let without_third_host = changed(&mut host);
-    let without_third_one = changed(&mut one);
-    assert!(without_third_host.1.epoch > third.1.epoch);
-    assert_eq!(without_third_host.1.sender_keys.len(), 2);
-    assert!(!without_third_host
-        .1
+    let left = "the keys of someone who left must be dropped at once";
+    assert!(host_call.follow(&mut host), "{left}");
+    assert!(one_call.follow(&mut one), "{left}");
+    let without = host_call.keys.epoch;
+    assert!(without > three);
+    assert_eq!(host_call.keys.sender_keys.len(), 2);
+    assert!(!host_call
+        .keys
         .sender_keys
         .contains_key(&two.origin().user_id));
-    audio_pair(&without_third_host, &without_third_one);
-    stable(&mut host, &channel, without_third_host.1.epoch);
-    stable(&mut one, &channel, without_third_host.1.epoch);
+    hear_each_other(&host_call, &one_call);
+    stable(&mut host, &channel, without);
+    stable(&mut one, &channel, without);
+    drop(two_call);
 
-    let rejoined = two.handle(Command::JoinVoiceRequest {
-        channel_id: channel.clone(),
-        request_id: 9403,
-    });
-    let rejoined = latest_voice_transport(rejoined).unwrap();
-    let rejoined_host = changed(&mut host);
-    let rejoined_one = changed(&mut one);
-    assert!(rejoined_host.1.epoch > without_third_host.1.epoch);
-    assert_eq!(rejoined_host.1.epoch, rejoined.1.epoch);
-    assert_eq!(rejoined_host.1.sender_keys.len(), 3);
-    audio_pair(&rejoined_host, &rejoined_one);
+    let two_call = join(&mut two, 9403);
+    assert!(!host_call.follow(&mut host));
+    assert!(!one_call.follow(&mut one));
+    let rejoined = two_call.keys.epoch;
+    assert!(rejoined > without);
+    assert_eq!(host_call.keys.sender_keys.len(), 3);
+    hear_each_other(&host_call, &one_call);
+    hear_each_other(&one_call, &two_call);
     for actor in [&mut host, &mut one, &mut two] {
-        stable(actor, &channel, rejoined.1.epoch);
+        stable(actor, &channel, rejoined);
     }
     for actor in [&mut host, &mut one, &mut two] {
         actor.handle(Command::LeaveVoice);
     }
     fs::write(server.root.join("open-membership-voice.json"), serde_json::to_vec_pretty(&json!({
-        "actual_udp_opus_pairs":4,"packet_samples":480,"capture_flags_cleared_on_membership_change":true,
+        "actual_udp_opus_pairs":6,"packet_samples":480,"sharing_goes_on_across_membership_changes":true,
+        "one_transport_and_sound_worker_per_admission":true,
         "unchanged_refreshes_per_actor_per_phase":6,"rotation_loop_absent":true,
-        "epochs":[initial.1.epoch,first_host.1.epoch,third.1.epoch,without_third_host.1.epoch,rejoined.1.epoch],
+        "epochs":[alone,pair,three,without,rejoined],
         "leaver_denied_future_keys":true,"local_mls_actor_not_recreated":true,
         "physical_devices_or_gui_opened":false,"video_frames_in_this_test":false,"wan_accepted":false
     })).unwrap()).unwrap();
