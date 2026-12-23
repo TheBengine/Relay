@@ -54,6 +54,13 @@ impl Deref for Error {
     }
 }
 
+/// A request that was never made because the window knows it cannot work.
+impl Default for Error {
+    fn default() -> Self {
+        Self::new(Kind::Aborted, Method::Get, "")
+    }
+}
+
 impl PartialEq for Error {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
@@ -64,6 +71,11 @@ impl Error {
     pub(super) fn new(kind: Kind, method: Method, path: &str) -> Self {
         let path = path.into();
         Self(Rc::new(Refusal { kind, method, path, status: 0, code: None, message: None, retry_after: None, body: None, reply: None }))
+    }
+
+    /// For tests: what a request gives when the server answers like this.
+    pub fn from_reply(reply: Reply) -> Self {
+        Self::refused(Method::Get, "", reply)
     }
 
     pub(super) fn unreadable(method: Method, path: &str, reply: Reply, why: String) -> Self {
@@ -89,6 +101,11 @@ impl Error {
             body,
             reply: Some(reply),
         }))
+    }
+
+    /// The server's words, or what went wrong; for the log.
+    pub fn text(&self) -> Str {
+        self.message.clone().unwrap_or_else(|| self.to_string().into())
     }
 
     /// The person or the window gave it up, so nothing has to be said.
