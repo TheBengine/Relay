@@ -41,6 +41,8 @@ const LATE: Duration = Duration::from_millis(150);
 const STANDING: Duration = Duration::from_millis(300);
 /// The server is told again after this long if that did not help.
 const TELL_AGAIN: Duration = Duration::from_secs(1);
+/// So many pictures left out are remembered, a minute at least.
+const REMEMBERED: usize = 4096;
 /// Packets waiting at most, whatever their size.
 const MAX_WAITING: usize = 2048;
 
@@ -157,18 +159,54 @@ impl Framing {
 /// The largest one waiting is spared. It is the one all the others build on, a
 /// key frame, and without it the other end would only ask for the next one,
 /// which would not get through either.
+///
+/// A viewer sees that something is missing and asks for it again, and the video
+/// server sends it again, up to three times. There was no room for it once, so
+/// what is left out stays out.
 #[derive(Default)]
 struct Waiting {
     packets: Mutex<VecDeque<Packet>>,
+    left_out: Mutex<LeftOut>,
     more: Notify,
     ended: AtomicBool,
+}
+
+/// The times of the last pictures left out. One sent again comes as another
+/// stream (RFC 4588) with new numbers, but with the time it had.
+#[derive(Default)]
+struct LeftOut {
+    all: HashSet<[u8; 4]>,
+    order: VecDeque<[u8; 4]>,
+}
+
+impl LeftOut {
+    fn add(&mut self, pictures: HashSet<Picture>) {
+        for time in pictures.into_iter().map(time) {
+            if self.all.insert(time) {
+                self.order.push_back(time);
+            }
+        }
+        while self.order.len() > REMEMBERED {
+            self.order.pop_front().map(|oldest| self.all.remove(&oldest));
+        }
+    }
+    fn has(&self, picture: Option<Picture>) -> bool {
+        picture.is_some_and(|picture| self.all.contains(&time(picture)))
+    }
+}
+
+fn time(picture: Picture) -> [u8; 4] {
+    picture[..4].try_into().unwrap()
 }
 
 impl Waiting {
     fn put(&self, packet: Packet) {
         let mut packets = self.packets.lock().unwrap();
+        if self.left_out.lock().unwrap().has(packet.picture) {
+            return;
+        }
         if packets.len() >= MAX_WAITING {
-            leave_out(&mut packets, None, MAY_WAIT);
+            self.left_out.lock().unwrap().add(leave_out(&mut packets, None, MAY_WAIT));
         }
         if packets.len() < MAX_WAITING {
             packets.push_back(packet);
@@ -192,7 +230,7 @@ impl Waiting {
                 let mut packets = self.packets.lock().unwrap();
                 // Looked at once per picture, so a begun one is always finished.
                 if packets.front().is_some_and(|packet| packet.picture != sending) {
-                    leave_out(&mut packets, sending, may_wait);
+                    self.left_out.lock().unwrap().add(leave_out(&mut packets, sending, may_wait));
                 }
                 let packet = packets.pop_front();
                 if packet.is_some() || self.ended.load(Ordering::Acquire) {
@@ -204,9 +242,9 @@ impl Waiting {
     }
 }
 
-fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait: usize) {
+fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait: usize) -> HashSet<Picture> {
     if packets.iter().map(|packet| packet.bytes.len()).sum::<usize>() <= may_wait {
-        return;
+        return HashSet::new();
     }
     // The pictures waiting, in order, with their sizes.
     let mut pictures: Vec<(Picture, usize)> = Vec::new();
@@ -229,6 +267,7 @@ fn leave_out(packets: &mut VecDeque<Packet>, sending: Option<Picture>, may_wait:
     }
     let left_out: HashSet<Picture> = pictures[..from].iter().map(|(this, _)| *this).collect();
     packets.retain(|packet| packet.picture.is_none_or(|this| !left_out.contains(&this)));
+    left_out
 }
 
 /// While pictures are sent, QUIC takes little more than it can send at once.
@@ -649,8 +688,38 @@ mod tests {
         (1..=10).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
         assert_eq!(left(&waiting, 20_000).await, [(10, 10)]);
         // What fits is all sent.
-        (1..=3).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
-        assert_eq!(left(&waiting, 20_000).await, [(1, 5), (2, 5), (3, 5)]);
+        (11..=13).flat_map(|at| packets(at, 5)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(11, 5), (12, 5), (13, 5)]);
+    }
+
+    /// Measured when a friend joined over a slow relay: a key frame of 95 kB was
+    /// left out, asked for again and sent three times, for ten seconds.
+    #[tokio::test]
+    async fn a_picture_left_out_does_not_come_back_when_it_is_asked_for() {
+        let waiting = Waiting::default();
+        (1..=10).flat_map(|at| packets(at, 10)).for_each(|packet| waiting.put(packet));
+        assert_eq!(left(&waiting, 20_000).await, [(10, 10)]);
+        // The same packets on the stream for repeats.
+        for _ in 0..3 {
+            for mut packet in (1..=10).flat_map(|at| packets(at, 10)) {
+                packet.picture.as_mut().unwrap()[7] = 1;
+                waiting.put(packet);
+            }
+        }
+        packets(11, 1).for_each(|packet| waiting.put(packet));
+        // The tenth was not left out, so it is not ours to judge.
+        assert_eq!(left(&waiting, 200_000).await, [(10, 30), (11, 1)]);
+    }
+
+    #[tokio::test]
+    async fn only_so_many_pictures_left_out_are_remembered() {
+        let mut left_out = LeftOut::default();
+        for at in 0..REMEMBERED as u32 + 10 {
+            left_out.add([packets(at, 1).next().unwrap().picture.unwrap()].into());
+        }
+        assert_eq!((left_out.all.len(), left_out.order.len()), (REMEMBERED, REMEMBERED));
+        assert!(!left_out.has(packets(0, 1).next().unwrap().picture));
+        assert!(left_out.has(packets(REMEMBERED as u32, 1).next().unwrap().picture));
     }
 
     #[tokio::test]

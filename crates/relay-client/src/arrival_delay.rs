@@ -5,7 +5,12 @@ use relay_protocol::AUDIO_SAMPLE_RATE;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-const WINDOW: Duration = Duration::from_secs(2);
+const WINDOW: Duration = Duration::from_secs(5);
+// Someone who speaks in short sentences sends less in that time. The last five
+// seconds of speech count then, up to this age: a share of a few packets says
+// little about the next ones.
+const LONGEST_WINDOW: Duration = Duration::from_secs(20);
+const ENOUGH_SAMPLES: usize = 500;
 // Two seconds of the shortest supported 2.5 ms packets, never unbounded.
 const MAX_SAMPLES: usize = 800;
 const MAX_GAP: Duration = Duration::from_millis(200);
@@ -58,15 +63,34 @@ impl RelativeDelay {
         Observation::Reset
     }
 
+    /// How much longer this packet was on its way than the first one.
+    fn transit_us(&self, source: u64, now: Instant) -> i128 {
+        let (anchor, start) = self.anchor.unwrap_or((source, now));
+        now.saturating_duration_since(start).as_micros() as i128
+            - (i128::from(source) - i128::from(anchor)) * 1_000_000 / i128::from(AUDIO_SAMPLE_RATE)
+    }
+
+    /// The first packet after a pause fits the packets before it.
+    fn same_clock(&self, source: u64, now: Instant) -> bool {
+        let transit = self.transit_us(source, now);
+        self.history.back().is_some_and(|last| {
+            now.saturating_duration_since(last.at) <= LONGEST_WINDOW
+                && (transit - last.transit_us).unsigned_abs() <= MAX_GAP.as_micros()
+        })
+    }
+
     pub(crate) fn observe(&mut self, source: u64, restart: bool, now: Instant) -> Observation {
         let Some((newest, received)) = self.newest else {
             return self.reset(source, now);
         };
         let gap = source.abs_diff(newest) as u128 * 1_000_000 / u128::from(AUDIO_SAMPLE_RATE);
-        if restart
-            || self.last_arrival.is_some_and(|last| now < last)
+        let paused = restart
             || (source > newest
-                && (gap > MAX_GAP.as_micros() || now.saturating_duration_since(received) > MAX_GAP))
+                && (gap > MAX_GAP.as_micros() || now.saturating_duration_since(received) > MAX_GAP));
+        // The sender's clock runs on between sentences, so what was measured
+        // before the pause still holds, unless the clock stood still (muted).
+        if self.last_arrival.is_some_and(|last| now < last)
+            || (paused && (source <= newest || !self.same_clock(source, now)))
         {
             return self.reset(source, now);
         }
@@ -80,17 +104,14 @@ impl RelativeDelay {
         if source > newest {
             self.newest = Some((source, now));
         }
-        while self
-            .history
-            .front()
-            .is_some_and(|sample| now.saturating_duration_since(sample.at) > WINDOW)
-            || self.history.len() >= MAX_SAMPLES
+        while self.history.front().is_some_and(|sample| {
+            let age = now.saturating_duration_since(sample.at);
+            age > LONGEST_WINDOW || (age > WINDOW && self.history.len() >= ENOUGH_SAMPLES)
+        }) || self.history.len() >= MAX_SAMPLES
         {
             self.history.pop_front();
         }
-        let (anchor, start) = self.anchor.unwrap();
-        let transit_us = now.saturating_duration_since(start).as_micros() as i128
-            - (i128::from(source) - i128::from(anchor)) * 1_000_000 / i128::from(AUDIO_SAMPLE_RATE);
+        let transit_us = self.transit_us(source, now);
         let minimum = self
             .history
             .iter()
@@ -113,6 +134,13 @@ impl RelativeDelay {
         self.sorted.sort_unstable();
         let index = (self.sorted.len() * 95).div_ceil(100).saturating_sub(1);
         Observation::DelayMs(self.sorted[index].div_ceil(1000))
+    }
+
+    /// The share of the recent packets, in thousandths, which a buffer of
+    /// `delay_ms` would have had too late.
+    pub(crate) fn late_share(&self, delay_ms: u32) -> u32 {
+        let in_time = self.sorted.partition_point(|&delay| delay <= delay_ms * 1000);
+        ((self.sorted.len() - in_time) * 1000 / self.sorted.len().max(1)) as u32
     }
 }
 

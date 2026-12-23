@@ -122,6 +122,9 @@ pub(crate) struct JitterStats {
     pub reordered: u64,
     /// Missing frames played without their packet and without redundancy.
     pub concealed: u64,
+    /// Those of them followed by more of the same sentence. After the last word
+    /// a few are played too, before it is clear that nothing more comes.
+    pub gaps: u64,
     /// Missing frames rebuilt from Opus redundancy in the next packet.
     pub recovered: u64,
     /// Missing frames played from an exact copy in a later packet.
@@ -145,6 +148,8 @@ pub(crate) struct Speaker {
     /// Frames shorter than 10 ms concealed lately: a copy of one arriving
     /// after it played proves a longer wait would have played it.
     concealed_recently: VecDeque<u64>,
+    /// Concealed since the last real packet: a gap, or the end of a sentence.
+    maybe_gaps: u64,
     first_packet: Instant,
     pub(crate) last_received: Instant,
     next_deadline: Option<Instant>,
@@ -174,6 +179,7 @@ impl Speaker {
             packets: BTreeMap::new(),
             copies: BTreeMap::new(),
             concealed_recently: VecDeque::new(),
+            maybe_gaps: 0,
             first_packet: now,
             last_received: now,
             next_deadline: None,
@@ -670,6 +676,10 @@ impl Speaker {
             }
             timestamp = packet.timestamp;
             self.last_packet_played = Some((sequence, timestamp));
+            let gaps = std::mem::take(&mut self.maybe_gaps);
+            if !decoded_restart {
+                self.stats.gaps += gaps;
+            }
             self.decoder.decode_float(&packet.bytes, output, false)
         } else if let Some((_, copy)) = copy {
             // The sender's own encoded frame from a later packet: it decodes
@@ -681,6 +691,7 @@ impl Speaker {
                 fade_in = true;
             }
             self.stats.copied += 1;
+            self.stats.gaps += std::mem::take(&mut self.maybe_gaps);
             self.last_packet_played = Some((sequence, timestamp));
             self.decoder.decode_float(&copy, output, false)
         } else {
@@ -714,6 +725,7 @@ impl Speaker {
                 self.stats.recovered += 1;
             } else {
                 self.stats.concealed += 1;
+                self.maybe_gaps += 1;
                 if frame_samples < 480 {
                     if self.concealed_recently.len() >= 8 {
                         self.concealed_recently.pop_front();
@@ -2529,6 +2541,34 @@ mod tests {
             lossy.stats.concealed <= jitter.stats.concealed + 34,
             "concealment beyond actual dropped packets"
         );
+    }
+
+    /// Nothing comes after the last word, and that is no gap in what is said.
+    #[test]
+    fn the_end_of_a_sentence_is_not_counted_as_a_gap() {
+        let (frames, _) = talker(100);
+        let origin = Instant::now();
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(true);
+        let mut gaps = 0;
+        let (mut sequence, mut lost) = (0u64, 0);
+        for tick in 0..4000u64 {
+            let now = origin + Duration::from_micros(tick * 2500);
+            // Ten sentences of 0.6 s, one a second. The fifth loses a packet.
+            let at = tick * 5 / 2;
+            if tick % 4 == 0 && at % 1000 < 600 {
+                sequence += 1;
+                if at == 4300 {
+                    lost += 1;
+                } else {
+                    speaker.push_timed(sequence, at * 48, at % 1000 == 0, frames[(at / 10 % 100) as usize].clone(), now);
+                }
+            }
+            speaker.render_quantum(now, &mut [0.0; 120], 10);
+            gaps += std::mem::take(&mut speaker.stats.gaps);
+        }
+        assert_eq!((gaps, lost), (1, 1));
+        assert!(speaker.stats.concealed >= 20, "{:?}", speaker.stats.concealed);
     }
 
     #[test]

@@ -12,7 +12,19 @@ const RAISE_INTERVAL: Duration = Duration::from_secs(1);
 const OBSERVE_RAISE_INTERVAL: Duration = Duration::from_millis(300);
 const LARGE_SPIKE_DELTA_MS: u32 = 30;
 const MAX_OBSERVE_STEP_MS: u32 = 30;
-const RECOVERY_INTERVAL: Duration = Duration::from_secs(5);
+/// This much speech without trouble lowers the buffer. Pauses do not count.
+const RECOVERY_INTERVAL: Duration = Duration::from_secs(1);
+/// The same for going below the startup target.
+const TIGHT_INTERVAL: Duration = Duration::from_secs(5);
+/// Everything said is delayed by the buffer, also the packets that were on
+/// time. So it grows only while each 5 ms more saves one packet in a hundred.
+/// Replayed from a call over iroh's relay: 1.3 % late with 57 ms, where the
+/// slowest of 20 packets asked for 75 ms and still had 0.7 % late.
+const MS_PER_LATE_PERCENT: u32 = 5;
+/// The mixer takes a packet up to one step before its exact time.
+const MIXER_ROOM_MS: u32 = 5;
+/// Nothing for this long is a pause.
+const PAUSE: Duration = Duration::from_millis(200);
 /// Below the startup target one packet that is late by more than 5 ms is heard
 /// as a gap. A connection where that happens keeps the startup target for this
 /// long, and twice as long after each further time.
@@ -25,6 +37,7 @@ pub(crate) struct AdaptiveDelay {
     last_raise: Option<Instant>,
     last_observe_raise: Option<Instant>,
     good_since: Option<Instant>,
+    last_observed: Option<Instant>,
     tight_retry: Duration,
     tight_after: Option<Instant>,
 }
@@ -37,6 +50,7 @@ impl Default for AdaptiveDelay {
             last_raise: None,
             last_observe_raise: None,
             good_since: None,
+            last_observed: None,
             tight_retry: TIGHT_RETRY,
             tight_after: None,
         }
@@ -49,6 +63,10 @@ impl AdaptiveDelay {
     }
 
     pub(crate) fn observe(&mut self, timestamp: u64, restart: bool, now: Instant) {
+        let silent = self.last_observed.replace(now).map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        if silent > PAUSE {
+            self.good_since = self.good_since.map(|since| since + silent);
+        }
         let suggested = match self.arrivals.observe(timestamp, restart, now) {
             Observation::Reset => {
                 self.good_since = None;
@@ -60,8 +78,7 @@ impl AdaptiveDelay {
             Observation::DelayMs(0..=2) if self.tight_after.is_none_or(|at| now >= at) => {
                 MIN_DELAY_MS
             }
-            Observation::DelayMs(delay) => delay.saturating_add(10).div_ceil(10)
-                .saturating_mul(10).clamp(INITIAL_DELAY_MS, MAX_DELAY_MS),
+            Observation::DelayMs(_) => self.worthwhile_ms(),
         };
         if suggested > self.target_ms {
             self.good_since = None;
@@ -82,7 +99,8 @@ impl AdaptiveDelay {
             }
         } else if suggested < self.target_ms {
             let since = *self.good_since.get_or_insert(now);
-            if now.saturating_duration_since(since) >= RECOVERY_INTERVAL {
+            let interval = if self.target_ms <= INITIAL_DELAY_MS { TIGHT_INTERVAL } else { RECOVERY_INTERVAL };
+            if now.saturating_duration_since(since) >= interval {
                 self.target_ms = if self.target_ms <= INITIAL_DELAY_MS {
                     suggested
                 } else {
@@ -93,6 +111,16 @@ impl AdaptiveDelay {
         } else {
             self.good_since = None;
         }
+    }
+
+    /// The delay where waiting longer costs more than the late packets do.
+    fn worthwhile_ms(&self) -> u32 {
+        (INITIAL_DELAY_MS..=MAX_DELAY_MS)
+            .step_by(10)
+            .min_by_key(|&delay| {
+                delay * 10 + self.arrivals.late_share(delay - MIXER_ROOM_MS) * MS_PER_LATE_PERCENT
+            })
+            .unwrap_or(INITIAL_DELAY_MS)
     }
 
     pub(crate) fn late_packet(&mut self, now: Instant) {
@@ -249,6 +277,26 @@ mod tests {
             }
         }
         assert!(audible <= 6, "{audible} audible gaps in five minutes, the last after {last} s");
+    }
+
+    /// Between sentences nothing is sent, and the next one starts anew.
+    #[test]
+    fn ordinary_pauses_do_not_keep_the_buffer_at_its_ceiling() {
+        let origin = Instant::now();
+        let mut policy = AdaptiveDelay::default();
+        for second in 0..10 {
+            policy.late_packet(origin + Duration::from_secs(second));
+        }
+        assert_eq!(policy.target_ms(), MAX_DELAY_MS);
+        // 0.6 s of speech, 0.4 s of silence, arriving within 4 ms of each other.
+        for sentence in 0..60u64 {
+            for packet in 0..60u64 {
+                let sent = 10_000 + sentence * 1000 + packet * 10;
+                let now = origin + Duration::from_millis(sent + packet % 5);
+                policy.observe(sent * 48, packet == 0, now);
+            }
+        }
+        assert_eq!(policy.target_ms(), INITIAL_DELAY_MS);
     }
 
     #[test]

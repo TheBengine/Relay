@@ -264,6 +264,7 @@ impl CryptoWorker {
             CryptoSession::open_for_test(keys.clone(), &bootstrap.server_id, &session.user.id)
                 .unwrap();
         worker.connection = Some(Connection {
+            known: Default::default(),
             url: server_url.into(),
             session,
             current: None,

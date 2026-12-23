@@ -331,6 +331,7 @@ impl TestWorker {
 
     fn connection(&mut self, url: String) {
         self.worker.connection = Some(Connection {
+            known: Default::default(),
             url,
             session: Session {
                 token: "fixture-token".into(),

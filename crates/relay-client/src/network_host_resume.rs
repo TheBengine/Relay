@@ -71,6 +71,7 @@ impl Connection {
         chat.host_key = host_key;
         chat.authority_aliases = aliases;
         Self {
+            known: Default::default(),
             url: url.into(),
             session: session.clone(),
             current: None,

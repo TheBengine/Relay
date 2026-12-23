@@ -5562,7 +5562,7 @@ fn voice_worker(mut w: VoiceWorker) {
                     .fetch_add(speaker.stats.reordered, Ordering::Relaxed);
                 w.counters
                     .concealed
-                    .fetch_add(speaker.stats.concealed, Ordering::Relaxed);
+                    .fetch_add(speaker.stats.gaps, Ordering::Relaxed);
                 w.counters
                     .held
                     .fetch_add(speaker.stats.held, Ordering::Relaxed);

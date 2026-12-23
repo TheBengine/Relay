@@ -1198,6 +1198,8 @@ struct PendingHostResume {
 }
 
 struct Connection {
+    /// The last answers to what is fetched every few seconds.
+    known: unchanged::Known,
     url: String,
     session: Session,
     current: Option<Target>,
@@ -2330,6 +2332,12 @@ impl Worker {
                 .map_err(network_error)?,
         )
     }
+    /// For what is fetched every few seconds, see `unchanged`.
+    fn get_unless_unchanged<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
+        let request = self.request(reqwest::Method::GET, path)?;
+        let c = self.connection.as_ref().ok_or("Connect to a server first.")?;
+        c.known.get(&self.http, request, 2 * 1024 * 1024)
+    }
     fn post<T: DeserializeOwned, B: Serialize>(&self, path: &str, body: &B) -> Result<T, String> {
         parse(
             self.request(reqwest::Method::POST, path)?
@@ -2860,6 +2868,7 @@ impl Worker {
         self.socket_stop = Arc::new(AtomicBool::new(false));
         self.refresh_pending = Arc::new(AtomicBool::new(false));
         self.connection = Some(Connection {
+            known: Default::default(),
             url: url.clone(),
             session: session.clone(),
             current: None,
@@ -4816,7 +4825,7 @@ impl Worker {
         if self.connection.is_none() {
             return;
         }
-        match self.get::<call_alerts::BootstrapReply>("/api/bootstrap") {
+        match self.get_unless_unchanged::<call_alerts::BootstrapReply>("/api/bootstrap") {
             Ok(call_alerts::BootstrapReply {
                 bootstrap: mut b,
                 cursor,
@@ -5752,5 +5761,7 @@ mod local_lifecycle;
 #[path = "network_shutdown.rs"]
 mod shutdown;
 pub(crate) use shutdown::Poll as ShutdownPoll;
+#[path = "network_unchanged.rs"]
+mod unchanged;
 #[path = "network_snapshots.rs"]
 mod snapshots;
