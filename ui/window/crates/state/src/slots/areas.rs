@@ -2,8 +2,8 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
-use crate::guild::guild_commands::GuildBan;
 use crate::expressions::guild_sticker::GuildSticker;
+use crate::guild::guild_commands::GuildBan;
 use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
@@ -216,8 +216,6 @@ crate::slots! {
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
-    /// `StickerContextMenuItems` of a sticker of this community.
-    pub STICKER_MENU(MenuFor<(Id, base::wire::Sticker)>) -> Node;
     /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
     pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.

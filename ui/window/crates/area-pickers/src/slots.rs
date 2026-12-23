@@ -71,9 +71,6 @@ fn sticker_menu_items(MenuFor { about, on_close }: MenuFor<base::wire::MessageSt
     jsx! { <StickerInlineMenuItems sticker={sticker} onClose={on_close} /> }
 }
 
-fn sticker_menu(MenuFor { about: (guild, sticker), on_close }: MenuFor<(Id, base::wire::Sticker)>) -> Node {
-    jsx! { <StickerContextMenuItems sticker={Rc::new(GuildSticker::new(guild, &sticker))} onClose={on_close} /> }
-}
 fn open_sticker_menu(StickerMenu { sticker, event }: StickerMenu) {
     let menu = move |on_close: Callback| jsx! { <StickerContextMenuItems sticker={sticker.clone()} onClose={on_close} /> };
     open_from_event(&event, menu, Default::default());
@@ -127,7 +124,6 @@ pub fn register() {
     slots::EMOJI_MENU.fill(open_emoji_menu);
     slots::STICKER_POPOUT.fill(sticker_popout);
     slots::STICKER_MENU_ITEMS.fill(sticker_menu_items);
-    slots::STICKER_MENU.fill(sticker_menu);
     slots::OPEN_STICKER_MENU.fill(open_sticker_menu);
     slots::MEDIA_IS_FAVORITE.fill(is_favorite);
     slots::TOGGLE_MEDIA_FAVORITE.fill(toggle_favorite);
