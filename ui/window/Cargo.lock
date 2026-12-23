@@ -109,6 +109,8 @@ dependencies = [
  "base",
  "js-sys",
  "rx",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
  "wasm-bindgen-futures",
