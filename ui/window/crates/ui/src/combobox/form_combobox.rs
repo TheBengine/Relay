@@ -35,7 +35,7 @@ impl ComboboxOption {
     pub fn disabled(self, is_disabled: bool) -> Self {
         Self { is_disabled, ..self }
     }
-    fn value_text(&self) -> &str {
+    pub(super) fn value_text(&self) -> &str {
         self.value.as_deref().unwrap_or_default()
     }
 }
@@ -228,6 +228,7 @@ pub fn Combobox(
         filter: Some(use_latest(move |(option, query): (ComboboxOption, Str)| is_match(&option, &query, filter_option.as_ref())))
             .filter(|_| is_searchable),
         open_on_input_click: is_searchable,
+        is_input_inside: false,
         on_input_value_change: Callback::new(move |(text, reason): (Str, Reason)| {
             if matches!(reason, Reason::InputChange { .. }) {
                 is_typing.set(true);

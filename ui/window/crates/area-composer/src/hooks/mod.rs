@@ -4,6 +4,7 @@ pub mod mention_confirmation;
 pub mod use_channel_composer_draft_focus_restore;
 pub mod use_channel_composer_global_shortcuts;
 pub mod use_channel_composer_paste;
+pub mod use_commands;
 pub mod use_composer_boundary;
 pub mod use_composer_files;
 pub mod use_composer_focus;
