@@ -25,6 +25,7 @@ pub fn set_menu_open(on: bool) {
 }
 
 pub fn page(name: &str) -> Option<Node> {
+    set_keyboard_mode(false);
     Some(match name {
         "tooltips" => jsx!(<Tooltips />),
         "popouts" => jsx!(<popouts::PopoutPage />),

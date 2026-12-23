@@ -282,6 +282,66 @@ fn AnimeSurface() -> Node {
     jsx! { <><div ref={first} data-k="a" style={boxed()} /><div ref={second} data-k="b">"b"</div></> }
 }
 
+/// As the mark behind `SegmentedTabs`; `around`: in something that is growing itself.
+#[component]
+fn Tabs(around: bool) -> Node {
+    let step = use_step();
+    let mark = jsx! {
+        <div style={style! { "position" => "relative", "width" => px(306), "height" => px(40) }}>
+            <motion::Div data-k="a" layout transition={Transition::spring(500.0, 35.0)} style={style! {
+                "position" => "absolute", "top" => px(3), "height" => px(30), "background" => "#334",
+                "width" => format!("calc((100% - 6px) / {})", if step == 3 { 2 } else { 3 }),
+                "inset-inline-start" => format!("calc(3px + (100% - 6px) * {} / 3)", step % 3),
+            }} />
+        </div>
+    };
+    if !around {
+        return mark;
+    }
+    jsx! {
+        <motion::Div data-k="o" initial={target! { "scale" => 0.5 }} animate={target! { "scale" => 1 }} style={style! { "width" => px(400) }}
+            transition={Transition::tween(0.6).ease(Ease::Linear)}>{mark}</motion::Div>
+    }
+}
+
+/// As the tiles of `AccountSwitcherGrid`.
+#[component]
+fn Tiles() -> Node {
+    let keys = if use_step() == 1 { ["c", "a", "b"] } else { ["a", "b", "c"] };
+    let wide = |key: &str| if key == keys[0] { 90 } else { 60 };
+    jsx! {
+        <div style={style! { "display" => "flex" }}>
+            {keys.iter().map(|key| jsx! {
+                <motion::Li key={*key} data-k={*key} layout={motion::Layout::Position} transition={Transition::tween(0.18).ease(Ease::EaseOut)}
+                    style={style! { "width" => px(wide(key)), "height" => px(30), "flex" => "none", "display" => "block" }}>{*key}</motion::Li>
+            }).collect::<Vec<_>>()}
+        </div>
+    }
+}
+
+/// As `CallParticipantsRow`.
+#[component]
+fn Row() -> Node {
+    let keys = match use_step() { 1 => vec!["a", "b", "c"], 2 => vec!["b", "c"], _ => vec!["a", "b"] };
+    jsx! {
+        <div style={style! { "display" => "flex", "justify-content" => "center", "gap" => px(10) }}>
+            <AnimatePresence initial={false}>
+                {keys.iter().map(|key| jsx! {
+                    <motion::Button key={*key} data-k={*key} layout style={boxed()} initial={target! { "opacity" => 0, "scale" => 0.75 }}
+                        animate={target! { "opacity" => 1, "scale" => 1 }} exit={target! { "opacity" => 0, "scale" => 0.1 }}
+                        transition={Transition::spring(500.0, 30.0)}>{*key}</motion::Button>
+                }).collect::<Vec<_>>()}
+            </AnimatePresence>
+        </div>
+    }
+}
+
+#[component]
+fn Grows() -> Node {
+    let on = use_step() == 1;
+    jsx! { <motion::Div data-k="a" layout style={style! { "width" => px(if on { 200 } else { 60 }), "height" => px(40), "margin-left" => px(if on { 50 } else { 0 }) }} /> }
+}
+
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "tween" => jsx! { <Tween /> },
@@ -297,6 +357,11 @@ pub fn page(name: &str) -> Option<Node> {
         "place" => jsx! { <Place /> },
         "values" => jsx! { <Values /> },
         "list" => jsx! { <List /> },
+        "tabs" => jsx! { <Tabs around={false} /> },
+        "tabs around" => jsx! { <Tabs around /> },
+        "tiles" => jsx! { <Tiles /> },
+        "row" => jsx! { <Row /> },
+        "grows" => jsx! { <Grows /> },
         "badge" => jsx! { <AnimeBadge /> },
         "folder" => jsx! { <AnimeFolder /> },
         "bar" => jsx! { <AnimeBar /> },
