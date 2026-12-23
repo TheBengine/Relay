@@ -3,12 +3,12 @@
 
 use super::guild_list_action_button::GuildListActionButton;
 use crate::awaiting::rail_items::{
-    combo_of_action, open_add_guild, open_context_menu_from_event, single_community_enabled, AddGuildView, MenuGroup,
-    MenuItem,
+    combo_of_action, open_add_guild, open_context_menu_from_event, single_community_enabled, AddGuildView,
 };
 use base::tr;
 use css::GuildListActionButton as styles;
 use icons::{HouseIcon, LinkIcon, PlusIcon};
+use ui::action_menu::{MenuGroup, MenuItem};
 use ui::keybind_hint::TooltipWithKeybind;
 use view::prelude::*;
 
@@ -20,7 +20,7 @@ fn context_menu(on_close: Callback) -> Node {
         })
     };
     jsx! {
-        <MenuGroup data-flx="app.sidebar-nav.add-guild-button.handle-context-menu.menu-group">
+        <MenuGroup>
             <MenuItem
                 icon={jsx! {
                     <HouseIcon className={styles::menuIcon} data-flx="app.sidebar-nav.add-guild-button.handle-context-menu.menu-icon" />

@@ -32,5 +32,9 @@ pub fn GuildChannelRouter(guild: Id, children: Node) -> Node {
             select_channel(Some(guild), channel, None, NavigationMode::Replace);
         }
     });
+    // The page alone, until the list of channels is there.
+    if !slots::GUILD_LAYOUT.is_filled() {
+        return children;
+    }
     slots::GUILD_LAYOUT.call(children)
 }

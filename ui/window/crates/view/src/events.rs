@@ -125,7 +125,7 @@ fn is_direct(kind: &str) -> bool {
 }
 
 /// After these React has the page up to date before the browser goes on.
-fn is_discrete(kind: &str) -> bool {
+pub(crate) fn is_discrete(kind: &str) -> bool {
     !matches!(
         kind,
         "drag" | "dragenter" | "dragexit" | "dragleave" | "dragover" | "mousemove" | "mouseout" | "mouseover"

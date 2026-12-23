@@ -3,21 +3,31 @@
 //! What the user area, the bars, the hooks and the alerts ask of stores and controls that are not there yet.
 
 use base::Id;
-use state::user::{avatar_utils, nickname_utils};
+use state::input::keybind_commands::KeybindCommand;
+use state::user::nickname_utils;
 use state::User;
 use std::rc::Rc;
-use ui::commands::modal_commands;
-use ui::components::BaseAvatar;
+use ui::commands::{context_menu_commands, modal_commands};
 use ui::keybind_hint::KeyCombo;
+use ui::state::context_menu::ContextMenuConfig;
 use ui_base::theme::windows_font;
-use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
 use view::prelude::*;
 
 // ---- people, status, names ----
 
 /// features/platform/state/NetworkReachability.ts `online`
 pub fn network_online() -> bool {
-    true
+    network_reachability().get()
+}
+rx::store! {
+    fn network_reachability() -> Obs<bool> = {
+        let page = dom::window();
+        let online = Obs::new(page.navigator().on_line());
+        let hear = |name: &'static str, now: bool| Listener::new(&page, name, move |_: web::Event| network_reachability().set(now)).forever();
+        hear("online", true);
+        hear("offline", false);
+        online
+    };
 }
 /// features/presence/state/Presence.ts `getStatus`
 pub fn presence_status(user: Id) -> Str {
@@ -47,20 +57,20 @@ pub fn current_user() -> Option<Rc<User>> {
 // ---- keys ----
 
 /// features/input/state/InputKeybind.ts `getByAction(action).combo`
-pub fn shortcut(_action: &'static str) -> Option<KeyCombo> {
-    None
+pub fn shortcut(action: &str) -> Option<KeyCombo> {
+    KeybindCommand::parse(action).map(|action| state::input_keybind().get_by_action(action).combo)
 }
 /// features/input/state/InputKeybind.ts `isPushToTalkEffective`
 pub fn push_to_talk_effective() -> bool {
-    false
+    state::input_keybind().is_push_to_talk_effective()
 }
 /// features/input/state/InputKeybind.ts `isPushToMuteEffective`
 pub fn push_to_mute_effective() -> bool {
-    false
+    state::input_keybind().is_push_to_mute_effective()
 }
 /// features/input/state/InputKeybind.ts `pushToMuteHeld`
 pub fn push_to_mute_held() -> bool {
-    false
+    state::input_keybind().push_to_mute_held()
 }
 /// features/input/utils/PushToTalkHint.ts `getPushToTalkHint`: how the push-to-talk key is called
 pub fn push_to_talk_key() -> Option<Str> {
@@ -73,20 +83,9 @@ pub fn push_to_talk_key() -> Option<Str> {
 pub fn popout_open(unique_id: &'static str) -> bool {
     ui_base::state::popouts().is_open(unique_id)
 }
-/// features/app/hooks/useContextMenuHoverState.ts: is a context menu open that was asked for on this element?
-pub fn use_context_menu_hover_state(element: Ref<Option<HtmlElement>>) -> bool {
-    shared::use_context_menu_hover_state::use_context_menu_hover_state(element, true)
-}
 /// features/ui/commands/ContextMenuCommands.ts `openFromEvent`; `render` gets what closes the menu
-pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback<()>) -> Node + 'static) {
-    ui::commands::context_menu_commands::open_from_event(event, render, Default::default());
-}
-
-/// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
-#[component]
-pub fn StatusAwareAvatar(user: Rc<User>, size: f64, status: Option<Str>) -> Node {
-    let status = status.unwrap_or_else(|| presence_status(user.id));
-    jsx! { <BaseAvatar size={size} avatar_url={avatar_utils::get_user_avatar_url(user.id, user.avatar.as_deref(), false, Some(size))} status={status} data-flx="ui.status-aware-avatar.avatar" /> }
+pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback) -> Node + 'static) {
+    context_menu_commands::open_from_event(event, render, ContextMenuConfig::default());
 }
 
 /// features/ui/components/NotificationDot.tsx
@@ -100,6 +99,7 @@ pub use shared::typing::Typing;
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
+pub use shared::avatar::StatusAwareAvatar;
 pub use ui::action_menu::ContextMenu;
 pub use ui::toast::Toasts;
 /// features/voice/components/LazyVoiceComponents.tsx `LazyPiPOverlay` and `LazyVoicePopoutHost`, once voice runs
@@ -110,17 +110,11 @@ pub fn VoiceOverlays() -> Node {
 /// features/ui/state/LayerManager.ts `init`
 pub fn start_layer_manager() {
     ui::state::layer_manager().init();
-    ui_base::state::above::set_close_all_modals(modal_commands::pop_all);
-    connect_focus_blockers(FocusBlockers {
-        has_modal_open: Rc::new(has_modal_open),
-        has_popouts_open: Rc::new(has_popouts_open),
-        is_media_viewer_open: Rc::new(media_viewer_open),
-        is_quick_switcher_open: Rc::new(quick_switcher_open),
-    });
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
 pub fn show_info_toast(text: Str, timeout_ms: u32) {
-    ui::commands::toast_commands::create_toast(ui::toast::ToastProps::new(ui::toast::ToastType::Info, text).timeout(timeout_ms as i32));
+    use ui::state::{ToastProps, ToastType};
+    ui::commands::toast_commands::create_toast(ToastProps::new(ToastType::Info, text).timeout(timeout_ms as i32));
 }
 /// lib/overlay/OverlayContextMenu.tsx: opens `GuildMemberContextMenu` or `UserContextMenu`; `false` when nobody knows the person
 pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Option<Id>, _channel: Option<Id>) -> bool {
@@ -164,24 +158,6 @@ pub fn push_modal(render: impl Fn() -> Node + 'static) {
 pub fn push_modal_to_portal_host(render: impl Fn() -> Node + 'static, portal_host: &HtmlElement) {
     modal_commands::push_to_portal_host(modal_commands::modal(render), portal_host.clone());
 }
-/// features/app/components/dialogs/ConfirmModal.tsx
-#[component]
-pub fn ConfirmModal(
-    title: Str,
-    description: Node,
-    primary_text: Option<Str>,
-    secondary_text: Option<Str>,
-    on_primary: Option<Callback<()>>,
-    on_secondary: Option<Callback<()>>,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (title, description, primary_text, secondary_text, on_primary, on_secondary, rest);
-    Node::Empty
-}
-/// features/auth/commands/AuthenticationCommands.ts `logout`
-pub fn logout() {
-    wasm_bindgen_futures::spawn_local(host::session::session().logout(true));
-}
 
 // ---- the bars ----
 
@@ -219,7 +195,7 @@ pub fn product_name() -> Str {
 }
 /// features/messaging/utils/InAppLinkUtils.tsx `openInAppOrExternalUrl`
 pub fn open_in_app_or_external_url(url: &str) {
-    let _ = dom::window().open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
+    crate::router::in_app_links::open_in_app_or_external_url(url.to_string().into(), None);
 }
 
 /// features/streamer_mode/state/StreamerMode.ts `shouldShowNagbar`

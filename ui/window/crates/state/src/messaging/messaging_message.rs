@@ -224,8 +224,11 @@ impl Message {
     }
 
     pub fn is_mentioned(&self) -> bool {
+        self.is_mentioned_unless(MentionSuppression::default())
+    }
+    pub fn is_mentioned_unless(&self, suppressed: MentionSuppression) -> bool {
         let people = self.mentions.iter().map(|user| user.id);
-        mentions_current_user(self.channel_id, self.mention_everyone, people, &self.mention_roles, MentionSuppression::default())
+        mentions_current_user(self.channel_id, self.mention_everyone, people, &self.mention_roles, suppressed)
     }
 
     pub fn is_sending(&self) -> bool {

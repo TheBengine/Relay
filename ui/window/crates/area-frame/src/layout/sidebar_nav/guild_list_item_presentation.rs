@@ -4,7 +4,7 @@
 use super::use_guild_list_item_drag_and_drop::GuildListItemDragAndDrop;
 use super::voice_badge::{VoiceBadge, VoiceBadgeActivity};
 use crate::awaiting::rail_items::{
-    guild_rail_icon_url, AnimeFlx, GuildAcronym, LongPressable, MentionBadgeAnimated, FLX,
+    guild_rail_icon_url, GuildAcronym, LongPressable, MentionBadgeAnimated, FLX,
 };
 use crate::layout::dnd::guild_reorder_state_machine::GuildReorderIndicator;
 use base::constants::guild_constants::guild_features;
@@ -13,8 +13,10 @@ use icons::{ExclamationMarkIcon, PauseIcon};
 use state::{guilds, Guild};
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
-use ui_base::motion::{self, AnimatePresence, Ease, Initial, Target, Transition};
+use ui_base::motion::{AnimePresence, AnimeSpan, Ease, Target, Transition};
 use view::prelude::*;
+
+ui_base::anime_element! { ItemIcon "flx-app-guild-list-item-icon" }
 
 #[component]
 fn GuildListItemBadges(
@@ -179,29 +181,28 @@ pub fn GuildListItemPresentation(
             data-flx="app.sidebar-nav.guild-list-item-presentation.guild-list-item.click"
             aria-current={is_selected.then_some("page")}
         >
-            <AnimatePresence>
+            <AnimePresence>
                 {(!is_sorting_list && show_guild_indicator).then(|| jsx! {
                     <flx-app-guild-list-item-indicator
                         className={cx![FLX, styles::guildIndicator]}
                         data-flx="app.sidebar-nav.guild-list-item-presentation.guild-indicator"
                     >
-                        <motion::Span
+                        <AnimeSpan
                             className={styles::guildIndicatorBar}
-                            initial={false}
-                            animate={indicator_target}
-                            exit={indicator_leave}
-                            transition={indicator_tween}
+                            from={false}
+                            to={indicator_target}
+                            leave={indicator_leave}
+                            tween={indicator_tween}
                             data-flx="app.sidebar-nav.guild-list-item-presentation.guild-indicator-bar"
                         />
                     </flx-app-guild-list-item-indicator>
                 })}
-            </AnimatePresence>
+            </AnimePresence>
             <flx-app-guild-list-item-frame
                 className={cx![FLX, styles::relative]}
                 data-flx="app.sidebar-nav.guild-list-item-presentation.relative"
             >
-                <AnimeFlx
-                    tag="flx-app-guild-list-item-icon"
+                <ItemIcon
                     ref={focus_ring_target_ref}
                     tabIndex={-1}
                     className={cx![
@@ -210,7 +211,7 @@ pub fn GuildListItemPresentation(
                         (is_selected, styles::guildIconSelected),
                     ]}
                     to={ui_base::target! { "border-radius" => icon_border_radius }}
-                    from={Initial::AtRest}
+                    from={false}
                     tween={icon_tween}
                     style={style! {
                         "background-image" => background_image,
@@ -222,7 +223,7 @@ pub fn GuildListItemPresentation(
                         <GuildAcronym name={&guild.name}
                             data-flx="app.sidebar-nav.guild-list-item-presentation.guild-icon-acronym" />
                     })}
-                </AnimeFlx>
+                </ItemIcon>
                 <GuildListItemBadges
                     guild={&guild}
                     mentionCount={mention_count}

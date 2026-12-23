@@ -230,16 +230,10 @@ pub fn Header(
 
 /// What scrolls between header and footer. More for the scroller goes in `{..rest}`.
 #[component]
-pub fn Content(
-    children: Node,
-    class_name: Option<Str>,
-    content_class_name: Option<Str>,
-    no_padding: bool,
-    #[rest] rest: Attrs,
-) -> Node {
+pub fn Content(children: Node, class_name: Option<Str>, content_class_name: Option<Str>, no_padding: bool, #[rest] rest: Attrs) -> Node {
     jsx! {
-        <Scroller key="modal-content-scroller" className={cx![styles::content, (no_padding, styles::contentNoPadding), class_name]}
-            contentClassName={content_class_name} data-flx="app.modal.content.content" {..rest}>
+        <Scroller key="modal-content-scroller" contentClassName={content_class_name} className={cx![styles::content, (no_padding, styles::contentNoPadding), class_name]}
+            data-flx="app.modal.content.content" {..rest}>
             {children}
         </Scroller>
     }
