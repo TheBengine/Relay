@@ -263,6 +263,7 @@ class Relay:
     def __init__(self, windows, ui, person, app, folder, out):
         self.windows, self.ui, self.person, self.app, self.out = windows, ui, person, app, out
         self.data, self.port, self.pid, self.steps = folder / 'server-data', ui.free_port(), None, None
+        self.started = None
         for part in ('config', 'encryption', 'server-data'):
             (folder / part).mkdir(parents=True)
         (folder / 'config/preferences.json').write_text(json.dumps({
@@ -276,8 +277,9 @@ class Relay:
             'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': f'--remote-debugging-port={self.port} --lang=en-GB'}
 
     def start(self):
-        subprocess.Popen([str(self.app / 'dist/relay.exe')], cwd=self.app, env=self.env, creationflags=NO_WINDOW,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.started = subprocess.Popen(
+            [str(self.app / 'dist/relay.exe')], cwd=self.app, env=self.env, creationflags=NO_WINDOW,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.find()
 
     def find(self, seconds=60):
@@ -288,7 +290,11 @@ class Relay:
                     return pid
         self.pid = within(seconds, window)
         if not self.pid:
-            sys.exit(f'FAILED: Relay did not open a window within {seconds} seconds')
+            running = self.windows.running(self.app)
+            code = self.started.poll()
+            sys.exit(f'FAILED: Relay did not open a window within {seconds} seconds\n'
+                     f'the app last started here: {"runs" if code is None else f"ended with {code:#x}"}\n'
+                     f'programs: {running}\nwindows: {self.windows.windows(set(running))}')
 
         def page():
             try:
@@ -462,6 +468,8 @@ def run(options):
         for source in (relay.log, *relay.data.glob('logs/*.log')):
             with contextlib.suppress(OSError):
                 shutil.copy2(source, out)
+                last = source.read_text(encoding='utf-8', errors='replace').splitlines()[-40:]
+                print(f'---- the end of {source.name}', *last, sep='\n', flush=True)
 
 
 def wanted(_options):
