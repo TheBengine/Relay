@@ -117,7 +117,7 @@ fn MessageReactionItem(message: Rc<Message>, reaction: Reaction, is_preview: boo
     let button = jsx! {
         <FocusRing offset={-2} data-flx="channel.message-reactions.message-reaction-item.focus-ring">
             <button type="button" className={cx![styles::reactionButton, (is_disabled, styles::reactionButtonDisabled)]} aria-label={label}
-                aria-pressed={(!is_disabled).then_some(is_mine)} aria-disabled={is_disabled.then_some(true)} disabled={disable_interaction}
+                aria-pressed={(is_mine && !is_disabled).then_some(true)} aria-disabled={is_disabled.then_some(true)} disabled={disable_interaction}
                 tabIndex={is_disabled.then_some(-1)} onClick={toggle} onContextMenu={open_menu}
                 data-flx="channel.message-reactions.message-reaction-item.reaction-button.click">
                 <div className={styles::reactionInner} data-flx="channel.message-reactions.message-reaction-item.reaction-inner">
