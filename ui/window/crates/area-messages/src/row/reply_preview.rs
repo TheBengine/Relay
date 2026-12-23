@@ -5,7 +5,7 @@ use super::author_popout::author_popout;
 use super::message_view_context::use_is_message_revealed;
 use crate::pending::{go_to_message, is_user_marked_as_spammer};
 use base::{tr, Id};
-use css::{Markup as markup, Message as styles};
+use css::{DirectionalIcons, Markup as markup, Message as styles};
 use icons::ArrowBendUpLeftIcon;
 use markdown::render::MarkdownOptions;
 use markdown::{MarkdownContext, SafeMarkdown};
@@ -22,7 +22,7 @@ use view::prelude::*;
 fn icon(suffix: &str) -> Node {
     jsx! {
         <div className={styles::repliedIconContainer} data-flx={format!("channel.reply-preview.replied-icon-container{suffix}")}>
-            <ArrowBendUpLeftIcon weight="bold" className={styles::repliedIcon}
+            <ArrowBendUpLeftIcon weight="bold" className={cx![DirectionalIcons::mirrored, styles::repliedIcon]}
                 data-flx={format!("channel.reply-preview.replied-icon{suffix}")} />
         </div>
     }

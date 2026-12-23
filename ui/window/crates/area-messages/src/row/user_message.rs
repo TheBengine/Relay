@@ -48,7 +48,7 @@ fn edited_mark(message: &Message, flx: [&'static str; 2]) -> Node {
 
 /// `RelayUnavailableBody`: words in place of a text that cannot be decrypted.
 fn relay_unavailable_body(message: &Rc<Message>, inline: bool) -> Node {
-    slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))
+    jsx!(<>{slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))}" "</>)
 }
 
 /// Everything the three ways to draw a message need of it.
@@ -119,6 +119,7 @@ impl Drawn {
                     {get_relative_date_string(message.timestamp)}
                 </TimestampWithTooltip>
                 {slots::RELAY_PROTECTION_MARK.call(message.clone())}
+                " "
             </>
         }
     }
@@ -166,7 +167,8 @@ impl Drawn {
             <span className={styles::messageAuthorRow} data-flx="channel.user-message.message-author-row">
                 <span className={styles::messageAuthorPart} data-flx="channel.user-message.message-author-part">
                     {self.username()}
-                    <UserTag className={styles::userTagOffset} system={self.author.system} />
+                    <UserTag className={styles::userTagOffset} system={self.author.system}
+                        data-flx="channel.user-message.user-tag-offset" />
                 </span>
                 {self.timestamp("channel.user-message.author-dash-separator")}
             </span>
@@ -219,10 +221,11 @@ impl Drawn {
                         </span>
                         {(self.author.bot || copy).then(|| jsx! {
                             <UserTag className={styles::userTagOffset} system={self.author.system}
-                                variant={copy.then_some(UserTagVariant::Community)} />
+                                variant={copy.then_some(UserTagVariant::Community)} data-flx="channel.user-message.user-tag-offset--2" />
                         })}
                         {is_original_poster(message.channel_id, self.author.id).then(|| jsx! {
-                            <UserTag className={styles::userTagOffset} variant={UserTagVariant::Op} />
+                            <UserTag className={styles::userTagOffset} variant={UserTagVariant::Op}
+                                data-flx="channel.user-message.user-tag-offset--op1" />
                         })}
                     </span>
                     {self.timestamp("channel.user-message.author-dash-separator--2")}
@@ -436,7 +439,7 @@ pub fn UserMessage() -> Node {
             <div className={styles::container} data-flx="channel.user-message.container--3">
                 {(!has_text_row && !should_group).then(|| drawn.jump_heading.clone())}
                 {(!has_text_row && !should_group).then(|| drawn.heading())}
-                {(!is_editing).then(|| relay_unavailable_body(&message, false))}
+                {if is_editing { " ".into_node() } else { relay_unavailable_body(&message, false) }}
                 {(hides_content && !is_editing && !message.content.is_empty() && is_edited).then(|| {
                     edited_mark(&message, ["channel.user-message.edited-label--3", "channel.user-message.edited-label--4"])
                 })}

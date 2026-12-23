@@ -519,8 +519,10 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-messages",
  "base",
  "css",
+ "host",
  "icons",
  "markdown",
  "serde",
