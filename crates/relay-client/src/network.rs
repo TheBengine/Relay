@@ -2284,7 +2284,7 @@ impl Worker {
             return;
         }
         let _ = self.updates.send(update);
-        self.ctx.request_repaint();
+        wake_window(&self.ctx);
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> Result<RequestBuilder, String> {
@@ -4139,7 +4139,7 @@ impl Worker {
                         attachment_id: job.attachment.id.clone(),
                         result,
                     });
-                    ctx.request_repaint();
+                    wake_window(&ctx);
                 }
                 ACTIVE.fetch_sub(1, Ordering::SeqCst);
             });
@@ -5369,6 +5369,15 @@ fn read_bounded(response: reqwest::blocking::Response, limit: usize) -> Result<V
 /// At most four host-feature fetches run at once, beside the command worker.
 static SIDE_FETCHES: AtomicUsize = AtomicUsize::new(0);
 
+/// An update is waiting: have it read now. The window's context draws nothing,
+/// so asking it to repaint is only heard once.
+fn wake_window(ctx: &eframe::egui::Context) {
+    #[cfg(feature = "web-ui")]
+    crate::fluxer_bridge::wake_now(ctx);
+    #[cfg(not(feature = "web-ui"))]
+    ctx.request_repaint();
+}
+
 impl Worker {
     /// Runs `job` on its own thread so a slow host never holds up sending
     /// messages, and delivers its update directly.
@@ -5385,7 +5394,7 @@ impl Worker {
                 SIDE_FETCHES.fetch_sub(1, Ordering::SeqCst);
                 if let Some(update) = update {
                     let _ = updates.send(update);
-                    ctx.request_repaint();
+                    wake_window(&ctx);
                 }
             });
         if started.is_err() {
