@@ -92,10 +92,12 @@ pub fn CompactAuthorPrefix(
             data-compact-message-prefix="true">
             <span className={styles::copyOnly} data-flx="channel.compact-message-layout.compact-author-prefix.copy-only">" "</span>
             {(author.bot || copy).then(|| jsx! {
-                <UserTag className={styles::userTagCompact} system={author.system} variant={copy.then_some(UserTagVariant::Community)} />
+                <UserTag className={styles::userTagCompact} system={author.system} variant={copy.then_some(UserTagVariant::Community)}
+                    data-flx="channel.compact-message-layout.compact-author-prefix.user-tag-compact" />
             })}
             {is_original_poster(message.channel_id, id).then(|| jsx! {
-                <UserTag className={styles::userTagCompact} variant={UserTagVariant::Op} />
+                <UserTag className={styles::userTagCompact} variant={UserTagVariant::Op}
+                    data-flx="channel.compact-message-layout.compact-author-prefix.user-tag-compact--op" />
             })}
             {show_avatar.then(|| jsx! {
                 <MessageAvatar user={&author} message={&message} guildId={guild_id} size={16} className={styles::messageAvatarCompact}
@@ -111,7 +113,7 @@ pub fn CompactAuthorPrefix(
                     {icon_role.map(|role| jsx!(<RoleIcon role={role} size={16} className={styles::messageRoleIcon} />))}
                 </span>
             </span>
-            <span className={styles::copyOnly} data-flx="channel.compact-message-layout.compact-author-prefix.copy-only--2">": "</span>
+            <span className={styles::copyOnly} data-flx="channel.compact-message-layout.compact-author-prefix.copy-only--2">":"" "</span>
         </span>
     }
 }

@@ -99,18 +99,14 @@ crate::slots! {
     pub MEDIA_VIEWER(()) -> Node;
 
     // P6 area-actions
+    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
+    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     /// `MessageReactions`: the row of reactions below a message.
     pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
     /// `MessageThreadChip`: the thread that hangs on a message.
     pub MESSAGE_THREAD_CHIP(Rc<Message>) -> Node;
     /// `MessageContextMenu`, with the items of the picture, sticker or emoji that was clicked.
     pub MESSAGE_MENU(MessageMenu) -> Node;
-    /// `getMessagePermissions`; the channel when it is not the one the store knows.
-    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
-    /// `requestMessageReply`
-    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
-    /// `requestMessageForward`: opens the window that asks where to.
-    pub FORWARD_MESSAGE(MessageForward);
     /// `SystemMessageUtils.stringify`: "Alex pinned a message to this channel"; nothing for a message somebody wrote.
     pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
     /// The bar above every page: name and buttons of a channel, or `left` on pages that are none.
@@ -128,8 +124,6 @@ crate::slots! {
     pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
 
     // P6 area-actions
-    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
-    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
     pub THREADS_BUTTON(Rc<Channel>) -> Node;
     pub THREAD_NOTIFICATION_BUTTON(Rc<Channel>) -> Node;
@@ -152,6 +146,12 @@ crate::slots! {
     pub THREAD_STARTER_DIVIDER(Rc<Message>) -> Node;
     /// Below the first message of a post in a forum.
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
+    /// `getMessagePermissions`; the channel when it is not the one the store knows.
+    pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `requestMessageReply`
+    pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
+    /// `requestMessageForward`: opens the window that asks where to.
+    pub FORWARD_MESSAGE(MessageForward);
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
     /// `openCreateThread`: a new thread in this channel, or on this message of it.
@@ -207,6 +207,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
     /// The same beside the member list, where it slides the other way.
     pub MEMBER_POPOUT(MemberPopout) -> Node;
     pub GUILD_MEMBER_CONTEXT_MENU(MenuFor<MemberShown>) -> Node;
@@ -239,6 +241,10 @@ crate::slots! {
     /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
     pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `GuildNotificationSettingsModal`
+    pub OPEN_GUILD_NOTIFICATION_SETTINGS(Id);
+    /// `GuildFolderSettingsModal`, by the number of the folder.
+    pub OPEN_GUILD_FOLDER_SETTINGS(i64);
     /// `AccountGateSlate`: what the account needs before it can do this.
     pub ACCOUNT_GATE(AccountGateResult) -> Node;
     /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.
@@ -281,6 +287,8 @@ crate::slots! {
     pub CALL_PARTICIPANT((Id, Id)) -> bool;
     /// Rings, in a direct conversation or a group.
     pub START_CALL(Id);
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     pub JOIN_VOICE(JoinVoice);
     /// How many are in a voice channel. Followed while drawing.
     pub VOICE_USER_COUNT(VoiceChannel) -> u32;
@@ -294,8 +302,6 @@ crate::slots! {
     pub SHOW_CHAT_OF_CALL(Id);
     /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
     pub CALL_ENCRYPTED(Id) -> bool;
-    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
-    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
     pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
@@ -375,6 +381,8 @@ pub struct EditingMessageInput {
 #[derive(Clone)]
 pub struct ExpressionPicker {
     pub channel: Id,
+    /// No GIFs, media and stickers: `visibleTabs={['emojis']}`.
+    pub only_emojis: bool,
     /// The emoji, and whether Shift was held: then the picker stays.
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,

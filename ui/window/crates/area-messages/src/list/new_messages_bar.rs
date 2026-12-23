@@ -5,6 +5,7 @@ use base::tr;
 use css::ChannelMessages as styles;
 use icons::{CheckIcon, Weight};
 use state::user::date_formatting::get_formatted_compact_date_time;
+use ui::i18n::Trans;
 use view::prelude::*;
 
 #[component]
@@ -17,13 +18,15 @@ pub fn NewMessagesBar(
 ) -> Node {
     let compact_time = get_formatted_compact_date_time(oldest_unread_message_timestamp);
     let label = if is_estimated {
-        tr!("{unread_count, number}+ new messages since {compact_time}", unread_count, compact_time)
+        let text = tr!("{unread_count, number}+ new messages since {compact_time}", unread_count, compact_time);
+        jsx! { <>{text}</> }
     } else {
-        tr!(
+        let text = tr!(
             "{unread_count, plural, one {# new message} other {# new messages}} since {compact_time}",
             unread_count,
             compact_time
-        )
+        );
+        jsx! { <Trans>{text}</Trans> }
     };
     jsx! {
         <div className={styles::newMessagesBarBanner} data-flx="channel.new-messages-bar.new-messages-bar">
