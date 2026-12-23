@@ -10,6 +10,7 @@ use ui::commands::modal_commands;
 use ui::components::BaseAvatar;
 use ui::keybind_hint::KeyCombo;
 use ui_base::theme::windows_font;
+use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
 use view::prelude::*;
 
 // ---- people, status, names ----
@@ -133,6 +134,13 @@ pub fn VoiceOverlays() -> Node {
 /// features/ui/state/LayerManager.ts `init`
 pub fn start_layer_manager() {
     ui::state::layer_manager().init();
+    ui_base::state::above::set_close_all_modals(modal_commands::pop_all);
+    connect_focus_blockers(FocusBlockers {
+        has_modal_open: Rc::new(has_modal_open),
+        has_popouts_open: Rc::new(has_popouts_open),
+        is_media_viewer_open: Rc::new(media_viewer_open),
+        is_quick_switcher_open: Rc::new(quick_switcher_open),
+    });
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
 pub fn show_info_toast(text: Str, _timeout_ms: u32) {

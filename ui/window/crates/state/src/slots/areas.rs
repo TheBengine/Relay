@@ -112,6 +112,10 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// "Check access", at the end of a channel's permissions.
+    pub RELAY_ACCESS_CHECK(Id) -> Node;
+    /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
+    pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
     /// Compare security codes with one person.
