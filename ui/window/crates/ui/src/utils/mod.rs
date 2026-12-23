@@ -14,6 +14,8 @@ pub mod list_lru_map;
 pub mod list_queue;
 pub mod lru;
 pub mod move_key;
+pub mod modal_stack_context;
+pub mod modal_utils;
 pub mod password_manager_autocomplete;
 pub mod percentage_formatting;
 pub mod placeholder_gradient;

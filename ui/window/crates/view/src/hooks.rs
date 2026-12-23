@@ -7,6 +7,7 @@ use crate::callback::Callback;
 use crate::context::Context;
 use crate::handle::{release, Handle};
 use crate::instance::{current, Instance};
+use crate::schedule::When;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -256,6 +257,12 @@ impl Cleanup {
         Self(Some(Box::new(undo)))
     }
     pub const NONE: Cleanup = Cleanup(None);
+    /// For who keeps one by hand instead of answering it.
+    pub fn run(self) {
+        if let Some(undo) = self.0 {
+            undo();
+        }
+    }
 }
 
 /// An effect answers nothing, a closure that undoes it, a guard that undoes
@@ -315,7 +322,7 @@ impl PartialEq for Always {
     }
 }
 
-fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static, layout: bool) {
+fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static, when: When) {
     let (instance, place, changed) = hook(
         |_| Hook::Effect(Effect::default()),
         |hook| {
@@ -329,18 +336,23 @@ fn effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() ->
         },
     );
     if changed {
-        instance.component().asked.borrow_mut().push((place, layout));
+        instance.component().asked.borrow_mut().push((place, when));
     }
 }
 
 /// `useEffect(run, deps)`: after the picture is on the screen.
 pub fn use_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
-    effect(deps, run, false)
+    effect(deps, run, When::Passive)
 }
 
 /// `useLayoutEffect(run, deps)`: after the page is changed, before it is drawn; the place to measure.
 pub fn use_layout_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
-    effect(deps, run, true)
+    effect(deps, run, When::Layout)
+}
+
+/// `useInsertionEffect(run, deps)`: before every layout effect; the place to change styles that others measure.
+pub fn use_insertion_effect<D: PartialEq + 'static, C: IntoCleanup>(deps: D, run: impl FnOnce() -> C + 'static) {
+    effect(deps, run, When::Insertion)
 }
 
 /// Text for `id=` and `aria-labelledby=`, the same for the life of the component.

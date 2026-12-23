@@ -42,7 +42,7 @@ pub const SCENES: &[Scene] = &[
 fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        ui::state::layer_manager::init();
+        ui::state::layer_manager().init();
         ui::overlay::dismiss_guard::install();
     });
 }

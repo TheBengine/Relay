@@ -2,7 +2,7 @@
 
 //! What a component answers: a description of what should be on the page.
 
-use crate::attrs::Attrs;
+use crate::attrs::{Attr, Attrs};
 use crate::context::ContextValue;
 use crate::text::Str;
 use std::any::Any;
@@ -36,7 +36,17 @@ pub struct ComponentNode {
     /// Attributes the props do not name (`data-flx`, `aria-*`, what a wrapper
     /// added). They reach the component as its `#[rest]` parameter.
     pub(crate) rest: Attrs,
+    pub(crate) about: &'static About,
 }
+
+/// What a wrapper may want to know of a component it was given; written by `#[component]`.
+#[doc(hidden)]
+pub struct About {
+    pub children: fn(&dyn Any) -> Node,
+    pub disabled: fn(&dyn Any) -> bool,
+    pub takes_rest: bool,
+}
+static NOTHING_KNOWN: About = About { children: |_| Node::Empty, disabled: |_| false, takes_rest: true };
 
 pub struct FragmentNode {
     pub(crate) key: Option<Str>,
@@ -117,7 +127,46 @@ impl Node {
         props: Rc<dyn Any>,
         rest: Attrs,
     ) -> Self {
-        Node::Component(Rc::new(ComponentNode { def, key, props, rest }))
+        Self::component_about(def, key, props, rest, &NOTHING_KNOWN)
+    }
+
+    #[doc(hidden)]
+    pub fn component_about(
+        def: &'static ComponentDef,
+        key: Option<Str>,
+        props: Rc<dyn Any>,
+        rest: Attrs,
+        about: &'static About,
+    ) -> Self {
+        Node::Component(Rc::new(ComponentNode { def, key, props, rest, about }))
+    }
+
+    /// `node.props.children`.
+    pub fn children(&self) -> Node {
+        match self {
+            Node::Element(node) => Node::fragment(node.children.clone()),
+            Node::Component(node) => (node.about.children)(&*node.props),
+            Node::Fragment(node) => Node::fragment(node.children.clone()),
+            Node::Provider(node) => node.children.clone(),
+            _ => Node::Empty,
+        }
+    }
+
+    /// `node.props.disabled || node.props['aria-disabled']`.
+    pub fn is_disabled(&self) -> bool {
+        let attrs = self.attrs();
+        let is = |name| matches!(attrs.get(name), Some(Attr::Bool(true) | Attr::Text(_))) && attrs.text(name).as_deref() != Some("");
+        is("disabled") || is("aria-disabled") || matches!(self, Node::Component(node) if (node.about.disabled)(&*node.props))
+    }
+
+    /// Whether a `ref` and handlers given with [`Node::with_attrs`] get anywhere: not for
+    /// text, and not for a component without a `#[rest]` parameter (one without `forwardRef`).
+    pub fn takes_attrs(&self) -> bool {
+        match self {
+            Node::Element(_) => true,
+            Node::Component(node) => node.about.takes_rest,
+            _ => false,
+        }
     }
 
     pub fn fragment(children: Vec<Node>) -> Self {
@@ -185,9 +234,15 @@ impl Node {
                 key: node.key.clone(),
                 props: node.props.clone(),
                 rest: node.rest.clone().merge(more),
+                about: node.about,
             })),
             other => other.clone(),
         }
+    }
+
+    /// `element.type === C`.
+    pub fn is<C: Component>(&self) -> bool {
+        matches!(self, Node::Component(node) if std::ptr::eq(node.def, C::DEF))
     }
 
     /// The only child of a fragment with one child, else the node itself: `Children.only`.

@@ -3,7 +3,7 @@
 
 use super::menu::{self, Rect, Sides};
 use crate::state::context_menu::{context_menu, ContextMenu as OpenMenu, MenuAlign};
-use crate::state::layer_manager::{self, LayerType};
+use crate::state::{layer_manager, LayerType};
 use crate::Scroller;
 use css::ContextMenu as styles;
 use std::cell::Cell;
@@ -115,8 +115,8 @@ fn RootContextMenu(open: OpenMenu) -> Node {
         Callback::new(move |()| anchor())
     }));
     use_effect((), with!((open, close, host) move || {
-        layer_manager::add_layer(LayerType::ContextMenu, &open.id, Some(close), host.owner_document());
-        move || layer_manager::remove_layer(LayerType::ContextMenu, &open.id)
+        layer_manager().add_layer(LayerType::ContextMenu, open.id.clone(), Some(close), host.owner_document());
+        move || layer_manager().remove_layer(LayerType::ContextMenu, &open.id)
     }));
     let placement = match open.config.align.unwrap_or_default() {
         MenuAlign::TopLeft => Placement::BOTTOM_START,

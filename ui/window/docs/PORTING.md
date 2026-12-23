@@ -86,7 +86,7 @@ pub fn Row(
 - `useState(x)` -> `use_state(|| x)`; `setX(v)` -> `x.set(v)`; `setX(p => ...)` -> `x.update(|p| ...)`.
   `x.get()` is always the newest value, also in an old closure. React closures see the value of their
   render; where the source depends on that, read it into a `let` first.
-- `useMemo/useCallback/useEffect/useLayoutEffect(f, deps)` -> `use_...(deps, f)`. No deps: `Always`. `[]`: `()`.
+- `useMemo/useCallback/useEffect/useLayoutEffect/useInsertionEffect(f, deps)` -> `use_...(deps, f)`. No deps: `Always`. `[]`: `()`.
   An effect answers `()`, a closure, or a guard (`Listener`, `Timer`, `Frame`, `ResizeWatch`, `rx::Disposer`).
 - Something worked out of large stores: `use_computed(deps, || ...)`; renders again only when the result differs.
 - `createContext` -> `static X: Context<T> = Context::new(|| default)`, `X.provide(value, children)`, `use_context(&X)`.
