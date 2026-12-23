@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/user/components/modals/tabs/chat_settings_tab/AddCustomSearchEngineModal.tsx
 
 use base::{texts, tr};
-use state::search::url_template_providers::{get_search_provider_store, ProviderKind, UrlTemplateProvider};
+use state::search::url_template_providers::{search_providers, SearchProviderMode, UrlTemplateProvider};
 use ui::commands::modal_commands;
 use ui::components::form::Input;
 use ui::dialogs::{modal, ModalSize};
@@ -17,23 +17,23 @@ struct Words {
     name: &'static str,
 }
 
-fn words(kind: ProviderKind) -> Words {
+fn words(kind: SearchProviderMode) -> Words {
     match kind {
-        ProviderKind::Text => Words {
+        SearchProviderMode::Text => Words {
             add: "Add search engine",
             edit: "Edit search engine",
             example_path: "/search?q=",
             inserted: "search text",
             name: "My search engine",
         },
-        ProviderKind::Image => Words {
+        SearchProviderMode::Image => Words {
             add: "Add reverse image search engine",
             edit: "Edit reverse image search engine",
             example_path: "/searchbyimage?url=",
             inserted: "image URL",
             name: "My reverse image search",
         },
-        ProviderKind::Translate => Words {
+        SearchProviderMode::Translate => Words {
             add: "Add translation provider",
             edit: "Edit translation provider",
             example_path: "/translate?text=",
@@ -44,7 +44,7 @@ fn words(kind: ProviderKind) -> Words {
 }
 
 /// What is wrong with it; empty when nothing is.
-fn problem(kind: ProviderKind, name: &str, url: &str, is_url: impl Fn(&str) -> bool) -> Str {
+fn problem(kind: SearchProviderMode, name: &str, url: &str, is_url: impl Fn(&str) -> bool) -> Str {
     let placeholder = kind.placeholder();
     if name.is_empty() {
         tr!("Name is required.")
@@ -60,7 +60,7 @@ fn problem(kind: ProviderKind, name: &str, url: &str, is_url: impl Fn(&str) -> b
 }
 
 #[component]
-pub fn AddCustomSearchEngineModal(kind: ProviderKind, editing: Option<UrlTemplateProvider>) -> Node {
+pub fn AddCustomSearchEngineModal(kind: SearchProviderMode, editing: Option<UrlTemplateProvider>) -> Node {
     let name = use_state(|| editing.as_ref().map(|engine| engine.name.clone()).unwrap_or_default());
     let url_template = use_state(|| editing.as_ref().map(|engine| engine.url_template.clone()).unwrap_or_default());
     let error = use_state(Str::default);
@@ -73,7 +73,7 @@ pub fn AddCustomSearchEngineModal(kind: ProviderKind, editing: Option<UrlTemplat
         if !problem.is_empty() {
             return error.set(problem);
         }
-        let (store, name, url) = (get_search_provider_store(kind), name.to_owned().into(), url.to_owned().into());
+        let (store, name, url) = (search_providers(kind), name.to_owned().into(), url.to_owned().into());
         match &editing {
             Some(engine) => store.update_custom_engine(&engine.id, name, url),
             None => store.add_custom_engine(name, url),
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn an_address_needs_the_placeholder() {
         let is_url = |url: &str| url.starts_with("https://");
-        let of = |name, url| problem(ProviderKind::Text, name, url, is_url);
+        let of = |name, url| problem(SearchProviderMode::Text, name, url, is_url);
         assert_eq!(of("", ""), "Name is required.");
         assert_eq!(of("a", ""), "URL pattern is required.");
         assert_eq!(of("a", "https://a/{url}"), "URL pattern must contain the {query} placeholder.");

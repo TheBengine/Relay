@@ -266,8 +266,10 @@
 - An answer to an earlier search that comes late is dropped; the source shows it.
 - `slots::SEARCH_RESULT_MESSAGES` draws messages of one channel outside its list: found, pinned, or a thread's first.
 - `shared::destination_search_sources` and `shared::channel_origin_icon` are meant for the forward window as well.
-- Not written: `SearchEngine`, `ReverseImageSearch`, `UrlTemplateProviderStore` and `SearchProviderPickerModal` (searching
-  the web for a text or a picture from its menu), `SearchFilterChip`.
+- `shared::search_providers`: `WebSearchMenuItems` and `TranslateSelectionMenuItems` for the menu of a message with selected
+  text, `ReverseImageSearchMenuItems` (nothing for Relay's own pictures), and `SearchProvidersContent` for the three windows
+  that the advanced settings open. The stores are in `state::search::url_template_providers`.
+- Left out: `SearchFilterChip`, only for phones.
 - Not tried: more members than the window has loaded, two communities, groups, a forum's posts by name, deep links.
 
 ## Choices in `state`
