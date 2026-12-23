@@ -6,7 +6,7 @@
 //! What it does to parts of the window that are not in this crate (calls, stages, notifications, ...) is told by
 //! [`on_news`], at the moment at which the source calls them.
 
-mod awaited;
+pub(crate) mod awaited;
 mod channel;
 mod connection;
 mod guild;

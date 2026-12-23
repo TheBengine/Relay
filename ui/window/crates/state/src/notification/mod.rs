@@ -5,6 +5,8 @@ pub mod auto_ack_visibility;
 pub mod custom_sound_db;
 pub mod entrance_sound_client_validators;
 pub mod entrance_sound_scopes;
+pub mod inbox;
+pub mod inbox_commands;
 pub mod mention_feed;
 pub mod mention_feed_filters;
 pub mod mention_frecency;

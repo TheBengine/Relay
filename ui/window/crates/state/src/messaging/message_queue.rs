@@ -6,6 +6,7 @@
 mod errors;
 mod prepare;
 mod sending;
+pub(crate) use sending::multipart;
 mod textarea_uploads;
 
 #[cfg(test)]

@@ -10,6 +10,8 @@ use base::wire::{self, FavoriteMeme, GuildReady};
 use base::Id;
 
 pub trait AwaitedEmoji {
+    /// The picker shows what is used most first.
+    fn record_reaction_emoji_use(&self, _emoji: &wire::ReactionEmoji) {}
     fn handle_gateway_ready(&self, _guilds: &[GuildReady]) {}
     fn handle_guild_update(&self, _guild_id: Id, _emojis: Option<&[wire::Emoji]>) {}
     fn handle_guild_emoji_updated(&self, _guild_id: Id, _emojis: &[wire::Emoji]) {}
