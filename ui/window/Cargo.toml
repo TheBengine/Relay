@@ -10,6 +10,22 @@ edition = "2021"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+area-actions = { path = "crates/area-actions" }
+area-calls = { path = "crates/area-calls" }
+area-channels = { path = "crates/area-channels" }
+area-community = { path = "crates/area-community" }
+area-composer = { path = "crates/area-composer" }
+area-frame = { path = "crates/area-frame" }
+area-media = { path = "crates/area-media" }
+area-messages = { path = "crates/area-messages" }
+area-people = { path = "crates/area-people" }
+area-pickers = { path = "crates/area-pickers" }
+area-preferences = { path = "crates/area-preferences" }
+area-profiles = { path = "crates/area-profiles" }
+area-relay = { path = "crates/area-relay" }
+area-search = { path = "crates/area-search" }
+area-settings = { path = "crates/area-settings" }
+area-sharing = { path = "crates/area-sharing" }
 base = { path = "crates/base" }
 editor = { path = "crates/editor" }
 host = { path = "crates/host" }

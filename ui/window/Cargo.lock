@@ -15,6 +15,22 @@ dependencies = [
 name = "app"
 version = "0.0.0"
 dependencies = [
+ "area-actions",
+ "area-calls",
+ "area-channels",
+ "area-community",
+ "area-composer",
+ "area-frame",
+ "area-media",
+ "area-messages",
+ "area-people",
+ "area-pickers",
+ "area-preferences",
+ "area-profiles",
+ "area-relay",
+ "area-search",
+ "area-settings",
+ "area-sharing",
  "base",
  "css",
  "host",
@@ -25,6 +41,327 @@ dependencies = [
  "ui",
  "view",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "area-actions"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-calls"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-channels"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-community"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-composer"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "editor",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-frame"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-media"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-messages"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-people"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-pickers"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-preferences"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-profiles"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-relay"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-search"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-settings"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "area-sharing"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "css",
+ "host",
+ "icons",
+ "js-sys",
+ "markdown",
+ "router",
+ "rx",
+ "state",
+ "ui",
+ "ui-base",
+ "view",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
