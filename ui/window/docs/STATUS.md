@@ -217,6 +217,9 @@
 - Dismissed bars above the channels come back after a reload.
 - "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
 - Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
+- "Follow this channel" (`OPEN_CHANNEL_FOLLOW`) is written, because the button in the header of an announcement channel is there in the present window too. Relay's core always refuses, so the window that says it worked is left out, and so are the two warnings about mature channels.
+- Nobody fills `ACCOUNT_GATE`, `ACCOUNT_GATE_FLOW`, `ASK_CHANNEL_GATE` and `OPEN_MATURE_MEDIA_GATE_DETAILS`, on purpose: the core always sends `account_tier: verified`, `nsfw: false`, warning level 0 and no mature pictures (`crates/relay-fluxer-bridge/src`, `world.rs`, `people/users.rs`, `guild_admin/model.rs`). They are needed the day the core sends something else.
+- Tried in both windows with one script on 23 December 2026: joining two further communities, one with 60 members, switching, mentions, dragging channels and communities, and folders (made, named, opened, reordered, emptied, marked as read, deleted). Same answers and requests. A window opened from another window gives Tab back when it closes (`ui-base`, `portal.rs`).
 
 ## Choices in `area-pickers`
 
