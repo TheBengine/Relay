@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/hooks/useAnimatedImageUrl.ts
 
 use super::use_should_animate::{use_should_animate, ShouldAnimateKind};
-use crate::awaiting::rail_items::{get_gif_auto_play, use_hover};
+use super::use_hover::use_hover;
 use ui::utils::image_cache_utils::{has_image, load_image};
 use view::prelude::*;
 
@@ -40,7 +40,7 @@ pub fn use_animated_image_url(
     let should_animate =
         use_should_animate(kind, is_animatable, is_animatable && is_hovering, is_animatable && is_focused);
     let autoplays_without_interaction = use_should_animate(kind, is_animatable, false, false);
-    let gif_auto_play_enabled = kind == ShouldAnimateKind::Gif && get_gif_auto_play();
+    let gif_auto_play_enabled = kind == ShouldAnimateKind::Gif && state::user_settings().get_gif_auto_play();
     let animated_url_cached = animated_url.as_ref().is_some_and(|url| has_image(url));
     let load_state = use_state(|| LoadState {
         url: animated_url.clone(),

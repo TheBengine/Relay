@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/Avatar.tsx and StatusAwareAvatar.tsx
 
-use super::use_hover;
+use crate::use_hover::use_hover;
+use crate::use_should_animate::{use_should_animate, ShouldAnimateKind};
 use base::constants::status_constants::status_types;
 use base::Id;
 use state::user::{avatar_utils, nickname_utils};
@@ -60,8 +61,8 @@ pub fn Avatar(
     let (still, moving) = (url(avatar_url, false), url(hover_avatar_url, true));
     let moving = moving.filter(|moving| !moving.is_empty() && Some(moving) != still.as_ref());
     let (hover_ref, is_hovering) = use_hover();
-    // `useShouldAnimate` for avatars: only while something points at them.
-    let allowed = moving.is_some() && (is_hovering || force_animate || force_animate_ignoring_settings);
+    let is_interacting = moving.is_some() && (is_hovering || force_animate || force_animate_ignoring_settings);
+    let allowed = use_should_animate(ShouldAnimateKind::Avatar, moving.is_some(), is_interacting, false);
     let inline_allowed = allowed && force_animate_ignoring_settings;
     let requested = use_state(|| moving.clone().filter(|_| allowed));
     use_effect((moving.clone(), allowed), with!((moving) move || {

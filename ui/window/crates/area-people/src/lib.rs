@@ -2,7 +2,6 @@
 
 //! P3: friends, direct messages, member lists.
 
-pub mod awaiting;
 /// The list of direct messages, the friends page, a direct conversation.
 pub mod direct_message;
 /// Groups: their avatar, menus and windows, and the menu of a direct conversation.
@@ -15,4 +14,5 @@ pub fn register() {
     direct_message::register();
     group::register();
     members::register();
+    state::slots::CONFIRM.fill(shared::confirm_modal::open);
 }

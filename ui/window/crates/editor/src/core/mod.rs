@@ -21,7 +21,7 @@ mod normalize;
 pub mod plain_text;
 pub mod range;
 mod reconciler;
-mod scroll;
+pub mod scroll;
 pub mod selection;
 pub mod state;
 mod text;

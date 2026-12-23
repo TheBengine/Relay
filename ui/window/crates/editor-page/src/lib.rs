@@ -7,7 +7,9 @@ mod from_js;
 
 use editor::composer::composer_handle::ComposerHandle;
 use editor::composer::composer_insert_payload::ComposerInsertPayload;
+use editor::composer::composer_offsets::ComposerInsertSpacing;
 use editor::composer::composer_serialization::ComposerProjection;
+use editor::composer::composer_typeahead_plugin::*;
 use editor::composer::lexical_composer_input::LexicalComposerInput;
 use editor::composer::nodes::pills::{ComposerPills, CustomEmojiPill, MentionPill, StandardEmojiPill, COMPOSER_PILLS};
 use editor::composer::slash_slot_plugin::SlotResolvers;
@@ -15,6 +17,7 @@ use editor::core::wide::Wide;
 use from_js::{bool_of, get, object, options, payload, spacing, wide};
 use js_sys::Array;
 use std::cell::RefCell;
+use std::rc::Rc;
 use view::prelude::*;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -82,6 +85,56 @@ fn pills() -> ComposerPills {
     }
 }
 
+/// What is suggested: from a list of three names, or of two for a command's argument.
+#[derive(Clone, PartialEq, Default)]
+struct Found {
+    slot: bool,
+    start: i32,
+    end: i32,
+    options: Rc<Vec<&'static str>>,
+}
+
+fn suggest(handle: &ComposerHandle) -> Found {
+    let starting = |names: &[&'static str], with: &str| {
+        Rc::new(names.iter().copied().filter(|name| name.starts_with(with)).collect::<Vec<_>>())
+    };
+    if let Some(slot) = handle.active_slot_autocomplete_context() {
+        return Found { slot: true, options: starting(&["one", "two"], &slot.query.text()), ..Found::default() };
+    }
+    let before = handle.text_up_to_cursor();
+    let word = before.text();
+    let word = word.rsplit(char::is_whitespace).next().unwrap_or_default();
+    match word.strip_prefix(['@', ':', '#']) {
+        Some(name) if name.chars().all(|c| c.is_ascii_lowercase()) => Found {
+            slot: false,
+            start: before.len() - word.len() as i32,
+            end: before.len(),
+            options: starting(&["mira", "mikkel", "bob"], name),
+        },
+        _ => Found::default(),
+    }
+}
+
+fn menu(options: &[&'static str], shown: &SuggestionMenu) -> Node {
+    let row = |(index, name): (usize, &&'static str)| {
+        let (point, choose) = (shown.set_selected_index.clone(), shown.on_select.clone());
+        jsx! {
+            <li
+                key={index.to_string()}
+                id={get_autocomplete_option_id("list", index)}
+                aria-selected={if index == shown.selected_index { "true" } else { "false" }}
+                onMouseEnter={move || point.call(index)}
+                onMouseDown={|event: MouseEvent| event.prevent_default()}
+                onClick={move || choose.call(index)}
+            >
+                {*name}
+            </li>
+        }
+    };
+    let rows: Vec<Node> = options.iter().enumerate().map(row).collect();
+    jsx! { <ul id="list" data-offset={shown.main_axis_offset.map(|offset| offset.to_string())}>{rows}</ul> }
+}
+
 #[component]
 fn Page(options: JsValue, plain_text: bool) -> Node {
     let handle = use_ref(|| None::<ComposerHandle>);
@@ -93,6 +146,27 @@ fn Page(options: JsValue, plain_text: bool) -> Node {
         resolve_role: Some(Callback::new(|_| None)),
     };
     let emojis = is("emojis") == Some(true);
+    let (suggests, found) = (is("suggests") == Some(true), use_state(Found::default));
+    let now = found.get();
+    let list = use_memo(now.options.clone(), || SuggestionList::new(now.options.clone()));
+    let drawn = now.options.clone();
+    let suggestions = ComposerSuggestions {
+        options: list,
+        enabled: !now.options.is_empty(),
+        slot_menu_active: now.slot,
+        listbox_id: "list".into(),
+        on_select: Callback::new(move |index: usize| {
+            let Some((name, handle)) = now.options.get(index).zip(handle.get()) else { return };
+            told("log", &format!("select {name}").into());
+            if now.slot {
+                handle.apply_slot_choice(name);
+            } else {
+                let spacing = ComposerInsertSpacing { leading: Some(false), trailing: Some(true) };
+                handle.replace_range(now.start, now.end, ComposerInsertPayload::Text { text: (*name).into() }, spacing);
+            }
+        }),
+        menu: Callback::new(move |shown| menu(&drawn, &shown)),
+    };
     COMPOSER_PILLS.provide(use_memo((), pills), jsx! {
         <LexicalComposerInput
             placeholder={text("placeholder").unwrap_or_else(|| "Message #general".into())}
@@ -108,7 +182,12 @@ fn Page(options: JsValue, plain_text: bool) -> Node {
             emojiShortcodeResolver={emojis.then(|| Callback::new(emoji))}
             slotResolvers={emojis.then_some(resolvers)}
             onChange={changed}
-            onCursorMove={|| ()}
+            suggestions={suggestions}
+            onCursorMove={move || {
+                if let Some(handle) = handle.get().filter(|_| suggests) {
+                    found.set(suggest(&handle));
+                }
+            }}
             onEnter={|| told("log", &"enter".into())}
             onArrowUp={|| {
                 told("log", &"up".into());
