@@ -20,7 +20,7 @@ await test('compute-position', async () => {
 			else { el = document.createElement('div'); el.style.cssText = `width:${int(4, kind ? 260 : 120) + pick(0, 0, 0.4)}px;height:${int(4, kind ? 220 : 60)}px;box-sizing:${pick('border-box', 'content-box')};padding:${int(0, 6)}px`; }
 			parent.append(el); return el; };
 		for (let page = 0; page < 1500; page++) {
-			main.replaceChildren(); document.documentElement.style.cssText = ''; document.body.style.cssText = '';
+			main.replaceChildren(); document.documentElement.removeAttribute('style'); document.body.removeAttribute('style');
 			if (rnd() < 0.15) document.documentElement.dir = 'rtl'; else document.documentElement.removeAttribute('dir');
 			if (rnd() < 0.3) document.body.style.position = 'relative'; if (rnd() < 0.2) document.body.style.margin = '0'; if (rnd() < 0.1) document.body.style.overflow = pick('hidden', 'auto', 'scroll'); if (rnd() < 0.05) document.documentElement.style.scrollbarGutter = pick('stable', 'stable both-edges'); if (rnd() < 0.08) document.documentElement.style.overflow = 'scroll';
 			const boxes = [main]; for (let n = int(0, 5); n > 0; n--) boxes.push(box(pick(...boxes)));
@@ -46,7 +46,7 @@ await test('compute-position', async () => {
 				if (want.some((v, i) => (typeof v === 'number' ? !(Math.abs(v - got[i]) <= 0.01) : v !== got[i]))) wrong.push({page, n, top, got, want, o: {...o, arrow: !!o.arrow}});
 			}
 		}
-		main.replaceChildren(); document.documentElement.style.cssText = ''; document.body.style.cssText = ''; document.documentElement.removeAttribute('dir'); window.scrollTo(0, 0);
+		main.replaceChildren(); document.documentElement.removeAttribute('style'); document.body.removeAttribute('style'); document.documentElement.removeAttribute('dir'); window.scrollTo(0, 0);
 		return {compared, wrong: wrong.length, first: wrong.slice(0, 3), placements: Object.keys(seen).length};
 	});
 	is(report.first, [], `${report.wrong} of ${report.compared} differ`); is(report.placements, 12); console.log(`     ${report.compared} places compared`);
