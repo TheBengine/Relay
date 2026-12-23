@@ -9,7 +9,8 @@
 #   cargo test --locked --no-run -p relay-client --bin relay
 #   python3 scripts/test-rtc-linux.py --sfu FOLDER/livekit-server ...
 #
-# Needs curl, unzip and xz, and libasound2-dev for the build. An x64 PC only.
+# Needs curl, unzip and xz, and for the build libasound2-dev, libglib2.0-dev and
+# libxcb1-dev. An x64 PC only.
 set -euo pipefail
 folder=${1:?say which folder to use}
 mkdir -p "$folder"

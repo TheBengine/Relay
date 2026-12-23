@@ -317,9 +317,11 @@ jobs:
           name: slow-friend
           iroh: true
       - name: Build
+        # Not the default, which would go on after a failed cargo test below.
+        shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev
+          sudo apt-get install -y --no-install-recommends libasound2-dev libglib2.0-dev libxcb1-dev
           scripts/prepare-linux-rtc.sh work/rtc-tools
           . work/rtc-tools/env.sh
           mkdir -p "$RUNNER_TEMP/bin"
