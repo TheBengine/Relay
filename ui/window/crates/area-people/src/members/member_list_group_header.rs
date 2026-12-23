@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/MemberListGroupHeader.tsx
 
-use super::awaiting::{open_role_context_menu, open_role_context_menu_for_element, RoleIcon};
+use shared::role_icon::RoleIcon;
+use super::awaiting::{open_role_context_menu, open_role_context_menu_for_element};
 use css::ChannelMembers as styles;
 use state::user::locale_utils::get_formatting_locale;
 use state::GuildRole;
@@ -42,7 +43,7 @@ pub fn MemberListGroupHeader(
             data-member-list-focus-item={has_role.then_some("true")}
             data-flx="channel.member-list-group-header"
         >
-            {guild_role.map(|role| jsx! { <RoleIcon role={role} className={styles::groupHeaderRoleIcon} /> })}
+            {guild_role.map(|role| jsx! { <RoleIcon role={role} size={16} decorative={true} className={styles::groupHeaderRoleIcon} /> })}
             <span className={styles::groupHeaderLabel} data-flx="channel.member-list-group-header.label">{name}</span>
             <span className={styles::groupHeaderSeparator} data-flx="channel.member-list-group-header.separator">"—"</span>
             <span className={styles::groupHeaderCount} data-flx="channel.member-list-group-header.count">

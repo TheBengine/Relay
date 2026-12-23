@@ -81,6 +81,8 @@ crate::slots! {
     pub TOGGLE_QUICK_CSS_EDITOR_FOCUS(());
     pub TOGGLE_CUSTOM_CSS(());
     // P14
+    /// `TtsUtils.speakMessage`: reads this aloud, or stops if something is read already.
+    pub SPEAK_TEXT((Str, Option<Id>));
     pub VOICE_COMMAND(VoiceCommand);
     /// The channel of the call that rings.
     pub INCOMING_CALL(()) -> Option<Id>;

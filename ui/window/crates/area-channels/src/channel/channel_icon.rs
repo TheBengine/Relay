@@ -104,6 +104,8 @@ pub fn ChannelIcon(
     let kind = channel.as_ref().map_or(kind, |channel| channel.kind);
     let state = ChannelIconState { live, ..derive_state(channel.as_deref()) };
     let (icon, weight) = resolve_channel_icon(ChannelIconSource { kind, channel: channel.as_deref() }, state);
+    // The source's sign of the notes keeps its own name.
+    let data_flx = if kind == channel_types::DM_PERSONAL_NOTES { "channel.channel-icon.personal-notes-glyph".into() } else { data_flx };
     jsx! {
         <Sign icon={icon} weight={weight} className={class_name} size={size}
             style={style! { "color" => live.then_some("var(--status-online)") }} aria-hidden="true" data-flx={data_flx} />
@@ -113,11 +115,12 @@ pub fn ChannelIcon(
 /// For [`slots::CHANNEL_ICON`].
 pub fn channel_icon(asked: slots::ChannelIcon) -> Node {
     let slots::ChannelIcon { channel, kind, class_name, data_flx, size } = asked;
+    let class_name = Some(class_name).filter(|name| !name.is_empty());
     jsx! { <KnownChannelIcon id={channel} kind={kind} size={size} className={class_name} data_flx={data_flx} /> }
 }
 
 #[component]
-fn KnownChannelIcon(id: Option<Id>, kind: u32, size: Option<Str>, class_name: Str, data_flx: Str) -> Node {
+fn KnownChannelIcon(id: Option<Id>, kind: u32, size: Option<Str>, class_name: Option<Str>, data_flx: Str) -> Node {
     let channel = id.and_then(|id| channels().get_channel(id));
     jsx! { <ChannelIcon channel={channel} kind={kind} size={size} className={class_name} data_flx={data_flx} /> }
 }

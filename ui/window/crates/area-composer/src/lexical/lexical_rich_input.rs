@@ -21,13 +21,7 @@ use view::prelude::*;
 const SAFE_CHANNEL_TRIGGERS: &[TriggerType] = &[TriggerType::Emoji, TriggerType::Mention, TriggerType::Channel];
 const SAFE_CONTEXT_FREE_TRIGGERS: &[TriggerType] = &[TriggerType::Emoji];
 
-/// `LexicalRichInputHandle`
-#[derive(Clone)]
-pub struct LexicalRichInputHandle {
-    pub focus: Callback<()>,
-    /// Whether there was room for it.
-    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
-}
+pub use state::slots::RichInputHandle as LexicalRichInputHandle;
 
 /// A text field with the composer's emojis, mentions and suggestions, outside the composer.
 #[component]

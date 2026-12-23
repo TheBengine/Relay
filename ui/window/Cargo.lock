@@ -126,6 +126,7 @@ dependencies = [
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "serde_json",
@@ -242,6 +243,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",
@@ -549,9 +551,13 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-actions",
+ "area-channels",
  "area-community",
+ "area-composer",
  "area-media",
  "area-messages",
+ "area-people",
  "area-pickers",
  "base",
  "css",

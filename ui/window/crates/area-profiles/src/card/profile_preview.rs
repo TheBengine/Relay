@@ -113,7 +113,8 @@ pub fn ProfilePreview(
                     {show_message_button.then(|| jsx! {
                         <ProfileCardFooter>
                             <Tooltip text={tr!("You can't message yourself")} maxWidth={TooltipMaxWidth::Xl}>
-                                <div className={styles::messageButtonWrapper} data-flx="user.profile.profile-preview.message-button-wrapper">
+                                <div className={styles::messageButtonWrapper} aria-label={tr!("You can't message yourself")}
+                                    data-flx="user.profile.profile-preview.message-button-wrapper">
                                     <Button small fitContainer leftIcon={message_icon} disabled data-flx="user.profile.profile-preview.button">
                                         <Trans>"Message"</Trans>
                                     </Button>
