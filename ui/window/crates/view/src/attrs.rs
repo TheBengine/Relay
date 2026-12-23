@@ -122,6 +122,25 @@ impl Attrs {
         self
     }
 
+    /// As [`Attrs::merge`], but where both have a handler both run, this one's first.
+    pub fn chain(self, more: Attrs) -> Self {
+        let mut all = self;
+        for (name, value) in more.list() {
+            let value = match (all.get(name), value) {
+                (Some(Attr::On(first)), Attr::On(second)) => {
+                    let (first, second) = (first.clone(), second.clone());
+                    Attr::On(Handler(Rc::new(move |fired| {
+                        first.call(fired);
+                        second.call(fired);
+                    })))
+                }
+                _ => value.clone(),
+            };
+            all.put_one(name.clone(), value);
+        }
+        all
+    }
+
     pub fn without(self, names: &[&str]) -> Self {
         if !self.list().iter().any(|(name, _)| names.contains(&name.as_str())) {
             return self;
