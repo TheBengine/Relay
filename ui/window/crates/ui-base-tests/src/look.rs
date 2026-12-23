@@ -2,6 +2,8 @@
 
 //! Focus rings, settings and theme, beside the present window's own (`oracle/look.tsx`).
 
+mod theme;
+
 use crate::log;
 use ui_base::accessibility::{self, accessibility, AccessibilityPatch, JumpSection, ScreenReaderAnnouncer};
 use ui_base::focus_ring::{FocusRing, FocusRingScope, Offset};
@@ -13,6 +15,7 @@ pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "focus_ring" => jsx! { <Rings /> },
         "jump" => jsx! { <JumpPage /> },
+        "theme" => jsx! { <theme::ThemePage /> },
         _ => return None,
     })
 }

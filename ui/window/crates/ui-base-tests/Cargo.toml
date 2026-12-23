@@ -9,10 +9,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+base.workspace = true
 css.workspace = true
 host.workspace = true
 js-sys.workspace = true
 rx.workspace = true
+serde_json.workspace = true
 ui-base.workspace = true
 view.workspace = true
 wasm-bindgen.workspace = true
