@@ -235,18 +235,24 @@ impl Node {
     /// node's own (`node.attrs().handler("click")`) from yours.
     /// On a component the attributes arrive in its `#[rest]` parameter.
     pub fn with_attrs(&self, more: Attrs) -> Node {
+        self.with_own_attrs(self.attrs().merge(more))
+    }
+
+    /// With these attributes in place of its own, for who began from [`Node::attrs`]: a handler added
+    /// with [`Attrs::also_on`] would run twice if it were merged with itself.
+    pub fn with_own_attrs(&self, attrs: Attrs) -> Node {
         match self {
             Node::Element(node) => Node::Element(Rc::new(ElementNode {
                 tag: node.tag,
                 key: node.key.clone(),
-                attrs: node.attrs.clone().merge(more),
+                attrs,
                 children: node.children.clone(),
             })),
             Node::Component(node) => Node::Component(Rc::new(ComponentNode {
                 def: node.def,
                 key: node.key.clone(),
                 props: node.props.clone(),
-                rest: node.rest.clone().merge(more),
+                rest: attrs,
                 about: node.about,
             })),
             other => other.clone(),

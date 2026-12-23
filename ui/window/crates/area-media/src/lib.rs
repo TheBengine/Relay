@@ -24,6 +24,21 @@ pub fn register() {
         let kind = messaging::media_viewer_item_utils::MediaKind::File;
         messaging::file_download_utils::download(file.src, kind, Some(file.name));
     });
+    state::slots::SHOW_LOCAL_PICTURE.fill(|state::slots::LocalMedia { src, width, height, filename }| {
+        let item = messaging::media_viewer_item_utils::MediaViewerItem {
+            original_src: src.clone(),
+            src,
+            natural_width: width,
+            natural_height: height,
+            filename: Some(filename),
+            ..Default::default()
+        };
+        media::media_viewer::media_viewer().open(vec![item], 0, Default::default());
+    });
+    state::slots::LOCAL_VIDEO.fill(|state::slots::LocalMedia { src, width, height, .. }| {
+        let natural = Some(ui::utils::dimension_utils::MediaDimensions { width, height });
+        view::jsx! { <media::embed_video::EmbedVideo embed_url={src.clone()} src={src} natural={natural} place={place::MediaPlace::default()} /> }
+    });
 }
 
 /// Reads what the last visit left behind. Runs once, after `register`.

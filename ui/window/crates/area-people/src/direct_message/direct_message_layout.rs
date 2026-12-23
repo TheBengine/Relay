@@ -2,18 +2,23 @@
 // From fluxer_app/src/features/channel/components/direct_message/DirectMessageLayout.tsx (without the phone's page)
 
 use super::direct_message_list::DMList;
+use super::dm_channel_view::DMChannelView;
 use super::dm_friends_view::DMFriendsView;
 use super::empty_state_view::EmptyStateView;
-use base::tr;
+use base::{tr, Id};
 use css::DirectMessageLayout as styles;
+use router::use_params;
 use state::{runtime_config, slots, users};
 use view::prelude::*;
 
-/// `children`: the page inside. Empty: the friends page.
+/// The conversation of the address, else `children`: the page inside. Empty: the friends page.
 #[component]
 pub fn DMLayout(children: Node) -> Node {
     let config = runtime_config();
-    let content = if !matches!(children, Node::Empty) {
+    let channel = use_params().get("channelId").and_then(|id| Id::parse(id));
+    let content = if let Some(id) = channel {
+        jsx! { <DMChannelView channelId={id} /> }
+    } else if !matches!(children, Node::Empty) {
         children
     } else if !config.friends_disabled() {
         let account = users().current_user_id().map(|id| id.to_string()).unwrap_or_default();
