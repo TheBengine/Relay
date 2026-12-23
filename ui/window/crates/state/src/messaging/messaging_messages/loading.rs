@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/messaging/state/MessagingMessages.ts (asking for messages and putting in what came)
 
 use super::{commands, dimension, record_scrolled_to_bottom, MessagingMessagesStore, PendingJumpDispatch};
+use crate::messaging::last_visit;
 use crate::messaging::channel_messages::{ChannelMessages, JumpOptions, LoadCompleteOptions};
 use crate::{channels, guilds, selected_channel, selected_guild};
 use base::constants::jump_constants::jump_types;
@@ -13,6 +14,14 @@ use host::gateway::connection;
 const STALE_WINDOW_REFETCH_INTERVAL_MS: f64 = 10_000.0;
 
 impl MessagingMessagesStore {
+    /// What the last visit left of the open channel, until the server answers.
+    pub(crate) fn show_last_visit(&self) {
+        let open = rx::untracked(|| selected_channel().current_channel_id());
+        if open.is_some_and(last_visit::show) {
+            self.notify_change();
+        }
+    }
+
     pub fn should_preload_latest_page(&self, channel_id: Id) -> bool {
         if !connection().connected.get() || channels().get_channel(channel_id).is_none() {
             return false;
@@ -65,7 +74,7 @@ impl MessagingMessagesStore {
             } else {
                 // Loaded anew when it is opened.
                 self.commit_messages(messages.with_patch(|patch| {
-                    patch.ready = false;
+                    patch.ready &= last_visit::is_shown(channel_id);
                     patch.loading_more = false;
                 }));
             }
@@ -84,8 +93,9 @@ impl MessagingMessagesStore {
 
     /// Unless something is there or on its way.
     fn fetch_first_page(&self, channel_id: Id) -> bool {
+        last_visit::show(channel_id);
         let messages = ChannelMessages::get_or_create(channel_id);
-        if messages.ready || messages.loading_more || messages.length() > 0 {
+        if messages.loading_more || (!messages.cached && (messages.ready || messages.length() > 0)) {
             return false;
         }
         self.commit_messages(messages.with_patch(|patch| patch.loading_more = true));
@@ -100,7 +110,7 @@ impl MessagingMessagesStore {
         let messages = ChannelMessages::get_or_create(channel_id);
         self.commit_messages(messages.with_patch(|patch| {
             patch.loading_more = true;
-            patch.ready = false;
+            patch.ready &= last_visit::is_shown(channel_id);
             patch.error = false;
         }));
         if force_scroll_to_bottom {
@@ -114,8 +124,11 @@ impl MessagingMessagesStore {
         let Some(channel_id) = channel_id.or(guild_id).filter(|id| *id != Id::ME) else { return false };
         let channel = channels().get_channel(channel_id);
         let is_connected = connection().connected.get();
-        if is_connected && self.is_cached_window_behind_channel(channel_id) {
+        if is_connected && self.is_cached_window_behind_channel(channel_id) && !last_visit::is_shown(channel_id) {
             self.clear_messages(channel_id);
+        }
+        if message_id.is_none() && last_visit::show(channel_id) {
+            self.notify_change();
         }
         let messages = ChannelMessages::get_or_create(channel_id);
         if let Some(message_id) = message_id {
@@ -224,6 +237,7 @@ impl MessagingMessagesStore {
 
     /// `page` holds what the source spreads over the action.
     pub fn handle_load_messages_success(&self, channel_id: Id, page: &LoadCompleteOptions) -> bool {
+        last_visit::is_over(channel_id);
         let loaded = ChannelMessages::get_or_create(channel_id).apply_loaded_window(page);
         self.commit_messages(loaded);
         self.notify_change();

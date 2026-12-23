@@ -15,7 +15,7 @@ use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::expressions::skin_tone_utils::get_emoji_display_data;
 use crate::reactions::reaction_utils::{get_emoji_name_with_colons, to_reaction_emoji};
-use state::slots::{self, ChannelIcon, EmojiPick, RecordDebug};
+use state::slots::{self, ChannelIcon, EmojiPick};
 use state::{Channel, Message};
 use std::rc::Rc;
 use ui::accessibility::accessibility;
@@ -136,11 +136,7 @@ pub fn create_thread_icon(size: u32) -> Node {
 }
 
 pub fn open_message_debug(message: &Message) {
-    slots::RECORD_DEBUG.call(RecordDebug {
-        label: tr!("Message record"),
-        title: tr!("Message debug"),
-        record: serde_json::to_value(message.to_wire()).unwrap_or_default(),
-    });
+    slots::MESSAGE_DEBUG.call(Rc::new(message.clone()));
 }
 
 #[component]

@@ -289,8 +289,11 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 
 - Stores hold no other store when they are made. What the source does while its modules load is in `start/`, what an event does in `live/`.
 - One server and one account per window, so `instanceId` is in no record. Left out with their screens: gifts, premium, mobile, developer tools, several accounts at once.
-- Left out for now: the last visit's messages, members and unread marks that the source shows before the server has answered (`boot_state`).
-  `restore_*`, `hydrate_from_snapshot` and `seed_from_boot_state` are there but nobody calls them.
+- The last visit's messages (`boot_state`): `messaging/last_visit.rs` keeps the newest 100 messages of the 25 channels visited last,
+  sealed in the browser database `relay-last-visit`, and shows them until the server answers, also when it cannot be reached.
+  Signing out forgets them; nothing is written in streamer mode. Left out: the place where one had scrolled to, the picture of
+  the page, members and unread marks (Relay's core answers those by itself without the server). `restore_*`,
+  `hydrate_from_snapshot` and `seed_from_boot_state` are there but nobody calls them.
 - `AttachmentUrlRefresher` is left out: Relay signs no attachment addresses, so there is nothing to renew.
 - `messaging_messages().get_messages(..)` is not followed, as in the source; read `.version()` too. Reactions and votes are followed without subscribing.
 - Copied faults: a call's `ended_timestamp` is lost when a message is updated; a mute of more than 24.8 days overflows the timer.
@@ -339,6 +342,15 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Long use, compared with the present window (23 Dec 2026)
+
+Two people in both windows against a real relay-server in headless Chromium on Linux: 129 steps (writing, editing, replying, reactions,
+threads, pins, search, channels made and deleted, all settings, private messages, many messages at once, reload), 480 quick channel
+changes, 4000 messages, the server gone and back, reload while it is gone. No panics, and memory does not keep growing. Differences left on purpose or by
+timing: the quick switcher does not offer the empty "Profile privacy"; a tooltip may miss a frame when a thread closes.
+Both windows leave a channel that was just made at once for the first one: a fault of the present window, copied.
+Not tried: WebView2, a real microphone, more than two people.
+
 ## Choices in `area-composer`
 
 - Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.

@@ -217,6 +217,8 @@ pub struct FlowAction {
 pub enum Tone {
     Good,
     Bad,
+    /// And every other word, such as "neutral".
+    #[serde(other)]
     Muted,
 }
 

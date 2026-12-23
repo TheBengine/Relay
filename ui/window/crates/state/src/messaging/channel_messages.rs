@@ -432,6 +432,11 @@ impl ChannelMessages {
         }
     }
 
+    /// The same as long as no message was changed.
+    pub(super) fn list_mark(&self) -> std::rc::Weak<List> {
+        Rc::downgrade(&self.message_list)
+    }
+
     pub fn begin_load(&self, jump: Option<&JumpOptions>) -> Rc<ChannelMessages> {
         self.with_patch(|draft| {
             draft.load_generation = NEXT_LOAD_GENERATION.with(|next| {

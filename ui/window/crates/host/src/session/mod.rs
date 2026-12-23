@@ -405,6 +405,7 @@ impl Session {
         if let Err(error) = app().delete_scope(&account.key).await {
             LOG.error(format_args!("The account's settings were not deleted: {error:?}"));
         }
+        crate::storage::last_visit::forget(&account.key).await;
         let left = self.accounts.get_untracked().iter().filter(|known| known.key != account.key).cloned().collect();
         self.set_accounts(left);
     }

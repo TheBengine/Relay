@@ -4,8 +4,8 @@
 //! The windows of loaded messages of all channels, and what events do to them. They are not observable one by one:
 //! who draws `get_messages(channel)` also reads `version()`, as in the source.
 //!
-//! Left out until there is a picture of the last visit to start from: seeded windows, their reconciling, messages held
-//! back meanwhile and the older ones put off (`seedFromBootState` alone fills all of that).
+//! What the last visit left is put in by [`super::last_visit`] and replaced as a whole when the server answers. So there
+//! is no reconciling, and no messages are held back meanwhile.
 
 mod changes;
 mod commands;
@@ -67,6 +67,7 @@ impl MessagingMessagesStore {
     }
 
     fn clear_messages(&self, channel_id: Id) {
+        super::last_visit::is_over(channel_id);
         ChannelMessages::clear(channel_id);
     }
 

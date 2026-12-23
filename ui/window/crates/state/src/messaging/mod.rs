@@ -20,6 +20,7 @@ pub mod favorites;
 pub mod favorites_commands;
 pub mod highlight_commands;
 pub mod interaction_request_utils;
+pub mod last_visit;
 pub mod media_proxy_utils;
 pub mod mention_confirmation_state_machine;
 pub mod message_commands;
