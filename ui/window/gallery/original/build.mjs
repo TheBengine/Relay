@@ -23,6 +23,12 @@ const done = {done: true}, missing = new Set();
 const gone = (what) => (missing.add(what), {path: what, namespace: 'gone'});
 const from = (root) => (a) => { const f = find(root + '/' + a.path.replace(/^@\w+\//, '')); return f ? {path: f} : gone(a.path); };
 const empty = ['mp3', 'ogg', 'wav', 'woff2', 'avif', 'jpg', 'png', 'webp', 'gif', 'webm', 'mp4', 'wasm', 'onnx'];
+const british = () => {
+	const catalogue = fs.readFileSync(app + '/features/i18n/locales/en-GB/messages.po', 'utf8'), all = {};
+	const text = (part) => part.trim().split('\n').map((line) => JSON.parse(line)).join('');
+	for (const [, id, said] of catalogue.matchAll(/^msgid ((?:".*"\n)+)msgstr ((?:".*"\n)+)/gm)) if (text(id) && text(said) !== text(id)) all[text(id)] = text(said);
+	return all;
+};
 const result = await esbuild.build({
 	entryPoints: [here + '/index.tsx'], outfile: process.argv[2], bundle: true, format: 'esm', target: 'es2022', jsx: 'automatic',
 	logLevel: 'error', tsconfigRaw: '{}', metafile: true, nodePaths: [home + '/node_modules'],
@@ -42,6 +48,9 @@ const result = await esbuild.build({
 			return {contents: JSON.stringify(said), loader: 'json'};
 		});
 		b.onResolve({filter: /^@lingui\/(core|react)\/macro$/}, () => ({path: here + '/macro.tsx'}));
+		// The texts the present window says in British English.
+		b.onResolve({filter: /^british-texts$/}, (a) => ({path: a.path, namespace: 'british'}));
+		b.onLoad({filter: /.*/, namespace: 'british'}, () => ({loader: 'json', contents: JSON.stringify(british())}));
 		b.onResolve({filter: /^all-scenes$/}, (a) => ({path: a.path, namespace: 'all'}));
 		b.onLoad({filter: /.*/, namespace: 'all'}, () => ({resolveDir: here + '/scenes', contents: fs.readdirSync(here + '/scenes').filter((f) => f.endsWith('.tsx')).map((f) => `import './${f}';`).join('\n')}));
 		// The library that colours code is the one of our side, in its own worker.

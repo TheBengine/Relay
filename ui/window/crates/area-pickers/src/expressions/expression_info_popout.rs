@@ -4,6 +4,7 @@
 use super::expression_info_card::{About, ExpressionInfoCard};
 use base::tr;
 use css::ExpressionHoverTooltipContent as styles;
+use ui::i18n::Trans;
 use ui_base::floating::Placement;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::popover::{Popout, PopoutAnimation, PopoutRender};
@@ -24,7 +25,7 @@ fn ExpressionHoverTooltipContent(display_name: Str, preview_url: Option<Str>) ->
             <div className={styles::text} data-flx="expressions.expression-hover-tooltip-content.text">
                 <div className={styles::name} data-flx="expressions.expression-hover-tooltip-content.name">{display_name}</div>
                 <div className={styles::hint} data-flx="expressions.expression-hover-tooltip-content.hint">
-                    {tr!("Click to learn more")}
+                    <Trans>{tr!("Click to learn more")}</Trans>
                 </div>
             </div>
         </div>

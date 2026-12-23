@@ -19,6 +19,7 @@ use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use state::slots::{ChannelIcon, GroupAvatar, OpenChannel, CHANNEL_ICON, GROUP_DM_AVATAR, OPEN_CHANNEL};
 use state::{user_settings, Message};
 use std::rc::Rc;
+use ui::i18n::Trans;
 use ui::FocusRing;
 use view::prelude::*;
 
@@ -58,7 +59,7 @@ fn ForwardedFromSource(message: Rc<Message>) -> Node {
             className={styles::forwardedSourceName}
             data-flx={format!("channel.message-attachments.forwarded-from-source.forwarded-source-name{mark}")}
         >
-            {name}
+            <Trans>{name}</Trans>
         </span>
     };
     let (mark, info) = if is_direct(&from.channel) {
@@ -104,7 +105,7 @@ fn ForwardedFromSource(message: Rc<Message>) -> Node {
                 data-flx={flx("forwarded-source-button.jump-to-original")}
             >
                 <span className={styles::forwardedSourceLabel} data-flx={flx("forwarded-source-label")}>
-                    {tr!("Forwarded from")}
+                    <Trans>{tr!("Forwarded from")}</Trans>
                 </span>
                 <span className={styles::forwardedSourceInfo} data-flx={flx("forwarded-source-info")}>{info}</span>
             </button>
@@ -130,7 +131,7 @@ fn text(message: &Rc<Message>, snapshot: &MessageSnapshot) -> Node {
                 <TimestampWithTooltip date={at.ms()} className={Some(Str::from(message_styles::editedTimestamp))}>
                     <span className={message_styles::editedLabel} data-flx="channel.message-attachments.forwarded-message-content.span">
                         {" "}
-                        {tr!("(edited)")}
+                        <Trans>{tr!("(edited)")}</Trans>
                     </span>
                 </TimestampWithTooltip>
             })}
@@ -169,7 +170,7 @@ pub fn ForwardedMessageContent(message: Rc<Message>, snapshot: MessageSnapshot, 
                         data-flx="channel.message-attachments.forwarded-message-content.forwarded-icon"
                     />
                     <span className={styles::forwardedLabel} data-flx="channel.message-attachments.forwarded-message-content.forwarded-label">
-                        {tr!("Forwarded")}
+                        <Trans>{tr!("Forwarded")}</Trans>
                     </span>
                 </div>
                 {(!snapshot.content.is_empty()).then(|| text(&message, &snapshot))}
