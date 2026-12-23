@@ -63,8 +63,13 @@ fn Effects() -> Node {
     use_layout_effect(shown.get(), || log("layout:parent"));
     use_insertion_effect(shown.get(), || log("insertion:parent"));
     use_effect(shown.get(), || log("effect:parent"));
+    // A function as `ref` measures the element: it is called when it stands on the page.
+    let ruler = use_callback((), |element: Option<web::Element>| {
+        log(element.map_or("off".into(), |element| format!("height:{}", element.client_height())));
+    });
     jsx! { <div><button id="hide" onClick={move |_: MouseEvent| shown.toggle()}>"x"</button>
-        {shown.get().then(|| jsx! { <><Child name="a"/><Child name="b"/></> })}</div> }
+        {shown.get().then(|| jsx! { <><Child name="a"/><Child name="b"/></> })}
+        {shown.get().then(|| jsx! { <p ref={ruler} style={style! { "height" => "9px" }}/> })}</div> }
 }
 
 static DEPTH: Context<i32> = Context::new(|| 0);

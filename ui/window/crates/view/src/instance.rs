@@ -32,6 +32,8 @@ pub(crate) struct Instance {
     component: Option<ComponentState>,
     /// The value of a provider; told to readers when it changes.
     provided: Option<rx::Obs<ProvidedValue>>,
+    /// The refs that know of this element now.
+    told: RefCell<Vec<RefTarget>>,
 }
 
 #[derive(Clone)]
@@ -176,6 +178,7 @@ impl Instance {
             svg,
             component,
             provided,
+            told: RefCell::default(),
         });
         match &node {
             Node::Empty => {}
@@ -197,7 +200,7 @@ impl Instance {
                     instance.restore_control();
                 }
                 insert(host, &element, before);
-                instance.attach_refs(&element, &[], node.attrs.refs());
+                instance.change_refs(node.attrs.refs());
             }
             Node::Component(node) => {
                 let weak = Rc::downgrade(&instance);
@@ -259,15 +262,28 @@ impl Instance {
         }
     }
 
-    fn attach_refs(self: &Rc<Self>, element: &Element, old: &[RefTarget], new: &[RefTarget]) {
-        for target in old {
-            if !new.iter().any(|kept| kept.id == target.id) {
-                (target.tell)(None);
-            }
+    /// Refs that went hear so now; new ones wait for their turn among the
+    /// layout effects, when the element stands on the page and can be measured.
+    fn change_refs(self: &Rc<Self>, new: &[RefTarget]) {
+        if new.is_empty() && self.told.borrow().is_empty() {
+            return;
         }
-        for target in new {
-            if !old.iter().any(|known| known.id == target.id) {
-                (target.tell)(Some(element));
+        let has = |list: &[RefTarget], target: &RefTarget| list.iter().any(|known| known.id == target.id);
+        let (kept, gone): (Vec<_>, Vec<_>) = self.told.take().into_iter().partition(|target| has(new, target));
+        if new.iter().any(|target| !has(&kept, target)) {
+            schedule::wait_layout(vec![(Rc::downgrade(self), schedule::REFS)]);
+        }
+        *self.told.borrow_mut() = kept;
+        gone.iter().for_each(|target| (target.tell)(None));
+    }
+
+    pub fn attach_refs(&self) {
+        let (Node::Element(node), Some(element)) = (self.node.borrow().clone(), self.element()) else { return };
+        for target in node.attrs.refs() {
+            let known = self.told.borrow().iter().any(|known| known.id == target.id);
+            if !known {
+                self.told.borrow_mut().push(target.clone());
+                rx::untracked(|| (target.tell)(Some(&element)));
             }
         }
     }
@@ -406,7 +422,7 @@ impl Instance {
         if new.tag == "select" {
             self.restore_control();
         }
-        self.attach_refs(&element, old.attrs.refs(), new.attrs.refs());
+        self.change_refs(new.attrs.refs());
     }
 
     fn patch_attrs(self: &Rc<Self>, element: &Element, old: &Attrs, new: &Attrs) {
@@ -549,12 +565,8 @@ impl Instance {
                 self.clean_effect(place);
             }
         }
+        self.told.take().iter().for_each(|target| (target.tell)(None));
         let node = self.node.borrow().clone();
-        if let Node::Element(node) = &node {
-            for target in node.attrs.refs() {
-                (target.tell)(None);
-            }
-        }
         let inside = match &node {
             Node::Element(_) => false,
             Node::Portal(_) => true,
@@ -755,6 +767,7 @@ impl Root {
             svg: false,
             component: None,
             provided: None,
+            told: RefCell::default(),
         }))
     }
 

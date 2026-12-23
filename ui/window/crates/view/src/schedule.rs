@@ -8,8 +8,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use wasm_bindgen::prelude::*;
 
-/// An effect that waits: which component, which hook.
+/// An effect that waits: which component, which hook; or an element and [`REFS`].
 pub(crate) type Waiting = (Weak<Instance>, usize);
+pub(crate) const REFS: usize = usize::MAX;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum When {
@@ -147,11 +148,15 @@ fn run_passive() {
 fn run_effects(waiting: &[Waiting]) {
     let waiting: Vec<(Rc<Instance>, usize)> =
         waiting.iter().filter_map(|(instance, hook)| Some((instance.upgrade()?, *hook))).collect();
-    for (instance, hook) in &waiting {
+    for (instance, hook) in waiting.iter().filter(|(_, hook)| *hook != REFS) {
         instance.clean_effect(*hook);
     }
     for (instance, hook) in &waiting {
-        instance.run_effect(*hook);
+        if *hook == REFS {
+            instance.attach_refs();
+        } else {
+            instance.run_effect(*hook);
+        }
     }
 }
 
