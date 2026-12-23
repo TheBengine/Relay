@@ -43,7 +43,7 @@ export default {
 	'actions/forward-previews': ['album', 'film', 'mature', 'again', 'preview', 'files'].flatMap((name) => [open(name), 'press Escape']),
 	'actions/forward-search': [open('own'), ...['lo', '#', '#slow', '@', '@do', '!', '*', 'nothing like it', ''].map((text) => (p) => p.fill(search, text))],
 	'actions/forward-slowmode': [stopClock, 'click #wait', open('own'), `click ${place('slow lane')}`, (p) => p.fill(search, 'slow too'), (p) => p.fill(search, ''), `click ${place('slow lane')}`, 'click [role="dialog"] button:has-text("Cancel")', goOn],
-	'actions/forward-comment': [open('own'), `click ${place('lounge')}`, say('Look #lo'), 'wait 300', 'press Tab', 'wait 300', 'click [role="dialog"] button[aria-label="Open emoji picker"]', 'wait 500', 'press Tab', 'press ArrowDown', 'press Enter', 'wait 300', 'press Escape', 'press Escape'],
+	'actions/forward-comment': [open('own'), `click ${place('lounge')}`, say('Look #lo'), 'wait 300', 'press Tab', 'wait 300', 'click [role="dialog"] button[aria-label="Open emoji picker"]', 'wait 500', 'click [role="gridcell"] >> nth=3', 'wait 300', 'press Escape'],
 	'actions/forward-several': [open('own'), ...Array(5).fill( 'click [role="dialog"] button[aria-pressed="false"]:not([disabled]):not(:has-text("slow")) >> nth=0'), say('Here'), `click ${send}`, 'wait 500'],
 	'actions/forward-one': [open('own'), `click ${place('lounge')}`, `click ${send}`, 'wait 500', 'click [role="status"]', 'wait 400', open('own'), (p) => p.fill(search, 'lost'), `click ${place('lost property')}`, shiftClick(send), 'wait 500', 'click [role="status"]', 'wait 400'],
 };

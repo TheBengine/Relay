@@ -63,7 +63,7 @@ const read = () => {
 			if (name === 'class') { value = value.split(/\s+/).filter(Boolean).sort().join(' '); }
 			if (name === 'style') { value = [...node.style].map((p) => `${p}: ${node.style.getPropertyValue(p)}`).sort().join('; '); if (!value) return ''; value = near(value); }
 			// Popouts count on from one scene to the next.
-			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = value.replace(/^/, '_r_') + '_';
+			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = `_r_popout${value}_`;
 			return ` ${name}="${mask(value)}"`;
 		}).sort().join('');
 		const own = 'value' in node && /^(INPUT|TEXTAREA|SELECT)$/.test(node.nodeName) ? ` .value=${JSON.stringify(node.value)}${/^(checkbox|radio)$/.test(node.type) ? ' .checked=' + node.checked : ''}` : '';
