@@ -12,6 +12,7 @@ import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
 
 import {pages as panes} from './dragging_panes';
+import {pages as popouts} from './dragging_popouts';
 import {log, take_log} from './log';
 
 export {take_log};
@@ -122,6 +123,7 @@ const Scrolling = ({axis}: {axis: 'vertical' | 'horizontal'}) => {
 
 const pages = {
 	...panes,
+	...popouts,
 	scroll_down: () => <DndContext><Scrolling axis="vertical" /></DndContext>,
 	scroll_across: () => <DndContext><Scrolling axis="horizontal" /></DndContext>,
 	mouse: () => <DndContext><Boxes /></DndContext>,

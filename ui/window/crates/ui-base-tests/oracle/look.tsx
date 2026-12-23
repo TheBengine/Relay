@@ -8,12 +8,13 @@ import {openContextMenuForFocusedElement} from '@app/features/accessibility/util
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
 import {fields} from '@app/features/user/state/SyncedField';
+import {ThemePage} from './look_theme';
 import {type ComponentProps, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot, type Root} from 'react-dom/client';
 
 let root: Root | undefined;
-let lines: Array<string> = [];
+const lines: Array<string> = [];
 const log = (line: string) => void lines.push(line);
 export const take_log = () => lines.splice(0).join(' ');
 export const show = (name: keyof typeof pages, into: Element) => {
@@ -98,7 +99,9 @@ export const act = (what: string) => {
 	log(`${what}=${result ?? ''} ${document.activeElement?.id}`);
 };
 
-const pages = {focus_ring: Rings, jump: JumpPage};
+export * from './look_theme';
+
+const pages = {focus_ring: Rings, jump: JumpPage, theme: () => <ThemePage into={lines} />};
 
 /** Changes settings and answers what they are then; src/look.rs has the same. */
 export const settings = (patch: string) => {

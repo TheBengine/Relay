@@ -49,3 +49,4 @@ for (const [name, x, y] of [['scroll_down', 0, 1], ['scroll_across', 1, 0]]) { c
 	await both(name, [frames, fire('dragstart', 'a'), run(1), near(100), run(3), near(230), run(6), run(4, 50), near(276), run(12), near(-30), run(5), near(-100), run(3),
 		fire('dragover', 'row3'), run(2), fire('dragover', 'row4', {at: [5, 35]}), run(2), fire('dragover', 'row4', {at: [5, 25]}), run(2), ['resize', () => page.evaluate(() => { document.querySelector('#scroll').style.cssText += ';height: 200px; width: 200px'; })], near(170), run(5), ['missed end', () => page.mouse.click(500, 500)], run(2)], {has: ['after', '"end a a']}); }
 await import('./dragging_panes.mjs');
+await import('./dragging_popouts.mjs');
