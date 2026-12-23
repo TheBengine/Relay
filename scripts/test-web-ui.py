@@ -41,6 +41,12 @@ COMMUNITY = "The Commons"
 HELLO = "Hello from the server side."
 REPLY = "Hello from the window."
 
+# Devices for a machine without a sound card: they swallow sound and give silence.
+DEVICES = ("relay_test_one", "relay_test_two")
+ASOUNDRC = "".join(
+    f'pcm.{name} {{ type null hint {{ show on description "{name}" }} }}\n' for name in DEVICES
+)
+
 # What the browser answers when the page is just being replaced.
 LOADING = ("navigated or closed", "context was destroyed", "Cannot find context", "default execution context")
 
@@ -222,6 +228,26 @@ class Walk:
             if seat != wanted:
                 self.stop(f"the call went from {wanted} to {seat} by itself")
 
+    def choose_device(self, menu, submenu, kind):
+        """Picks a device in a menu of the call; Relay itself must then use it."""
+        ask = "window.__relayHost.call('devices.list').then(list => { window.__devices = list; })"
+        chosen = {"input": "selectedAudioInputId", "output": "selectedAudioOutputId"}[kind]
+        for name in DEVICES:
+            self.click(menu)
+            self.click(submenu)
+            self.see(name)
+            self.click(name, last=True)
+
+            def used():
+                self.page.evaluate(f"void {ask}")
+                return name in (self.page.evaluate(f"window.__devices?.{chosen}") or "")
+
+            self.until(f"Relay's switch to {name}", used)
+            self.done(f"{kind}-{name}")
+            self.key("Escape", 27)
+            self.key("Escape", 27)
+            time.sleep(0.5)
+
     def write(self, field, text):
         """Types into the last such field of the open dialog, over what is there."""
         find = f"[...document.querySelectorAll({json.dumps('[role=dialog] ' + field)})].pop()"
@@ -307,6 +333,8 @@ def walk(page, server, address, out):
     steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
     time.sleep(2)
     steps.done("call")
+    steps.choose_device("Input settings", "Input device", "input")
+    steps.choose_device("Output settings", "Output device", "output")
     steps.click("Disconnect")
     steps.until("the end of the call", lambda: not steps.has("In voice chat"))
 
@@ -387,6 +415,7 @@ def window(start, binaries, options, folder, env, web=None):
     """Relay's window in a browser: the page to drive and its address. The
     page keeps its own notes per port, `web`, as it does per installation."""
     web, devtools = web or free_port(), free_port()
+    pathlib.Path(folder, ".asoundrc").write_text(ASOUNDRC, encoding="utf-8")
     own = {
         "HOME": folder,
         "RELAY_CONFIG_DIR": f"{folder}/config",
