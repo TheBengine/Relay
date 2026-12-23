@@ -10,4 +10,5 @@ pub fn start() {
     message_reply::start();
     upload::cloud_upload::start();
     message_queue::start();
+    crate::typing::rolling_typing_store::start();
 }

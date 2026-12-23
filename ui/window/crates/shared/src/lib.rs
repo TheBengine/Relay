@@ -3,6 +3,7 @@
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
 pub mod avatar;
+pub mod avatar_stack;
 pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;

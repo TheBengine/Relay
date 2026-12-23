@@ -34,6 +34,7 @@ pub mod streamer_mode;
 pub mod theme;
 pub mod threads;
 pub mod trusted_domain;
+pub mod typing;
 pub mod user;
 
 pub use channel::channel::Channel;
@@ -146,6 +147,7 @@ pub use threads::thread_panel::thread_panel;
 pub use threads::thread_roster::thread_roster;
 pub use threads::thread_subscriptions::thread_subscriptions;
 pub use trusted_domain::trusted_domain::trusted_domain;
+pub use typing::rolling_typing_store::rolling_typing;
 pub use user::advanced_settings::advanced_settings;
 pub use user::own_profile_badges::own_profile_badges;
 pub use user::privacy_preferences::privacy_preferences;

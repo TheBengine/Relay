@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What areas offer each other; keep it sorted by owner.
 
+use crate::emoji::emoji_types::FlatEmoji;
 use crate::{Channel, Guild, Message, User};
 use base::{Id, Str};
 use std::rc::Rc;
@@ -71,12 +72,20 @@ crate::slots! {
     pub MESSAGE_MENU(MessageMenu) -> Node;
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
+    /// `openCreateThread`: a new thread in this channel, or on this message of it.
+    pub OPEN_CREATE_THREAD((Rc<Channel>, Option<Rc<Message>>));
 
     // P7 area-composer
+    /// `ChannelTextarea`; `true`: a call covers it.
+    pub CHANNEL_TEXTAREA((Rc<Channel>, bool)) -> Node;
+    /// Instead of a message's text while it is edited.
+    pub EDITING_MESSAGE_INPUT(EditingMessageInput) -> Node;
     /// `MessageUploadProgress`: instead of the files of a message that is on its way.
     pub MESSAGE_UPLOAD_PROGRESS(MessageUpload) -> Node;
 
     // P8 area-pickers
+    /// `ExpressionPickerPopout`: emojis, GIFs, media and stickers, on the page of `expression_picker()`.
+    pub EXPRESSION_PICKER(ExpressionPicker) -> Node;
     /// `ExpressionInfoPopout` around a sticker in a message.
     pub STICKER_POPOUT(StickerPopout) -> Node;
     /// `StickerInlineMenuItems`
@@ -90,6 +99,7 @@ crate::slots! {
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
+    pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
@@ -192,6 +202,21 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone)]
+pub struct EditingMessageInput {
+    pub channel: Rc<Channel>,
+    pub message: Rc<Message>,
+    pub on_cancel: Callback<()>,
+    pub on_submit: Callback<Str>,
+}
+/// The picker beside a text field.
+#[derive(Clone)]
+pub struct ExpressionPicker {
+    pub channel: Id,
+    /// The emoji, and whether Shift was held: then the picker stays.
+    pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
+    pub on_close: Callback<()>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceChannel {
     pub guild: Id,
