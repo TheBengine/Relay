@@ -119,6 +119,8 @@ pub use navigation::selected_guild::selected_guild;
 pub use notification::inbox::inbox;
 pub use notification::mention_feed::mention_feed;
 pub use notification::mention_frecency::mention_frecency;
+pub use notification::notification::notification;
+pub use notification::sound::sound;
 pub use notification::notification_auto_ack::notification_auto_ack;
 pub use permissions::media_permission::media_permission;
 pub use permissions::native_permission::native_permission;
