@@ -15,6 +15,9 @@ use wasm_bindgen::JsCast;
 #[derive(Clone, Default)]
 pub struct Attrs(Option<Rc<Vec<(Str, Attr)>>>);
 
+/// Before the name of a handler added by [`Attrs::also_on`].
+pub(crate) const ALSO: &str = "also:";
+
 #[derive(Clone)]
 pub enum Attr {
     /// Not there; also takes away one that was given before.
@@ -35,6 +38,13 @@ impl Handler {
     /// Runs the handler with an event that another handler got.
     pub fn call(&self, fired: &Fired) {
         (self.0)(fired)
+    }
+    /// Both, this one first.
+    fn and(self, second: Handler) -> Handler {
+        Handler(Rc::new(move |fired| {
+            self.call(fired);
+            second.call(fired);
+        }))
     }
 }
 
@@ -67,8 +77,10 @@ impl Attrs {
     fn put_one(&mut self, name: Str, value: Attr) {
         let list = Rc::make_mut(self.0.get_or_insert_with(|| Rc::new(Vec::with_capacity(6))));
         match list.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, old)) => {
-                if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
+            Some((name, old)) => {
+                if let (Attr::On(first), Attr::On(second), true) = (&*old, &value, name.starts_with(ALSO)) {
+                    *old = Attr::On(first.clone().and(second.clone()));
+                } else if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
                     // Every ref given along the way is told.
                     for target in new {
                         if !old.iter().any(|known| known.id == target.id) {
@@ -90,6 +102,23 @@ impl Attrs {
     /// `name` as the browser has it: `"click"`, `"contextmenu"`, `"mouseenter"`, `"focusin"`.
     pub fn on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
         let name = format!("on:{name}");
+        match handler.into_handler() {
+            Some(handler) => self.put(name, Attr::On(handler)),
+            None => self,
+        }
+    }
+
+    /// A handler besides the element's own one: it runs first, whoever else sets `on`.
+    /// For wrappers (tooltips, popouts) that put handlers on a child given to them:
+    /// `child.with_attrs(Attrs::new().also_on("click", ...))` also works when the child
+    /// is a component with an `on_click` of its own that spreads `{..rest}`.
+    pub fn also_on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        self.also(format!("{ALSO}on:{name}"), handler)
+    }
+    pub fn also_on_capture<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        self.also(format!("{ALSO}capture:{name}"), handler)
+    }
+    fn also<M>(self, name: String, handler: impl IntoHandler<M>) -> Self {
         match handler.into_handler() {
             Some(handler) => self.put(name, Attr::On(handler)),
             None => self,
@@ -127,13 +156,7 @@ impl Attrs {
         let mut all = self;
         for (name, value) in more.list() {
             let value = match (all.get(name), value) {
-                (Some(Attr::On(first)), Attr::On(second)) => {
-                    let (first, second) = (first.clone(), second.clone());
-                    Attr::On(Handler(Rc::new(move |fired| {
-                        first.call(fired);
-                        second.call(fired);
-                    })))
-                }
+                (Some(Attr::On(first)), Attr::On(second)) if !name.starts_with(ALSO) => Attr::On(first.clone().and(second.clone())),
                 _ => value.clone(),
             };
             all.put_one(name.clone(), value);
@@ -170,9 +193,14 @@ impl Attrs {
     }
 
     pub(crate) fn handler_named(&self, name: &str) -> Option<Handler> {
-        match self.get(name)? {
-            Attr::On(handler) => Some(handler.clone()),
+        let own = match self.get(name) {
+            Some(Attr::On(handler)) => Some(handler.clone()),
             _ => None,
+        };
+        let is_added = |known: &str| known.strip_prefix(ALSO) == Some(name);
+        match self.list().iter().find(|(known, _)| is_added(known)) {
+            Some((_, Attr::On(added))) => Some(own.map_or_else(|| added.clone(), |own| added.clone().and(own))),
+            _ => own,
         }
     }
 

@@ -73,6 +73,10 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
             Given::Default(value) => quote!(match self.#ident { Some(value) => value, None => #value }),
         }
     });
+    let has = |name: &str, kind: &str| props.iter().any(|prop| prop.ident == name && last_name(&prop.ty).as_deref() == Some(kind));
+    let children = if has("children", "Node") { quote!(props.children.clone()) } else { quote!(::view::Node::Empty) };
+    let disabled = if has("disabled", "bool") { quote!(props.disabled) } else { quote!(false) };
+    let takes_rest = rest.is_some();
     let bind_rest = rest.map(|(ident, mutable)| quote!(let #mutable #ident = ::core::clone::Clone::clone(rest);));
     let shown = name.to_string();
     let answer = &sig.output;
@@ -100,7 +104,14 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
             )*
             pub fn build(self) -> #name { #name { #(#idents: #values,)* } }
             pub fn node(self, key: ::core::option::Option<::view::Str>, rest: ::view::Attrs) -> ::view::Node {
-                ::view::Node::component(<#name as ::view::Component>::DEF, key, ::std::rc::Rc::new(self.build()), rest)
+                #[allow(unused_variables)]
+                static ABOUT: ::view::About = ::view::About {
+                    children: |props| props.downcast_ref::<#name>().map_or(::view::Node::Empty, |props| #children),
+                    disabled: |props| props.downcast_ref::<#name>().is_some_and(|props| #disabled),
+                    takes_rest: #takes_rest,
+                };
+                let props = ::std::rc::Rc::new(self.build());
+                ::view::Node::component_about(<#name as ::view::Component>::DEF, key, props, rest, &ABOUT)
             }
         }
 
