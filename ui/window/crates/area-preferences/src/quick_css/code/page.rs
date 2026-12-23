@@ -10,7 +10,7 @@ use super::elements::{append, pixels, set_class};
 use super::lines::{Line, Part};
 use super::phrases::{phrase, Phrase};
 use view::prelude::*;
-use view::web::{Document, Element, Node as DomNode, Range as DomRange};
+use view::web::{Document, Node as DomNode, Range as DomRange};
 
 pub const SWATCH_FROM: &str = "data-swatch-from";
 
