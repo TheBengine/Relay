@@ -109,6 +109,8 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.

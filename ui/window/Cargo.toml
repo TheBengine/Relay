@@ -75,6 +75,7 @@ web-sys = { version = "0.3", features = [
   "DataTransferItemList",
   "Document",
   "DocumentFragment",
+  "DomException",
   "DomParser",
   "DomRect",
   "DomRectList",
