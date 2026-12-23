@@ -46,9 +46,6 @@ pub use timestamp_with_tooltip::TimestampWithTooltip;
 pub use unread_divider_slot::UnreadDividerSlot;
 
 pub fn register() {
-    state::slots::MESSAGE_PREVIEW.fill(|state::slots::MessagePreview { message, channel }| view::jsx! {
-        <ChannelMessage message={message} channel={channel} previewContext={MessagePreviewContext::ListPopout} />
-    });
     state::slots::MESSAGE_RESULTS.fill(|shown| view::jsx! { <search_result_message_list::SearchResultMessageList shown={shown} /> });
     state::slots::THREAD_SYSTEM_MESSAGE.fill(thread_system_messages::thread_system_message);
     state::slots::THREAD_STARTER_DIVIDER.fill(thread_system_messages::thread_starter_divider);
