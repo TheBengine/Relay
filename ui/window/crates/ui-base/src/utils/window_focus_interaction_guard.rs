@@ -133,6 +133,12 @@ impl WindowFocusInteractionGuard {
     pub fn new(window: &Window) -> Self {
         let root = window.document().and_then(|document| document.document_element()).unwrap_or_else(root);
         let focused = root.class_list().contains(WINDOW_FOCUSED_CLASS);
+        Self::with_focus(window, focused)
+    }
+
+    /// `initiallyFocused`, where the class does not say it yet.
+    pub fn with_focus(window: &Window, focused: bool) -> Self {
+        let root = window.document().and_then(|document| document.document_element()).unwrap_or_else(root);
         let guard = Rc::new(Guard {
             window: window.clone(),
             focused: Cell::new(focused),

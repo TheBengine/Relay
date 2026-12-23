@@ -1,23 +1,6 @@
 // Which of these stay green tells whether the Rust side does what react-dnd and its backends do.
-import {test, is, page, oracle, open} from './harness.mjs';
-
-/** Runs `steps` on the page `name` of the original (`o`) and of ours (`t`), each in a new page: numbers of handlers count from the start. */
-const both = (name, steps, {shown = name, has = [], only = /./} = {}) => test(name, async () => {
-	const run = async who => { await open(); if (who === 'o') await oracle('dragging'); const seen = [];
-		await page.evaluate(([who, name]) => { document.querySelector('main').style.cssText = 'display:block'; window[who].show(name, document.querySelector('main')); }, [who, shown]);
-		for (const [what, step] of [['start'], ...steps]) { const answer = await step?.(who); await page.evaluate(() => new Promise(r => setTimeout(() => setTimeout(r, 24), 4)));
-			seen.push([what, answer ?? null, await page.evaluate(who => ({log: window[who].take_log(), html: document.body.innerHTML.replace(/min-height: 20px; |<!--.*?-->/g, ''),
-				focus: document.activeElement?.id, keyboard: window[who].keyboard_active()}), who)]); }
-		await page.evaluate(who => window[who].clear(), who); await page.waitForTimeout(5);
-		seen.push(['cleared', null, {log: await page.evaluate(who => window[who].take_log(), who)}]); return seen; };
-	// React renders a component's children before its next brother, ours all of one depth first: the order within one render is not compared.
-	const tidy = text => { const lines = text.split('\n').map(line => line.trim()).filter(line => line && only.test(line)); let from = 0;
-		for (let n = 0; n <= lines.length; n++) if (!lines[n]?.startsWith('render ')) { lines.splice(from, n - from, ...lines.slice(from, n).sort()); from = n + 1; }
-		return lines.filter((line, n) => line !== lines[n - 1]); }; // and ours leaves a component alone whose props stayed the same
-	const [want, got] = [await run('o'), await run('t')]; for (const [, , state] of [...want, ...got]) state.log = tidy(state.log);
-	if (process.env.SHOW) console.log(JSON.stringify(want, null, 1));
-	for (const part of has) if (!JSON.stringify(want).includes(part)) throw Error('the steps never show ' + part);
-	want.forEach(([what, answer, state], n) => { is(got[n][1], answer, what + ': answer'); for (const key of Object.keys(state)) is(got[n][2][key], state[key], `${what}: ${key}`); }); }, {page: false});
+import {page} from './harness.mjs';
+import {both, press} from './compare.mjs';
 
 /** One DragEvent at an element, `at` from its corner; all events of a drag share a DataTransfer. Answers what the browser would go by. */
 const fire = (type, id, {at = [5, 5], alt = false, fresh = false, files} = {}) => [`${type} ${id}`, () => page.evaluate(([type, id, at, alt, fresh, files]) => {
@@ -31,7 +14,6 @@ const fire = (type, id, {at = [5, 5], alt = false, fresh = false, files} = {}) =
 }, [type, id, at, alt, fresh, files])];
 const move = (from, to, more) => [fire('dragenter', to, more), ...(from ? [fire('dragleave', from, more)] : []), fire('dragover', to, more)];
 const idle = ms => ['wait', () => page.waitForTimeout(ms)];
-const press = key => [key, () => page.keyboard.press(key)];
 const focus = id => ['focus ' + id, () => page.evaluate(id => { const node = document.getElementById(id); node.tabIndex = 0; node.focus(); }, id)];
 
 const mouse = [fire('dragstart', 'a'), fire('dragenter', 'a'), fire('dragover', 'a'), fire('dragover', 'a', {at: [9, 14]}), ...move('a', 'b'), ...move('b', 'c'), ...move('c', 'outer', {alt: true}), ...move('outer', 'other', {alt: true}),
@@ -66,3 +48,5 @@ const at = (x, y) => fire('dragover', 'scroll', {at: [x, y]});
 for (const [name, x, y] of [['scroll_down', 0, 1], ['scroll_across', 1, 0]]) { const near = by => at(20 + by * x, 20 + by * y);
 	await both(name, [frames, fire('dragstart', 'a'), run(1), near(100), run(3), near(230), run(6), run(4, 50), near(276), run(12), near(-30), run(5), near(-100), run(3),
 		fire('dragover', 'row3'), run(2), fire('dragover', 'row4', {at: [5, 35]}), run(2), fire('dragover', 'row4', {at: [5, 25]}), run(2), ['resize', () => page.evaluate(() => { document.querySelector('#scroll').style.cssText += ';height: 200px; width: 200px'; })], near(170), run(5), ['missed end', () => page.mouse.click(500, 500)], run(2)], {has: ['after', '"end a a']}); }
+await import('./dragging_panes.mjs');
+await import('./dragging_popouts.mjs');
