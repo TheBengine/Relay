@@ -74,7 +74,7 @@ pub struct HideData {
 }
 
 /// What a step sees.
-pub struct State<'a> {
+pub struct Placing<'a> {
     pub x: f64,
     pub y: f64,
     pub initial_placement: Placement,
@@ -162,7 +162,7 @@ impl From<()> for Overflow {
     }
 }
 
-impl State<'_> {
+impl Placing<'_> {
     /// How far it sticks out on each side; less than 0 is room that is left.
     pub fn overflow(&self, how: &Overflow) -> Sides {
         self.overflow_of(how, false)
@@ -219,7 +219,7 @@ pub fn compute_position(
     let rtl = platform::is_rtl(floating);
     let rects = platform::element_rects(reference, floating, strategy);
     let Coords { x, y } = coords_of(&rects, placement, rtl);
-    let mut state = State {
+    let mut state = Placing {
         x,
         y,
         initial_placement: placement,

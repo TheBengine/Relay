@@ -495,6 +495,11 @@ impl IntoRef<()> for Callback<Option<web_sys::Element>> {
         Some(RefTarget { id, tell: Rc::new(move |element| self.call(element.cloned())) })
     }
 }
+impl IntoRef<()> for &Callback<Option<web_sys::Element>> {
+    fn into_ref(self) -> Option<RefTarget> {
+        self.clone().into_ref()
+    }
+}
 impl IntoRef<()> for RefTarget {
     fn into_ref(self) -> Option<RefTarget> {
         Some(self)

@@ -115,8 +115,9 @@ pub fn flush() {
         }
         rounds += 1;
         assert!(rounds < 100, "components keep changing each other while rendering: {}", names(&dirty));
-        if rounds == 1 && !dirty.is_empty() {
-            // As in React, effects of the last picture run before the next one is made.
+        if !dirty.is_empty() {
+            // As in React, effects of the last picture run before the next one is made, also
+            // when a layout effect asked for it.
             run_passive();
         }
         dirty.sort_by_key(|instance| instance.depth());
