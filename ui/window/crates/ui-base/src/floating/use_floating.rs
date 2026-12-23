@@ -207,9 +207,20 @@ pub fn use_floating(options: FloatingOptions) -> Floating {
             placed.update(|placed| placed.is_positioned = false);
         }
     });
+    let shared = use_ref(Shared::default);
     use_layout_effect((), move || {
         mounted.set(true);
-        move || mounted.set(false)
+        move || {
+            mounted.set(false);
+            // What a component kept rests in memory for a while after it is gone, and one element keeps its whole page.
+            refs.reference.set(None);
+            refs.floating.set(None);
+            own_reference.set(None);
+            own_dom_reference.set(None);
+            own_floating.set(None);
+            position_reference.set(None);
+            shared.update(|shared| *shared = Shared::default());
+        }
     });
     let deps = (elements.reference.clone(), elements.floating.clone(), update.clone(), while_mounted.is_some());
     use_layout_effect(deps, with!((elements, update) move || {
@@ -229,7 +240,6 @@ pub fn use_floating(options: FloatingOptions) -> Floating {
         }
     }));
 
-    let shared = use_ref(Shared::default);
     let bus = use_memo((), Bus::default);
     let change = use_latest(with!((bus) move |change: OpenChange| {
         shared.update(|shared| shared.open_event = change.event.clone().filter(|_| change.open));

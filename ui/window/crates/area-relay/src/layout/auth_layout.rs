@@ -3,7 +3,7 @@
 // and auth/flow/AuthSurfaceTransition.tsx
 
 use crate::auth::auth_layout_context::{AuthCardVariant, AuthLayoutContext, AUTH_LAYOUT_CONTEXT};
-use crate::auth::{AuthBrandPanel, AuthCardContainer, LoginPage, RuntimeBoundary};
+use crate::auth::{use_auth_shell_hint_capture, AuthBrandPanel, AuthCardContainer, LoginPage, RuntimeBoundary};
 use css::{AuthLayout as styles, NativeDragRegion as drag_styles};
 use ui_base::scroller::Scroller;
 use view::prelude::*;
@@ -23,6 +23,7 @@ pub fn StartPage() -> Node {
         let host = dom::window().location().host().ok().filter(|host| !host.is_empty());
         jsx! { <AuthBrandPanel productName={name} host={host.map(Str::from)} /> }
     });
+    use_auth_shell_hint_capture(brand.is_some());
     let main = style! { "opacity" => 1, "transform" => "translateY(0px) scale(1)" };
     AUTH_LAYOUT_CONTEXT.provide(context, jsx! { <>
         <div className={cx![styles::topDragRegion, drag_styles::nativeDragRegion]} data-flx="app.native-drag-region.native-drag-region-inner.native-drag-region" />
