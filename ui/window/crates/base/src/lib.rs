@@ -4,5 +4,6 @@
 //! arithmetic, dates, numbers, texts. Runs in plain `cargo test`.
 
 mod id;
+pub mod wire;
 
 pub use id::Id;
