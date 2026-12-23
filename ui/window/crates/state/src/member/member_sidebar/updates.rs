@@ -8,7 +8,7 @@ use super::rows::MemberListRow;
 use super::subscription::MemberListSubscription;
 use super::{member_sidebar, ListKey, MemberSidebarStore};
 use crate::member::guild_members::later::after;
-use crate::member::guild_members::waits::from_gateway_custom_status;
+use crate::user::custom_status::from_gateway_custom_status;
 use base::constants::gateway_constants::{MEMBER_LIST_RANGE_MAX_END, MEMBER_LIST_RANGE_MAX_SPAN};
 use base::constants::status_constants::status_types;
 use base::wire;

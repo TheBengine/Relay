@@ -20,7 +20,8 @@ pub use rows::{BootStateMemberList, MemberListMember, MemberListRow};
 
 use crate::member::guild_member::GuildMember;
 use crate::member::guild_members::later::soon;
-use crate::member::guild_members::waits::{emit_member_list_change, CustomStatus};
+use crate::user::custom_status::CustomStatus;
+use crate::user::custom_status_emitter::custom_status_emitter;
 use crate::{channels, guilds};
 use base::constants::guild_constants::guild_operations;
 use base::{Id, Str};
@@ -262,7 +263,7 @@ impl MemberSidebarStore {
         if !changed.is_empty() {
             soon(move || {
                 for (guild_id, list_id) in changed {
-                    emit_member_list_change(guild_id, &list_id, user_id);
+                    custom_status_emitter().emit_member_list_change(guild_id, &list_id, user_id);
                 }
             });
         }

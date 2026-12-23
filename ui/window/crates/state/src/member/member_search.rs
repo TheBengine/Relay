@@ -4,7 +4,7 @@
 pub use crate::member::member_search_worker::{MemberSearchFilters, MemberSearchResult};
 
 use crate::member::guild_member::GuildMember;
-use crate::member::guild_members::{later::soon, waits};
+use crate::member::guild_members::later::soon;
 use crate::member::member_search_worker::{MemberSearchWorker, SearchQuery, TransformedMember};
 use crate::user::user::User;
 use crate::{guild_members, guilds, relationships, users};
@@ -333,7 +333,7 @@ impl MemberSearchStore {
 }
 
 pub fn start() {
-    waits::register(|| member_search().handle_logout());
+    crate::app::resettable_states::register("MemberSearch", || member_search().handle_logout());
 }
 
 #[cfg(test)]

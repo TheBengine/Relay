@@ -188,7 +188,7 @@ impl MemberPendingEditsStore {
 }
 
 pub fn start() {
-    crate::member::guild_members::waits::register(|| member_pending_edits().reset());
+    crate::app::resettable_states::register("MemberPendingEdits", || member_pending_edits().reset());
 }
 
 #[cfg(test)]

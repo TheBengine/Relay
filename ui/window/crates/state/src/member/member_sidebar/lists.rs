@@ -9,7 +9,8 @@ use super::rows::{are_member_identities_equal, BootStateMemberList, MemberListMe
 use super::updates::SyncOp;
 use super::{MemberSidebarStore, LOGGER};
 use crate::member::guild_members::later::soon;
-use crate::member::guild_members::waits::{emit_member_list_change, from_gateway_custom_status, CustomStatus};
+use crate::user::custom_status::{from_gateway_custom_status, CustomStatus};
+use crate::user::custom_status_emitter::custom_status_emitter;
 use crate::{guild_members, guilds};
 use base::constants::status_constants::status_types;
 use base::{Id, Str};
@@ -272,7 +273,7 @@ impl MemberSidebarStore {
             let storage_key = storage_key.clone();
             soon(move || {
                 for user_id in changed {
-                    emit_member_list_change(guild_id, &storage_key, user_id);
+                    custom_status_emitter().emit_member_list_change(guild_id, &storage_key, user_id);
                 }
             });
         }

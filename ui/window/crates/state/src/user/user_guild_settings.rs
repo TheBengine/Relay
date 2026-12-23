@@ -4,8 +4,8 @@
 use crate::channel::channel::Channel;
 use crate::member::guild_members::later::after;
 use crate::user::guild_settings_write_journal::journaled_guild_settings_writes;
-use crate::member::guild_members::waits::{self, resolve_unread_inbox_visibility, UnreadInboxVisibilityInput};
-use crate::{channels, guilds};
+use crate::member::guild_members::waits::{resolve_unread_inbox_visibility, UnreadInboxVisibilityInput};
+use crate::{advanced_settings, channels, guilds, initialization};
 use base::constants::notification_constants::message_notifications;
 use base::wire::{self, Field, GuildReady, MuteConfig};
 use base::Id;
@@ -353,14 +353,14 @@ impl UserGuildSettingsStore {
     }
 
     pub fn get_channel_unread_badges_level(&self, guild_id: Option<Id>, channel_id: Id) -> Option<i64> {
-        if !waits::unread_badge_customization_enabled() {
+        if !advanced_settings().unread_badge_customization_enabled() {
             return None;
         }
         self.get_channel_override(guild_id, channel_id)?.unread_badges.map(i64::from)
     }
 
     pub fn get_guild_unread_badges_level(&self, guild_id: Option<Id>) -> Option<i64> {
-        if !waits::unread_badge_customization_enabled() {
+        if !advanced_settings().unread_badge_customization_enabled() {
             return None;
         }
         self.get_guild_settings(guild_id).unread_badges.map(i64::from)
@@ -401,7 +401,7 @@ impl UserGuildSettingsStore {
 
     pub fn handle_gateway_ready(&self, user_guild_settings: &[wire::UserGuildSettings]) {
         rx::batch(|| {
-            let incoming: FxHashSet<Id> = if rx::untracked(|| waits::is_stale()) {
+            let incoming: FxHashSet<Id> = if rx::untracked(|| initialization().is_stale()) {
                 user_guild_settings.iter().map(|settings| settings.guild_id.or(Id::ME)).collect()
             } else {
                 self.mute_timers.borrow_mut().clear();
