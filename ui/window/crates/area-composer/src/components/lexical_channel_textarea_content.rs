@@ -3,6 +3,7 @@
 
 use super::channel_textarea_parts::{action_row, placeholder_text, section, slot_resolvers, ChannelTextareaControls, EmbeddedComposer};
 use super::channel_reply_bar::ReplyBar;
+use crate::attachments::channel_attachment_area::ChannelAttachmentArea;
 use super::channel_stickers_area::ChannelStickersArea;
 use super::composer_status_rail::ComposerStatusRail;
 use super::message_character_counter::MessageCharacterCounter;
@@ -564,6 +565,10 @@ pub fn LexicalChannelTextareaContent(
                     {param_bar}
                 </div>
             })}
+            {has_attachments.then(|| section(
+                jsx! { <ChannelAttachmentArea composer_key={composer_key.clone()} /> },
+                styles::collapsibleSection,
+            ))}
             {has_pending_sticker.then(|| section(
                 jsx! { <ChannelStickersArea channel_id={channel_id} has_attachments={has_attachments} /> },
                 styles::collapsibleSection,

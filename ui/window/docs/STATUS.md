@@ -15,6 +15,7 @@
 | `host::synced` | live data | settings that follow the account; bytes equal to protobuf-es on 9 messages | not tried with two computers |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
+| P3 | friends and DMs | `area-people`: friends page, DM list, a direct conversation with its welcome part, groups (list, windows, menus, members), member lists, Members page. Share of pixels that differ: `friends/` 0.00 % on 8 of 10 screens, `dm/conversation` 0.19 %, `dm/create-group` 0.04 %, Members page 0.06 %, 11 of 13 `group/` screens at most 0.8 %. 15 native tests | profile windows, notes, nicknames, the person's menu and the windows for removing or blocking wait for P10; call buttons for P14; pins and the search field for P9; the window "Your message didn't send" (`group/sent`) is not shown. Not tried: personal notes, a blocked person, a call, a group whose messages load (the kit's server answers 404 for them, for the present window too) |
 | `state`: `notification` | server connection | when a sound is heard and which (`sound()`, `sound_commands`), when somebody is told of a message or a friend (`notification()`), its text, the greeting and other words of system messages (`system_message_utils`), what a screen reader hears | Unit tests of settings, cooldowns and texts only; no notification has been shown by a signed-in window yet |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen): 32 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | viewer, menus, invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
@@ -108,6 +109,23 @@
 - `misc_help` does nothing, as in Relay today: it has no address to open.
 - A changed list of shortcuts lets go of held keys only when the list really differs; the source does it every time.
 
+## Choices in `area-people`
+
+- `DM_LAYOUT` draws the conversation of the address itself, as the source does; `CHANNEL_PAGE` is not mounted for it.
+- A private call comes whole from its owner through `USE_DIRECT_CALL`: its state, the bar for who is not in it, its participants.
+- `RelationshipChange::{CancelRequest, IgnoreRequest}` ask nothing first, the others do, as in `RelationshipActionUtils`.
+- `shared::controls::PictureStack` is `AvatarStack` with `children`.
+- `markdown::guild_acronym` is where the letters of a community live, since `shared` needs `markdown`; `shared` offers it too.
+- `scripts/compare-account.sh group/` signs in at a Friends service first; `compare.sh` has no groups.
+- Tooltip of "Send friend request" for an unfinished account always says "Add an email"; Relay has no such accounts.
+
+## A trap in the source
+
+- `<X /> {/* relay-patch */}` at the end of a line leaves a space in the page. In `UserMessage` it keeps the box under a message from
+  being `:empty`, which is 4 px of height for every message. Four places, all in that file, all copied.
+- One store, one place: a stand-in for `MemberList` in `area-messages` beside the real one in `state` made "Hide members" do
+  nothing in groups. Search `pending.rs` and `awaiting.rs` when a store arrives.
+
 ## Choices in `area-relay`
 
 - `ui::dialogs` (windows over the page), `ui::nagbar`, `ui::radio_group`, `ui::stepped_carousel` and `ui::Trans` were written with
@@ -155,6 +173,16 @@
 - Where a library throws, ours writes to the console and goes on.
 - `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
 - web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
+
+## Choices in `area-channels`
+
+- Compared with the reference: the `community/` menus, windows and the favourites have the same elements, classes and texts. What still differs: Base UI writes `pointer-events: auto` on an open submenu's parent, here it is absent; ids that are counted up.
+- Left out because the present window never shows it with Relay: stage channels, the staff-only bar, visits to communities one is not in, phone layouts, premium, debug lines, ids, following channels, link channels' own menu lines, vanity addresses and the friend list in the invite window, and everything `relayOffers` hides.
+- `SkeletonLayoutMemory` is left out: the skeleton always has its usual five rows or so, not those the community had last time.
+- Dismissed bars above the channels come back after a reload.
+- "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
+- Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
+- Not written: `UnreadChannelsContent` (the unread tab of the inbox; it draws messages, so it belongs beside the inbox in `area-messages`) and `ChannelAccessGateModal` (in no package).
 
 ## Choices in `area-frame`
 
