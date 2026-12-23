@@ -13,7 +13,6 @@ use super::message_view_context::{MessagePreviewContext, MessageViewContextValue
 use super::reply_preview::ReplyPreview;
 use super::role_icon::RoleIcon;
 use super::timestamp_with_tooltip::TimestampWithTooltip;
-use crate::pending::build_message_content_copy_text;
 use base::constants::channel_constants::{message_flags, message_states, message_types};
 use base::{texts, tr, Id};
 use css::{Markup as markup, Message as styles};
@@ -21,6 +20,7 @@ use icons::{ArrowsClockwiseIcon, BellSlashIcon, EyeIcon, WarningCircleIcon};
 use markdown::render::{MarkdownOptions, SpoilerSyncProvider};
 use markdown::text::parse_cache::parse_markdown_content;
 use markdown::{MarkdownContext, SafeMarkdown};
+use shared::messaging::message_copy_text_utils::{build_message_content_copy_text, CopyContext};
 use shared::user_tag::{UserTag, UserTagVariant};
 use state::app::i18n_display_constants::SILENT_MENTION;
 use state::forum::forum_channel_utils::is_original_poster;
@@ -315,7 +315,9 @@ pub fn UserMessage() -> Node {
     let guild = channel.guild_id.and_then(|id| guilds().get_guild(id)).map(|guild| guild.id);
     let nodes = parse_markdown_content(&message.content, MarkdownContext::StandardWithJumbo);
     let copy_text = use_memo((message.content.clone(), message.id, message.channel_id, message.mention_channels.clone()), || {
-        build_message_content_copy_text(&nodes, message.channel_id, message.mention_channels.clone())
+        let context =
+            CopyContext { channel_id: message.channel_id, mention_channels: Some(message.mention_channels.clone()) };
+        Str::from(build_message_content_copy_text(&nodes, &context))
     });
     let drawn = Drawn {
         guild,
