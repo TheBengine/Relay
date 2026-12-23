@@ -142,6 +142,7 @@ dependencies = [
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "shared",
@@ -187,6 +188,7 @@ dependencies = [
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "serde_json",
@@ -256,6 +258,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",
@@ -266,6 +269,7 @@ dependencies = [
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -531,8 +535,10 @@ version = "0.0.0"
 dependencies = [
  "area-media",
  "area-messages",
+ "area-pickers",
  "base",
  "css",
+ "host",
  "icons",
  "js-sys",
  "markdown",
@@ -542,6 +548,7 @@ dependencies = [
  "shared",
  "state",
  "ui",
+ "ui-base",
  "view",
  "wasm-bindgen",
 ]

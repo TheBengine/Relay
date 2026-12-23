@@ -17,7 +17,7 @@ for (const f of fs.readdirSync(here + '/steps')) Object.assign(steps, (await imp
 const types = {js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp'};
 const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" preserveAspectRatio="none" viewBox="0 0 16 9"><path fill="#27496d" d="M0 0h16v9H0z"/><path fill="#e8a33d" d="M0 9 7 3l4 3 2-2 3 5z"/><circle cx="12" cy="2" r="1.2" fill="#f6e7b4"/></svg>';
 const recorded = {'101': ['ogg', 'audio/ogg', '-f lavfi -i sine=frequency=440:duration=12 -c:a libopus'], '102': ['webm', 'video/webm', '-f lavfi -i testsrc=size=640x360:rate=10:duration=8 -f lavfi -i sine=duration=8 -c:v libvpx -b:v 300k -c:a libopus']};
-const texts = {'201': 'one\ntwo\n\nfour is a longer line than the others\n'.repeat(30), '202': 'name,age,city\nAnna,31,"Aarhus, C"\nBo,4,Vejle\n', '203': 'fn main() {\n    println!("hello");\n}\n'};
+const texts = {'201': 'one\ntwo\n\nfour is a longer line than the others\n'.repeat(30), '202': 'name,age,city\nAnna,31,"Aarhus, C"\nBo,4,Vejle\n', '203': 'fn main() {\n    println!("hello");\n}\n', '204': 'n,' + Array.from({length: 55}, (_, i) => 'c' + i).join(',') + '\n' + Array.from({length: 130}, (_, i) => `${i},a "b" ${i}\n`).join('')};
 const media = (u, q, r) => {
 	const id = u.split('/').pop();
 	if (texts[id]) return r.setHeader('content-type', 'text/plain'), r.end(texts[id]);
@@ -37,7 +37,7 @@ const server = http.createServer((q, r) => {
 	// A community's own emoji; ids from 3 on are missing.
 	if (/^\/media\/emojis\/[12]/.test(u)) return r.setHeader('content-type', types.svg), fs.createReadStream(dir + '/page/static/emoji/1f389.svg').pipe(r);
 	// Pictures, recordings and videos of messages; 404 is one that is gone.
-	if (/^\/media\/(attachments|previews|gifs)\/(?!404)/.test(u)) return media(u, q, r);
+	if (/^\/media\/(attachments|previews|gifs|stickers)\/(?!404)/.test(u)) return media(u, q, r);
 	const f = /^\/(original\.js|rust\/)/.test(u) ? dir + u : dir + '/page' + u;
 	r.setHeader('content-type', types[f.split('.').pop()] ?? 'application/octet-stream');
 	fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r);
@@ -56,6 +56,8 @@ const read = () => {
 		const attrs = [...node.attributes].map(({name, value}) => {
 			if (name === 'class') { value = value.split(/\s+/).filter(Boolean).sort().join(' '); }
 			if (name === 'style') { value = [...node.style].map((p) => `${p}: ${node.style.getPropertyValue(p)}`).sort().join('; '); if (!value) return ''; value = near(value); }
+			// Popouts count on from one scene to the next.
+			if (/^(id|aria-controls|data-popout-key)$/.test(name) && /^\d+$/.test(value)) value = value.replace(/^/, '_r_') + '_';
 			return ` ${name}="${mask(value)}"`;
 		}).sort().join('');
 		const own = 'value' in node && /^(INPUT|TEXTAREA|SELECT)$/.test(node.nodeName) ? ` .value=${JSON.stringify(node.value)}${/^(checkbox|radio)$/.test(node.type) ? ' .checked=' + node.checked : ''}` : '';
@@ -80,7 +82,7 @@ const sides = [];
 for (const u of ['/o', '/r']) {
 	const context = await browser.newContext({viewport: {width: 900, height: 640}, locale: 'en-GB', timezoneId: 'Europe/Copenhagen', reducedMotion: args.includes('--reduced') ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write']});
 	const page = await context.newPage(); page.setDefaultTimeout(3000); page.errors = [];
-	page.on('pageerror', (e) => page.errors.push(e.stack ?? String(e))); page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
+	page.on('pageerror', (e) => page.errors.push(e.stack ?? String(e))); page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().startsWith('Failed to load resource') ? `Failed to load resource ${m.location().url.replace(/^\w+:\/\/[^/]+/, '')}` : m.text()));
 	page.open = async () => { await page.goto(base + u, { timeout: 20000 }); await page.waitForFunction(() => window.ready, null, {timeout: 30000}).catch(() => { console.log(`${u === '/o' ? 'original' : 'Rust'} does not start\n   ${page.errors.join('\n').slice(0, 3000)}`); process.exit(1); }); await page.waitForTimeout(100); page.errors.length = 0; };
 	sides.push(page);
 }
@@ -134,8 +136,9 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		if (pictures) { fs.mkdirSync(pictures, {recursive: true}); shots.forEach((s, i) => fs.writeFileSync(`${pictures}/${name.replaceAll('/', '-')}-${at.replace(/\W+/g, '_').slice(0, 40)}-${i ? 'rust' : 'original'}.png`, s)); }
 		if (!shots[0].equals(shots[1])) { const off = await same(shots); if (off) problem += `\n   ${off} pixels differ`; }
 		// Something neither side found is part of the scene.
-		const lost = (p) => p.errors.filter((e) => e.startsWith('Failed to load resource')).length;
+		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));
+		if (problem && show && sides[0].errors.length) problem += '\n   original says: ' + sides[0].errors.join('\n').slice(0, 1500);
 		if (sides[1].errors.length) problem += '\n   ' + sides[1].errors.join('\n').slice(0, 900);
 		if (problem) throw new Error(`after "${at}"${problem}`);
 	};

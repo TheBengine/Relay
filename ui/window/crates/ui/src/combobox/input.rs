@@ -72,6 +72,8 @@ pub(super) fn ComboboxInput(root: Root, class_name: Str, #[rest] rest: Attrs) ->
     let input = root.input;
     let place = use_callback((), move |element: Option<Element>| input.set(element));
     let is_disabled = root.disabled;
+    let own_id = use_id();
+    let field_id = if root.is_input_inside { own_id } else { root.id.clone() };
     let on_change = with!((root) move |event: InputEvent| {
         let value = Str::from(event.value());
         let kind = event.input_type();
@@ -81,7 +83,7 @@ pub(super) fn ComboboxInput(root: Root, class_name: Str, #[rest] rest: Attrs) ->
             composing.set(Some(value));
         } else {
             root.set_input_value.call((value.clone(), Reason::InputChange { typed }));
-            if value.is_empty() {
+            if value.is_empty() && !root.is_input_inside {
                 root.set_selected.call((None, Reason::InputClear));
                 if !root.open_on_input_click {
                     root.set_open.call((false, Reason::InputClear));
@@ -115,14 +117,14 @@ pub(super) fn ComboboxInput(root: Root, class_name: Str, #[rest] rest: Attrs) ->
     });
     jsx! {
         <>
-            {root.open.then(|| jsx!(<DismissButton root={&root} target={root.start_dismiss} />))}
+            {(root.open && !root.is_input_inside).then(|| jsx!(<DismissButton root={&root} target={root.start_dismiss} />))}
             <input
                 {..state_attributes(&root)}
                 autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none"
                 role="combobox" aria-expanded={if root.open { "true" } else { "false" }} aria-haspopup="listbox"
                 aria-controls={aria_controls(&root)} aria-autocomplete="list"
                 aria-activedescendant={active_item(&root)}
-                ref={place} id={&root.id} className={class_name} disabled={is_disabled}
+                ref={place} id={field_id} className={class_name} disabled={is_disabled}
                 value={composing.get().unwrap_or_else(|| root.input_value.get())}
                 onChange={on_change} onKeyDown={on_key_down} onMouseDown={on_mouse_down}
                 onCompositionStart={move |event: CompositionEvent| composing.set(Some(event.value().into()))}

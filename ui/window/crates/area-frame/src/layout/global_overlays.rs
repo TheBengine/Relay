@@ -10,6 +10,7 @@ use base::{tr, Id};
 use css::GlobalOverlays as styles;
 use std::cell::Cell;
 use ui::dialogs::ModalStack;
+use state::slots::MEDIA_VIEWER;
 use view::prelude::*;
 
 pub const MEDIA_VIEWER_PORTAL_ROOT_ID: &str = "media-viewer-portal-root";
@@ -82,6 +83,7 @@ pub fn GlobalOverlays() -> Node {
     jsx! {
         <>
             <div className={css::Modals::modals} data-overlay-pass-through="true" data-flx="app.modals.modals">
+                {MEDIA_VIEWER.is_filled().then(|| MEDIA_VIEWER.call(()))}
                 <ModalStack />
             </div>
             <Popouts />

@@ -21,7 +21,6 @@ mod use_active_friend_voice_states;
 mod use_member_list_presence;
 mod use_member_list_subscription;
 /// Whether the members beside a channel are shown.
-pub mod use_member_list_visible;
 
 pub(crate) use awaiting::{is_member_list_typing, use_document_title};
 pub use active_now_sidebar::ActiveNowSidebar;
