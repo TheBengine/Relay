@@ -9,6 +9,7 @@ pub mod accessibility_store;
 mod focusable_elements;
 mod jump_sections;
 mod keyboard_context_menu;
+mod keyboard_mode_listener;
 mod message_group_spacing;
 mod motion_preferences_machine;
 mod screen_reader;
@@ -27,6 +28,7 @@ pub use focusable_elements::{
 };
 pub use jump_sections::*;
 pub use keyboard_context_menu::open_context_menu_for_focused_element;
+pub use keyboard_mode_listener::{is_auth_path, use_keyboard_mode_listener};
 pub use message_group_spacing::*;
 pub use motion_preferences_machine::*;
 pub use screen_reader::*;

@@ -3,9 +3,11 @@
 pub mod app_zoom;
 pub mod component_bus;
 pub mod debounce;
+pub mod desktop_window_behavior;
 pub mod document_placement;
-pub mod input_focus;
+pub mod editable_element;
 pub mod futures;
+pub mod input_focus;
 pub mod js;
 pub mod json;
 pub mod later;

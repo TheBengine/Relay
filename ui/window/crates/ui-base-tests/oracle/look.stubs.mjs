@@ -16,7 +16,13 @@ export default {
 	'@app/features/platform/utils/StoreInitialization': `export const initializeStore = (s, f) => void f();`,
 	'@app/features/platform/utils/AppLogger': `export class Logger { debug() {} info() {} warn() {} error(...a) { console.warn(...a); } }`,
 	'@app/features/ui/state/MobileLayout': `export default {isMobileLayout: () => false, enabled: false};`,
-	'@app/features/ui/state/KeyboardMode': `export default {enterKeyboardMode() {}};`,
+	'@app/features/ui/state/KeyboardMode': `import {makeAutoObservable} from 'mobx';
+		class KeyboardMode { keyboardModeEnabled = false; constructor() { makeAutoObservable(this, {}, {autoBind: true}); }
+			enterKeyboardMode(intro) { this.keyboardModeEnabled = true; if (intro) window.intro?.(); } exitKeyboardMode() { this.keyboardModeEnabled = false; } }
+		export default new KeyboardMode();`,
+	'@app/features/platform/components/router/RouterReact': `export const useLocation = () => ({pathname: window.path ?? '/channels/@me'});`,
+	'@app/app/Routes': `export const Routes = {LOGIN: '/login', REGISTER: '/register', FORGOT_PASSWORD: '/forgot', RESET_PASSWORD: '/reset', RECOVER_ACCOUNT: '/recover', VERIFY_EMAIL: '/verify', AUTHORIZE_IP: '/authorize-ip', OAUTH_AUTHORIZE: '/oauth2/authorize'};`,
+	'@app/features/platform/utils/ComponentBus': `export const ComponentBus = {dispatch: () => window.focus_box?.()};`,
 	'@app/features/user/state/SyncedField': `export const fields = new Map(); export const makeSyncedField = async (store, config) => void fields.set(config.field, {store, config});`,
 	'@fluxer/schema/src/domains/user/SyncedPreferencesCodec': `export const decodeSyncedPreferencesLenient = () => ({});`,
 	'@app/features/ui/utils/NativeUtils': `export const getElectronAPI = () => null; export const isDesktop = () => false;`,
@@ -30,6 +36,7 @@ export default {
 	'@app/features/theme_settings/state/ThemeSettingsState': `export default {themePreview: null};`,
 	'@app/features/user/state/UserSettings': `export default {};`,
 	'@app/features/user/commands/UserSettingsCommands': `import AccountTheme from '@app/features/theme/state/AccountTheme'; export const update = async ({theme}) => AccountTheme.updateServerTheme(theme);`,
+	'@app/features/theme/utils/ThemeUtils': `export const buildThemeCssFetchUrl = ({mediaEndpoint: at}, id) => at ? at.replace(/\\/$/, '') + '/themes/' + id + '.css' : null;`,
 	'@app/features/user/components/modals/tabs/appearance_tab/theme/ThemeUtils': `export const readFileText = file => file.text();`,
 	'@app/features/messaging/state/AttachmentUrlRefresher': `export default {refresh: async url => { if (url.includes('late')) await new Promise(() => {}); return url.includes('fresh') ? url.split('?')[0] + '?ex=ffffffff&is=00000001&hm=' + 'a'.repeat(64) : url; }};`,
 	'@app/features/app/state/RuntimeDocumentBranding': `export const syncThemeColorMeta = () => { const meta = document.head.querySelector('meta[name="theme-color"]:not([data-fluxer-branding])'); if (meta) meta.content = getComputedStyle(document.documentElement).backgroundColor; };`,
