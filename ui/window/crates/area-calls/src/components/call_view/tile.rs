@@ -2,11 +2,12 @@
 // From fluxer_app/src/features/voice/components/{VoiceParticipantTile.tsx, VoiceParticipantTileStateMachine.ts,
 // useStreamSpectators.ts, useScreenShareWatchFailure.ts}
 
-use super::tile_info::{use_viewers, TileMetadata, TilePills};
+use super::tile_info::{TileMetadata, TilePills};
 use super::tile_parts::{get_placeholder_avatar_color, CameraHiddenOverlay, DimmedPlaceholder, ScreenShareBufferingFrame, TileAvatar, WatchStreamOverlay};
 use super::tracks::TrackRef;
 use super::video::{use_own_screen_share_preview, VideoTrack};
-use crate::awaiting::stream_preview;
+use crate::components::stream_spectators_popout::use_stream_spectators;
+use crate::hooks::stream_preview::{can_view_stream_preview, use_stream_preview};
 use crate::menus::{DeviceGroup, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
 use crate::engine::connection::connection;
@@ -180,8 +181,9 @@ pub fn VoiceParticipantTile(
         settings.is(ViewSetting::PauseOwnScreenSharePreviewOnUnfocus),
         video,
     );
-    let viewers = use_viewers(is_screen_share.then_some(&stream_key), participant.user);
-    let preview_url = stream_preview(is_screen_share && !is_local && !is_watching && !is_placeholder, &stream_key, guild, channel_id);
+    let viewers = use_stream_spectators(is_screen_share.then_some(&stream_key), participant.user);
+    let wants_preview = is_screen_share && !is_local && !is_watching && !is_placeholder;
+    let preview_url = use_stream_preview(wants_preview && can_view_stream_preview(guild, channel_id), &stream_key).url;
 
     let member = guild.and_then(|guild| guild_members().get_member(guild, participant.user));
     let color = get_placeholder_avatar_color(user.as_deref(), member.as_deref());
