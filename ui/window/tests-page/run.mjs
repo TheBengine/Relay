@@ -14,7 +14,9 @@ let failed = 0; const only = process.argv[3];
 const test = async (name, f) => { if (only && only !== name) return; errors.length = 0; await page.evaluate(n => { t.take_log(); t.show(n, document.querySelector('main')); }, name); 
 	try { await f(); if (errors.length) throw Error(errors.join('\n')); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message ?? e).slice(0, 900) + '\n' + errors.join('\n').slice(0, 1500)); }
 	await page.evaluate(() => t.clear()).catch(() => {}); };
-const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(v)); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
+// The order in which an element's attributes were written says nothing.
+const tidy = v => typeof v === 'string' ? v.replace(/<([\w-]+)((?: [\w:-]+="[^"]*")+)/g, (_, tag, all) => `<${tag}${all.match(/ [\w:-]+="[^"]*"/g).sort().join('')}`) : v;
+const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(tidy(v))); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
 const log = () => page.evaluate(() => t.take_log()), html = s => page.evaluate(s => document.querySelector(s).outerHTML, s), text = s => page.evaluate(s => document.querySelector(s).textContent, s);
 await test('counter', async () => { is(await html('#count'), '<button id="count" class="base">Clicked 0 times</button>'); await page.click('#count'); is(await text('#count'), 'Clicked 1 time');
 	await page.click('#count'); await page.click('#count'); is(await html('#count'), '<button id="count" class="base many" disabled="">Clicked 3 times</button>');
