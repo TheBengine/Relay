@@ -1007,6 +1007,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tests-state"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "host",
+ "router",
+ "serde_json",
+ "state",
+ "view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"

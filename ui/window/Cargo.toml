@@ -2,7 +2,7 @@
 # the shipped app, and the main workspace never builds it.
 [workspace]
 resolver = "2"
-members = ["crates/*", "tests-page", "tests-host"]
+members = ["crates/*", "tests-page", "tests-host", "tests-state"]
 
 [workspace.package]
 version = "0.0.0"

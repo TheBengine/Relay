@@ -1,0 +1,36 @@
+// The whole of `state` in headless Chromium against a real server and next to the present window:
+//   RIG_PORT=55100 RIG_DIR=/tmp/rig-state compare/rig/up.sh $RW_HOME/web
+//   scripts/build.sh tests-state && RIG_PORT=55100 node tests-state/run.mjs
+// The present window signs in first and then serves as the other side: what it does must arrive in the stores.
+import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), {open} = require('../compare/rig/lib.js'), {screens} = require('../compare/screens.js');
+const made = path.resolve(here, '../dist/tests-state'), port = +(process.env.RIG_PORT ?? 53100) + 1, types = {js: 'text/javascript', wasm: 'application/wasm'}; let failed = 0;
+const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(v)); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
+const yes = (v, what) => { if (!v) throw Error(what); };
+const test = async (name, f) => { try { await f(); console.log('ok   ' + name); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.message ?? e).slice(0, 2500)}`); } };
+
+const p = await open('Alex', port, {len: 500}), errors = [];
+p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+await screens['start/encryption-accepted'](p, {}); // without the answer to this notice no message can be sent
+// Relay puts its own channel into every page before the first script; the test page has that and nothing else of the window.
+const relays = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).split('<script data-cfasync')[0] + '</head><body>';
+await p.context().grantPermissions(['local-network-access', 'clipboard-read', 'clipboard-write', 'microphone', 'camera']);
+await p.route('**/rust-test/**', r => { const at = new URL(r.request().url()).pathname, f = path.join(made, at.replace('/rust-test/', '')); return at === '/rust-test/' ? r.fulfill({contentType: 'text/html', body: relays}) : r.fulfill({contentType: types[f.split('.').pop()] ?? 'text/plain', body: fs.readFileSync(f)}); });
+const state = async () => JSON.parse(await p.evaluate(() => t.state()));
+const until = async (f, what, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end;) { const s = await state(); if (f(s)) return s; await p.waitForTimeout(50); } throw Error(`${what} never came: ${JSON.stringify(await state()).slice(0, 1500)}\n${errors.join('\n')}`); };
+const load = async () => { await p.goto(`http://127.0.0.1:${port}/rust-test/`); return p.evaluate(async () => { const m = await import('/rust-test/tests_state.js'); await m.default('/rust-test/tests_state_bg.wasm'); window.t = m; return (await m.start()) ?? null; }); };
+
+let guild, general;
+await test('starts', async () => {
+	is(await load(), null); const s = await until(s => s.initialization === 'Ready', 'READY');
+	is([s.ready, s.me, s.hydrated, s.guilds.map(g => g.name), s.status], [true, 'Alex', true, ['The Commons'], 'online']);
+	[guild] = s.guilds; general = guild.channels.find(c => c[1] === 'general');
+	yes(general?.[2], 'general cannot be written to: ' + JSON.stringify(guild)); is(guild.members.length, 5); yes(s.private > 0, 'no direct messages'); is(s.news.Ready, 1);
+});
+await test('a community that is opened comes whole', async () => {
+	await p.evaluate(at => t.go(at), `/channels/${guild.id}/${general[0]}`); const s = await until(s => s.news.GuildCreated >= 1 && s.selected[1], 'GUILD_SYNC and the selected channel');
+	is(s.selected, [guild.id, general[0]]); is(s.guilds[0].channels.length, guild.channels.length);
+});
+await test("signs out", async () => { await p.evaluate(() => t.logout()); const s = await state(); is([s.initialization, s.ready, s.me, s.news.Ready], ["Loading", false, null, 1]); is(await load(), null); is((await state()).initialization, "Loading"); });
+if (errors.length) console.log('errors of the page:\n' + [...new Set(errors)].slice(0, 12).join('\n').slice(0, 4000));
+await p.close_(); process.exit(failed ? 1 : 0);
