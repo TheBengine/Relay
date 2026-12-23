@@ -452,6 +452,14 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Long use, compared with the present window (23 Dec 2026)
+
+Two people in both windows against a real relay-server in headless Chromium on Linux: 129 steps (writing, editing, replying, reactions,
+threads, pins, search, channels made and deleted, all settings, private messages, many messages at once, reload), 480 quick channel
+changes, 4000 messages, the server gone and back, reload while it is gone. No panics, and memory does not keep growing. Differences left on purpose or by
+timing: the quick switcher does not offer the empty "Profile privacy"; a tooltip may miss a frame when a thread closes.
+Both windows leave a channel that was just made at once for the first one: a fault of the present window, copied.
+Not tried: WebView2, a real microphone, more than two people.
 - Tried on 23 December beside the present window, with the same result in both: full screen (entering, menus and tooltips inside, leaving by button and by the
   browser, a focused tile, hanging up in it); dragging, throwing and declining the card of an incoming call, in a large and a small window; losing the
   server for 6 and 75 s in the middle of a call (the same messages, and the call comes back by itself after about a second).

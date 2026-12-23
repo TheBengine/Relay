@@ -433,7 +433,7 @@ fn NekoEngine() -> Node {
     let element = use_ref(|| None::<HtmlElement>);
     use_effect((), move || element.get().map(wake));
     jsx! {
-        <div ref={element} className={styles::neko} style={style! { "backgroundImage" => PICTURE }} aria-hidden="true" data-neko-sprite=""
+        <div ref={element} className={styles::neko} style={style! { "background-image" => PICTURE }} aria-hidden="true" data-neko-sprite=""
             data-flx="accessibility.neko-sprite.neko" />
     }
 }

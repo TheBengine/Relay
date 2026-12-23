@@ -121,6 +121,22 @@ pub const ICON_DEF: &ComponentDef = {
     &DEF
 };
 
+/// Shapes of our own may call hooks, so another shape in the same place is another component.
+const OWN_DEF: &ComponentDef = {
+    static DEF: ComponentDef = ComponentDef {
+        name: "OwnIcon",
+        render: |props, rest| {
+            let Shown { icon, props } = props.downcast_ref::<Shown>().expect("props keep their type").clone();
+            match &icon.0.draw {
+                Draw::Own(draw) => draw(props, rest.clone()),
+                Draw::Paths(_) => Node::Empty,
+            }
+        },
+        same: |a, b| a.downcast_ref::<Shown>() == b.downcast_ref::<Shown>(),
+    };
+    &DEF
+};
+
 macro_rules! setters {
     ($($name:ident: $ty:ty),* $(,)?) => {$(
         pub fn $name<M>(mut self, value: impl IntoProp<$ty, M>) -> Self {
@@ -227,7 +243,10 @@ impl IntoWeight for &str {
 fn draw(icon: IconRef, props: IconProps, rest: Attrs) -> Node {
     let around = view::use_context(&ICON_STYLE);
     let paths = match &icon.0.draw {
-        Draw::Own(draw) => return draw(props, rest),
+        Draw::Own(_) => {
+            let key = Some(icon.0.name.into());
+            return Node::component(OWN_DEF, key, std::rc::Rc::new(Shown { icon, props }), rest);
+        }
         Draw::Paths(weights) => weights[props.weight.unwrap_or(around.weight) as usize],
     };
     let size = props.size.or(around.size);
