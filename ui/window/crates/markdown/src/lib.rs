@@ -2,6 +2,7 @@
 
 //! Message text: from what was written to what is shown, copied and read aloud.
 
+pub mod highlight;
 pub mod lookup;
 pub mod text;
 

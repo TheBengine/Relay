@@ -7,7 +7,7 @@ Styles, fonts, pictures and sounds are the present window's own files. Its
 style files are joined in the order in which it loads them (STYLES), so that
 rules of equal weight win or lose as they do there.
 """
-import os, re, shutil, sys
+import json, os, re, shutil, sys
 
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
@@ -32,6 +32,25 @@ with open(os.path.join(out, 'assets/window.css'), 'w') as joined:
         joined.write(open(os.path.join(built, 'assets', name)).read() + '\n')
 for name in fonts:  # Chinese, Japanese and Korean, asked for when needed; formulas
     shutil.copy(os.path.join(built, 'assets', name), os.path.join(out, 'assets', name))
+
+# What a message can ask for later: colours in code, formulas (libraries/README.md).
+libraries = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'libraries')
+def put(source, *target):
+    target = os.path.join(out, 'assets', *target)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if os.path.exists(target):
+        os.remove(target)
+    os.link(source, target) if os.stat(source).st_dev == os.stat(out).st_dev else shutil.copy(source, target)
+grammars = dict(line.split() for line in open(os.path.join(libraries, 'highlight/grammars.txt')))
+for name, file in {'host': '348c324571ccf375.wasm', **grammars}.items():
+    put(os.path.join(built, 'assets', file), 'highlight', name + '.wasm')
+with open(os.path.join(out, 'assets/highlight/grammars.json'), 'w') as f:
+    json.dump(list(grammars), f)
+for name in ('worker.js', 'arborium.js', 'arborium_host.js', 'grammar.js'):
+    shutil.copy(os.path.join(libraries, 'highlight', name), os.path.join(out, 'assets/highlight', name))
+os.makedirs(os.path.join(out, 'assets/katex'), exist_ok=True)
+shutil.copy(os.path.join(libraries, 'katex/katex.min.js'), os.path.join(out, 'assets/katex'))
+shutil.copy(os.path.join(built, 'assets/1fa49d450022b9d8.css'), os.path.join(out, 'assets/katex/katex.css'))
 
 page = open(os.path.join(built, 'index.html')).read()
 head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S)
