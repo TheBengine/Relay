@@ -91,6 +91,8 @@ crate::slots! {
 
     // P10 area-profiles
     pub USER_POPOUT(UserPopout) -> Node;
+    /// `USER_POPOUT` for a child that looks otherwise while the card is open.
+    pub USER_POPOUT_FOLLOWED((UserPopout, view::Callback<bool>)) -> Node;
     pub USER_AREA_POPOUT(()) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.

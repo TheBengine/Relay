@@ -3,8 +3,9 @@
 use state::guild::guild_count::GuildCounts;
 use state::user::locale_utils::get_formatting_locale;
 pub use crate::avatar::StatusAwareAvatar;
+pub use crate::avatar_stack::AvatarStack;
 use base::constants::channel_constants::channel_types;
-use state::{slots, Channel, User};
+use state::{slots, Channel};
 use std::rc::Rc;
 use ui_base::motion::{Initial, Target, Transition, Val};
 use view::prelude::*;
@@ -133,27 +134,6 @@ pub fn guild_acronym(name: &str) -> Str {
 pub fn GuildBadge(features: Rc<[Str]>, badge_ids: Rc<[Str]>, visible_custom_badges: u32, on_light_surface: bool) -> Node {
     let _ = (features, badge_ids, visible_custom_badges, on_light_surface);
     Node::Empty
-}
-
-/// ui: features/ui/avatars/AvatarStack.tsx, without its profile, tooltips and the number of those left out
-#[component]
-pub fn AvatarStack(
-    users: Vec<Rc<User>>,
-    size: u32,
-    max_visible: usize,
-    class_name: Option<Str>,
-    guild_id: Option<base::Id>,
-    channel_id: Option<base::Id>,
-    #[rest] rest: Attrs,
-) -> Node {
-    use css::AvatarStack as styles;
-    let _ = (guild_id, channel_id, rest);
-    let avatars = users.iter().take(max_visible).map(|user| jsx! {
-        <div key={user.id} className={styles::avatar}>
-            <StatusAwareAvatar user={user.clone()} size={size} disablePresence={true} />
-        </div>
-    });
-    jsx! { <div className={cx![styles::container, class_name]}>{avatars.collect::<Vec<_>>()}</div> }
 }
 
 /// ui: features/app/components/skeleton/SkeletonLine.tsx

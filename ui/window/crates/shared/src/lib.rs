@@ -3,6 +3,8 @@
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
 pub mod avatar;
+pub mod avatar_stack;
+pub mod avatar_with_presence;
 pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;
@@ -10,6 +12,7 @@ pub mod dnd_types;
 pub mod guild_acronym;
 pub mod guild_banner_collapse;
 pub mod guild_icon;
+pub mod live_badge;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;
