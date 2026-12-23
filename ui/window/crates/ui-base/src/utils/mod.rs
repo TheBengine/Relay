@@ -2,6 +2,7 @@
 
 pub mod app_zoom;
 pub mod debounce;
+pub mod desktop_window_behavior;
 pub mod document_placement;
 pub mod editable_element;
 pub mod futures;

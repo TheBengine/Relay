@@ -257,6 +257,12 @@ impl Cleanup {
         Self(Some(Box::new(undo)))
     }
     pub const NONE: Cleanup = Cleanup(None);
+    /// For who keeps one by hand instead of answering it.
+    pub fn run(self) {
+        if let Some(undo) = self.0 {
+            undo();
+        }
+    }
 }
 
 /// An effect answers nothing, a closure that undoes it, a guard that undoes
