@@ -339,12 +339,37 @@ in the present window too (Fluxer's accounts, gifts, stages, forwarding, theme l
 | Missing | Source | Ours | What one notices |
 |---|---|---|---|
 | `devices.select` | `relay/voice/RelayMediaPort.ts` | `area-calls`, passed on | a chosen microphone, speaker or camera is stored and nothing changes |
-| the quick CSS editor | `theme_settings/components/QuickCssEditorHost.tsx` | nothing fills `slots::QUICK_CSS_EDITOR`; `area-preferences` (themes) | the shortcut for the editor shows nothing (the themes page was still being written) |
 | settings `showAttachmentExpiryIndicator`, `showMediaDeleteButton`, `showSuppressEmbedsButton` | `embeds/attachments/` | read by nothing | nothing: without effect in Relay's present window too, as the bridge sends no expiry and offers neither button |
 | pictures of the quick reactions fetched ahead | `QuickReactionsRow.tsx` | `area-actions` | own emojis there may show a moment later the first time |
 
 Repaired with this check: links inside messages were followed by two pieces of code, of which the last one won and left
 out the question before a channel for adults; a linked profile opened before it was known whether it exists.
+
+## Relay's own screens and the settings, driven by clicks
+
+`scripts/compare-drive.sh` does the same in both windows, each on its own fresh server, and shows with `diff` where a request sent or a
+word, switch or list shown is not the same (its top says how to call it). Results of 23 Dec 2026, on Linux:
+
+| What | Done | Result |
+|---|---|---|
+| `settings` | every switch, choice, list and slider of all pages, on, off and after a reload | the same after the repairs below |
+| `buttons` | every button of the pages, of a long list the first four | the same after the repairs below |
+| `signin` | first start, an invitation, wrong, short, unknown and right password | the same |
+| `trouble refuse`, `slow`, `gone` | refused and late answers; the server ends and comes back while a page is open | the same |
+| `flows` | invite, join, set a server up, remove the community, move to another PC, report a person | the same; the rig has no server program and no key store, so there it ends in both with the same refusal |
+| `devices` | people whose codes changed, comparing codes, backup, transfer, removing and resetting devices | the same. Relay's core is played by the script |
+
+Repaired: choices kept in the accessibility store (Accessibility, Appearance, Chat) were never sent and were forgotten after a reload
+(`state/src/accessibility.rs`); the link to Themes did nothing while the settings were open; sounds went on after leaving Notifications;
+the push-to-talk key was asked for late; requests for Encryption and Connections went one after another.
+
+What still differs:
+
+- The order of requests sent in the same moment, and the version and `x64` instead of `x86` at the foot of the menu.
+- `/users/@me/recovery-kit` is not asked for (always 404). "Embed debugger" and "Design system" are left out of the developer tools.
+- The live connection sends the person's presence twice at the start, the present window once (`state/src/live/connection.rs`).
+- Not synced with the account, though the source does: `nagbars`, `localSpamOverrides`, `sudoPrompt`, `dismissedUpsells`.
+- Not tried: a backup or transfer with the real core, creating a server to the end, all of it in WebView2.
 
 ## people/ and settings/ beside the present window
 
