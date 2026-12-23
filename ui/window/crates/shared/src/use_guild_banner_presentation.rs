@@ -19,6 +19,7 @@ struct Measurements {
     viewport_height: f64,
 }
 
+#[derive(Clone, PartialEq)]
 pub struct GuildBannerPresentation {
     pub header_row_ref: Callback<Option<web::Element>>,
     pub hover_ref: Option<Callback<Option<web::Element>>>,
