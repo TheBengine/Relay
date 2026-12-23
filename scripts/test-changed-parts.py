@@ -92,6 +92,23 @@ class ChangedParts(unittest.TestCase):
             self.assertTrue((ROOT / name).exists(), name)
 
 
+class RealUpdate(unittest.TestCase):
+    update = load('test-real-update')
+
+    def test_what_starts_it_exists(self):
+        for start in self.update.TOUCHED_BY:
+            self.assertTrue(any(name.startswith(start) for name in FILES), start)
+
+    def test_which_older_release(self):
+        def release(tag, draft=False, prerelease=False):
+            return {'tag_name': tag, 'draft': draft, 'prerelease': prerelease}
+        listed = [release('v2.1.1'), release('v2.10.0'), release('v2.2.0', draft=True), release('v2.1.9', prerelease=True),
+                  release('v2.0.12'), release('test-copies', draft=True), release('v2.0.9')]
+        for source, wanted, expected in (((2, 1, 1), 'previous', 'v2.0.12'), ((2, 2, 0), 'previous', 'v2.1.1'),
+                                         ((3, 0, 0), 'previous', 'v2.10.0'), ((3, 0, 0), 'v2.0.9', 'v2.0.9')):
+            self.assertEqual(self.update.older_release(listed, source, wanted)['tag_name'], expected)
+
+
 class BuildCache(unittest.TestCase):
     def test_own_builds_go_and_libraries_stay(self):
         names = {'relay-server', 'relay_server', 'relay'}

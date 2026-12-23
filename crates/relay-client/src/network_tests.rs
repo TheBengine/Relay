@@ -7574,6 +7574,61 @@ fn remembered_login_checks_public_pin_before_token_and_authenticated_scope_after
     }
 }
 
+/// Relay 2.0.12 was built without the account service, so a server hosted with
+/// it named none. The same server, updated, does.
+#[test]
+fn a_remembered_login_outlives_its_server_getting_an_account_service() {
+    let provider = |issuer: &str| AccountProvider {
+        issuer: issuer.into(),
+        client_id: "relay-desktop".into(),
+        community_url: String::new(),
+    };
+    let ours = || Some(provider("https://accounts.example/realms/relay"));
+    let other = || Some(provider("https://other.example/realms/relay"));
+    let (_, _, pin, _) = crate::host_route::tests::fixture();
+    for (saved, now, stays) in [
+        (None, None, true),
+        (None, ours(), true),
+        (ours(), ours(), true),
+        (ours(), other(), false),
+        (ours(), None, false),
+    ] {
+        let case = format!("{saved:?} then {now:?}");
+        let host = pin.clone();
+        let server = MockHttp::new(move |path| match path {
+            "/api/health" => Reply::json(200, invitation_health(&host.server_id)),
+            "/api/bootstrap" => Reply::json(
+                200,
+                json!(Bootstrap {
+                    server_id: host.server_id.clone(),
+                    host_authority: Some(host.clone()),
+                    account_provider: now.clone(),
+                    user: User { id: "fixture-user".into(), ..Default::default() },
+                    protocol_version: API_PROTOCOL_VERSION,
+                    ..Default::default()
+                }),
+            ),
+            _ => panic!("unexpected remembered-login request"),
+        });
+        let remembered = crate::credential_vault::RememberedSession {
+            host: None,
+            authority: Some(crate::host_route::RememberedAuthority {
+                pin: pin.clone(),
+                account_provider: saved,
+                previous_urls: Vec::new(),
+            }),
+            server_id: Some(pin.server_id.clone()),
+            session: Session {
+                token: "fixture-token".into(),
+                user: User { id: "fixture-user".into(), ..Default::default() },
+            },
+        };
+        let client = TestWorker::new();
+        let result = resume_remembered(&client.worker.http, &server.url, &remembered, None);
+        assert_eq!(result.err(), (!stays).then(|| crate::host_route::REFUSED.to_owned()), "{case}");
+    }
+}
+
 #[test]
 fn unconfirmed_or_conflicting_remembered_pin_never_sends_a_request() {
     let server = MockHttp::new(|_| panic!("invalid remembered scope must be rejected before HTTP"));

@@ -32,6 +32,13 @@ thread_local! {
     static CAPTCHA: RefCell<Option<Solver>> = const { RefCell::new(None) };
 }
 
+/// The proof does not count any longer, as after a change of password.
+pub fn forget_sudo() {
+    if let Some(sudo) = sudo() {
+        sudo.set_token(None);
+    }
+}
+
 pub fn install_sudo(sudo: Rc<dyn Sudo>) {
     SUDO.replace(Some(sudo));
 }

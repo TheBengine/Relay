@@ -38,6 +38,9 @@ struct Child {
     top: RefCell<Weak<Moving>>,
     is_present: Cell<bool>,
     gone: RefCell<Option<Callback>>,
+    /// One of those inside glides to its place, so all look again when a neighbour comes or goes.
+    has_layout: Cell<bool>,
+    renders: Cell<u32>,
 }
 impl Child {
     fn gone(&self) {
@@ -92,6 +95,9 @@ impl Presence {
     pub(crate) fn custom(&self) -> Option<f64> {
         self.0.custom
     }
+    pub(crate) fn has_layout(&self) {
+        self.0.child.has_layout.set(true);
+    }
     pub(crate) fn register(&self, moving: Option<&Rc<Moving>>) -> Registered {
         let child = self.0.child.clone();
         let id = child.next.replace(child.next.get() + 1);
@@ -114,7 +120,10 @@ fn PresenceChild(is_present: bool, at_rest: bool, custom: Option<f64>, gone: Cal
     let start = use_memo((), || at_rest);
     let first = use_ref(|| true);
     use_memo(is_present, || child.waits_for.borrow_mut().iter_mut().for_each(|(_, done)| *done = false));
-    let value = use_memo((is_present, custom), {
+    if child.has_layout.get() {
+        child.renders.set(child.renders.get() + 1);
+    }
+    let value = use_memo((is_present, custom, child.renders.get()), {
         let child = child.clone();
         move || {
             // Only the first picture is shown without its movement.

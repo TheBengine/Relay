@@ -94,6 +94,22 @@ fn Portals() -> Node {
     }
 }
 
+#[component]
+fn Bare() -> Node { jsx! { <b id="bare">"x"</b> } }
+/// What a component draws through a portal belongs to the portal's place, not to the element around it.
+#[component]
+fn Inside() -> Node {
+    let place = use_state(|| None::<web::Element>);
+    let found = use_ref(|| None::<web::Element>);
+    use_layout_effect((), move || place.set(found.get()));
+    jsx! {
+        <section onClick={|_: MouseEvent| log("tree")}>
+            <div onClick={|_: MouseEvent| log("page")}><i ref={found} /></div>
+            {place.get().map(|place| portal(jsx! { <Bare/> }, &place))}
+        </section>
+    }
+}
+
 /// An input shows its state, not what was typed.
 #[component]
 fn Inputs() -> Node {
@@ -193,6 +209,7 @@ pub fn show(name: &str, element: web::Element) {
         "list" => jsx!(<List/>),
         "effects" => jsx!(<Effects/>),
         "portals" => jsx!(<Portals/>),
+        "inside" => jsx!(<Inside/>),
         "inputs" => jsx!(<Inputs/>),
         "store" => jsx!(<Store/>),
         "cloned" => jsx!(<Cloned/>),

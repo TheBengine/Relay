@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After the npm package tabbable, with `displayCheck: 'full'`, without shadow roots
 
-use super::elements::{as_html, document_of, is_named, window_of};
+use super::elements::{as_html, document_of, is_named, listed, window_of};
 use view::prelude::*;
-use view::web::{Element, HtmlInputElement, NodeList};
+use view::web::{Element, HtmlInputElement};
 
 const CANDIDATES: &str = "input,select,textarea,a[href],area[href],button,[tabindex]:not(slot),audio[controls],video[controls],\
     [contenteditable=\"\"],[contenteditable=\"true\" i],[contenteditable=\"plaintext-only\" i],details>summary:first-of-type,details";
-
-pub(crate) fn listed(found: Result<NodeList, JsValue>) -> Vec<Element> {
-    let Ok(found) = found else { return Vec::new() };
-    (0..found.length()).filter_map(|n| found.item(n)).map(JsCast::unchecked_into).collect()
-}
 
 fn is(element: &Element, selector: &str) -> bool {
     element.matches(selector).unwrap_or(false)

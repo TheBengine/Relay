@@ -6,4 +6,3 @@
 pub mod rail;
 pub mod rail_items;
 pub mod user_area;
-pub mod window;

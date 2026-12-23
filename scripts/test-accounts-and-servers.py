@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""New account, old account, join a server, make a server: in the real window.
+"""Accounts, joining and making servers, groups of friends: in the real window.
 
     scripts/build-web-ui.sh --out web
     cargo build --locked -p relay-server -p relay-client --no-default-features \
@@ -8,7 +8,7 @@
     cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
     xvfb-run -a python3 scripts/test-accounts-and-servers.py --client web --bin target/debug --out shots
 
-Four parts, each what a person does, clicked and typed in the window against
+Five parts, each what a person does, clicked and typed in the window against
 real servers. They run at the same time and take about a minute together;
 name some of them to run only those.
 
@@ -28,6 +28,8 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 the server, the accounts and the messages are all back. Another
                 PC loses it while "Your server is ready" is still open, and
                 nobody has to sign in there either.
+groups          Two friends in a group: each reads what the other writes there,
+                encrypted. One asks something in a poll, the other votes.
 
 What it stands in for: the account service is a small one of its own (a real one
 shows a web page to type in), iroh runs in its loopback mode, and
@@ -52,6 +54,7 @@ import signal
 import socket
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -70,6 +73,10 @@ def beside(name):
 ui = beside("test-web-ui")
 stay = beside("test-stay-signed-in")
 iroh = beside("test-iroh-join")
+
+# The browser comes back to one fixed address on this PC, so only one Relay at a
+# time can be signing in with it.
+SIGNING_IN = threading.Lock()
 
 OWN_SERVER = "Relay House"  # What Relay names a server made on this PC.
 WELCOME = "Welcome to my server."
@@ -292,7 +299,7 @@ def relay_account(bench, start):
     proof = {"challenge_id": asked["challenge_id"], "id_token": service.identity(asked["nonce"], "account-of-mira", "mira")}
     mira = friends.call("POST", "/api/account-login", payload=proof)["token"]
 
-    with Pc(bench, "new-relay-account", env) as pc:
+    with SIGNING_IN, Pc(bench, "new-relay-account", env) as pc:
         steps = pc.steps
         steps.click("Create a Relay account", seconds=60)
         asked = service.visit(pc.account_page(), "noor")
@@ -306,7 +313,7 @@ def relay_account(bench, start):
     # Meanwhile Mira asks to be friends: it belongs to the account, not the PC.
     friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
 
-    with Pc(bench, "old-relay-account", env) as pc:
+    with SIGNING_IN, Pc(bench, "old-relay-account", env) as pc:
         steps = pc.steps
         steps.click("Sign in to Relay", seconds=60)
         service.visit(pc.account_page())
@@ -324,6 +331,77 @@ def relay_account(bench, start):
             ".some(node => /^Pending/.test(node.innerText.trim()) && (node.click(), true))"))
         steps.see("mira")
         steps.done("same-account-with-its-friends")
+
+
+def groups(bench, start):
+    service = AccountService(bench.folder)
+    where = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
+    friends = bench.server(start, "friends", where, "--people")
+    env = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_PEOPLE_URL": friends.base}
+    group = "Weekend plans"
+
+    def account(name):
+        asked = friends.call(
+            "POST", "/api/account-login/challenge", payload={"destination": friends.base, "register": True})
+        proof = {"challenge_id": asked["challenge_id"],
+                 "id_token": service.identity(asked["nonce"], "account-of-" + name, name)}
+        token = friends.call("POST", "/api/account-login", payload=proof)["token"]
+        return token, friends.call("GET", "/api/bootstrap", token)["user"]["id"]
+
+    mira, mira_id = account("mira")
+    noor, noor_id = account("noor")
+    friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
+    friends.call("POST", f"/api/friends/{mira_id}", noor)
+
+    def sign_in(pc, name):
+        with SIGNING_IN:
+            pc.steps.click("Sign in to Relay", seconds=60)
+            # Relay's own sign-in, then the Friends service's.
+            for _ in range(2):
+                service.visit(pc.account_page(), name)
+            pc.inside()
+
+    def ready(pc):
+        find = "document.querySelector('[contenteditable=true][role=textbox]')"
+        pc.steps.click(group, seconds=60)
+        pc.steps.until("a place to write", lambda: pc.steps.page.evaluate(f"Boolean({find})"))
+
+    with Pc(bench, "mira", env) as one, Pc(bench, "noor", env) as other:
+        sign_in(one, "mira")
+        sign_in(other, "noor")
+        # The group comes while both windows are open.
+        made = friends.call("POST", "/api/conversations", mira, {"name": group, "kind": "group", "member_ids": [noor_id]})
+        friends.call("POST", f"/api/group-invitations/{made['channel_id']}/accept", noor)
+        both(lambda: ready(one), lambda: ready(other))
+        one.say("Shall we go somewhere?")
+        other.steps.see("Shall we go somewhere?", 90)
+        other.say("Yes, but where?")
+        one.steps.see("Yes, but where?")
+        one.steps.done("we-read-each-other")
+        kept = json.dumps(friends.call("GET", f"/api/messages?channel_id={made['channel_id']}", mira))
+        if "somewhere" in kept or "where" in kept:
+            sys.exit("FAILED: the Friends service can read what is written in a group")
+
+        steps = one.steps
+        steps.click("Open menu")
+        steps.click("Create poll")
+        steps.see("Create a poll")
+        steps.write("textarea", "Beach or forest?")
+        steps.click("Post")
+        steps.see("Add at least two different answers.")
+        steps.done("a-poll-needs-answers")
+        steps.write("input[aria-label='Answer 1']", "Beach")
+        steps.write("input[aria-label='Answer 2']", "Forest")
+        steps.click("Post")
+        steps.until("the end of the form", lambda: not steps.has("Create a poll"))
+        for pc in (one, other):
+            pc.steps.see("Beach or forest?")
+        other.steps.click("Forest", last=True)
+        other.steps.click("Vote", last=True)
+        other.steps.see("1 vote")
+        steps.see("1 vote")
+        for pc in (one, other):
+            pc.steps.done("voted")
 
 
 def server_account(bench, start):
@@ -557,6 +635,7 @@ PARTS = {
     "server-account": server_account,
     "join": join,
     "make-a-server": make_a_server,
+    "groups": groups,
 }
 
 

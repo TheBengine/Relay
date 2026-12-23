@@ -1,0 +1,52 @@
+diff --git a/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx b/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
+index 653f903d..5470dbe2 100644
+--- a/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
++++ b/fluxer_app/src/features/messaging/components/modals/poll/PollForm.tsx
+@@ -79,8 +79,9 @@ const QUESTION_REQUIRED_DESCRIPTOR = msg({
+ 	comment: 'Error shown when someone tries to post a poll without a question.',
+ });
+ const ANSWER_REQUIRED_DESCRIPTOR = msg({
+-	message: 'Add at least one answer.',
+-	comment: 'Error shown when someone tries to post a poll without any answers.',
++	// relay-patch: a Relay poll needs two answers, and no two alike.
++	message: 'Add at least two different answers.',
++	comment: 'Error shown when someone tries to post a poll without two answers that differ.',
+ });
+ const HOURS_DESCRIPTOR = msg({
+ 	message: '{count, plural, one {# hour} other {# hours}}',
+@@ -284,7 +285,7 @@ export const PollForm = observer(({channelId, draft, questionRef}: PollFormProps
+ 						answer={answer}
+ 						position={index + 1}
+ 						maxLength={draft.limits.answerLength}
+-						canRemove={draft.answers.length > 1}
++						canRemove={draft.answers.length > 2} // relay-patch: see usePollDraft
+ 						onChange={(patch) => draft.updateAnswer(answer.key, patch)}
+ 						onRemove={() => draft.removeAnswer(answer.key)}
+ 						data-flx="messaging.poll-form.poll-answer-field"
+diff --git a/fluxer_app/src/features/messaging/hooks/usePollDraft.ts b/fluxer_app/src/features/messaging/hooks/usePollDraft.ts
+index 945a141d..6c7be7c9 100644
+--- a/fluxer_app/src/features/messaging/hooks/usePollDraft.ts
++++ b/fluxer_app/src/features/messaging/hooks/usePollDraft.ts
+@@ -81,7 +81,10 @@ export function usePollDraft() {
+ 		});
+ 	}, [limits.answers]);
+ 	const removeAnswer = useCallback((key: number) => {
+-		setAnswers((current) => (current.length <= 1 ? current : current.filter((answer) => answer.key !== key)));
++		// relay-patch: the two answers a Relay poll needs stay.
++		setAnswers((current) =>
++			current.length <= INITIAL_ANSWER_COUNT ? current : current.filter((answer) => answer.key !== key),
++		);
+ 	}, []);
+ 	const reset = useCallback(() => {
+ 		setQuestionState('');
+@@ -98,7 +101,9 @@ export function usePollDraft() {
+ 			.filter((answer) => answer.text.length > 0);
+ 		const nextErrors = new Set<PollDraftError>();
+ 		if (trimmedQuestion.length === 0) nextErrors.add('question');
+-		if (filled.length === 0) nextErrors.add('answers');
++		// relay-patch: a Relay poll needs two answers, and no two alike.
++		const different = new Set(filled.map((answer) => answer.text.toLowerCase()));
++		if (filled.length < 2 || different.size < filled.length) nextErrors.add('answers');
+ 		setErrors(nextErrors);
+ 		if (nextErrors.size > 0) return null;
+ 		return {

@@ -13,6 +13,7 @@ pub mod log;
 pub mod relay;
 pub mod session;
 pub mod storage;
+pub mod synced;
 pub mod timers;
 mod turns;
 
