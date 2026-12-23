@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# scripts/build.sh <crate> [--release] [--out <folder>]: cargo, wasm-bindgen and (for a release) wasm-opt.
+# Needs wasm-bindgen of the version in Cargo.lock on PATH or in $RW_TOOLS.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+crate="$1"; shift
+profile=dev; out=""
+while [ $# -gt 0 ]; do case "$1" in --release) profile=release; shift ;; --out) out="$2"; shift 2 ;; *) echo "unknown: $1" >&2; exit 2 ;; esac; done
+out="${out:-dist/$crate}"; folder=debug; [ $profile = release ] && folder=release
+PATH="${RW_TOOLS:-/tmp/rw/trials/wasm/tools/bin}:$PATH"
+cargo build --quiet --target wasm32-unknown-unknown --profile $profile -p "$crate"
+target="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$folder/${crate//-/_}.wasm"
+mkdir -p "$out"
+wasm-bindgen --target web --no-typescript $([ $profile = dev ] && echo --keep-debug) --out-dir "$out" "$target"
+if [ $profile = release ]; then
+	# The features are named one by one: "-all" writes a form that Chromium does not load.
+	file="$out/${crate//-/_}_bg.wasm"
+	wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --enable-simd "$file" -o "$file.opt" && mv "$file.opt" "$file"
+fi

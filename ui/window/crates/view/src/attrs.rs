@@ -1,0 +1,416 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Attributes, style, class names, refs and handlers of an element.
+
+use crate::callback::Callback;
+use crate::events::{EventArg, Fired};
+use crate::hooks::Ref;
+use crate::text::Str;
+use std::rc::Rc;
+use wasm_bindgen::JsCast;
+
+/// A list of attributes in the order they were given; a later one wins.
+/// Cheap to clone. Written by `jsx!`, or by hand:
+/// `Attrs::new().set("data-flx", "a.b").on("click", |e: MouseEvent| ...)`.
+#[derive(Clone, Default)]
+pub struct Attrs(Option<Rc<Vec<(Str, Attr)>>>);
+
+#[derive(Clone)]
+pub enum Attr {
+    /// Not there; also takes away one that was given before.
+    None,
+    Text(Str),
+    Bool(bool),
+    Style(Style),
+    /// `dangerouslySetInnerHTML`.
+    Html(Str),
+    On(Handler),
+    Refs(Vec<RefTarget>),
+}
+
+#[derive(Clone)]
+pub struct Handler(pub(crate) Rc<dyn Fn(&Fired)>);
+
+impl Handler {
+    /// Runs the handler with an event that another handler got.
+    pub fn call(&self, fired: &Fired) {
+        (self.0)(fired)
+    }
+}
+
+/// Who is told which DOM element this became, and that it is gone (`None`).
+#[derive(Clone)]
+pub struct RefTarget {
+    pub(crate) id: (usize, u64),
+    pub(crate) tell: Rc<dyn Fn(Option<&web_sys::Element>)>,
+}
+
+impl Attrs {
+    pub fn new() -> Self {
+        Self(None)
+    }
+
+    pub(crate) fn list(&self) -> &[(Str, Attr)] {
+        self.0.as_ref().map_or(&[], |list| list.as_slice())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list().is_empty()
+    }
+
+    #[doc(hidden)]
+    pub fn put(mut self, name: impl Into<Str>, value: Attr) -> Self {
+        self.put_one(name.into(), value);
+        self
+    }
+
+    fn put_one(&mut self, name: Str, value: Attr) {
+        let list = Rc::make_mut(self.0.get_or_insert_with(|| Rc::new(Vec::with_capacity(6))));
+        match list.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, old)) => {
+                if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
+                    // Every ref given along the way is told.
+                    for target in new {
+                        if !old.iter().any(|known| known.id == target.id) {
+                            old.push(target.clone());
+                        }
+                    }
+                } else {
+                    *old = value;
+                }
+            }
+            None => list.push((name, value)),
+        }
+    }
+
+    pub fn set(self, name: impl Into<Str>, value: impl IntoAttr) -> Self {
+        self.put(name, value.into_attr())
+    }
+
+    /// `name` as the browser has it: `"click"`, `"contextmenu"`, `"mouseenter"`, `"focusin"`.
+    pub fn on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        let name = format!("on:{name}");
+        match handler.into_handler() {
+            Some(handler) => self.put(name, Attr::On(handler)),
+            None => self,
+        }
+    }
+
+    pub fn on_capture<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        let name = format!("capture:{name}");
+        match handler.into_handler() {
+            Some(handler) => self.put(name, Attr::On(handler)),
+            None => self,
+        }
+    }
+
+    pub fn refer<M>(self, target: impl IntoRef<M>) -> Self {
+        match target.into_ref() {
+            Some(target) => self.put("ref", Attr::Refs(vec![target])),
+            None => self,
+        }
+    }
+
+    /// `{...self, ...more}`; refs of both stay.
+    pub fn merge(mut self, more: Attrs) -> Self {
+        if self.0.is_none() {
+            return more;
+        }
+        for (name, value) in more.list() {
+            self.put_one(name.clone(), value.clone());
+        }
+        self
+    }
+
+    pub fn without(self, names: &[&str]) -> Self {
+        if !self.list().iter().any(|(name, _)| names.contains(&name.as_str())) {
+            return self;
+        }
+        let kept = self.list().iter().filter(|(name, _)| !names.contains(&name.as_str()));
+        Self(Some(Rc::new(kept.cloned().collect())))
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Attr> {
+        self.list().iter().find(|(known, _)| known == name).map(|(_, value)| value)
+    }
+
+    pub fn text(&self, name: &str) -> Option<Str> {
+        match self.get(name)? {
+            Attr::Text(text) => Some(text.clone()),
+            Attr::Bool(value) => Some(if *value { "true" } else { "false" }.into()),
+            _ => None,
+        }
+    }
+
+    /// The handler for an event such as `"click"`, to call it from another one.
+    pub fn handler(&self, name: &str) -> Option<Handler> {
+        self.list().iter().find_map(|(known, value)| match value {
+            Attr::On(handler) if known.strip_prefix("on:") == Some(name) => Some(handler.clone()),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn handler_named(&self, name: &str) -> Option<Handler> {
+        match self.get(name)? {
+            Attr::On(handler) => Some(handler.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn refs(&self) -> &[RefTarget] {
+        match self.get("ref") {
+            Some(Attr::Refs(targets)) => targets,
+            _ => &[],
+        }
+    }
+}
+
+/// Handlers are new closures in every render, so attributes that hold any
+/// count as different, as in React.
+impl PartialEq for Attrs {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                Rc::ptr_eq(a, b)
+                    || (a.len() == b.len()
+                        && a.iter().zip(b.iter()).all(|(a, b)| a.0 == b.0 && a.1.is_same(&b.1)))
+            }
+            _ => self.is_empty() && other.is_empty(),
+        }
+    }
+}
+
+impl Attr {
+    pub(crate) fn is_same(&self, other: &Attr) -> bool {
+        match (self, other) {
+            (Attr::None, Attr::None) => true,
+            (Attr::Text(a), Attr::Text(b)) | (Attr::Html(a), Attr::Html(b)) => a == b,
+            (Attr::Bool(a), Attr::Bool(b)) => a == b,
+            (Attr::Style(a), Attr::Style(b)) => a == b,
+            (Attr::On(a), Attr::On(b)) => Rc::ptr_eq(&a.0, &b.0),
+            (Attr::Refs(a), Attr::Refs(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.id == b.id)
+            }
+            _ => false,
+        }
+    }
+}
+
+pub trait IntoAttr {
+    fn into_attr(self) -> Attr;
+}
+impl IntoAttr for Attr {
+    fn into_attr(self) -> Attr {
+        self
+    }
+}
+impl IntoAttr for bool {
+    fn into_attr(self) -> Attr {
+        Attr::Bool(self)
+    }
+}
+impl IntoAttr for Style {
+    fn into_attr(self) -> Attr {
+        Attr::Style(self)
+    }
+}
+impl IntoAttr for &Style {
+    fn into_attr(self) -> Attr {
+        Attr::Style(self.clone())
+    }
+}
+impl<T: IntoAttr> IntoAttr for Option<T> {
+    fn into_attr(self) -> Attr {
+        self.map_or(Attr::None, T::into_attr)
+    }
+}
+macro_rules! text_attrs {
+    ($($ty:ty)*) => {$(
+        impl IntoAttr for $ty { fn into_attr(self) -> Attr { Attr::Text(self.into()) } }
+    )*};
+}
+text_attrs!(&'static str String &String Str &Str);
+macro_rules! number_attrs {
+    ($($ty:ty)*) => {$(
+        impl IntoAttr for $ty { fn into_attr(self) -> Attr { Attr::Text(self.to_string().into()) } }
+    )*};
+}
+number_attrs!(i32 i64 u32 u64 usize isize f64 f32 u8 u16);
+
+/// Inline style. Names as in CSS: `style! { "width" => px(40), "--glow" => color }`.
+/// A value of `None` leaves the property out.
+#[derive(Clone, Default, PartialEq)]
+pub struct Style(pub(crate) Rc<Vec<(Str, Str)>>);
+
+impl Style {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with(mut self, name: impl Into<Str>, value: impl IntoAttr) -> Self {
+        let name = name.into();
+        let list = Rc::make_mut(&mut self.0);
+        list.retain(|(known, _)| *known != name);
+        if let Attr::Text(value) = value.into_attr() {
+            if !value.is_empty() {
+                list.push((name, value));
+            }
+        }
+        self
+    }
+
+    pub fn merge(mut self, more: Style) -> Self {
+        for (name, value) in more.0.iter() {
+            self = self.with(name, value);
+        }
+        self
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Str> {
+        self.0.iter().find(|(known, _)| known == name).map(|(_, value)| value)
+    }
+}
+
+/// A length as React writes a bare number: `40` becomes `40px`, `0` becomes `0px`.
+pub fn px(value: impl Into<f64>) -> Str {
+    format!("{}px", value.into()).into()
+}
+
+#[macro_export]
+macro_rules! style {
+    ($($name:expr => $value:expr),* $(,)?) => {
+        $crate::Style::new()$(.with($name, $value))*
+    };
+}
+
+/// `clsx(...)`: `cx![styles::row, (selected, styles::selected), class_name]`.
+#[macro_export]
+macro_rules! cx {
+    ($($part:expr),* $(,)?) => {{
+        #[allow(unused_mut)]
+        let mut class = ::std::string::String::new();
+        $($crate::IntoClass::add_to($part, &mut class);)*
+        $crate::Str::from(class)
+    }};
+}
+
+pub trait IntoClass {
+    fn add_to(self, class: &mut String);
+}
+fn add(class: &mut String, part: &str) {
+    if !part.is_empty() {
+        if !class.is_empty() {
+            class.push(' ');
+        }
+        class.push_str(part);
+    }
+}
+impl IntoClass for &str {
+    fn add_to(self, class: &mut String) {
+        add(class, self)
+    }
+}
+impl IntoClass for String {
+    fn add_to(self, class: &mut String) {
+        add(class, &self)
+    }
+}
+impl IntoClass for Str {
+    fn add_to(self, class: &mut String) {
+        add(class, &self)
+    }
+}
+impl IntoClass for &Str {
+    fn add_to(self, class: &mut String) {
+        add(class, self)
+    }
+}
+impl<T: IntoClass> IntoClass for Option<T> {
+    fn add_to(self, class: &mut String) {
+        if let Some(part) = self {
+            part.add_to(class)
+        }
+    }
+}
+impl<T: IntoClass> IntoClass for (bool, T) {
+    fn add_to(self, class: &mut String) {
+        if self.0 {
+            self.1.add_to(class)
+        }
+    }
+}
+
+/// What an `on...={}` attribute takes: `|e: MouseEvent| ...`, `|| ...`, a
+/// [`Callback`], a [`Handler`], or an `Option` of one.
+pub trait IntoHandler<Marker> {
+    fn into_handler(self) -> Option<Handler>;
+}
+impl<E: EventArg, F: Fn(E) + 'static> IntoHandler<(E,)> for F {
+    fn into_handler(self) -> Option<Handler> {
+        Some(Handler(Rc::new(move |fired| self(E::from_fired(fired)))))
+    }
+}
+impl<F: Fn() + 'static> IntoHandler<()> for F {
+    fn into_handler(self) -> Option<Handler> {
+        Some(Handler(Rc::new(move |_| self())))
+    }
+}
+#[doc(hidden)]
+pub struct WithCallback<E>(E);
+impl<E: EventArg> IntoHandler<WithCallback<E>> for Callback<E> {
+    fn into_handler(self) -> Option<Handler> {
+        Some(Handler(Rc::new(move |fired| self.call(E::from_fired(fired)))))
+    }
+}
+#[doc(hidden)]
+pub struct WithPlainCallback;
+impl IntoHandler<WithPlainCallback> for Callback {
+    fn into_handler(self) -> Option<Handler> {
+        Some(Handler(Rc::new(move |_| self.call(()))))
+    }
+}
+#[doc(hidden)]
+pub struct WithHandler;
+impl IntoHandler<WithHandler> for Handler {
+    fn into_handler(self) -> Option<Handler> {
+        Some(self)
+    }
+}
+#[doc(hidden)]
+pub struct Maybe<M>(M);
+impl<M, H: IntoHandler<M>> IntoHandler<Maybe<M>> for Option<H> {
+    fn into_handler(self) -> Option<Handler> {
+        self?.into_handler()
+    }
+}
+
+/// What `ref={}` takes: a `Ref<Option<HtmlElement>>` (any element type), a
+/// `Callback<Option<web::Element>>`, a [`RefTarget`], or an `Option` of one.
+pub trait IntoRef<Marker> {
+    fn into_ref(self) -> Option<RefTarget>;
+}
+impl<T: JsCast + Clone + 'static> IntoRef<()> for Ref<Option<T>> {
+    fn into_ref(self) -> Option<RefTarget> {
+        let tell = move |element: Option<&web_sys::Element>| {
+            self.set(element.map(|element| element.clone().unchecked_into()));
+        };
+        Some(RefTarget { id: (0, self.id()), tell: Rc::new(tell) })
+    }
+}
+impl IntoRef<()> for Callback<Option<web_sys::Element>> {
+    fn into_ref(self) -> Option<RefTarget> {
+        let id = (self.address(), 0);
+        Some(RefTarget { id, tell: Rc::new(move |element| self.call(element.cloned())) })
+    }
+}
+impl IntoRef<()> for RefTarget {
+    fn into_ref(self) -> Option<RefTarget> {
+        Some(self)
+    }
+}
+impl<R: IntoRef<()>> IntoRef<Maybe<()>> for Option<R> {
+    fn into_ref(self) -> Option<RefTarget> {
+        self?.into_ref()
+    }
+}

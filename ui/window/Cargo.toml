@@ -1,0 +1,50 @@
+# The Rust version of the window. Its own workspace: nothing here is part of
+# the shipped app, and the main workspace never builds it.
+[workspace]
+resolver = "2"
+members = ["crates/*", "tests-page"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+rx = { path = "crates/rx" }
+view = { path = "crates/view" }
+view-macro = { path = "crates/view-macro" }
+indexmap = "2"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "AbortController", "AbortSignal", "AddEventListenerOptions", "Animation", "AnimationEvent", "Attr", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d",
+  "CharacterData", "Clipboard", "ClipboardEvent", "ClipboardItem", "Comment", "CompositionEvent", "ComputedEffectTiming", "Crypto", "CssStyleDeclaration",
+  "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",
+  "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap", "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit",
+  "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement", "HtmlAudioElement",
+  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
+  "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement",
+  "ImageBitmap", "ImageData", "InputEvent", "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "KeyboardEventInit",
+  "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList", "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort",
+  "MouseEvent", "MouseEventInit", "MutationObserver", "MutationObserverInit", "MutationRecord", "Navigator", "Node", "NodeList", "Notification", "Performance",
+  "PointerEvent", "PopStateEvent", "PromiseRejectionEvent", "Range", "Request", "RequestInit", "RequestCredentials", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverSize",
+  "ResizeObserverOptions", "ResizeObserverBoxOptions", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "ShadowRoot",
+  "StaticRange", "Storage", "StorageEvent", "StyleSheet", "StyleSheetList", "SubmitEvent", "SvgElement", "SvggElement", "Text", "TextMetrics", "TimeRanges", "Touch", "TouchEvent", "TouchList",
+  "TransitionEvent", "TreeWalker", "UiEvent", "Url", "UrlSearchParams", "VisibilityState", "WebSocket", "BinaryType", "CloseEvent", "WheelEvent", "Window", "Worker", "console",
+] }
+rustc-hash = "2"
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 0
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "abort"

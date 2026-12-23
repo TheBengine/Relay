@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Events the way React hands them out: one listener per kind on the page's
+//! body, then through the tree of components (so a menu in a portal still
+//! belongs to the button that opened it), first inwards, then outwards.
+
+use crate::dom;
+use crate::instance::{self, Instance};
+use crate::schedule;
+use crate::text::Str;
+use rustc_hash::FxHashSet;
+use std::cell::{Cell, RefCell};
+use std::ops::Deref;
+use std::rc::Rc;
+use wasm_bindgen::prelude::*;
+use web_sys::{Element, Event};
+
+/// One event on its way.
+#[derive(Clone)]
+pub struct Fired {
+    pub event: Event,
+    pub current: Element,
+    stopped: Rc<Cell<bool>>,
+}
+
+/// An event as a handler sees it: the browser's own (through `Deref`) with
+/// React's `currentTarget` and `stopPropagation`.
+#[derive(Clone)]
+pub struct Ev<T> {
+    native: T,
+    fired: Fired,
+}
+
+pub trait EventArg: 'static {
+    fn from_fired(fired: &Fired) -> Self;
+}
+impl<T: JsCast + Clone + 'static> EventArg for Ev<T> {
+    fn from_fired(fired: &Fired) -> Self {
+        Self { native: fired.event.clone().unchecked_into(), fired: fired.clone() }
+    }
+}
+impl<T> Deref for Ev<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.native
+    }
+}
+impl<T> Ev<T> {
+    pub fn native(&self) -> &T {
+        &self.native
+    }
+    /// The element whose handler is running.
+    pub fn current_target(&self) -> Element {
+        self.fired.current.clone()
+    }
+    pub fn current<E: JsCast>(&self) -> E {
+        self.fired.current.clone().unchecked_into()
+    }
+    /// The element it happened on.
+    pub fn target_element(&self) -> Option<Element> {
+        self.fired.event.target()?.dyn_into().ok()
+    }
+    /// `event.target.value` (or `currentTarget`'s) of an input, textarea or select.
+    pub fn value(&self) -> String {
+        dom::value(self.fired.event.target().as_ref().unwrap_or(&self.fired.current))
+    }
+    pub fn checked(&self) -> bool {
+        dom::checked(self.fired.event.target().as_ref().unwrap_or(&self.fired.current))
+    }
+    pub fn prevent_default(&self) {
+        self.fired.event.prevent_default();
+    }
+    pub fn stop_propagation(&self) {
+        self.fired.stopped.set(true);
+        self.fired.event.stop_propagation();
+    }
+    pub fn is_propagation_stopped(&self) -> bool {
+        self.fired.stopped.get()
+    }
+    /// To give the event to another element's [`crate::Handler`].
+    pub fn fired(&self) -> &Fired {
+        &self.fired
+    }
+    /// The same event as another kind, such as a pointer event as a mouse event.
+    pub fn cast<U: JsCast>(&self) -> Ev<U>
+    where
+        T: Clone + Into<JsValue>,
+    {
+        Ev { native: self.fired.event.clone().unchecked_into(), fired: self.fired.clone() }
+    }
+}
+
+pub type AnyEvent = Ev<Event>;
+pub type MouseEvent = Ev<web_sys::MouseEvent>;
+pub type PointerEvent = Ev<web_sys::PointerEvent>;
+pub type KeyboardEvent = Ev<web_sys::KeyboardEvent>;
+pub type FocusEvent = Ev<web_sys::FocusEvent>;
+pub type DragEvent = Ev<web_sys::DragEvent>;
+pub type WheelEvent = Ev<web_sys::WheelEvent>;
+pub type TouchEvent = Ev<web_sys::TouchEvent>;
+pub type InputEvent = Ev<web_sys::InputEvent>;
+pub type CompositionEvent = Ev<web_sys::CompositionEvent>;
+pub type ClipboardEvent = Ev<web_sys::ClipboardEvent>;
+pub type AnimationEvent = Ev<web_sys::AnimationEvent>;
+pub type TransitionEvent = Ev<web_sys::TransitionEvent>;
+
+/// Do not travel through the page (or React does not let them): listened to on the element itself.
+fn is_direct(kind: &str) -> bool {
+    matches!(
+        kind,
+        "load" | "error" | "scroll" | "scrollend" | "toggle" | "beforetoggle" | "cancel" | "close" | "invalid"
+            | "abort" | "canplay" | "canplaythrough" | "durationchange" | "emptied" | "encrypted" | "ended"
+            | "loadeddata" | "loadedmetadata" | "loadstart" | "pause" | "play" | "playing" | "progress"
+            | "ratechange" | "resize" | "seeked" | "seeking" | "stalled" | "suspend" | "timeupdate"
+            | "volumechange" | "waiting" | "enterpictureinpicture" | "leavepictureinpicture"
+    )
+}
+
+/// After these React has the page up to date before the browser goes on.
+fn is_discrete(kind: &str) -> bool {
+    !matches!(
+        kind,
+        "drag" | "dragenter" | "dragexit" | "dragleave" | "dragover" | "mousemove" | "mouseout" | "mouseover"
+            | "pointermove" | "pointerout" | "pointerover" | "scroll" | "touchmove" | "wheel" | "load"
+            | "progress" | "timeupdate" | "animationstart" | "animationend" | "animationiteration"
+            | "transitionend" | "transitionstart" | "transitionrun" | "transitioncancel" | "loadstart"
+            | "canplay" | "canplaythrough" | "durationchange" | "loadeddata" | "loadedmetadata"
+    )
+}
+
+thread_local! {
+    static LISTENING: RefCell<FxHashSet<(Str, bool)>> = RefCell::default();
+    static DIRECT: Closure<dyn Fn(Event)> = Closure::new(|event: Event| run(&event, || direct(&event)));
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Called when an element gets a handler named `on:kind` or `capture:kind`.
+pub(crate) fn needed(element: &Element, name: &Str) {
+    let (capture, kind) = match name.split_once(':') {
+        Some(("on", kind)) => (false, kind),
+        Some((_, kind)) => (true, kind),
+        None => return,
+    };
+    if is_direct(kind) && !capture {
+        DIRECT.with(|listener| {
+            // Adding the same listener again changes nothing.
+            let _ = element.add_event_listener_with_callback(kind, listener.as_ref().unchecked_ref());
+        });
+        return;
+    }
+    match kind {
+        "mouseenter" | "mouseleave" => {
+            listen("mouseout", false);
+            listen("mouseover", false);
+        }
+        "pointerenter" | "pointerleave" => {
+            listen("pointerout", false);
+            listen("pointerover", false);
+        }
+        "change" => {
+            listen("change", capture);
+            listen("input", capture);
+            listen("click", capture);
+        }
+        kind => listen(kind, capture),
+    }
+    if matches!(kind, "input" | "beforeinput") {
+        listen("change", false);
+    }
+}
+
+fn listen(kind: &str, capture: bool) {
+    let key = (Str::from(kind.to_owned()), capture);
+    if !LISTENING.with(|known| known.borrow_mut().insert(key)) {
+        return;
+    }
+    let listener = Closure::<dyn Fn(Event)>::new(move |event: Event| run(&event, || delegated(&event, capture)));
+    // The three kinds the browser scrolls with are passive, as React's are.
+    let passive = matches!(kind, "wheel" | "touchstart" | "touchmove");
+    dom::listen(&dom::body(), kind, listener.as_ref().unchecked_ref(), capture, passive);
+    listener.forget();
+}
+
+/// Everything that handlers change is shown together, after the outermost event.
+fn run(event: &Event, f: impl FnOnce()) {
+    if !schedule::events_on() {
+        return;
+    }
+    DEPTH.with(|depth| depth.set(depth.get() + 1));
+    rx::batch(f);
+    DEPTH.with(|depth| depth.set(depth.get() - 1));
+    if DEPTH.with(Cell::get) == 0 {
+        let kind = event.type_();
+        if is_discrete(&kind) {
+            schedule::flush_with_effects();
+        }
+        if matches!(kind.as_str(), "input" | "change" | "click") {
+            if let Some(target) = event.target().filter(|target| change_event(target) == kind) {
+                restore_controlled(&target);
+            }
+        }
+    }
+}
+
+fn direct(event: &Event) {
+    let Some(element) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return };
+    let Some(instance) = instance::by_id(dom::owner(&element)) else { return };
+    let fired = Fired { event: event.clone(), current: element, stopped: Rc::default() };
+    if let Some(handler) = instance.handler(&format!("on:{}", event.type_())) {
+        handler.call(&fired);
+    }
+}
+
+fn delegated(event: &Event, capture: bool) {
+    let kind = event.type_();
+    let target = event.target();
+    let start = target.as_ref().and_then(|target| instance::by_id(dom::owner(target)));
+    let stopped: Rc<Cell<bool>> = Rc::default();
+    if !capture {
+        match kind.as_str() {
+            "mouseout" | "mouseover" => enter_leave(event, &start, "mouseenter", "mouseleave"),
+            "pointerout" | "pointerover" => enter_leave(event, &start, "pointerenter", "pointerleave"),
+            _ => {}
+        }
+    }
+    let Some(start) = start else { return };
+    let phase = if capture { "capture" } else { "on" };
+    let mut names = vec![format!("{phase}:{kind}")];
+    if let Some(target) = target.as_ref().filter(|_| matches!(kind.as_str(), "input" | "change" | "click")) {
+        // React's onChange: every keystroke for text, the click for a box, the native event for the rest.
+        let change = format!("{phase}:change");
+        match (kind.as_str() == change_event(target), kind.as_str()) {
+            (true, "change") => {}
+            (true, _) => names.push(change),
+            (false, "change") => names.clear(),
+            (false, _) => {}
+        }
+    }
+    let mouse = matches!(kind.as_str(), "click" | "dblclick" | "mousedown" | "mousemove" | "mouseup");
+    let mut path = Vec::new();
+    let mut at = Some(start.clone());
+    while let Some(instance) = at {
+        if let Some(element) = instance.element() {
+            if !(mouse && instance.is_disabled()) {
+                for name in &names {
+                    if let Some(handler) = instance.handler(name) {
+                        path.push((element.clone(), handler));
+                    }
+                }
+            }
+        }
+        at = instance.parent();
+    }
+    if capture {
+        path.reverse();
+    }
+    for (current, handler) in path {
+        handler.call(&Fired { event: event.clone(), current, stopped: stopped.clone() });
+        if stopped.get() {
+            break;
+        }
+    }
+}
+
+/// The browser event at which React calls `onChange` for this field.
+fn change_event(target: &web_sys::EventTarget) -> &'static str {
+    match () {
+        _ if dom::is_text_input(target) => "input",
+        _ if dom::is_tick(target) => "click",
+        _ => "change",
+    }
+}
+
+/// An input whose `value`/`checked` is given shows what is given, whatever was typed.
+fn restore_controlled(target: &web_sys::EventTarget) {
+    if !dom::is_form_control(target) {
+        return;
+    }
+    if let Some(instance) = instance::by_id(dom::owner(target)) {
+        if instance.element().as_deref() == target.dyn_ref::<web_sys::Node>() {
+            instance.restore_control();
+        }
+    }
+}
+
+fn enter_leave(event: &Event, target: &Option<Rc<Instance>>, enter: &str, leave: &str) {
+    let out = event.type_().ends_with("out");
+    let related = event.unchecked_ref::<web_sys::MouseEvent>().related_target();
+    let other = related.as_ref().and_then(|related| instance::by_id(dom::owner(related)));
+    let (from, to) = if out {
+        (target.clone(), other)
+    } else if other.is_none() {
+        // Came from outside of what we draw; the other case was handled at "out".
+        (None, target.clone())
+    } else {
+        return;
+    };
+    let line = |start: Option<Rc<Instance>>| {
+        std::iter::successors(start, |instance| instance.parent()).collect::<Vec<_>>()
+    };
+    let (from, to) = (line(from), line(to));
+    let shared = from.iter().rev().zip(to.iter().rev()).take_while(|(a, b)| Rc::ptr_eq(a, b)).count();
+    let tell = |instance: &Rc<Instance>, name: &str| {
+        if let (Some(element), Some(handler)) = (instance.element(), instance.handler(name)) {
+            if !(enter == "mouseenter" && instance.is_disabled()) {
+                handler.call(&Fired { event: event.clone(), current: element, stopped: Rc::default() });
+            }
+        }
+    };
+    for instance in &from[..from.len() - shared] {
+        tell(instance, &format!("on:{leave}"));
+    }
+    for instance in to[..to.len() - shared].iter().rev() {
+        tell(instance, &format!("on:{enter}"));
+    }
+}
