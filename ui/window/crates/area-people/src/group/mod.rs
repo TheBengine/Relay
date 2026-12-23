@@ -30,7 +30,9 @@ use menus::dm_context_menu::DMContextMenu;
 use menus::dm_menu_items::MuteDMMenuItem;
 use menus::group_dm_context_menu::{GroupDMContextMenu, GroupDMMemberContextMenu};
 use state::slots;
+use state::user::account_tier_prompt::prompt_for_account_tier;
 use ui::commands::modal_commands;
+use ui::dialogs::alerts::show_dm_action_error_modal;
 use view::prelude::*;
 
 pub fn register() {
@@ -39,6 +41,12 @@ pub fn register() {
     slots::GROUP_DM_CONTEXT_MENU.fill(|asked| jsx! { <GroupDMContextMenu channel={asked.about} onClose={asked.on_close} /> });
     slots::GROUP_DM_MEMBER_CONTEXT_MENU
         .fill(|asked| jsx! { <GroupDMMemberContextMenu userId={asked.about.0} channelId={asked.about.1} onClose={asked.on_close} /> });
+    slots::OPEN_CREATE_DM.fill(|()| modal_commands::push(|| jsx! { <CreateDMModal /> }));
+    slots::DM_ACTION_ERROR.fill(|error| {
+        if !prompt_for_account_tier(&error, None) {
+            show_dm_action_error_modal(error.code.as_deref(), error.message.clone());
+        }
+    });
     slots::OPEN_CREATE_GROUP_DM.fill(|channel| modal_commands::push(move || jsx! {
         <CreateDMModal
             initialSelectedUserIds={channel.recipient_ids.to_vec()}

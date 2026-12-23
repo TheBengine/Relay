@@ -29,7 +29,7 @@ pub fn HideOwnCameraConfirmModal() -> Node {
             <modal::Content data-flx="voice.hide-own-camera-confirm-modal.modal-content">
                 <modal::ContentLayout data-flx="voice.hide-own-camera-confirm-modal.modal-content-layout">
                     <modal::Description data-flx="voice.hide-own-camera-confirm-modal.description">
-                        <Trans>{tr!("Turning this off only hides your camera from your own view. Others in the call can still see your camera feed.")}</Trans>
+                        <Trans>{tr!("Turning this off only hides your camera from your own view. Others in the call can still see your camera.")}</Trans>
                     </modal::Description>
                     <div className={styles::checkboxContainer} data-flx="voice.hide-own-camera-confirm-modal.checkbox-container">
                         <Checkbox checked={dont_ask_again.get()} onChange={move |on: bool| dont_ask_again.set(on)} size={CheckboxSize::SMALL}

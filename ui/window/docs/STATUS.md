@@ -328,6 +328,7 @@ three of a direct call.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
 ## Choices in `area-composer`
 
+- Forwarding a message is left out: the present window never offers it (`relayOffers('forward')`, `RelayKeybinds.ts`), so nothing can open that window. It was written before this was seen and stands in commit 99bbf016 (`area-composer/src/forward`, not tried in a window), should Relay get forwarding. The slot `FORWARD_MESSAGE` stays empty.
 - The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.
 - State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`),
   `match_sorter`. In `shared`: `AvatarStack`, `UserIdentityRow`, `AudioWaveform` (also for the entrance sound's window).

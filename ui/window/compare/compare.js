@@ -6,7 +6,9 @@ const fs = require('fs'), path = require('path'), {execFileSync, spawnSync} = re
 const [A, B, only = ''] = process.argv.slice(2).filter(x => !x.startsWith('--')), pics = process.argv.includes('--pictures');
 const names = []; const walk = (d, b = '') => { for (const e of fs.readdirSync(d, {withFileTypes: true})) e.isDirectory() ? walk(d + '/' + e.name, b + e.name + '/') : e.name.endsWith('.html') && names.push(b + e.name.slice(0, -5)); }; walk(A);
 const lines = f => fs.readFileSync(f, 'utf8')
-	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '').replace(/<div[^>]*id="fluxer-boot-end"[^>]*><\/div>/g, '')
+	// The picture of somebody without one follows from their id, and ids are new on every start.
+	.replace(/(<img[^>]*data-flx="ui\.base-avatar\.image"[^>]*src=")\/assets\/[0-9a-f]+\.png/g, '$1DEFAULT')
 	.replace(/_r_[0-9a-z]+_/g, '_r_').replace(/ style=\"\"/g, '').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/:r[0-9a-z]+:/g, '_r_')
 	.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID').replace(/\b[0-9a-f]{32,64}\b/g, 'HASH').replace(/\b\d{15,20}\b/g, 'ID')
 	.replace(/(aria-controls|data-popout-key|aria-owns|\bid)="\d+"/g, '$1="N"').replace(/<rect[^>]*data-flx="ui\.base-avatar\.skeleton"[^>]*>(<\/rect>)?/g, '')
@@ -22,8 +24,13 @@ for (const s of names.sort()) {
 	const a = lines(path.join(A, s + '.html')), b = lines(g); fs.writeFileSync(tmp + '/a', a.join('\n')); fs.writeFileSync(tmp + '/b', b.join('\n'));
 	const d = spawnSync('diff', ['-U0', tmp + '/a', tmp + '/b'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout.split('\n').slice(2).filter(l => /^[-+]/.test(l));
 	const share = 1 - d.length / (a.length + b.length); sum += share; n++; if (!d.length) same++;
-	out.push({s, share, minus: d.filter(l => l[0] === '-').length, plus: d.filter(l => l[0] === '+').length, first: process.argv.includes('--all') ? d : d.slice(0, 4).map(l => l.slice(0, 200))});
+	out.push({s, share, minus: d.filter(l => l[0] === '-').length, plus: d.filter(l => l[0] === '+').length, first: process.argv.includes('--all') ? d : d.slice(0, 4).map(l => l.slice(0, 200)), d});
 }
 for (const o of out.sort((x, y) => x.share - y.share)) { console.log(`${o.share.toFixed(4)} ${o.s} -${o.minus} +${o.plus}`); if (o.share < 1 && (process.argv.includes('--show') || process.argv.includes('--all'))) console.log('   ' + o.first.join('\n   ')); }
 console.log(`${same} of ${n} screens equal, mean share ${(sum / n).toFixed(4)}`); fs.rmSync(tmp, {recursive: true});
+if (process.argv.includes('--show')) { // The differences that recur, so that one repair can settle many screens.
+	const seen = new Map(); for (const o of out) for (const l of new Set(o.d)) if (!/^[-+]<\/\w/.test(l)) seen.set(l, [...(seen.get(l) || []), o.s]);
+	console.log('\nDifferences by number of screens:');
+	for (const [l, screens] of [...seen].sort((x, y) => y[1].length - x[1].length).slice(0, 60)) console.log(`${screens.length} ${l.slice(0, 260)}  (${screens[0]})`);
+}
 if (pics) console.log(execFileSync('python3', ['-I', __dirname + '/pixels.py', A, B, only], {encoding: 'utf8'}));
