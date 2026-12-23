@@ -52,7 +52,7 @@ fn in_call() -> bool {
         || media::if_engine(|engine| engine.is_active() || engine.is_starting()).unwrap_or(false)
 }
 
-fn with<R>(core: &Core, run: impl FnOnce(&mut Updates) -> R) -> R {
+fn with<R>(core: &Core, run: impl FnOnce(&mut Updates, bool) -> R) -> R {
     UPDATES.with(|cell| {
         let mut cell = cell.borrow_mut();
         let updates = cell.get_or_insert_with(|| Updates {
@@ -61,16 +61,17 @@ fn with<R>(core: &Core, run: impl FnOnce(&mut Updates) -> R) -> R {
             busy: false,
             last: None,
         });
-        run(updates)
+        let busy = updates.busy || core.network().update_busy();
+        run(updates, busy)
     })
 }
 
-fn view(updates: &Updates) -> PanelView {
-    updates.controller.web_panel_with_auto(in_call(), updates.hosting, automatic_checks(), early_updates())
+fn view(updates: &Updates, busy: bool) -> PanelView {
+    updates.controller.web_panel_with_auto(in_call(), updates.hosting, busy, automatic_checks(), early_updates())
 }
 
 pub(super) fn get(core: &Core) -> PanelView {
-    with(core, |updates| view(updates))
+    with(core, |updates, busy| view(updates, busy))
 }
 
 /// `panel.input`: the panel's two switches.
@@ -92,10 +93,10 @@ pub(super) fn input(core: &Core, params: &Value) -> Result<PanelView, ApiError> 
 pub(super) fn action(core: &Core, params: &Value) -> Result<PanelView, ApiError> {
     let action = params.get("action").and_then(Value::as_str).unwrap_or_default().to_owned();
     let ctx = core.repaint_context().clone();
-    with(core, |updates| {
+    with(core, |updates, busy| {
         let hosting = updates.hosting;
-        updates.controller.web_action(&ctx, &action, in_call(), hosting)?;
-        Ok(view(updates))
+        updates.controller.web_action(&ctx, &action, in_call(), hosting, busy)?;
+        Ok(view(updates, busy))
     })
 }
 
@@ -163,7 +164,7 @@ pub(super) fn tick(core: &mut Core) {
         let exit = updates.controller.tick(&ctx, calling, updates.hosting, busy, automatic, || {
             core.network.poll_shutdown()
         });
-        let current = updates.controller.web_panel_with_auto(calling, updates.hosting, automatic, early);
+        let current = updates.controller.web_panel_with_auto(calling, updates.hosting, busy, automatic, early);
         crate::page_watch::set_update(updates.controller.recovery_step());
         let changed = (updates.last.as_ref() != Some(&current)).then(|| {
             updates.last = Some(current.clone());
