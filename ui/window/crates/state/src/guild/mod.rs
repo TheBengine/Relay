@@ -16,6 +16,7 @@ pub mod guild_moderation_capability_utils;
 pub mod guild_read_state;
 pub mod guild_read_state_contribution_machine;
 pub mod guild_role;
+pub mod guild_role_order_utils;
 pub mod guild_settings_modal;
 pub mod guild_verification;
 pub mod guild_visits;

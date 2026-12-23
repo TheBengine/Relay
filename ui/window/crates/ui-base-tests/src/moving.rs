@@ -200,6 +200,88 @@ fn List() -> Node {
     }
 }
 
+ui_base::anime_element! { Badge "flx-ui-mention-badge-surface" Folder "flx-app-guild-folder-guilds" Plain "flx-plain" }
+
+#[component]
+fn AnimeBadge() -> Node {
+    let step = use_step();
+    jsx! {
+        <motion::AnimePresence enterOnMount={false}>
+            {(step != 1).then(|| jsx! {
+                <Badge data-k="a" className="mine" from={target! { "opacity" => 0, "scale" => 0 }} to={target! { "opacity" => 1, "scale" => 1 }}
+                    leave={false} tween={Transition::spring(500.0, 22.0)}>{step}</Badge>
+            })}
+        </motion::AnimePresence>
+    }
+}
+
+#[component]
+fn AnimeFolder() -> Node {
+    let step = use_step();
+    let shut = target! { "opacity" => 0, "translateY" => "-0.5rem", "height" => 0 };
+    jsx! {
+        <motion::AnimePresence>
+            {(step != 1).then(|| jsx! {
+                <Folder key="a" data-k="a" from={&shut} to={target! { "opacity" => 1, "translateY" => "0rem", "height" => "auto" }}
+                    leave={&shut} tween={Transition::tween(0.2).ease([0.25, 0.1, 0.25, 1.0])}><div style={style! { "height" => px(70) }} /></Folder>
+            })}
+            <motion::AnimeSpan key="b" data-k="b">"b"</motion::AnimeSpan>
+        </motion::AnimePresence>
+    }
+}
+
+#[component]
+fn AnimeBar() -> Node {
+    let on = use_step() == 1;
+    let tween = Transition::tween(0.2).ease(Ease::EaseOut);
+    jsx! {
+        <>
+            <motion::AnimeSpan data-k="a" style={style! { "display" => "block", "width" => px(4) }} from={false} tween={tween}
+                to={target! { "opacity" => 1, "height" => if on { "2.5rem" } else { "0.5rem" } }} />
+            <Plain data-k="b" style={boxed().with("display", "block")} from={target! { "borderRadius" => "10px" }}
+                to={target! { "borderRadius" => if on { "30%" } else { "50%" }, "rotate" => if on { 90 } else { 0 } }}
+                tween={Transition::tween(0.15).delay(0.05).of("rotate", Transition::tween(0.3).ease(Ease::Linear))} />
+            <Plain data-k="c" style={boxed().with("display", "block")} from={false} to={target! { "translateX" => if on { 40 } else { 0 } }} />
+        </>
+    }
+}
+
+#[component]
+fn AnimePill() -> Node {
+    let style = boxed().merge(style! { "display" => "block", "position" => "absolute", "left" => px(300), "top" => px(100) });
+    let low = target! { "opacity" => 0, "translateY" => 12, "scale" => 0.96 };
+    jsx! {
+        <motion::AnimePresence>
+            {(use_step() != 1).then(|| jsx! {
+                <motion::AnimeButton key="a" data-k="a" style={style} from={&low} to={target! { "opacity" => 1, "translateY" => 0, "scale" => 1 }}
+                    leave={low.clone().with_transition(Transition::tween(0.16).ease(Ease::InOut(2.0)))}
+                    tween={Transition::tween(0.18).ease(Ease::Out(3.0))} hover={target! { "scale" => 1.3 }} press={target! { "translateY" => 8 }} />
+            })}
+        </motion::AnimePresence>
+    }
+}
+
+/// As `AuthSurfaceTransition` and `DiscoveryTransition`.
+#[component]
+fn AnimeSurface() -> Node {
+    let step = use_step();
+    let (first, second) = (use_ref(|| None::<HtmlElement>), use_ref(|| None::<HtmlElement>));
+    use_layout_effect(step, move || {
+        let (first, second) = (first.get()?, second.get()?);
+        if step == 0 {
+            let _ = first.style().set_property("opacity", "1");
+            let _ = first.style().set_property("transform", "translateY(0px) scale(1)");
+            return None;
+        }
+        let way = Transition::tween(0.24).ease(Ease::Out(4.0));
+        let one = motion::anime(&first, &target! { "opacity" => [0, 1], "translateY" => [14, 0], "scale" => [0.985, 1.0] }, &way);
+        let two = motion::anime(&second, &target! { "opacity" => [0, 1], "translateY" => [8, 0] }, &Transition::tween(0.18));
+        let two = two.on_complete(|| log("done"));
+        Some(move || [one, two].iter().for_each(motion::Anime::revert))
+    });
+    jsx! { <><div ref={first} data-k="a" style={boxed()} /><div ref={second} data-k="b">"b"</div></> }
+}
+
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "tween" => jsx! { <Tween /> },
@@ -215,6 +297,11 @@ pub fn page(name: &str) -> Option<Node> {
         "place" => jsx! { <Place /> },
         "values" => jsx! { <Values /> },
         "list" => jsx! { <List /> },
+        "badge" => jsx! { <AnimeBadge /> },
+        "folder" => jsx! { <AnimeFolder /> },
+        "bar" => jsx! { <AnimeBar /> },
+        "pill" => jsx! { <AnimePill /> },
+        "surface" => jsx! { <AnimeSurface /> },
         _ => return None,
     })
 }

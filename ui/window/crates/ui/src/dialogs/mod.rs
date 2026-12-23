@@ -17,6 +17,7 @@ mod focus_manager;
 pub mod modal;
 mod modal_motion;
 mod modal_stack;
+pub mod shared;
 mod use_modal_back_handler;
 
 pub use focus_manager::{FocusManager, Overlay};

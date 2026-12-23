@@ -19,8 +19,10 @@ pub mod constants;
 pub mod dialogs;
 pub mod emoji_tooltip;
 pub mod floating_pane;
+pub mod hooks_shared;
 pub mod i18n;
 pub mod keybind_hint;
+pub mod nagbar;
 pub mod pending;
 pub mod radio_group;
 pub mod relay_dialogs;
@@ -31,6 +33,7 @@ pub mod stepped_carousel;
 pub mod tabs;
 pub mod timeline_list;
 pub mod toast;
+pub mod unread_indicators;
 pub mod warning_alert;
 
 pub use button::{Button, ButtonVariant};
