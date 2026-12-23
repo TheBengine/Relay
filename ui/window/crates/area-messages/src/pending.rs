@@ -58,27 +58,6 @@ pub fn use_member_list_visible(channel: Option<Id>, default_hidden_for_channel: 
     use_can_fit_member_list() && member_list().is_members_visible(channel, default_hidden_for_channel)
 }
 
-/// ui: ToastCommands.createToast({type: 'success'})
-pub fn success_toast(text: Str) {
-    web::console::info_1(&JsValue::from_str(&text));
-}
-
-/// shared: features/channel/components/ChannelUserTag.tsx beside a bot in the header
-pub fn user_tag(system: bool, class_name: &'static str, data_flx: &'static str) -> Node {
-    use css::ChannelUserTag as styles;
-    let label = if system { base::tr!("System") } else { base::tr!("Bot") };
-    jsx! {
-        <span className={cx![styles::tag, styles::tagSm, class_name]} data-flx={data_flx}>
-            <span className={cx![styles::text, styles::textSm]} data-flx="channel.user-tag.text"><ui::Trans>{label}</ui::Trans></span>
-        </span>
-    }
-}
-
-/// features/messaging/commands/FavoritesCommands.tsx `confirmHideFavorites`: waits for `ConfirmModal`; until then nothing is hidden.
-pub fn confirm_hide_favorites() {
-    web::console::warn_1(&"nothing asks yet whether to hide favourites".into());
-}
-
 /// P6: `useThreadPanelState`; is a thread, or the form for a new one, open beside this channel?
 pub fn is_thread_panel_open(parent: Option<&Channel>) -> bool {
     let Some(parent) = parent.filter(|parent| state::thread_guilds().is_active(parent.guild_id)) else { return false };
