@@ -16,7 +16,46 @@ const drag = async (p) => {
 	await p.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, {steps: 3});
 	await p.waitForTimeout(300);
 };
+const at = (name) => `[data-flx="messaging.media-modal.${name}"]`;
+// A click right after the pointer arrives comes before React has drawn the tooltip, and then it stays: nobody's hand does that.
+const button = (name) => `${at('media-overlay-actions.action-bar')} button[aria-label="${name}"]`;
+const zoomed = '[data-pan-zoom-measured-box] img';
+const press = (selector) => async (p) => {
+	await p.hover(selector);
+	await p.waitForTimeout(150);
+	await p.click(selector);
+};
+// Does the step, then stops the video that has begun, at the same time on both sides.
+const still = (step) => async (p) => {
+	await step(p);
+	await p.waitForFunction(() => document.querySelector('[data-pan-zoom-measured-box] video')?.currentTime > 0.1);
+	await p.evaluate(() => new Promise((drawn) => {
+		const video = document.querySelector('[data-pan-zoom-measured-box] video');
+		video.pause();
+		video.requestVideoFrameCallback(() => drawn());
+		video.currentTime = 4;
+	}));
+	await p.waitForTimeout(900);
+};
+const wheel = async (p) => { await p.mouse.wheel(60, 90); await p.waitForTimeout(200); };
 export default {
+	'viewer/one': [
+		`click ${picture}`, 'wait 700', `hover ${button('Zoom in')}`, 'wait 300', press(`${button('Zoom in')}`), 'wait 1200',
+		press(`${button('Zoom in')}`), 'wait 1200', 'mouse 450 300', 'wait 400', wheel, 'down', 'mouse 380 250', 'wait 200', 'up', 'wait 300',
+		`click ${zoomed}`, 'wait 1300', press(`${button('Zoom in')}`), 'wait 1200', press(`${button('Zoom out')}`), 'wait 1200', press(`${button('Rotate clockwise')}`), 'wait 700', press(`${button('Rotate counterclockwise')}`), 'wait 700',
+		press(`${button('Rotate counterclockwise')}`), 'wait 700', press(`${button('Reset media position')}`), 'wait 1300', 'press Tab', 'press Tab', 'press Escape', 'wait 300',
+	],
+	'viewer/several': [
+		`click ${picture}`, 'wait 700', 'press ArrowRight', 'wait 700', `click ${zoomed}`, 'wait 1300', 'press ArrowRight', 'wait 1300',
+		press(`${at('floating-nav-button--2')}`), 'wait 700', `hover ${at('floating-nav-button')}`, 'wait 300', press(`${at('floating-nav-button')}`), 'wait 700',
+		`click ${at('thumbnail-button.thumbnail-select')} >> nth=1`, 'wait 700', 'press ArrowLeft', 'wait 700', 'press End', 'wait 700', 'mouse 100 560', 'down', 'up', 'wait 300',
+	],
+	'viewer/two': [`click main img >> nth=1`, 'wait 700', 'press Tab', 'press Tab', 'press Tab', 'press Tab'],
+	'viewer/gif': [`click ${picture}`, 'wait 700'],
+	'viewer/giphy': [`click ${picture}`, 'wait 700'],
+	'viewer/link': [`click ${picture}`, 'wait 700', `click ${zoomed}`, 'wait 1300', `click ${zoomed}`, 'wait 1300'],
+	'viewer/video': [still((p) => p.click('main img >> nth=0')), async (p) => { await p.keyboard.press('ArrowRight'); await p.waitForTimeout(700); }, still((p) => p.keyboard.press('ArrowLeft')), 'mouse 60 300', 'down', 'up', 'wait 300'],
+	'viewer/mixed': [`click ${picture}`, 'wait 700', still((p) => p.keyboard.press('ArrowRight')), 'press Escape', 'wait 300'],
 	'media/picture-wide': [`hover ${picture}`, 'wait 300', 'press Tab', 'press Tab'],
 	'media/picture-described': [`hover ${picture}`, 'wait 300', 'press Tab', 'press Tab', 'press Tab', 'press Tab'],
 	'media/picture-spoiler': ['press Tab', 'press Enter'],
