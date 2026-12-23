@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/modals/ChangeGroupDMNicknameModal.tsx
 
-use super::base_change_nickname_modal::{BaseChangeNicknameModal, Saving};
+use shared::base_change_nickname_modal::{BaseChangeNicknameModal, Saving};
 use base::Id;
 use state::channel::channel_commands;
 use state::{channels, users};

@@ -2,6 +2,7 @@
 // What areas offer each other; keep it sorted by owner.
 
 use crate::emoji::emoji_types::FlatEmoji;
+use crate::guild::guild_commands::GuildBan;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
 use base::wire::{self, ProfileBadgeResponse, VoiceState};
@@ -69,6 +70,8 @@ crate::slots! {
     pub CHANGE_GROUP_NICKNAME((Id, Id));
     /// Asks first.
     pub LEAVE_GROUP(Id);
+    /// Asks whether to close this direct conversation, with the name it is called by.
+    pub CLOSE_DM((Id, Str));
     /// Above the first message with a person, in a group, and in the notes to oneself.
     pub DM_WELCOME_SECTION((Id, Rc<Channel>)) -> Node;
     pub GROUP_DM_WELCOME_SECTION(Rc<Channel>) -> Node;
@@ -217,6 +220,10 @@ crate::slots! {
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
+    /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
+    pub OPEN_REPORT(ReportAbout);
+    /// `BanDetailsModal`, with what lifts the ban if this person may.
+    pub BAN_DETAILS((Rc<GuildBan>, Option<Callback<()>>));
 
     /// What others see of me, beside the fields that change it.
     pub PROFILE_PREVIEW(ProfilePreview) -> Node;
@@ -315,6 +322,10 @@ crate::slots! {
     pub JOINABLE_CALL(Id) -> Option<Callback<()>>;
     /// "started the stage" and what else happens on a stage.
     pub STAGE_SYSTEM_MESSAGE(Rc<Message>) -> Node;
+
+    // P15 area-sharing
+    /// `VoiceParticipantMenuItems` in the menus of a person: the last three kinds of `UserMenuItemKind`.
+    pub VOICE_PARTICIPANT_MENU_ITEM(UserMenuItem) -> Node;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -704,6 +715,11 @@ pub struct UserMenuItem {
     pub user: Rc<User>,
     pub guild: Option<Id>,
     pub on_close: view::Callback<()>,
+}
+#[derive(Clone)]
+pub enum ReportAbout {
+    User { user: Rc<User>, guild: Option<Id> },
+    Guild { guild: Rc<Guild>, invite_code: Option<Str> },
 }
 #[derive(Clone)]
 pub struct ChooseImage {

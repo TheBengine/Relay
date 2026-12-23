@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/user/components/modals/BaseChangeNicknameModal.tsx
 
-use super::awaiting::{form_work, toast_success};
+use crate::form_work::form_work;
 use base::tr;
 use css::BaseChangeNicknameModal as styles;
 use host::http::Error;
 use icons::XIcon;
 use std::future::Future;
 use std::pin::Pin;
-use ui::commands::modal_commands;
+use ui::commands::{modal_commands, toast_commands};
 use ui::components::form::{use_form, Form, Input, Rules, SetValue};
 use ui::field;
 use ui::dialogs::{modal, ModalSize};
@@ -33,7 +33,7 @@ pub fn BaseChangeNicknameModal(current_nick: Str, display_name: Str, on_save: Ca
         let saving = on_save.call(Some(data.nick.trim()).filter(|nick| !nick.is_empty()).map(|nick| nick.to_owned().into()));
         form_work(form, "nick", &["nick"], async move {
             saving.await?;
-            toast_success(tr!("Nickname updated"));
+            toast_commands::success(tr!("Nickname updated"));
             modal_commands::pop();
             Ok(())
         })
