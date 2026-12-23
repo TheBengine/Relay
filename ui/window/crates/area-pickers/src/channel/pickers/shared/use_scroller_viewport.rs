@@ -73,7 +73,7 @@ impl ScrollerViewport {
         self.size.set(size);
     }
 
-    pub fn handle_scroll(self) -> Callback<AnyEvent> {
+    pub fn use_scroll_handler(self) -> Callback<AnyEvent> {
         use_callback((), move |event: AnyEvent| {
             let element: web::Element = event.current_target();
             self.pending_scroll_top.set(Some(f64::from(element.scroll_top())));
@@ -89,7 +89,7 @@ impl ScrollerViewport {
         })
     }
 
-    pub fn handle_resize(self) -> Callback<(ResizeObserverEntry, Resized)> {
+    pub fn use_resize_handler(self) -> Callback<(ResizeObserverEntry, Resized)> {
         use_callback((), move |(entry, which): (ResizeObserverEntry, Resized)| {
             if which != Resized::Container {
                 return;

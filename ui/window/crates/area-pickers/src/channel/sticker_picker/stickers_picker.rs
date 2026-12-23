@@ -48,6 +48,7 @@ pub fn StickersPicker(
     let search_term = use_state(Str::default);
     let scroller = use_scroller();
     let viewport = use_scroller_viewport(scroller);
+    let (on_scroll, on_resize) = (viewport.use_scroll_handler(), viewport.use_resize_handler());
     let search_input = use_ref(|| None::<HtmlElement>);
     let row_list = use_ref(|| None::<HtmlElement>);
     let list_metrics = use_picker_list_metrics(scroller, row_list);
@@ -188,7 +189,7 @@ pub fn StickersPicker(
                     <div className={styles::emojiPickerListWrapper} role="presentation"
                         data-flx="channel.stickers-picker.emoji-picker-list-wrapper">
                         <Scroller handle={scroller} className={cx![styles::list, styles::listWrapper]} fade={false}
-                            key="stickers-picker-scroller" onScroll={viewport.handle_scroll()} onResize={viewport.handle_resize()}
+                            key="stickers-picker-scroller" onScroll={on_scroll} onResize={on_resize}
                             data-flx="channel.stickers-picker.list">
                             <div ref={row_list} style={list} data-flx="channel.stickers-picker.row-list">
                                 {rows.collect::<Vec<_>>()}

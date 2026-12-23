@@ -7,3 +7,7 @@
 - `qa.py <web folder>`: nobody signed in, with a pretend account service and a Friends server, for `screens-account.js`.
 
 Needs `$RW_HOME` (see `scripts/setup.sh`) and Xvfb on `:99`, which the setup starts.
+
+`../random.js` uses both windows at random from a seed and keeps the steps before every panic, uncaught error or empty page
+(`--replay <file> --last 20` does them again). On GitHub: write `<first seed> <how many> <minutes>` in `../RANDOM` and put
+`[random]` in the last commit's message.
