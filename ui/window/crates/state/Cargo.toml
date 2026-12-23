@@ -18,6 +18,7 @@ icons.workspace = true
 router.workspace = true
 rx.workspace = true
 ui.workspace = true
+ui-base.workspace = true
 view.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
