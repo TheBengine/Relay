@@ -22,7 +22,7 @@ pub mod threads;
 pub mod voice;
 pub mod waits;
 
-use crate::{Ids, Request};
+use crate::{Ids, Request, Response};
 
 /// Every messaging route: `None` when the request belongs to another area.
 pub fn route(
@@ -30,6 +30,9 @@ pub fn route(
     ids: &mut dyn Ids,
     directory: &dyn routes::Directory,
 ) -> Option<routes::Plan> {
+    if request.method == "GET" && request.segments().as_slice() == ["experiments"] {
+        return Some(routes::Plan::Now(Response::ok(polls::rollout())));
+    }
     if let Some(plan) = inbox::route(request, ids, directory) {
         return Some(plan);
     }
