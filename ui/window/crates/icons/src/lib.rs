@@ -159,13 +159,17 @@ impl<I> IconBuilder<I> {
         self.props.weight = weight.into_weight();
         self
     }
-    fn show(self, icon: IconRef, key: Option<Str>, rest: Attrs) -> Node {
-        Node::component(ICON_DEF, key, std::rc::Rc::new(Shown { icon, props: self.props }), self.attrs.merge(rest))
+    pub fn more(mut self, add: impl FnOnce(Attrs) -> Attrs) -> Self {
+        self.attrs = add(self.attrs);
+        self
+    }
+    fn show(self, icon: IconRef, key: Option<Str>) -> Node {
+        Node::component(ICON_DEF, key, std::rc::Rc::new(Shown { icon, props: self.props }), self.attrs)
     }
 }
 impl<I: IsIcon> IconBuilder<I> {
-    pub fn node(self, key: Option<Str>, rest: Attrs) -> Node {
-        self.show(I::ICON, key, rest)
+    pub fn node(self, key: Option<Str>) -> Node {
+        self.show(I::ICON, key)
     }
 }
 
@@ -183,9 +187,9 @@ impl IconBuilder<Chosen> {
         self.icon = Some(icon);
         self
     }
-    pub fn node(mut self, key: Option<Str>, rest: Attrs) -> Node {
+    pub fn node(mut self, key: Option<Str>) -> Node {
         match self.icon.take() {
-            Some(icon) => self.show(icon, key, rest),
+            Some(icon) => self.show(icon, key),
             None => Node::Empty,
         }
     }
