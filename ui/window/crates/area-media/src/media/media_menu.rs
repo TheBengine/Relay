@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/MediaContextMenu.tsx and items/MediaMenuData.tsx
 
+use super::edit_alt_text_modal::{can_edit_alt_text, EditAltTextModal};
 use super::media_clipboard::{copy_media_link_to_clipboard, copy_media_to_clipboard, show_media_expired};
 use crate::messaging::file_download_utils::{download, is_media_download_hidden, is_relay_media_url};
 use crate::messaging::media_viewer_item_utils::MediaKind;
@@ -8,12 +9,16 @@ use crate::place::MediaPlace;
 use base::{tr, Str};
 use state::expressions::favorite_gif_commands::{add_favorite_gif_from_media, remove_favorite_gif_by_url, FavoriteGifFromMediaParams};
 use state::messaging::media_proxy_utils::strip_media_proxy_params;
+use shared::search_providers::ReverseImageSearchMenuItems;
 use state::slots::{MediaFavorite, MessageMenu, MEDIA_IS_FAVORITE, MESSAGE_MENU, TOGGLE_MEDIA_FAVORITE};
 use state::{Channel, Message};
 use std::rc::Rc;
 use ui::action_menu::context_menu_icons::FavoriteIcon;
 use ui::action_menu::{MenuGroup, MenuItem};
+use icons::PencilSimpleIcon;
 use ui::commands::context_menu_commands::open_from_event;
+use ui::commands::modal_commands;
+use ui_base::theme::rem_from_px::rem_from_px;
 use view::prelude::*;
 
 /// About what the menu of the right mouse button is.
@@ -128,6 +133,21 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
     } else {
         markdown::open_external_url(&menu.original_src);
     });
+    let is_picture = matches!(menu.kind, MediaKind::Image | MediaKind::Gif | MediaKind::Gifv);
+    let searchable = is_picture.then(|| menu.original_src.clone());
+    let search_close = on_close.clone();
+    let place = &menu.place;
+    let described = place.attachment_id.filter(|_| can_edit_alt_text(&message, place.attachment_id, place.snapshot_index));
+    let edit_alt_text = described.map(|attachment_id| {
+        let edit = with!((message, on_close) move || {
+            let message = message.clone();
+            on_close.call(());
+            modal_commands::push(modal_commands::modal(move || {
+                jsx! { <EditAltTextModal message={message.clone()} attachmentId={attachment_id} /> }
+            }));
+        });
+        jsx! { <MenuGroup><MenuItem icon={jsx! { <PencilSimpleIcon size={rem_from_px(20)} /> }} onClick={edit}>{tr!("Edit alt text")}</MenuItem></MenuGroup> }
+    });
     MESSAGE_MENU.call(MessageMenu {
         message,
         source_channel: menu.source_channel.clone(),
@@ -147,7 +167,13 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
                 <MenuItem onClick={open_link}>{labels.open_link}</MenuItem>
             </>
         }),
-        media_submenu: Some(jsx! { <FavoriteItems menu={menu.clone()} /> }),
+        media_submenu: Some(jsx! {
+            <>
+                <FavoriteItems menu={menu.clone()} />
+                {edit_alt_text}
+                {searchable.map(|url| jsx! { <ReverseImageSearchMenuItems imageUrl={url} onClose={search_close} /> })}
+            </>
+        }),
         hide_reply: menu.hide_reply,
     })
 }

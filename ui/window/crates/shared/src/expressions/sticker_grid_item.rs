@@ -59,7 +59,7 @@ pub fn StickerGridItem(sticker: Rc<GuildSticker>, can_modify: bool, on_update: C
     let context_menu = with!((sticker) move |event: MouseEvent| {
         event.prevent_default();
         event.stop_propagation();
-        slots::STICKER_MENU.call(StickerMenu { sticker: sticker.clone(), event });
+        slots::OPEN_STICKER_MENU.call(StickerMenu { sticker: sticker.clone(), event });
     });
     let author = sticker.user.as_ref().map(User::new).map(|user| {
         let avatar_url = get_user_avatar_url(user.id, user.avatar.as_deref(), false, None);

@@ -221,10 +221,12 @@ pub fn disable_streamer_mode() {
 
 /// features/theme_settings/state/ThemeSettingsState.ts `customCssOff`
 pub fn custom_css_off() -> bool {
-    false
+    shared::theme_settings::applied_css().custom_css_off()
 }
 /// features/theme_settings/state/ThemeSettingsState.ts `setCustomCssOff`
-pub fn set_custom_css_off(_off: bool) {}
+pub fn set_custom_css_off(off: bool) {
+    shared::theme_settings::applied_css().set_custom_css_off(off);
+}
 
 /// features/theme/state/WindowsFont.ts `useFluxerSans || nagbarDismissed`
 pub fn windows_font_settled() -> bool {

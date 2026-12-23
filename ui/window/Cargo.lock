@@ -39,11 +39,8 @@ dependencies = [
  "rx",
  "state",
  "ui",
- "ui-base",
  "view",
  "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]
@@ -129,6 +126,7 @@ dependencies = [
  "icons",
  "js-sys",
  "markdown",
+ "markdown_ast",
  "router",
  "rx",
  "serde_json",
@@ -179,6 +177,7 @@ dependencies = [
  "router",
  "rustc-hash",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
@@ -244,6 +243,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",
@@ -296,12 +296,14 @@ dependencies = [
  "markdown",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",
  "ui-base",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -549,9 +551,13 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-actions",
+ "area-channels",
  "area-community",
+ "area-composer",
  "area-media",
  "area-messages",
+ "area-people",
  "area-pickers",
  "base",
  "css",
@@ -982,6 +988,7 @@ dependencies = [
  "markdown",
  "markdown_ast",
  "router",
+ "rustc-hash",
  "rx",
  "state",
  "ui",

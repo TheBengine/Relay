@@ -10,6 +10,7 @@ use crate::expressions::use_media_favorite::{is_favorite, toggle_favorite};
 use crate::menus::emoji_context_menu_items::{EmojiContextMenuItems, EmojiInlineMenuItems};
 use crate::menus::sticker_context_menu_items::{StickerContextMenuItems, StickerInlineMenuItems};
 use base::{Id, Str};
+use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::expression_permission_utils::check_emoji_availability;
@@ -30,11 +31,12 @@ fn expression_picker(ExpressionPicker { channel, only_emojis, on_emoji_select, o
     jsx! { <ExpressionPickerPopout channelId={channel} visibleTabs={tabs} onEmojiSelect={select} onClose={on_close} /> }
 }
 
-fn emoji_picker(EmojiPick { on_select, on_close }: EmojiPick) -> Node {
+fn emoji_picker(EmojiPick { on_select, on_close, channel, as_reaction }: EmojiPick) -> Node {
     let select = move |picked: Picked| {
         on_select.call(picked);
     };
-    jsx! { <EmojiPickerPopout handleSelect={select} onClose={on_close} /> }
+    let history = if as_reaction { EmojiUsageHistory::Reaction } else { EmojiUsageHistory::General };
+    jsx! { <EmojiPickerPopout channelId={channel} usageHistory={history} handleSelect={select} onClose={on_close} /> }
 }
 
 /// Given when the emoji may not be used in the channel, with why.
@@ -93,9 +95,11 @@ fn open_emoji_menu(asked: EmojiMenu) {
     let message = asked.channel.zip(asked.message);
     let message =
         message.and_then(|(channel, message)| untracked(|| messaging_messages().get_message(channel, message)));
+    let extra = asked.extra;
     let menu = move |on_close: Callback| {
         let Some(message) = &message else {
-            return jsx! { <EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} /> };
+            let below = extra.as_ref().map(|extra| extra.call(on_close.clone()));
+            return jsx! { <><EmojiContextMenuItems emoji={of_menu.clone()} onClose={on_close} />{below}</> };
         };
         let items = jsx! { <EmojiInlineMenuItems emoji={of_menu.clone()} onClose={on_close.clone()} /> };
         slots::MESSAGE_MENU.call(MessageMenu {
@@ -124,7 +128,7 @@ pub fn register() {
     slots::EMOJI_MENU.fill(open_emoji_menu);
     slots::STICKER_POPOUT.fill(sticker_popout);
     slots::STICKER_MENU_ITEMS.fill(sticker_menu_items);
-    slots::STICKER_MENU.fill(open_sticker_menu);
+    slots::OPEN_STICKER_MENU.fill(open_sticker_menu);
     slots::MEDIA_IS_FAVORITE.fill(is_favorite);
     slots::TOGGLE_MEDIA_FAVORITE.fill(toggle_favorite);
 }

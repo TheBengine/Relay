@@ -190,7 +190,7 @@ pub fn EditingMessageInput(channel: Rc<Channel>, message: Rc<Message>, on_cancel
                     <FocusRing offset={-2} data-flx="channel.editing-message-input.focus-ring--2">
                         <button type="button" className={editing_styles::footerLink} onClick={move |_: MouseEvent| on_cancel.call(())}
                             data-flx="channel.editing-message-input.button.cancel">
-                            <Trans>"cancel"</Trans>
+                            "cancel"
                         </button>
                     </FocusRing>
                     <div aria-hidden="true" className={editing_styles::separator} data-flx="channel.editing-message-input.separator" />
@@ -198,7 +198,7 @@ pub fn EditingMessageInput(channel: Rc<Channel>, message: Rc<Message>, on_cancel
                     <FocusRing offset={-2} enabled={!editing_disabled} data-flx="channel.editing-message-input.focus-ring--3">
                         <button type="button" className={editing_styles::footerLink} onClick={move |_: MouseEvent| save.call(())}
                             disabled={editing_disabled} data-flx="channel.editing-message-input.button.submit">
-                            <Trans>"save"</Trans>
+                            "save"
                         </button>
                     </FocusRing>
                 </div>

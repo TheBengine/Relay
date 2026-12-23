@@ -15,17 +15,27 @@
 | `host::synced` | live data | settings that follow the account; bytes equal to protobuf-es on 9 messages | not tried with two computers |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
-| P3 | friends and DMs | `area-people`: friends page, DM list, a direct conversation with its welcome part, groups (list, windows, menus, members), member lists, Members page. Share of pixels that differ: `friends/` 0.00 % on 8 of 10 screens, `dm/conversation` 0.19 %, `dm/create-group` 0.04 %, Members page 0.06 %, 11 of 13 `group/` screens at most 0.8 %. 15 native tests | profile windows, notes, nicknames, the person's menu and the windows for removing or blocking wait for P10; call buttons for P14; pins and the search field for P9; the window "Your message didn't send" (`group/sent`) is not shown. Not tried: personal notes, a blocked person, a call, a group whose messages load (the kit's server answers 404 for them, for the present window too) |
+| P3 | friends and DMs | `area-people`: friends page, DM list, a direct conversation with its welcome part, groups (list, windows, menus, members), member lists, Members page. All 42 screens of `friends/`, `dm/` and `group/` open; pictures differ by 0.00 % in `friends/`, at most 0.08 % in `dm/` (one screen more, by the time of its messages) and at most 0.5 % in `group/`, apart from who is online and random avatar colours. Beside the present window without saved screens (`scripts/compare-live.sh people/`, `crew/`): two people writing to each other, a blocked person (at most 0.19 %), a group whose messages load. 15 native tests | friends in calls under "Active now" and what a screen reader hears of a new conversation are repaired but were not seen in a run. Relay switches personal notes off (`personal_notes`), so they cannot be reached. Not tried: a call |
+| P6 `area-actions`: `reactions` | friends and DMs | the row below a message, its tooltip, the window of who reacted, the window of who voted. `scripts/compare-live.sh react/`: 14 of 14 screens open, pictures differ by at most 0.06 % (the action bar of the message is not drawn yet) | the choices for phones are left out. Relay's bridge has no list of who reacted (the window asks for `/reactions/{emoji}/users`, the bridge knows `/reactions/{emoji}`), so both windows were given the same two people; loading more than one page was not tried |
 | `state`: `notification` | server connection | when a sound is heard and which (`sound()`, `sound_commands`), when somebody is told of a message or a friend (`notification()`), its text, the greeting and other words of system messages (`system_message_utils`), what a screen reader hears | Unit tests of settings, cooldowns and texts only; no notification has been shown by a signed-in window yet |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen): 32 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | viewer, menus, invites, polls and text previews missing; stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
-| P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
+| P4 `area-messages` | messages and inbox | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states, the gates of mature channels and communities. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 6 of 6. Against the present window run side by side in the same order: `channel/` 21 of 21, `start/` 3 of 3, `search/` 15 of 15 and `threads/` 4 of 5 screens open, 0.975 to 0.995 of the lines the same, at most 0.2 % of the pixels off (`channel/pins` 0.9 %, without reactions); `messages/` 24 of 39 open, 0.90 to 0.985, the rest need the message menu | what differs comes from action bar, menu and reactions (P6). The settings window's scrollbar shows at once when it opens under the pointer, the present window's not (cause not traced; probably that its page arrives later). The mention that stays on the open `general` stays in the present window too. Not tried: headers of threads, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelFollowModal`, remembered messages at once after a reload, the store of people wrongly marked as spammers |
+| P6 `area-actions`, pins and inbox | messages and inbox | pinned messages with resizing, inbox with mentions, bookmarks and unread channels: the six `channel/` screens open | reactions and the action bar on the messages shown there. In the saved `channel/pins` the pin button is not yet lit; the present window lights it when run again |
 | P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); who voted in a poll waits for `OPEN_POLL_VOTERS` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
+| P4 `area-messages` | messages and inbox | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states, the gates of mature channels and communities. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 6 of 6. Against the present window run side by side in the same order: `channel/` 21 of 21 screens open, 0.962 to 0.986 of the lines the same; `messages/` 24 of 39 open, 0.90 to 0.985, the rest need the message menu | what differs comes from the search field (P9), cards of people (P10), action bar, menu and reactions (P6). Not tried: headers of threads, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelFollowModal`, remembered messages at once after a reload, the store of people wrongly marked as spammers |
+| P6 `area-actions`, pins and inbox | messages and inbox | pinned messages with resizing, inbox with mentions, bookmarks and unread channels: the six `channel/` screens open | the action bar on the messages shown there. In the saved `channel/pins` the pin button is not yet lit; the present window lights it when run again |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); stickers never drawn; small window (picture in picture) never pressed; not run on whole screens (`messages/`) yet |
 | P13 | Relay's screens | `area-community`: community settings (overview, roles, activity log, emojis, stickers, webhooks, invites, bans), channel, forum and category settings, the window that accepts an invitation. the 36 screens of `community-settings/` and `channel-settings/` that show these differ in at most 0.82 % of the pixels, mostly times and log entries of the test itself | not tried: files dragged in, the invitation window against the present one, uploading against a real server |
 | P10 `area-profiles` | profiles and menus | menus on a person, their dialogs (nickname, note, roles, timeout, kick, ban, block), small profile, profile window, status popout, custom status, role and badge lists, reporting a message, a person or a community On the rig the 25 `people/` screens, `friends/profile-from-row` and `messages/mention-profile` have the same elements in everything laid over the page; pictures differ by 0.0 to 0.2 % of the pixels where the page below is the same. Sending a report (also twice), going back in it, a note, a role, a status, a custom status and blocking ended the same in both windows | reporting a message is written but was never opened (it waits for `MESSAGE_MENU`, P6); timeout, kick and ban were opened, not confirmed; voice activity in a profile was never seen; choices below |
+| P4 `area-messages` | scrolling and popups | message rows, grouping, system messages, the list with scrolling, loading, unread bar, keyboard, copying; channel page, header, barriers, access states. Gallery: `messages/` 15 of 16 (one pixel at a hover), `list/` 10 of 10, `page/` 4 of 4. `compare.sh channel/`: 16 of 21 screens can be opened, 0.955 of the lines the same, pictures 0.2 to 1.6 % off (dense and inbox 6 to 7 %, from the text file's preview); what differs in the message column comes from slots of P5, P6, P9, P10 | not tried: headers of threads, gates of mature channels, stage and voice pages in a call, the "failed to load" bar, folded blocked messages. Left out: `ChannelSourcePreview` (P6 needs it), `ChannelFollowModal`, `ChannelAccessGateModal` before a jump, remembered messages at once after a reload, the store of people wrongly marked as spammers |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers, sound and video players (seeking, volume, speed, keys, full screen), the media viewer (zoom, turning, small pictures, keys), previews of text files and tables (unfolding, whole file, choosing the language, wrapping), polls: 32 gallery scenes, 8 of the viewer, 14 of text files and 4 of polls (`gallery/run.sh media/,viewer/,text/,poll/`) give the same elements and pixels as the original | the menu of a picture is written but waits for `MESSAGE_MENU` (P6); stickers never drawn; small window (picture in picture) never pressed; `compare.sh messages/`: in the 24 of 39 screens that open, nothing of this area differs except the viewer's "Reply", which waits for `MESSAGE_ABILITIES` (P6, message menus); the other 15 wait for the message menu. In `text/` a different scene now and then differs by about 370 pixels at its start and is the same when run alone (timing, cause not found); `media/forwarded` differed once by the button "Forwarded from" |
+| P6 `area-actions`: `threads` | message text | thread beside the channel, the sign below a message, list of threads with search and closed ones, new thread from a channel or a message, field, menu, settings. `compare.sh threads/`: 4 of 5 screens open, 0.959 to 0.970 of the lines the same, pictures 0.14 to 1.63 % off, what is left stands in other parts | `threads/new-from-message` waits for the message menu; the threads button once looked pressed where the saved screen does not; locked threads (Relay has none) never drawn |
+| P6 `area-actions`: `forum` | message text | list and gallery of posts, search, order, new post with preview, emojis and files, menu of a post. `compare.sh forum/`: 5 of 5 screens, no element of this part differs, pictures at most 0.04 % off. Sorting, gallery, search with and without hits, preview, emoji picker, posting with and without a picture, closing a post from its menu: 16 more moments driven against a real relay-server in both windows, all pictures the same | Relay keeps no tags or pinned posts of a forum (`messaging/threads.rs` and `routes.rs` in the bridge), and its first message has another number than the post: tags, their window, `DefaultReactionButton`, pinning, viewer from a card and the buttons below a post (`ForumPostActions`) are written but never drawn; guidelines and more than one page of posts not tried |
 | P1 to P15 | | | |
 | P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 23 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
+| P7 `area-composer` | text field and controls | sending, editing, replying, drafts, suggestions, names and emojis in the field, files, voice messages, sending dialogs: compared step by step with the present window on two real servers, and the 33 `composer/` screens differ only outside the composer | Ctrl+Up waits for `ADJACENT_MESSAGE` (P6); voice messages tried with a pretend core only; not tried: video preview, upload progress on a slow line, WebView2 |
 | The other areas | | | |
 
 ## Choices in `editor`
@@ -81,7 +91,7 @@
   ordinary links; only an address nobody is given (`relay-app.localhost/invite/<code>`) would show "Unknown invite" in the original.
 - Players: `useVideoDecodability` (only a line in a log), the swap to a renewed address and the halves for small screens
   and Safari are left out. `ui::components::slider::SliderTooltipPortal` was empty and is now carried over, so every
-  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` waits for `area-calls`.
+  `Slider` with `onValueRender` has its tooltip. The slot `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core takes the sound of a shared window itself.
 - Viewer: `MEDIA_VIEWER` draws it (`GlobalOverlays` does); `MESSAGE_ABILITIES`, `REPLY_TO_MESSAGE` and `FORWARD_MESSAGE` wait
   for `area-actions`, without them the viewer has no buttons for answering and forwarding. `PanZoomSurface` knows only the
   settings the viewer uses. Left out: the halves for phones, searching the web for a picture (only pictures from outside Relay).
@@ -98,6 +108,16 @@
 - The slots `MESSAGE_REACTIONS`, `MESSAGE_THREAD_CHIP`, `MESSAGE_MENU` (P6), `MESSAGE_UPLOAD_PROGRESS` (P7), `STICKER_POPOUT`,
   `STICKER_MENU_ITEMS`, `MEDIA_IS_FAVORITE`, `TOGGLE_MEDIA_FAVORITE` (P8) and `OPEN_MATURE_MEDIA_GATE_DETAILS` (P13) wait for their owners.
 - `ChannelIcon` of the slots has a `size`, `1rem` for the source's `sm`.
+
+## Choices in `area-actions`: threads and forums
+
+- `MESSAGE_PREVIEW`, `MESSAGE_RESULTS`, `BARRIER_BASE` (filled by `area-messages`) and `EMBEDDED_COMPOSER` (`area-composer`) draw what
+  the source takes straight from those folders. `OPEN_POST_MEDIA`, `FULL_VIEW_LABEL` and `SENSITIVE_MEDIA_HIDDEN` (`area-media`) are
+  for the pictures of a post.
+- `EmojiPick` has the channel, so that the community's own emojis come along, and whether the choice is a reaction.
+- The field of a post says "Send a message in ..." from `placeholder_text` in `area-composer`; the source hands the sentence in.
+- A draft of a post (`forum_post_drafts`) is held in this crate, its text in the ordinary drafts.
+- Layouts for telephones are left out.
 
 ## Choices in the shortcuts
 
@@ -146,7 +166,7 @@
   picture turned, cut and saved against a real server. `EMOJI_PICKER`, `GIF_PICKER` and `PROFILE_PREVIEW` are empty until those areas fill them.
 - Moving pictures (GIF, WebP, APNG) cannot be cut: the source does it with 1,300 lines of worker code. "Skip cropping" uses them as they
   are; saving a cut shows an error. Moving AVIF is always refused. Whether a picture can be cut is tried on the file, not read from its format.
-- "About me" suggests no emoji while typing. Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
+- Switches for premium, pass and visionary badges are left out. Empty text is saved as `null`.
 - Left out: e-mail, single sign-on, two-factor sign-in, passkeys, recovery kit, push to phones, Fluxer's own sounds.
 - Right after a new avatar is saved the server answered 404 for it once, and 200 a little later; not looked into.
 - Notification settings of a community, folder settings and the cogwheel's menu: compared or tried against a real server (saving, overrides,
@@ -155,7 +175,7 @@
 - `CHOOSE_IMAGE`, `shared::{permission_components, recipient_list}` and `state::search::{forward_destination_search, search_text_matching}` are
   written; the search has unit tests, the others were never drawn. The quick switcher needs the same search.
 - Fluxer's own microphone test and voice page are left out: Relay has its own. They only showed in the settings search.
-- Behind the sign-out dialog the settings window lacks `tabindex=-1`. Community-side panels, Reports and Access check were never drawn.
+- Community-side panels, Reports and Access check were never drawn.
 
 ## `ui-base`: what others fill in
 
@@ -197,7 +217,9 @@
 - Dismissed bars above the channels come back after a reload.
 - "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
 - Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
-- Not written: `UnreadChannelsContent` (the unread tab of the inbox; it draws messages, so it belongs beside the inbox in `area-messages`) and `ChannelAccessGateModal` (in no package).
+- "Follow this channel" (`OPEN_CHANNEL_FOLLOW`) is written, because the button in the header of an announcement channel is there in the present window too. Relay's core always refuses, so the window that says it worked is left out, and so are the two warnings about mature channels.
+- Nobody fills `ACCOUNT_GATE`, `ACCOUNT_GATE_FLOW`, `ASK_CHANNEL_GATE` and `OPEN_MATURE_MEDIA_GATE_DETAILS`, on purpose: the core always sends `account_tier: verified`, `nsfw: false`, warning level 0 and no mature pictures (`crates/relay-fluxer-bridge/src`, `world.rs`, `people/users.rs`, `guild_admin/model.rs`). They are needed the day the core sends something else.
+- Tried in both windows with one script on 23 December 2026: joining two further communities, one with 60 members, switching, mentions, dragging channels and communities, and folders (made, named, opened, reordered, emptied, marked as read, deleted). Same answers and requests. A window opened from another window gives Tab back when it closes (`ui-base`, `portal.rs`).
 
 ## Choices in `area-pickers`
 
@@ -211,22 +233,11 @@
   element that is still on the page but has no handlers no longer counts as coming from outside, as in React.
 - The gallery answers requests from `gallery/texts/answers.json` and compares what both sides asked the server.
 
-## The picture for the next start (`page/`, `app::window_picture`)
+## What the browser keeps (`scripts/page.py`)
 
-- As in the present window the last screen is kept, encrypted, in the browser's database and shown until the window is
-  drawn. It has a database and a mark of its own, because the two windows' pictures need different styles.
-- `page/window_picture.js` (before the program) and `picture.js` (copying the page, repeating what was pressed) stay
-  JavaScript: the first must run before the program is there, the second is nothing but calls to the browser. When a
-  picture is taken or removed is Rust.
-- Only the picture is kept, not the messages, people and scroll places of `BootState*`: the window asks the server
-  for those at every start. So there is no window to use while the server does not answer, where the present one shows its last state.
-- Held text is put into the text field as if it were written, not through the field's handle.
-- Left out: the grey shapes of the present window (`boot-shell.js`) when there is no picture yet, and holding the
-  picture's avatars until the live ones are read (`retainFrameImages`); up to 150 ms are given to them.
-- Friends page: no picture, as in the present window.
-- `scripts/page.py` puts program and styles in `/assets/window-<hash>/`: relay-web lets browsers keep `/assets/`
-  for a year, so with fixed names an update would have kept showing the old window.
-  `assets/highlight/` and `assets/katex/` still have fixed names; rename them when they change.
+relay-web lets browsers keep `/assets/` for a year. Program and styles therefore lie in `/assets/window-<hash>/`: with
+fixed names an update would have kept showing the old window. `assets/highlight/` and `assets/katex/` still have fixed
+names; rename them when they change.
 
 ## Choices in `area-frame`
 
@@ -245,6 +256,20 @@
   come back with the attributes they were put on run once.
 - `compare/rig`: Mira's window is always the present one, so she can write before our composer can.
 
+## people/ and settings/ beside the present window
+
+Both windows driven through the same screens in the same order (23 Dec): 26 `people/` and 30 finished `settings/` screens hold the same elements. What still differs, and why it stays:
+
+- The menu of the microphone button focuses its slider at once. The present window does so from the second opening on; at the first its content is still being loaded.
+- With the password window open, what lies behind it is out of the Tab order already; in the present window it is only behind the window's focus trap. Nobody can notice.
+- Scroll thumbs in the settings differ by up to 2 %, in the present window from one run to the next too: it measures while the window is still growing.
+- Appearance, chat, accessibility, language, shortcuts and advanced settings: the same too. In the settings search the voice part is
+  Relay's own page instead of Fluxer's, as chosen under `area-settings`. Choosing Danish leaves the window English.
+- Files of these packages without a counterpart hold only texts and search lists that stand elsewhere in Rust, single sign-on, or
+  system-wide shortcuts through a Linux desktop (`SystemShortcutsSection`, `SystemShortcutRowHint`), which Relay for Windows never shows.
+- The list beside the settings may stand scrolled in one picture and not in the other: the test's own click scrolls it.
+- Not compared: themes and the CSS editor, which were still being written.
+
 ## Choices in `area-profiles`
 
 - Left out, as Relay has none of it: copying ids, dates of joining, menus of webhooks, connections, editing on a phone, the
@@ -257,6 +282,22 @@
 - `ExternalLink` and `openExternalUrl` stand in `shared`, `InfoAlert` in `ui`.
 - To fill by the calls (P14, P15): `USER_VOICE_ACTIVITIES`, `USE_VOICE_JOIN`, `USE_STREAM_WATCH`, `COPY_VOICE_DIAGNOSTICS`,
   `VOICE_PARTICIPANT_MENU_ITEM`, `VOICE_CONNECTION`. Until then profiles show no voice activity.
+
+## Choices in `area-search`
+
+- The quick switcher does not look in other accounts, because the window has no account switcher. The parts for phones and
+  the preparation while nothing happens are left out too.
+- It recomputes when a channel or this user changes; the source is told by each of the server's events.
+- The present window's switcher also finds seven parts of Privacy and one of Account that `RelayHidden.ts` hides, and they
+  lead to nothing. They are not in the settings table here, so they are not found.
+- An answer to an earlier search that comes late is dropped; the source shows it.
+- `slots::SEARCH_RESULT_MESSAGES` draws messages of one channel outside its list: found, pinned, or a thread's first.
+- `shared::destination_search_sources` and `shared::channel_origin_icon` are meant for the forward window as well.
+- `shared::search_providers`: `WebSearchMenuItems` and `TranslateSelectionMenuItems` for the menu of a message with selected
+  text, `ReverseImageSearchMenuItems` (nothing for Relay's own pictures), and `SearchProvidersContent` for the three windows
+  that the advanced settings open. The stores are in `state::search::url_template_providers`.
+- Left out: `SearchFilterChip`, only for phones.
+- Not tried: more members than the window has loaded, two communities, groups, a forum's posts by name, deep links.
 
 ## Choices in `state`
 
@@ -299,3 +340,35 @@ three of a direct call.
   rings, and then a call rings without being seen.
 - Reasons for a blocked call know no server that sends mail.
 - Sheets for telephones and the pretended call of the developer menu are left out.
+- Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
+  of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
+- Menus on devices: choices are kept and handed to Relay's core, the input meter stays at 0, "Automatic" is the only region, and the sound
+  groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
+- "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
+- Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
+  voice states changed on the way to the page, in both windows, not with a real screen.
+- Picture in picture (`state/pip.rs`, `components/pip_overlay/`): opening, dragging, throwing, resizing by hand and keys, its menu and dialog
+  gave the same places as in the present window. The 15 s until "Watching failed" start again when a shared screen moves between the call
+  and the small pane; in the source they go on. Watching again on its own (`ScreenShareVideoSubscriptionRecovery`) is left to Relay's core.
+- The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
+  so small pictures of shared screens say "No preview yet" in both windows.
+- `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Choices in `area-composer`
+
+- Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) are written by this thread too. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.
+- Slots taken away because nothing needs them: `WINDOW` (`app` draws the page itself), `CHANNEL_CONTENT_RENDERED` (the source waits with loading the call engine, which is part of this program), `POLL_RESULT_MESSAGE` (no poll ends in Relay), `CONTENT_BLOCKED` (now an ordinary dialog).
+
+- Forwarding a message is left out: the present window never offers it (`relayOffers('forward')`, `RelayKeybinds.ts`), so nothing can open that window. It was written before this was seen and stands in commit 99bbf016 (`area-composer/src/forward`, not tried in a window), should Relay get forwarding. The slot `FORWARD_MESSAGE` stays empty.
+- The sending dialogs (too quick, slowmode, files, mature content) are on P6's list but live here, in `dialogs/`.
+- State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`),
+  `match_sorter`. In `shared`: `AvatarStack`, `UserIdentityRow`, `AudioWaveform` (also for the entrance sound's window).
+- Pictures and videos of files not sent yet are drawn by P5 through `SHOW_LOCAL_PICTURE` and `LOCAL_VIDEO`.
+- The list stays at its bottom through `use_composer_boundary`, not through `ChannelAttachmentArea`.
+- Voice messages have only the way through Relay's core. Closing the window while recording stops the recording first: `clips.discard` alone
+  leaves the microphone open.
+- `TextareaContextMenu` and `Spellcheck` are left out: the source opens that menu only in Electron, so Relay's window shows the browser's own.
+- Left out as well: `/` commands typed as plain text and parsed when sent, new addresses for old saved media, the role menu in suggestions,
+  developer options, gifts, mobile, the offer to buy larger files.
+- `UploadDropZone` and `UploadSlotInfo` are used only by a community's emoji and sticker settings and belong there.
+- Kept from the source though odd: `/me`, `/spoiler` and `/tts` ask twice about a mention of everyone.
+- A file dragged within one drawing over several others can leave a drop mark until the next move; at a hand's speed both windows are the same.

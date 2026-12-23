@@ -52,7 +52,7 @@ pub fn CallControls(controls: ControlsVariant, channel: Id, is_device_in_room: b
             <CallControlButton label={tr!("Join call")} icon={phone("phone-icon--3")} variant={ButtonVariant::Primary} onClick={Some(join)} />
         },
         ControlsVariant::Connecting => jsx! {
-            <CallControlButton label={tr!("Connecting...")} icon={phone("phone-icon--5")} submitting={true} />
+            <CallControlButton label={tr!("Connecting…")} icon={phone("phone-icon--5")} submitting={true} />
         },
         ControlsVariant::InCall if !is_device_in_room => jsx! {
             <CallControlButton label={tr!("Join on this device")} icon={phone("phone-icon--7")} onClick={Some(join)} />

@@ -2,6 +2,8 @@
 
 //! What the other areas see of the call.
 
+use crate::hooks::user_voice_activities::{use_stream_watch, use_voice_join, user_voice_activities};
+use crate::menus::{copy_voice_diagnostics, voice_participant_menu_item};
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
 use crate::components::call_view::compact_call_view::channel_compact_call_surface;
 use crate::components::call_view::stream_header_info::CompactVoiceCallStreamHeaderInfo;
@@ -9,8 +11,10 @@ use crate::components::call_buttons::{VideoCallButton, VoiceCallButton};
 use crate::components::call_view::voice_call_view;
 use crate::components::direct_call::use_direct_call;
 use crate::components::incoming_call::IncomingCallManager;
+use crate::components::pip_overlay::PiPOverlay;
 use crate::components::voice_reconnection_manager::VoiceReconnectionManager;
 use crate::components::voice_e2ee_indicator::{is_channel_call_encrypted, VoiceE2EEIndicator};
+use crate::components::voice_settings_menus::voice_audio_settings_menu;
 use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
@@ -20,6 +24,7 @@ use crate::hooks::use_call_header_state::{call_header_state, ControlsVariant};
 use crate::hooks::use_channel_call::use_channel_call;
 use crate::participants_list::{CollapsedCategoryVoiceParticipants, CollapsedChannelAvatarStack, VoiceParticipantsList};
 use crate::state::compact_voice_call_height::{compact_voice_call_height, get_compact_voice_call_expansion_key, get_guild_voice_call_expansion_key};
+use crate::state::media_devices::media_devices;
 use crate::state::presented_incoming_call::presented_incoming_call;
 use crate::state::voice_call_fullscreen::voice_call_fullscreen;
 use rx::untracked;
@@ -116,12 +121,21 @@ pub fn fill() {
     VOICE_E2EE_INDICATOR.fill(|channel| jsx! { <VoiceE2EEIndicator channel={channel} /> });
     USE_DIRECT_CALL.fill(|channel| use_direct_call(&channel));
     CALL_BUTTONS.fill(|channel| jsx! { <><VoiceCallButton channel={channel.clone()} /><VideoCallButton channel={channel} /></> });
-    CALL_OVERLAYS.fill(|()| jsx! { <><VoiceReconnectionManager /><IncomingCallManager /></> });
+    CALL_OVERLAYS.fill(|()| jsx! { <><VoiceReconnectionManager /><IncomingCallManager /><PiPOverlay /></> });
     CALL_PARTICIPANT.fill(|(channel, user)| call_utils::is_user_in_private_call(channel, user));
     START_CALL.fill(|channel| call_utils::request_start_call(channel, false, call_utils::CallKind::Voice));
     JOINABLE_CALL.fill(joinable_call);
     SHOW_CHAT_OF_CALL
         .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
     CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
+    VOICE_AUDIO_SETTINGS_MENU.fill(voice_audio_settings_menu);
+    REFRESH_MEDIA_DEVICES.fill(|_| media_devices().refresh());
+    // Relay's core takes the sound of a shared window itself.
+    ROUTE_MEDIA_FOR_SOUND_CAPTURE.fill(|_| None);
+    USER_VOICE_ACTIVITIES.fill(user_voice_activities);
+    USE_VOICE_JOIN.fill(use_voice_join);
+    USE_STREAM_WATCH.fill(use_stream_watch);
+    VOICE_PARTICIPANT_MENU_ITEM.fill(voice_participant_menu_item);
+    COPY_VOICE_DIAGNOSTICS.fill(|()| copy_voice_diagnostics());
     CALL_ENCRYPTED.fill(|channel| connection().channel() == Some(channel) && is_channel_call_encrypted(channel));
 }

@@ -24,8 +24,6 @@ crate::slots! {
     pub SHOW_ACCESS_DENIED(());
     /// `LogoutModal`: "Sign out?"
     pub OPEN_LOGOUT(());
-    /// The page inside every layout; `app` draws it inside the router.
-    pub WINDOW(()) -> Node;
     /// `showDmActionErrorModal`: why a conversation could not be opened.
     pub DM_ACTION_ERROR(host::http::Error);
     /// `useFluxerDocumentTitle`, a hook: the parts of the title while the page that calls it is there.
@@ -33,6 +31,8 @@ crate::slots! {
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
+    /// `ChannelItemCore`: the row of a text channel that is not there, for "Appearance".
+    pub CHANNEL_ITEM_PREVIEW(ChannelItemPreview) -> Node;
     pub CHANNEL_MENU(ChannelMenu);
     /// Header and channel list of the community in the address, with the page beside them.
     pub GUILD_LAYOUT(Node) -> Node;
@@ -74,6 +74,8 @@ crate::slots! {
     pub ADD_FRIENDS_TO_GROUP(Id);
     /// The group and the person whose name in it changes.
     pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// `MuteDMMenuItem`
+    pub MUTE_DM_MENU_ITEM(MenuFor<Rc<Channel>>) -> Node;
     /// Asks first.
     pub LEAVE_GROUP(Id);
     /// Asks whether to close this direct conversation, with the name it is called by.
@@ -96,6 +98,8 @@ crate::slots! {
     pub TYPING_USERS(Id) -> Vec<Rc<User>>;
     /// "Anna is typing...", with the names as the message list writes them.
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// Messages nobody sent, one after another, as "Appearance" and "Accessibility" show them.
+    pub MESSAGES_IN_SETTINGS(MessagesInSettings) -> Node;
     /// The messages of a channel one after another, as the inbox shows what is unread.
     pub MESSAGE_STREAM_PREVIEW(MessageStreamPreview) -> Node;
     /// The threads under a channel in the channel list.
@@ -147,8 +151,6 @@ crate::slots! {
 
     // P5 area-media
     pub MESSAGE_POLL(Rc<Message>) -> Node;
-    /// The line "the poll ended", with its result.
-    pub POLL_RESULT_MESSAGE(Rc<Message>) -> Node;
 
     // P6 area-actions
     pub CHANNEL_PINS_BUTTON(Rc<Channel>) -> Node;
@@ -175,6 +177,8 @@ crate::slots! {
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
     /// `getMessagePermissions`; the channel when it is not the one the store knows.
     pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `MessageReactionsModal`: who reacted, the first reaction chosen.
+    pub OPEN_MESSAGE_REACTIONS(Rc<Message>);
     /// `requestMessageReply`
     pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
     /// `requestMessageForward`: opens the window that asks where to.
@@ -217,7 +221,7 @@ crate::slots! {
     /// `StickerInlineMenuItems`
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
     /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
-    pub STICKER_MENU(StickerMenu);
+    pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.
@@ -228,12 +232,19 @@ crate::slots! {
     pub EMOJI_MENU(EmojiMenu);
     /// `ExpressionPickerPopout` with emojis only, for a field outside the message column.
     pub EMOJI_PICKER(EmojiPick) -> Node;
+    // P7 area-composer
+    /// `LexicalRichInput` for the words beside something that is sent, with its `MessageCharacterCounter`.
+    pub COMMENT_INPUT(CommentInput) -> Node;
     /// `GifPickerSelectModal`: a GIF to use as a picture.
     pub GIF_PICKER(GifPick);
 
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
     pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
+    /// `WebSearchMenuItems` for this text; a group of its own.
+    pub WEB_SEARCH_MENU_ITEMS(MenuFor<Str>) -> Node;
+    /// `TranslateMenuItems` for this text; a group of its own.
+    pub TRANSLATE_MENU_ITEMS(MenuFor<Str>) -> Node;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
@@ -267,6 +278,10 @@ crate::slots! {
     /// A line about a person that several menus have.
     pub USER_CONTEXT_MENU(MenuFor<Rc<User>>) -> Node;
     pub USER_MENU_ITEM(UserMenuItem) -> Node;
+    /// `ManageRolesMenuItem`: the roles of somebody in a community, as a submenu.
+    pub MANAGE_ROLES_MENU_ITEM((Id, Id)) -> Node;
+    /// What several menus of a person do.
+    pub PERSON_ACTION(PersonAction);
     /// `unblockUser`, which says so when it fails.
     pub UNBLOCK_USER(Id);
     /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
@@ -298,6 +313,8 @@ crate::slots! {
     pub QUICK_CSS_EDITOR(()) -> Node;
     /// `RecordDebugModal`, in developer mode.
     pub RECORD_DEBUG(RecordDebug);
+    /// `MessageDebugModal`, in developer mode.
+    pub MESSAGE_DEBUG(Rc<Message>);
     pub NEKO(()) -> Node;
     /// A theme somebody shared, by the code in its address.
     pub OPEN_SHARED_THEME(Str);
@@ -314,6 +331,8 @@ crate::slots! {
     pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
+    /// `TtsUtils.hasVoices()` and `isSpeaking()`; asked again and again, not followed.
+    pub SPEECH(()) -> Speech;
     /// "Voice connected" above the user area.
     pub VOICE_CONNECTION_STATUS(()) -> Node;
     pub VOICE_AUDIO_SETTINGS_MENU(MenuFor<()>) -> Node;
@@ -346,8 +365,6 @@ crate::slots! {
     pub SHOW_CHAT_OF_CALL(Id);
     /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
     pub CALL_ENCRYPTED(Id) -> bool;
-    /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
-    pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
     pub CALL_BUTTONS(Rc<Channel>) -> Node;
     /// What a voice or stage channel needs to know of its call, a hook. Called for every channel of a community.
@@ -510,6 +527,30 @@ pub struct ExpressionPicker {
     pub on_emoji_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback<()>,
 }
+/// `LexicalRichInputHandle`
+#[derive(Clone)]
+pub struct RichInputHandle {
+    pub focus: Callback<()>,
+    /// Whether there was room for it.
+    pub insert_emoji: Callback<Rc<FlatEmoji>, bool>,
+}
+#[derive(Clone)]
+pub struct CommentInput {
+    pub channel: Option<Rc<Channel>>,
+    pub disabled: bool,
+    pub class_name: Str,
+    /// The suggestions stand above this.
+    pub autocomplete_anchor: ElementRef,
+    pub max_length: i32,
+    pub on_exceed_max_length: Callback<()>,
+    pub aria_label: Str,
+    pub aria_described_by: Option<Str>,
+    pub placeholder: Str,
+    pub handle: Ref<Option<RichInputHandle>>,
+    /// The text as it is sent, without empty quoted lines at its end.
+    pub on_change: Callback<Str>,
+    pub on_submit: Callback<()>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceChannel {
     pub guild: Id,
@@ -532,13 +573,20 @@ pub struct SidebarThreads {
 /// A field with another `key` around it starts again from its `value`.
 #[derive(Clone)]
 pub struct RichTextField {
-    pub channel: Rc<Channel>,
+    /// `None`: only emojis are suggested.
+    pub channel: Option<Rc<Channel>>,
+    /// `flags_for` of what the text may hold.
+    pub markdown_flags: u32,
+    pub disabled: bool,
+    /// The suggestions stand above this instead of the field.
+    pub anchor: Option<ElementRef>,
     pub value: Str,
     pub placeholder: Str,
     pub max_length: i32,
     pub class_name: Str,
     pub id: Str,
     pub labelled_by: Str,
+    pub described_by: Option<Str>,
     pub error_id: Option<Str>,
     pub field: Ref<Option<RichTextFieldHandle>>,
     pub on_change: Callback<Str>,
@@ -557,6 +605,15 @@ pub struct RichTextFieldHandle {
 pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+    /// Where it will be used: its community's own emojis come along.
+    pub channel: Option<Id>,
+    /// Those used as reactions stand first (`usageHistory`).
+    pub as_reaction: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Speech {
+    pub is_ready: bool,
+    pub is_speaking: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {
@@ -642,6 +699,18 @@ pub enum PreviewPlace {
     Question,
     /// In the inbox: without menu and buttons; what the heading for screen readers, "Jump to message from ...", does.
     Inbox(Option<Callback>),
+}
+#[derive(Clone)]
+pub struct MessagesInSettings {
+    pub channel: Rc<Channel>,
+    pub messages: Rc<[Rc<Message>]>,
+    pub username_color: Option<Str>,
+}
+#[derive(Clone)]
+pub struct ChannelItemPreview {
+    pub name: Str,
+    pub typing_indicator: Node,
+    pub class_name: Str,
 }
 #[derive(Clone)]
 pub struct MessageStreamPreview {
@@ -831,6 +900,8 @@ pub struct EmojiMenu {
     pub channel: Option<Id>,
     pub message: Option<Id>,
     pub event: view::MouseEvent,
+    /// Stands below the rest; is given what closes the menu.
+    pub extra: Option<Callback<Callback, Node>>,
 }
 #[derive(Clone)]
 pub struct StickerMenu {
@@ -943,6 +1014,23 @@ pub struct UserMenuItem {
     pub user: Rc<User>,
     pub guild: Option<Id>,
     pub on_close: view::Callback<()>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PersonActionKind {
+    /// Opens the direct conversation; asks first about somebody who is blocked.
+    Message,
+    ChangeNickname,
+    Timeout,
+    RemoveTimeout,
+    Kick,
+    Ban,
+}
+#[derive(Clone)]
+pub struct PersonAction {
+    pub kind: PersonActionKind,
+    pub user: Rc<User>,
+    /// Only `Message` goes without a community.
+    pub guild: Option<Id>,
 }
 #[derive(Clone)]
 pub enum ReportAbout {

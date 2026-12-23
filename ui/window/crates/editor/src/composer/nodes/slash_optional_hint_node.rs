@@ -27,7 +27,9 @@ impl Class for SlashOptionalHintNode {
         Some(jsx! {
             <span className={styles::optionalHint} aria-hidden="true"
                 data-flx="lexical.composer.nodes.slash-optional-hint-pill.optional-hint">
-                {format!("+{} more", self.remaining)}
+                <flx-i18n data-flx="i18n.translation-safe-message.wrap-text-segments.flx-i18n">
+                    {format!("+{} more", self.remaining)}
+                </flx-i18n>
             </span>
         })
     }

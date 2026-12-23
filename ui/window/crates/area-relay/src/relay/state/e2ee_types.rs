@@ -119,16 +119,18 @@ pub struct E2eeOwnDevices {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
-    Protected,
     Open,
+    #[serde(other)]
+    Protected,
 }
 /// Whether this person agreed to a community without encryption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
-    Protected,
     NeedsDecision,
     Accepted,
+    #[serde(other)]
+    Protected,
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct ProtectionState {

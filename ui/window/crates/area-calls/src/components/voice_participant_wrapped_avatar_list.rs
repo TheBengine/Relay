@@ -113,7 +113,7 @@ pub fn VoiceParticipantWrappedAvatarList(
             <motion::Div
                 key={format!("{key}:{}", if animates { "motion" } else { "static" })}
                 className={styles::wrapAvatarSlot}
-                onContextMenu={with!((entry) move |e: MouseEvent| open_entry_menu(&e, &entry, guild, channel))}
+                onContextMenu={with!((entry) move |e: MouseEvent| open_entry_menu(&e, &entry, guild))}
                 initial={if is_entering { motion::Initial::from(target! { "width" => 0, "flex-basis" => 0 }) } else { motion::Initial::AtRest }}
                 animate={animates.then(|| target! { "width" => width, "flex-basis" => width })}
                 transition={slide.clone()}

@@ -122,7 +122,7 @@ impl ContextMenuState {
             on_close.run();
         }
         let Some(focus) = focus.filter(|_| restore_focus && !menu.config.keep_focus) else { return };
-        view::queue_microtask(move || {
+        let focus_again = move || {
             if !focus.is_connected() {
                 return;
             }
@@ -132,6 +132,9 @@ impl ContextMenuState {
             if was_keyboard_mode {
                 keyboard_mode().enter(false);
             }
-        });
+        };
+        // Once more later than in the source: what `on_close` changed is asked to be drawn only when the
+        // handler is through, and must be on the page first. A place that is hidden by then gets no focus.
+        view::queue_microtask(move || view::queue_microtask(focus_again));
     }
 }

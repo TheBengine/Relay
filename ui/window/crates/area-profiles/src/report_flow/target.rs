@@ -104,7 +104,8 @@ pub fn TargetPreview(context: Context) -> Node {
             let Some(channel) = channel else { return Node::default() };
             let shown = MessagePreview { message, channel, place: Default::default() };
             jsx! {
-                <Scroller className={styles::messageScroller} scrollbar={Scrollbar::Thin}>
+                <Scroller className={styles::messageScroller} scrollbar={Scrollbar::Thin}
+                    data-flx="moderation.report-flow.report-flow-preview.report-flow-message-preview.message-scroller">
                     <div className={styles::messageContent}
                         data-flx="moderation.report-flow.report-flow-preview.report-flow-message-preview.message-content">
                         {slots::MESSAGE_PREVIEW.call(shown)}

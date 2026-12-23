@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/forum/components/ForumPostActions.tsx
 
-use super::to_reaction_emoji;
+use crate::reactions::reaction_utils::to_reaction_emoji;
 use crate::threads::report_thread_action_error;
 use base::Permissions;
 use base::tr;
@@ -57,7 +57,7 @@ pub fn ForumPostActions(post: Rc<Channel>) -> Node {
             close.run();
             true
         });
-        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close })
+        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close, channel: Some(id), as_reaction: true })
     };
     let size = rem_from_px(16.0);
     let smiley = jsx! { <SmileyIcon size={size.clone()} weight={Weight::Bold} data-flx="forum.forum-post-actions.smiley-icon" /> };

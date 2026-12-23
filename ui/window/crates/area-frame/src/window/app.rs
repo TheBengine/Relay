@@ -8,6 +8,7 @@ use crate::router::pages;
 use css::App as styles;
 use icons::{IconStyle, Weight, ICON_STYLE};
 use router::{use_router, Outlet, RouterProvider};
+use shared::theme_settings::applied_css;
 use state::app::instance_brand_style::get_instance_brand_style;
 use state::slots;
 use ui::commands::modal_commands::has_modal_open;
@@ -54,17 +55,19 @@ fn use_look(is_auth_layout: bool) {
     use_rem_scale_tracking();
     use_theme_css_variables(ThemeCssVariables::of_settings(is_auth_layout, compact, brand.theme_color));
     use_instance_custom_css(brand.custom_css, None);
+    let own_css = applied_css();
+    let applied = !own_css.custom_css_off();
     use_custom_theme_style(CustomThemeStyle {
-        enabled_theme_css: Some(theme_profile().active_theme_css()),
-        custom_theme_css: theme_profile().custom_theme_css(),
+        enabled_theme_css: applied.then(|| theme_profile().active_theme_css()),
+        custom_theme_css: if applied { theme_profile().custom_theme_css() } else { None },
         assets: theme_library().assets(),
         revision: theme_library().revision(),
         media_endpoint: state::runtime_config().media_endpoint(),
-        // Which sites are trusted and what was refused belongs to the CSS editor's settings, which are not there yet.
+        // Only the desktop program lets the user trust sites.
         trusted_sites: Vec::new(),
-        on_missing_references: Callback::new(|_| ()),
-        on_blocked_url: Callback::new(|_| ()),
-        on_css_rejected: Callback::new(|_| ()),
+        on_missing_references: Callback::new(|references| own_css.set_missing_references(references)),
+        on_blocked_url: Callback::new(|url| own_css.record_blocked_url(url)),
+        on_css_rejected: Callback::new(|rejected| own_css.set_css_rejected(rejected)),
     });
 }
 
