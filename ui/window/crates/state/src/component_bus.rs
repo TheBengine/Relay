@@ -131,15 +131,18 @@ buses! {
     /// The channel and the message that is edited in it.
     EDITING_EXPRESSION_PICKER_TAB_TOGGLE((Id, Id, ExpressionTab));
     EXPRESSION_PICKER_TAB_TOGGLE((Id, ExpressionTab));
-    FOCUS_BOTTOMMOST_MESSAGE(());
+    /// The channel.
+    FOCUS_BOTTOMMOST_MESSAGE(Id);
     FOCUS_TEXTAREA(FocusTextarea);
-    FORCE_JUMP_TO_PRESENT(());
+    /// The channel.
+    FORCE_JUMP_TO_PRESENT(Id);
     INBOX_OPEN(());
     /// The person.
     INSERT_MENTION(Id);
     /// The channel; `None`: every one.
     LAYOUT_RESIZED(Option<Id>);
-    MESSAGE_REVEAL(Id);
+    /// The channel and the message.
+    MESSAGE_REVEAL((Id, Id));
     MESSAGE_SEARCH_OPEN(());
     /// The channel.
     MESSAGE_SENT(Id);

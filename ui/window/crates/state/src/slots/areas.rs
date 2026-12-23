@@ -36,14 +36,28 @@ crate::slots! {
     pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
     pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
     pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
+    /// Above the first message with a person, in a group, and in the notes to oneself.
+    pub DM_WELCOME_SECTION((Id, Rc<Channel>)) -> Node;
+    pub GROUP_DM_WELCOME_SECTION(Rc<Channel>) -> Node;
+    pub PERSONAL_NOTES_WELCOME_SECTION(Id) -> Node;
 
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    /// `SystemMessageUtils.stringify`: "Alex pinned a message to this channel"; nothing for a message somebody wrote.
+    pub SYSTEM_MESSAGE_TEXT(Rc<Message>) -> Option<Str>;
 
     // P6 area-actions
     /// `ExternalLinkWarningModal`
     pub WARN_OF_LINK(Str);
+    /// Above the first message of a thread.
+    pub THREAD_WELCOME_SECTION(Rc<Channel>) -> Node;
+
+    // P7 area-composer
+    /// Takes files dropped on or pasted into the messages of a channel.
+    pub UPLOAD_MANAGER(UploadManager) -> Node;
+    /// `usePresentableTypingUsers`: who is writing in a channel, as far as they are known. Followed while drawing.
+    pub TYPING_USERS(Id) -> Vec<Rc<User>>;
 
     // P8 area-pickers
     pub EMOJI_POPOUT(EmojiPopout) -> Node;
@@ -85,6 +99,8 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
+    pub CHANNEL_CONTENT_RENDERED(());
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -123,6 +139,12 @@ crate::slots! {
 pub struct MenuFor<T> {
     pub about: T,
     pub on_close: view::Callback<()>,
+}
+#[derive(Clone)]
+pub struct UploadManager {
+    pub channel: Rc<Channel>,
+    pub can_attach_files: bool,
+    pub can_send_messages: bool,
 }
 #[derive(Clone)]
 pub struct GroupAvatar {

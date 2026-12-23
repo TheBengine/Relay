@@ -5,6 +5,7 @@
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod guild_banner_collapse;
+pub mod messaging;
 pub mod use_animated_image_url;
 pub mod use_animated_media_playback;
 pub mod use_channel_hover_preload;
