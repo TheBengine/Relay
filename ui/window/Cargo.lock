@@ -63,6 +63,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "editor-page"
+version = "0.0.0"
+dependencies = [
+ "view",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
