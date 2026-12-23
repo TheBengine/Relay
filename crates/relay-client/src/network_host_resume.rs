@@ -23,7 +23,10 @@ pub(super) fn remember_host(
     )?;
     let host_key = crate::host_route::host_key(authority.as_ref(), bootstrap);
     if remembered.server_id.is_none()
-        || (remembered.authority.is_none() && authority.is_some())
+        || match &remembered.authority {
+            None => authority.is_some(),
+            Some(saved) => saved.account_provider.is_none() && bootstrap.account_provider.is_some(),
+        }
         || (authority.is_none() && remembered.host != host_key)
     {
         // Upgrade only after known community and account match. A login
