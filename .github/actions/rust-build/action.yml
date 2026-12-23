@@ -27,9 +27,11 @@ outputs:
   key:
     description: The name to save under.
     value: ${{ steps.key.outputs.key }}
-  cache-hit:
-    description: '"true" when exactly these libraries were there.'
-    value: ${{ steps.restore.outputs.cache-hit }}
+  save:
+    # A pull request fetches main's set and builds what differs. A set of its
+    # own would push others out of the 10 GB GitHub keeps.
+    description: '"true" when this run must save its libraries: on main, when exactly these were not there.'
+    value: ${{ github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
 
 runs:
   using: composite
@@ -48,7 +50,7 @@ runs:
         LOCKED: ${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'crates/*/Cargo.toml', 'scripts/ci-build-cache.py') }}${{ inputs.iroh == 'true' && hashFiles('iroh-helper/Cargo.lock', 'iroh-helper/Cargo.toml') || '' }}
       run: |
         short() { printf %s "$1" | git hash-object --stdin | cut -c1-16; }
-        libraries="rust-v1-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}"
+        libraries="rust-v2-${{ inputs.name }}-${{ runner.os }}-${{ inputs.toolchain }}"
         vendored="$libraries-$(short "$VENDORED")"
         echo "libraries=$libraries" >> "$GITHUB_OUTPUT"
         echo "vendored=$vendored" >> "$GITHUB_OUTPUT"
@@ -56,6 +58,8 @@ runs:
         # Smaller and faster to build and save; Relay's own crates are built
         # from scratch here either way.
         echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        # No line numbers in a backtrace; a failed test still says its own line.
+        echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
         # CMake 4 refuses the Opus sources without this, as in scripts/build.ps1.
         echo "CMAKE_POLICY_VERSION_MINIMUM=3.5" >> "$GITHUB_ENV"
     - id: restore

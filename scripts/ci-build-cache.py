@@ -3,6 +3,7 @@
 
     python3 scripts/ci-build-cache.py settle              before the build
     python3 scripts/ci-build-cache.py trim target ...     before saving
+    python3 scripts/ci-build-cache.py tidy                after main's builds
 
 The usual Rust cache throws away everything built from this repository, and
 that includes the changed libraries in vendor/ (WebRTC's C++ binding alone is
@@ -16,11 +17,18 @@ key made from the contents of those files (see .github/actions/rust-build).
 
 trim: removes what the next run cannot use, so that saving and fetching stay
 short.
+
+tidy: GitHub keeps 10 GB for a repository and throws out what was used longest
+ago when there is more. One set of everything is most of that, so a second set
+pushed out libraries still in use, and the Windows check took half an hour
+instead of six minutes. This deletes the sets a newer one has replaced, and
+shows what is left.
 """
 from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +37,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 VENDORED = ('vendor', 'iroh-helper/vendor')
 # 1 January 2020. Older than any build, newer than what zip files can hold.
 SETTLED = 1577836800
+# What ci.yml and test-copy.yml save, by the start of the name. Everything after
+# it that looks like a checksum says which version it is.
+SAVED = ('rust-v', 'web-ui-', 'web-built-', 'webrtc-sdk-')
+VERSION = re.compile(r'(-[0-9a-f]{64}|-[0-9a-f]{16})+$')
+MAIN = 'refs/heads/main'
+FULL, NEARLY_FULL = 10e9, 9e9
 
 
 def settle(root: pathlib.Path = ROOT) -> int:
@@ -73,6 +87,11 @@ def remove(path: pathlib.Path) -> None:
 
 
 def trim(target: pathlib.Path, names: set[str]) -> None:
+    # What tests left beside the builds: 11 GB in one job. cxxbridge holds the
+    # C++ headers of the WebRTC binding, which the kept build may look for.
+    for entry in list(target.iterdir()):
+        if entry.is_dir() and entry.name != 'cxxbridge' and not any(entry.glob('**/.fingerprint')):
+            remove(entry)
     for profile in [folder.parent for folder in target.glob('**/.fingerprint') if folder.is_dir()]:
         for entry in list(profile.iterdir()):
             if entry.name not in ('build', 'deps', '.fingerprint'):
@@ -96,10 +115,61 @@ def trim_registry() -> None:
             remove(package)
 
 
+def replaced(caches: list[dict]) -> list[dict]:
+    """The saved sets nothing will fetch again. Main keeps the newest of each;
+    libraries saved by a branch are from before only main saved them."""
+    old, seen = [], set()
+    for cache in sorted(caches, key=lambda cache: cache['created_at'], reverse=True):
+        if not cache['key'].startswith(SAVED):
+            continue
+        if cache['ref'] != MAIN:
+            if cache['key'].startswith('rust-v'):
+                old.append(cache)
+            continue
+        name = VERSION.sub('', cache['key'])
+        if name in seen:
+            old.append(cache)
+        seen.add(name)
+    return old
+
+
+def github(*arguments: str) -> str:
+    return subprocess.run(['gh', 'api', *arguments], check=True, capture_output=True, text=True, encoding='utf-8').stdout
+
+
+def tidy() -> None:
+    where = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
+    caches: list[dict] = []
+    for page in range(1, 100):
+        found = json.loads(github(f'{where}?per_page=100&page={page}'))['actions_caches']
+        caches += found
+        if len(found) < 100:
+            break
+    old = replaced(caches)
+    for cache in old:
+        print(f"replaced: {cache['key']} ({cache['ref']}), {cache['size_in_bytes'] / 1e6:.0f} MB")
+        github('--method', 'DELETE', f"{where}/{cache['id']}")
+    sizes: dict[str, int] = {}
+    for cache in caches:
+        if cache not in old:
+            name = 'docker' if cache['key'].startswith(('buildkit-', 'index-')) else cache['key']
+            sizes[f"{name} ({cache['ref']})"] = sizes.get(f"{name} ({cache['ref']})", 0) + cache['size_in_bytes']
+    for name, taken in sorted(sizes.items(), key=lambda item: -item[1]):
+        print(f'{taken / 1e6:6.0f} MB  {name}')
+    total = sum(sizes.values())
+    print(f'{total / 1e6:6.0f} MB  of {FULL / 1e6:.0f}')
+    if total > NEARLY_FULL:
+        print(f'::warning::The saved libraries take {total / 1e9:.1f} of {FULL / 1e9:.0f} GB. '
+              'With more, GitHub removes some and the checks get slow: save less in ci.yml.')
+
+
 def main() -> int:
     what, folders = sys.argv[1] if len(sys.argv) > 1 else '', sys.argv[2:]
     if what == 'settle' and not folders:
         print(f'{settle()} vendored files settled')
+        return 0
+    if what == 'tidy' and not folders:
+        tidy()
         return 0
     if what == 'trim' and folders:
         names = own_names(ROOT / 'Cargo.toml') | own_names(ROOT / 'iroh-helper' / 'Cargo.toml')
