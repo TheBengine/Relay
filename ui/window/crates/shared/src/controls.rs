@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::{formatting_locale, GuildCounts};
+use state::guild::guild_count::GuildCounts;
+use state::user::locale_utils::get_formatting_locale;
 use state::user::avatar_utils::get_user_avatar_url;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel, User};
@@ -72,7 +73,7 @@ fn format_mention_count(count: u32) -> String {
         100..=999 => "99+".into(),
         1000.. => {
             let options = r#"{"notation":"compact","maximumFractionDigits":0}"#;
-            base::time::local_number(count.into(), &formatting_locale(), options).replace(char::is_whitespace, "")
+            base::time::local_number(count.into(), &get_formatting_locale(), options).replace(char::is_whitespace, "")
         }
         _ => base::numbers::number(count.into()),
     }

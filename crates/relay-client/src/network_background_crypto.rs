@@ -563,8 +563,10 @@ impl Incremental {
 
 pub(super) struct Pending {
     pub(super) result: BackgroundResult,
+    /// Reactions that arrived, for the messages they belong to.
+    pub(super) reactions: Vec<Update>,
     keys: Incremental,
-    deliveries: VecDeque<Vec<MessageChange>>,
+    deliveries: VecDeque<(Option<Target>, Vec<MessageChange>)>,
     decoded: Vec<MessageChange>,
 }
 
@@ -621,7 +623,8 @@ impl Pending {
         Self {
             result,
             keys,
-            deliveries: grouped.into_iter().map(|(_, batch)| batch).collect(),
+            reactions: Vec::new(),
+            deliveries: grouped.into(),
             decoded: Vec::new(),
         }
     }
@@ -631,7 +634,8 @@ impl Pending {
             self.keys.advance(c)?;
             return Ok(false);
         }
-        if let Some(mut changes) = self.deliveries.pop_front() {
+        if let Some((target, mut changes)) = self.deliveries.pop_front() {
+            let delivered: Vec<_> = changes.iter().map(|c| c.message_id.clone()).collect();
             self.result
                 .protections
                 .extend(super::encrypted::decrypt_changes_in_connection(
@@ -645,6 +649,11 @@ impl Pending {
                 return Err(
                     "Encryption storage failed while receiving background messages.".into(),
                 );
+            }
+            // A reaction is a message of its own, taken out of `changes` above.
+            if let Some(target) = target {
+                self.reactions
+                    .extend(super::encrypted::reaction_updates(c, &target, &delivered));
             }
             self.decoded.extend(changes);
             return Ok(false);

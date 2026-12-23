@@ -5287,10 +5287,15 @@ fn resume_remembered(
             bootstrap.host_authority.as_ref(),
             Some(&saved.pin),
         )?;
-        if !same_account_provider(
-            saved.account_provider.as_ref(),
-            bootstrap.account_provider.as_ref(),
-        ) {
+        // The host itself was just confirmed. One that named no account service
+        // may have one now: Relay 2.0.11 and 2.0.12 were built without it. One
+        // that named a service keeps that one.
+        if saved.account_provider.is_some()
+            && !same_account_provider(
+                saved.account_provider.as_ref(),
+                bootstrap.account_provider.as_ref(),
+            )
+        {
             return Err(crate::host_route::REFUSED.into());
         }
     }
