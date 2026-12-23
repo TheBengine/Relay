@@ -190,7 +190,6 @@ pub fn ChannelMessage(
                 inline_media_items: None,
                 media_links: None,
                 inline_sticker_items: None,
-                media_links: None,
                 media_submenu: None,
                 hide_reply: false,
             })

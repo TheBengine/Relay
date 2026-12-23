@@ -130,7 +130,6 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
     });
     MESSAGE_MENU.call(MessageMenu {
         message,
-        link_url: None,
         source_channel: menu.source_channel.clone(),
         on_delete: menu.place.on_delete.clone(),
         on_close,

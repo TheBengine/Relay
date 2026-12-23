@@ -300,6 +300,8 @@ crate::slots! {
     pub SHOW_CHAT_OF_CALL(Id);
     /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
     pub CALL_ENCRYPTED(Id) -> bool;
+    /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
+    pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
     /// `VoiceRuntime.noteChannelContentRendered`: messages are on the screen; what a call loads may begin.
     pub CHANNEL_CONTENT_RENDERED(());
     /// Voice and video call in the header of a direct message.
