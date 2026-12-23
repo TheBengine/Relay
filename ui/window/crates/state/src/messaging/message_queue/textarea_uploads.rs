@@ -105,7 +105,6 @@ impl MessageQueueStore {
         for attachment in pending {
             let id = attachment.id;
             let abort_controller = Abort::new();
-            show(channel_id, id, UploadStatus::Uploading, 0.0);
             let upload = upload_one(channel_id, id, attachment.file.clone(), plans.clone(), abort_controller.clone());
             let promise = Shared::start(async move {
                 let result = upload.await;
@@ -128,6 +127,8 @@ impl MessageQueueStore {
                 settled: Cell::new(false),
             });
             self.textarea_attachment_uploads.borrow_mut().insert(id, entry);
+            // Not before: the pruner, told of this change, goes when it finds no upload. (The source does it before.)
+            show(channel_id, id, UploadStatus::Uploading, 0.0);
             spawn(async move {
                 sleep(TEXTAREA_ATTACHMENT_UPLOAD_CACHE_TTL_MS).await;
                 self.forget_old_textarea_attachment_upload(id);

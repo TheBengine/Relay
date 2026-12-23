@@ -74,7 +74,7 @@ fn deleting_is_asked_once_and_failures_are_told() {
     assert_eq!(*asked.borrow(), ["Delete /100/messages/5"]);
     assert_eq!(*told.borrow(), ["You're deleting messages too quickly"]);
     begin(404, json!({}));
-    remove(CHANNEL, Id(5));
+    remove(CHANNEL, Id(6));
     settle();
     assert_eq!(told.borrow().len(), 1);
 }
