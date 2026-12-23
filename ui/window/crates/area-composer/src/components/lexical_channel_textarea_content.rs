@@ -48,6 +48,7 @@ use editor::composer::textarea_segment_manager::TextareaSegmentManager;
 use editor::core::wide::Wide;
 use shared::controls::FLX;
 use state::app::user_limits::{get_max_attachments_per_message, get_max_message_length};
+use state::boot_state::{register_frame_composer, FrameComposer};
 use state::channel::channel_sticker_commands::remove_pending_sticker;
 use state::component_bus as bus;
 use state::emoji::emoji_types::FlatEmoji;
@@ -146,6 +147,16 @@ pub fn LexicalChannelTextareaContent(
         !initial.0.is_empty(),
         !input_disabled && editing_message_id.is_none(),
     );
+    // What was written on the picture of the last screen, before this window was there.
+    use_layout_effect((account_key.clone(), composer_key.clone()), with!((account_key, composer_key) move || {
+        let registration = register_frame_composer(FrameComposer {
+            handle: Rc::new(move || handle.get()),
+            adopt: Rc::new(move |text| {
+                draft_commands::create_draft(account_key.as_deref(), &composer_key, text, None);
+            }),
+        });
+        move || drop(registration)
+    }));
     let fetches_slowmode = channel.guild_id.is_some() && channel.rate_limit_per_user > 0;
     use_effect(fetches_slowmode, move || {
         if fetches_slowmode {

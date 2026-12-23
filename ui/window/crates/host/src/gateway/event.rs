@@ -193,9 +193,10 @@ payloads! {
         #[serde(default)] presences: Vec<Presence>,
         #[serde(default)] nonce: Field<Str>,
     }
+    #[derive(serde::Serialize)]
     MemberListGroup { id: Str, count: u32, }
     /// A row of the member list: a heading or a person. Neither is a row the server does not tell.
-    #[derive(Default, PartialEq)]
+    #[derive(Default, PartialEq, serde::Serialize)]
     MemberListItem {
         #[serde(default)] member: Field<Member>,
         #[serde(default)] group: Field<MemberListGroup>,
@@ -358,6 +359,30 @@ payloads! {
     }
     InviteDelete { code: Str, #[serde(default)] guild_id: Field<Id>, }
     WebhooksUpdate { channel_id: Id, guild_id: Id, }
+}
+
+/// Kept for the next start of the window. Absent fields are not written.
+impl serde::Serialize for Ready {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = to.serialize_map(None)?;
+        map.serialize_entry("session_id", &self.session_id)?;
+        map.serialize_entry("user", &self.user)?;
+        map.serialize_entry("guilds", &self.guilds)?;
+        macro_rules! fields {
+            ($($key:ident)*) => {$(
+                if self.$key.is_present() {
+                    map.serialize_entry(stringify!($key), &self.$key)?;
+                }
+            )*};
+        }
+        fields! {
+            private_channels notes country_code latitude longitude pinned_dms relationships favorite_memes users
+            user_settings user_guild_settings read_states presences auth_session_id_hash rtc_regions
+            webauthn_credentials stage_channels stage_channels_everyone
+        }
+        map.end()
+    }
 }
 
 impl PartialEq for MemberListGroup {

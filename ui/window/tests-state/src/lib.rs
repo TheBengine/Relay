@@ -167,3 +167,9 @@ pub fn state() -> String {
     })
     .to_string()
 }
+
+/// Compared with the source by `sanitize.mjs`.
+#[wasm_bindgen]
+pub fn sanitize(url: &str) -> String {
+    messaging::tracking_url_sanitizer::sanitize_tracking_url(url)
+}

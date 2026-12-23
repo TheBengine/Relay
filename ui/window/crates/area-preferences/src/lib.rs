@@ -10,6 +10,7 @@ mod keybinds;
 mod language_tab;
 mod neko_sprite;
 mod settings_preview;
+mod quick_css;
 mod themes;
 
 use state::slots;

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingDirectControls.tsx and
-// fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/Advanced{Accessibility,Appearance,Chat,
-// ClientDeveloper,Experimental}Controls.tsx
+// From fluxer_app/src/features/user/components/modals/tabs/AdvancedSettingDirectControls.tsx
+// and fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/AdvancedAccessibilityControls.tsx
+// and fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/AdvancedAppearanceControls.tsx
+// and fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/AdvancedChatControls.tsx
+// and fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/AdvancedClientDeveloperControls.tsx
+// and fluxer_app/src/features/user/components/modals/tabs/advanced_settings_tab/AdvancedExperimentalControls.tsx
 
 //! Only what Relay's list of settings holds: not Electron's own settings, premium, the help and download buttons, the
 //! voice page's (Relay's voice settings are pages of their own).

@@ -15,7 +15,7 @@ mod quick_css_section;
 pub mod settings_state;
 mod share_and_back_up;
 mod theme_details_modal;
-mod token_groups;
+pub mod token_groups;
 mod token_row;
 mod your_themes;
 

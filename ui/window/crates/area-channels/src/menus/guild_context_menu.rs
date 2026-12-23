@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/ui/action_menu/GuildContextMenu.tsx, items/GuildMenuData.tsx and items/GuildMenuItems.tsx.
 // Left out: what Relay does not offer (privacy and profile per community, reports, ids) and the developer's lines
 
-use super::menu_actions::get_unread_thread_ids;
 use crate::channel::{category_create_modal, channel_create_modal};
 use crate::guild::guild_menu_state::{can_access_guild_settings, set_hide_muted_channels};
 use crate::guild::leave_guild::leave_guild;
@@ -19,6 +18,7 @@ use state::navigation::{router_utils, routes};
 use state::permissions::permission::On;
 use state::read_state::read_state_commands::bulk_ack_channels;
 use state::relay::relay_guild_admin::relay_leave;
+use state::threads::unread_threads::get_unread_thread_ids;
 use state::user::user_guild_settings_commands::{update_guild_settings, update_unread_badges_level};
 use state::{advanced_settings, channels, permission, read_states, slots, user_guild_settings, users, Guild};
 use std::rc::Rc;

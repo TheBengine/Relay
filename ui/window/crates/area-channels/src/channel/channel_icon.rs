@@ -107,7 +107,7 @@ pub fn ChannelIcon(
     // The source's sign of the notes keeps its own name.
     let data_flx = if kind == channel_types::DM_PERSONAL_NOTES { "channel.channel-icon.personal-notes-glyph".into() } else { data_flx };
     jsx! {
-        <Sign icon={icon} weight={weight} className={class_name} size={size}
+        <Sign icon={icon} weight={weight} className={class_name.filter(|name| !name.is_empty())} size={size}
             style={style! { "color" => live.then_some("var(--status-online)") }} aria-hidden="true" data-flx={data_flx} />
     }
 }

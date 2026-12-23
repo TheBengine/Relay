@@ -4,8 +4,10 @@
 //! From an empty page to the window.
 
 use super::app::App;
+use crate::boot_state;
 use host::log::Logger;
 use host::session::session;
+use state::boot_state::after_boot_reveal;
 use state::slots;
 use view::prelude::*;
 
@@ -30,7 +32,8 @@ pub async fn boot(root: web::Element) {
     super::connect::connect();
     crate::rail_preferences::start();
     crate::router::root_component::start();
-    let started = state::start().await;
+    let restored = boot_state::restore().await;
+    let started = if restored { Ok(()) } else { state::start().await };
     if let Err(error) = &started {
         LOG.warn(format!("the server does not answer yet: {error}"));
         session().initialize().await;
@@ -40,14 +43,28 @@ pub async fn boot(root: web::Element) {
     ui_base::overlay::dismiss_guard::install();
     router::bootstrap_synthetic_history();
     router::install_scroll_restoration();
+    // The grey window that a script in the page drew.
+    root.set_inner_html("");
     let shown = view::Root::new(&root);
     shown.render(jsx! { <App /> });
     // For as long as the page is open.
     std::mem::forget(shown);
+    view::spawn(boot_state::reveal(restored));
     if started.is_err() {
         view::spawn(find_server_later());
+    } else if restored {
+        // The stores hold the last visit; now the server says what is new.
+        view::spawn(async {
+            if state::start().await.is_err() {
+                find_server_later().await;
+            }
+        });
     }
-    if slots::START_RELAY.is_filled() {
-        slots::START_RELAY.call(());
-    }
+    after_boot_reveal(Box::new(|| {
+        boot_state::install_shell_hint();
+        boot_state::install_writer();
+        if slots::START_RELAY.is_filled() {
+            slots::START_RELAY.call(());
+        }
+    }));
 }

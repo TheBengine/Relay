@@ -31,6 +31,10 @@ pub fn register() {
         use menus::guild_folder_context_menu::GuildFolderContextMenu;
         jsx! { <GuildFolderContextMenu folder={folder} guilds={guilds} on_close={on_close} /> }
     });
+    slots::BULK_GUILD_SETTINGS_MENU_ITEMS.fill(|slots::MenuFor { about, on_close }| {
+        use menus::guild_folder_context_menu::BulkGuildSettingsMenuItems;
+        jsx! { <BulkGuildSettingsMenuItems guilds={about} on_close={on_close} /> }
+    });
     slots::FAVORITES_LAYOUT.fill(|page| {
         use favorites::favorites_layout::FavoritesLayout;
         jsx! { <FavoritesLayout>{page}</FavoritesLayout> }
@@ -39,6 +43,7 @@ pub fn register() {
         use favorites::favorites_menus::FavoritesGuildContextMenu;
         jsx! { <FavoritesGuildContextMenu on_close={on_close} /> }
     });
+    slots::OPEN_CHANNEL_FOLLOW.fill(channel::channel_follow_modal::open);
     slots::OPEN_ADD_GUILD.fill(guild::add_guild_modal::open);
     slots::CONFIRM_HIDE_FAVORITES.fill(favorites::confirm_hide::open);
     slots::CHANNEL_MENU.fill(menus::channel_context_menu::open);
