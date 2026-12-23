@@ -30,6 +30,9 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `InviteModal` of a channel.
+    pub OPEN_INVITE(Id);
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -42,6 +45,16 @@ crate::slots! {
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    /// Instead of the page of a community with mature content nobody has agreed to yet.
+    pub MATURE_CONTENT_GATE(Id) -> Node;
+    /// Who writes in a channel now, without oneself and those one has blocked. Followed while drawing.
+    pub TYPING_USERS(Id) -> Vec<Rc<User>>;
+    /// "Anna is typing...", with the names as the message list writes them.
+    pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// The threads under a channel in the channel list.
+    pub SIDEBAR_THREADS(SidebarThreads) -> Node;
+    /// Activity and mentions in the threads under a channel.
+    pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
 
     // P5 area-media
     /// `MessageAttachments`: everything of a message below its text.
@@ -86,6 +99,10 @@ crate::slots! {
     /// `MatureMediaGateDetailsModal`: why a picture is not shown.
     pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+    /// `GuildSettingsModal`, at a tab.
+    pub OPEN_GUILD_SETTINGS((Id, Option<&'static str>));
+    /// `ChannelSettingsModal`, at a tab; also of a category.
+    pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
     /// "Voice connected" above the user area.
@@ -101,6 +118,19 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    pub JOIN_VOICE(JoinVoice);
+    /// How many are in a voice channel. Followed while drawing.
+    pub VOICE_USER_COUNT(VoiceChannel) -> u32;
+    /// Below a voice channel in the channel list.
+    pub VOICE_PARTICIPANTS(VoiceChannel) -> Node;
+    /// Below a closed category: who is in its voice channels.
+    pub COLLAPSED_VOICE_PARTICIPANTS((Id, Vec<Id>)) -> Node;
+    /// The same below the one channel one is in.
+    pub COLLAPSED_VOICE_AVATARS(VoiceChannel) -> Node;
+    /// Makes the call small, so that the messages below it show.
+    pub SHOW_CHAT_OF_CALL(Id);
+    /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
+    pub CALL_ENCRYPTED(Id) -> bool;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -138,6 +168,24 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VoiceChannel {
+    pub guild: Id,
+    pub channel: Id,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct JoinVoice {
+    pub guild: Id,
+    pub channel: Id,
+    /// Leaves another call without asking.
+    pub skip_confirm: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SidebarThreads {
+    pub guild: Id,
+    pub parent: Id,
+    pub collapsed: bool,
+}
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {

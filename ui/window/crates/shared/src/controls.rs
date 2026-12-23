@@ -50,6 +50,15 @@ pub fn AnimeFlx(
     Node::element(tag, None, attrs, vec![children])
 }
 
+/// ui: features/ui/components/MentionBadge.tsx `MentionBadge size="small"`
+#[component]
+pub fn SmallMentionBadge(mention_count: u32) -> Node {
+    use css::MentionBadge as styles;
+    jsx! { <>{(mention_count > 0).then(|| jsx! {
+        <div className={cx![styles::badge, styles::badgeSmall]} data-flx="ui.mention-badge.badge">{format_mention_count(mention_count)}</div>
+    })}</> }
+}
+
 /// ui: features/ui/components/MentionBadge.tsx
 #[component]
 pub fn MentionBadgeAnimated(mention_count: u32, #[default("medium")] size: &'static str) -> Node {
