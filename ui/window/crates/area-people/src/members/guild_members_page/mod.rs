@@ -10,7 +10,8 @@ mod members_table_view;
 mod roles_filter_menu_content;
 mod search_api;
 
-use super::awaiting::{use_document_title, ChannelPageHeaderTitle, ChannelViewScaffold};
+use shared::channel_view_scaffold::ChannelViewScaffold;
+use super::awaiting::{use_document_title, ChannelPageHeaderTitle};
 use base::{texts, tr, Id};
 use icons::UsersIcon;
 use members_table_view::MembersTableView;

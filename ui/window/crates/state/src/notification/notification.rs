@@ -4,7 +4,6 @@
 use super::message_notification_level::should_notify_at_level;
 use super::message_notification_preview::build_message_notification_body;
 use super::notification_utils::{self, show_notification, ShownNotification};
-use crate::app::screen_reader_announcements::screen_reader_announcements;
 use crate::forum::forum_notification_utils::{
     format_new_post_notification_suffix, resolve_new_post_notification_level,
 };
@@ -142,7 +141,7 @@ fn notification_title(message: &Message, channel: &Channel) -> Str {
 fn announce_mention(message: &Message, channel: &Channel) {
     let author = get_nickname(&message.author, channel.guild_id, Some(channel.id));
     let text = build_message_notification_body(message, true);
-    screen_reader_announcements().announce(if channel.is_private() {
+    ui_base::accessibility::announce(if channel.is_private() {
         tr!("Direct message from {authorName}: {messageText}", authorName = author, messageText = text)
     } else {
         tr!(

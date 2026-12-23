@@ -17,7 +17,7 @@ use ui_base::focus_ring::{set_rings_enabled, FocusRing, FocusRingScope};
 use ui_base::motion;
 use ui_base::overlay::dismiss_guard::was_pointer_down_inside;
 use ui_base::overlay::use_portal_host;
-use ui_base::scroller::Scroller;
+use ui_base::scroller::{ScrollOverflow, Scroller};
 use ui_base::state::live_resize::is_live_resizing;
 use ui_base::state::popouts;
 use view::prelude::*;
@@ -230,9 +230,17 @@ pub fn Header(
 
 /// What scrolls between header and footer. More for the scroller goes in `{..rest}`.
 #[component]
-pub fn Content(children: Node, class_name: Option<Str>, content_class_name: Option<Str>, no_padding: bool, #[rest] rest: Attrs) -> Node {
+pub fn Content(
+    children: Node,
+    class_name: Option<Str>,
+    content_class_name: Option<Str>,
+    no_padding: bool,
+    #[default(ScrollOverflow::Auto)] overflow: ScrollOverflow,
+    #[default(true)] show_track: bool,
+    #[rest] rest: Attrs,
+) -> Node {
     jsx! {
-        <Scroller key="modal-content-scroller" contentClassName={content_class_name} className={cx![styles::content, (no_padding, styles::contentNoPadding), class_name]}
+        <Scroller key="modal-content-scroller" overflow={overflow} showTrack={show_track} contentClassName={content_class_name} className={cx![styles::content, (no_padding, styles::contentNoPadding), class_name]}
             data-flx="app.modal.content.content" {..rest}>
             {children}
         </Scroller>

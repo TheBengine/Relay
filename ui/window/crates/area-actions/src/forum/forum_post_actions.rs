@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/forum/components/ForumPostActions.tsx
 
-use super::to_reaction_emoji;
+use crate::reactions::reaction_utils::to_reaction_emoji;
 use crate::threads::report_thread_action_error;
 use base::Permissions;
 use base::tr;
