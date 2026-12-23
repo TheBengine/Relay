@@ -52,6 +52,11 @@ pub struct FragmentNode {
     pub(crate) key: Option<Str>,
     pub(crate) children: Vec<Node>,
 }
+impl FragmentNode {
+    pub fn children(&self) -> &[Node] {
+        &self.children
+    }
+}
 
 pub struct PortalNode {
     pub(crate) key: Option<Str>,
@@ -184,6 +189,14 @@ impl Node {
     /// `child.type === C`.
     pub fn is<C: Component>(&self) -> bool {
         matches!(self, Node::Component(node) if std::ptr::eq(node.def, C::DEF))
+    }
+
+    /// Another making of the same component with equal props; `==` asks for the very same node.
+    pub fn is_like(&self, other: &Node) -> bool {
+        match (self, other) {
+            (Node::Component(a), Node::Component(b)) => std::ptr::eq(a.def, b.def) && (a.def.same)(&*a.props, &*b.props),
+            _ => false,
+        }
     }
 
     /// The texts of it, those in elements too: `textContent` before it is on the page.

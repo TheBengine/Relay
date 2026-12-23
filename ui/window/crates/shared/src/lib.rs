@@ -2,6 +2,8 @@
 
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
+pub mod avatar;
+pub mod confirm_modal;
 pub mod controls;
 pub mod direct_selection_origin;
 pub mod dnd_types;
@@ -17,3 +19,4 @@ pub mod use_hover;
 pub mod use_save_data;
 pub mod use_should_animate;
 pub mod use_text_overflow;
+pub mod user_tag;
