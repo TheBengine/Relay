@@ -62,8 +62,9 @@ fn user_profile_page(props: RouteProps) -> Node {
     Node::Empty
 }
 
-fn channels_layout(props: RouteProps, page: Node) -> Node {
-    match id(&props, "guildId") {
+/// The community is asked of the whole address: a layout's own piece of it names nothing once a channel follows.
+fn channels_layout(_: RouteProps, page: Node) -> Node {
+    match router::use_params().get("guildId").and_then(|id| Id::parse(id)) {
         Some(Id::ME) => slots::DM_LAYOUT.call(page),
         Some(guild) => jsx! { <GuildChannelRouter guild={guild}>{page}</GuildChannelRouter> },
         None => Node::Empty,
