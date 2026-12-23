@@ -1052,6 +1052,7 @@ dependencies = [
  "icons",
  "js-sys",
  "rx",
+ "serde",
  "ui-base",
  "view",
  "wasm-bindgen",

@@ -10,6 +10,7 @@ css.workspace = true
 host.workspace = true
 icons.workspace = true
 rx.workspace = true
+serde.workspace = true
 ui-base.workspace = true
 view.workspace = true
 js-sys.workspace = true
