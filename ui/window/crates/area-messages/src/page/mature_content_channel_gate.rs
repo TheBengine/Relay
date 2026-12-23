@@ -10,7 +10,7 @@ use ui::button::{Button, ButtonVariant};
 use ui::Trans;
 use view::prelude::*;
 
-fn agree(scope: AgreementScope, resolved: &ResolvedGateContext, channel: Option<Id>) {
+pub(crate) fn agree(scope: AgreementScope, resolved: &ResolvedGateContext, channel: Option<Id>) {
     let agreed = guild_mature_content_agree();
     match (scope, resolved.guild_id, resolved.scope_id.or(resolved.category_id)) {
         (AgreementScope::Guild, Some(guild), _) => agreed.agree_to_guild(guild),
