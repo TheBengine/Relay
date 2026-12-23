@@ -8,6 +8,7 @@ use crate::place::MediaPlace;
 use base::{tr, Str};
 use state::expressions::favorite_gif_commands::{add_favorite_gif_from_media, remove_favorite_gif_by_url, FavoriteGifFromMediaParams};
 use state::messaging::media_proxy_utils::strip_media_proxy_params;
+use shared::search_providers::ReverseImageSearchMenuItems;
 use state::slots::{MediaFavorite, MessageMenu, MEDIA_IS_FAVORITE, MESSAGE_MENU, TOGGLE_MEDIA_FAVORITE};
 use state::{Channel, Message};
 use std::rc::Rc;
@@ -128,6 +129,9 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
     } else {
         markdown::open_external_url(&menu.original_src);
     });
+    let is_picture = matches!(menu.kind, MediaKind::Image | MediaKind::Gif | MediaKind::Gifv);
+    let searchable = is_picture.then(|| menu.original_src.clone());
+    let search_close = on_close.clone();
     MESSAGE_MENU.call(MessageMenu {
         message,
         source_channel: menu.source_channel.clone(),
@@ -147,7 +151,12 @@ fn message_menu(menu: &Rc<MediaMenu>, message: Rc<Message>, on_close: Callback) 
                 <MenuItem onClick={open_link}>{labels.open_link}</MenuItem>
             </>
         }),
-        media_submenu: Some(jsx! { <FavoriteItems menu={menu.clone()} /> }),
+        media_submenu: Some(jsx! {
+            <>
+                <FavoriteItems menu={menu.clone()} />
+                {searchable.map(|url| jsx! { <ReverseImageSearchMenuItems imageUrl={url} onClose={search_close} /> })}
+            </>
+        }),
         hide_reply: menu.hide_reply,
     })
 }

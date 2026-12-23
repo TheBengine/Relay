@@ -29,20 +29,20 @@ pub fn FavoriteDMMenuItem(channel_id: Id, on_close: Callback) -> Node {
         let icon = jsx! { <FavoriteIcon filled={true} data-flx="ui.action-menu.items.channel-menu-items.favorite-channel-menu-item.favorite-icon" /> };
         let remove = move || {
             favorites().remove_channel(channel_id);
-            toast_commands::success(tr!("Channel removed from favorites"));
+            toast_commands::success(tr!("Channel removed from favourites"));
             on_close.run();
         };
-        return jsx! { <MenuItem icon={icon} onClick={remove}>{tr!("Unfavorite DM")}</MenuItem> };
+        return jsx! { <MenuItem icon={icon} onClick={remove}>{tr!("Unfavourite DM")}</MenuItem> };
     }
     let add = Callback::new(move |category: Option<Str>| {
         favorites().add_channel(channel_id, Id::ME, category);
-        toast_commands::success(tr!("Channel added to favorites"));
+        toast_commands::success(tr!("Channel added to favourites"));
         on_close.run();
     });
     let categories = favorites().sorted_categories();
     if categories.is_empty() {
         let icon = jsx! { <FavoriteIcon data-flx="ui.action-menu.items.channel-menu-items.favorite-channel-menu-item.favorite-icon--2" /> };
-        return jsx! { <MenuItem icon={icon} onClick={move || add.call(None)}>{tr!("Favorite DM")}</MenuItem> };
+        return jsx! { <MenuItem icon={icon} onClick={move || add.call(None)}>{tr!("Favourite DM")}</MenuItem> };
     }
     let list = move |()| {
         let items = categories.iter().map(|category| {
@@ -51,10 +51,10 @@ pub fn FavoriteDMMenuItem(channel_id: Id, on_close: Callback) -> Node {
         });
         jsx! {
             <MenuGroup>
-                <MenuItem onClick={with!((add) move || add.call(None))}>{tr!("Uncategorized")}</MenuItem>
+                <MenuItem onClick={with!((add) move || add.call(None))}>{tr!("Uncategorised")}</MenuItem>
                 {items.collect::<Vec<_>>()}
             </MenuGroup>
         }
     };
-    jsx! { <SubMenu label={tr!("Favorite DM")} render={list} /> }
+    jsx! { <SubMenu label={tr!("Favourite DM")} render={list} /> }
 }
