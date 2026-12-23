@@ -38,14 +38,43 @@ line in the release notes, which the GitHub release check reads.
 2. Build, sign and stage the update as described in
    [publisher-setup.md](publisher-setup.md). The installer is named
    `Relay-<version>-<build identifier>-Setup.exe`.
-3. Tag the release `v<version>`, for example `v1.0.1`. A test build that goes
+3. Let a few people try it first; see below.
+4. Tag the release `v<version>`, for example `v1.0.1`. A test build that goes
    out ahead of a release may be tagged `v1.1.0-beta.1` or `v1.1.0-rc.1` and
    marked as a prerelease on GitHub. Any other suffix is ignored by the client's
    release check.
-4. Publish a full release (not a prerelease) as GitHub's *Latest* release.
+5. Publish a full release (not a prerelease) as GitHub's *Latest* release.
    The download links in the README and GUIDE point at
    `releases/latest/download/...`, which GitHub serves only from the newest full
    release.
+
+## Trying a version before everybody gets it
+
+Settings → Updates has the switch **Get new versions early**, off by default.
+Relay on those PCs also reads the feed `updates/early/` and takes whichever of
+the two is newest. Nobody else reads it. It is signed with the same keys, and if
+it is empty or out of date the ordinary updates go on as before.
+
+1. Build the installer once, from `main`, with its final version number.
+2. Publish it on GitHub as a **prerelease** tagged `v<version>-beta.1`, and stage
+   the feed with `publish-updates.py publish --channel early`.
+3. Let it run for a day or two. Found a fault? Fix it on `main`, raise the
+   version or build it anew, and start over with `-beta.2`.
+4. Publish the same installer, unchanged, with `--channel beta`, the feed
+   everybody reads. The script refuses a build that was not tried early. For an
+   urgent fix there is `--without-trial`. Those who tried it already have it and
+   download nothing.
+
+The feed `beta` got its name before there were trials; every installed Relay
+reads it, so it keeps it. Somebody on 2.0.12 or older has no switch yet and
+installs the first trial version by hand from its prerelease page. A trial
+version cannot be taken back by the updater: to leave it, install the ordinary
+version by hand or wait for the next one.
+
+On the `gh-pages` branch the early installer has its own row in
+`.github/large-targets.json`. `materialize-targets.py` there must accept paths
+under `updates/early/` before the first trial, and the whole site must stay
+below 1 GiB, which is about three installers.
 
 ## Moving from the 0.10.0 previews
 

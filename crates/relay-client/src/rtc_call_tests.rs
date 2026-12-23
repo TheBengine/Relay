@@ -328,8 +328,8 @@ async fn actual_share_does_not_freeze_behind_a_relay() {
             diagnostics.sent.map(|sent| (sent.width, sent.height)), diagnostics.adaptive_output.unwrap_or_default(),
         );
         // While a friend joins, a full picture has to get through the slow line
-        // first. That takes up to 20 s.
-        if part > 5 {
+        // first. That takes up to 10 s.
+        if part > 2 {
             waits.push(gap);
         }
     }

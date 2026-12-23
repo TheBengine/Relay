@@ -23,6 +23,7 @@ pub const IN_PROGRESS: &str = "relay-migration.json";
 pub const LOCATION_ENV: &str = "RELAY_DATA_LOCATION";
 pub(crate) const PROFILE_BETA_UPDATE_CACHE: &str = "updates";
 pub(crate) const PROFILE_STABLE_UPDATE_CACHE: &str = "updates-stable";
+pub(crate) const PROFILE_EARLY_UPDATE_CACHE: &str = "updates-early";
 const VERSION: u32 = 1;
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_ATTEMPTS: u32 = 3;
@@ -262,12 +263,13 @@ enum Layout<'a> {
 fn root_level_config_item(name: &str) -> bool {
     name == "host-moves" || name.starts_with("host-locator-")
 }
-const RESERVED_TOP: [&str; 7] = [
+const RESERVED_TOP: [&str; 8] = [
     "config",
     "server-data",
     "replica-copies",
     PROFILE_BETA_UPDATE_CACHE,
     PROFILE_STABLE_UPDATE_CACHE,
+    PROFILE_EARLY_UPDATE_CACHE,
     MARKER,
     IN_PROGRESS,
 ];
@@ -323,6 +325,7 @@ impl<'a> Layout<'a> {
                     IN_PROGRESS,
                     PROFILE_BETA_UPDATE_CACHE,
                     PROFILE_STABLE_UPDATE_CACHE,
+                    PROFILE_EARLY_UPDATE_CACHE,
                 ]
                 .contains(&top.as_str()))
                 .then(|| rel.to_path_buf())

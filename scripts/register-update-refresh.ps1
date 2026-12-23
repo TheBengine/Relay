@@ -19,7 +19,7 @@ param(
     [Parameter(Mandatory)] [string] $Work,
     [Parameter(Mandatory)] [string] $Pages,
     [string] $Python = (Get-Command python -ErrorAction Stop).Source,
-    [ValidateSet('beta', 'stable')] [string] $Channel = 'beta'
+    [ValidateSet('early', 'beta', 'stable')] [string] $Channel = 'beta'
 )
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot 'refresh-update-metadata.py'

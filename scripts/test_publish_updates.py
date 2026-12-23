@@ -90,6 +90,19 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaises(publisher.PublisherError):
             publisher.decode(b'{"version":1,"version":2}')
 
+    def test_everybody_gets_the_build_that_was_tried_early(self):
+        tried = {**self.release, 'channel': 'early', 'notes': 'For those who try it first.',
+                 'installer_target': 'windows-x64/early/Relay-0.10.0-20261025120000-Setup.exe'}
+        publisher.validate_release(tried, None)
+        early = {'metadata_version': 3, 'release': tried}
+        publisher.require_trial(self.release, early)
+        for candidate, channel in [(self.release, None), ({**self.release, 'installer_sha256': '0' * 64}, early),
+                                   ({**self.release, 'sequence': '20261026120000'}, early)]:
+            with self.assertRaisesRegex(publisher.PublisherError, '--without-trial'):
+                publisher.require_trial(candidate, channel)
+        _, metadata = publisher.prepare_metadata(self.root, self.online, tried, 1, self.now)
+        self.assertIn('windows-x64/early/release.json', publisher.decode(metadata['targets.json'])['signed']['targets'])
+
     def test_a_release_can_only_be_built_from_main(self):
         with tempfile.TemporaryDirectory() as folder:
             github, pc = Path(folder, 'github'), Path(folder, 'pc')

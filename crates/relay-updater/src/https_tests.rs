@@ -268,7 +268,7 @@ async fn cancelling_actual_https_metadata_wait_preserves_checkpoint_and_releases
         .lock()
         .unwrap()
         .insert("/metadata/timestamp.json".into(), Response::Hold);
-    let mut worker = Worker::new(server.engine(&fixture, dir.path()));
+    let mut worker = Worker::new(server.engine(&fixture, dir.path()), None);
     let operation = engine.clone();
     let transport = server.transport(&fixture);
     worker
