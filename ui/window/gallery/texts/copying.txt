@@ -1,0 +1,112 @@
+// The body of a function that both sides of the gallery run: makes up rows of messages with a selection in them, and
+// messages, from a number. The same number gives the same.
+let state = 1;
+const random = () => {
+	state = (state + 0x6d2b79f5) | 0;
+	let t = Math.imul(state ^ (state >>> 15), 1 | state);
+	t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+	return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const chance = (of) => random() < of;
+const upTo = (n) => Math.floor(random() * n);
+const pick = (list) => list[upTo(list.length)];
+const several = (n, make) => Array.from({length: upTo(n + 1)}, make);
+const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+const words = ['hello', 'Alex', 'a.b*c', 'ünïcode', '👩‍🚀', '—', '-', '10:42', '[10:42]', 'x  y', '\u00a0', '\n', ' ', 'Today at 10:42', 'Kim (x)', ':', 'æøå', '\t', '\r\n', 'end.', '1 < 2', '$1'];
+const text = (n = 5) => several(n, () => pick(words)).join(pick(['', ' ', ' ', '\n']));
+const users = ['Alex', 'Kim (x)', 'a.b*c', ' Two  words ', 'ünïcode', '[mod]', ''];
+const times = ['10:42', 'Today at 10:42', '[10:42]', '01/02/2026, 10:42', '10:42 PM', ''];
+const emoji = () => `<img data-message-emoji="true" alt="${pick([':party:', '😀', ''])}">`;
+const hidden = (inner) => `<span ${pick(['aria-hidden="true"', 'data-message-copy-hidden="true"', 'data-message-copy-hidden="true" aria-hidden="true"'])}>${inner}</span>`;
+const piece = (depth) => {
+	const inner = () => (depth > 0 ? several(3, () => piece(depth - 1)).join(pick(['', '\n', ' '])) : escape(text(2)));
+	switch (upTo(9)) {
+		case 0: return emoji();
+		case 1: return hidden(inner());
+		case 2: return `<strong>${inner()}</strong>`;
+		case 3: return `<div>${inner()}</div>`;
+		case 4: return `<div data-message-copy-block="true" data-message-copy-text="${escape(text(4))}">${inner()}</div>`;
+		case 5: return `<div data-message-copy-block="true" data-message-copy-table="true" data-message-copy-text="| a | b |&#10;| - | - |"><table><tbody>${several(3, () => `<tr>${several(3, () => `<td>${inner()}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+		case 6: return `<time>${pick(times)}</time>`;
+		default: return escape(text());
+	}
+};
+const body = () => several(5, () => piece(2)).join(pick(['', '\n']));
+const user = (extra = '') => `<span data-user-id="1">${pick(users)}${extra}</span>`;
+const time = () => `<time>${chance(0.4) ? hidden(pick([' — ', '— ', '['])) : pick(['', ' — ', '— ', '- '])}${pick(times)}${chance(0.1) ? hidden(']') : ''}</time>`;
+const row = (id) => {
+	const start = chance(0.6), compact = chance(0.35);
+	const head = compact
+		? `${chance(0.8) ? time() : ''}<span data-compact-message-prefix="${chance(0.9)}">${chance(0.4) ? emoji() : ''}${user(pick(['', ': ', ' :']))}${pick(['', ': '])}</span>${chance(0.2) ? time() : ''}`
+		: start || chance(0.1) ? `<h3>${chance(0.2) ? hidden(text(1)) : ''}${user()}${pick(['', ' ', '\n'])}${chance(0.2) ? '<span>BOT</span>' : ''}${chance(0.9) ? time() : ''}</h3>` : chance(0.5) ? hidden(time()) : '';
+	return `<div data-message-id="${id}" data-is-group-start="${start}">${head}<div>${body()}</div></div>`;
+};
+const boundary = (range, root, end) => {
+	const nodes = [];
+	const walk = (node) => { nodes.push(node); node.childNodes.forEach(walk); };
+	walk(root);
+	const texts = nodes.filter((node) => node.nodeType === 3 && node.data);
+	const node = chance(0.6) && texts.length ? pick(texts) : pick(nodes);
+	const length = node.nodeType === 3 ? node.data.length : node.childNodes.length;
+	let at = chance(0.3) ? (end ? length : 0) : upTo(length + 1);
+	// Never between the halves of a character: no caret stops there.
+	if (node.nodeType === 3 && /[\udc00-\udfff]/.test(node.data[at] ?? '')) at++;
+	range[end ? 'setEnd' : 'setStart'](node, at);
+};
+const page = (seed) => {
+	state = seed;
+	const root = document.createElement('div'), ids = Array.from({length: 1 + upTo(5)}, (_, i) => String(1000 + i));
+	const between = () => (chance(0.2) ? pick(['<div role="separator">1 February</div>', ' ', '<hr>', '<section></section>']) : '');
+	let html = '', open = false;
+	for (const id of ids) {
+		if (chance(0.4)) { html += open ? '</section>' : '<section>'; open = !open; }
+		html += between() + row(id);
+	}
+	root.innerHTML = html + between();
+	const range = document.createRange();
+	if (chance(0.15)) range.selectNodeContents(root);
+	else {
+		const other = document.createRange();
+		boundary(range, root, false); boundary(other, root, true);
+		if (range.comparePoint(other.endContainer, other.endOffset) < 0) { const [node, at] = [range.startContainer, range.startOffset]; range.setStart(other.endContainer, other.endOffset); range.setEnd(node, at); }
+		else range.setEnd(other.endContainer, other.endOffset);
+	}
+	const plaintexts = chance(0.5) ? Object.fromEntries(ids.filter(() => chance(0.8)).map((id) => [id, text(4)])) : null;
+	return {root, range, plaintexts};
+};
+
+const marked = ['**bold**', '*it*', '`code`', '||secret||', '# Title', '\n', '- one\n- two', '> quote', '```js\nlet a = 1;\n```', '<@1000000000000000001>', '<@9>', '<#3000000000000000001>', '<#77>', '<@&2000000000000000001>', '<:party:123456789012345678>', '<a:dance:223456789012345678>', '[named](https://example.com/named)', 'https://example.com/a?b=c', 'https://example.com/a/', '<https://example.com/x>', '@everyone', '<t:1700000000:f>', '😀', ':smile:', '~~gone~~', '__under__', '1. a\n2. b', '| a | b |\n| - | - |\n| 1 | 2 |', 'plain words', ' ', '\u00a0'];
+const markdown = () => several(5, () => pick(marked)).join(pick(['', ' ', '\n', '\n\n']));
+const url = () => pick(['https://example.com/a?b=c', 'https://example.com/a', 'https://example.com/a/', 'https://example.com/named', 'HTTPS://Example.com/x', 'not a url', 'https://media.example.com/1.png']);
+const maybe = (make) => (chance(0.4) ? make() : undefined);
+const media = () => ({url: url(), width: 10, height: 10, flags: 0, ...(chance(0.4) ? {description: text(2)} : {})});
+const plain = (object) => JSON.parse(JSON.stringify(object));
+const embed = (depth) => ({
+	id: String(upTo(1e9)), type: pick(['rich', 'link', 'image', 'video', 'gifv', 'bluesky', 'article']),
+	url: maybe(url), title: maybe(markdown), description: maybe(markdown), timestamp: maybe(() => '2026-02-01T10:42:00.000Z'),
+	color: maybe(() => 255), author: maybe(() => ({name: markdown(), url: maybe(url)})), provider: maybe(() => ({name: text(2)})),
+	footer: maybe(() => ({text: markdown()})), fields: maybe(() => several(3, () => ({name: markdown(), value: markdown(), inline: chance(0.5)}))),
+	image: maybe(media), thumbnail: maybe(media), video: maybe(media), audio: maybe(media),
+	children: depth > 0 ? maybe(() => several(2, () => embed(depth - 1))) : undefined,
+});
+const attachment = (_, i) => ({id: String(10 + i), filename: pick(['a.png', 'notes  1.txt', 'x']), title: maybe(() => text(2)), description: maybe(() => text(2)), size: 10, url: url(), proxy_url: url(), content_type: 'image/png', flags: 0});
+const sticker = (_, i) => ({id: String(20 + i), name: pick(['wave', ' two  words ', '']), animated: false, format_type: 1});
+const channels = () => several(2, () => ({id: '77', guild_id: '5', name: 'elsewhere', type: 0}));
+const inside = () => ({content: markdown(), embeds: several(2, () => embed(1)), attachments: several(2, attachment)});
+const message = (seed) => {
+	state = seed;
+	return plain({
+		id: '1467000000000000000', channel_id: '3000000000000000001', author: {id: '1000000000000000001', username: 'alex', discriminator: '0001', global_name: 'Alex', avatar: null, flags: 0},
+		type: pick([0, 0, 0, 19]), flags: pick([0, 0, 0, 4]), pinned: false, mention_everyone: false, tts: false, timestamp: '2026-02-01T10:42:00.000Z', edited_timestamp: null,
+		mentions: [], mention_roles: [], mention_channels: maybe(channels), stickers: several(2, sticker), ...inside(),
+		message_snapshots: maybe(() => several(2, () => ({...inside(), type: 0, flags: 0, timestamp: '2026-02-01T10:42:00.000Z', stickers: maybe(() => several(2, sticker)), mention_channels: maybe(channels)}))),
+	});
+};
+const places = (seed) => {
+	state = seed;
+	let top = upTo(200) - 100;
+	const candidates = Array.from({length: upTo(9)}, (_, i) => { const height = chance(0.1) ? 0 : 10 + upTo(200); const at = {messageId: String(i + 1), top, bottom: top + height, height}; top += height + upTo(20); return at; });
+	return {candidates, top: 0, bottom: 50 + upTo(400)};
+};
+return {page, message, places};

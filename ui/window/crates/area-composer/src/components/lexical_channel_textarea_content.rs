@@ -326,7 +326,7 @@ pub fn LexicalChannelTextareaContent(
     let on_arrow_up = use_callback(is_channel, move |(): ()| {
         rx::untracked(|| {
             if keyboard_mode().enabled() {
-                bus::FOCUS_BOTTOMMOST_MESSAGE.dispatch(());
+                bus::FOCUS_BOTTOMMOST_MESSAGE.dispatch(channel_id);
                 return true;
             }
             let last = messaging_messages().get_last_editable_message(channel_id).filter(|_| is_channel);

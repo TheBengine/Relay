@@ -41,6 +41,7 @@ pub fn StickerItem(
                 source_channel: source_channel.clone(),
                 on_delete: on_delete.clone(),
                 on_close,
+                link_url: None,
                 inline_media_items: None,
                 inline_sticker_items: Some(items),
                 media_submenu: None,

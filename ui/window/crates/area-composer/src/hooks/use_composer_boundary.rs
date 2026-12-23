@@ -32,7 +32,7 @@ pub fn use_composer_boundary(channel_id: Id, has_attachments: bool, has_pending_
         let has_changed = previous.get() != (has_attachments, has_pending_sticker);
         let has_more_after = || rx::untracked(|| messaging_messages().get_messages(channel_id).has_more_after);
         if was_at_bottom.get() && has_changed && has_more_after() {
-            bus::FORCE_JUMP_TO_PRESENT.dispatch(());
+            bus::FORCE_JUMP_TO_PRESENT.dispatch(channel_id);
         }
         previous.set((has_attachments, has_pending_sticker));
         if let Some(scroller) = get_active_message_scroller() {

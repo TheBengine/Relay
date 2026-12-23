@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub use crate::{avatar::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
 use state::guild::guild_count::GuildCounts;
-use state::user::locale_utils::get_formatting_locale;
-pub use crate::avatar::StatusAwareAvatar;
 pub use crate::avatar_stack::AvatarStack;
+use state::user::locale_utils::get_formatting_locale;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel};
 use std::rc::Rc;
-use ui_base::motion::{Initial, Target, Transition, Val};
 use view::prelude::*;
 
 /// `flxElementClassName` puts it before the classes of every element of our own.
@@ -20,72 +19,10 @@ pub fn LongPressable(on_long_press: Option<Callback>, disabled: bool, children: 
     jsx! { <div {..rest} data-long-press-owner={owns.then_some("true")}>{children}</div> }
 }
 
-/// ui-base: `createAnimeFlxElement(tag)`; `motion` has no elements of our own names. Shows the end of each movement at once.
-#[component]
-pub fn AnimeFlx(
-    tag: &'static str,
-    from: Option<Initial>,
-    to: Target,
-    leave: Option<Target>,
-    tween: Transition,
-    #[default(Style::new())] style: Style,
-    class_name: Str,
-    children: Node,
-    #[rest] rest: Attrs,
-) -> Node {
-    let _ = (from, leave, tween);
-    let mut shown = style;
-    for name in ["opacity", "border-radius"] {
-        shown = match to.get(name) {
-            Some(Val::Num(value)) => shown.with(name, *value),
-            Some(Val::Text(value)) => shown.with(name, value),
-            _ => shown,
-        };
-    }
-    match (to.get("scale"), to.get("translateY")) {
-        (Some(Val::Num(scale)), _) => shown = shown.with("transform", format!("scale({scale})")),
-        (_, Some(Val::Text(y))) => shown = shown.with("transform", format!("translateY({y})")),
-        _ => {}
-    }
-    let attrs = rest.set("class", cx![FLX, class_name]).set("style", shown);
-    Node::element(tag, None, attrs, vec![children])
-}
-
-/// ui: features/ui/components/MentionBadge.tsx `MentionBadge size="small"`
+/// `MentionBadge size="small"`
 #[component]
 pub fn SmallMentionBadge(mention_count: u32) -> Node {
-    use css::MentionBadge as styles;
-    jsx! { <>{(mention_count > 0).then(|| jsx! {
-        <div className={cx![styles::badge, styles::badgeSmall]} data-flx="ui.mention-badge.badge">{format_mention_count(mention_count)}</div>
-    })}</> }
-}
-
-/// ui: features/ui/components/MentionBadge.tsx
-#[component]
-pub fn MentionBadgeAnimated(mention_count: u32, #[default("medium")] size: &'static str) -> Node {
-    use css::MentionBadge as styles;
-    let badge = (mention_count > 0).then(|| jsx! {
-        <AnimeFlx tag="flx-ui-mention-badge-surface" className={styles::animatedWrapper}
-            from={Initial::from(ui_base::target! { "opacity" => 0, "scale" => 0.85 })}
-            to={ui_base::target! { "opacity" => 1, "scale" => 1 }}
-            tween={Transition::spring(500.0, 22.0)} data-flx="ui.mention-badge.mention-badge-animated.animated-wrapper">
-            <div className={cx![styles::badge, if size == "small" { styles::badgeSmall } else { styles::badgeMedium }]}
-                data-flx="ui.mention-badge.badge">
-                {format_mention_count(mention_count)}
-            </div>
-        </AnimeFlx>
-    });
-    jsx! { <>{badge}</> }
-}
-fn format_mention_count(count: u32) -> String {
-    match count {
-        100..=999 => "99+".into(),
-        1000.. => {
-            let options = r#"{"notation":"compact","maximumFractionDigits":0}"#;
-            base::time::local_number(count.into(), &get_formatting_locale(), options).replace(char::is_whitespace, "")
-        }
-        _ => base::numbers::number(count.into()),
-    }
+    jsx! { <crate::mention_badge::MentionBadge mentionCount={mention_count} size="small" /> }
 }
 
 /// area-community: features/guild/components/GuildAcronym.tsx; state: GuildAcronymUtils.ts (without measuring wide letters)
@@ -145,17 +82,6 @@ pub fn SkeletonLine(width: Option<&'static str>, height: Option<&'static str>) -
             style={style! { "--skeleton-width" => width, "--skeleton-height" => height }}
             data-flx="app.skeleton.skeleton-line.flx-skeleton-line" />
     }
-}
-
-/// ui: features/ui/action_menu/MenuGroup.tsx
-#[component]
-pub fn MenuGroup(children: Node, #[rest] rest: Attrs) -> Node {
-    jsx! { <div role="group" {..rest}>{children}</div> }
-}
-/// ui: features/ui/action_menu/MenuItem.tsx
-#[component]
-pub fn MenuItem(icon: Node, children: Node, #[rest] rest: Attrs) -> Node {
-    jsx! { <div role="menuitem" {..rest}>{children}{icon}</div> }
 }
 
 /// `<ChannelIcon channel={{type: ChannelTypes.GUILD_VOICE}} />`

@@ -162,10 +162,10 @@ fn emails_only(context: &RouteContext) -> Entered {
 }
 
 fn open_invite(code: &str) {
-    slots::OPEN_DEEP_LINK.call(format!("/invite/{code}").into());
+    slots::ACCEPT_INVITE.call(code.to_owned().into());
 }
 fn open_theme(id: &str) {
-    slots::OPEN_DEEP_LINK.call(format!("/theme/{id}").into());
+    slots::OPEN_SHARED_THEME.call(id.to_owned().into());
 }
 
 /// Relay has one page for all of it, which reads the address itself.
