@@ -16,6 +16,21 @@ pub fn register() {
     state::slots::MESSAGE_ATTACHMENTS.fill(message::message_attachments::message_attachments);
     state::slots::MEDIA_VIEWER.fill(|()| view::jsx! { <viewer::media_viewer_modal::MediaViewerModal /> });
     state::slots::MEDIA_VIEWER_IS_OPEN.fill(|()| rx::untracked(|| media::media_viewer::media_viewer().is_open()));
+    state::slots::SHOW_LOCAL_PICTURE.fill(|state::slots::LocalMedia { src, width, height, filename }| {
+        let item = messaging::media_viewer_item_utils::MediaViewerItem {
+            original_src: src.clone(),
+            src,
+            natural_width: width,
+            natural_height: height,
+            filename: Some(filename),
+            ..Default::default()
+        };
+        media::media_viewer::media_viewer().open(vec![item], 0, Default::default());
+    });
+    state::slots::LOCAL_VIDEO.fill(|state::slots::LocalMedia { src, width, height, .. }| {
+        let natural = Some(ui::utils::dimension_utils::MediaDimensions { width, height });
+        view::jsx! { <media::embed_video::EmbedVideo embed_url={src.clone()} src={src} natural={natural} place={place::MediaPlace::default()} /> }
+    });
 }
 
 /// Reads what the last visit left behind. Runs once, after `register`.
