@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/messaging/events/*.ts, except reactions and polls
 
 #[allow(unused_imports)] // a store's own method goes first
-use crate::channel::awaited::*;
 use crate::live::news::{tell, News};
 use crate::*;
 use base::wire::{self, Field, Member, User};

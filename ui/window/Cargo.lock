@@ -921,6 +921,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "css",
+ "editor",
  "host",
  "icons",
  "indexmap",

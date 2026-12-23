@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/read_state/state/read_states/shared.ts
 
-use crate::Message;
 use base::wire::{self, When};
 use base::{Id, Str};
 use std::cmp::Ordering;
 use std::future::Future;
-use std::rc::Rc;
 
 pub const ACK_BATCH_DELAY_MS: f64 = 3000.0;
 
@@ -84,41 +82,6 @@ pub(crate) fn in_background(work: impl Future<Output = ()> + 'static) {
     } else {
         let _ = Box::pin(work).as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
     }
-}
-
-/// What the counting needs to know of the messages of a channel that are loaded.
-#[derive(Clone, Debug, Default)]
-pub struct LoadedMessages {
-    /// `toArray()`, the oldest first.
-    pub list: Vec<Rc<Message>>,
-    /// What `forEachBuffered` goes through: those kept on both sides too.
-    pub buffered: Vec<Rc<Message>>,
-    pub has_more_before: bool,
-    pub has_newest_messages: bool,
-    pub jump_destination_id: Option<Id>,
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static MESSAGES_IN_TEST: std::cell::RefCell<std::collections::HashMap<Id, LoadedMessages>> = Default::default();
-}
-
-// STUB
-pub(crate) fn get_messages(channel_id: Id) -> LoadedMessages {
-    get_messages_including_deferred(channel_id).unwrap_or_default()
-}
-
-// STUB
-pub(crate) fn get_messages_including_deferred(_channel_id: Id) -> Option<LoadedMessages> {
-    #[cfg(test)]
-    return MESSAGES_IN_TEST.with_borrow(|all| all.get(&_channel_id).cloned());
-    #[cfg(not(test))]
-    None
-}
-
-// STUB
-pub(crate) fn is_reconciling_seeded_window(_channel_id: Id) -> bool {
-    false
 }
 
 /// 0 for none.

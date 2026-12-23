@@ -3,7 +3,6 @@
 
 //! Which channels are read as their messages come: the open one, looked at and scrolled to its end.
 
-use crate::channel::dimension::dimension;
 use crate::notification::auto_ack_visibility::{
     is_guild_voice_like_channel_type, is_text_chat_visible_for_auto_ack, TextChatVisibleForAutoAckOptions,
 };
@@ -15,6 +14,7 @@ use base::Id;
 use host::log::Logger;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use ui_base::state::dimension::dimension;
 
 const LOGGER: Logger = Logger::new("AutoAck");
 

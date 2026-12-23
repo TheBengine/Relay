@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-pub mod awaited;
 pub mod channel;
 pub mod channel_chat_reveal;
 pub mod channel_commands;
@@ -17,7 +16,6 @@ pub mod channel_sticker;
 pub mod channel_utils;
 pub mod channels;
 pub mod content_warning_utils;
-pub mod dimension;
 pub mod group_dm_utils;
 pub mod link_channel_commands;
 pub mod private_channel_commands;

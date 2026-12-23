@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/channel/events/*.ts
 
 #[allow(unused_imports)] // a store's own method goes first
-use crate::channel::awaited::*;
 use crate::channel::channel_delete::cleanup_channel_local_state;
 use crate::live::news::{tell, News};
 use crate::*;

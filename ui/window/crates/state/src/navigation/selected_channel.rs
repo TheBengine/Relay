@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/navigation/state/SelectedChannel.ts
 
 #[allow(unused_imports)]
-use crate::channel::awaited::*;
 use crate::navigation::navigation::{navigation, NavigationMode};
 use crate::navigation::router_utils;
 use crate::{channels, favorites};
