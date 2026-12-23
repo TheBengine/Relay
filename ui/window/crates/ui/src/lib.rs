@@ -38,7 +38,9 @@ pub mod warning_alert;
 
 pub use button::{Button, ButtonVariant};
 pub use i18n::Trans;
-pub use pending::{FocusRing, ScrollAxis, Scroller, Tooltip};
-pub use ui_base::{accessibility, dnd, floating, hooks, motion, overlay, popover, scroller, theme, virtual_list};
+pub use ui_base::focus_ring::FocusRing;
+pub use ui_base::scroller::{ScrollAxis, ScrollOverflow, Scroller};
+pub use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
+pub use ui_base::{accessibility, dnd, floating, hooks, motion, focus_ring, overlay, popover, scroller, theme, tooltip, virtual_list};
 
 pub mod utils;

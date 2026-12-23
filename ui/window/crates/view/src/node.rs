@@ -181,6 +181,22 @@ impl Node {
         matches!(self, Node::Empty)
     }
 
+    /// `child.type === C`.
+    pub fn is<C: Component>(&self) -> bool {
+        matches!(self, Node::Component(node) if std::ptr::eq(node.def, C::DEF))
+    }
+
+    /// The texts of it, those in elements too: `textContent` before it is on the page.
+    /// What a component would show is not known.
+    pub fn text(&self) -> String {
+        match self {
+            Node::Text(text) => text.to_string(),
+            Node::Element(node) => node.children.iter().map(Node::text).collect(),
+            Node::Fragment(node) => node.children.iter().map(Node::text).collect(),
+            _ => String::new(),
+        }
+    }
+
     pub fn key(&self) -> Option<&Str> {
         match self {
             Node::Empty | Node::Text(_) => None,
@@ -222,11 +238,6 @@ impl Node {
             })),
             other => other.clone(),
         }
-    }
-
-    /// `element.type === C`.
-    pub fn is<C: Component>(&self) -> bool {
-        matches!(self, Node::Component(node) if std::ptr::eq(node.def, C::DEF))
     }
 
     /// The only child of a fragment with one child, else the node itself: `Children.only`.
