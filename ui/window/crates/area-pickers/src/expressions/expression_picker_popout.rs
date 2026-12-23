@@ -3,12 +3,17 @@
 
 use crate::channel::emoji_picker::emoji_picker::EmojiPicker;
 use crate::channel::emoji_picker::emoji_picker_constants::{EMOJI_GRID_SCROLLER_PADDING_WIDTH, EMOJI_GRID_TRACK_WIDTH};
+use crate::channel::pickers::gif::gif_picker::GifPicker;
+use crate::channel::pickers::memes::memes_picker::MemesPicker;
+use crate::channel::sticker_picker::stickers_picker::StickersPicker;
 use base::{tr, Id};
 use css::ExpressionPickerPopout as styles;
 use host::storage::keys::UI_EXPRESSION_PICKER_SIZE;
-use state::component_bus::ExpressionTab;
+use state::component_bus::{ExpressionTab, STICKER_SELECT};
 use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
+use state::expressions::guild_sticker::GuildSticker;
+use state::expressions::sticker_send_utils::{set_pending_sticker, should_set_pending_sticker};
 use state::{expression_picker, runtime_config};
 use std::rc::Rc;
 use ui::tabs::tab_keyboard_navigation::{get_next_tab_index, get_tab_navigation_direction, TabListOrientation};
@@ -38,6 +43,11 @@ pub fn ExpressionPickerHeaderPortal(children: Node) -> Node {
     use_context(&EXPRESSION_PICKER_HEADER).map(|header| portal(children, &header)).into_node()
 }
 
+/// Whether there is such a head.
+pub fn use_has_expression_picker_header() -> bool {
+    use_context(&EXPRESSION_PICKER_HEADER).is_some()
+}
+
 pub const ALL_TABS: &[ExpressionTab] =
     &[ExpressionTab::Gifs, ExpressionTab::Memes, ExpressionTab::Stickers, ExpressionTab::Emojis];
 
@@ -60,6 +70,14 @@ fn resize_label(edge: ResizeEdge) -> Str {
         ResizeEdge::TopRight => tr!("Resize expression picker from top right"),
         ResizeEdge::BottomLeft => tr!("Resize expression picker from bottom left"),
         ResizeEdge::BottomRight => tr!("Resize expression picker from bottom right"),
+    }
+}
+
+fn select_sticker(channel_id: Id, sticker: Rc<GuildSticker>) {
+    if rx::untracked(|| should_set_pending_sticker(channel_id)) {
+        set_pending_sticker(channel_id, &sticker);
+    } else {
+        STICKER_SELECT.dispatch(sticker);
     }
 }
 
@@ -156,7 +174,19 @@ pub fn ExpressionPickerPopout(
             <EmojiPicker channelId={channel_id} roleIconGuildId={role_icon_guild_id} usageHistory={usage_history}
                 handleSelect={handle_emoji_select} />
         },
-        _ => Node::Empty,
+        Some(ExpressionTab::Gifs) => jsx! { <GifPicker onClose={on_close} /> },
+        Some(ExpressionTab::Memes) => jsx! { <MemesPicker onClose={on_close} /> },
+        Some(ExpressionTab::Stickers) => {
+            let select = move |(sticker, shift): (Rc<GuildSticker>, bool)| {
+                let Some(channel_id) = channel_id else { return };
+                select_sticker(channel_id, sticker);
+                if let Some(on_close) = on_close.as_ref().filter(|_| !shift) {
+                    on_close.run();
+                }
+            };
+            jsx! { <StickersPicker channelId={channel_id} handleSelect={select} /> }
+        }
+        None => Node::Empty,
     };
     let body = jsx! {
         <div ref={container}

@@ -5,6 +5,6 @@
 pub mod channel;
 pub mod expressions;
 pub mod menus;
+mod slots;
 
-/// Fills the slots this area owns. Runs once, before anything is drawn.
-pub fn register() {}
+pub use slots::register;

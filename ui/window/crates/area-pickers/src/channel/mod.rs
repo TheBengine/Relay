@@ -3,3 +3,4 @@
 pub mod emoji_picker;
 pub mod pickers;
 pub mod shared;
+pub mod sticker_picker;

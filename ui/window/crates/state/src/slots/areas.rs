@@ -149,6 +149,10 @@ crate::slots! {
     /// Above the first message of a thread.
     pub THREAD_WELCOME_SECTION(Rc<Channel>) -> Node;
 
+    // P5 area-media
+    /// `downloadFile`: saves what stands at an address (`data:` too) under a name.
+    pub SAVE_FILE(SaveFile);
+
     // P7 area-composer
     /// Takes files dropped on or pasted into the messages of a channel.
     pub UPLOAD_MANAGER(UploadManager) -> Node;
@@ -393,6 +397,11 @@ pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
 }
+#[derive(Clone, PartialEq, Debug)]
+pub struct SaveFile {
+    pub src: Str,
+    pub name: Str,
+}
 #[derive(Clone)]
 pub struct GifPick {
     pub title: Str,
@@ -604,7 +613,7 @@ pub struct EmojiMenu {
     pub guild: Option<Id>,
     pub channel: Option<Id>,
     pub message: Option<Id>,
-    pub event: web_sys::MouseEvent,
+    pub event: view::MouseEvent,
 }
 /// Somebody of a community, where a list shows them.
 #[derive(Clone)]

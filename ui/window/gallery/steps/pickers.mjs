@@ -20,7 +20,7 @@ export default {
 		...open, `hover ${emoji('wave~1')} >> nth=0`, 'wait 200', 'mouse 20 20', wheel(600), wheel(3000), wheel(-9000),
 		'click [data-flx$="toggle-category.button"] >> nth=0', 'wait 200', 'hover [data-flx$="category-click.button--6"] >> nth=3', 'wait 300', 'click [data-flx$="category-click.button--6"] >> nth=3', 'wait 300',
 		'hover [data-flx$="category-click.button--5"] >> nth=1', 'wait 300', 'click [data-flx$="category-click.button--5"] >> nth=1', 'wait 300', `right ${emoji('second')}`, 'wait 300', 'press ArrowDown', 'press Escape',
-		'click [data-flx$="skin-tone-picker-button.click"]', 'wait 600', 'click [aria-label="Medium skin tone"]', 'wait 600', wheel(700),
+		'click [data-flx$="skin-tone-picker-button.click"]', 'wait 600', 'click [aria-label="Medium skin tone"]', 'wait 600', wheel(-9000),
 		`click ${emoji('second')}`, 'wait 200',
 	],
 	'pickers/emojis-search': [
@@ -30,5 +30,5 @@ export default {
 	],
 	'pickers/emojis-size': [...open, pull('left', -150, 0), pull('top', 0, 200), pull('top-left', 400, 400), 'press Tab', 'press ArrowRight', 'wait 200'],
 	'pickers/emojis-only': [...open, `hover ${emoji('dance')} >> nth=0`, 'wait 200', `click ${emoji('cat~1')} >> nth=0`, 'wait 200'],
-	'pickers/role-icon': [...open, wheel(500), 'wait 200', `click ${emoji('cat~1')} >> nth=0`, 'wait 200'],
+	'pickers/role-icon': [...open, wheel(500), 'wait 200', wheel(-900), 'wait 200', `click ${emoji('cat~1')} >> nth=0`, 'wait 200'],
 };
