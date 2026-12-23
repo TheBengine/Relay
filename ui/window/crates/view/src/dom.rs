@@ -44,6 +44,12 @@ export function selection_of(node) {
 	const n = node.nodeName; if (n !== 'INPUT' && n !== 'TEXTAREA') return undefined;
 	try { return [node.selectionStart, node.selectionEnd, node.selectionDirection]; } catch { return undefined; }
 }
+export function scroll_top(node) { return node.scrollTop; }
+export function set_scroll_top(node, value) { node.scrollTop = value; }
+export function scroll_left(node) { return node.scrollLeft; }
+export function set_scroll_left(node, value) { node.scrollLeft = value; }
+export function client_x(event) { return event.clientX; }
+export function client_y(event) { return event.clientY; }
 export function refocus(node, selection) {
 	if (!node.isConnected || document.activeElement === node) return;
 	const kept = []; for (let n = node.parentElement; n; n = n.parentElement) if (n.scrollTop || n.scrollLeft) kept.push([n, n.scrollLeft, n.scrollTop]);
@@ -74,6 +80,13 @@ extern "C" {
     pub fn has_changed(node: &JsValue) -> bool;
     pub fn set_property(node: &Element, name: &str, value: &JsValue);
     pub fn selection_of(node: &Element) -> JsValue;
+    // With their fractions; `web_sys` cuts these to whole numbers.
+    pub fn scroll_top(node: &Element) -> f64;
+    pub fn set_scroll_top(node: &Element, value: f64);
+    pub fn scroll_left(node: &Element) -> f64;
+    pub fn set_scroll_left(node: &Element, value: f64);
+    pub fn client_x(event: &web_sys::MouseEvent) -> f64;
+    pub fn client_y(event: &web_sys::MouseEvent) -> f64;
     pub fn refocus(node: &Element, selection: &JsValue);
     /// Runs after the browser had a chance to draw; the last one asked for wins.
     pub fn soon(f: &js_sys::Function);

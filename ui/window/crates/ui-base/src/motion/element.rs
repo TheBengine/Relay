@@ -7,7 +7,7 @@ use std::any::Any;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use view::prelude::*;
-use view::{ComponentDef, IntoAttr, IntoHandler, IntoProp};
+use view::{ComponentDef, IntoProp, TakesAttrs};
 
 /// `layout`: where the element stands may change by itself; it then glides there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -44,7 +44,6 @@ pub(crate) struct Motion {
 struct Props {
     tag: &'static str,
     motion: Motion,
-    attrs: Attrs,
     children: Node,
 }
 
@@ -87,23 +86,6 @@ or_none! {
     Variants: Variants;
 }
 
-macro_rules! html_attrs {
-    ($($name:ident $html:literal)*) => {$(
-        pub fn $name(mut self, value: impl IntoAttr) -> Self {
-            self.attrs = self.attrs.set($html, value);
-            self
-        }
-    )*};
-}
-macro_rules! html_events {
-    ($($name:ident $html:literal)*) => {$(
-        pub fn $name<M>(mut self, handler: impl IntoHandler<M>) -> Self {
-            self.attrs = self.attrs.on($html, handler);
-            self
-        }
-    )*};
-}
-
 impl<T: MovingTag> MotionBuilder<T> {
     motion_props! {
         initial: Initial;
@@ -134,31 +116,21 @@ impl<T: MovingTag> MotionBuilder<T> {
         self.children = children.into_prop();
         self
     }
-    html_attrs! {
-        id "id" class_name "class" class "class" role "role" tab_index "tabindex" title "title" href "href"
-        src "src" alt "alt" r#type "type" disabled "disabled" draggable "draggable" dir "dir" hidden "hidden"
-        target "target" rel "rel" width "width" height "height" loading "loading" decoding "decoding"
-        content_editable "contenteditable" inert "inert" cross_origin "crossorigin"
-    }
-    html_events! {
-        on_click "click" on_double_click "dblclick" on_context_menu "contextmenu" on_key_down "keydown" on_key_up "keyup"
-        on_mouse_enter "mouseenter" on_mouse_leave "mouseleave" on_mouse_down "mousedown" on_mouse_up "mouseup"
-        on_mouse_move "mousemove" on_mouse_over "mouseover" on_mouse_out "mouseout"
-        on_pointer_down "pointerdown" on_pointer_up "pointerup" on_pointer_move "pointermove"
-        on_pointer_enter "pointerenter" on_pointer_leave "pointerleave" on_pointer_cancel "pointercancel"
-        on_focus "focusin" on_blur "focusout" on_wheel "wheel" on_scroll "scroll" on_load "load" on_error "error"
-        on_touch_start "touchstart" on_touch_move "touchmove" on_touch_end "touchend"
-        on_drag_over "dragover" on_drag_leave "dragleave" on_drop "drop" on_transition_end "transitionend"
-    }
 
-    /// Dashed names and `{..attrs}`, in the order they stand.
+    #[doc(hidden)]
     pub fn more(mut self, add: impl FnOnce(Attrs) -> Attrs) -> Self {
         self.attrs = add(self.attrs);
         self
     }
+    #[doc(hidden)]
     pub fn node(self, key: Option<Str>) -> Node {
-        let props = Props { tag: T::TAG, motion: self.motion, attrs: self.attrs, children: self.children };
-        Node::component(T::MOVING, key, Rc::new(props), Attrs::new())
+        let props = Props { tag: T::TAG, motion: self.motion, children: self.children };
+        Node::component(T::MOVING, key, Rc::new(props), self.attrs)
+    }
+}
+impl<T: MovingTag> TakesAttrs for MotionBuilder<T> {
+    fn attrs_mut(&mut self) -> &mut Attrs {
+        &mut self.attrs
     }
 }
 
@@ -212,6 +184,6 @@ fn render(props: &dyn Any, rest: &Attrs) -> Node {
             }
         }
     }
-    let attrs = props.attrs.clone().set("style", shown).merge(rest.clone());
+    let attrs = rest.clone().set("style", shown);
     Node::element(props.tag, None, attrs, vec![props.children.clone()])
 }

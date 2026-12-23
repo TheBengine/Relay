@@ -4,7 +4,7 @@
 // The present window signs in first; the Rust side then opens the same origin and must find that sign-in and its settings,
 // and the present window must afterwards find what the Rust side wrote.
 import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url';
-const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), {open} = require('../compare/rig/lib.js');
+const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url), {open} = require('../compare/rig/lib.js'), {screens} = require('../compare/screens.js');
 const made = path.resolve(here, '../dist/tests-host'), reference = (process.env.RW_HOME ?? '/tmp/rw/kit') + '/reference', port = +(process.env.RIG_PORT ?? 53100) + 1, only = process.argv[2];
 const types = {js: 'text/javascript', wasm: 'application/wasm'}; let failed = 0;
 const is = (a, b, what = '') => { const [x, y] = [a, b].map(v => JSON.stringify(v)); if (x !== y) throw Error(`${what}\n     got  ${x}\n     want ${y}`); };
@@ -13,6 +13,7 @@ const test = async (name, f) => { if (only && only !== name) return; try { await
 
 const p = await open('Alex', port, {len: 500, nologin: only === 'dates'}), errors = [];
 p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+if (only !== 'dates') await screens['start/encryption-accepted'](p, {}); // without the answer to this notice no message can be sent
 // Relay puts its own channel into every page before the first script; the test page has that and nothing else of the window.
 const relays = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).split('<script data-cfasync')[0] + '</head><body>';
 await p.context().grantPermissions(['local-network-access', 'clipboard-read', 'clipboard-write', 'microphone', 'camera']); // Chromium does not know where an answer of route() came from

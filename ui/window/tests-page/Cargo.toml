@@ -9,5 +9,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+router.workspace = true
 view.workspace = true
 wasm-bindgen.workspace = true

@@ -1,0 +1,87 @@
+{
+	"scroller": {
+		"markup": "<div role=\"group\" class=\"Scroller.module__scrollerWrap___OWdsSz\" data-flx=\"ui.scroller.group\"><div role=\"group\" data-fluxer-scroll-container=\"true\" class=\"Scroller.module__scroller___OWdsSz mine\" tabindex=\"-1\" data-flx=\"page.scroller\" style=\"color: red; overflow: hidden auto;\"><div class=\"Scroller.module__scrollerChildren___OWdsSz inner\" data-flx=\"ui.scroller.scroller-children\" data-scroller-has-track=\"true\">ROWS</div></div><div class=\"ScrollerTrack.module__track___OW52Um ScrollerTrack.module__vertical___OW52Um\" role=\"presentation\" data-sheet-drag-disabled=\"true\" data-flx=\"ui.scroller.scroller-track.presentation.track-pointer-down\" style=\"pointer-events: none;\"><div class=\"ScrollerTrack.module__thumb___OW52Um\" data-scroller-thumb=\"true\" data-sheet-drag-disabled=\"true\" role=\"presentation\" data-flx=\"ui.scroller.scroller-track.presentation.thumb-pointer-down\" style=\"height: 33.3333px; transform: translate3d(0px, 0px, 0px);\"></div></div></div>\ncontainer:200 content:200 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30"
+	},
+	"scroller moves": {
+		"to 100": "100 | height: 33.3333px; transform: translate3d(0px, 16.6667px, 0px); | auto done",
+		"to 99999": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto done",
+		"to -5": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"forward": "180 | height: 33.3333px; transform: translate3d(0px, 30px, 0px); | auto done",
+		"back": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"end": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto done",
+		"start": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"nearest 3": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"nearest 9": "105 | height: 33.3333px; transform: translate3d(0px, 17.5px, 0px); | auto done",
+		"nearest 2": "55 | height: 33.3333px; transform: translate3d(0px, 9.16667px, 0px); | auto done",
+		"center 20": "515 | height: 33.3333px; transform: translate3d(0px, 85.8333px, 0px); | auto done",
+		"top 20": "595 | height: 33.3333px; transform: translate3d(0px, 99.1667px, 0px); | auto done",
+		"bottom 20": "435 | height: 33.3333px; transform: translate3d(0px, 72.5px, 0px); | auto done",
+		"merge 40": "40 | height: 33.3333px; transform: translate3d(0px, 6.66667px, 0px); | auto done",
+		"rows 10": "40 | height: 133.333px; transform: translate3d(0px, 26.6667px, 0px); | auto",
+		"rows 3": "0 |  | none",
+		"estimate 900": "0 | height: 44.4444px; transform: translate3d(0px, 0px, 0px); | auto content:900",
+		"to 77.5": "78 | height: 44.4444px; transform: translate3d(0px, 17.3333px, 0px); | auto done",
+		"rows 40": "78 | height: 33.3333px; transform: translate3d(0px, 13px, 0px); | auto content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30"
+	},
+	"scroller pointer": {
+		"hover": "300 | height: 33.3333px; transform: translate3d(0px, 50px, 0px); | auto done | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"wheel": "420 | height: 33.3333px; transform: translate3d(0px, 70px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"wheel on the track": "470 | height: 33.3333px; transform: translate3d(0px, 78.3333px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"press the track": "980 | height: 33.3333px; transform: translate3d(0px, 163.333px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"take the thumb": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done intent | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it": "300 | height: 33.3333px; transform: translate3d(0px, 50px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it out of the box": "480 | height: 33.3333px; transform: translate3d(0px, 80px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it too far": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"let go": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"leave": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | none | margin: 0px; Scroller.module__scroller___OWdsSz mine"
+	},
+	"scroller keys": {
+		"ArrowDown on .mine": "intent",
+		"ArrowDown on .mine button": "",
+		"a on .mine": "",
+		"a on .mine button": "",
+		"End on .mine": "intent",
+		"End on .mine button": "",
+		"  on .mine": "intent",
+		"  on .mine button": ""
+	},
+	"scroller glides": {
+		"to the end": "between ",
+		"is there": "end done",
+		"another takes over": "500 done",
+		"stopped": "between ",
+		"wheel stops it": "between done intent"
+	},
+	"scroller-horizontal markup": {
+		"markup": "<div role=\"group\" class=\"Scroller.module__scrollerWrap___OWdsSz Scroller.module__horizontal___OWdsSz Scroller.module__regular___OWdsSz\" data-flx=\"ui.scroller.group\"><div role=\"group\" data-fluxer-scroll-container=\"true\" class=\"Scroller.module__scroller___OWdsSz mine Scroller.module__regular___OWdsSz\" dir=\"ltr\" tabindex=\"-1\" data-flx=\"page.scroller\" style=\"color: red; overflow: auto hidden;\"><div class=\"Scroller.module__scrollerChildren___OWdsSz inner\" data-flx=\"ui.scroller.scroller-children\" data-scroller-has-track=\"true\">ROWS</div></div><div class=\"ScrollerTrack.module__track___OW52Um ScrollerTrack.module__horizontal___OW52Um ScrollerTrack.module__regular___OW52Um ScrollerTrack.module__visible___OW52Um\" role=\"presentation\" data-sheet-drag-disabled=\"true\" data-flx=\"ui.scroller.scroller-track.presentation.track-pointer-down\" style=\"pointer-events: auto; transition: none;\"><div class=\"ScrollerTrack.module__thumb___OW52Um\" data-scroller-thumb=\"true\" data-sheet-drag-disabled=\"true\" role=\"presentation\" data-flx=\"ui.scroller.scroller-track.presentation.thumb-pointer-down\" style=\"width: 45px; transform: translate3d(0px, 0px, 0px);\"></div></div></div>"
+	},
+	"scroller-horizontal": {
+		"wheel": "120 | width: 45px; transform: translate3d(18px, 0px, 0px); | auto container:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 intent",
+		"nearest 30": "1255 | width: 45px; transform: translate3d(188.25px, 0px, 0px); | auto done",
+		"end": "1700 | width: 45px; transform: translate3d(255px, 0px, 0px); | auto done"
+	},
+	"virtual list": {
+		"at first": "0 10027px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px",
+		"to 200": "200 10046px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px 7:377px 8:422px 9:504px 10:562px",
+		"200 at rest": "200 10046px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px 7:377px 8:422px 9:504px 10:562px",
+		"to 3000": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
+		"3000 at rest": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
+		"grow 45": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
+		"to 2900": "2939 10198px 51:2596px 52:2683px 53:2746px 54:2785px 55:2861px 56:2913px 57:3002px 58:3067px 59:3108px 60:3186px 61:3240px 62:3270px",
+		"2900 at rest": "2939 10198px 51:2596px 52:2683px 53:2746px 54:2785px 55:2861px 56:2913px 57:3002px 58:3067px 59:3108px 60:3186px 61:3240px 62:3270px",
+		"to 2600": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
+		"2600 at rest": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
+		"grow 2": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
+		"to 0": "0 10412px 0:0px 1:30px 2:97px 3:297px 4:377px 5:433px",
+		"0 at rest": "0 10412px 0:0px 1:30px 2:97px 3:297px 4:377px 5:433px",
+		"to 99999": "10292 10475px 192:10012px 193:10070px 194:10104px 195:10175px 196:10222px 197:10306px 198:10366px 199:10402px",
+		"end at rest": "10292 10475px 192:10012px 193:10070px 194:10104px 195:10175px 196:10222px 197:10306px 198:10366px 199:10402px",
+		"count 60": "3270 3400px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px",
+		"60 at rest": "3270 3400px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px",
+		"count 90": "3270 4912px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px 60:3400px 61:3454px 62:3484px 63:3551px 64:3594px",
+		"count 0": "0 0px ",
+		"count 5": "0 433px 0:0px 1:30px 2:97px 3:297px 4:377px",
+		"wheel down": "3000 10838px 43:2711px 44:2746px 45:2818px 46:2866px 47:2951px 48:3012px 49:3049px 50:3123px 51:3173px 52:3260px 53:3323px 54:3362px",
+		"wheel up": "600 10838px 3:297px 4:377px 5:433px 6:465px 7:534px 8:579px 9:661px 10:719px 11:753px 12:824px 13:871px 14:955px"
+	}
+}
