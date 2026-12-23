@@ -17,9 +17,11 @@
 //! jsx! { <main>{MESSAGES.call(props)}</main> }
 //! ```
 
+use base::{Id, Str};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread::LocalKey;
+use view::{Callback, Node};
 
 pub type Filled<P, R> = RefCell<Option<Rc<dyn Fn(P) -> R>>>;
 
@@ -86,5 +88,6 @@ mod messages;
 mod read;
 mod sending;
 mod synced;
+mod text;
 mod user;
-pub use {app::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, user::*};
+pub use {app::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, text::*, user::*};

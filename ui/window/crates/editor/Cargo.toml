@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base.workspace = true
+markdown_ast.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 view.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true

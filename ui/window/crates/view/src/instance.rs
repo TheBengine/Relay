@@ -7,7 +7,7 @@ use crate::dom;
 use crate::events;
 use crate::hooks::Hook;
 use crate::node::{ComponentNode, ElementNode, Node};
-use crate::schedule::{self, Waiting};
+use crate::schedule::{self, Waiting, When};
 use crate::text::Str;
 use rustc_hash::FxHashMap;
 use std::any::Any;
@@ -32,6 +32,8 @@ pub(crate) struct Instance {
     component: Option<ComponentState>,
     /// The value of a provider; told to readers when it changes.
     provided: Option<rx::Obs<ProvidedValue>>,
+    /// The refs that know of this element now.
+    told: RefCell<Vec<RefTarget>>,
 }
 
 #[derive(Clone)]
@@ -41,8 +43,8 @@ pub(crate) struct ComponentState {
     observer: OnceCell<rx::Observer>,
     pub hooks: RefCell<Vec<Hook>>,
     pub next_hook: Cell<usize>,
-    /// Effects this render asked for: hook number, whether it is a layout effect.
-    pub asked: RefCell<Vec<(usize, bool)>>,
+    /// Effects this render asked for: hook number, when it runs.
+    pub asked: RefCell<Vec<(usize, When)>>,
     dirty: Cell<bool>,
     alive: Cell<bool>,
 }
@@ -176,16 +178,19 @@ impl Instance {
             svg,
             component,
             provided,
+            told: RefCell::default(),
         });
         match &node {
             Node::Empty => {}
             Node::Text(_) => insert(host, instance.dom.as_ref().expect("made above"), before),
             Node::Element(node) => {
                 let element = instance.element().expect("made above");
-                for (name, value) in node.attrs.list() {
-                    instance.write(&element, name, value, None);
-                }
+                instance.patch_attrs(&element, &Attrs::new(), &node.attrs);
                 if matches!(node.tag, "input" | "textarea") {
+                    if let Some(Attr::Bool(true)) = node.attrs.get("checked") {
+                        // Only what it starts with becomes the attribute.
+                        dom::set_property(&element, "defaultChecked", &true.into());
+                    }
                     events::field_made(&element);
                 }
                 if matches!(parent.node.borrow().clone(), Node::Portal(_)) {
@@ -197,7 +202,7 @@ impl Instance {
                     instance.restore_control();
                 }
                 insert(host, &element, before);
-                instance.attach_refs(&element, &[], node.attrs.refs());
+                instance.change_refs(node.attrs.refs());
             }
             Node::Component(node) => {
                 let weak = Rc::downgrade(&instance);
@@ -259,15 +264,28 @@ impl Instance {
         }
     }
 
-    fn attach_refs(self: &Rc<Self>, element: &Element, old: &[RefTarget], new: &[RefTarget]) {
-        for target in old {
-            if !new.iter().any(|kept| kept.id == target.id) {
-                (target.tell)(None);
-            }
+    /// Refs that went hear so now; new ones wait for their turn among the
+    /// layout effects, when the element stands on the page and can be measured.
+    fn change_refs(self: &Rc<Self>, new: &[RefTarget]) {
+        if new.is_empty() && self.told.borrow().is_empty() {
+            return;
         }
-        for target in new {
-            if !old.iter().any(|known| known.id == target.id) {
-                (target.tell)(Some(element));
+        let has = |list: &[RefTarget], target: &RefTarget| list.iter().any(|known| known.id == target.id);
+        let (kept, gone): (Vec<_>, Vec<_>) = self.told.take().into_iter().partition(|target| has(new, target));
+        if new.iter().any(|target| !has(&kept, target)) {
+            schedule::wait_layout(vec![(Rc::downgrade(self), schedule::REFS)]);
+        }
+        *self.told.borrow_mut() = kept;
+        gone.iter().for_each(|target| (target.tell)(None));
+    }
+
+    pub fn attach_refs(&self) {
+        let (Node::Element(node), Some(element)) = (self.node.borrow().clone(), self.element()) else { return };
+        for target in node.attrs.refs() {
+            let known = self.told.borrow().iter().any(|known| known.id == target.id);
+            if !known {
+                self.told.borrow_mut().push(target.clone());
+                rx::untracked(|| (target.tell)(Some(&element)));
             }
         }
     }
@@ -286,10 +304,13 @@ impl Instance {
         // Children first: theirs were put in line while they were made.
         let asked = state.asked.take();
         if !asked.is_empty() {
-            let pick = |layout: bool| -> Vec<Waiting> {
-                asked.iter().filter(|(_, l)| *l == layout).map(|(hook, _)| (Rc::downgrade(self), *hook)).collect()
+            let pick = |when: When| -> Vec<Waiting> {
+                asked.iter().filter(|(_, w)| *w == when).map(|(hook, _)| (Rc::downgrade(self), *hook)).collect()
             };
-            let (layout, passive) = (pick(true), pick(false));
+            let (insertion, layout, passive) = (pick(When::Insertion), pick(When::Layout), pick(When::Passive));
+            if !insertion.is_empty() {
+                schedule::wait_insertion(insertion);
+            }
             if !layout.is_empty() {
                 schedule::wait_layout(layout);
             }
@@ -403,7 +424,7 @@ impl Instance {
         if new.tag == "select" {
             self.restore_control();
         }
-        self.attach_refs(&element, old.attrs.refs(), new.attrs.refs());
+        self.change_refs(new.attrs.refs());
     }
 
     fn patch_attrs(self: &Rc<Self>, element: &Element, old: &Attrs, new: &Attrs) {
@@ -412,15 +433,22 @@ impl Instance {
                 write_attr(element, name, &Attr::None, Some(value));
             }
         }
+        // What a field holds is written last: `type`, `min` and `max` decide what it takes.
+        let mut held = Vec::new();
         for (place, (name, value)) in new.list().iter().enumerate() {
             // Most often the lists have the same names in the same order.
             let old = match old.list().get(place) {
                 Some((known, value)) if known == name => Some(value),
                 _ => old.get(name),
             };
-            if old.is_none_or(|old| !old.is_same(value)) || name.as_str() == "value" || name.as_str() == "checked" {
+            if is_held(name) && !matches!(value, Attr::None) {
+                held.push((name, value, old));
+            } else if old.is_none_or(|old| !old.is_same(value)) {
                 self.write(element, name, value, old);
             }
+        }
+        for (name, value, old) in held {
+            self.write(element, name, value, old);
         }
     }
 
@@ -546,12 +574,8 @@ impl Instance {
                 self.clean_effect(place);
             }
         }
+        self.told.take().iter().for_each(|target| (target.tell)(None));
         let node = self.node.borrow().clone();
-        if let Node::Element(node) = &node {
-            for target in node.attrs.refs() {
-                (target.tell)(None);
-            }
-        }
         let inside = match &node {
             Node::Element(_) => false,
             Node::Portal(_) => true,
@@ -627,6 +651,11 @@ fn check_keys(nodes: &[Node], parent: &Rc<Instance>) {
     }
 }
 
+/// What a field holds, or starts with.
+fn is_held(name: &str) -> bool {
+    matches!(name, "value" | "checked" | "default_value" | "default_checked")
+}
+
 /// Attributes that are there or not, whatever their value.
 fn is_switch(name: &str) -> bool {
     matches!(
@@ -658,15 +687,20 @@ fn write_attr(element: &Element, name: &str, value: &Attr, old: Option<&Attr>) {
             return;
         }
         ("value", Attr::Text(text)) if dom::is_form_control(element) => {
-            if element.node_name() == "INPUT" {
-                // React keeps the attribute in step with the value.
-                let _ = element.set_attribute("value", text);
-            }
             dom::set_value(element, text);
             return;
         }
         ("checked", Attr::Bool(value)) => {
             dom::set_checked(element, *value);
+            return;
+        }
+        ("default_checked", Attr::Bool(value)) => {
+            dom::set_property(element, "defaultChecked", &(*value).into());
+            return;
+        }
+        ("default_value", Attr::Text(text)) if old.is_none() => {
+            // The text the field starts with is its value, so writing goes on at the end.
+            dom::set_value(element, text);
             return;
         }
         ("default_value", Attr::Text(text)) => {
@@ -752,6 +786,7 @@ impl Root {
             svg: false,
             component: None,
             provided: None,
+            told: RefCell::default(),
         }))
     }
 

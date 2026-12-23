@@ -41,7 +41,14 @@ Read `docs/PORTING.md` and `docs/DECISIONS.md`, then your part of `docs/INVENTOR
 
 ## Second round: the areas
 
-One crate `area-*` per package. Which can start when:
+One crate per package; they stand ready, empty, and `app` calls their `register()`:
+
+P1 `area-frame`, P2 `area-channels`, P3 `area-people`, P4 `area-messages`, P5 `area-media`, P6 `area-actions`, P7 `area-composer`, P8 `area-pickers`, P9 `area-search`, P10 `area-profiles`, P11 `area-settings`, P12 `area-preferences`, P13 `area-community`, P14 `area-calls`, P15 `area-sharing`, P16 `area-relay`.
+
+`router` (lead) has the addresses: `router::Route`, `use_params`, `Link`, `transition_to`. The table of pages itself
+is P1's (`area-frame/src/app/router/routes/`); pages of other areas come through slots, which P1 lists first.
+
+Which can start when:
 
 | After `state` and `ui` have their first screens | After P1, P2, P4 stand | After P11 / P14 |
 | --- | --- | --- |
