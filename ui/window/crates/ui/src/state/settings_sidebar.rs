@@ -28,6 +28,10 @@ impl SettingsSidebar {
     fn is_of_another(&self, owner: Option<&str>) -> bool {
         self.owner_id.with(|id| matches!((id.as_deref(), owner), (Some(id), Some(owner)) if id != owner))
     }
+    /// Whether the list that is there came from `owner`.
+    pub fn belongs_to(&self, owner: &str) -> bool {
+        self.owner_id.with(|id| id.as_deref() == Some(owner))
+    }
     pub fn set_override(&self, owner: &str, content: Node, default_on: bool) {
         self.owner_id.set(Some(owner.to_string().into()));
         self.override_content.set(content);

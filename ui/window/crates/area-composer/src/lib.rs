@@ -53,6 +53,7 @@ pub fn register() {
                 key={key} channel={channel} message={message} on_cancel={on_cancel} on_submit={on_submit} />
         }
     });
+    slots::RICH_TEXT_FIELD.fill(|field| view::jsx! { <lexical::rich_text_field::RichTextFormField field={field} /> });
     slots::TYPING_USERS_LINE.fill(|(channel, width_of)| {
         view::jsx! { <components::typing_users::TypingUsers channel={channel} width_of={width_of} /> }
     });

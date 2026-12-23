@@ -5,11 +5,9 @@ use super::channel_create_modal_utils::ChannelCreateOverwrite;
 use base::{tr, Id};
 use css::ChannelCreateModal as styles;
 use icons::MagnifyingGlassIcon;
-use shared::add_override_member_search::{get_override_member_label, select_override_members, OverrideMemberSelection};
+use shared::add_override_member_search::{get_override_member_label, select_override_members, use_member_search, OverrideMemberSelection};
 use shared::avatar::Avatar;
 use shared::match_sorter::match_sorter;
-use state::member::member_search::member_search;
-use state::member::member_search_worker::MemberSearchFilters;
 use state::{guild_members, guilds, Guild, GuildRole};
 use std::rc::Rc;
 use ui::checkbox::Checkbox;
@@ -18,37 +16,6 @@ use ui_base::theme::rem_from_px;
 use view::prelude::*;
 
 const MEMBER_LIMIT: usize = 25;
-const SEARCH_DEBOUNCE_MS: i32 = 300;
-
-/// The people whom the search finds, while something is typed.
-fn use_member_search(guild: Id, query: State<Str>) -> State<Vec<Id>> {
-    let found = use_state(Vec::<Id>::new);
-    use_effect((query.get(), guild), move || {
-        let asked = rx::untracked(|| query.get());
-        let asked = asked.trim().to_owned();
-        if asked.is_empty() {
-            found.set(Vec::new());
-            return None;
-        }
-        let deliver = move |results: Vec<state::member::member_search::MemberSearchResult>| {
-            found.set(results.into_iter().map(|result| result.id).collect());
-        };
-        let context = member_search().get_search_context(deliver, MEMBER_LIMIT);
-        let filters = MemberSearchFilters { guild: Some(guild), ..Default::default() };
-        context.begin_search(&asked, filters, Default::default(), Default::default(), Default::default());
-        let loaded = rx::untracked(|| guild_members().is_guild_fully_loaded(guild));
-        let timer = (!loaded).then(|| {
-            view::Timer::after(SEARCH_DEBOUNCE_MS, move || {
-                view::spawn(async move { member_search().fetch_members_in_background(&asked, &[guild], Some(guild)).await });
-            })
-        });
-        Some(move || {
-            drop(timer);
-            context.destroy();
-        })
-    });
-    found
-}
 
 fn roles_of(guild: &Guild, query: &str) -> Vec<Rc<GuildRole>> {
     let mut roles: Vec<Rc<GuildRole>> = guild.roles.values().filter(|role| role.id != guild.id).cloned().collect();
@@ -60,7 +27,7 @@ fn roles_of(guild: &Guild, query: &str) -> Vec<Rc<GuildRole>> {
 #[component]
 pub fn ChannelCreateAccessStep(guild: Id, selected: Vec<ChannelCreateOverwrite>, on_change: Callback<Vec<ChannelCreateOverwrite>>) -> Node {
     let query = use_state(Str::default);
-    let found = use_member_search(guild, query);
+    let found = use_member_search(guild, query, MEMBER_LIMIT);
     let typed = query.get();
     let roles = guilds().get_guild(guild).map(|guild| roles_of(&guild, &typed)).unwrap_or_default();
     let members = select_override_members(OverrideMemberSelection {
