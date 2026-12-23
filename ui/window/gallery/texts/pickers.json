@@ -1,0 +1,234 @@
+{
+ "guilds": [
+  {
+   "id": "5000000000000000001",
+   "properties": {
+    "id": "5000000000000000001",
+    "name": "Home",
+    "icon": null,
+    "owner_id": "1000000000000000001",
+    "features": []
+   },
+   "channels": [
+    {
+     "id": "3000000000000000001",
+     "guild_id": "5000000000000000001",
+     "type": 0,
+     "name": "general"
+    }
+   ],
+   "emojis": [
+    {
+     "id": "1600000000000000000",
+     "name": "party",
+     "animated": true
+    },
+    {
+     "id": "1600000000000000001",
+     "name": "blob",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000002",
+     "name": "wave",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000003",
+     "name": "cat",
+     "animated": true
+    },
+    {
+     "id": "1600000000000000004",
+     "name": "dance",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000005",
+     "name": "hello",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000006",
+     "name": "relay",
+     "animated": true
+    },
+    {
+     "id": "1600000000000000007",
+     "name": "sun",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000008",
+     "name": "moon",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000009",
+     "name": "star",
+     "animated": true
+    },
+    {
+     "id": "1600000000000000010",
+     "name": "tree",
+     "animated": false
+    },
+    {
+     "id": "1600000000000000011",
+     "name": "house",
+     "animated": false
+    }
+   ],
+   "stickers": [
+    {
+     "id": "700000000000000000",
+     "name": "Sticker cat",
+     "description": "About cat",
+     "tags": [
+      "cat",
+      "nice"
+     ],
+     "animated": true
+    },
+    {
+     "id": "700000000000000001",
+     "name": "Sticker dog",
+     "description": "About dog",
+     "tags": [
+      "dog",
+      "nice"
+     ],
+     "animated": false
+    },
+    {
+     "id": "700000000000000002",
+     "name": "Sticker sun",
+     "description": "About sun",
+     "tags": [
+      "sun",
+      "nice"
+     ],
+     "animated": false
+    },
+    {
+     "id": "700000000000000003",
+     "name": "Sticker moon",
+     "description": "About moon",
+     "tags": [
+      "moon",
+      "nice"
+     ],
+     "animated": false
+    },
+    {
+     "id": "700000000000000004",
+     "name": "Sticker tree",
+     "description": "About tree",
+     "tags": [
+      "tree",
+      "nice"
+     ],
+     "animated": true
+    },
+    {
+     "id": "700000000000000005",
+     "name": "Sticker house",
+     "description": "About house",
+     "tags": [
+      "house",
+      "nice"
+     ],
+     "animated": false
+    },
+    {
+     "id": "700000000000000006",
+     "name": "Sticker boat",
+     "description": "About boat",
+     "tags": [
+      "boat",
+      "nice"
+     ],
+     "animated": false
+    }
+   ],
+   "members": [],
+   "roles": [
+    {
+     "id": "5000000000000000001",
+     "name": "@everyone",
+     "permissions": "9007199254740991",
+     "position": 0,
+     "color": 0,
+     "hoist": false,
+     "mentionable": false
+    }
+   ],
+   "joined_at": "2026-01-02T03:04:05.000Z"
+  },
+  {
+   "id": "5000000000000000002",
+   "properties": {
+    "id": "5000000000000000002",
+    "name": "Second place",
+    "icon": null,
+    "owner_id": "1000000000000000001",
+    "features": []
+   },
+   "channels": [
+    {
+     "id": "3000000000000000002",
+     "guild_id": "5000000000000000002",
+     "type": 0,
+     "name": "general"
+    }
+   ],
+   "emojis": [
+    {
+     "id": "1610000000000000001",
+     "name": "blob",
+     "animated": false
+    },
+    {
+     "id": "1610000000000000002",
+     "name": "second",
+     "animated": true
+    }
+   ],
+   "stickers": [
+    {
+     "id": "710000000000000000",
+     "name": "Sticker wave",
+     "description": "About wave",
+     "tags": [
+      "wave",
+      "nice"
+     ],
+     "animated": true
+    },
+    {
+     "id": "710000000000000001",
+     "name": "Sticker cake",
+     "description": "About cake",
+     "tags": [
+      "cake",
+      "nice"
+     ],
+     "animated": false
+    }
+   ],
+   "members": [],
+   "roles": [
+    {
+     "id": "5000000000000000002",
+     "name": "@everyone",
+     "permissions": "9007199254740991",
+     "position": 0,
+     "color": 0,
+     "hoist": false,
+     "mentionable": false
+    }
+   ],
+   "joined_at": "2026-01-02T03:04:05.000Z"
+  }
+ ]
+}

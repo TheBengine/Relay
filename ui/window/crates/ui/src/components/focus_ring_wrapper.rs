@@ -33,7 +33,7 @@ pub fn FocusRingWrapper(
             focusWithinClassName={focus_within_class_name}
             data-flx="ui.focus-ring-wrapper.focus-ring"
         >
-            {child.with_attrs(more)}
+            {child.with_own_attrs(more)}
         </FocusRing>
     }
 }

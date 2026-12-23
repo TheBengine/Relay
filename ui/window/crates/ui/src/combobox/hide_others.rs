@@ -63,15 +63,17 @@ fn outside_of(parent: &Element, keep: &[Element], outside: &mut Vec<Element>) {
 }
 
 /// Everything except `marked_around` is marked, everything except `keep` and what announces things is hidden,
-/// until what it answers is called.
-pub(super) fn hide_others(marked_around: &Element, mut keep: Vec<Element>) -> impl FnOnce() + 'static {
+/// until what it answers is called. Without `keep` nothing is hidden.
+pub(super) fn hide_others(marked_around: &Element, keep: Option<Vec<Element>>) -> impl FnOnce() + 'static {
     let body = marked_around.owner_document().and_then(|document| document.body());
     let (mut marked, mut hidden) = (Vec::new(), Vec::new());
     if let Some(body) = &body {
-        if let Ok(live) = body.query_selector_all("[aria-live]") {
-            keep.extend((0..live.length()).filter_map(|n| live.item(n)).map(view::wasm_bindgen::JsCast::unchecked_into));
+        if let Some(mut keep) = keep {
+            if let Ok(live) = body.query_selector_all("[aria-live]") {
+                keep.extend((0..live.length()).filter_map(|n| live.item(n)).map(view::wasm_bindgen::JsCast::unchecked_into));
+            }
+            outside_of(body, &keep, &mut hidden);
         }
-        outside_of(body, &keep, &mut hidden);
         outside_of(body, std::slice::from_ref(marked_around), &mut marked);
     }
     hidden.iter().for_each(|element| add(element, "aria-hidden"));

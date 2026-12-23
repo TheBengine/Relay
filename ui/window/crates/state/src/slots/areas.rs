@@ -37,6 +37,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
     pub ASK_CHANNEL_GATE(ChannelGate);
     /// Lists of invites are drawn from these.
@@ -97,8 +99,14 @@ crate::slots! {
     pub MESSAGE_ATTACHMENTS(MessageAttachments) -> Node;
     /// `MediaViewerModal`: a picture large over the window, nothing while none is open.
     pub MEDIA_VIEWER(()) -> Node;
+    /// Shows a picture that is only on this computer large over the window.
+    pub SHOW_LOCAL_PICTURE(LocalMedia);
+    /// `EmbedVideo` of a film that is only on this computer.
+    pub LOCAL_VIDEO(LocalMedia) -> Node;
 
     // P6 area-actions
+    /// `PollVotersModal`: who voted, with this answer chosen at first. Its lists are those of the reactions.
+    pub OPEN_POLL_VOTERS((Rc<Message>, u32));
     /// `MessageReactions`: the row of reactions below a message.
     pub MESSAGE_REACTIONS(MessageReactionsShown) -> Node;
     /// `MessageThreadChip`: the thread that hangs on a message.
@@ -156,6 +164,10 @@ crate::slots! {
     pub OPEN_CREATE_THREAD((Rc<Channel>, Option<Rc<Message>>));
     /// Above the first message of a thread.
     pub THREAD_WELCOME_SECTION(Rc<Channel>) -> Node;
+
+    // P5 area-media
+    /// `downloadFile`: saves what stands at an address (`data:` too) under a name.
+    pub SAVE_FILE(SaveFile);
 
     // P7 area-composer
     /// Takes files dropped on or pasted into the messages of a channel.
@@ -409,6 +421,11 @@ pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
 }
+#[derive(Clone, PartialEq, Debug)]
+pub struct SaveFile {
+    pub src: Str,
+    pub name: Str,
+}
 #[derive(Clone)]
 pub struct GifPick {
     pub title: Str,
@@ -434,6 +451,14 @@ pub struct ProfilePreview {
 pub struct MenuFor<T> {
     pub about: T,
     pub on_close: view::Callback<()>,
+}
+/// A file that is to be sent, by its `blob:` address.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalMedia {
+    pub src: Str,
+    pub width: f64,
+    pub height: f64,
+    pub filename: Str,
 }
 #[derive(Clone)]
 pub struct UploadManager {
@@ -639,7 +664,7 @@ pub struct EmojiMenu {
     pub guild: Option<Id>,
     pub channel: Option<Id>,
     pub message: Option<Id>,
-    pub event: web_sys::MouseEvent,
+    pub event: view::MouseEvent,
 }
 /// Somebody of a community, where a list shows them.
 #[derive(Clone)]
