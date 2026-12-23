@@ -4,6 +4,8 @@
 
 pub mod forum;
 pub mod inbox;
+pub mod message_command;
+pub mod message_permissions;
 pub mod pins;
 pub mod threads;
 
@@ -11,6 +13,7 @@ pub mod threads;
 pub fn register() {
     forum::register();
     inbox::register();
+    message_command::register();
     pins::register();
     threads::register();
 }
