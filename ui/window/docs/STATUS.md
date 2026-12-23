@@ -7,7 +7,7 @@
 | `css`, `icons` | lead | generated, 669 style files, 264 icons | icons drawn but not compared yet |
 | comparison | lead | the present window against itself: 11 `friends/` screens, no pixel differs | other areas not run from the new setup |
 | `base`, `host` | server connection | texts, permissions, numbers, dates, constants, wire types; requests, live connection, storage, accounts, `relay.invoke`. `tests-host/run.mjs`: 137 moments of the saved screens written the same; against a real relay-server it finds the present window's sign-in, connects, sends and deletes a message, uploads a file, connects again after a break and after the server was away, signs in and out, and the present window goes on afterwards | `base::rules` answers as the source does (its own cases, and every combination for accounts). Not tried: several accounts in the browser, RESUME against Relay (its core always answers READY); 3 MB sent in one piece got 413 from relay-web; choices below |
-| `ui-base` | scrolling and popups | focus ring, scroller, virtual list, placing, keyboard mode, accessibility settings: compared | popups' hover and dismiss, drag and drop not compared; motion shows only the end state |
+| `ui-base` | scrolling and popups | whole crate written: focus ring, scrollers, virtual list, scroll manager of the message list, tooltips, popouts, focus trap, motion (framer-motion and animejs as far as used, `layout` too), themes, accessibility, keyboard mode, drag and drop with mouse and keyboard, panes, popped-out windows, shared hooks. `scripts/test-ui-base.sh` does the same steps with the original and with ours in one page | choices and callbacks to fill in below. Not tried: WebView2, files dragged in from Windows, popouts in a second window, restoring the scroll at start |
 | `ui` | buttons and menus | buttons, text fields, switch, avatars: 22 of 23 scenes the same as the original in `gallery/run.sh` | |
 | `state` | live data | people, communities, channels, members, permissions, settings; 90 native tests | nothing feeds the live events into it yet; messages, sending and read states empty; not run in a browser |
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names and settings come through `markdown::lookup::fill`, which waits for the stores; tooltips and link menus wait for `ui-base` and `ui`; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
@@ -40,3 +40,23 @@
   community protects its messages, what invitations and webhooks may say. `relayOffers` is always false in the source, so what
   stands behind it is left out.
 - Saving files (`relay/host/RelayFiles.ts`) and the reports page wait for toasts and the settings window.
+
+## `ui-base`: what others fill in
+
+- At the start: `layer_manager().init()`, `overlay::dismiss_guard::install()`, `migrate_theme_profiles().await`, `theme_library().init().await`,
+  `popout_window::set_layers_of_document(..)`; `<Popouts/>` in every window, one `<DndContext>` around everything.
+- Outermost component: `use_rem_scale_tracking`, `use_page_classes`, `use_theme_css_variables`, `use_instance_custom_css`, `use_custom_theme_style`;
+  with the pages: `use_holiday_classes`, `use_keyboard_mode_listener`.
+- Menus and dialogs: `state::above::{set_context_menu_open, set_close_all_modals}`, `set_context_menu_target`, `connect_focus_blockers`.
+- Live data: `save_synced_theme_with`, `account_theme().update_server_theme`, `connect_user_settings`, `refresh_attachment_urls_with`,
+  `note_text` (the stub in `state` has to reach it) and `note_locale`, `keyboard_mode().{on_show_intro, set_intro_seen}`.
+- Message list: the traits `MessageWindow` and `MessageStores`; `key` = channel; `dimension().reset()` when the account changes.
+
+## Choices in `ui-base`
+
+- Left out: phone, Mac and Electron branches, desktop theme targets and linked theme files, `SearchableListPopout` (belongs in `ui`).
+- `drag="y"` of framer-motion is used only by the banner of an incoming call: whoever carries that over writes a small pointer handler.
+- `anime(..)` takes seconds, animejs milliseconds. Children of `AnimatePresence` need a `key`.
+- Where a library throws, ours writes to the console and goes on.
+- `view::flush_sync` inside an event handler draws when the handler ends, not at once as in React.
+- web-sys' `client_x()` and `scroll_top()` cut fractions off: use `dom::client_x(&e)` and its like.
