@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/ui/action_menu/MenuItemSlider.tsx
 
 use super::menu;
+use crate::components::slider::Slider;
 use css::MenuItem as styles;
 use view::prelude::*;
 
@@ -21,6 +22,7 @@ pub fn MenuItemSlider(
     use_effect(value.to_bits(), move || local.set(value));
     let now = local.get();
     let formatted = on_format.map_or_else(|| Str::from(format!("{}%", now.round())), |format| format.call(now));
+    let (keyed, changed) = (on_change.clone(), on_change.clone());
     let key_down = move |event: KeyboardEvent| {
         let now = local.get();
         let next = match event.key().as_str() {
@@ -37,7 +39,13 @@ pub fn MenuItemSlider(
         event.stop_propagation();
         let next = next.max(min_value).min(max_value);
         local.set(next);
-        if let Some(change) = &on_change {
+        if let Some(change) = &keyed {
+            change.call(next);
+        }
+    };
+    let changing = move |next: f64| {
+        local.set(next);
+        if let Some(change) = &changed {
             change.call(next);
         }
     };
@@ -53,9 +61,11 @@ pub fn MenuItemSlider(
                     <span className={styles::sliderLabel} data-flx="ui.action-menu.menu-item-slider.slider-label">{label}</span>
                     <span className={styles::sliderValue} data-flx="ui.action-menu.menu-item-slider.slider-value">{formatted}</span>
                 </div>
-                // TODO(slider): `components::slider::Slider` goes in here, `mini`, with `factoryDefaultValue` 100.
-                // Its changes set `local` and call `on_change`; its commit calls `on_change`.
-                <div className={styles::sliderContainer} data-flx="ui.action-menu.menu-item-slider.slider-container" />
+                <div className={styles::sliderContainer} data-flx="ui.action-menu.menu-item-slider.slider-container">
+                    <Slider defaultValue={now} factoryDefaultValue={100.0} minValue={min_value} maxValue={max_value} disabled={disabled}
+                        onValueChange={on_change} asValueChanges={changing} mini value={now} step={step}
+                        data-flx="ui.action-menu.menu-item-slider.slider" />
+                </div>
             </div>
         </menu::Item>
     }

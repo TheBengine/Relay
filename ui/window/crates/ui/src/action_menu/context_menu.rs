@@ -144,7 +144,7 @@ fn RootContextMenu(open: OpenMenu) -> Node {
     let content = {
         let (render, close) = (open.render.clone(), close.clone());
         jsx! {
-            <Scroller className={styles::menuScroller} contentClassName={styles::menuScrollerContent} overflow="auto"
+            <Scroller className={styles::menuScroller} contentClassName={styles::menuScrollerContent} overflow={crate::ScrollOverflow::Auto}
                 fade={false} data-flx="ui.action-menu.context-menu.menu-scroller">
                 <ReactiveMenuContent render={move || render.call(close.clone())} />
             </Scroller>
@@ -319,7 +319,7 @@ pub fn SubMenu(
     };
     let content = render.map_or(children, |render| jsx! { <ReactiveMenuContent render={render} /> });
     let content = jsx! {
-        <Scroller className={styles::submenuScroller} contentClassName={styles::menuScrollerContent} overflow="auto"
+        <Scroller className={styles::submenuScroller} contentClassName={styles::menuScrollerContent} overflow={crate::ScrollOverflow::Auto}
             fade={false} data-flx="ui.action-menu.context-menu.sub-menu.submenu-scroller">
             {content}
         </Scroller>
