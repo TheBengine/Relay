@@ -111,13 +111,16 @@ const init = (desc, n) => Object.fromEntries(desc.fields.map((f, i) => { const k
 	return [f.localName, f.fieldKind === 'list' ? [value(0), value(1), value(2)] : f.fieldKind === 'map' ? Object.fromEntries(['unicode:😀', '1234567890123456789', '12', '7', ''].map((key, j) => [key, value(j)])) : value(0)];
 }));
 const hex = bytes => Buffer.from(bytes).toString('hex'), encode = value => hex(toBinary(root, create(root, value)));
+// `create` does not take them over.
+const strange = create(root, {privacy: {disableStreamPreviews: true}});
+strange.privacy.$unknown = [{no: 900, wireType: 2, data: new Uint8Array([2, 104, 105])}]; strange.$unknown = [{no: 2000, wireType: 0, data: new Uint8Array([150, 1])}];
 const cases = {
 	empty: encode({}),
 	full: encode(init(root, 0)), full_1: encode(init(root, 1)), full_2: encode(init(root, 2)), full_3: encode(init(root, 3)),
 	privacy: encode({privacy: {disableStreamPreviews: true, showActiveNow: false}}),
 	present_but_empty: encode({privacy: {}, chatInput: {}, accessibility: {saturationFactor: 0, customThemeCss: ''}}),
 	map_order: encode({sound: {allSoundsDisabled: false, masterVolume: 0.5, disabledSounds: {message: true, 10: false, 9: true, deaf: false}, soundOverrides: {}}}),
-	unknown: encode({privacy: {disableStreamPreviews: true, $unknown: [{no: 900, wireType: 2, data: new Uint8Array([2, 104, 105])}]}, $unknown: [{no: 2000, wireType: 0, data: new Uint8Array([150, 1])}]}),
+	unknown: hex(toBinary(root, strange)),
 };
 fs.writeFileSync(here('../crates/host/fixtures/preferences.json'), JSON.stringify(cases, null, '\t') + '\n');
 console.log(`${messages.length} messages, ${enums.length} enums, ${Object.keys(cases).length} examples`);
