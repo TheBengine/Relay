@@ -188,7 +188,9 @@ tags! {
 }
 
 fn same(a: &dyn Any, b: &dyn Any) -> bool {
-    a.downcast_ref::<Props>() == b.downcast_ref::<Props>()
+    let (a, b) = (a.downcast_ref::<Props>(), b.downcast_ref::<Props>());
+    // With `layout` its neighbours may have changed: it has to look where it is.
+    a == b && a.is_some_and(|props| props.motion.layout == Layout::No)
 }
 
 fn render(props: &dyn Any, rest: &Attrs) -> Node {
