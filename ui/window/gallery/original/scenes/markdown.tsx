@@ -29,7 +29,7 @@ const roles = {'2000000000000000001': role('2000000000000000001', 'Red', 0xc0392
 const at = location.origin;
 const runtime = {
 	staticCdnEndpoint: `${at}/static/`, mediaEndpoint: `${at}/media`, webAppEndpoint: at, apiEndpoint: `${at}/api`, apiPublicEndpoint: `${at}/api`,
-	inviteEndpoint: `${at}/invite`, giftEndpoint: `${at}/gift`, marketingEndpoint: at, features: {}, community: {}, services: {}, appPublic: {}, registration: {}, sso: null, limits: null, guildBadges: [],
+	inviteEndpoint: `${at}/invite`, giftEndpoint: `${at}/gift`, marketingEndpoint: at, features: {}, community: {}, services: {}, appPublic: {branding: {product_name: 'Fluxer'}}, registration: {}, sso: null, limits: null, guildBadges: [],
 };
 answer(RuntimeConfig, 'getSnapshotOrNull', () => runtime);
 answer(RuntimeConfig, 'readableSnapshot', () => runtime);

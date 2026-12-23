@@ -9,7 +9,7 @@ use view::prelude::*;
 
 ui_base::anime_element! { MentionBadgeSurface "flx-ui-mention-badge-surface" }
 
-fn format_mention_count(count: u32) -> String {
+pub fn format_mention_count(count: u32) -> String {
     match count {
         100..=999 => "99+".into(),
         1000.. => {
