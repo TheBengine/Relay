@@ -83,6 +83,7 @@ jobs:
         uses: ./.github/actions/rust-build
         with:
           name: copy-${{ matrix.file }}
+          iroh: ${{ matrix.file == 'relay-iroh.exe' }}
       - name: Build
         if: env.WANTED == 'true'
         shell: bash
