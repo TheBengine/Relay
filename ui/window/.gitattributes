@@ -1,2 +1,3 @@
 # One web-sys feature a line, so that two threads can each add some.
 /Cargo.toml merge=union
+/docs/STATUS.md merge=union

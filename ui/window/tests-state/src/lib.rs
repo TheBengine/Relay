@@ -8,7 +8,8 @@ use host::session::session;
 use router::{Route, Router};
 use serde_json::{json, Value};
 use state::live::{on_news, News};
-use state::messaging::channel_messages::LoadCompleteOptions;
+use state::messaging::message_commands::{self, SendMessageParams};
+use state::messaging::message_submit_utils::{create_optimistic_message, MessageSubmitData};
 use state::permissions::permission::On;
 use state::*;
 use std::cell::RefCell;
@@ -37,6 +38,7 @@ pub async fn start() -> Option<String> {
         NEWS.with_borrow_mut(|all| *all.entry(name).or_default() += 1);
     });
     let started = state::start().await;
+    slots::WINDOW_IS_FOCUSED.fill(|()| true);
     navigation().initialize(Router::new(pages(), "none"));
     started.err().map(|why| why.to_string())
 }
@@ -69,22 +71,46 @@ pub fn channel(id: &str) -> String {
     .to_string()
 }
 
+fn id(text: &str) -> Id {
+    Id::parse(text).unwrap_or_default()
+}
+
 /// The newest page of a channel, as the page of the channel asks for it.
 #[wasm_bindgen]
-pub async fn load(id: String) -> bool {
-    let id = Id::parse(&id).unwrap_or_default();
-    messaging_messages().handle_load_messages(id, None);
-    match host::http::get(format!("/channels/{id}/messages")).query("limit", 50).send::<Vec<base::wire::Message>>().await {
-        Ok(page) => {
-            let page = LoadCompleteOptions { window_messages: &page, ..Default::default() };
-            messaging_messages().handle_load_messages_success(id, &page);
-            true
-        }
-        Err(_) => {
-            messaging_messages().handle_load_messages_failure(id);
-            false
-        }
-    }
+pub async fn load(channel: String) -> bool {
+    message_commands::fetch_messages(id(&channel), None, None, 50, None, Default::default()).wait().await.is_ok()
+}
+
+/// What the text field does: the message stands there at once, and the queue sends it. Answers what the list says right after.
+#[wasm_bindgen]
+pub fn send(to: String, text: String) -> String {
+    let channel_id = id(&to);
+    let nonce = Id(1_585_219_570_220_660_001 + base::time::now() as u64 % 1_000_000_000);
+    let data = MessageSubmitData {
+        channel_id,
+        content: text.clone().into(),
+        nonce,
+        current_user: users().current_user().unwrap_or_else(|| wasm_bindgen::throw_str("nobody is signed in")),
+        referenced_message: None,
+        reply_mentioning: None,
+        poll: None,
+    };
+    message_commands::create_optimistic(channel_id, &create_optimistic_message(&data, Vec::new()));
+    let shown = messaging_messages().get_messages(channel_id).messages().last().map(|last| format!("{} {}", last.state, last.content));
+    message_commands::send(channel_id, SendMessageParams { content: text.into(), nonce, ..Default::default() });
+    shown.unwrap_or_default()
+}
+#[wasm_bindgen]
+pub async fn edit(channel: String, message: String, text: String) -> bool {
+    message_commands::edit(id(&channel), id(&message), Some(text.into()), None, None, None).await.is_some()
+}
+#[wasm_bindgen]
+pub async fn remove(channel: String, message: String) -> bool {
+    message_commands::remove(id(&channel), id(&message)).wait().await.is_ok()
+}
+#[wasm_bindgen]
+pub fn ack(channel: String) {
+    state::read_state::read_state_commands::ack(id(&channel), true, false);
 }
 
 /// Sends something to the server; the answer comes as an event.

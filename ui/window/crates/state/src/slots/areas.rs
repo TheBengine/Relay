@@ -16,6 +16,8 @@ crate::slots! {
     pub OPEN_DEEP_LINK(Str);
     pub OPEN_ROLES_PAGE(Id);
     pub SHOW_ACCESS_DENIED(());
+    /// `LogoutModal`: "Sign out?"
+    pub OPEN_LOGOUT(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
 
@@ -28,6 +30,9 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `InviteModal` of a channel.
+    pub OPEN_INVITE(Id);
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -40,6 +45,16 @@ crate::slots! {
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
     pub CHANNEL_PAGE(()) -> Node;
+    /// Instead of the page of a community with mature content nobody has agreed to yet.
+    pub MATURE_CONTENT_GATE(Id) -> Node;
+    /// Who writes in a channel now, without oneself and those one has blocked. Followed while drawing.
+    pub TYPING_USERS(Id) -> Vec<Rc<User>>;
+    /// "Anna is typing...", with the names as the message list writes them.
+    pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
+    /// The threads under a channel in the channel list.
+    pub SIDEBAR_THREADS(SidebarThreads) -> Node;
+    /// Activity and mentions in the threads under a channel.
+    pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
 
     // P5 area-media
     /// `MessageAttachments`: everything of a message below its text.
@@ -84,6 +99,10 @@ crate::slots! {
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
+    /// The tab and the part of it to begin with, such as `("my_profile", "profile-badges")`.
+    pub OPEN_USER_SETTINGS_SECTION((&'static str, Str));
+    /// `ComponentBus` `USER_SETTINGS_TAB_SELECT`: another tab in the settings window that is open.
+    pub SELECT_USER_SETTINGS_TAB((&'static str, Option<Str>));
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
 
     // P12 area-preferences
@@ -94,6 +113,10 @@ crate::slots! {
     /// `MatureMediaGateDetailsModal`: why a picture is not shown.
     pub OPEN_MATURE_MEDIA_GATE_DETAILS(());
     pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+    /// `GuildSettingsModal`, at a tab.
+    pub OPEN_GUILD_SETTINGS((Id, Option<&'static str>));
+    /// `ChannelSettingsModal`, at a tab; also of a category.
+    pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
     /// "Voice connected" above the user area.
@@ -111,6 +134,19 @@ crate::slots! {
     pub ACTIVE_CALL(Id) -> bool;
     /// `routeMediaElementForSoundCapture`: lets a recording be heard in what is shared; answers what undoes it.
     pub ROUTE_MEDIA_FOR_SOUND_CAPTURE(web_sys::HtmlMediaElement) -> Option<Callback>;
+    pub JOIN_VOICE(JoinVoice);
+    /// How many are in a voice channel. Followed while drawing.
+    pub VOICE_USER_COUNT(VoiceChannel) -> u32;
+    /// Below a voice channel in the channel list.
+    pub VOICE_PARTICIPANTS(VoiceChannel) -> Node;
+    /// Below a closed category: who is in its voice channels.
+    pub COLLAPSED_VOICE_PARTICIPANTS((Id, Vec<Id>)) -> Node;
+    /// The same below the one channel one is in.
+    pub COLLAPSED_VOICE_AVATARS(VoiceChannel) -> Node;
+    /// Makes the call small, so that the messages below it show.
+    pub SHOW_CHAT_OF_CALL(Id);
+    /// Is everything said in this channel encrypted from end to end? Only of the one connected to.
+    pub CALL_ENCRYPTED(Id) -> bool;
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -132,6 +168,12 @@ crate::slots! {
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
     pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    /// "Check access", at the end of a channel's permissions.
+    /// The Sounds part of Voice & video, with the name the menu scrolls to.
+    pub RELAY_SOUNDS_SECTION(Str) -> Node;
+    pub RELAY_ACCESS_CHECK(Id) -> Node;
+    /// A page of a community's settings that only Relay has, by the tab's name (`relay_hosting`, `relay_reports`...).
+    pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
     /// Compare security codes with one person.
@@ -144,6 +186,24 @@ crate::slots! {
     pub START_RELAY(());
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VoiceChannel {
+    pub guild: Id,
+    pub channel: Id,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct JoinVoice {
+    pub guild: Id,
+    pub channel: Id,
+    /// Leaves another call without asking.
+    pub skip_confirm: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SidebarThreads {
+    pub guild: Id,
+    pub parent: Id,
+    pub collapsed: bool,
+}
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {
