@@ -8,8 +8,10 @@ const names = []; const walk = (d, b = '') => { for (const e of fs.readdirSync(d
 const lines = f => fs.readFileSync(f, 'utf8')
 	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '').replace(/<div[^>]*id="fluxer-boot-end"[^>]*><\/div>/g, '')
 	// The picture of somebody without one follows from their id, and ids are new on every start.
-	.replace(/(<img[^>]*data-flx="ui\.base-avatar\.image"[^>]*src=")\/assets\/[0-9a-f]+\.png/g, '$1DEFAULT')
-	.replace(/_r_[0-9a-z]+_/g, '_r_').replace(/ style=\"\"/g, '').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/:r[0-9a-z]+:/g, '_r_')
+	.replace(/<img[^>]*data-flx="ui\.base-avatar\.image"[^>]*>/g, m => m.replace(/src="\/assets\/[0-9a-f]+\.png"/, 'src="DEFAULT"'))
+	// What the present window fetches ahead, and the names two libraries make for the same thing.
+	.replace(/<link\b[^>]*rel="preload"[^>]*>/g, '')
+	.replace(/_r_[0-9a-z]+_/g, '_r_').replace(/ style=\"\"/g, '').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/ id="base-ui"/g, ' id="_r_"').replace(/:r[0-9a-z]+:/g, '_r_')
 	.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID').replace(/\b[0-9a-f]{32,64}\b/g, 'HASH').replace(/\b\d{15,20}\b/g, 'ID')
 	.replace(/(aria-controls|data-popout-key|aria-owns|\bid)="\d+"/g, '$1="N"').replace(/<rect[^>]*data-flx="ui\.base-avatar\.skeleton"[^>]*>(<\/rect>)?/g, '')
 	.replace(/https?:\/\/127\.0\.0\.1:\d+/g, 'HOST').replace(/blob:[^"'\s)]+/g, 'BLOB')
@@ -17,7 +19,7 @@ const lines = f => fs.readFileSync(f, 'utf8')
 	.replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, 'TIME').replace(/\b\d{4}-\d{2}-\d{2}T[\d.:]+Z?/g, 'TIMESTAMP').replace(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, 'DATE').replace(/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,? \d{1,2} \w+ \d{4}\b/g, 'DATE')
 	.replace(/\b\d+(\.\d+)? ?ms\b/g, 'MS').replace(/(-?\d+\.\d{2})\d+/g, '$1')
 	.replace(/></g, '>\n<').replace(/>([^<\n]+)</g, '>\n$1\n<')
-	.split('\n').map(l => l.startsWith('<') && !l.startsWith('</') ? l.replace(/^<([\w-]+)([\s\S]*?)(\/?)>$/, (m, t, a) => '<' + t + [...a.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)].map(x => ' ' + x[1] + (x[2] === undefined ? '' : `="${x[1] === 'class' ? x[2].split(/\s+/).sort().join(' ') : x[2]}"`)).sort().join('') + '>') : l.trim()).filter(Boolean);
+	.split('\n').map(l => l.startsWith('<') && !l.startsWith('</') ? l.replace(/^<([\w-]+)([\s\S]*?)(\/?)>$/, (m, t, a) => '<' + t + [...a.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)].map(x => ' ' + x[1] + (x[2] === undefined ? '' : `="${x[1] === 'class' ? x[2].trim().split(/\s+/).sort().join(' ') : x[2]}"`)).sort().join('') + '>') : l.trim()).filter(Boolean);
 const tmp = fs.mkdtempSync(os.tmpdir() + '/cmp'); let sum = 0, n = 0, same = 0; const out = [];
 for (const s of names.sort()) {
 	if (!s.startsWith(only)) continue; const g = path.join(B, s + '.html'); if (!fs.existsSync(g)) { console.log('missing ' + s); continue; }

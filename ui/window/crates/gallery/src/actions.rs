@@ -9,12 +9,12 @@ use host::http::{Body, Outgoing, Reply};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use state::messaging::message_commands::show_delete_confirmation;
-use state::slots::{self, MenuFor, MessageActionBar, MessageMenu, Speech};
+use state::slots::{self, MessageActionBar, MessageMenu, Speech};
 use state::{channels, guild_members, guilds, message_edit, message_reply, permission, thread_guilds, user_settings, users, Channel, Message};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use ui::accessibility::{accessibility, AccessibilityPatch};
-use ui::action_menu::{ContextMenu, MenuGroup, MenuItem};
+use ui::action_menu::{ContextMenu};
 use ui::commands::context_menu_commands::{self, open_from_event};
 use ui::commands::modal_commands;
 use ui::components::SVGMasks;
@@ -82,15 +82,6 @@ fn fill_slots() {
     area_pickers::register();
     area_messages::register();
     area_actions::register();
-    fn about(what: &'static str, MenuFor { about, on_close }: MenuFor<Str>) -> Node {
-        let click = move || {
-            log(format!("{what} {about}"));
-            on_close.run();
-        };
-        jsx! { <MenuGroup><MenuItem onClick={click}>{what}</MenuItem></MenuGroup> }
-    }
-    slots::WEB_SEARCH_MENU_ITEMS.fill(|asked| about("Search the web", asked));
-    slots::TRANSLATE_MENU_ITEMS.fill(|asked| about("Translate", asked));
     slots::OPEN_CREATE_THREAD.fill(|(channel, message)| {
         log(format!("thread {} {}", channel.id, message.map(|message| message.id.to_string()).unwrap_or_default()));
     });

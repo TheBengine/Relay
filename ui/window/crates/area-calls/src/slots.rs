@@ -11,6 +11,7 @@ use crate::components::call_buttons::{VideoCallButton, VoiceCallButton};
 use crate::components::call_view::voice_call_view;
 use crate::components::direct_call::use_direct_call;
 use crate::components::incoming_call::IncomingCallManager;
+use crate::components::pip_overlay::PiPOverlay;
 use crate::components::voice_reconnection_manager::VoiceReconnectionManager;
 use crate::components::voice_e2ee_indicator::{is_channel_call_encrypted, VoiceE2EEIndicator};
 use crate::components::voice_settings_menus::voice_audio_settings_menu;
@@ -120,7 +121,7 @@ pub fn fill() {
     VOICE_E2EE_INDICATOR.fill(|channel| jsx! { <VoiceE2EEIndicator channel={channel} /> });
     USE_DIRECT_CALL.fill(|channel| use_direct_call(&channel));
     CALL_BUTTONS.fill(|channel| jsx! { <><VoiceCallButton channel={channel.clone()} /><VideoCallButton channel={channel} /></> });
-    CALL_OVERLAYS.fill(|()| jsx! { <><VoiceReconnectionManager /><IncomingCallManager /></> });
+    CALL_OVERLAYS.fill(|()| jsx! { <><VoiceReconnectionManager /><IncomingCallManager /><PiPOverlay /></> });
     CALL_PARTICIPANT.fill(|(channel, user)| call_utils::is_user_in_private_call(channel, user));
     START_CALL.fill(|channel| call_utils::request_start_call(channel, false, call_utils::CallKind::Voice));
     JOINABLE_CALL.fill(joinable_call);

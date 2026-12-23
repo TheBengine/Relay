@@ -42,7 +42,6 @@ pub fn get_message_component(message: &Rc<Message>, channel: &Rc<Channel>, force
         message_types::CALL => jsx!(<CallMessage message={message} />),
         message_types::CHANNEL_NAME_CHANGE => jsx!(<ChannelNameChangeMessage message={message} />),
         message_types::CHANNEL_ICON_CHANGE => jsx!(<ChannelIconChangeMessage message={message} />),
-        message_types::POLL_RESULT => slots::POLL_RESULT_MESSAGE.call(message.clone()),
         message_types::THREAD_CREATED | message_types::THREAD_STARTER_MESSAGE if with_threads(message, channel) => {
             slots::THREAD_SYSTEM_MESSAGE.call(message.clone())
         }
@@ -57,7 +56,7 @@ pub fn get_message_component(message: &Rc<Message>, channel: &Rc<Channel>, force
             }
             jsx!(<UserMessage />)
         }
-        // Also `ChannelFollowAddMessage`: no channel follows another in Relay.
+        // Also `ChannelFollowAddMessage` and `PollResultMessage`: no channel follows another in Relay, and no poll ends.
         _ => jsx!(<UnknownMessage />),
     }
 }

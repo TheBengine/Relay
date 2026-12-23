@@ -2,22 +2,26 @@
 
 //! P6: message actions, reactions, pins, inbox, threads, forum.
 
+pub mod debug;
 pub mod forum;
 pub mod inbox;
 mod message;
 pub mod message_command;
 pub mod message_permissions;
 pub mod pins;
+pub mod text_to_speech;
 pub mod reactions;
 pub mod threads;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {
+    debug::register();
     forum::register();
     inbox::register();
     message::register();
     message_command::register();
     pins::register();
+    text_to_speech::register();
     reactions::register();
     threads::register();
 }

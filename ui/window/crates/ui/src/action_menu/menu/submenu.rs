@@ -5,7 +5,7 @@ use super::focus;
 use super::hover;
 use super::items::use_line;
 use super::keys;
-use super::state::{MenuRef, MENU};
+use super::state::{use_menu_id, MenuRef, MENU};
 use view::prelude::*;
 use view::Handler;
 
@@ -13,7 +13,7 @@ use view::Handler;
 #[component]
 pub fn SubmenuRoot(children: Node) -> Node {
     let parent = use_context(&MENU);
-    let id = use_id();
+    let id = use_menu_id();
     let menu = use_memo((), move || MenuRef::new(parent, &id, id.clone()));
     use_layout_effect((), with!((menu) move || {
         menu.made();
@@ -36,7 +36,7 @@ pub fn SubmenuTrigger(
         return Node::default();
     };
     let line = use_line(&list, label, false);
-    let id = use_id();
+    let id = use_menu_id();
     let node = line.node;
     let highlighted = line.highlighted;
     let open = menu.open.get();

@@ -2,12 +2,13 @@
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/FluxerButton.tsx
 
 use super::fluxer_button_badge_utils::{get_fluxer_button_badge_count, FluxerButtonBadgeCount};
+use super::fluxer_button_context_menu::FluxerButtonContextMenu;
 use super::guild_list_indicator::resolve_guild_list_indicator_bar_target;
 use crate::awaiting::rail_items::{
-    direct_messages_disabled, dm_channels, fluxer_button_context_menu, friends_disabled, has_unread,
+    direct_messages_disabled, dm_channels, friends_disabled, has_unread,
     incoming_friend_request_count, inline_dms_collapsed, open_context_menu_from_event, personal_notes_enabled,
     selected_channel_id, show_collapsed_unread_dms_badge, show_incoming_friend_request_badge, use_hover,
-    MentionBadgeAnimated, 
+    MentionBadgeAnimated,
 };
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use base::{tr, Id};
@@ -86,7 +87,7 @@ pub fn FluxerButton() -> Node {
                     aria-current={is_selected.then_some("page")}
                     data-guild-list-focus-item="true"
                     onClick={handle_select}
-                    onContextMenu={|e: MouseEvent| open_context_menu_from_event(&e, fluxer_button_context_menu)}
+                    onContextMenu={|e: MouseEvent| open_context_menu_from_event(&e, |on_close| jsx! { <FluxerButtonContextMenu on_close={on_close} /> })}
                     ref={hover_ref}
                     ref={button_ref}
                     data-flx="app.sidebar-nav.fluxer-button.fluxer-button.select"

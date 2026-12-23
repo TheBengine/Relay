@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use view::js_sys::{Object, Reflect};
 use view::prelude::*;
 
-const WORKER: &str = "/assets/highlight/worker.js";
+const WORKER: &str = "highlight/worker.js";
 const MAX_RETAINED_JOBS: usize = 8;
 const MAX_RETAINED_SOURCE_LENGTH: usize = 128 * 1024;
 const MAX_QUEUE_AGE: i32 = 12_000;
@@ -82,7 +82,7 @@ impl Client {
             let options = web::WorkerOptions::new();
             options.set_type(web::WorkerType::Module);
             options.set_name("arborium-highlight-worker");
-            let worker = web::Worker::new_with_options(WORKER, &options)?;
+            let worker = web::Worker::new_with_options(&view::dom::own_file(WORKER), &options)?;
             let listeners = [
                 Listener::new(&worker, "message", |e: web::MessageEvent| on_message(&e.data())),
                 Listener::new(&worker, "error", |e: web::Event| {

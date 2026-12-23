@@ -108,6 +108,8 @@ pub fn VoiceParticipantTile(
     channel: Rc<Channel>,
     is_pinned: bool,
     show_focus_indicator: bool,
+    /// `showParticipantMetadata` turned round
+    hide_metadata: bool,
     /// The small place of what the large picture shows.
     render_focused_placeholder: bool,
     presentation: TilePresentation,
@@ -406,10 +408,12 @@ pub fn VoiceParticipantTile(
                     <TilePills group={group.clone().filter(|_| is_grid_tile)} viewers={if is_grid_tile { viewers.clone() } else { Vec::new() }}
                         guild={guild} channel={channel_id} />
                 })}
-                <TileMetadata name={name} shown={shown} isModeratorOrPermissionMuted={shown.guild_mute || permission_muted}
-                    isCurrentUser={is_current_user} permissionMuted={permission_muted}
-                    isMobile={voice_state.is_some_and(|state| state.is_mobile.or(false))}
-                    onMenu={(is_grid_tile && !is_local && user.is_some()).then_some(open_menu)} />
+                {(!hide_metadata).then(|| jsx! {
+                    <TileMetadata name={name} shown={shown} isModeratorOrPermissionMuted={shown.guild_mute || permission_muted}
+                        isCurrentUser={is_current_user} permissionMuted={permission_muted}
+                        isMobile={voice_state.is_some_and(|state| state.is_mobile.or(false))}
+                        onMenu={(is_grid_tile && !is_local && user.is_some()).then_some(open_menu)} />
+                })}
             </LongPressable>
         </FocusRing>
     }

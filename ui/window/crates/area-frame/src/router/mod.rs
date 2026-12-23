@@ -9,6 +9,7 @@ pub mod pages;
 pub mod redirects;
 pub mod root_component;
 pub mod routes;
+mod self_assignable_roles_page;
 
 use state::slots;
 
