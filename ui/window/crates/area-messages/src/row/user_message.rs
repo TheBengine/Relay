@@ -48,7 +48,7 @@ fn edited_mark(message: &Message, flx: [&'static str; 2]) -> Node {
 
 /// `RelayUnavailableBody`: words in place of a text that cannot be decrypted.
 fn relay_unavailable_body(message: &Rc<Message>, inline: bool) -> Node {
-    jsx!(<>{slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))}" "</>)
+    slots::RELAY_UNAVAILABLE_BODY.call((message.clone(), inline))
 }
 
 /// Everything the three ways to draw a message need of it.
@@ -119,7 +119,7 @@ impl Drawn {
                     {get_relative_date_string(message.timestamp)}
                 </TimestampWithTooltip>
                 {slots::RELAY_PROTECTION_MARK.call(message.clone())}
-                " "
+                {" "}
             </>
         }
     }
@@ -372,6 +372,7 @@ pub fn UserMessage() -> Node {
                         <span className={styles::compactMessageText} data-flx="channel.user-message.compact-message-text">
                             {drawn.markdown()}
                             {relay_unavailable_body(&message, true)}
+                            {" "}
                         </span>
                     })}
                     {is_edited.then(|| {
@@ -436,7 +437,9 @@ pub fn UserMessage() -> Node {
             <div className={styles::container} data-flx="channel.user-message.container--3">
                 {(!has_text_row && !should_group).then(|| drawn.jump_heading.clone())}
                 {(!has_text_row && !should_group).then(|| drawn.heading())}
-                {if is_editing { " ".into_node() } else { relay_unavailable_body(&message, false) }}
+                {(!is_editing).then(|| relay_unavailable_body(&message, false))}
+                // Keeps the box from being `:empty`, which gives every message 4 px below.
+                {" "}
                 {(hides_content && !is_editing && !message.content.is_empty() && is_edited).then(|| {
                     edited_mark(&message, ["channel.user-message.edited-label--3", "channel.user-message.edited-label--4"])
                 })}
