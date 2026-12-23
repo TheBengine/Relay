@@ -6,6 +6,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// What to offer when a PC follows both feeds. Early versions are an extra:
+/// a feed that is empty, out of date or unreachable never stops the ordinary
+/// one. A feed that is behind the running version has nothing new.
+pub(super) fn newest(everybody: Result<Check>, early: Option<Result<Check>>) -> Result<Check> {
+    let everybody = match everybody {
+        Err(error) if error == super::OLDER_RELEASE => Ok(Check::Current),
+        other => other,
+    };
+    let age = |release: &Release| (semver::Version::parse(&release.version).ok(), release.sequence.clone());
+    match (everybody, early) {
+        (Ok(Check::Available(everybody)), Some(Ok(Check::Available(early)))) => {
+            Ok(Check::Available(if age(&early) > age(&everybody) { early } else { everybody }))
+        }
+        (Ok(Check::Current) | Err(_), Some(Ok(Check::Available(early)))) => Ok(Check::Available(early)),
+        (everybody, _) => everybody,
+    }
+}
+
 #[derive(Debug)]
 pub enum Outcome {
     Checked(Check),
@@ -33,14 +51,19 @@ struct Job {
 /// repaint notifications rather than an unbounded queue of network chunks.
 pub struct Worker {
     engine: Arc<Engine>,
+    /// Versions that are still being tried, for those who asked for them.
+    early: Option<Arc<Engine>>,
+    follow_early: bool,
     job: Option<Job>,
     progress: Arc<Mutex<Option<(DownloadProgress, Instant)>>>,
 }
 
 impl Worker {
-    pub fn new(engine: Engine) -> Self {
+    pub fn new(engine: Engine, early: Option<Engine>) -> Self {
         Self {
             engine: Arc::new(engine),
+            early: early.map(Arc::new),
+            follow_early: false,
             job: None,
             progress: Arc::new(Mutex::new(None)),
         }
@@ -49,12 +72,18 @@ impl Worker {
     /// installer before deleting it never stalls the window. Failures are
     /// harmless: the next check prunes again.
     pub fn tidy_in_background(&self) {
-        let engine = self.engine.clone();
+        let engines = [Some(self.engine.clone()), self.early.clone()];
         let _ = thread::Builder::new()
             .name("relay-update-tidy".into())
             .spawn(move || {
-                let _ = engine.tidy();
+                for engine in engines.into_iter().flatten() {
+                    let _ = engine.tidy();
+                }
             });
+    }
+    /// From the next check on.
+    pub fn follow_early(&mut self, on: bool) {
+        self.follow_early = on;
     }
     pub fn running(&self) -> bool {
         self.job.is_some()
@@ -62,8 +91,15 @@ impl Worker {
 
     pub fn check(&mut self, notify: impl FnOnce() + Send + 'static) -> Result<()> {
         let engine = self.engine.clone();
+        let early = self.early.clone().filter(|_| self.follow_early);
         self.start(
-            move || async move { engine.check().await.map(Outcome::Checked) },
+            move || async move {
+                let early = match early {
+                    Some(early) => Some(early.check().await),
+                    None => None,
+                };
+                newest(engine.check().await, early).map(Outcome::Checked)
+            },
             notify,
         )
     }
@@ -73,7 +109,10 @@ impl Worker {
         approved: Release,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<()> {
-        let engine = self.engine.clone();
+        let engine = match &self.early {
+            Some(early) if early.publisher.channel() == approved.channel => early.clone(),
+            _ => self.engine.clone(),
+        };
         let snapshot = self.progress.clone();
         let notify = Arc::new(notify);
         let progress_notify = notify.clone();

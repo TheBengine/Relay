@@ -9,6 +9,8 @@ use serde::Deserialize;
 const POLICY: &[u8] = include_bytes!("../publisher/policy.json");
 #[cfg(feature = "stable-channel")]
 const POLICY: &[u8] = include_bytes!("../publisher/policy-stable.json");
+/// New versions a day or two before everybody gets them, only for those who ask.
+const EARLY: &[u8] = include_bytes!("../publisher/policy-early.json");
 const ROOT: &[u8] = include_bytes!("../publisher/root.json");
 
 #[derive(Deserialize)]
@@ -31,6 +33,15 @@ enum Policy {
 /// unconfigured build. Establish the real root identity before enabling it.
 pub fn bundled_publisher() -> Result<Option<Publisher>> {
     parse(POLICY, ROOT)
+}
+
+/// The feed of versions that are still being tried. It follows the same root as
+/// the ordinary one, and a build without updates has no early ones either.
+pub fn bundled_early_publisher() -> Result<Option<Publisher>> {
+    match bundled_publisher()? {
+        Some(_) => parse(EARLY, ROOT),
+        None => Ok(None),
+    }
 }
 
 pub(super) fn parse(policy: &[u8], root: &[u8]) -> Result<Option<Publisher>> {
@@ -75,6 +86,11 @@ mod tests {
     fn beta_and_stable_policies_share_the_reviewed_root_and_differ_only_in_channel() {
         let beta = parse(BETA, ROOT).unwrap().unwrap();
         let stable = parse(STABLE, ROOT).unwrap().unwrap();
+        let early = bundled_early_publisher().unwrap().unwrap();
+        assert_eq!(early.channel, "early");
+        assert_eq!(early.metadata.as_str(), beta.metadata.as_str().replace("/beta/", "/early/"));
+        assert_eq!(early.targets.as_str(), beta.targets.as_str().replace("/beta/", "/early/"));
+        assert_eq!(early.root, beta.root);
         assert_eq!(beta.channel, "beta");
         assert_eq!(stable.channel, "stable");
         assert_ne!(beta.policy_identity(), stable.policy_identity());

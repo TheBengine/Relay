@@ -339,6 +339,14 @@ def check_source(repository=ROOT, source=SOURCE):
     return {'status': 'this checkout can become a release', 'commit': revision}
 
 
+def require_trial(release, early):
+    """Everybody gets the very program that was tried first, not one built again."""
+    same = ('version', 'sequence', 'installer_sha256', 'installer_bytes')
+    require(early is not None and all(release[key] == early['release'][key] for key in same),
+            'Nobody has tried this build. Publish it to --channel early first and let it run for a day or two. '
+            'For an urgent fix, use --without-trial.')
+
+
 def prepare_metadata(root, online, release, metadata_version, now):
     require(type(metadata_version) is int and 0 < metadata_version < 2**53, 'Invalid metadata version.')
     require(instant(root['expires']) > now + dt.timedelta(days=90),
@@ -422,6 +430,8 @@ def publish(args):
         validate_release(release, previous['release'] if previous else None)
         # Renewing the dates of a release that is already out changes no program.
         if previous is None or release != previous['release']:
+            if args.channel == 'beta' and not getattr(args, 'without_trial', False):
+                require_trial(release, state['channels'].get('early'))
             require_main(build.get('git_revision'), build.get('git_dirty'))
         metadata_version = previous['metadata_version'] + 1 if previous else 1
         release_bytes, metadata = prepare_metadata(root, online, release, metadata_version, dt.datetime.now(dt.timezone.utc))
@@ -475,12 +485,14 @@ def main():
     for command in (initialize, stage):
         command.add_argument('--store', required=True)
         command.add_argument('--output', required=True)
-    stage.add_argument('--channel', choices=('beta', 'stable'), required=True)
+    stage.add_argument('--channel', choices=('early', 'beta', 'stable'), required=True)
     stage.add_argument('--package', required=True, help='Reviewed package.json with client_build and installer asset digest')
     stage.add_argument('--installer', required=True)
     stage.add_argument('--notes', required=True, help='UTF-8 release notes, at most 4096 bytes; keep identical on refresh')
     stage.add_argument('--handoff', choices=('in-place-v2', 'wait-parent-v1'), default='in-place-v2')
     commands.add_parser('check-source', help='Before building a release: is this checkout clean and on main?')
+    stage.add_argument('--without-trial', action='store_true',
+                       help='Urgent fix: give everybody a build that was never on the early channel')
     args = parser.parse_args()
     try:
         if args.command == 'check-source':

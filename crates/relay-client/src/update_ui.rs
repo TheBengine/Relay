@@ -86,6 +86,8 @@ pub(crate) struct Controller {
     // This installed copy can take the current release in place (checked once
     // per release); portable or partial copies keep the manual installer path.
     in_place: bool,
+    // The person asked for versions that everybody else gets later.
+    follow_early: bool,
     // Later or Cancel stops automatic updating until Relay starts again.
     auto_postponed: bool,
 }
@@ -94,6 +96,7 @@ impl Controller {
     pub fn new(ctx: &egui::Context) -> Self {
         let mut controller = Self::from_policy(
             relay_updater::bundled_publisher(),
+            relay_updater::bundled_early_publisher(),
             InstalledRelease {
                 version: env!("CARGO_PKG_VERSION").into(),
                 sequence: option_env!("RELAY_BUILD_SEQUENCE").unwrap_or("").into(),
@@ -113,8 +116,9 @@ impl Controller {
 
     fn from_policy(
         publisher: Result<Option<Publisher>, String>,
+        early: Result<Option<Publisher>, String>,
         installed: InstalledRelease,
-        directory: impl FnOnce(&str) -> Result<PathBuf, String>,
+        directory: impl Fn(&str) -> Result<PathBuf, String>,
         _ctx: &egui::Context,
     ) -> Self {
         // No root means no verified-download storage, runtime or installer worker.
@@ -124,12 +128,15 @@ impl Controller {
             Ok(None) => return Self::inactive(State::Disabled),
             Err(_) => return Self::inactive(State::Unavailable),
         };
-        let engine = directory(publisher.channel())
-            .and_then(|path| relay_updater::Engine::new(publisher, installed, path));
-        let Ok(engine) = engine else {
+        let engine = |publisher: Publisher| {
+            directory(publisher.channel())
+                .and_then(|path| relay_updater::Engine::new(publisher, installed.clone(), path))
+        };
+        let early = early.ok().flatten().and_then(|early| engine(early).ok());
+        let Ok(engine) = engine(publisher) else {
             return Self::inactive(State::Unavailable);
         };
-        let worker = Worker::new(engine);
+        let worker = Worker::new(engine, early);
         // Drop the installer of the build now running, even when automatic
         // checks are off; the first check is 30 s away, so they don't collide.
         worker.tidy_in_background();
@@ -154,6 +161,7 @@ impl Controller {
             banner_hidden: false,
             last_available: None,
             in_place: false,
+            follow_early: false,
             auto_postponed: false,
         }
     }
@@ -180,8 +188,35 @@ impl Controller {
             banner_hidden: false,
             last_available: None,
             in_place: false,
+            follow_early: false,
             auto_postponed: false,
         }
+    }
+
+    /// "Get new versions early" was turned on or off. What was offered from the
+    /// other choice is dropped, and Relay looks again.
+    pub(crate) fn set_follow_early(&mut self, on: bool) {
+        if self.follow_early == on || self.preparing_install() || matches!(self.state, State::Cancelling) {
+            return;
+        }
+        let Some(worker) = self.worker.as_mut() else { return };
+        if worker.running() {
+            // A check ends by itself; the large file is not fetched for nothing.
+            if matches!(self.state, State::Downloading) {
+                self.cancel_download();
+            }
+            return;
+        }
+        worker.follow_early(on);
+        self.follow_early = on;
+        self.install_consent = None;
+        self.install_error = None;
+        self.auto_postponed = false;
+        if !matches!(self.state, State::Idle) {
+            self.next_check = Instant::now() + Duration::from_secs(1);
+        }
+        self.state = State::Idle;
+        self.retry_at = None;
     }
 
     fn check(&mut self, ctx: &egui::Context) {
@@ -615,16 +650,19 @@ fn download_progress_label(
 fn update_directory(channel: &str, profile: Option<PathBuf>) -> Result<PathBuf, String> {
     // Keep the beta rollback checkpoint in place. Stable uses a sibling store
     // so an intentional manual upgrade can leave the beta cache intact.
-    let (profile_name, cache_name) = if channel == "stable" {
-        (
+    let (profile_name, cache_name) = match channel {
+        "stable" => (
             crate::data_location::PROFILE_STABLE_UPDATE_CACHE,
             "verified-updates-stable",
-        )
-    } else {
-        (
+        ),
+        "early" => (
+            crate::data_location::PROFILE_EARLY_UPDATE_CACHE,
+            "verified-updates-early",
+        ),
+        _ => (
             crate::data_location::PROFILE_BETA_UPDATE_CACHE,
             "verified-updates",
-        )
+        ),
     };
     if let Some(root) = profile {
         return Ok(root.join(profile_name));
@@ -877,6 +915,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut controller = Controller::from_policy(
             Ok(None),
+            Ok(None),
             InstalledRelease {
                 version: "0.10.0".into(),
                 sequence: String::new(),
@@ -910,6 +949,34 @@ mod tests {
         let stable = update_directory("stable", Some(profile.clone())).unwrap();
         assert_eq!(beta, profile.join("updates"));
         assert_eq!(stable, profile.join("updates-stable"));
+        let early = update_directory("early", Some(profile.clone())).unwrap();
+        assert_eq!(early, profile.join("updates-early"));
+    }
+
+    #[test]
+    fn early_versions_wait_for_a_yes_and_a_change_of_mind_drops_the_offer() {
+        let ctx = egui::Context::default();
+        let folder = tempfile::tempdir().unwrap();
+        let mut c = Controller::from_policy(
+            relay_updater::bundled_publisher(),
+            relay_updater::bundled_early_publisher(),
+            InstalledRelease { version: "0.10.0".into(), sequence: "20261009034055".into() },
+            |channel| update_directory(channel, Some(folder.path().into())),
+            &ctx,
+        );
+        assert!(!c.follow_early);
+        let first_check = c.next_check;
+        // The saved choice is applied at start and does not hurry the first check.
+        c.set_follow_early(true);
+        assert!(c.follow_early && c.next_check == first_check);
+        c.state = State::Available(Box::new(Release { channel: "early".into(), ..v2_release() }));
+        c.next_check = Instant::now() + CHECK_INTERVAL;
+        c.set_follow_early(true);
+        assert!(matches!(c.state, State::Available(_)));
+        c.set_follow_early(false);
+        assert!(!c.follow_early && matches!(c.state, State::Idle));
+        assert!(c.next_check <= Instant::now() + Duration::from_secs(1));
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 
     #[test]
@@ -917,6 +984,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut controller = Controller::from_policy(
             Err("Invalid bundled root".into()),
+            Ok(None),
             InstalledRelease {
                 version: "0.10.0".into(),
                 sequence: String::new(),

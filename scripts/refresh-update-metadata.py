@@ -191,7 +191,7 @@ def main():
     parser.add_argument('--store', required=True, help='Existing DPAPI publisher store')
     parser.add_argument('--work', required=True, help='Scratch folder; each run cleans up after itself')
     parser.add_argument('--pages', required=True, help='Clean git checkout of the gh-pages branch')
-    parser.add_argument('--channel', choices=('beta', 'stable'), default='beta')
+    parser.add_argument('--channel', choices=('early', 'beta', 'stable'), default='beta')
     parser.add_argument('--min-days', type=int, default=14, help='Refresh when less than this many days remain')
     parser.add_argument('--force', action='store_true', help='Refresh even if metadata is still fresh')
     parser.add_argument('--push', action='store_true', help='Push the metadata commit to gh-pages')

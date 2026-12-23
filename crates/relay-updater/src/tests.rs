@@ -1386,7 +1386,7 @@ fn worker_verifies_real_repository_exits_and_accepts_the_next_operation() {
     let fixture = Fixture::new();
     let dir = directory();
     let engine = Arc::new(fixture.engine(dir.path()));
-    let mut worker = Worker::new(fixture.engine(dir.path()));
+    let mut worker = Worker::new(fixture.engine(dir.path()), None);
     let wakes = Arc::new(AtomicUsize::new(0));
     let wake = wakes.clone();
     let checking = engine.clone();
@@ -1442,7 +1442,7 @@ fn worker_cancellation_drops_pending_work_before_notifying_and_joins_the_thread(
     }
     let fixture = Fixture::new();
     let dir = directory();
-    let mut worker = Worker::new(fixture.engine(dir.path()));
+    let mut worker = Worker::new(fixture.engine(dir.path()), None);
     let (entered, observed) = std::sync::mpsc::channel();
     let dropped = Arc::new(AtomicBool::new(false));
     let guard = dropped.clone();
@@ -1481,7 +1481,7 @@ fn dropping_worker_cancels_in_flight_operation_without_blocking_the_ui() {
     }
     let fixture = Fixture::new();
     let dir = directory();
-    let mut worker = Worker::new(fixture.engine(dir.path()));
+    let mut worker = Worker::new(fixture.engine(dir.path()), None);
     let dropped = Arc::new(AtomicBool::new(false));
     let capture = dropped.clone();
     let (entered, observed) = std::sync::mpsc::channel();
@@ -1512,7 +1512,7 @@ fn dropping_worker_cancels_in_flight_operation_without_blocking_the_ui() {
 fn panicked_operation_returns_an_error_wakes_once_and_releases_the_worker() {
     let fixture = Fixture::new();
     let dir = directory();
-    let mut worker = Worker::new(fixture.engine(dir.path()));
+    let mut worker = Worker::new(fixture.engine(dir.path()), None);
     let (completed, received) = std::sync::mpsc::channel();
     worker
         .start(
@@ -1559,4 +1559,58 @@ async fn preview_install_upgrades_to_semantic_version_one() {
             _ => panic!("{version} was not offered to an installed 0.10.0 preview"),
         }
     }
+}
+
+fn offer(channel: &str, version: &str, sequence: &str) -> Result<Check> {
+    Ok(Check::Available(Box::new(Release {
+        channel: channel.into(),
+        version: version.into(),
+        sequence: sequence.into(),
+        ..Fixture::new().release
+    })))
+}
+
+#[test]
+fn early_versions_are_an_extra_that_never_stops_the_ordinary_feed() {
+    use worker::newest;
+    let chosen = |everybody, early| match newest(everybody, early).unwrap() {
+        Check::Current => "none".to_owned(),
+        Check::Available(release) => format!("{} {}", release.channel, release.version),
+    };
+    let (old, new) = ("20261010000000", "20261011000000");
+    let trouble = || Err("The update check timed out.".to_owned());
+    let behind = || Err(OLDER_RELEASE.to_owned());
+
+    // Nobody who did not ask gets an early version.
+    assert_eq!(chosen(offer("beta", "2.1.0", old), None), "beta 2.1.0");
+    assert_eq!(chosen(Ok(Check::Current), None), "none");
+
+    assert_eq!(chosen(Ok(Check::Current), Some(offer("early", "2.2.0", new))), "early 2.2.0");
+    assert_eq!(chosen(offer("beta", "2.1.0", old), Some(offer("early", "2.2.0", new))), "early 2.2.0");
+    // An urgent fix that went straight to everybody wins over an older try.
+    assert_eq!(chosen(offer("beta", "2.2.1", new), Some(offer("early", "2.2.0", old))), "beta 2.2.1");
+    // The version that was tried is now for everybody: one download, not two.
+    assert_eq!(chosen(offer("beta", "2.2.0", new), Some(offer("early", "2.2.0", new))), "beta 2.2.0");
+
+    // Running an early version, or having stopped following them since.
+    assert_eq!(chosen(behind(), Some(Ok(Check::Current))), "none");
+    assert_eq!(chosen(behind(), None), "none");
+
+    // Nothing published there yet, or nobody renewed it.
+    assert_eq!(chosen(offer("beta", "2.1.0", old), Some(trouble())), "beta 2.1.0");
+    assert_eq!(chosen(Ok(Check::Current), Some(trouble())), "none");
+    assert_eq!(chosen(trouble(), Some(offer("early", "2.2.0", new))), "early 2.2.0");
+    assert!(newest(trouble(), Some(Ok(Check::Current))).is_err());
+    assert!(newest(trouble(), None).is_err());
+}
+
+#[tokio::test]
+async fn an_early_version_is_not_replaced_by_the_older_one_everybody_has() {
+    let fixture = Fixture::new();
+    let dir = directory();
+    let installed = InstalledRelease { version: "0.11.0".into(), sequence: "20261012000000".into() };
+    let engine = Engine::new(fixture.publisher(), installed, dir.path().into()).unwrap();
+    let result = engine.check_with(fixture.memory.clone()).await;
+    assert_eq!(worker::newest(result, None), Ok(Check::Current));
+    assert!(engine.download_with(&fixture.release, fixture.memory.clone()).await.is_err());
 }

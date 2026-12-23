@@ -55,7 +55,11 @@ impl Controller {
             section.blocks.push(releases);
         }
         if let State::Available(release) = &self.state {
-            section.blocks.push(Block::Text { text: format!("Relay {}", release.version) });
+            section.blocks.push(Block::Text { text: if release.channel == "early" {
+                format!("Relay {}, before everybody else gets it", release.version)
+            } else {
+                format!("Relay {}", release.version)
+            } });
             if !release.notes.is_empty() {
                 section.blocks.push(Block::Note { text: release.notes.clone() });
             }
@@ -124,9 +128,8 @@ impl Controller {
         PanelView { sections: vec![section], ..Default::default() }
     }
 
-    /// The panel plus the "Automatically check for updates" switch the egui
-    /// Advanced page shows under it (field `automatic_update_checks`).
-    pub(crate) fn web_panel_with_auto(&self, in_call: bool, hosting: bool, busy_work: bool, automatic_checks: bool) -> PanelView {
+    /// The panel plus its two switches.
+    pub(crate) fn web_panel_with_auto(&self, in_call: bool, hosting: bool, busy_work: bool, automatic_checks: bool, early: bool) -> PanelView {
         let mut view = self.web_panel(in_call, hosting, busy_work);
         if let Some(section) = view.sections.first_mut() {
             section.fields.push(Field::check(
@@ -135,6 +138,14 @@ impl Controller {
                 "Check after startup and every six hours. Relay downloads and verifies updates automatically when installed. Choose Restart at the top of Relay to apply an update.",
                 automatic_checks,
             ));
+            if self.worker.is_some() {
+                section.fields.push(Field::check(
+                    "early_updates",
+                    "Get new versions early",
+                    "Try a new Relay a day or two before everybody else gets it, and tell us what doesn't work. It may have more faults than usual.",
+                    early,
+                ));
+            }
         }
         view
     }
