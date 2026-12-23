@@ -9,6 +9,7 @@ base.workspace = true
 css.workspace = true
 host.workspace = true
 icons.workspace = true
+router.workspace = true
 rx.workspace = true
 ui-base.workspace = true
 view.workspace = true

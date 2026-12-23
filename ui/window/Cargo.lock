@@ -1045,6 +1045,7 @@ dependencies = [
  "host",
  "icons",
  "js-sys",
+ "router",
  "rx",
  "ui-base",
  "view",

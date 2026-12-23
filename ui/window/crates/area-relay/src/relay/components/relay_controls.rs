@@ -44,3 +44,50 @@ pub fn LevelMeter(level: f64, marker: Option<f64>) -> Node {
         </div>
     }
 }
+
+/// A labelled slider that sends its value when the pointer is released.
+#[component]
+pub fn SliderRow(
+    id: Str,
+    label: Node,
+    description: Node,
+    value: f64,
+    min: f64,
+    max: f64,
+    step: Option<f64>,
+    unit: Str,
+    /// The value "reset" goes back to.
+    factory_default: f64,
+    /// Shown values may be scaled, for example gain 1.5 shown as 150 %.
+    #[default(1.0)]
+    scale: f64,
+    disabled: bool,
+    on_change: Callback<f64>,
+) -> Node {
+    // TODO: ui::components::slider (Slider and SliderResetIconButton) when it is there.
+    let _ = (min, max, step, factory_default, disabled, on_change);
+    jsx! {
+        <div className={styles::sliderBlock} data-flx={format!("relay.slider.{id}")}>
+            <div className={styles::sliderLabelRow}><div className={styles::sliderLabel}>{label}</div></div>
+            {format_number(value * scale, &unit)}
+            {(!description.is_empty()).then(|| jsx! { <p className={styles::note}>{description}</p> })}
+        </div>
+    }
+}
+
+/// A label and a list to choose from.
+#[component]
+pub fn ChoiceRow(
+    id: Str,
+    label: Node,
+    description: Node,
+    value: Str,
+    /// Value and label.
+    options: Vec<(Str, Str)>,
+    disabled: bool,
+    on_change: Callback<Str>,
+) -> Node {
+    // TODO: CompactComboboxRow (area-preferences or ui::combobox) when it is there.
+    let _ = (id, options, disabled, on_change);
+    jsx! { <div>{label}{value}{description}</div> }
+}

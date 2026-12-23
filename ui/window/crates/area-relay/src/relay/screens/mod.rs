@@ -9,11 +9,14 @@ mod relay_account_start;
 pub use open_place::{open_place, Place};
 pub use relay_account_start::RelayAccountStart;
 
+use super::modals::FlowModal;
 use super::state::account_entry::AccountIntent;
 use super::state::flow_types::{FlowKind, Params};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
+use ui::commands::modal_commands;
+use view::prelude::*;
 
 /// What a finished dialog's opener does about it.
 pub enum Completed {
@@ -53,5 +56,7 @@ pub fn open_account(intent: AccountIntent, on_done: OnDone) {
 
 fn show_flow(kind: FlowKind, params: Params, on_done: Option<OnDone>, account_intent: Option<AccountIntent>) {
     let params = Rc::new(params);
-    let _ = (kind, params, on_done, account_intent);
+    modal_commands::push(move || jsx! {
+        <FlowModal kind={kind.clone()} params={params.clone()} onDone={on_done.clone()} accountIntent={account_intent} />
+    });
 }

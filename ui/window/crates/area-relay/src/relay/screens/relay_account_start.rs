@@ -130,7 +130,7 @@ pub fn RelayAccountStart() -> Node {
         let Some(login) = resume.get().filter(|login| !in_dialog.get() && resumed.get().as_ref() != Some(login)) else { return };
         let done = Params::from_iter([("login".to_string(), Value::from(login.as_str()))]);
         if let Completed::SigningIn(work) = finish.call(done) {
-            view::spawn(async move { drop(work.await) });
+            view::spawn(async move { let _ = work.await; });
         }
     }));
     use_effect((), with!((finish) move || {
