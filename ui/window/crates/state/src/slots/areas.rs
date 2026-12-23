@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What areas offer each other; keep it sorted by owner.
 
+use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, Message, User};
-use base::{Id, Str};
+use base::{wire, Id, Str};
 use std::rc::Rc;
 use view::{Callback, Node};
 
@@ -18,6 +19,8 @@ crate::slots! {
     pub SHOW_ACCESS_DENIED(());
     /// The page inside every layout; `app` draws it inside the router.
     pub WINDOW(()) -> Node;
+    /// `showDmActionErrorModal`: why a conversation could not be opened.
+    pub DM_ACTION_ERROR(host::http::Error);
 
     // P2 area-channels
     pub CHANNEL_ICON(ChannelIcon) -> Node;
@@ -28,6 +31,12 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// Lists of invites are drawn from these.
+    pub INVITE_LIST_PART(InviteListPart) -> Node;
+    /// The communities this person can be invited to, by name.
+    pub INVITABLE_COMMUNITIES(Id) -> Vec<InvitableCommunity>;
+    /// Makes an invite and sends it to them.
+    pub INVITE_TO_COMMUNITY((Id, InvitableCommunity));
 
     // P3 area-people
     /// Direct messages and friends, with the page beside them; empty: the friends page.
@@ -36,6 +45,14 @@ crate::slots! {
     pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
     pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
     pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
+    /// The person, and the group they are in.
+    pub GROUP_DM_MEMBER_CONTEXT_MENU(MenuFor<(Id, Id)>) -> Node;
+    pub EDIT_GROUP(Id);
+    pub ADD_FRIENDS_TO_GROUP(Id);
+    /// The group and the person whose name in it changes.
+    pub CHANGE_GROUP_NICKNAME((Id, Id));
+    /// Asks first.
+    pub LEAVE_GROUP(Id);
 
     // P4 area-messages
     /// The channel in the address, or the message in it, or the thread beside it.
@@ -58,14 +75,25 @@ crate::slots! {
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
     pub OPEN_LINKED_PROFILE(Id);
+    /// `RelationshipActionUtils`; all but a request ask first.
+    pub CHANGE_RELATIONSHIP(ChangeRelationship);
+    pub CHANGE_FRIEND_NICKNAME(Id);
+    /// A line about a person that several menus have.
+    pub USER_MENU_ITEM(UserMenuItem) -> Node;
 
     // P11 area-settings
     /// The tab, or the one open last.
     pub OPEN_USER_SETTINGS(Option<&'static str>);
     pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+    /// `AccountGateSlate`: what the account needs before it can do this.
+    pub ACCOUNT_GATE(AccountGateResult) -> Node;
+    /// `AssetSourceModal` and `AssetCropModal`, with what they say about files that cannot be used.
+    pub CHOOSE_IMAGE(ChooseImage);
 
     // P12 area-preferences
     pub QUICK_CSS_EDITOR(()) -> Node;
+    /// `RecordDebugModal`, in developer mode.
+    pub RECORD_DEBUG(RecordDebug);
     pub NEKO(()) -> Node;
 
     // P13 area-community
@@ -85,6 +113,10 @@ crate::slots! {
     /// Does the call fill the whole window?
     pub CALL_FULLSCREEN(()) -> bool;
     pub ACTIVE_CALL(Id) -> bool;
+    /// Is this person in the call of this conversation?
+    pub CALL_PARTICIPANT((Id, Id)) -> bool;
+    /// Rings, in a direct conversation or a group.
+    pub START_CALL(Id);
 
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
@@ -240,4 +272,77 @@ pub struct UserPopout {
     pub guild: Option<Id>,
     pub position: &'static str,
     pub child: Node,
+}
+#[derive(Clone)]
+pub enum InviteListPart {
+    /// `InviteDateToggle`
+    DateToggle { show_created: bool, on_toggle: Callback<bool> },
+    /// `InviteListHeader`
+    Header { show_created: bool },
+    /// `InviteListItem`
+    Item { invite: Rc<wire::Invite>, show_created: bool, on_revoke: Callback<Str> },
+}
+#[derive(Clone, PartialEq, Debug)]
+pub struct InvitableCommunity {
+    pub guild: Id,
+    pub name: Str,
+    /// The channel an invite is made for.
+    pub channel: Id,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RelationshipChange {
+    SendRequest,
+    AcceptRequest,
+    RemoveFriend,
+    Block,
+    Unblock,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ChangeRelationship {
+    pub user: Id,
+    pub change: RelationshipChange,
+    /// Shift was held: it is not asked (`shouldBypassRelationshipConfirmation`).
+    pub bypass_confirm: bool,
+}
+/// `UserMenuItems`, `RelationshipMenuItems` and `VoiceParticipantMenuItems`, each by its name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UserMenuItemKind {
+    UserProfile,
+    MentionUser,
+    MessageUser,
+    StartVoiceCall,
+    AddNote,
+    ChangeFriendNickname,
+    InviteToCommunity,
+    RelationshipAction,
+    BlockUser,
+    UnblockUser,
+    DebugUser,
+    ParticipantVolumeSlider,
+    LocalMuteParticipant,
+    EntranceSoundListener,
+}
+#[derive(Clone)]
+pub struct UserMenuItem {
+    pub kind: UserMenuItemKind,
+    pub user: Rc<User>,
+    pub guild: Option<Id>,
+    pub on_close: view::Callback<()>,
+}
+#[derive(Clone)]
+pub struct ChooseImage {
+    /// `guild_icon`, `avatar`, `banner`...: which files are taken (`AssetFormatPolicy`).
+    pub policy: &'static str,
+    /// `AssetType`: how it is cut.
+    pub crop: &'static str,
+    pub title: Str,
+    pub animated: bool,
+    /// The picture as a `data:` address.
+    pub on_done: Callback<Str>,
+}
+#[derive(Clone)]
+pub struct RecordDebug {
+    pub label: Str,
+    pub title: Str,
+    pub record: serde_json::Value,
 }

@@ -4,6 +4,7 @@
 use base::tr;
 use ui::action_menu::context_menu_icons::DeleteIcon;
 use ui::action_menu::{MenuGroup, MenuItem};
+use ui::Trans;
 use view::prelude::*;
 
 #[component]
@@ -19,7 +20,7 @@ pub fn PersonalNotesContextMenu(on_purge: Callback, on_close: Callback<()>) -> N
                 }}
                 data-flx="ui.action-menu.personal-notes-context-menu.menu-item.close"
             >
-                {tr!("Purge personal notes")}
+                <Trans>{tr!("Purge personal notes")}</Trans>
             </MenuItem>
         </MenuGroup>
     }
