@@ -524,6 +524,18 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Random use (23-24 Dec 2026)
+
+`compare/random.js` lets two people click, type, right-click, press keys and go back and forth at random from a fixed seed, in all screens of
+`compare/screens.js`, against a real relay-server; it stops at panics, uncaught errors and empty pages and writes the steps down
+(`--replay <file> --last n`; how to run: `compare/rig/README.md`). Many seeds on GitHub: change `compare/RANDOM`, with `[random]` in the last
+commit's message (`.github/workflows/rust-window-random.yml`, outside this folder, not for main).
+Hooks: a debug build says once which component calls fewer, more or other hooks than when first drawn, and from which line.
+Random texts (`base::random_text::survives`, `RANDOM_TEXTS=<n>` for more) go through message text, message field, search, quick CSS, files and state.
+Choices and differences:
+- A command chosen inside a word makes Lexical join texts in a state that is already shown; ours leaves them as they are. The field reads the same.
+- The present window stops with "React error #185" when its profile fields are filled without any pause between keys (0 ms; not at 20 ms). Ours does not.
+
 ## Long use, compared with the present window (23 Dec 2026)
 
 Two people in both windows against a real relay-server in headless Chromium on Linux: 129 steps (writing, editing, replying, reactions,
