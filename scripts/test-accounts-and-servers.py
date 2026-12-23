@@ -8,7 +8,7 @@
     cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
     xvfb-run -a python3 scripts/test-accounts-and-servers.py --client web --bin target/debug --out shots
 
-Five parts, each what a person does, clicked and typed in the window against
+Six parts, each what a person does, clicked and typed in the window against
 real servers. They run at the same time and take about a minute together;
 name some of them to run only those.
 
@@ -30,6 +30,9 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 nobody has to sign in there either.
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes.
+upkeep          The owner renames an emoji: the new name stays, with no error.
+                Each start of Relay uses one connection to its window, and when
+                that one breaks the next takes over and messages keep coming.
 
 What it stands in for: the account service is a small one of its own (a real one
 shows a web page to type in), iroh runs in its loopback mode, and
@@ -80,6 +83,28 @@ SIGNING_IN = threading.Lock()
 
 OWN_SERVER = "Relay House"  # What Relay names a server made on this PC.
 WELCOME = "Welcome to my server."
+# The connections the page opens to Relay, from the first script on.
+CONNECTIONS = """
+window.__connections = [];
+let real = window.WebSocket;
+Object.defineProperty(window, 'WebSocket', {
+  configurable: true,
+  get: () => real,
+  set: given => {
+    real = new Proxy(given, {
+      construct(target, args) {
+        const socket = Reflect.construct(target, args);
+        if (new URL(args[0], location.href).pathname === '/gateway') window.__connections.push(socket);
+        return socket;
+      },
+    });
+  },
+});
+"""
+
+# One pixel.
+PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
 THANKS = "Thanks for the invitation."
 AGAIN = "We are both back."
 
@@ -200,7 +225,7 @@ class Pc:
         page, address = ui.window(self.start, self.bench.binaries, self.bench.options, self.folder, self.env, self.web)
         self.steps = ui.Walk(page, self.out, count)
         page.call("Page.enable")
-        page.call("Page.addScriptToEvaluateOnNewDocument", source=ui.WATCH)
+        page.call("Page.addScriptToEvaluateOnNewDocument", source=ui.WATCH + CONNECTIONS)
         page.call("Page.navigate", url=address)
 
     def account_page(self):
@@ -252,6 +277,9 @@ class Pc:
         self.steps.page.evaluate("document.querySelector('[contenteditable=true][role=textbox]').focus()")
         self.steps.page.call("Input.insertText", text=text)
         self.steps.key("Enter", 13)
+
+    def connections(self):
+        return self.steps.page.evaluate("window.__connections.map(socket => socket.url)")
 
 
 class Bench:
@@ -381,6 +409,17 @@ def groups(bench, start):
         kept = json.dumps(friends.call("GET", f"/api/messages?channel_id={made['channel_id']}", mira))
         if "somewhere" in kept or "where" in kept:
             sys.exit("FAILED: the Friends service can read what is written in a group")
+
+        # A reaction reaches the other person, who can see whose it is.
+        other.say("+:thumbsup:")
+        thumb = "document.querySelector('button[aria-label*=\"1 reaction\"]')"
+        spot = f"(b => b && [b.x + b.width / 2, b.y + b.height / 2])({thumb}?.getBoundingClientRect())"
+        one.steps.until("the reaction", lambda: one.steps.page.evaluate(spot))
+        x, y = one.steps.page.evaluate(spot)
+        for off in (3, 0):
+            one.steps.page.call("Input.dispatchMouseEvent", type="mouseMoved", x=x + off, y=y)
+        one.steps.see("reacted by noor")
+        one.steps.done("who-reacted")
 
         steps = one.steps
         steps.click("Open menu")
@@ -624,6 +663,67 @@ def make_a_server(bench, start):
             shutil.copy(log, bench.out)
 
 
+def upkeep(bench, start):
+    server = bench.server(start, "upkeep-server")
+    server.seed()
+    server.call("PUT", "/api/assets/emoji/wave", server.alex, {"image_base64": PICTURE})
+    names = lambda: [asset["name"] for asset in server.call("GET", "/api/assets", server.alex)]
+
+    with Pc(bench, "owner-at-work") as pc:
+        steps = pc.steps
+        steps.click("Continue as guest", seconds=60)
+        steps.click("Saved servers and other options")
+        steps.click("Sign in to a server")
+        steps.write("input:not([type=password])", server.base)
+        steps.click("Continue")
+        steps.see(f"Sign in to {ui.COMMUNITY}")
+        pc.account("Alex", ui.PASSWORD, "Sign in")
+        pc.inside()
+        pc.enter(ui.COMMUNITY)
+
+        for which in ("second", "third"):
+            pc.start.stop()
+            pc.on()
+            steps = pc.steps
+            pc.inside()
+            pc.enter(ui.COMMUNITY)
+            server.say(f"Hello at the {which} start")
+            steps.see(f"Hello at the {which} start")
+            opened = pc.connections()
+            if len(opened) != 1:
+                steps.stop(f"the {which} start used {len(opened)} connections, not one: {opened}")
+        steps.done("one-connection-for-a-start")
+
+        steps.page.evaluate("window.__relayWs.close(window.__connections[0]._conn, 1006, 'broken by the test')")
+        steps.until("a new connection", lambda: len(pc.connections()) == 2)
+        server.say(AGAIN)
+        steps.see(AGAIN)
+        pc.say(ui.REPLY)
+        steps.until("the owner's message after the break", lambda: server.heard(ui.REPLY))
+        if len(pc.connections()) != 2:
+            steps.stop(f"connecting again took more than one connection: {pc.connections()}")
+        steps.done("connected-again")
+
+        steps.click(ui.COMMUNITY)
+        steps.click("Community settings")
+        steps.click("Emoji")
+        name = "[...document.querySelectorAll('[data-flx*=\"idle-button.start-edit\"]')]"
+        steps.until("the emoji's name", lambda: steps.page.evaluate(
+            f"{name}.some(node => /wave/.test(node.innerText) && (node.click(), true))"))
+        steps.until("the field for the name", lambda: steps.page.evaluate(
+            "document.activeElement.isContentEditable && document.execCommand('selectAll')"))
+        steps.page.call("Input.insertText", text="wave_hello")
+        steps.key("Enter", 13)
+        steps.until("the new name on the server", lambda: names() == ["wave_hello"])
+        # Long enough for a second save, and for taking the first one back.
+        for _ in range(12):
+            time.sleep(0.25)
+            if steps.has("Couldn't rename") or names() != ["wave_hello"]:
+                steps.stop(f"renaming the emoji went wrong; on the server it is {names()}")
+        steps.see("wave_hello")
+        steps.done("emoji-renamed")
+
+
 def both(*parts):
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         for part in [pool.submit(part) for part in parts]:
@@ -636,6 +736,7 @@ PARTS = {
     "join": join,
     "make-a-server": make_a_server,
     "groups": groups,
+    "upkeep": upkeep,
 }
 
 

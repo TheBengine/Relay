@@ -44,7 +44,7 @@ impl Worker {
                 // Free the place first: the answer brings the next request.
                 ACTIVE.fetch_sub(1, Ordering::SeqCst);
                 let _ = updates.send(Update::AssetBytes { request_id, result });
-                ctx.request_repaint();
+                super::wake_window(&ctx);
             });
         if let Err(error) = spawned {
             ACTIVE.fetch_sub(1, Ordering::SeqCst);
@@ -147,5 +147,23 @@ mod tests {
         ] {
             assert!(!valid_asset_path(bad), "{bad}");
         }
+    }
+}
+
+/// The window draws nothing, so egui passes on only its first repaint request.
+/// Every later update used to wait until the bridge looked by itself, 100 ms.
+#[cfg(all(test, feature = "web-ui"))]
+#[test]
+fn every_update_wakes_the_window() {
+    let ctx = eframe::egui::Context::default();
+    let (woken, wakes) = mpsc::channel();
+    let signal = crate::fluxer_bridge::DirectWake::attach(&ctx, Arc::new(move || woken.send(()).unwrap()));
+    let (updates, arrived) = mpsc::sync_channel(8);
+    let worker = Worker::new(updates, ctx, Arc::new(AtomicBool::new(false))).unwrap();
+    for turn in 0..3 {
+        worker.emit(Update::Error(format!("update {turn}")));
+        assert!(arrived.try_recv().is_ok());
+        assert_eq!(wakes.try_iter().count(), 1, "update {turn} did not wake the window");
+        signal.consumed();
     }
 }
