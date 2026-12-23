@@ -293,11 +293,7 @@ class Relay:
                     return pid
         self.pid = within(seconds, window)
         if not self.pid:
-            running = self.windows.running(self.app)
-            code = self.started.poll()
-            sys.exit(f'FAILED: Relay did not open a window within {seconds} seconds\n'
-                     f'the app last started here: {"runs" if code is None else f"ended with {code:#x}"}\n'
-                     f'programs: {running}\nwindows: {self.windows.windows(set(running))}')
+            sys.exit(f'FAILED: Relay did not open a window within {seconds} seconds\n{self.state()}')
 
         listed = 'nobody listens'
 
@@ -311,10 +307,15 @@ class Relay:
             return next((page for page in listed if page['type'] == 'page' and 'relay' in page['url']), None)
         found = within(seconds, page, 0.3)
         if not found:
-            sys.exit(f'FAILED: the page in Relay\'s window does not answer: {listed}')
+            sys.exit(f'FAILED: the page in Relay\'s window does not answer: {listed}\n{self.state()}')
         count = self.steps.count if self.steps else 0
         self.person.steps = self.steps = self.ui.Walk(
             self.ui.proof.Page(found['webSocketDebuggerUrl']), str(self.out), count)
+
+    def state(self):
+        running, code = self.windows.running(self.app), self.started.poll()
+        return (f'the app last started here: {"runs" if code is None else f"ended with {code:#x}"}\n'
+                f'programs: {running}\nwindows: {self.windows.windows(set(running))}')
 
     def hosts(self, seconds=90):
         if not within(seconds, lambda: HOSTING <= set(self.windows.running(self.app).values()), 0.3):
@@ -389,6 +390,14 @@ def picture(path):
         $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
         [Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $size)
         $picture.Save('{path}', [Drawing.Imaging.ImageFormat]::Jpeg)'''], creationflags=NO_WINDOW)
+
+
+def crashes():
+    """What Windows wrote down about programs that crashed."""
+    return subprocess.run(['powershell', '-NoProfile', '-Command', '''
+        Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error', 'Application Hang'} -MaxEvents 5 `
+          -ErrorAction SilentlyContinue | ForEach-Object Message'''],
+        capture_output=True, text=True, creationflags=NO_WINDOW).stdout
 
 
 def family(pid):
@@ -482,9 +491,7 @@ def run(options):
         sys.exit('FAILED')
     finally:
         picture(out / 'the-screen-at-the-end.jpg')
-        import base64
-        print('PICTURE', base64.b64encode((out / 'the-screen-at-the-end.jpg').read_bytes()).decode(), flush=True)
-        print(subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object CommandLine"], capture_output=True, text=True).stdout, flush=True)
+        print(crashes(), flush=True)
         for source in (relay.log, *relay.data.glob('logs/*.log')):
             with contextlib.suppress(OSError):
                 shutil.copy2(source, out)
