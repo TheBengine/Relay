@@ -8,6 +8,11 @@ use wasm_bindgen::prelude::wasm_bindgen;
 #[wasm_bindgen(start)]
 fn start() {
     dom::show_panics();
+    // app/I18n.ts; Relay's window is English on every PC.
+    if let Some(html) = dom::document().document_element() {
+        let _ = html.set_attribute("lang", "en-GB");
+        let _ = html.set_attribute("dir", "ltr");
+    }
     markdown::start();
     area_media::start();
     area_frame::register();

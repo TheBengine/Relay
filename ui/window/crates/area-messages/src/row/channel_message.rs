@@ -188,8 +188,10 @@ pub fn ChannelMessage(
                 on_delete: Some(handle_delete.clone()),
                 on_close,
                 inline_media_items: None,
+                media_links: None,
                 inline_sticker_items: None,
                 media_submenu: None,
+                hide_reply: false,
             })
         });
         context_menu_commands::open_from_event(&event, menu, Default::default());

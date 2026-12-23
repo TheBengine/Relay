@@ -207,6 +207,7 @@ pub fn EmbedImage(
         default_alt_text: Some(alt.clone()),
         natural_width: natural.width,
         natural_height: natural.height,
+        hide_reply: false,
     };
     let fade = Transition::tween(if accessibility().use_reduced_motion() { 0.0 } else { 0.2 });
     let placeholder_url = picture.thumb_hash_url.as_ref().filter(|_| picture.error || !picture.loaded);

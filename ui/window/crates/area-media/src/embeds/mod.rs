@@ -7,4 +7,5 @@ pub mod channel_embed_shared;
 pub mod embed_link;
 pub mod embed_media_renderer;
 pub mod embed_parts;
+pub mod poll;
 pub mod rich_embed;
