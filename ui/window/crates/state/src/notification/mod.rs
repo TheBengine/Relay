@@ -18,5 +18,6 @@ pub mod notification_auto_ack_state_machine;
 pub mod notification_tracker;
 pub mod notification_utils;
 pub mod recent_mention_commands;
+pub mod sound;
 pub mod sound_labels;
 pub mod sound_utils;
