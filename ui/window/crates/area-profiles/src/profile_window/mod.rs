@@ -12,7 +12,7 @@ mod user_profile_modal;
 use state::slots::{self, UserProfileWindow};
 use state::user::profile::Profile;
 use state::user::profile_display_utils::ProfilePreviewOverrides;
-use state::user::user_profile_commands::can_open_user_profile_surface;
+use state::user::user_profile_commands::open_linked_user_profile;
 use state::User;
 use std::rc::Rc;
 use ui::commands::modal_commands::{self, modal};
@@ -41,9 +41,9 @@ fn open(window: UserProfileWindow) {
 pub fn register() {
     slots::USER_PROFILE.fill(open);
     slots::CLOSE_USER_PROFILES.fill(|()| modal_commands::pop_all_by_type::<UserProfileModal>());
-    slots::OPEN_LINKED_PROFILE.fill(|user_id| {
-        if untracked(can_open_user_profile_surface) {
-            open(UserProfileWindow { user_id, guild_id: None, auto_focus_note: false });
-        }
+    slots::OPEN_LINKED_PROFILE.fill(|link| {
+        view::spawn(async move {
+            open_linked_user_profile(link.user, link.guild, false).await;
+        });
     });
 }
