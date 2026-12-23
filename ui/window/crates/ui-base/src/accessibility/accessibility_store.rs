@@ -5,8 +5,8 @@ use super::accessibility_settings::{AccessibilityPatch, AccessibilitySettings, O
 use super::accessibility_storage::{self as stored, MotionSettings};
 use super::message_group_spacing::{migrate_legacy_message_group_spacing, DEFAULT_MESSAGE_GUTTER_PX};
 use super::motion_preferences_machine::AnimatedMediaKind;
-use crate::state::storage::{self, Source};
 use crate::utils::app_zoom::apply_app_zoom;
+use host::storage::{app, keys, StorageChange};
 use view::prelude::*;
 
 rx::store! {
@@ -30,20 +30,7 @@ impl Accessibility {
             system_reduced_motion: Obs::new(watch_system_motion()),
             server_custom_theme_css: Obs::new(None),
         };
-        storage::subscribe(Some(stored::ZOOM_KEY), Source::External, |_| accessibility().take_stored_zoom()).forever();
-        storage::subscribe(Some(stored::MOTION_KEY), Source::External, |_| accessibility().take_stored_motion()).forever();
-        storage::subscribe(Some(storage::SESSION_USER_ID_KEY), Source::Any, |_| accessibility().take_stored_neko()).forever();
-        storage::subscribe(None, Source::External, |key| {
-            if key.is_none_or(stored::is_neko_key) {
-                accessibility().take_stored_neko();
-            }
-        })
-        .forever();
-        storage::subscribe(Some(stored::VIDEO_SEEK_KEY), Source::External, |_| {
-            let value = stored::read_video_seek_preview_thumbnails();
-            accessibility().settings.show_video_seek_preview_thumbnails.set(value);
-        })
-        .forever();
+        app().on_change(|change| accessibility().take_stored(change)).forever();
         rx::untracked(|| {
             if let Some(root) = dom::document().document_element() {
                 let _ = root.class_list().toggle_with_force("reduced-motion", this.use_reduced_motion());
@@ -267,6 +254,25 @@ impl Accessibility {
 
     // ---- what another window changed ----
 
+    fn take_stored(&self, change: &StorageChange) {
+        let is = |name: &str| change.key.as_deref().is_none_or(|key| key == name);
+        if change.external {
+            if is(stored::ZOOM_KEY) {
+                self.take_stored_zoom();
+            }
+            if is(stored::MOTION_KEY) {
+                self.take_stored_motion();
+            }
+            if is(stored::VIDEO_SEEK_KEY) {
+                let value = stored::read_video_seek_preview_thumbnails();
+                self.settings.show_video_seek_preview_thumbnails.set(value);
+            }
+        }
+        let neko = change.external && change.key.as_deref().is_some_and(stored::is_neko_key);
+        if neko || is(keys::AUTH_SESSION_USER_ID) {
+            self.take_stored_neko();
+        }
+    }
     fn take_stored_zoom(&self) {
         if let Some(zoom_level) = stored::read_zoom_level() {
             if zoom_level != self.settings.zoom_level.get_untracked() {

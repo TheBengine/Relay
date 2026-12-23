@@ -32,8 +32,6 @@ const stores = (name, f, stored, calls, from = '') => test(name, async () => {
 	const run = async who => { await page.evaluate(stored => { localStorage.clear(); for (const [k, v] of Object.entries(stored)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); }, stored);
 		await open(); if (who === 'o') await oracle('look'); const seen = [];
 		for (const call of calls) seen.push([call, await page.evaluate(async ([who, f, call]) => {
-			if (call === 'elsewhere') { const other = document.createElement('iframe'); document.body.append(other); for (const [k, v] of Object.entries({'Accessibility:zoomLevel': '1.5', 'Accessibility:motion': '{"syncReducedMotionWithSystem":false,"reducedMotionOverride":true}', 'Accessibility:showNeko:7': 'true'})) other.contentWindow.localStorage.setItem(k, v);
-				await new Promise(r => setTimeout(r, 50)); other.remove(); call = {}; }
 			const answer = window[who][f](JSON.stringify(call)); await new Promise(r => setTimeout(r, 5)); const html = document.documentElement.cloneNode();
 			return [answer, Object.fromEntries(Object.entries(localStorage).sort()), html.outerHTML]; }, [who, f, call])]);
 		return seen; };
@@ -41,8 +39,20 @@ const stores = (name, f, stored, calls, from = '') => test(name, async () => {
 	want.forEach(([call, value], n) => is(got[n][1], value, JSON.stringify(call))); }, {page: false});
 const all = [{}, {fontSize: 100, messageGutter: -4, saturationFactor: 3, ttsRate: 0.01}, {messageGroupSpacing: 80}, {zoomLevel: 1.234}, {larger: true}, {larger: false}, {larger: false}, {zoomLevel: 7}, {larger: true},
 	{reducedMotionOverride: true}, {syncReducedMotionWithSystem: false}, {reducedMotionOverride: null}, {customThemeCss: '  '}, {customThemeCss: 'a { b: "c\\d\n" }'}, {synced: {customThemeCss: 'x{}'}}, {customThemeCssSyncAcrossDevices: true},
-	{synced: {customThemeCss: 'y{}', messageGroupSpacing: 24, compactMessageGroupSpacing: null}}, {customThemeCss: null, customThemeCssSyncAcrossDevices: false}, {customThemeCssSyncAcrossDevices: true}, {showNeko: true, keepNekoStill: true}, {showVideoSeekPreviewThumbnails: true}, 'elsewhere'];
+	{synced: {customThemeCss: 'y{}', messageGroupSpacing: 24, compactMessageGroupSpacing: null}}, {customThemeCss: null, customThemeCssSyncAcrossDevices: false}, {customThemeCssSyncAcrossDevices: true}, {showNeko: true, keepNekoStill: true}, {showVideoSeekPreviewThumbnails: true}];
 await stores('settings', 'settings', {}, all);
 await stores('settings_kept', 'settings', {userId: '7', 'Accessibility:showNeko': true, 'Accessibility:zoomLevel': 1.1, 'Accessibility:motion': {syncReducedMotionWithSystem: false, reducedMotionOverride: true}, 'Accessibility:customThemeCss': '"z{}"'}, all);
 await stores('settings_legacy', 'settings', {userId: '7', Accessibility: {__mps__: {version: 1}, zoomLevel: 1.5, reducedMotionOverride: true, syncReducedMotionWithSystem: false, customThemeCss: 'old{}'}}, [{}, {fontSize: 12}]);
 await stores('settings_unreadable', 'settings', {userId: 'null', Accessibility: {__mps__: {version: 2}, reducedMotionOverride: true}, 'Accessibility:motion': '{', 'Accessibility:zoomLevel': '"1"', 'Accessibility:customThemeCss': '3'}, [{}, {fontSize: 12}]);
+
+// Another window changes settings: the present one hears of it through localStorage here, the new one from the database.
+await test('settings_elsewhere', async () => {
+	const values = {'Accessibility:zoomLevel': '1.5', 'Accessibility:motion': '{"syncReducedMotionWithSystem":false,"reducedMotionOverride":true}', 'Accessibility:showNeko:7': 'true', 'Accessibility:videoSeekPreviewThumbnails': 'true'};
+	const run = async who => { await page.evaluate(() => { localStorage.clear(); localStorage.setItem('userId', '7'); }); await open(); if (who === 'o') await oracle('look');
+		return page.evaluate(async ([who, values]) => { if (who === 't') await t.start_storage(); const now = () => window[who].settings('{"fontSize":16}'), before = now();
+			const other = document.createElement('iframe'); other.src = '/'; await new Promise(r => { other.onload = r; document.body.append(other); });
+			if (who === 'o') for (const [k, v] of Object.entries(values)) other.contentWindow.localStorage.setItem(k, v);
+			else { const load = other.contentDocument.createElement('script'); load.type = 'module'; load.textContent = "import * as m from '/ui_base_tests.js'; await m.default(); await m.start_storage(); parent.other = m;"; other.contentDocument.body.append(load);
+				while (!window.other) await new Promise(r => setTimeout(r, 10)); for (const [k, v] of Object.entries(values)) await window.other.store(k, v); }
+			await new Promise(r => setTimeout(r, 80)); const html = document.documentElement.cloneNode(); return [before, now(), html.outerHTML]; }, [who, values]); };
+	const [want, got] = [await run('o'), await run('t')]; is(got, want); if (want[0] === want[1]) throw Error('nothing changed'); await open(); }, {page: false});
