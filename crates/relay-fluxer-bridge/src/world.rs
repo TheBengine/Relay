@@ -185,6 +185,8 @@ pub fn guild(scope: &Scope, ids: &mut dyn Ids, bootstrap: &Bootstrap) -> Value {
         .channels
         .iter()
         .filter(|entry| !in_call_room(bootstrap, entry))
+        // Listed once, among the private channels (`people::channels::list`).
+        .filter(|entry| !crate::people::channels::is_group(bootstrap, &entry.id))
         .filter_map(|entry| channel(scope, ids, entry))
         .collect();
     channels.sort_by_key(|entry| entry["position"].as_i64().unwrap_or(0));

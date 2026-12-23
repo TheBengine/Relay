@@ -2316,7 +2316,7 @@ impl Worker {
                         &saved.unwrap().connection.session.user.id,
                     ));
             } else {
-                ready.push(result);
+                ready.push((result, Vec::new()));
             }
         }
         // Give one community one bounded step, then yield to the command loop.
@@ -2328,18 +2328,18 @@ impl Worker {
             if valid {
                 let saved = self.saved_connections.get_mut(&pending.result.url).unwrap();
                 match pending.advance(&mut saved.connection) {
-                    Ok(true) => ready.push(pending.result),
+                    Ok(true) => ready.push((pending.result, pending.reactions)),
                     Ok(false) => self.background_pending.push_back(pending),
                     Err(error) => {
                         pending.result.keys = Err(error);
-                        ready.push(pending.result);
+                        ready.push((pending.result, Vec::new()));
                     }
                 }
             } else if self.background_jobs.get(&pending.result.url) == Some(&pending.result.token) {
                 self.background_jobs.remove(&pending.result.url);
             }
         }
-        for result in ready {
+        for (result, reactions) in ready {
             if self.background_jobs.get(&result.url) == Some(&result.token) {
                 self.background_jobs.remove(&result.url);
             }
@@ -2475,6 +2475,9 @@ impl Worker {
                             origin: origin.clone(),
                             protections,
                         });
+                        for update in reactions {
+                            self.emit(update);
+                        }
                     }
                     self.emit(Update::CommunityBootstrap {
                         url: result.url.clone(),

@@ -1055,6 +1055,13 @@ impl Core {
         core
     }
 
+    /// A second server the test is signed in to, at `https://<id>.example`.
+    pub(crate) fn connect_for_test(&mut self, bootstrap: Bootstrap) {
+        let id = bootstrap.server_id.clone();
+        self.urls.insert(id.clone(), format!("https://{id}.example"));
+        self.engine.set_server(bootstrap);
+    }
+
     /// The events the page got since the last call: name and content.
     pub(crate) fn events_for_test(&mut self) -> Vec<(String, Value)> {
         self.engine

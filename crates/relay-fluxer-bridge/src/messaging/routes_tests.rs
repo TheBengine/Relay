@@ -178,6 +178,20 @@ fn other_prefixes_are_not_ours() {
 }
 
 #[test]
+fn polls_are_the_one_experiment_that_is_on() {
+    let mut f = fixture();
+    let plan = crate::messaging::route(&request("GET", "/experiments", Value::Null), &mut f.ids, &Dir);
+    let Some(Plan::Now(response)) = plan else {
+        panic!("expected an answer, got {plan:?}");
+    };
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.body["assignments"],
+        json!({"polls": {"enabled": true, "experiment_enabled": true}})
+    );
+}
+
+#[test]
 fn channel_and_dm_ids_become_relay_conversations() {
     let f = fixture();
     assert_eq!(conversation(&f.ids, &Dir, &f.channel), Some(general(&f)));
