@@ -89,12 +89,9 @@ impl NavigationStore {
             self.update_from_router(location, params);
         };
         update(&router);
-        let own = Rc::downgrade(&router);
-        router.subscribe(move || {
-            if let Some(router) = own.upgrade() {
-                update(&router);
-            }
-        });
+        // It lives as long as the page, as this store does.
+        let own = router.clone();
+        router.subscribe(move || update(&own));
         crate::navigation_side_effects().initialize();
     }
 

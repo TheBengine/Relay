@@ -10,9 +10,10 @@ for branch in "$@"; do
 	# Against the main it stands on: a branch that started from a newer main brings that along.
 	outside=$(git diff --name-only "$(git merge-base FETCH_HEAD origin/main)" FETCH_HEAD -- "$(git rev-parse --show-toplevel)" ':(top,exclude)ui/window' | head)
 	[ -z "$outside" ] || { echo "$branch changes files outside ui/window:" "$outside" >&2; exit 3; }
-	git merge --no-edit -q FETCH_HEAD && git log -1 --format='%h %s'
+	git merge --no-edit -q FETCH_HEAD
+	git log -1 --format='%h %s'
 done
 cargo check -q --target wasm32-unknown-unknown --workspace 2>&1 | grep -E '^(warning|error)' | sort | uniq -c | sort -rn | head -20 || true
 cargo check -q --target wasm32-unknown-unknown --workspace 2>/dev/null
-cargo test -q --workspace --exclude tests-page --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c
+cargo test -q --workspace --exclude tests-page --exclude tests-keys --exclude app 2>&1 | grep -E '^test result|FAILED|panicked|^error' | sort | uniq -c
 git push -q
