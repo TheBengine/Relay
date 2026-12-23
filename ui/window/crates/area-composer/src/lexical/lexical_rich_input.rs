@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/lexical/composer/LexicalRichInput.tsx
 
 use crate::utils::typed_emoji_shortcode_utils::{create_composer_emoji_payload, resolve_typed_emoji_token};
+use super::composer_pills::WithComposerPills;
 use super::use_lexical_autocomplete::{use_lexical_autocomplete, LexicalAutocomplete};
 use css::LexicalMessageComposer as styles;
 use editor::composer::autocomplete_trigger_policy::TriggerType;
@@ -100,43 +101,46 @@ pub fn LexicalRichInput(
         Some(move || rich_input.set(None))
     });
     let guild_id = channel.as_ref().and_then(|channel| channel.guild_id);
+    let channel_id = channel.as_ref().map(|channel| channel.id);
     jsx! {
         <flx-lexical-rich-input ref={host} className={cx![FLX, styles::richInputHost, form_size.then_some(styles::formSize), class_name]}
             data-flx="lexical.composer.lexical-rich-input.flx-lexical-rich-input">
-            <LexicalComposerInput
-                placeholder={placeholder}
-                disabled={disabled}
-                id={id}
-                aria_label={aria_label}
-                aria_labelled_by={aria_labelled_by}
-                aria_described_by={aria_described_by}
-                aria_error_message={aria_error_message}
-                aria_invalid={aria_invalid}
-                handle_ref={handle}
-                initial_value={initial_value}
-                initial_segments={initial_segments}
-                markdown={markdown}
-                markdown_parser_flags={markdown_parser_flags}
-                max_wire_length={max_wire_length.or(max_length)}
-                emoji_shortcode_resolver={move |name: String| {
-                    rx::untracked(|| resolve_typed_emoji_token(&name, channel.as_deref(), guild_id))
-                }}
-                submit_on_enter={submit_on_enter.unwrap_or(single_line)}
-                on_change={move |projection: ComposerProjection| {
-                    if let Some(on_change) = &on_change {
-                        on_change.call(projection);
-                    }
-                }}
-                on_hydrated={on_hydrated}
-                on_cursor_move={autocomplete.on_cursor_move}
-                suggestions={autocomplete.suggestions}
-                special_mentions_allowed={autocomplete.special_mentions_allowed}
-                on_enter={on_submit}
-                on_arrow_up={Callback::<(), bool>::new(|()| false)}
-                on_key_down={on_key_down}
-                on_focus={on_focus}
-                on_blur={on_blur}
-            />
+            <WithComposerPills guild_id={guild_id} channel_id={channel_id}>
+                <LexicalComposerInput
+                    placeholder={placeholder}
+                    disabled={disabled}
+                    id={id}
+                    aria_label={aria_label}
+                    aria_labelled_by={aria_labelled_by}
+                    aria_described_by={aria_described_by}
+                    aria_error_message={aria_error_message}
+                    aria_invalid={aria_invalid}
+                    handle_ref={handle}
+                    initial_value={initial_value}
+                    initial_segments={initial_segments}
+                    markdown={markdown}
+                    markdown_parser_flags={markdown_parser_flags}
+                    max_wire_length={max_wire_length.or(max_length)}
+                    emoji_shortcode_resolver={move |name: String| {
+                        rx::untracked(|| resolve_typed_emoji_token(&name, channel.as_deref(), guild_id))
+                    }}
+                    submit_on_enter={submit_on_enter.unwrap_or(single_line)}
+                    on_change={move |projection: ComposerProjection| {
+                        if let Some(on_change) = &on_change {
+                            on_change.call(projection);
+                        }
+                    }}
+                    on_hydrated={on_hydrated}
+                    on_cursor_move={autocomplete.on_cursor_move}
+                    suggestions={autocomplete.suggestions}
+                    special_mentions_allowed={autocomplete.special_mentions_allowed}
+                    on_enter={on_submit}
+                    on_arrow_up={Callback::<(), bool>::new(|()| false)}
+                    on_key_down={on_key_down}
+                    on_focus={on_focus}
+                    on_blur={on_blur}
+                />
+            </WithComposerPills>
         </flx-lexical-rich-input>
     }
 }

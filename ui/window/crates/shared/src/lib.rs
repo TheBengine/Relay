@@ -32,6 +32,7 @@ pub mod use_save_data;
 pub mod use_should_animate;
 pub mod use_sticker_animation;
 pub mod use_text_overflow;
+pub mod user_identity_row;
 pub mod user_tag;
 
 pub use channel_chat_layout::ChannelChatLayout;

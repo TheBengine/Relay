@@ -22,6 +22,7 @@ use crate::hooks::use_textarea_draft_and_typing::{use_textarea_draft_and_typing,
 use crate::hooks::use_textarea_expression_handlers::{use_textarea_expression_handlers, ExpressionTarget};
 use crate::hooks::use_textarea_expression_picker::{use_textarea_expression_picker, TextareaExpressionPickerOptions};
 use crate::hooks::use_textarea_submit::{should_block_submission_for_slowmode, use_textarea_submit, TextareaSubmit};
+use crate::lexical::composer_pills::WithComposerPills;
 use crate::lexical::use_lexical_autocomplete::{use_lexical_autocomplete, LexicalAutocomplete};
 use crate::textarea::textarea_buttons::{ShownButtons, TextareaButtons};
 use crate::textarea::textarea_plus_button::TextareaPlusButton;
@@ -493,36 +494,38 @@ pub fn LexicalChannelTextareaContent(
                 data-flx="channel.lexical-channel-textarea-content.content-area-dense">
                 <flx-channel-textarea-composer className={cx![FLX, lexical_styles::composerHost]}
                     data-flx="channel.lexical-channel-textarea-content.flx-channel-textarea-composer">
-                    <LexicalComposerInput
-                        placeholder={placeholder}
-                        disabled={input_disabled}
-                        handle_ref={handle}
-                        initial_value={initial.0.clone()}
-                        initial_segments={initial.1.clone()}
-                        slot_resolvers={use_memo(channel.guild_id, || slot_resolvers(&channel))}
-                        plain_text={chat_input_settings().render_composer_as_plain_text()}
-                        emoji_shortcode_resolver={move |name: String| {
-                            rx::untracked(|| resolve_typed_emoji_token(&name, Some(&emoji_channel), emoji_channel.guild_id))
-                        }}
-                        submit_on_enter={embedded.as_ref().is_none_or(|embedded| embedded.submit_on_enter)}
-                        max_wire_length={max_message_length}
-                        silent_message_prefix={true}
-                        focus_ring_target={ElementRef::from(container)}
-                        focus_ring_enabled={!input_suppressed && accessibility().show_textarea_focus_ring()}
-                        tab_index={disabled.then_some(0)}
-                        class_name={lexical_styles::composerEditable}
-                        aria_described_by={referenced_message.is_some().then(|| reply_description_id.clone())}
-                        on_change={on_change}
-                        suggestions={autocomplete.suggestions}
-                        special_mentions_allowed={autocomplete.special_mentions_allowed}
-                        on_cursor_move={autocomplete.on_cursor_move}
-                        on_enter={on_submit.clone()}
-                        on_arrow_up={on_arrow_up}
-                        on_key_down={on_key_down}
-                        on_focus={on_field_focus}
-                        on_blur={Callback::<()>::new(move |()| is_focused.set(false))}
-                        on_slash_command_state_change={move |state| slash_command.set(state)}
-                    />
+                    <WithComposerPills guild_id={channel.guild_id} channel_id={channel.id}>
+                        <LexicalComposerInput
+                            placeholder={placeholder}
+                            disabled={input_disabled}
+                            handle_ref={handle}
+                            initial_value={initial.0.clone()}
+                            initial_segments={initial.1.clone()}
+                            slot_resolvers={use_memo(channel.guild_id, || slot_resolvers(&channel))}
+                            plain_text={chat_input_settings().render_composer_as_plain_text()}
+                            emoji_shortcode_resolver={move |name: String| {
+                                rx::untracked(|| resolve_typed_emoji_token(&name, Some(&emoji_channel), emoji_channel.guild_id))
+                            }}
+                            submit_on_enter={embedded.as_ref().is_none_or(|embedded| embedded.submit_on_enter)}
+                            max_wire_length={max_message_length}
+                            silent_message_prefix={true}
+                            focus_ring_target={ElementRef::from(container)}
+                            focus_ring_enabled={!input_suppressed && accessibility().show_textarea_focus_ring()}
+                            tab_index={disabled.then_some(0)}
+                            class_name={lexical_styles::composerEditable}
+                            aria_described_by={referenced_message.is_some().then(|| reply_description_id.clone())}
+                            on_change={on_change}
+                            suggestions={autocomplete.suggestions}
+                            special_mentions_allowed={autocomplete.special_mentions_allowed}
+                            on_cursor_move={autocomplete.on_cursor_move}
+                            on_enter={on_submit.clone()}
+                            on_arrow_up={on_arrow_up}
+                            on_key_down={on_key_down}
+                            on_focus={on_field_focus}
+                            on_blur={Callback::<()>::new(move |()| is_focused.set(false))}
+                            on_slash_command_state_change={move |state| slash_command.set(state)}
+                        />
+                    </WithComposerPills>
                 </flx-channel-textarea-composer>
             </flx-channel-textarea-content>
             {(!bare).then(|| jsx! {
