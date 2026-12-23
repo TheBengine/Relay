@@ -10,6 +10,7 @@ use crate::expressions::use_media_favorite::{is_favorite, toggle_favorite};
 use crate::menus::emoji_context_menu_items::{EmojiContextMenuItems, EmojiInlineMenuItems};
 use crate::menus::sticker_context_menu_items::{StickerContextMenuItems, StickerInlineMenuItems};
 use base::{Id, Str};
+use state::emoji::emoji::EmojiUsageHistory;
 use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::expression_permission_utils::check_emoji_availability;
@@ -30,11 +31,12 @@ fn expression_picker(ExpressionPicker { channel, only_emojis, on_emoji_select, o
     jsx! { <ExpressionPickerPopout channelId={channel} visibleTabs={tabs} onEmojiSelect={select} onClose={on_close} /> }
 }
 
-fn emoji_picker(EmojiPick { on_select, on_close }: EmojiPick) -> Node {
+fn emoji_picker(EmojiPick { on_select, on_close, channel, as_reaction }: EmojiPick) -> Node {
     let select = move |picked: Picked| {
         on_select.call(picked);
     };
-    jsx! { <EmojiPickerPopout handleSelect={select} onClose={on_close} /> }
+    let history = if as_reaction { EmojiUsageHistory::Reaction } else { EmojiUsageHistory::General };
+    jsx! { <EmojiPickerPopout channelId={channel} usageHistory={history} handleSelect={select} onClose={on_close} /> }
 }
 
 /// Given when the emoji may not be used in the channel, with why.

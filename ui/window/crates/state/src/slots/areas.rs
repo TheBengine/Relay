@@ -557,6 +557,10 @@ pub struct RichTextFieldHandle {
 pub struct EmojiPick {
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+    /// Where it will be used: its community's own emojis come along.
+    pub channel: Option<Id>,
+    /// Those used as reactions stand first (`usageHistory`).
+    pub as_reaction: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {
