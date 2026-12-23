@@ -281,11 +281,11 @@ mod tests {
             found.choose_scope(is_category);
             (found.scope, found.scope_id.map(|id| id.0))
         };
-        use EffectiveSource::*;
+        use EffectiveSource::{Channel, Guild, Parent};
         assert_eq!(scope(Some(Guild), None, false), (AgreementScope::Guild, Some(3)));
         assert_eq!(scope(Some(Guild), Some(Parent), false), (AgreementScope::Category, Some(2)));
         assert_eq!(scope(Some(Channel), Some(Guild), false), (AgreementScope::Channel, Some(1)));
         assert_eq!(scope(Some(Channel), None, true), (AgreementScope::Category, Some(1)));
-        assert_eq!(scope(Option::None, Option::None, false), (AgreementScope::Channel, Some(1)));
+        assert_eq!(scope(None, None, false), (AgreementScope::Channel, Some(1)));
     }
 }

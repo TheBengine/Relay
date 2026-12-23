@@ -25,6 +25,9 @@ pub enum PermissionScope {
 }
 
 pub fn get_permission_title_descriptor(permission: Permissions, scope: PermissionScope) -> Option<Str> {
+    if permission == Permissions::MENTION_EVERYONE {
+        return Some(tr!("Use @everyone/@here and @roles"));
+    }
     let own = if scope == PermissionScope::Channel { texts::channel_title(permission) } else { None };
     own.or_else(|| texts::title(permission)).map(Str::Static)
 }
