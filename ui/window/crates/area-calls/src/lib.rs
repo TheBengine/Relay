@@ -9,6 +9,7 @@ pub mod components;
 pub mod engine;
 mod events;
 pub mod hooks;
+mod menus;
 pub mod participants_list;
 pub mod relay;
 mod slots;

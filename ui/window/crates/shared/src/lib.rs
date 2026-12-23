@@ -3,6 +3,7 @@
 //! What several areas use and what needs both the stores and the controls: hooks of `features/app/hooks`, small rows.
 
 pub mod base_change_nickname_modal;
+pub mod search_providers;
 pub mod audio_waveform;
 pub mod add_override_member_search;
 pub mod channel_chat_layout;
@@ -34,6 +35,7 @@ pub mod native_drag_region;
 pub mod notification_dot;
 pub mod guild_icon;
 pub mod live_badge;
+pub mod keybind_recorder;
 pub mod keybind_sections;
 pub mod mention_badge;
 pub mod permission_components;
@@ -45,10 +47,12 @@ pub mod mute_options;
 pub mod mute_target_menu_item;
 pub mod role_color;
 pub mod inbox_button;
+pub mod settings_status_badge;
 pub mod role_icon;
 pub mod spoiler_overlay;
 pub mod timestamp_with_tooltip;
 pub mod top_nagbar_context;
+pub mod tts;
 pub mod typing;
 pub mod unread_badges_submenu;
 pub mod use_animated_image_url;

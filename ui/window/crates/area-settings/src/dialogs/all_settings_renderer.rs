@@ -4,7 +4,7 @@
 //! What a search in the settings finds: each tab with the page of it that holds the matches.
 
 use super::css_highlight_search::{clear_highlights, highlight};
-use super::settings_status_badge::SettingsItemStatusBadges;
+use shared::settings_status_badge::SettingsItemStatusBadges;
 use base::tr;
 use css::{AllSettingsRenderer as styles, DirectionalIcons};
 use icons::{CaretRightIcon, Icon, Weight};

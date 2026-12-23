@@ -61,7 +61,7 @@ pub fn EmojiField(value: Option<ForumEmojiRef>, on_change: Callback<Option<Forum
             }
             true
         });
-        EMOJI_PICKER.call(EmojiPick { on_select, on_close })
+        EMOJI_PICKER.call(EmojiPick { on_select, on_close, channel: None, as_reaction: false })
     });
     jsx! {
         <div className={styles::settingsRow} data-flx={names.row}>

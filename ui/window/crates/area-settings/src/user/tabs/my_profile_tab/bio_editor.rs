@@ -66,7 +66,7 @@ pub fn BioEditor(
             }
             taken
         });
-        EMOJI_PICKER.call(EmojiPick { on_select, on_close })
+        EMOJI_PICKER.call(EmojiPick { on_select, on_close, channel: None, as_reaction: false })
     });
     let error = error_message.filter(|error| !error.is_empty());
     let described_by = match &error {

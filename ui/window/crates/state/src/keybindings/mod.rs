@@ -5,7 +5,7 @@ pub mod combo_shortcut_strings;
 mod combokeys;
 mod default_handlers;
 pub mod editable_element;
-mod gamepad;
+pub mod gamepad;
 mod hold_bindings;
 pub mod hook_shortcut_ids;
 pub mod keybind_event_utils;

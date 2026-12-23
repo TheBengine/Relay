@@ -8,6 +8,8 @@ profile=dev; out=""
 while [ $# -gt 0 ]; do case "$1" in --release) profile=release; shift ;; --out) out="$2"; shift 2 ;; *) echo "unknown: $1" >&2; exit 2 ;; esac; done
 out="${out:-dist/$crate}"; folder=debug; [ $profile = release ] && folder=release
 PATH="${RW_HOME:-/tmp/rw/kit}/bin:$PATH"
+# What the settings window calls itself: the version of Relay.
+export RELAY_WINDOW_VERSION="${RELAY_WINDOW_VERSION:-$(sed -n 's/^version = "\(.*\)"$/\1/p' ../../Cargo.toml | head -n 1)}"
 cargo build --quiet --target wasm32-unknown-unknown --profile $profile -p "$crate"
 target="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$folder/${crate//-/_}.wasm"
 mkdir -p "$out"

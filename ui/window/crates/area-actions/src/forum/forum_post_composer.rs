@@ -173,7 +173,7 @@ pub fn ForumPostComposer(forum: Rc<Channel>, on_close: Callback) -> Node {
             insert_emoji(emoji);
             true
         });
-        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close })
+        slots::EMOJI_PICKER.call(EmojiPick { on_select, on_close: popout.on_close, channel: Some(forum_id), as_reaction: false })
     };
     let placeholder = if is_media { tr!("Add a description (optional)") } else { tr!("Enter a message") };
     let composer = EmbeddedComposer {
