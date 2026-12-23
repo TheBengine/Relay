@@ -3,6 +3,7 @@
 
 use crate::emoji::emoji_types::FlatEmoji;
 use crate::guild::guild_commands::GuildBan;
+use crate::expressions::guild_sticker::GuildSticker;
 use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
@@ -217,6 +218,8 @@ crate::slots! {
     pub STICKER_MENU_ITEMS(MenuFor<base::wire::MessageSticker>) -> Node;
     /// `StickerContextMenuItems` of a sticker of this community.
     pub STICKER_MENU(MenuFor<(Id, base::wire::Sticker)>) -> Node;
+    /// `StickerContextMenuItems`: opens the menu of a sticker of a community.
+    pub OPEN_STICKER_MENU(StickerMenu);
     /// Whether a picture or GIF is among the favorites; followed while drawing.
     pub MEDIA_IS_FAVORITE(MediaFavorite) -> bool;
     /// Takes it out, or asks for a name and puts it in.
@@ -829,6 +832,11 @@ pub struct EmojiMenu {
     pub guild: Option<Id>,
     pub channel: Option<Id>,
     pub message: Option<Id>,
+    pub event: view::MouseEvent,
+}
+#[derive(Clone)]
+pub struct StickerMenu {
+    pub sticker: Rc<GuildSticker>,
     pub event: view::MouseEvent,
 }
 /// Somebody of a community, where a list shows them.

@@ -159,6 +159,9 @@ for (const name of names[0].filter((n) => names[1].includes(n) && only.some((o) 
 		// Something neither side found is part of the scene.
 		const lost = (p) => [...new Set(p.errors.filter((e) => e.startsWith('Failed to load resource')))].sort().join();
 		if (lost(sides[0]) === lost(sides[1])) sides[1].errors = sides[1].errors.filter((e) => !e.startsWith('Failed to load resource'));
+		// A refusal of the server that both write down is no fault.
+		const logged = (e) => /^(%c\[.*\[Error\]|HttpError: )/.test(e);
+		if (sides.every((p) => p.errors.some(logged))) sides[1].errors = sides[1].errors.filter((e) => !logged(e));
 		if (problem && show && sides[0].errors.length) problem += '\n   original says: ' + sides[0].errors.join('\n').slice(0, 1500);
 		if (sides[1].errors.length) problem += '\n   ' + sides[1].errors.join('\n').slice(0, 900);
 		if (problem) throw new Error(`after "${at}"${problem}`);

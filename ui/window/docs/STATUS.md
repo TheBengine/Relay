@@ -24,6 +24,7 @@
 | P13 | Relay's screens | `area-community`: community settings (overview, roles, activity log, emojis, stickers, webhooks, invites, bans), channel, forum and category settings, the window that accepts an invitation. the 36 screens of `community-settings/` and `channel-settings/` that show these differ in at most 0.82 % of the pixels, mostly times and log entries of the test itself | not tried: files dragged in, the invitation window against the present one, uploading against a real server |
 | P10 `area-profiles` | profiles and menus | menus on a person, their dialogs (nickname, note, roles, timeout, kick, ban, block), small profile, profile window, status popout, custom status, role and badge lists, reporting a message, a person or a community On the rig the 25 `people/` screens, `friends/profile-from-row` and `messages/mention-profile` have the same elements in everything laid over the page; pictures differ by 0.0 to 0.2 % of the pixels where the page below is the same. Sending a report (also twice), going back in it, a note, a role, a status, a custom status and blocking ended the same in both windows | reporting a message is written but was never opened (it waits for `MESSAGE_MENU`, P6); timeout, kick and ban were opened, not confirmed; voice activity in a profile was never seen; choices below |
 | P1 to P15 | | | |
+| P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 22 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
 | The other areas | | | |
 
@@ -197,6 +198,18 @@
 - "Add a community" has the landing page only. Its two buttons open Relay's flows `host_setup` and `join`; the other pages belong to Fluxer's servers.
 - Invitations to a person (`INVITE_TO_COMMUNITY`) are made with the usual length and sent as an ordinary message.
 - Not written: `UnreadChannelsContent` (the unread tab of the inbox; it draws messages, so it belongs beside the inbox in `area-messages`) and `ChannelAccessGateModal` (in no package).
+
+## Choices in `area-pickers`
+
+- Left out: premium and its previews of locked stickers and emojis, phones, Firefox, and searching GIFs with a picture.
+- The widths of the panes and what is folded are kept where the present window keeps them.
+- The favourites of channels and communities are in `area-channels`.
+- The present window never shows what is wrong with a name in "Edit sticker" (the fields are not drawn again when saving is refused). Ours shows it.
+- `shared::expressions` has `EmojiListItem`, `EmojiListHeader`, `StickerGridItem`, `EditGuildStickerModal`, `StickerFormFields`, `StickerPreview`
+  and `TagListField`. "Add sticker" (community settings) uses the same `StickerInputs`.
+- Added elsewhere: the slots `SAVE_FILE` and `STICKER_MENU`, `EmojiMenu.event` is the `MouseEvent` itself. In `view`, a pointer that comes from an
+  element that is still on the page but has no handlers no longer counts as coming from outside, as in React.
+- The gallery answers requests from `gallery/texts/answers.json` and compares what both sides asked the server.
 
 ## Choices in `area-frame`
 

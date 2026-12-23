@@ -14,7 +14,7 @@ use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::expression_permission_utils::check_emoji_availability;
 use state::expressions::guild_sticker::GuildSticker;
-use state::slots::{self, EmojiMenu, EmojiPick, EmojiPopout, ExpressionPicker, MenuFor, MessageMenu, StickerPopout};
+use state::slots::{self, EmojiMenu, EmojiPick, EmojiPopout, ExpressionPicker, MenuFor, MessageMenu, StickerMenu, StickerPopout};
 use state::{emoji, emoji_sticker, messaging_messages, Channel};
 use std::rc::Rc;
 use ui::commands::context_menu_commands::open_from_event;
@@ -74,6 +74,10 @@ fn sticker_menu_items(MenuFor { about, on_close }: MenuFor<base::wire::MessageSt
 fn sticker_menu(MenuFor { about: (guild, sticker), on_close }: MenuFor<(Id, base::wire::Sticker)>) -> Node {
     jsx! { <StickerContextMenuItems sticker={Rc::new(GuildSticker::new(guild, &sticker))} onClose={on_close} /> }
 }
+fn open_sticker_menu(StickerMenu { sticker, event }: StickerMenu) {
+    let menu = move |on_close: Callback| jsx! { <StickerContextMenuItems sticker={sticker.clone()} onClose={on_close} /> };
+    open_from_event(&event, menu, Default::default());
+}
 
 /// With the menu of its message around it, where there is one.
 fn open_emoji_menu(asked: EmojiMenu) {
@@ -124,6 +128,7 @@ pub fn register() {
     slots::STICKER_POPOUT.fill(sticker_popout);
     slots::STICKER_MENU_ITEMS.fill(sticker_menu_items);
     slots::STICKER_MENU.fill(sticker_menu);
+    slots::OPEN_STICKER_MENU.fill(open_sticker_menu);
     slots::MEDIA_IS_FAVORITE.fill(is_favorite);
     slots::TOGGLE_MEDIA_FAVORITE.fill(toggle_favorite);
 }
