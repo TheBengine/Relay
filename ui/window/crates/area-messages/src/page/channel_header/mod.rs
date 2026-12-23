@@ -8,7 +8,9 @@ mod title;
 mod use_channel_header_data;
 
 use crate::page::channel_header_components::{is_updater_icon_visible, InboxButton, UpdaterIcon};
-use crate::pending::{has_threads_button, is_thread_panel_open, member_list, use_can_fit_member_list};
+use crate::pending::{has_threads_button, is_thread_panel_open};
+use shared::use_member_list_visible::use_can_fit_member_list;
+use state::member_list;
 use base::constants::user_constants::relationship_types;
 use base::{texts, tr, Id};
 use css::ChannelHeader as styles;

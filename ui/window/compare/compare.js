@@ -1,5 +1,5 @@
 // Compares two folders of saved screens (reference and candidate), screen by screen.
-//   node compare.js <reference> <candidate> [prefix] [--pictures]
+//   node compare.js <reference> <candidate> [prefix] [--pictures]  [--show: the first differences, --all: every one]
 // DOM: both pages become one line per tag/text; ids, times and other values that change on every start are masked.
 // Prints: share of equal lines (1 = same), number of lines only here/only there, and the first differences.
 const fs = require('fs'), path = require('path'), {execFileSync, spawnSync} = require('child_process'), os = require('os');
@@ -22,8 +22,8 @@ for (const s of names.sort()) {
 	const a = lines(path.join(A, s + '.html')), b = lines(g); fs.writeFileSync(tmp + '/a', a.join('\n')); fs.writeFileSync(tmp + '/b', b.join('\n'));
 	const d = spawnSync('diff', ['-U0', tmp + '/a', tmp + '/b'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout.split('\n').slice(2).filter(l => /^[-+]/.test(l));
 	const share = 1 - d.length / (a.length + b.length); sum += share; n++; if (!d.length) same++;
-	out.push({s, share, minus: d.filter(l => l[0] === '-').length, plus: d.filter(l => l[0] === '+').length, first: d.slice(0, 4).map(l => l.slice(0, 200))});
+	out.push({s, share, minus: d.filter(l => l[0] === '-').length, plus: d.filter(l => l[0] === '+').length, first: process.argv.includes('--all') ? d : d.slice(0, 4).map(l => l.slice(0, 200))});
 }
-for (const o of out.sort((x, y) => x.share - y.share)) { console.log(`${o.share.toFixed(4)} ${o.s} -${o.minus} +${o.plus}`); if (o.share < 1 && process.argv.includes('--show')) console.log('   ' + o.first.join('\n   ')); }
+for (const o of out.sort((x, y) => x.share - y.share)) { console.log(`${o.share.toFixed(4)} ${o.s} -${o.minus} +${o.plus}`); if (o.share < 1 && (process.argv.includes('--show') || process.argv.includes('--all'))) console.log('   ' + o.first.join('\n   ')); }
 console.log(`${same} of ${n} screens equal, mean share ${(sum / n).toFixed(4)}`); fs.rmSync(tmp, {recursive: true});
 if (pics) console.log(execFileSync('python3', ['-I', __dirname + '/pixels.py', A, B, only], {encoding: 'utf8'}));

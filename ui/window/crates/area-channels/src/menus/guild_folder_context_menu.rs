@@ -2,14 +2,13 @@
 // From fluxer_app/src/features/ui/action_menu/GuildFolderContextMenu.tsx and `BulkGuildSettingsMenuItems` of items/BulkSettingsMenuItems.tsx
 
 use super::guild_context_menu::{has_guild_unread, mark_guild_as_read};
-use crate::guild::guild_folder_settings_modal;
 use base::constants::notification_constants::message_notifications;
 use base::wire::{self, Field, UserGuildSettings};
 use base::{tr, Id};
 use shared::mute_options::{create_mute_config, get_mute_duration_options};
 use state::user::user_guild_settings_commands::bulk_update_guild_settings;
 use state::user::user_settings_commands;
-use state::{user_settings, Guild};
+use state::{slots, user_settings, Guild};
 use std::rc::Rc;
 use ui::action_menu::context_menu_icons::{MarkAsReadIcon, SettingsIcon};
 use ui::action_menu::{MenuGroup, MenuItem, SubMenu};
@@ -118,7 +117,7 @@ pub fn GuildFolderContextMenu(folder: Option<i64>, guilds: Vec<Rc<Guild>>, on_cl
     });
     let settings = with!((on_close) move || {
         if let Some(folder) = folder {
-            guild_folder_settings_modal::open(folder);
+            slots::OPEN_GUILD_FOLDER_SETTINGS.call(folder);
         }
         on_close.run();
     });

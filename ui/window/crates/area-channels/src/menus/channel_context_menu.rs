@@ -167,18 +167,18 @@ fn after_notifications(channel: Rc<Channel>, guild: Id, on_close: Callback) -> M
 }
 
 #[component]
-pub fn MuteChannelMenuItem(channel: Id, guild: Id, on_close: Callback) -> Node {
-    let over = user_guild_settings().get_channel_override(Some(guild), channel);
+pub fn MuteChannelMenuItem(channel: Id, guild: Option<Id>, on_close: Callback) -> Node {
+    let over = user_guild_settings().get_channel_override(guild, channel);
     let muted = over.as_ref().is_some_and(|over| over.muted);
     let muted_text = get_muted_text(muted, over.as_ref().and_then(|over| over.mute_config.as_ref()));
     let mute = with!((on_close) move |duration: Option<f64>| {
         let updates = wire::ChannelOverride { muted: Field::Is(true), mute_config: create_mute_config(duration), ..Default::default() };
-        update_channel_override(Some(guild), channel, Some(&updates), true);
+        update_channel_override(guild, channel, Some(&updates), true);
         on_close.run();
     });
     let unmute = move || {
         let updates = wire::ChannelOverride { muted: Field::Is(false), mute_config: Field::Null, ..Default::default() };
-        update_channel_override(Some(guild), channel, Some(&updates), true);
+        update_channel_override(guild, channel, Some(&updates), true);
         on_close.run();
     };
     jsx! {
@@ -202,7 +202,7 @@ pub fn ChannelContextMenu(channel: Rc<Channel>, on_close: Callback) -> Node {
         <>
             <DataMenuRenderer groups={before_notifications(channel.clone(), guild, was_unread, on_close.clone())} />
             <MenuGroup>
-                {can_mute.then(|| jsx! { <MuteChannelMenuItem channel={id} guild={guild} on_close={&on_close} /> })}
+                {can_mute.then(|| jsx! { <MuteChannelMenuItem channel={id} guild={Some(guild)} on_close={&on_close} /> })}
                 {data_menu_items(notifications, &[])}
             </MenuGroup>
             <DataMenuRenderer groups={after_notifications(channel, guild, on_close)} />

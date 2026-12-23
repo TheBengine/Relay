@@ -67,7 +67,7 @@ pub fn guild_acronym(name: &str) -> Str {
 
 /// area-community: features/guild/components/GuildBadge.tsx; an ordinary community has none.
 #[component]
-pub fn GuildBadge(features: Rc<[Str]>, badge_ids: Rc<[Str]>, visible_custom_badges: u32, on_light_surface: bool) -> Node {
+pub fn GuildBadge(features: Rc<[Str]>, #[default(Rc::default())] badge_ids: Rc<[Str]>, #[default(0)] visible_custom_badges: u32, on_light_surface: bool) -> Node {
     let _ = (features, badge_ids, visible_custom_badges, on_light_surface);
     Node::Empty
 }

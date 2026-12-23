@@ -6,9 +6,9 @@ use super::favorite_name_modals;
 use crate::channel::channel_create_modal_utils::is_voice_like;
 use crate::invite::{invite_modal, invite_utils};
 use crate::menus::channel_context_menu::{ask_to_delete_channel, MuteChannelMenuItem};
+use crate::menus::channel_notification_settings::{default_level_item, notification_level_items, notification_levels};
 use base::constants::notification_constants::message_notifications;
 use base::{tr, Id, Permissions};
-use css::{MenuItem as item, MenuItems as items};
 use shared::mute_options::get_notification_settings_label;
 use state::messaging::channel_textarea_focus_utils::focus_channel_textarea_after_navigation;
 use state::messaging::favorites::{favorites, FavoriteChannel};
@@ -16,57 +16,26 @@ use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands::select_channel;
 use state::read_state::read_state_commands::ack;
 use state::slots::{self, Toast};
-use state::user::user_guild_settings_commands::update_message_notifications;
-use state::{permission, read_states, user_guild_settings, Channel};
+use state::{permission, read_states, Channel};
 use std::rc::Rc;
 use ui::action_menu::context_menu_icons::{
     ChangeNicknameIcon, DeleteIcon, InviteIcon, MarkAsReadIcon, OpenInCommunityIcon, RemoveFromFavoritesIcon, SettingsIcon,
 };
-use ui::action_menu::{menu_group, DataMenuRenderer, MenuData, MenuEntry, MenuGroup, MenuItemRadio, SubMenu};
+use ui::action_menu::{menu_group, DataMenuRenderer, MenuData, MenuEntry, MenuGroup, SubMenu};
 use view::prelude::*;
 
 /// What the channel notifies about, and the settings of its community when the line itself is picked.
 #[component]
 fn ChannelNotificationSettingsMenuItem(channel: Rc<Channel>, guild: Id, on_close: Callback) -> Node {
-    let id = channel.id;
-    let settings = user_guild_settings();
-    let set_for = |id| {
-        let level = settings.get_channel_notification_level(Some(guild), id);
-        if level == message_notifications::NULL { message_notifications::INHERIT } else { level }
-    };
-    let level = set_for(id);
-    let usual = match channel.parent_id.map(set_for) {
-        None | Some(message_notifications::INHERIT) => settings.get_guild_message_notifications(Some(guild)),
-        Some(level) => level,
-    };
-    let current = if level == message_notifications::INHERIT { usual } else { level };
-    let usual_name = if channel.parent_id.is_some() { tr!("Category default") } else { tr!("Community default") };
-    let choose = move |level: i64| move || update_message_notifications(Some(guild), level, Some(id), true);
-    let options = [
-        (message_notifications::ALL_MESSAGES, tr!("All messages")),
-        (message_notifications::ONLY_MENTIONS, tr!("Only mentions")),
-        (message_notifications::NO_MESSAGES, tr!("Nothing")),
-    ];
+    let levels = notification_levels(&channel);
+    let current = if levels.own == message_notifications::INHERIT { levels.usual } else { levels.own };
     let open = move || {
         slots::OPEN_GUILD_NOTIFICATION_SETTINGS.call(guild);
         on_close.run();
     };
-    let options = options.map(|(option, label)| jsx! { <MenuItemRadio key={option} selected={level == option} onSelect={choose(option)}>{label}</MenuItemRadio> });
     jsx! {
         <SubMenu label={tr!("Notification settings")} hint={get_notification_settings_label(current)} onTriggerSelect={open}>
-            <MenuGroup>
-                <MenuItemRadio selected={level == message_notifications::INHERIT} onSelect={choose(message_notifications::INHERIT)}>
-                    <div className={items::flexColumn}
-                        data-flx="ui.action-menu.items.channel-menu-items.channel-notification-settings-menu-item.div">
-                        <span data-flx="ui.action-menu.items.channel-menu-items.channel-notification-settings-menu-item.span">{usual_name}</span>
-                        {get_notification_settings_label(usual).map(|label| jsx! {
-                            <div className={item::subtext}
-                                data-flx="ui.action-menu.items.channel-menu-items.channel-notification-settings-menu-item.div--2">{label}</div>
-                        })}
-                    </div>
-                </MenuItemRadio>
-                {options.to_vec()}
-            </MenuGroup>
+            <MenuGroup>{default_level_item(&channel, levels)}{notification_level_items(&channel, levels)}</MenuGroup>
         </SubMenu>
     }
 }
@@ -159,7 +128,7 @@ fn after_mute(channel: &Rc<Channel>, on_close: Callback) -> MenuData {
 pub fn FavoritesChannelContextMenu(favorite: FavoriteChannel, channel: Rc<Channel>, on_close: Callback) -> Node {
     let mute = channel.guild_id.map(|guild| jsx! {
         <MenuGroup>
-            <MuteChannelMenuItem channel={channel.id} guild={guild} on_close={&on_close} />
+            <MuteChannelMenuItem channel={channel.id} guild={channel.guild_id} on_close={&on_close} />
             <ChannelNotificationSettingsMenuItem channel={channel.clone()} guild={guild} on_close={&on_close} />
         </MenuGroup>
     });

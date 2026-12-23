@@ -39,11 +39,15 @@ const own = answers([
 	[Guilds, 'getGuild', (id) => (id === guild ? {id, name: 'Home', icon: null, roles} : undefined)],
 	[Emoji, 'getEmojiById', (id) => ({'123456789012345678': {id, guildId: guild, name: 'party', animated: false}, '223456789012345678': {id, guildId: guild, name: 'dance', animated: true}})[id as string]],
 ]);
+/** The stores as crates/gallery/src/markdown.rs fills them, while the scene stands. */
+export const useMarkdownStores = () => {
+	own.put();
+	useEffect(() => own.takeBack, []);
+};
 
 for (const [name, {context, still, texts: list, ...more}] of Object.entries(texts as Record<string, any>)) {
 	scene(name, () => {
-		own.put();
-		useEffect(() => own.takeBack, []);
+		useMarkdownStores();
 		const rows = list.map((text: string, i: number) => (
 			<div key={i} className={styles.markup}>
 				<SafeMarkdown content={text} options={{context, disableInteractions: still, disableEmojiInfoCard: more.noCard, guildId: guild}} />

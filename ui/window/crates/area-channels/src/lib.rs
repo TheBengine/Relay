@@ -39,5 +39,15 @@ pub fn register() {
     slots::OPEN_ADD_GUILD.fill(guild::add_guild_modal::open);
     slots::CONFIRM_HIDE_FAVORITES.fill(favorites::confirm_hide::open);
     slots::CHANNEL_MENU.fill(menus::channel_context_menu::open);
+    slots::CHANNEL_CONTEXT_MENU.fill(|slots::MenuFor { about, on_close }| {
+        use menus::channel_context_menu::ChannelContextMenu;
+        jsx! { <ChannelContextMenu channel={about} on_close={on_close} /> }
+    });
+    slots::CHANNEL_NOTIFICATION_BUTTON.fill(|channel| {
+        use menus::channel_notification_settings::ChannelNotificationSettingsButton;
+        jsx! { <ChannelNotificationSettingsButton channel={channel} /> }
+    });
+    slots::INVITABLE_COMMUNITIES.fill(invite::invite_to_community::invitable_communities);
+    slots::INVITE_TO_COMMUNITY.fill(invite::invite_to_community::invite_to_community);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }
