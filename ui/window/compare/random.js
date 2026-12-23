@@ -110,7 +110,7 @@ async function act(page, step, replay, others) {
 		case 'wheel': await mouse.move(x, y); return mouse.wheel(0, step.by);
 		case 'back': return page.evaluate(() => history.back());
 		case 'forward': return page.evaluate(() => history.forward());
-		case 'size': return page.setViewportSize({width: step.size[0], height: step.size[1]});
+		case 'size': return page.setViewportSize({width: step.size[0], height: step.size[1]}).catch(() => {});
 		case 'go': return page.evaluate((to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); }, step.to);
 	}
 }
