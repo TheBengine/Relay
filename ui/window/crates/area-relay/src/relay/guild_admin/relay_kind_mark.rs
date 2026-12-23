@@ -53,7 +53,7 @@ pub fn RelayKindNotice(guild: Id, margin_bottom: u32) -> Node {
         "border" => format!("1px solid {}", color(kind)), "background" => "var(--background-secondary, transparent)",
     };
     if margin_bottom > 0 {
-        style = style.set("margin-bottom", format!("{margin_bottom}px"));
+        style = style.with("margin-bottom", format!("{margin_bottom}px"));
     }
     let words = style! { "display" => "flex", "flex-direction" => "column", "gap" => "2px", "min-width" => "0" };
     let about = style! { "color" => "var(--text-secondary)", "font-size" => "0.875rem", "line-height" => "1.4" };

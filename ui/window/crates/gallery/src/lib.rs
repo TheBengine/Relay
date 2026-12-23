@@ -10,6 +10,7 @@ mod combobox;
 mod controls;
 mod dialogs;
 mod forms;
+mod markdown;
 mod menus;
 
 use icons::{IconStyle, Weight, ICON_STYLE};
@@ -51,7 +52,7 @@ fn all() -> impl Iterator<Item = &'static Scene> {
 
 #[wasm_bindgen]
 pub fn names() -> Vec<String> {
-    all().map(|(name, _)| name.to_string()).collect()
+    all().map(|(name, _)| name.to_string()).chain(markdown::names()).collect()
 }
 #[wasm_bindgen]
 pub fn take_log() -> String {
@@ -59,10 +60,13 @@ pub fn take_log() -> String {
 }
 #[wasm_bindgen]
 pub fn show(name: &str, element: web::Element) {
-    let scene = all().find(|(known, _)| *known == name).expect("no such scene").1;
+    let shown = match all().find(|(known, _)| *known == name) {
+        Some((_, scene)) => jsx! { <Shown scene={*scene} /> },
+        None => jsx! { <markdown::Texts name={Str::from(name.to_owned())} /> },
+    };
     let style = IconStyle { color: "currentColor".into(), weight: Weight::Fill, size: None };
     let root = view::Root::new(&element);
-    root.render(ICON_STYLE.provide(style, jsx! { <Shown scene={scene} /> }));
+    root.render(ICON_STYLE.provide(style, shown));
     view::flush_with_effects();
     ROOT.with(|kept| kept.replace(Some(root)));
 }

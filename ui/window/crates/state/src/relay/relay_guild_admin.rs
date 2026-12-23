@@ -143,7 +143,7 @@ pub mod relay_webhook {
 
     /// The same for a new secret.
     pub async fn renew(webhook: Id) -> Result<Str, Str> {
-        if http::post(format!("/webhooks/{webhook}/relay-secret")).await.is_err() {
+        if http::post(format!("/webhooks/{webhook}/relay-secret")).done().await.is_err() {
             return Err("Relay could not make a new secret. Try again in a moment.".into());
         }
         Ok(match ask(webhook).await {

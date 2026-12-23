@@ -4,7 +4,7 @@
 //! The window decides when to notify; Relay's core shows it in Windows and tells of a click.
 
 use base::Str;
-use host::listeners::Subscription;
+use host::Subscription;
 use host::relay;
 use serde::Deserialize;
 use serde_json::json;

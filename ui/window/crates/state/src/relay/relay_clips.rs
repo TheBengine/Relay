@@ -5,7 +5,7 @@
 //! the review; sending cuts, encodes and encrypts it in the core.
 
 use base::{Id, Str};
-use host::listeners::Subscription;
+use host::Subscription;
 use host::relay::{self, RelayError};
 use serde::Deserialize;
 use serde_json::{json, Value};

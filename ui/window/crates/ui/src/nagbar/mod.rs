@@ -40,7 +40,7 @@ impl NagbarTone {
 pub fn Nagbar(tone: NagbarTone, children: Node, on_dismiss: Option<Callback<()>>) -> Node {
     let NagbarTone { background_color, text_color } = tone;
     let dismissible = on_dismiss.is_some().then_some(styles::nagbarDismissible);
-    let class_name = (styles::nagbar, styles::nagbarDesktop, dismissible, css::NativeDragRegion::nativeDragRegion);
+    let class_name = cx![styles::nagbar, styles::nagbarDesktop, dismissible, css::NativeDragRegion::nativeDragRegion];
     jsx! {
         <div className={class_name}
             style={style! { "background-color" => background_color, "color" => text_color, "--nagbar-background-color" => background_color }}

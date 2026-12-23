@@ -25,7 +25,7 @@ pub fn RelayGroupInvitationsRow(item: Callback<(Callback<()>, Node), Node>) -> N
                 <span className={styles::clickableItemText}><Trans>"Group invitations"</Trans></span>
             </div>
             // TODO: ui's MentionBadge when it is there.
-            <div className={(badge_styles::badge, badge_styles::badgeMedium)} data-flx="ui.mention-badge.badge">
+            <div className={cx![badge_styles::badge, badge_styles::badgeMedium]} data-flx="ui.mention-badge.badge">
                 {if count > 99 { "99+".to_string() } else { count.to_string() }}
             </div>
         </div>

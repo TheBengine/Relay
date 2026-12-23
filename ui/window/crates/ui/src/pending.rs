@@ -22,7 +22,9 @@ pub fn FocusRing(
     let _ = (within, enabled, focused, offset, focus_target, ring_target, ring_class_name, focus_class_name, focus_within_class_name);
     let child = children.only();
     let own = child.attrs();
-    let mut more = rest.set("data-focus-ring-managed", "true");
+    // The ring's own classes would come here; without them the attribute is still there, empty.
+    let class = own.text("class").unwrap_or_default();
+    let mut more = rest.set("data-focus-ring-managed", "true").set("class", class);
     if own.get("data-flx").is_some() {
         more = more.without(&["data-flx"]);
     }

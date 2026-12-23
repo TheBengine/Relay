@@ -15,6 +15,7 @@ pub mod hooks;
 pub mod motion;
 pub mod overlay;
 pub mod panes;
+pub mod popout_window;
 pub mod popover;
 pub mod scroll_manager;
 pub mod scroller;

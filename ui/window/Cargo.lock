@@ -488,7 +488,13 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "base",
+ "css",
  "icons",
+ "markdown",
+ "serde",
+ "serde_json",
+ "state",
  "ui",
  "view",
  "wasm-bindgen",
@@ -676,6 +682,7 @@ dependencies = [
  "ui",
  "view",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -986,6 +993,7 @@ dependencies = [
  "view",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
