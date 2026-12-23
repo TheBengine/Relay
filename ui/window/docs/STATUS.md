@@ -326,6 +326,23 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | Picture of the last screen while the window starts | yes | driven: kept on closing and shown at the next start in both |
 | Going back to a call after a restart | yes | driven: the same bar in both |
 
+## Sent or read by the present window, but not by ours
+
+Everything the present window can send or keep was listed from its source by script and looked up in ours, on 23 Dec 2026:
+61 methods of `relay.invoke`, 271 kinds of requests to the server, the commands of the live connection, and every stored
+setting. Contents were read side by side. This table holds only what is missing. What Relay's bridge refuses or hides
+in the present window too (Fluxer's accounts, gifts, stages, forwarding, theme links and so on) is not counted.
+
+| Missing | Source | Ours | What one notices |
+|---|---|---|---|
+| `devices.select` | `relay/voice/RelayMediaPort.ts` | `area-calls`, passed on | a chosen microphone, speaker or camera is stored and nothing changes |
+| the quick CSS editor | `theme_settings/components/QuickCssEditorHost.tsx` | nothing fills `slots::QUICK_CSS_EDITOR`; `area-preferences` (themes) | the shortcut for the editor shows nothing (the themes page was still being written) |
+| settings `showAttachmentExpiryIndicator`, `showMediaDeleteButton`, `showSuppressEmbedsButton` | `embeds/attachments/` | read by nothing | nothing: without effect in Relay's present window too, as the bridge sends no expiry and offers neither button |
+| pictures of the quick reactions fetched ahead | `QuickReactionsRow.tsx` | `area-actions` | own emojis there may show a moment later the first time |
+
+Repaired with this check: links inside messages were followed by two pieces of code, of which the last one won and left
+out the question before a channel for adults; a linked profile opened before it was known whether it exists.
+
 ## people/ and settings/ beside the present window
 
 Both windows driven through the same screens in the same order (23 Dec): 26 `people/` and 30 finished `settings/` screens hold the same elements. What still differs, and why it stays:

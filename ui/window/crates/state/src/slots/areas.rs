@@ -40,8 +40,6 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
-    /// `promptForChannelGate`: "this channel is for adults", then what was confirmed.
-    pub ASK_CHANNEL_GATE(ChannelGate);
     /// Lists of invites are drawn from these.
     pub INVITE_LIST_PART(InviteListPart) -> Node;
     /// The communities this person can be invited to, by name.
@@ -269,7 +267,7 @@ crate::slots! {
     pub PROFILE_BADGES(ProfileBadges) -> Node;
     pub CUSTOM_STATUS(CustomStatusShown) -> Node;
     /// `/users/<id>`: opens the profile over the page before it.
-    pub OPEN_LINKED_PROFILE(Id);
+    pub OPEN_LINKED_PROFILE(LinkedProfile);
     /// `RelationshipActionUtils`; all but a request ask first.
     pub CHANGE_RELATIONSHIP(ChangeRelationship);
     pub CHANGE_FRIEND_NICKNAME(Id);
@@ -848,10 +846,10 @@ pub struct OpenChannel {
     pub shift: bool,
 }
 #[derive(Clone, PartialEq)]
-pub struct ChannelGate {
-    pub channel: Id,
+pub struct LinkedProfile {
+    pub user: Id,
+    /// Where the link stood.
     pub guild: Option<Id>,
-    pub on_confirm: Callback,
 }
 /// `getInAppLinkAction`
 #[derive(Clone, PartialEq)]
