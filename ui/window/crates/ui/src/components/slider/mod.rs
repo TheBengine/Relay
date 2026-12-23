@@ -13,4 +13,5 @@ mod slider_tooltip_portal;
 
 pub use slider::{MarkerPosition, Slider};
 pub use slider_reset_controls::ResetButtonPlacement;
+pub use slider_tooltip_portal::SliderTooltipPortal;
 pub use slider_reset_icon_button::{can_reset_slider_value, SliderResetIconButton};
