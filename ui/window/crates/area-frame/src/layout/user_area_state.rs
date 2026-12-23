@@ -49,7 +49,7 @@ pub fn microphone_label(signals: &MicrophoneSignals, push_to_talk_key: impl FnOn
         tr!("You can't speak in this channel")
     } else if signals.is_push_to_talk_effective && !is_self_muted {
         match push_to_talk_key() {
-            Some(key) => tr!("Push to talk is on. Hold {pushToTalkHint} to speak.", pushToTalkHint = key),
+            Some(key) => tr!("Push-to-talk is on. Hold {pushToTalkHint} to speak.", pushToTalkHint = key),
             None => tr!("Push-to-talk is on. Hold your push-to-talk key to speak."),
         }
     } else if select_user_area_microphone_state(signals).effective_muted {

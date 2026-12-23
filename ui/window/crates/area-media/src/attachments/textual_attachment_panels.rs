@@ -120,9 +120,9 @@ pub fn CsvAttachmentTablePanel(
         let preview = preview?;
         let layout = get_csv_preview_layout(&preview, max_rows);
         let columns = (layout.hidden_column_count > 0)
-            .then(|| tr!("{count, plural, one {... (# column left)} other {... (# columns left)}}", count = layout.hidden_column_count));
+            .then(|| tr!("{count, plural, one {… (# column left)} other {… (# columns left)}}", count = layout.hidden_column_count));
         let rows = (is_expanded && layout.hidden_row_count > 0)
-            .then(|| tr!("{count, plural, one {... (# row left)} other {... (# rows left)}}", count = layout.hidden_row_count));
+            .then(|| tr!("{count, plural, one {… (# row left)} other {… (# rows left)}}", count = layout.hidden_row_count));
         Some(Rc::new(build_csv_table_node(&preview, layout, columns.as_deref(), rows.as_deref())))
     });
     let content = table.map(|table| {

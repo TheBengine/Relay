@@ -103,11 +103,11 @@ fn FavoriteItems(menu: Rc<MediaMenu>) -> Node {
     let is_saved = MEDIA_IS_FAVORITE.is_filled() && MEDIA_IS_FAVORITE.call(favorite.clone());
     let toggle = move || TOGGLE_MEDIA_FAVORITE.call(favorite.clone());
     if !matches!(menu.kind, MediaKind::Gif | MediaKind::Gifv) {
-        let saved = favorite_item(is_saved, tr!("Add to favorites"), tr!("Remove from favorites"), toggle);
+        let saved = favorite_item(is_saved, tr!("Add to favourites"), tr!("Remove from favourites"), toggle);
         return jsx! { <MenuGroup>{saved}</MenuGroup> };
     }
     let has_url = state::favorite_gif().has_url(&menu.original_src);
-    let (add, remove) = (tr!("Add to URL-only GIF favorites"), tr!("Remove from URL-only GIF favorites"));
+    let (add, remove) = (tr!("Add to URL-only GIF favourites"), tr!("Remove from URL-only GIF favourites"));
     let known = favorite_item(has_url, add, remove, move || menu.toggle_gif(has_url));
     let saved = favorite_item(is_saved, tr!("Add to saved media"), tr!("Remove from saved media"), toggle);
     jsx! { <MenuGroup>{known}{saved}</MenuGroup> }
