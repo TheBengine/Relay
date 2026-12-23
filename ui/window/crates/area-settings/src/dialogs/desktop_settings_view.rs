@@ -5,7 +5,7 @@
 
 use super::all_settings_renderer::AllSettingsRenderer;
 use super::client_info::ClientInfo;
-use super::settings_status_badge::SettingsStatusBadge;
+use shared::settings_status_badge::SettingsStatusBadge;
 use shared::avatar::StatusAwareAvatar;
 use base::{texts, tr};
 use css::{DesktopSettingsView as styles, DirectionalIcons, UserSettingsModal as user_settings_styles};
