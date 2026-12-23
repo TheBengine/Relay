@@ -44,6 +44,12 @@ const [HIDDEN_SECTIONS, HIDDEN_SETTINGS, HIDDEN_PREFIXES] = ['HIDDEN_SECTIONS', 
 	...hidden.slice(hidden.indexOf('[', hidden.indexOf(`const ${name}`))).split(']')[0].replace(/\/\/.*/g, '').matchAll(/'([^']+)'/g),
 ].map((one) => one[1]));
 
+// The window speaks British English, as the present one does.
+const british = new Map();
+const catalogue = fs.readFileSync(path.join(src, 'features/i18n/locales/en-GB/messages.po'), 'utf8');
+const joined = (lines) => [...lines.matchAll(/^(?:msgid |msgstr )?(".*")$/gm)].map((line) => JSON.parse(line[1])).join('');
+for (const [, id, said] of catalogue.matchAll(/^(msgid .*\n(?:".*"\n)*)(msgstr .*\n(?:".*"\n)*)/gm)) if (joined(said)) british.set(joined(id), joined(said));
+
 const files = new Map();
 function open(file) {
 	if (!files.has(file)) {
@@ -77,7 +83,7 @@ const bare = (node) => (ts.isSatisfiesExpression(node) || ts.isAsExpression(node
 
 function text(file, node) {
 	node = bare(node);
-	if (ts.isStringLiteralLike(node)) return node.text;
+	if (ts.isStringLiteralLike(node)) return british.get(node.text) ?? node.text;
 	if (/^(PREMIUM_PRODUCT|getPremiumProduct)/.test(node.getText())) return null; // a word to search by, of what is left out
 	if (ts.isIdentifier(node)) return text(...look(file, node.text));
 	if (ts.isBinaryExpression(node)) return text(file, node.left) + text(file, node.right);

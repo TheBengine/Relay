@@ -6,7 +6,7 @@ use crate::user::settings_utils::settings_metadata::Section;
 
 #[rustfmt::skip]
 pub const ROWS: &[Section] = &[
-    Section { id: "profile-customization", tab: "my_profile", label: "Profile customization", description: None, keywords: &[], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
+    Section { id: "profile-customization", tab: "my_profile", label: "Profile customisation", description: None, keywords: &[], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
     Section { id: "profile-badges", tab: "my_profile", label: "Badges", description: None, keywords: &[], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
     Section { id: "blocked-users", tab: "blocked_users", label: "Blocked users", description: None, keywords: &[], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
     Section { id: "signed-in-devices", tab: "devices", label: "Signed-in devices", description: None, keywords: &[], is_advanced: false, audience: None, tags: &[], added_at: None, badges: &[], is_visible: None },
