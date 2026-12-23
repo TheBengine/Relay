@@ -9,7 +9,6 @@ use crate::dom;
 use crate::instance::{self, Instance};
 use crate::schedule;
 use crate::text::Str;
-use rustc_hash::FxHashSet;
 use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::rc::Rc;
@@ -130,11 +129,66 @@ fn is_discrete(kind: &str) -> bool {
 }
 
 thread_local! {
-    static LISTENING: RefCell<FxHashSet<(Str, bool)>> = RefCell::default();
+    static LISTENING: RefCell<Vec<Listening>> = const { RefCell::new(Vec::new()) };
+    /// Other windows' pages into which something is drawn, with the number of portals.
+    static ELSEWHERE: RefCell<Vec<(web_sys::HtmlElement, usize)>> = const { RefCell::new(Vec::new()) };
     static DIRECT: Closure<dyn Fn(Event)> = Closure::new(|event: Event| run(&event, || direct(&event)));
     /// Fields the user changed during this event.
     static RESTORE: RefCell<Vec<web_sys::EventTarget>> = const { RefCell::new(Vec::new()) };
     static DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// One kind of event that is listened to, on every page we draw into.
+struct Listening {
+    kind: Str,
+    capture: bool,
+    run: Closure<dyn Fn(Event)>,
+}
+impl Listening {
+    fn listen_on(&self, body: &web_sys::EventTarget) {
+        // The three kinds the browser scrolls with are passive, as React's are.
+        let passive = matches!(&*self.kind, "wheel" | "touchstart" | "touchmove");
+        dom::listen(body, &self.kind, self.run.as_ref().unchecked_ref(), self.capture, passive);
+    }
+}
+
+/// The body around `into` if that is not our own page's: a popped out window or a frame.
+fn body_elsewhere(into: &Element) -> Option<web_sys::HtmlElement> {
+    into.owner_document().filter(|document| *document != dom::document())?.body()
+}
+
+/// A portal into `into` was made.
+pub(crate) fn portal_opened(into: &Element) {
+    let Some(body) = body_elsewhere(into) else { return };
+    ELSEWHERE.with(|pages| {
+        let mut pages = pages.borrow_mut();
+        if let Some((_, portals)) = pages.iter_mut().find(|(known, _)| *known == body) {
+            *portals += 1;
+            return;
+        }
+        LISTENING.with(|all| all.borrow().iter().for_each(|one| one.listen_on(&body)));
+        pages.push((body, 1));
+    });
+}
+
+pub(crate) fn portal_closed(into: &Element) {
+    ELSEWHERE.with(|pages| {
+        let mut pages = pages.borrow_mut();
+        // Not by the body of now: the window may have been closed or its page replaced.
+        let document = into.owner_document();
+        let Some(place) = pages.iter().position(|(known, _)| known.owner_document() == document) else { return };
+        pages[place].1 -= 1;
+        if pages[place].1 > 0 {
+            return;
+        }
+        let (body, _) = pages.swap_remove(place);
+        LISTENING.with(|all| {
+            for one in all.borrow().iter() {
+                let run = one.run.as_ref().unchecked_ref();
+                let _ = body.remove_event_listener_with_callback_and_bool(&one.kind, run, one.capture);
+            }
+        });
+    });
 }
 
 /// Called when an element gets a handler named `on:kind` or `capture:kind`.
@@ -181,15 +235,16 @@ pub(crate) fn field_made(element: &Element) {
 }
 
 fn listen(kind: &str, capture: bool) {
-    let key = (Str::from(kind.to_owned()), capture);
-    if !LISTENING.with(|known| known.borrow_mut().insert(key)) {
-        return;
-    }
-    let listener = Closure::<dyn Fn(Event)>::new(move |event: Event| run(&event, || delegated(&event, capture)));
-    // The three kinds the browser scrolls with are passive, as React's are.
-    let passive = matches!(kind, "wheel" | "touchstart" | "touchmove");
-    dom::listen(&dom::body(), kind, listener.as_ref().unchecked_ref(), capture, passive);
-    listener.forget();
+    LISTENING.with(|all| {
+        if all.borrow().iter().any(|one| one.capture == capture && &*one.kind == kind) {
+            return;
+        }
+        let run = Closure::<dyn Fn(Event)>::new(move |event: Event| run(&event, || delegated(&event, capture)));
+        let one = Listening { kind: kind.to_owned().into(), capture, run };
+        one.listen_on(&dom::body());
+        ELSEWHERE.with(|pages| pages.borrow().iter().for_each(|(body, _)| one.listen_on(body)));
+        all.borrow_mut().push(one);
+    });
 }
 
 /// Everything that handlers change is shown together, after the outermost event.
