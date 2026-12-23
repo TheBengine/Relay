@@ -254,6 +254,8 @@ fn component(element: &NodeElement<Infallible>, name: &NodeName, problems: &mut 
     };
     quote! {{
         #missing
+        #[allow(unused_imports)]
+        use ::view::TakesAttrs as _;
         <<#name as ::view::Component>::Builder as ::core::default::Default>::default()
             #(#setters)*
             .node(#key, ::view::Attrs::new()#(#rest)*)

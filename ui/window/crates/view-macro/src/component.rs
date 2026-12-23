@@ -73,6 +73,12 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
             Given::Default(value) => quote!(match self.#ident { Some(value) => value, None => #value }),
         }
     });
+    // Only a component with `#[rest]` takes attributes that are no props of its own.
+    let takes = rest.is_some().then(|| quote! {
+        impl ::view::TakesAttrs for #builder {
+            fn attrs_mut(&mut self) -> &mut ::view::Attrs { &mut self.__attrs }
+        }
+    });
     let bind_rest = rest.map(|(ident, mutable)| quote!(let #mutable #ident = ::core::clone::Clone::clone(rest);));
     let shown = name.to_string();
     let answer = &sig.output;
@@ -83,10 +89,11 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
 
         #[doc(hidden)]
         #[allow(non_camel_case_types)]
-        #vis struct #builder { #(#idents: ::core::option::Option<#types>,)* }
+        #vis struct #builder { __attrs: ::view::Attrs, #(#idents: ::core::option::Option<#types>,)* }
+        #takes
 
         impl ::core::default::Default for #builder {
-            fn default() -> Self { Self { #(#idents: None,)* } }
+            fn default() -> Self { Self { __attrs: ::view::Attrs::new(), #(#idents: None,)* } }
         }
 
         #[allow(non_snake_case)]
@@ -99,7 +106,8 @@ pub fn expand(function: ItemFn) -> syn::Result<TokenStream> {
                 }
             )*
             pub fn build(self) -> #name { #name { #(#idents: #values,)* } }
-            pub fn node(self, key: ::core::option::Option<::view::Str>, rest: ::view::Attrs) -> ::view::Node {
+            pub fn node(mut self, key: ::core::option::Option<::view::Str>, rest: ::view::Attrs) -> ::view::Node {
+                let rest = ::core::mem::take(&mut self.__attrs).merge(rest);
                 ::view::Node::component(<#name as ::view::Component>::DEF, key, ::std::rc::Rc::new(self.build()), rest)
             }
         }

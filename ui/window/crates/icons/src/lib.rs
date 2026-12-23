@@ -141,6 +141,12 @@ impl<I> Default for IconBuilder<I> {
         Self { props: IconProps::default(), icon: None, attrs: Attrs::new(), of: PhantomData }
     }
 }
+/// Everything else goes to the `<svg>`.
+impl<I> view::TakesAttrs for IconBuilder<I> {
+    fn attrs_mut(&mut self) -> &mut Attrs {
+        &mut self.attrs
+    }
+}
 impl<I> IconBuilder<I> {
     setters! { color: Option<Str>, mirrored: bool, alt: Option<Str>, class_name: Option<Str>, children: Node }
 
@@ -151,29 +157,6 @@ impl<I> IconBuilder<I> {
     }
     pub fn weight(mut self, weight: impl IntoWeight) -> Self {
         self.props.weight = weight.into_weight();
-        self
-    }
-    fn attr(mut self, name: &'static str, value: impl IntoAttr) -> Self {
-        self.attrs = self.attrs.set(name, value);
-        self
-    }
-    pub fn style(self, value: impl IntoAttr) -> Self {
-        self.attr("style", value)
-    }
-    pub fn width(self, value: impl IntoAttr) -> Self {
-        self.attr("width", value)
-    }
-    pub fn height(self, value: impl IntoAttr) -> Self {
-        self.attr("height", value)
-    }
-    pub fn id(self, value: impl IntoAttr) -> Self {
-        self.attr("id", value)
-    }
-    pub fn role(self, value: impl IntoAttr) -> Self {
-        self.attr("role", value)
-    }
-    pub fn on_click<M>(mut self, handler: impl view::IntoHandler<M>) -> Self {
-        self.attrs = self.attrs.on("click", handler);
         self
     }
     fn show(self, icon: IconRef, key: Option<Str>, rest: Attrs) -> Node {
