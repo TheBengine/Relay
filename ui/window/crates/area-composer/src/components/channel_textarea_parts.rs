@@ -5,6 +5,7 @@ use base::tr;
 use css::InputWrapper as wrapper_styles;
 use editor::composer::slash_slot_plugin::SlotResolvers;
 use shared::controls::FLX;
+use state::forum::forum_channel_utils::get_post_forum;
 use state::channel::channel_utils::get_dm_display_name;
 pub use state::slots::{ChannelTextareaControls, EmbeddedComposer};
 use std::rc::Rc;
@@ -51,6 +52,9 @@ pub fn slot_resolvers(channel: &Channel) -> SlotResolvers {
 pub fn placeholder_text(channel: &Channel, disabled: bool) -> Str {
     if disabled {
         tr!("You do not have permission to send messages in this channel.")
+    } else if get_post_forum(channel).is_some() {
+        // `ThreadComposerArea` gives this one.
+        tr!("Send a message in \"{name}\"", name = channel.name.clone().unwrap_or_default())
     } else if channel.guild_id.is_some() {
         let name = channel.name.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| tr!("channel"));
         tr!("Message #{channelName}", channelName = name)

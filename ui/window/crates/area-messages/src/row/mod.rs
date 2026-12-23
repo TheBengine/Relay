@@ -9,6 +9,7 @@ pub mod channel_message;
 pub mod compact_message_layout;
 pub mod embed_render_utils;
 pub mod failed_message_display_utils;
+pub mod found_messages;
 pub mod message_accessible_name;
 pub mod message_author_info;
 pub mod message_avatar;
@@ -50,6 +51,7 @@ pub use unread_divider_slot::UnreadDividerSlot;
 pub fn register() {
     state::slots::MESSAGE_PREVIEW.fill(message_preview);
     state::slots::MESSAGE_RESULTS.fill(|list| jsx! { <search_result_message_list::SearchResultMessageList list={list} /> });
+    state::slots::SEARCH_RESULT_MESSAGES.fill(found_messages::draw);
     state::slots::THREAD_SYSTEM_MESSAGE.fill(thread_system_messages::thread_system_message);
     state::slots::THREAD_STARTER_DIVIDER.fill(thread_system_messages::thread_starter_divider);
     state::slots::SYSTEM_MESSAGE_TEXT.fill(|message| system_message_utils::stringify(&message));
