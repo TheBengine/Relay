@@ -111,9 +111,10 @@ pub fn GuildLayout(children: Node) -> Node {
         }
     });
     let has_guild = guild.is_some();
-    use_effect((is_live, has_guild, guild_id, channel_id, first_text, unavailable), move || {
+    let is_there = channel_id.is_some_and(|id| channels().get_channel(id).is_some());
+    use_effect((is_live, has_guild, guild_id, channel_id, first_text, unavailable, is_there), move || {
         let (Some(guild_id), Some(channel_id), Some(first)) = (guild_id, channel_id, first_text) else { return };
-        let gone = is_live && has_guild && !unavailable && rx::untracked(|| channels().get_channel(channel_id)).is_none();
+        let gone = is_live && has_guild && !unavailable && !is_there;
         if gone && rx::untracked(|| navigation().pathname()) == routes::guild_channel(guild_id, Some(channel_id)) {
             navigation().navigate_to_guild(guild_id, Some(first), None, NavigationMode::Replace);
         }

@@ -26,6 +26,8 @@ pub fn start() {
 
 fn use_last_location_persistence(pathname: &str) {
     let account = session().account_key().filter(|_| session().state() == State::Authenticated);
+    // `Accounts.isViewLive`: before the person is known, the page is only on its way to where they were.
+    let account = account.filter(|_| state::users().is_current_user_hydrated());
     let pathname = Str::from(pathname.to_string());
     // `isViewLive`. Before that the last place has not been gone back to.
     let is_live = initialization().is_ready() || initialization().is_stale();
