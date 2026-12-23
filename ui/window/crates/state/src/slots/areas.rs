@@ -91,6 +91,8 @@ crate::slots! {
     pub TYPING_TEXT((Id, Vec<Rc<User>>)) -> Node;
     /// The threads under a channel in the channel list.
     pub SIDEBAR_THREADS(SidebarThreads) -> Node;
+    /// One message as it is shown in a question about it: no menu, no buttons.
+    pub MESSAGE_PREVIEW(Rc<Message>) -> Node;
     /// Activity and mentions in the threads under a channel.
     pub SIDEBAR_THREAD_ACTIVITY(Id) -> (bool, bool);
 
@@ -154,6 +156,8 @@ crate::slots! {
     pub FORUM_POST_ACTIONS(Rc<Channel>) -> Node;
     /// `getMessagePermissions`; the channel when it is not the one the store knows.
     pub MESSAGE_ABILITIES((Rc<Message>, Option<Rc<Channel>>)) -> MessageAbilities;
+    /// `MessageReactionsModal`: who reacted, the first reaction chosen.
+    pub OPEN_MESSAGE_REACTIONS(Rc<Message>);
     /// `requestMessageReply`
     pub REPLY_TO_MESSAGE((Rc<Message>, Option<Rc<Channel>>));
     /// `requestMessageForward`: opens the window that asks where to.
@@ -207,6 +211,10 @@ crate::slots! {
     // P9 area-search
     pub OPEN_QUICK_SWITCHER(());
     pub QUICK_SWITCHER_IS_OPEN(()) -> bool;
+    /// `WebSearchMenuItems` for this text; a group of its own.
+    pub WEB_SEARCH_MENU_ITEMS(MenuFor<Str>) -> Node;
+    /// `TranslateMenuItems` for this text; a group of its own.
+    pub TRANSLATE_MENU_ITEMS(MenuFor<Str>) -> Node;
     /// The search field in the header with its text, and what it finds.
     pub MESSAGE_SEARCH_BAR(MessageSearchBar) -> Node;
     pub CHANNEL_SEARCH_RESULTS(Rc<Channel>) -> Node;
@@ -280,6 +288,10 @@ crate::slots! {
     pub OPEN_CHANNEL_SETTINGS((Id, Option<&'static str>));
 
     // P14 area-calls
+    /// `TtsUtils.hasVoices()` and `isSpeaking()`; asked again and again, not followed.
+    pub SPEECH(()) -> Speech;
+    /// `TtsUtils.speakMessage`: reads this text of a community aloud, or stops.
+    pub SPEAK_TEXT((Str, Option<Id>));
     /// "Voice connected" above the user area.
     pub VOICE_CONNECTION_STATUS(()) -> Node;
     pub VOICE_AUDIO_SETTINGS_MENU(MenuFor<()>) -> Node;
@@ -418,8 +430,17 @@ pub struct SidebarThreads {
 /// `on_select` hears the emoji and whether Shift was held (then the picker stays); `false`: it was not taken.
 #[derive(Clone)]
 pub struct EmojiPick {
+    /// Where it is for: only what may be used there is offered.
+    pub channel: Option<Id>,
+    /// Those used most as reactions come first.
+    pub for_reaction: bool,
     pub on_select: Callback<(Rc<FlatEmoji>, bool), bool>,
     pub on_close: Callback,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Speech {
+    pub is_ready: bool,
+    pub is_speaking: bool,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct SaveFile {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/ContextMenu.tsx
 
+use crate::accessibility::accessibility;
 use super::menu::{self, Rect, Sides};
 use crate::state::context_menu::{context_menu, ContextMenu as OpenMenu, MenuAlign};
 use crate::state::{layer_manager, LayerType};
@@ -229,7 +230,7 @@ pub fn MenuItemPrimitive(
     #[rest] mut rest: Attrs,
 ) -> Node {
     let close = use_context_menu_close();
-    let show_shortcuts = false;
+    let show_shortcuts = accessibility().show_context_menu_shortcuts();
     let has_shortcut = !shortcut.is_empty();
     let show_shortcut = has_shortcut && show_shortcuts;
     let letter = Some(shortcut.text()).filter(|text| text.encode_utf16().count() == 1);

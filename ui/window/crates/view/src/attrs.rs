@@ -556,6 +556,12 @@ impl<T: JsCast + Clone + 'static> From<Ref<Option<T>>> for ElementRef {
         Self { id: element.id(), read: Rc::new(move || element.get().map(JsCast::unchecked_into)) }
     }
 }
+/// One that is looked for each time.
+impl From<Callback<(), Option<web_sys::HtmlElement>>> for ElementRef {
+    fn from(find: Callback<(), Option<web_sys::HtmlElement>>) -> Self {
+        Self { id: find.address() as u64, read: Rc::new(move || find.run().map(Into::into)) }
+    }
+}
 #[doc(hidden)]
 pub struct AsElementRef;
 impl<T: JsCast + Clone + 'static> IntoProp<ElementRef, AsElementRef> for Ref<Option<T>> {
