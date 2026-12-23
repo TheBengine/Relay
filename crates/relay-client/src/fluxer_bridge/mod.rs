@@ -33,29 +33,30 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-// The headless context never runs egui frames, so repeated request_repaint()
-// calls can coalesce indefinitely. Wake the bridge directly for fresh pixels.
-// Keep at most one video wake queued, even with multiple incoming streams.
+// The headless context never runs egui frames, so only its first
+// request_repaint() ever reaches the bridge; later ones wait for the loop's
+// next look, up to 100 ms. Wake the bridge directly for answers of the
+// connection and for fresh pixels. At most one such wake is queued.
 #[derive(Clone)]
-struct VideoWake {
+pub(crate) struct DirectWake {
     send: std::sync::Arc<dyn Fn() + Send + Sync>,
     pending: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-impl VideoWake {
-    fn attach(ctx: &egui::Context, send: std::sync::Arc<dyn Fn() + Send + Sync>) -> Self {
+impl DirectWake {
+    pub(crate) fn attach(ctx: &egui::Context, send: std::sync::Arc<dyn Fn() + Send + Sync>) -> Self {
         let signal = Self { send, pending: Default::default() };
         ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, signal.clone()));
         signal
     }
 
-    fn consumed(&self) {
+    pub(crate) fn consumed(&self) {
         self.pending.store(false, std::sync::atomic::Ordering::Release);
     }
 }
 
-pub(crate) fn video_ready(ctx: &egui::Context) {
-    let signal = ctx.data(|data| data.get_temp::<VideoWake>(egui::Id::NULL));
+pub(crate) fn wake_now(ctx: &egui::Context) {
+    let signal = ctx.data(|data| data.get_temp::<DirectWake>(egui::Id::NULL));
     if let Some(signal) = signal {
         if !signal.pending.swap(true, std::sync::atomic::Ordering::AcqRel) {
             (signal.send)();
@@ -66,13 +67,13 @@ pub(crate) fn video_ready(ctx: &egui::Context) {
 }
 
 #[test]
-fn video_wake_coalesces_only_until_consumed() {
+fn direct_wake_coalesces_only_until_consumed() {
     let ctx = egui::Context::default();
     let (tx, rx) = mpsc::channel();
-    let signal = VideoWake::attach(&ctx, std::sync::Arc::new(move || tx.send(()).unwrap()));
+    let signal = DirectWake::attach(&ctx, std::sync::Arc::new(move || tx.send(()).unwrap()));
     for _ in 0..60 {
-        video_ready(&ctx);
-        video_ready(&ctx);
+        wake_now(&ctx);
+        wake_now(&ctx);
         assert_eq!(rx.try_iter().count(), 1);
         signal.consumed();
     }
@@ -1286,7 +1287,7 @@ pub(crate) fn run(
     media::open(data_dir);
     let repaint = egui::Context::default();
     let wake = std::sync::Arc::new(wake);
-    let video_wake = VideoWake::attach(&repaint, wake.clone());
+    let direct_wake = DirectWake::attach(&repaint, wake.clone());
     repaint.set_request_repaint_callback(move |_| wake());
     let mut host = host;
     let host_token = host
@@ -1408,7 +1409,7 @@ pub(crate) fn run(
         resting: vec![None; AREAS.len()],
     };
     loop {
-        // Updates can arrive without a wake when the core's queue was full.
+        // Not everything wakes the loop, so it also looks by itself.
         let event = match events.recv_timeout(Duration::from_millis(100)) {
             Ok(event) => Some(event),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -1416,7 +1417,7 @@ pub(crate) fn run(
         };
         match event {
             Some(HostEvent::Quit) => break,
-            Some(HostEvent::Wake) => video_wake.consumed(),
+            Some(HostEvent::Wake) => direct_wake.consumed(),
             Some(event) => {
                 guarded("a request of the page", || core.event(event));
             }

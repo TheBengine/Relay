@@ -92,7 +92,7 @@ pub fn LocalParticipantControls() -> Node {
     let toggle_camera = Callback::new(move |_: MouseEvent| {
         view::spawn(async move {
             // Rust opens the camera chosen in Relay's settings; there is no picture of it before.
-            if let Err(error) = set_camera_enabled(!camera_on, true).await {
+            if let Err(error) = set_camera_enabled(!camera_on, None, true).await {
                 LOGGER.error(format!("Failed to toggle camera: {error}"));
             }
         });

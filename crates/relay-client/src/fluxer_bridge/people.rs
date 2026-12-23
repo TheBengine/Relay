@@ -160,6 +160,18 @@ impl State {
     }
 }
 
+/// The person's "Reply mention preference" for a Fluxer guild id.
+pub(super) fn reply_mention(core: &Core, guild: &str) -> u8 {
+    with_state(|state| state.local(core).reply_mention(guild))
+}
+
+pub(super) fn set_reply_mention(core: &Core, guild: &str, flags: u8) {
+    with_state(|state| {
+        state.local(core).set_reply_mention(guild, flags);
+        state.save_local(core);
+    });
+}
+
 /// The window's language as Fluxer names it. Benjamin chose English for the
 /// whole window whatever the PC's language, with a 24-hour clock and the day
 /// before the month (12 Dec): British English gives exactly that. The

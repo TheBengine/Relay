@@ -49,12 +49,11 @@ fn apply_camera(enabled: bool, send_update: bool) {
     }
 }
 
-/// Opens the camera chosen in the control bar's menu; `default` when none is, which Relay takes as the first.
-pub async fn set_camera_enabled(enabled: bool, send_update: bool) -> Result<(), RelayError> {
+/// `device`: another camera than the chosen one.
+pub async fn set_camera_enabled(enabled: bool, device: Option<String>, send_update: bool) -> Result<(), RelayError> {
     if enabled {
-        let camera = untracked(|| voice_settings().device(DeviceSetting::Camera));
-        let params = json!({ "deviceId": camera.as_str() });
-        host::relay::invoke::<Value>("call.startCamera", &params).await?;
+        let device = device.unwrap_or_else(|| untracked(|| voice_settings().device(DeviceSetting::Camera)).as_str().to_owned());
+        host::relay::invoke::<Value>("call.startCamera", &json!({ "deviceId": device })).await?;
     } else {
         host::relay::invoke::<Value>("call.stopCamera", &()).await?;
     }

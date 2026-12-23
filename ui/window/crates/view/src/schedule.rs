@@ -47,6 +47,12 @@ thread_local! {
             flush();
         }
     });
+    static GONE: RefCell<Vec<Vec<Rc<Instance>>>> = const { RefCell::new(Vec::new()) };
+    static ASKED_TO_CLEAR: Cell<bool> = const { Cell::new(false) };
+    static CLEAR: Closure<dyn Fn()> = Closure::new(|| {
+        ASKED_TO_CLEAR.with(|asked| asked.set(false));
+        drop(GONE.take());
+    });
     static PASSIVE: Closure<dyn Fn()> = Closure::new(|| {
         SCHEDULE.with(|s| s.asked_passive.set(false));
         flush_with_effects();
@@ -90,6 +96,18 @@ pub(crate) fn wait_passive(waiting: Vec<Waiting>) {
             PASSIVE.with(|passive| dom::soon(passive.as_ref().unchecked_ref()));
         }
     });
+}
+
+/// What was taken off the page is freed when the browser has nothing else to do: many small pieces, which would hold up
+/// the picture that comes in its place. Their effects have ended and their hooks are free already.
+pub(crate) fn drop_later(gone: Vec<Rc<Instance>>) {
+    if gone.is_empty() {
+        return;
+    }
+    GONE.with_borrow_mut(|all| all.push(gone));
+    if !ASKED_TO_CLEAR.with(|asked| asked.replace(true)) {
+        CLEAR.with(|clear| dom::when_idle(clear.as_ref().unchecked_ref()));
+    }
 }
 
 /// Runs `f` and has its changes on the page when it returns.

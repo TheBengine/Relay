@@ -1,0 +1,10 @@
+Relay 2.1.2 repairs servers made with 2.0.11 and 2.0.12, group conversations, polls and reactions.
+
+- A server made on your PC with Relay 2.0.11 or 2.0.12 opens again. Your sign-in and messages were kept. Friends who joined such a server need this version too.
+- Group conversations with friends load and send messages.
+- You can create a poll from the + menu beside the message box.
+- Reactions and poll votes on encrypted messages reach the other people.
+- An update is no longer refused because the server on this PC has only just stopped. It can still happen once on the way to this version: choose Restart again.
+
+It is best that everybody updates, because reactions and votes need the new version on both sides.
+This update is about 290 MB. Relay can be gone for up to a minute while it installs.

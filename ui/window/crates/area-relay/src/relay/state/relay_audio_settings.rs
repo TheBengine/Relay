@@ -3,16 +3,20 @@
 
 //! Relay's voice settings: the saved profile, the draft being edited and the live readings. All audio runs in the core.
 
-use super::audio_types::{AudioCatalog, AudioLiveEvent, AudioSnapshot, Meter, Route};
+use super::audio_types::{AudioCatalog, AudioLive, AudioLiveEvent, AudioSnapshot, Meter, Route};
 use host::relay::{self, RelayError};
+use host::timers::Timer;
 use host::Subscription;
 use rx::Obs;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use view::Str;
+use view::{dom, Str};
+
+const METER_EVERY_MS: f64 = 80.0;
+const METER_FALL: f64 = 0.04;
 
 pub struct RelayAudioSettings {
     snapshot: Obs<Option<Rc<AudioSnapshot>>>,
@@ -25,6 +29,7 @@ pub struct RelayAudioSettings {
     error: Obs<Option<RelayError>>,
     busy: Obs<bool>,
     live: RefCell<Option<Subscription>>,
+    watching: RefCell<Option<MeterWatch>>,
 }
 
 rx::store! {
@@ -38,7 +43,19 @@ rx::store! {
         error: Obs::new(None),
         busy: Obs::new(false),
         live: RefCell::new(None),
+        watching: RefCell::new(None),
     };
+}
+
+/// Asks for the levels until it is dropped.
+struct MeterWatch {
+    _timer: Timer,
+    stopped: Rc<Cell<bool>>,
+}
+impl Drop for MeterWatch {
+    fn drop(&mut self) {
+        self.stopped.set(true);
+    }
 }
 
 impl RelayAudioSettings {
@@ -46,11 +63,17 @@ impl RelayAudioSettings {
     pub fn open(&'static self) {
         self.live.borrow_mut().get_or_insert_with(|| {
             relay::on_topic("audio", |value| {
+                if value.is_null() {
+                    // Something outside this page changed the settings: read them again.
+                    view::spawn(self.run("audio.settings.get", Value::Null));
+                    return;
+                }
                 if let Ok(event) = AudioLiveEvent::deserialize(value) {
                     self.told(event);
                 }
             })
         });
+        self.watching.borrow_mut().get_or_insert_with(|| self.watch_meter());
         view::spawn(async {
             if let Ok(snapshot) = relay::invoke("audio.settings.get", &()).await {
                 self.snapshot.set(Some(snapshot));
@@ -67,6 +90,8 @@ impl RelayAudioSettings {
 
     /// When it closes: changes that were not saved are dropped.
     pub fn close(&'static self) {
+        self.watching.take();
+        self.meter.set(None);
         view::spawn(async {
             if self.listening.get_untracked() {
                 self.stop_listening().await;
@@ -75,6 +100,39 @@ impl RelayAudioSettings {
                 self.run("audio.settings.discard", Value::Null).await;
             }
             self.live.take();
+        });
+    }
+
+    /// Reads the levels while the page is open and can be seen.
+    fn watch_meter(&'static self) -> MeterWatch {
+        let stopped = Rc::new(Cell::new(false));
+        let asking = Rc::new(Cell::new(false));
+        let gone = stopped.clone();
+        let timer = Timer::every(METER_EVERY_MS, move || {
+            if asking.get() || dom::document().hidden() {
+                return;
+            }
+            asking.set(true);
+            let (asking, gone) = (asking.clone(), gone.clone());
+            view::spawn(async move {
+                let answer = relay::invoke::<AudioLive>("audio.live", &()).await;
+                asking.set(false);
+                if let (Ok(live), false) = (answer, gone.get()) {
+                    self.show_live(live);
+                }
+            });
+        });
+        MeterWatch { _timer: timer, stopped }
+    }
+
+    fn show_live(&self, live: AudioLive) {
+        // Rises at once and falls slowly, so short words can be seen.
+        let before = self.meter.get_untracked().map_or(0.0, |meter| meter.level);
+        let meter = live.meter.map(|meter| Meter { level: meter.level.max(before - METER_FALL), ..meter });
+        rx::batch(|| {
+            self.listening.set(live.listening);
+            self.chain_meters.set(Rc::new(live.chain_meters.unwrap_or_default()));
+            self.meter.set(meter);
         });
     }
 

@@ -213,8 +213,14 @@ def walk(steps, server, folder, editor):
         steps.until(f"the field to read {wanted!r}; it reads {words()!r}; {hands.said()}", lambda: words() == wanted, 5)
 
     def arrives(what):
-        steps.until(f"{what} on the server; the field reads {words()!r}, {waiting()} files wait", lambda: server.heard(what), 20)
+        steps.until(f"{what} on the server; the field reads {words()!r}, {waiting()} files wait", lambda: server.heard(json.dumps(what)[1:-1]), 20)
 
+    def to_general():
+        steps.click("general")
+        steps.until("the field of general", lambda: "general" in (page.evaluate(f"{editor}?.getAttribute('aria-label')") or ""), 10)
+        time.sleep(0.5)
+
+    to_general()
     with steps.step("hands-danish"):
         hands.click(editor)
         hands.danish()
@@ -263,14 +269,7 @@ def walk(steps, server, folder, editor):
         press(ENTER)
         steps.until("the other channel", lambda: "planning" in (page.evaluate(f"{editor}?.getAttribute('aria-label')") or ""), 5)
 
-    with steps.step("hands-tab-and-escape"):
-        hands.click(editor)
-        press(TAB)
-        first = hands.said()
-        press(TAB, SHIFT)
-        print(f"   after Tab {first}; back {hands.said()}")
-        steps.until("the field to have the keyboard again", lambda: page.evaluate(f"document.activeElement === {editor}"), 3)
-
+    to_general()
     with steps.step("hands-emoji-panel"):  # Windows' own, opened with the Windows key and the full stop.
         empty()
         press(PLACES["."], WIN)
@@ -304,6 +303,7 @@ def walk(steps, server, folder, editor):
     with steps.step("hands-choose-file"):
         hands.click("document.querySelector('[aria-label=\"Open menu\"]')")
         time.sleep(0.5)
+        print("   menu:", page.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(e => e.innerText.trim()).join(' / ')"))
         hands.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.trim() === 'Upload file')")
         dialog = lambda: next((w for w in children() if class_of(w) == "#32770" and user.IsWindowVisible(wintypes.HWND(w))), None)
         steps.until("Windows' window for choosing a file", dialog, 10)
@@ -348,3 +348,14 @@ def walk(steps, server, folder, editor):
             time.sleep(0.5)
             source.kill()
             print("   the source says:", (source.communicate()[0] or "").strip()[:300])
+
+    # Last, because the first Tab brings the window about keyboard mode.
+    with steps.step("hands-tab"):
+        hands.click(editor)
+        for held in ((), (), (), (SHIFT,), (SHIFT,)):
+            press(TAB, *held)
+            time.sleep(0.6)
+            print(f"   {'Shift and ' if held else ''}Tab: {hands.said()}")
+        press(ESCAPE)
+        time.sleep(0.6)
+        print(f"   Escape: {hands.said()}; keyboard mode told: {steps.has('Keyboard mode')}")

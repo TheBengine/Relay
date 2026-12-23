@@ -4,8 +4,9 @@
 //! The emojis of Unicode: their names, their skins, and finding them in text.
 //! The table is read when somebody first asks. Places in texts are byte offsets.
 
+// The table has thousands of names and is read during the start; the hashes of `std` took most of that time.
+use rustc_hash::FxHashMap as HashMap;
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 const TABLE: &str = include_str!("table.txt");
@@ -229,7 +230,7 @@ impl UnicodeEmojis {
 
     /// A keyword that only one emoji has names that emoji too.
     fn add_keywords(&mut self) {
-        let mut owners: HashMap<&'static str, Option<Rc<UnicodeEmoji>>> = HashMap::new();
+        let mut owners: HashMap<&'static str, Option<Rc<UnicodeEmoji>>> = HashMap::default();
         for emoji in &self.all {
             for keyword in emoji.keywords.iter() {
                 owners.entry(keyword).and_modify(|owner| *owner = None).or_insert_with(|| Some(emoji.clone()));

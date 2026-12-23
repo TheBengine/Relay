@@ -229,6 +229,55 @@ fn polls_hide_their_content_and_votes() {
 }
 
 #[test]
+fn the_people_behind_a_reaction_and_a_vote_come_in_pages() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let poll = RelayPoll {
+        question: "Q".into(),
+        options: vec!["A".into(), "B".into()],
+        multiple: false,
+    };
+    let mut message = text("m1", &bob, &poll.content(), "2026-12-11T12:00:00Z");
+    message.reactions = vec![
+        Reaction {
+            emoji: "relay-poll-vote:1".into(),
+            user_ids: vec!["u-bob".into()],
+        },
+        Reaction {
+            emoji: "👍".into(),
+            user_ids: vec!["u-gone".into(), "u-bob".into()],
+        },
+    ];
+    let lookup = Community {
+        members: vec![bob],
+        channels: vec![],
+    };
+    let mut names = Vec::new();
+    let mut page = UserPage {
+        after: None,
+        limit: 1,
+    };
+    for more in [true, false] {
+        let got = reaction_users(&SCOPE, &mut ids, &lookup, &message, "👍", &page);
+        assert_eq!(got["has_more"], more);
+        assert_eq!(got["next_after"].is_string(), more);
+        let users = got["items"].as_array().unwrap();
+        assert_eq!(users.len(), 1);
+        names.push(users[0]["username"].as_str().unwrap().to_owned());
+        page.after = got["next_after"].as_str().and_then(|id| id.parse().ok());
+    }
+    names.sort();
+    assert_eq!(names, ["Former member", "bob"]);
+
+    let all = UserPage::default();
+    let mut voters = |answer| poll_voters(&SCOPE, &mut ids, &lookup, &message, answer, &all);
+    assert_eq!(voters(1).unwrap()["users"], json!([]));
+    assert_eq!(voters(2).unwrap()["users"][0]["username"], "bob");
+    assert_eq!(voters(3), None);
+    assert_eq!(voters(0), None);
+}
+
+#[test]
 fn voice_messages_get_the_flag_and_an_ogg_url() {
     let (_dir, mut ids) = map();
     let bob = person("u-bob", "bob");

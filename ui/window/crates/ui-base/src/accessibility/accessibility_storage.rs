@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/accessibility/state/Accessibility.ts: what is kept on this device, under the same keys
 
+use host::synced::synced_preferences_codec::decode_synced_preferences_lenient;
 use super::accessibility_settings::AccessibilitySettings;
 use crate::utils::{js, json};
 use host::storage::{app, keys, raw};
@@ -124,19 +125,28 @@ fn legacy_store() -> Option<JsValue> {
     }
 }
 
+/// Motion once followed the account; what this computer kept of that.
+fn followed_motion() -> Option<(Option<bool>, Option<bool>)> {
+    let kept = decode_synced_preferences_lenient(Some(&app().get("UserSettings:syncedPreferencesLocal")?)).accessibility?;
+    let motion = (kept.sync_reduced_motion_with_system, kept.reduced_motion_override);
+    (motion != (None, None)).then_some(motion)
+}
+
 /// Zoom and motion as they were left; `None` when nothing is kept.
 pub fn read_startup_settings() -> Option<(f64, MotionSettings)> {
     let zoom = read_zoom_level();
     let motion = MotionSettings::read();
     let legacy = legacy_store();
-    if zoom.is_none() && motion.is_none() && legacy.is_none() {
+    let followed = if motion.is_none() { followed_motion() } else { None };
+    if zoom.is_none() && motion.is_none() && legacy.is_none() && followed.is_none() {
         return None;
     }
     let motion = motion.unwrap_or_else(|| {
         let flag = |name| legacy.as_ref().and_then(|legacy| json::bool_field(legacy, name));
+        let (sync_with_system, reduced) = followed.unwrap_or_default();
         MotionSettings {
-            sync_with_system: flag("syncReducedMotionWithSystem").unwrap_or(true),
-            reduced: flag("reducedMotionOverride"),
+            sync_with_system: flag("syncReducedMotionWithSystem").or(sync_with_system).unwrap_or(true),
+            reduced: flag("reducedMotionOverride").or(reduced),
             ..Default::default()
         }
     });

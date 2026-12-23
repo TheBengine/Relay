@@ -65,6 +65,8 @@ pub fn EditingMessageInput(channel: Rc<Channel>, message: Rc<Message>, on_cancel
     use_effect((), move || {
         let found = container.get().and_then(|container| container.query_selector("[data-channel-textarea]").ok().flatten());
         editable.set(found.and_then(|found| found.dyn_into().ok()));
+        // It rests in memory for a while after this is gone, and would keep the whole page with it.
+        move || editable.set(None)
     });
     let has_focused_initially = use_ref(|| false);
     use_effect(editing_disabled, with!((popout_key) move || {
