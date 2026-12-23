@@ -107,6 +107,7 @@ jobs:
           }
           'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
       - name: The published Relay
+        id: relay
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -118,21 +119,21 @@ jobs:
           7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
           python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
       - name: This window
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\100"
       # The same steps with the present window, to tell a fault of ours from one of the machine.
       - name: The present window
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\100-present"
       - name: A larger screen
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
@@ -140,33 +141,33 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms
           [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
       - name: This window at 125 %
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\125" --scale 1.25 --parts none
       - name: The present window at 125 %
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\125-present" --scale 1.25 --parts none
       - name: This window at 150 %
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\150" --scale 1.5 --parts none
       - name: The present window at 150 %
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\150-present" --scale 1.5 --parts none
       - name: How far the pictures are from each other
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         continue-on-error: true
         shell: pwsh
         run: |
@@ -176,7 +177,7 @@ jobs:
             python ui/window/scripts/try-compare.py "$env:RUNNER_TEMP\shots\$scale" "$env:RUNNER_TEMP\shots\$scale-present"
           }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         with:
           name: rust-window-windows
           path: ${{ runner.temp }}/shots
