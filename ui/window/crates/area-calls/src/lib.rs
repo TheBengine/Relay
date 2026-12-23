@@ -23,6 +23,7 @@ pub fn register() {
     state::voice_call_layout::start();
     state::compact_voice_call_height::start();
     state::voice_prompts::start();
+    state::pip::start();
     engine::media_engine::start();
     relay::participant_volume_sync::start();
 }

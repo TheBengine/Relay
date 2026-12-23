@@ -5,6 +5,7 @@
 pub mod debug;
 pub mod forum;
 pub mod inbox;
+mod message;
 pub mod message_command;
 pub mod message_permissions;
 pub mod pins;
@@ -17,6 +18,7 @@ pub fn register() {
     debug::register();
     forum::register();
     inbox::register();
+    message::register();
     message_command::register();
     pins::register();
     text_to_speech::register();

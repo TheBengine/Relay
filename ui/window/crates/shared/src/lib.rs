@@ -46,6 +46,7 @@ pub mod match_sorter;
 pub mod mute_options;
 pub mod mute_target_menu_item;
 pub mod role_color;
+pub mod slowmode_time;
 pub mod inbox_button;
 pub mod save_text;
 pub mod settings_status_badge;
