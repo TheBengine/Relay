@@ -39,16 +39,16 @@ export default {
 	'pickers/memes-search': [...open, 'type cat', 'wait 400', 'press ArrowDown', 'press ArrowRight', 'wait 200', 'click [data-flx$="clear-button"]', 'wait 300', 'type zzzz', 'wait 300'],
 	'pickers/memes-keys': [...open, 'press ArrowDown', 'press ArrowDown', 'press ArrowRight', 'wait 200'],
 	'pickers/memes-change': [
-		...open, `hover ${meme('Laughing cat')}`, 'wait 300', 'click [data-flx$="button.edit"] >> nth=0', 'wait 500', 'click [data-flx$="input.text"]', 'press Control+a', 'type New name', 'click [data-flx$="button.save"]', 'wait 600',
+		...open, `hover ${meme('Laughing cat')}`, 'wait 300', 'click [data-flx$="button.edit"] >> nth=0', 'wait 500', 'click [data-flx$="input.text"]', 'press Control+a', 'type New name', 'click [data-flx$="button.save"]', 'wait 600', 'click #open', 'wait 400',
 		`hover ${meme('Laughing cat')}`, 'wait 300', 'click [data-flx$="button.delete"] >> nth=0', 'wait 600', 'press Enter', 'wait 600',
 	],
 	'pickers/gifs': [...open, 'wait 600', 'hover [data-grid-item="trending"]', 'wait 300', 'click [data-grid-item="trending"]', 'wait 900', wheel(300), 'wait 300', 'click [data-flx$="go-to-default-view"]', 'wait 500', 'click [data-grid-item="hello"]', 'wait 900'],
 	'pickers/gifs-search': [...open, 'type cat', 'wait 900', 'press ArrowDown', 'press ArrowDown', 'wait 200', wheel(3000), 'wait 300', 'click [data-flx$="suggestion-tag.set-search-term.button"] >> nth=0', 'wait 900', 'press Escape', 'wait 200'],
 	'pickers/gifs-keys': [...open, 'wait 600', 'press ArrowDown', 'press ArrowRight', 'press Enter', 'wait 900'],
 	'pickers/gifs-change': [
-		...open, 'wait 600', 'click [data-grid-item] >> nth=0', 'wait 600', 'hover [data-grid-item] >> nth=0', 'wait 300', 'click [data-flx$="favorite-button.favorite-click"] >> nth=0', 'wait 600',
-		'click [data-flx$="open-import"]', 'wait 500', 'type https://giphy.com/gifs/a nonsense', 'wait 200',
+		...open, 'wait 600', 'click [data-grid-item="trending"]', 'wait 900', 'hover [data-grid-item] >> nth=0', 'wait 300', 'hover [data-flx$="favorite-button.favorite-click"] >> nth=0', 'wait 300', 'click [data-flx$="favorite-button.favorite-click"] >> nth=0', 'wait 600', 'click [data-flx$="favorite-button.favorite-click"] >> nth=0', 'wait 600',
+		'click [data-flx$="go-to-default-view"]', 'wait 500', 'click [data-grid-item="favorites"]', 'wait 600', 'click [data-flx$="open-import"]', 'wait 500', 'click textarea', 'type https://giphy.com/gifs/a nonsense', 'wait 200',
 	],
-	'pickers/info': ['wait 100', 'hover #plain', 'wait 900', 'click #plain', 'wait 500', 'press Escape', 'wait 1200', 'click #own', 'wait 600', 'press Escape', 'wait 1200', 'click #closed', 'wait 600', 'press Escape', 'wait 1200', 'click #gone', 'wait 600', 'press Escape', 'wait 1200', 'click #open', 'wait 600', 'click [data-flx$="guild-row.activate"]', 'wait 600'],
+	'pickers/info': ['wait 100', 'hover #plain', 'wait 900', 'click #plain', 'wait 500', 'press Escape', 'wait 1200', 'click #own', 'wait 600', 'press Escape', 'wait 1200', 'click #closed', 'wait 600', 'press Escape', 'wait 1200', 'click #gone', 'wait 600', 'press Escape', 'wait 1200'],
 	'pickers/save-media': ['click #save', 'wait 400', 'click [data-flx$="input.text--3"]', 'type cat', 'press Enter', 'type dog', 'click [data-flx$="button.add-tag"]', 'click [data-flx$="remove-tag"] >> nth=0', 'click [data-flx$="input.text"]', 'press Control+a', 'press Backspace', 'type  New ', 'click [data-flx$="button.save"]', 'wait 600'],
 };

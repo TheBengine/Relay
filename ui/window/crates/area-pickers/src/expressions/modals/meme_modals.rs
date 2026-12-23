@@ -14,6 +14,7 @@ use std::rc::Rc;
 use ui::commands::modal_commands;
 use ui::components::form::{use_form, use_form_submit, Form, FormHandle, Input, Rules, Textarea};
 use ui::dialogs::{modal, ModalSize};
+use ui::i18n::Trans;
 use ui::{field, Button, ButtonVariant};
 use view::prelude::*;
 
@@ -103,11 +104,11 @@ fn AddFavoriteMemeModal(meme: NewFavoriteMeme) -> Node {
             <modal::Footer data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.modal-footer">
                 <Button variant={ButtonVariant::Secondary} onClick={modal_commands::pop}
                     data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.button.pop">
-                    {tr!("Cancel")}
+                    <Trans>{tr!("Cancel")}</Trans>
                 </Button>
                 <Button onClick={save} disabled={cannot_save}
                     data-flx="expressions.add-favorite-meme-modal.add-favorite-meme-modal-content.button.save">
-                    {tr!("Save")}
+                    <Trans>{tr!("Save")}</Trans>
                 </Button>
             </modal::Footer>
         </modal::Root>
@@ -153,9 +154,9 @@ fn EditFavoriteMemeModal(meme: Rc<FavoriteMeme>) -> Node {
             </modal::Content>
             <modal::Footer data-flx="expressions.edit-favorite-meme-modal.modal-footer">
                 <Button variant={ButtonVariant::Secondary} onClick={modal_commands::pop}
-                    data-flx="expressions.edit-favorite-meme-modal.button.pop">{tr!("Cancel")}</Button>
+                    data-flx="expressions.edit-favorite-meme-modal.button.pop"><Trans>{tr!("Cancel")}</Trans></Button>
                 <Button onClick={save} disabled={cannot_save}
-                    data-flx="expressions.edit-favorite-meme-modal.button.save">{tr!("Save")}</Button>
+                    data-flx="expressions.edit-favorite-meme-modal.button.save"><Trans>{tr!("Save")}</Trans></Button>
             </modal::Footer>
         </modal::Root>
     }
