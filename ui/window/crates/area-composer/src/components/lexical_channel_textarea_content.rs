@@ -22,6 +22,7 @@ use crate::hooks::use_textarea_draft_and_typing::{use_textarea_draft_and_typing,
 use crate::hooks::use_textarea_expression_handlers::{use_textarea_expression_handlers, ExpressionTarget};
 use crate::hooks::use_textarea_expression_picker::{use_textarea_expression_picker, TextareaExpressionPickerOptions};
 use crate::hooks::use_textarea_submit::{should_block_submission_for_slowmode, use_textarea_submit, TextareaSubmit};
+use crate::lexical::use_lexical_autocomplete::{use_lexical_autocomplete, LexicalAutocomplete};
 use crate::textarea::textarea_buttons::{ShownButtons, TextareaButtons};
 use crate::textarea::textarea_plus_button::TextareaPlusButton;
 use crate::textarea::textarea_plus_menu::TextareaPlusMenu;
@@ -35,6 +36,7 @@ use crate::utils::typed_emoji_shortcode_utils::{
 use css::InputWrapper as wrapper_styles;
 use css::LexicalChannelTextareaContent as lexical_styles;
 use css::TextareaInput as styles;
+use editor::composer::autocomplete_trigger_policy::TriggerType;
 use editor::composer::composer_handle::ComposerHandle;
 use editor::composer::composer_insertion::{insert_composer_emoji, ComposerReplacementLimit};
 use editor::composer::composer_serialization::ComposerProjection;
@@ -64,6 +66,15 @@ use ui::commands::context_menu_commands;
 use ui_base::accessibility::accessibility;
 use ui_base::state::{keyboard_mode, popouts};
 use view::prelude::*;
+
+const NON_COMMAND_TRIGGERS: &[TriggerType] = &[
+    TriggerType::Mention,
+    TriggerType::Channel,
+    TriggerType::Emoji,
+    TriggerType::Meme,
+    TriggerType::Gif,
+    TriggerType::Sticker,
+];
 
 #[component]
 pub fn LexicalChannelTextareaContent(
@@ -414,6 +425,18 @@ pub fn LexicalChannelTextareaContent(
             />
         }
     });
+    let autocomplete = use_lexical_autocomplete(LexicalAutocomplete {
+        channel: Some(channel.clone()),
+        handle,
+        reference: container.into(),
+        enabled: !input_disabled,
+        allowed_triggers: (!is_channel).then_some(NON_COMMAND_TRIGGERS),
+        allow_media_options: true,
+        allow_special_mentions: true,
+        max_actual_length: None,
+        on_exceed_max_length: None,
+    });
+    let is_autocomplete_visible = !input_disabled && autocomplete.is_attached;
     let shown = ShownButtons {
         gif: accessibility().show_gif_button() && runtime_config().gif_enabled(),
         memes: accessibility().show_memes_button(),
@@ -490,7 +513,9 @@ pub fn LexicalChannelTextareaContent(
                         class_name={lexical_styles::composerEditable}
                         aria_described_by={referenced_message.is_some().then(|| reply_description_id.clone())}
                         on_change={on_change}
-                        on_cursor_move={Callback::<()>::new(|()| ())}
+                        suggestions={autocomplete.suggestions}
+                        special_mentions_allowed={autocomplete.special_mentions_allowed}
+                        on_cursor_move={autocomplete.on_cursor_move}
                         on_enter={on_submit.clone()}
                         on_arrow_up={on_arrow_up}
                         on_key_down={on_key_down}
@@ -528,7 +553,7 @@ pub fn LexicalChannelTextareaContent(
             ]}
             data-flx="channel.lexical-channel-textarea-content.textarea-outer">
             {(!bare).then(|| jsx! {
-                <ComposerStatusRail channel={channel.clone()} slowmode={slowmode} shows_typing={is_channel} is_autocomplete_visible={false} />
+                <ComposerStatusRail channel={channel.clone()} slowmode={slowmode} shows_typing={is_channel} is_autocomplete_visible={is_autocomplete_visible} />
             })}
             {(reply_bar.is_some() || param_bar.is_some()).then(|| jsx! {
                 <div className={wrapper_styles::composerActionStack} data-flx="channel.textarea.composer-action-stack">

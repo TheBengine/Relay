@@ -153,6 +153,7 @@ pub fn EditingMessageInput(channel: Rc<Channel>, message: Rc<Message>, on_cancel
                                 placeholder={placeholder}
                                 disabled={editing_disabled}
                                 channel={channel}
+                                autocomplete_anchor={ElementRef::from(container)}
                                 single_line={true}
                                 max_wire_length={max_message_length}
                                 class_name={editing_styles::editor}
