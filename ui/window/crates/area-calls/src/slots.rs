@@ -3,6 +3,7 @@
 //! What the other areas see of the call.
 
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
+use crate::components::voice_connection_status::VoiceConnectionStatus;
 use crate::engine::connection::{connection, DisconnectReason};
 use crate::engine::local_audio::{apply_push_to_mute_hold, apply_push_to_talk_hold, effective_audio, mute_reason, reconcile_local_audio_state};
 use crate::engine::media_engine::{media_engine, ConnectOptions};
@@ -52,6 +53,7 @@ fn voice_command(command: VoiceCommand) {
 }
 
 pub fn fill() {
+    VOICE_CONNECTION_STATUS.fill(|()| jsx! { <VoiceConnectionStatus /> });
     VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
     COLLAPSED_VOICE_PARTICIPANTS
         .fill(|(guild, channels)| jsx! { <CollapsedCategoryVoiceParticipants guild={guild} voiceChannels={channels} /> });

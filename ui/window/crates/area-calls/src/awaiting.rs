@@ -65,3 +65,19 @@ pub fn with_user_popout(user: Id, guild: Option<Id>, position: &'static str, on_
         _ => popout.child,
     }
 }
+
+/// `openRelaySharePicker`
+pub fn open_screen_share_picker() {}
+
+/// `ActiveScreenShareMenu`
+pub fn open_active_screen_share_menu(event: &MouseEvent, icon_class_name: &'static str) {
+    event.prevent_default();
+    event.stop_propagation();
+    let _ = icon_class_name;
+}
+
+/// `VoiceCameraSettingsMenu`
+pub fn open_camera_settings_menu(event: &MouseEvent) {
+    event.prevent_default();
+    event.stop_propagation();
+}

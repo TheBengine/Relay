@@ -20,6 +20,7 @@ pub enum ViewSetting {
     PauseOwnScreenSharePreviewOnUnfocus,
     DisablePictureInPicture,
     PrioritizeSpeakingParticipants,
+    ShowVoiceConnectionAvatarStack,
 }
 impl ViewSetting {
     /// Its stored name, what it is at first, and whether it outlives the window.
@@ -32,6 +33,7 @@ impl ViewSetting {
             Self::MirrorCamera => ("mirrorCamera", true, true),
             Self::PauseOwnScreenSharePreviewOnUnfocus => ("pauseOwnScreenSharePreviewOnUnfocusPrefV2", true, true),
             Self::DisablePictureInPicture => ("disablePictureInPicturePopoutScreenShare", false, true),
+            Self::ShowVoiceConnectionAvatarStack => ("showVoiceConnectionAvatarStack", true, true),
             Self::PrioritizeSpeakingParticipants => ("prioritizeSpeakingParticipants", false, true),
         }
     }
