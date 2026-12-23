@@ -17,9 +17,12 @@
 //! jsx! { <main>{MESSAGES.call(props)}</main> }
 //! ```
 
+use crate::{Channel, Guild, User};
+use base::Id;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread::LocalKey;
+use view::Node;
 
 pub type Filled<P, R> = RefCell<Option<Rc<dyn Fn(P) -> R>>>;
 
@@ -76,4 +79,123 @@ macro_rules! __slot_answer {
 pub use crate::__slot_answer as Answer;
 
 // ---- the list; keep it sorted by owner ----
-slots! {}
+slots! {
+    // P1 area-frame
+    /// The page inside every layout; `app` draws it inside the router.
+    pub WINDOW(()) -> Node;
+
+    // P2 area-channels
+    /// Header and channel list of the community in the address, with the page beside them.
+    pub GUILD_LAYOUT(Node) -> Node;
+    pub FAVORITES_LAYOUT(Node) -> Node;
+    /// "Create or join a community".
+    pub OPEN_ADD_GUILD(());
+    pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    pub CHANNEL_ICON(ChannelIcon) -> Node;
+
+    // P3 area-people
+    /// Direct messages and friends, with the page beside them; empty: the friends page.
+    pub DM_LAYOUT(Node) -> Node;
+    pub GUILD_MEMBERS_PAGE(Id) -> Node;
+    pub DM_CONTEXT_MENU(MenuFor<(Rc<Channel>, Option<Rc<User>>)>) -> Node;
+    pub GROUP_DM_CONTEXT_MENU(MenuFor<Rc<Channel>>) -> Node;
+    pub GROUP_DM_AVATAR(GroupAvatar) -> Node;
+
+    // P4 area-messages
+    /// The channel in the address, or the message in it, or the thread beside it.
+    pub CHANNEL_PAGE(()) -> Node;
+
+    // P9 area-search
+    pub OPEN_QUICK_SWITCHER(());
+
+    // P10 area-profiles
+    pub USER_AREA_POPOUT(()) -> Node;
+    pub CUSTOM_STATUS(CustomStatusShown) -> Node;
+    /// `/users/<id>`: opens the profile over the page before it.
+    pub OPEN_LINKED_PROFILE(Id);
+    pub CLOSE_USER_PROFILES(());
+
+    // P11 area-settings
+    /// The tab, or the one open last.
+    pub OPEN_USER_SETTINGS(Option<&'static str>);
+    pub SETTINGS_CONTEXT_MENU(MenuFor<()>) -> Node;
+
+    // P12 area-preferences
+    pub QUICK_CSS_EDITOR(()) -> Node;
+    pub NEKO(()) -> Node;
+
+    // P13 area-community
+    pub SELF_ASSIGNABLE_ROLES_PAGE(Id) -> Node;
+
+    // P14 area-calls
+    /// "Voice connected" above the user area.
+    pub VOICE_CONNECTION_STATUS(()) -> Node;
+    pub VOICE_AUDIO_SETTINGS_MENU(MenuFor<()>) -> Node;
+    /// What the call keeps doing whatever page is open: sounds, reconnecting, incoming calls.
+    pub CALL_OVERLAYS(()) -> Node;
+    pub TOGGLE_SELF_MUTE(());
+    pub TOGGLE_SELF_DEAFEN(());
+    /// Followed while drawing, like any store.
+    pub OWN_AUDIO(()) -> OwnAudio;
+    pub VOICE_CONNECTION(()) -> VoiceConnection;
+    /// Does the call fill the whole window?
+    pub CALL_FULLSCREEN(()) -> bool;
+    pub ACTIVE_CALL(Id) -> bool;
+
+    // P16 area-relay
+    /// What stands on `/login`, with its own card, title bar and background.
+    pub START_PAGE(()) -> Node;
+    /// Rows above the window that say which community cannot be reached.
+    pub RELAY_CONNECTION_BAR(()) -> Node;
+    pub RELAY_CONNECTION_ROWS(()) -> usize;
+    /// Once, after the first page is shown.
+    pub START_RELAY(());
+}
+
+/// A context menu about something; `on_close` closes it.
+#[derive(Clone)]
+pub struct MenuFor<T> {
+    pub about: T,
+    pub on_close: view::Callback<()>,
+}
+#[derive(Clone)]
+pub struct ChannelIcon {
+    pub channel: Rc<Channel>,
+    pub class_name: Option<&'static str>,
+}
+#[derive(Clone)]
+pub struct GroupAvatar {
+    pub channel: Rc<Channel>,
+    pub size: u32,
+}
+#[derive(Clone)]
+pub struct CustomStatusShown {
+    pub user: Id,
+    pub class_name: Option<&'static str>,
+    pub show_tooltip: bool,
+    pub constrained: bool,
+    pub animate_on_parent_hover: bool,
+}
+/// Own microphone and speaker as the user area shows them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct OwnAudio {
+    pub muted: bool,
+    pub deafened: bool,
+    pub guild_muted: bool,
+    pub guild_deafened: bool,
+    pub permission_muted: bool,
+    pub mute_reason: Option<MuteReason>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MuteReason {
+    Guild,
+    PushToTalk,
+    Permission,
+    SelfMuted,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct VoiceConnection {
+    pub connected: bool,
+    pub guild: Option<Id>,
+    pub channel: Option<Id>,
+}
