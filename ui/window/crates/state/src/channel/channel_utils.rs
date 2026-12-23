@@ -4,7 +4,7 @@
 use crate::channel::channel::Channel;
 use crate::channel::channel_message_descriptors::unknown_channel_descriptor;
 use crate::channel::channel_ordering::compare_channel_position;
-use crate::user::nickname_utils::get_nickname;
+use crate::user::nickname_utils::{get_nickname, NameScope};
 use crate::{channel_display_name, users};
 use base::constants::channel_constants::channel_types;
 use base::{tr, Id, Str};
@@ -39,7 +39,7 @@ pub fn get_name(channel: &Channel) -> Str {
 
 fn get_direct_message_display_name(channel: &Channel) -> Str {
     let recipient = channel.recipient_ids.first().and_then(|id| users().get_user(*id));
-    recipient.map_or_else(|| tr!("Unknown user"), |user| get_nickname(&user, None, Some(channel.id)))
+    recipient.map_or_else(|| tr!("Unknown user"), |user| get_nickname(&user, NameScope::NoGuild, Some(channel.id)))
 }
 
 fn get_group_dm_display_name(channel: &Channel) -> Str {
