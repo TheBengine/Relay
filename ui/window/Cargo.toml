@@ -117,7 +117,8 @@ web-sys = { version = "0.3", features = [
   "HtmlDocument",
   "HtmlElement",
   "HtmlFormElement",
-  "HtmlImageElement",
+  "HtmlIFrameElement",
+    "HtmlImageElement",
   "HtmlInputElement",
   "HtmlLabelElement",
   "HtmlMediaElement",
@@ -215,7 +216,8 @@ web-sys = { version = "0.3", features = [
   "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit", "EventTarget", "File", "FileList",
   "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement",
   "HtmlAudioElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument",
-  "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement",
+  "HtmlElement", "HtmlFormElement", "HtmlIFrameElement",
+    "HtmlImageElement", "HtmlInputElement", "HtmlLabelElement", "HtmlMediaElement",
   "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement",
   "HtmlVideoElement", "IdleDeadline", "IdleRequestOptions", "ImageBitmap", "ImageData", "InputEvent",
   "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent",
@@ -240,7 +242,8 @@ web-sys = { version = "0.3", features = [
   "CustomEvent", "CustomEventInit", "DataTransfer", "DataTransferItem", "DataTransferItemList", "Document", "DocumentFragment",
   "DomParser", "DomRect", "DomRectList", "DomRectReadOnly", "DomStringMap", "DomTokenList", "DragEvent", "Element", "ErrorEvent", "Event", "EventInit",
   "EventTarget", "File", "FileList", "FileReader", "FocusEvent", "FocusOptions", "FormData", "Headers", "History", "HtmlAnchorElement", "HtmlAudioElement",
-  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement",
+  "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDivElement", "HtmlDocument", "HtmlElement", "HtmlFormElement", "HtmlIFrameElement",
+    "HtmlImageElement", "HtmlInputElement",
   "HtmlLabelElement", "HtmlMediaElement", "HtmlOptionElement", "HtmlSelectElement", "HtmlSpanElement", "HtmlTemplateElement", "HtmlTextAreaElement", "HtmlVideoElement",
   "ImageBitmap", "ImageData", "InputEvent", "InputEventInit", "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "KeyboardEventInit",
   "KeyframeAnimationOptions", "KeyframeEffect", "Location", "MediaQueryList", "MediaQueryListEvent", "MessageChannel", "MessageEvent", "MessagePort",
@@ -263,8 +266,9 @@ opt-level = 0
 opt-level = 1
 debug = false
 
+# Small: every start reads the whole file, and measured (docs/MEASURES.md) it is no slower than opt-level 3.
 [profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 4
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 panic = "abort"

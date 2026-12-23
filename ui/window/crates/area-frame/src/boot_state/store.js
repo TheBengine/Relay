@@ -4,6 +4,9 @@
 // The same database, keys and mark as the present window, so that whoever signs out in one is forgotten in both.
 // The format and the build have names of their own (scripts/page.py): neither window shows what the other kept.
 
+// Taken while the page loads: the start hides them (`view::dom::protect_storage`).
+const {localStorage, indexedDB} = window;
+
 const NAME = 'fluxer-boot-state', KEYS = 'keys', STATES = 'states', MARK = 'fluxer:boot-state:accounts';
 const MAX_ACCOUNTS = 10, MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000, MAX_BYTES = 48 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -31,7 +34,7 @@ function enqueue(task) {
 }
 
 export function is_usable() {
-	return typeof indexedDB !== 'undefined' && crypto?.subtle !== undefined && typeof CompressionStream === 'function';
+	return indexedDB !== undefined && crypto?.subtle !== undefined && typeof CompressionStream === 'function';
 }
 
 function open() {

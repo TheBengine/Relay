@@ -175,7 +175,10 @@ pub fn route(
                 Some(server) => now(Response::ok(users::private(ids, view, server, false))),
                 None => now(Response::error(401, "UNAUTHORIZED", "Not signed in")),
             },
-            "PATCH" => profile_edit(&request.body, view),
+            "PATCH" => match request.body.get("mention_flags") {
+                Some(flags) => reply_mention(flags, &request.body, ids, view, local),
+                None => profile_edit(&request.body, view),
+            },
             _ => method_not_allowed(),
         }),
         ["users", "@me", "settings"] => Some(match method {
@@ -554,6 +557,37 @@ fn change_password(body: &Value, view: &View) -> Plan {
             password: new.to_owned(),
         },
         after: Vec::new(),
+    }
+}
+
+/// "Reply mention preference" of the account, kept on this PC. The window
+/// sends it on its own.
+fn reply_mention(
+    flags: &Value,
+    body: &Value,
+    ids: &mut dyn Ids,
+    view: &View,
+    local: &mut local::Local,
+) -> Plan {
+    let (Some(flags), Some(1)) = (
+        local::mention_flags(flags),
+        body.as_object().map(|body| body.len()),
+    ) else {
+        return bad("mention_flags must be 0, 1 or 2, and sent alone");
+    };
+    let Some(server) = own_server(view) else {
+        return now(Response::error(401, "UNAUTHORIZED", "Not signed in"));
+    };
+    local.set_reply_mention("@me", flags);
+    let mut user = users::private(ids, view, server, false);
+    user["mention_flags"] = json!(flags);
+    Plan::Now {
+        response: Response::ok(user.clone()),
+        dispatches: vec![Dispatch {
+            event: "USER_UPDATE",
+            data: user,
+        }],
+        local_changed: true,
     }
 }
 

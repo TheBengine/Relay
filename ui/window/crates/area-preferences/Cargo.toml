@@ -13,6 +13,7 @@ js-sys.workspace = true
 markdown.workspace = true
 router.workspace = true
 rx.workspace = true
+serde = { workspace = true }
 serde_json.workspace = true
 shared.workspace = true
 state.workspace = true

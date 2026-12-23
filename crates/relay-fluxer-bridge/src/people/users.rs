@@ -72,6 +72,7 @@ pub fn private(ids: &mut dyn Ids, view: &View, server: &Bootstrap, mfa_enabled: 
         "accent_color": user.profile.appearance.accent,
         "banner": banner_hash(server, &user.id),
         "banner_color": user.profile.appearance.banner,
+        "mention_flags": view.local.reply_mention("@me"),
         "is_staff": false,
         "acls": [],
         "traits": [],

@@ -91,8 +91,9 @@ def kept_script(mark, changes):
         assert script.count(old) == 1, f'{old} stands {script.count(old)} times in the script with {mark}'
         script = script.replace(old, new)
     return '<script nonce="{{CSP_NONCE_PLACEHOLDER}}">' + script + '</script>'
-build = own.removeprefix('/assets/own-').strip('/')
-last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), ('M="2.1.0"', f'M="{build}"')])
+build = own.strip('/').split('-')[-1] if crate != 'none' else 'none'
+version, = {found for text in scripts if 'fluxer:boot:frame-shown' in text for found in re.findall(r'\bM="([^"]*)"', text)}  # Of the present window.
+last_screen = kept_script('fluxer:boot:frame-shown', [('F="7.4"', f'F="{FORMAT}"'), (f'M="{version}"', f'M="{build}"')])
 # `__FLUXER_BOOT_SHELL__()`: the same grey window, drawn by the live one while it connects.
 grey_window = kept_script('const mr=()=>', [
     ('const mr=()=>{try{', 'const mr=ask=>{try{'),
@@ -104,6 +105,8 @@ head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^
 theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()</script>'''
 crash = open(os.path.join(os.path.dirname(libraries), 'crates/app/src/crash.js')).read()
 crash = f'<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{crash}</script>'
+# The program is read and compiled at once, but starts after the last screen shows, or it would hold that up.
+start = f'''(async()=>{{const program=WebAssembly.compileStreaming(fetch("{own}{crate}_bg.wasm"));program.catch(()=>{{}});const made=await import("{own}{crate}.js");await window.__FLUXER_BOOT_FRAME__?.settled;await made.default({{module_or_path:await program}})}})().catch((error)=>window.__relayCrash(error,false))'''
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + crash + last_screen + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"><link rel="modulepreload" href="{own}{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="{own}{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">import("{own}{crate}.js").then((made)=>made.default({{module_or_path:"{own}{crate}_bg.wasm"}})).catch((error)=>window.__relayCrash(error,false))</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"><link rel="modulepreload" href="{own}{crate}.js"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="{own}{crate}_bg.wasm"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
 print(out, 'with', len(STYLES), 'style files joined')

@@ -217,8 +217,14 @@ pub fn member(ids: &mut dyn Ids, view: &CommunityView, user: &User) -> Value {
         .and_then(|row| row.timeout_until_ms)
         .filter(|until| *until > view.now_ms)
         .map(iso_ms);
+    let mention_flags = if user.id == view.bootstrap.user.id {
+        view.reply_mention
+    } else {
+        0
+    };
     json!({
         "user": user_partial(ids, view, user),
+        "mention_flags": mention_flags,
         "nick": null,
         "roles": member_roles(ids, view, user),
         "joined_at": UNKNOWN_TIME,
