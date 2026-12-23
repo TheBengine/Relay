@@ -80,7 +80,11 @@ dependencies = [
 name = "editor"
 version = "0.0.0"
 dependencies = [
+ "base",
  "js-sys",
+ "markdown_ast",
+ "serde",
+ "serde_json",
  "view",
  "wasm-bindgen",
  "web-sys",

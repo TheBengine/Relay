@@ -6,6 +6,11 @@
 use std::fmt;
 use std::rc::Rc;
 
+/// `\s`, and what `trim()` takes away.
+pub fn is_space(unit: u16) -> bool {
+    matches!(unit, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
+}
+
 /// Immutable UTF-16 text, cheap to clone. No method panics: offsets are cut to the text.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Wide(Rc<[u16]>);
@@ -85,6 +90,14 @@ impl Wide {
     /// `text.replace(from, to)` for every place.
     pub fn replace_all(&self, from: &str, to: &str) -> Wide {
         Wide::from(self.to_string().replace(from, to))
+    }
+    /// `trimStart()`.
+    pub fn trim_start(&self) -> Wide {
+        self.tail(self.0.iter().take_while(|unit| is_space(**unit)).count() as i32)
+    }
+    /// `trim()`.
+    pub fn trim(&self) -> Wide {
+        self.head(self.len() - self.0.iter().rev().take_while(|unit| is_space(**unit)).count() as i32).trim_start()
     }
     pub fn from_units(units: &[u16]) -> Wide {
         Self(Rc::from(units))
@@ -170,6 +183,13 @@ mod tests {
         assert_eq!(text.slice(0, 2).to_string(), "a\u{FFFD}");
         assert_eq!(text.splice(1, 2, &"xy".into()), "axyb");
         assert_eq!(text.splice(4, 9, &"!".into()), "a😀b!");
+    }
+
+    #[test]
+    fn trims_what_javascript_trims() {
+        let text = Wide::from("\u{feff}\n a b\u{3000}\u{85}\t");
+        assert_eq!((text.trim_start(), text.trim()), ("a b\u{3000}\u{85}\t".into(), "a b\u{3000}\u{85}".into()));
+        assert_eq!((Wide::from(" \n").trim(), Wide::default().trim()), (Wide::default(), Wide::default()));
     }
 
     #[test]
