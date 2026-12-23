@@ -61,6 +61,7 @@ pub mod same {
 pub mod prelude {
     pub use crate::{
         component, cx, dom, jsx, portal, px, style, use_callback, use_computed, use_context, use_effect, use_id,
+        use_insertion_effect,
         use_latest, use_layout_effect, use_memo, use_ref, use_state, web, with, Always, Attrs, Callback, Cleanup,
         Component, Context, ElementRef, IntoNode, Node, Ref, State, Str, Style,
     };

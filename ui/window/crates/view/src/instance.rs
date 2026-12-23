@@ -7,7 +7,7 @@ use crate::dom;
 use crate::events;
 use crate::hooks::Hook;
 use crate::node::{ComponentNode, ElementNode, Node};
-use crate::schedule::{self, Waiting};
+use crate::schedule::{self, Waiting, When};
 use crate::text::Str;
 use rustc_hash::FxHashMap;
 use std::any::Any;
@@ -41,8 +41,8 @@ pub(crate) struct ComponentState {
     observer: OnceCell<rx::Observer>,
     pub hooks: RefCell<Vec<Hook>>,
     pub next_hook: Cell<usize>,
-    /// Effects this render asked for: hook number, whether it is a layout effect.
-    pub asked: RefCell<Vec<(usize, bool)>>,
+    /// Effects this render asked for: hook number, when it runs.
+    pub asked: RefCell<Vec<(usize, When)>>,
     dirty: Cell<bool>,
     alive: Cell<bool>,
 }
@@ -286,10 +286,13 @@ impl Instance {
         // Children first: theirs were put in line while they were made.
         let asked = state.asked.take();
         if !asked.is_empty() {
-            let pick = |layout: bool| -> Vec<Waiting> {
-                asked.iter().filter(|(_, l)| *l == layout).map(|(hook, _)| (Rc::downgrade(self), *hook)).collect()
+            let pick = |when: When| -> Vec<Waiting> {
+                asked.iter().filter(|(_, w)| *w == when).map(|(hook, _)| (Rc::downgrade(self), *hook)).collect()
             };
-            let (layout, passive) = (pick(true), pick(false));
+            let (insertion, layout, passive) = (pick(When::Insertion), pick(When::Layout), pick(When::Passive));
+            if !insertion.is_empty() {
+                schedule::wait_insertion(insertion);
+            }
             if !layout.is_empty() {
                 schedule::wait_layout(layout);
             }

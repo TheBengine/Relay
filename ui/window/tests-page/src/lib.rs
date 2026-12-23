@@ -61,6 +61,7 @@ fn Child(name: Str) -> Node {
 fn Effects() -> Node {
     let shown = use_state(|| true);
     use_layout_effect(shown.get(), || log("layout:parent"));
+    use_insertion_effect(shown.get(), || log("insertion:parent"));
     use_effect(shown.get(), || log("effect:parent"));
     jsx! { <div><button id="hide" onClick={move |_: MouseEvent| shown.toggle()}>"x"</button>
         {shown.get().then(|| jsx! { <><Child name="a"/><Child name="b"/></> })}</div> }
