@@ -4,8 +4,12 @@
 //! The window opens as it was closed: first a picture of the last screen, which a script in the page shows
 //! (`scripts/page.py`), under it the live window with what the last visit knew, then what the server says.
 
+mod measure;
+mod rail_hint;
+mod shell_hint;
 mod writer;
 
+pub use shell_hint::install as install_shell_hint;
 pub use writer::install as install_writer;
 
 use host::log::Logger;

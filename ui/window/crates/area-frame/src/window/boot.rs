@@ -61,6 +61,7 @@ pub async fn boot(root: web::Element) {
         });
     }
     after_boot_reveal(Box::new(|| {
+        boot_state::install_shell_hint();
         boot_state::install_writer();
         if slots::START_RELAY.is_filled() {
             slots::START_RELAY.call(());
