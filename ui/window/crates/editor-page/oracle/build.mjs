@@ -5,7 +5,7 @@ const K = process.env.RW_HOME ?? '/tmp/rw/kit', S = K + '/src/fluxer_app/src', P
 const real = [/^features\/lexical\/(?!composer\/(useAutocomplete|useLexicalAutocomplete|LexicalRichInput|SlashSlotAutocompletePlugin|LexicalMessageCommand|SelectionFormattingToolbar$|ComposerTypeaheadPlugin|ComposerInsertion|nodes\/(ComposerMentionPill|ComposerStandardEmoji$|ComposerCustomEmoji$)))/,
 	/^features\/messaging\/utils\/(markdown\/|TextareaSegmentManager|IMEComposition|SilentMessage|ReactionShorthand|AutocompleteTriggerPolicy|SlashCommandUtils)/, /^lib\/(list|react)/, /^features\/platform\/utils\/(RandomUuid|PlatformHelpers)/, /^features\/expressions\/utils\/(EmojiCodepointUtils|UnicodeEmojis|EmojiUtils)/, /^features\/messaging\/utils\/RegexUtils/, /^media\/data/];
 const stub = {
-	'features/app/state/RuntimeConfig': `export default {getSnapshotOrNull: () => null};`,
+	'features/app/state/RuntimeConfig': `export default {getSnapshotOrNull: () => ({staticCdnEndpoint: 'https://cdn'})};`,
 	'features/platform/types/Env': `export const MODE = 'production';`,
 	'features/messaging/utils/DesktopResourceUrl': `export const resolveDesktopDisplayResourceURL = v => v;`,
 	'features/messaging/state/ChatInputSettings': `import {observable} from 'mobx'; const s = observable({renderComposerAsPlainText: false}); window.chatInputSettings = s; export default s;`,
