@@ -56,3 +56,14 @@ comes from doing less work and could also be won in TypeScript.
 Loses: Fluxer's updates can no longer be merged; every new feature of theirs
 must be written by us. About 390,000 lines are needed today (another 360,000
 never run in Relay), and new code has new faults.
+
+## 5. Message text
+
+- Colours in code (Arborium) and formulas (KaTeX) stay the libraries they are, in files of their own
+  that are fetched when a message needs them (`libraries/README.md`). Only `worker.js` there is ours.
+- `markdown` knows no store. It asks `markdown::lookup`, filled once at the start, for names, colours, pictures
+  and what a link leads to; what a click opens goes through `state::slots`. Reads are tracked, so a changed name is drawn again.
+- Differs on purpose: `:constructor:` and the like (names every JavaScript object has) make the original throw, here they are text.
+  A code block in an unknown language counts as unknown at once; the original treats it as known until its library is loaded.
+- Left out: the kept parses and highlights over a restart, the phone's forms, and joining a community from a link to it
+  (discovery is not part of Relay, so such a link says "No access" as the original does then).

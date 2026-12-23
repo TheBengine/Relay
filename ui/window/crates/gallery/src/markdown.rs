@@ -4,7 +4,7 @@
 
 use base::Id;
 use css::Markup as styles;
-use icons::{ChatsCircleIcon, GearIcon, PaintBrushIcon, StarIcon, TranslateIcon, Weight};
+use icons::{ChatsCircleIcon, PaintBrushIcon, StarIcon, TranslateIcon, Weight};
 use markdown::lookup::{AppLink, Channel, Emoji, Guild, Lookup, Role, Settings};
 use markdown::render::SpoilerSyncProvider;
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
@@ -86,7 +86,6 @@ impl Lookup for Known {
             Some(AppLink::Settings { tab: tab.into(), section: None, icon: Some(icon), weight })
         };
         match url {
-            "fluxer://settings/user" => return tab("User settings", GearIcon::ICON, Weight::Fill),
             "fluxer://settings/user?tab=appearance" => return tab("Appearance", PaintBrushIcon::ICON, Weight::Fill),
             "fluxer://settings/user?tab=language" => return tab("Language", TranslateIcon::ICON, Weight::Bold),
             "fluxer://channels/@favorites" => {
