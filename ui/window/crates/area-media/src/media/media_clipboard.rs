@@ -91,7 +91,7 @@ pub async fn copy_media_to_clipboard(src: Str, proxy_url: Str, kind: MediaKind) 
         urls.extend([build_media_proxy_url(&base, png).to_string(), base.to_string()]);
     }
     urls.push(src.to_string());
-    let waiting = create_toast(ToastProps { timeout: Some(0), ..ToastProps::new(ToastType::Info, tr!("Copying image...")) });
+    let waiting = create_toast(ToastProps { timeout: Some(0), ..ToastProps::new(ToastType::Info, tr!("Copying image…")) });
     let copied = write_image(urls).await;
     destroy_toast(&waiting);
     let Err(error) = copied else {

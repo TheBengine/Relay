@@ -62,6 +62,10 @@ impl ChannelStreamItem {
         }
     }
 
+    /// A message of the group that begins with `group_id`.
+    pub fn of_message(message: Rc<Message>, group_id: Id) -> Self {
+        Self { group_id: Some(group_id), ..Self::new(ChannelStreamType::Message, StreamContent::Message(message)) }
+    }
     pub fn message(&self) -> Option<&Rc<Message>> {
         match &self.content {
             StreamContent::Message(message) => Some(message),

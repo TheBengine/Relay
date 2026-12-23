@@ -15,7 +15,11 @@ const track = (n, to, thumb, vertical) => async (p) => {
 	await p.mouse.down();
 	if (thumb) await p.mouse.move(x, y, {steps: 5});
 };
+/** The thumb grows under the pointer and the tooltip follows it. */
+const thumb = (n) => async (p) => { await p.hover(`[data-slider-thumb] >> nth=${n}`); await p.waitForTimeout(400); };
 export default {
+	'forms/slider-tooltip': [thumb(0), 'mouse 600 600', 'wait 100', async (p) => { await track(0, 0.5)(p); await p.waitForTimeout(400); }, async (p) => { await p.mouse.move(850, 200); await p.waitForTimeout(400); }, 'up', 'wait 100',
+		...['ArrowLeft', 'ArrowLeft', 'Tab', 'End'].map((key) => async (p) => { await p.keyboard.press(key); await p.waitForTimeout(400); }), thumb(2), 'press Tab', 'press ArrowRight', 'wait 100', thumb(3), 'mouse 600 600', 'wait 100'],
 	'forms/slider-use': [track(0, 0.7), 'mouse 300 50', 'mouse 100 60', 'up', 'press ArrowRight', 'press Shift+ArrowUp', 'press ArrowLeft', 'press PageDown', 'press PageUp', 'press Home', 'press ArrowDown', 'press End', 'press x', 'press Tab', 'press Space',
 		'click button >> nth=0', track(0, 0.3, true), 'up', track(1, 0.6), 'up', 'press ArrowRight', track(1, 0.9, true), 'up', 'click button >> nth=1', track(2, 0.5), 'up', 'press ArrowRight', 'press Shift+ArrowRight', track(3, 0.33), 'up', 'click button >> nth=2',
 		track(4, 0.2), 'up', track(0, 0.9), 'up', track(4, 0.4), 'up', track(5, 0.8, false, true), 'up', track(5, 0.1, true, true), 'up', 'press ArrowUp', 'press Tab', 'press Shift+Tab', 'press ArrowRight', 'click button >> nth=2'],

@@ -211,11 +211,11 @@ fn ResultGroup(channel: Rc<Channel>, messages: Rc<Vec<Rc<Message>>>, scope: Scop
             {slots::SEARCH_RESULT_MESSAGES.call(slots::SearchResultMessages {
                 channel,
                 messages,
-                draw,
-                wrap,
-                actions,
-                group_class_name: styles::collapsedMessageGroup.into(),
-                actions_class_name: styles::actionButtons.into(),
+                draw: Some(draw),
+                wrap: Some(wrap),
+                actions: Some(actions),
+                group_class_name: Some(styles::collapsedMessageGroup.into()),
+                actions_class_name: Some(styles::actionButtons.into()),
             })}
         </>
     }

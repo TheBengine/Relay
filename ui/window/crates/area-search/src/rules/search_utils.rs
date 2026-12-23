@@ -3,7 +3,7 @@
 
 use super::search_history::search_history;
 use super::search_query_parser::{parse_query, SearchHints};
-use base::{tr, wire, Id, Str};
+use base::{wire, Id, Str};
 use editor::core::wide::Wide;
 use host::http::{self, Error};
 use serde::{Deserialize, Serialize};

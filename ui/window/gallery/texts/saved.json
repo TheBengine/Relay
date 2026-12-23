@@ -1,0 +1,189 @@
+{
+ "memes": [
+  {
+   "id": "8000000000000000001",
+   "user_id": "1000000000000000001",
+   "name": "Laughing cat",
+   "alt_text": "A cat that laughs",
+   "tags": [
+    "cat",
+    "fun"
+   ],
+   "attachment_id": "8100000000000000001",
+   "filename": "cat.png",
+   "content_type": "image/png",
+   "content_hash": "hash1",
+   "size": 1001,
+   "width": 600,
+   "height": 400,
+   "duration": null,
+   "is_gifv": false,
+   "url": "@/media/attachments/1",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  },
+  {
+   "id": "8000000000000000002",
+   "user_id": "1000000000000000001",
+   "name": "Test card",
+   "alt_text": "",
+   "tags": [],
+   "attachment_id": "8100000000000000002",
+   "filename": "card.webm",
+   "content_type": "video/webm",
+   "content_hash": "hash2",
+   "size": 1002,
+   "width": 640,
+   "height": 360,
+   "duration": 8,
+   "is_gifv": false,
+   "url": "@/media/attachments/102",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  },
+  {
+   "id": "8000000000000000003",
+   "user_id": "1000000000000000001",
+   "name": "One note",
+   "alt_text": null,
+   "tags": [
+    "sound"
+   ],
+   "attachment_id": "8100000000000000003",
+   "filename": "note.ogg",
+   "content_type": "audio/ogg",
+   "content_hash": "hash3",
+   "size": 1003,
+   "width": null,
+   "height": null,
+   "duration": 12,
+   "is_gifv": false,
+   "url": "@/media/attachments/101",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  },
+  {
+   "id": "8000000000000000004",
+   "user_id": "1000000000000000001",
+   "name": "Tall picture",
+   "alt_text": null,
+   "tags": [
+    "cat"
+   ],
+   "attachment_id": "8100000000000000004",
+   "filename": "tall.webp",
+   "content_type": "image/webp",
+   "content_hash": "hash4",
+   "size": 1004,
+   "width": 300,
+   "height": 700,
+   "duration": null,
+   "is_gifv": false,
+   "url": "@/media/attachments/4",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  },
+  {
+   "id": "8000000000000000005",
+   "user_id": "1000000000000000001",
+   "name": "Moving",
+   "alt_text": null,
+   "tags": [
+    "fun"
+   ],
+   "attachment_id": "8100000000000000005",
+   "filename": "moving.gif",
+   "content_type": "image/gif",
+   "content_hash": "hash5",
+   "size": 1005,
+   "width": 400,
+   "height": 300,
+   "duration": null,
+   "is_gifv": true,
+   "url": "@/media/attachments/5",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  },
+  {
+   "id": "8000000000000000006",
+   "user_id": "1000000000000000001",
+   "name": "Wide",
+   "alt_text": "Wide one",
+   "tags": [],
+   "attachment_id": "8100000000000000006",
+   "filename": "wide.jpg",
+   "content_type": "image/jpeg",
+   "content_hash": "hash6",
+   "size": 1006,
+   "width": 900,
+   "height": 200,
+   "duration": null,
+   "is_gifv": false,
+   "url": "@/media/attachments/6",
+   "gif_slug": null,
+   "gif_provider": null,
+   "media": null,
+   "placeholder": null
+  }
+ ],
+ "favoriteGifs": [
+  {
+   "url": "https://giphy.com/gifs/cat-jump-0",
+   "proxy_url": "@/media/gifs/90",
+   "width": 480,
+   "height": 270,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/90",
+     "proxy_src": "@/media/gifs/90",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "content_type": "image/gif",
+   "placeholder": null
+  },
+  {
+   "url": "https://giphy.com/gifs/cat-jump-1",
+   "proxy_url": "@/media/gifs/90",
+   "width": 270,
+   "height": 480,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/90",
+     "proxy_src": "@/media/gifs/90",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "content_type": "image/gif",
+   "placeholder": null
+  },
+  {
+   "url": "https://giphy.com/gifs/cat-jump-2",
+   "proxy_url": "@/media/gifs/90",
+   "width": 400,
+   "height": 400,
+   "media": {
+    "gif": {
+     "src": "@/media/gifs/90",
+     "proxy_src": "@/media/gifs/90",
+     "width": 480,
+     "height": 270
+    }
+   },
+   "content_type": "image/gif",
+   "placeholder": null
+  }
+ ]
+}

@@ -70,12 +70,14 @@ pub(super) fn open_entry_menu(event: &MouseEvent, entry: &VoiceParticipantAvatar
         user: entry.user.clone(),
         participant_name: if name.is_empty() { tr!("Unknown user") } else { name },
         guild,
+        channel,
         connection: Some(entry.connection.clone()),
         surface: MenuSurface::ParticipantAvatarList,
         source: MenuSource::Participant,
         is_grouped_item: false,
         is_parent_grouped_item: false,
         group_contains_local_connection: false,
+        device_group: None,
     });
 }
 

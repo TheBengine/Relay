@@ -14,4 +14,5 @@ pub mod guild_layout;
 pub mod guild_nagbars;
 pub mod guild_navbar;
 pub mod guild_sidebar_skeleton;
+pub mod sidebar_thread_list;
 pub mod use_channel_item_drag_and_drop;

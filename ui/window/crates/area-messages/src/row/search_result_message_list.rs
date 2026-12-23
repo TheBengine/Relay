@@ -8,7 +8,6 @@ use super::channel_message::{ChannelMessage, MessageBehaviorOverrides};
 use super::message_group::MessageGroupRenderWrapper;
 use super::message_grouping_utils::{
     get_collapsed_group_type, get_collapsed_message_group_key, is_new_message_group, ChannelStreamItem, ChannelStreamType,
-    StreamContent,
 };
 use super::message_view_context::{CollapsedMessageVisibility, MessagePreviewContext, COLLAPSED_MESSAGE_VISIBILITY};
 use base::Id;
@@ -44,8 +43,7 @@ fn build_items(messages: &[Rc<Message>]) -> Vec<Item> {
             group_id = Some(message.id);
         }
         previous = Some(message);
-        let mut item = ChannelStreamItem::new(ChannelStreamType::Message, StreamContent::Message(message.clone()));
-        item.group_id = group_id;
+        let item = ChannelStreamItem::of_message(message.clone(), group_id.unwrap_or(message.id));
         if let Some(Item::Collapsed { items, .. }) = items.last_mut() {
             items.push(item);
         }
@@ -64,15 +62,18 @@ fn detached_message_behavior() -> MessageBehaviorOverrides {
 }
 
 #[component]
-fn SearchResultMessageList(
+pub fn SearchResultMessageList(
     channel: Rc<Channel>,
     messages: Rc<Vec<Rc<Message>>>,
-    draw: Callback<(Rc<Message>, Node), Node>,
-    wrap: Callback<(Rc<Message>, usize, bool, Node), Node>,
-    actions: Callback<Rc<Message>, Node>,
-    group_class_name: Str,
-    actions_class_name: Str,
+    draw: Option<Callback<(Rc<Message>, Node), Node>>,
+    wrap: Option<Callback<(Rc<Message>, usize, bool, Node), Node>>,
+    actions: Option<Callback<Rc<Message>, Node>>,
+    group_class_name: Option<Str>,
+    actions_class_name: Option<Str>,
+    /// Shown in a list beside the channel's own: neither edited nor answered here.
+    detached: bool,
 ) -> Node {
+    let behavior = move || if detached { detached_message_behavior() } else { MessageBehaviorOverrides::default() };
     let revealed = use_state(Vec::<Id>::new);
     let visibility = CollapsedMessageVisibility {
         is_message_revealed: use_callback((messages.clone(), revealed.get()), with!((messages) move |message: Rc<Message>| {
@@ -80,8 +81,11 @@ fn SearchResultMessageList(
             key.is_some_and(|key| revealed.with(|open| open.contains(&key)))
         })),
     };
-    let wrap = use_callback(wrap.clone(), move |shown: MessageGroupRenderWrapper| {
-        wrap.call((shown.message, shown.index, shown.is_group_start, shown.children))
+    let wrap = use_memo(wrap.clone(), move || {
+        let wrap = wrap?;
+        Some(Callback::new(move |shown: MessageGroupRenderWrapper| {
+            wrap.call((shown.message, shown.index, shown.is_group_start, shown.children))
+        }))
     });
     let nodes: Vec<Node> = build_items(&messages)
         .into_iter()
@@ -89,9 +93,12 @@ fn SearchResultMessageList(
             Item::Message(message) => {
                 let shown = jsx! {
                     <ChannelMessage message={message.clone()} channel={&channel} previewContext={MessagePreviewContext::ListPopout}
-                        behaviorOverrides={detached_message_behavior()} />
+                        behaviorOverrides={behavior()} />
                 };
-                Node::keyed_fragment(Some(message.id.to_string().into()), vec![draw.call((message, shown))])
+                Node::keyed_fragment(Some(message.id.to_string().into()), vec![match &draw {
+                    Some(draw) => draw.call((message, shown)),
+                    None => shown,
+                }])
             }
             Item::Collapsed { key, variant, items } => {
                 let on_reveal = move |message: Option<Id>| {
@@ -103,8 +110,8 @@ fn SearchResultMessageList(
                 jsx! {
                     <BlockedMessageGroups key={format!("{variant:?}-{key}")} channel={&channel} messageGroups={items}
                         revealed={revealed.with(|open| open.contains(&key))} messageGroupSpacing={8.0} onReveal={on_reveal}
-                        variant={variant} className={&group_class_name} messagePreviewContext={MessagePreviewContext::ListPopout}
-                        messageBehaviorOverrides={detached_message_behavior()} messageActionsClassName={&actions_class_name}
+                        variant={variant} className={group_class_name.clone()} messagePreviewContext={MessagePreviewContext::ListPopout}
+                        messageBehaviorOverrides={behavior()} messageActionsClassName={actions_class_name.clone()}
                         renderMessageActions={actions.clone()} renderMessageWrapper={wrap.clone()} />
                 }
             }
@@ -119,6 +126,6 @@ pub fn draw(shown: SearchResultMessages) -> Node {
     let key = format!("{:p}", Rc::as_ptr(&messages));
     jsx! {
         <SearchResultMessageList key={key} channel={channel} messages={messages} draw={draw} wrap={wrap} actions={actions}
-            groupClassName={group_class_name} actionsClassName={actions_class_name} />
+            groupClassName={group_class_name} actionsClassName={actions_class_name} detached />
     }
 }

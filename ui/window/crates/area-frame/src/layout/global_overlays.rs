@@ -22,7 +22,7 @@ fn use_app_storage_degraded_notice() {
     use_effect((), || {
         rx::autorun(|| {
             if host::storage::app().degraded().is_some() && !NOTICE_SHOWN.replace(true) {
-                let text = tr!("This browser can't save Fluxer's data. You'll need to sign in again after you close it.");
+                let text = tr!("This browser can't save Relay's data. You'll need to sign in again after you close it.");
                 show_info_toast(text, STORAGE_UNAVAILABLE_TIMEOUT_MS);
             }
         })

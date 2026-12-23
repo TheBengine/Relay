@@ -4,6 +4,7 @@
 use super::floating_pane_math::{Corner, ResizeEdge};
 use crate::FocusRing;
 use css::FloatingPaneResizeHandles as styles;
+use ui_base::focus_ring::FOCUS_RING_CONTEXT;
 use view::prelude::*;
 
 fn class_of(edge: ResizeEdge) -> &'static str {
@@ -29,6 +30,13 @@ pub fn FloatingPaneResizeHandles(
     on_grip_double_click: Callback<MouseEvent>,
 ) -> Node {
     let grip = ResizeEdge::from(grip_corner);
+    let ring_context = use_context(&FOCUS_RING_CONTEXT);
+    let redraw = use_ref(|| None::<Frame>);
+    // The corner moves with the size, and its focus ring with it.
+    let grip_key_down = move |e: KeyboardEvent| {
+        on_grip_key_down.call(e);
+        redraw.set(Some(Frame::next(with!((ring_context) move |_| ring_context.invalidate()))));
+    };
     let start = |edge: ResizeEdge| with!((on_resize_start) move |e: PointerEvent| on_resize_start.call((edge, e)));
     let handles = ResizeEdge::ALL.into_iter().filter(|edge| *edge != grip).map(|edge| jsx! {
         <div
@@ -44,14 +52,12 @@ pub fn FloatingPaneResizeHandles(
     jsx! { <>
         {handles.collect::<Vec<_>>()}
         <FocusRing offset={4.0} data-flx="ui.floating-pane.floating-pane-resize-handles.focus-ring">
-            // TODO: after a key the source has the focus ring drawn again (`FocusRingContext.invalidate`)
-            // in the next frame, because the corner has moved.
             <button
                 type="button"
                 aria-label={label}
                 className={cx![styles::handle, styles::grip, class_of(grip)]}
                 onPointerDown={start(grip)}
-                onKeyDown={on_grip_key_down}
+                onKeyDown={grip_key_down}
                 onDoubleClick={on_grip_double_click}
                 data-floating-pane-resize-edge={grip.as_str()}
                 data-flx="ui.floating-pane.floating-pane-resize-handles.grip"

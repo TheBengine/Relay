@@ -5,6 +5,7 @@ use crate::FocusRing;
 use css::{Accordion as styles, SettingsSection as section};
 use icons::CaretDownIcon;
 use ui_base::accessibility::accessibility;
+use ui_base::hooks::use_scroll_anchor;
 use ui_base::motion::{self, AnimatePresence, Transition};
 use ui_base::target;
 use ui_base::theme::rem_from_px;
@@ -29,9 +30,9 @@ pub fn Accordion(
     let title_id = format!("{id}-title-{}", use_id());
     let is_controlled = expanded.is_some();
     let expanded = expanded.unwrap_or_else(|| internal.get());
-    // TODO: `useScrollAnchor` (features/ui/hooks) keeps the title where it is for 500 ms while what stands
-    // above it in `[data-settings-scroll-container]` changes. It belongs in `ui_base::hooks`; `toggle` calls it first.
+    let anchor = use_scroll_anchor(Some("[data-settings-scroll-container]"), 500.0);
     let toggle = use_latest(move |()| {
+        anchor.hold();
         if !is_controlled {
             internal.set(!expanded);
         }
@@ -54,6 +55,7 @@ pub fn Accordion(
                     <div className={styles::titleRow} data-flx="ui.accordion.accordion.title-row">
                         <FocusRing offset={-2.0} data-flx="ui.accordion.accordion.title.focus-ring">
                             <button
+                                ref={anchor.element}
                                 type="button"
                                 className={styles::titleButton}
                                 onClick={toggle.clone()}
