@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/events/{VoiceStateUpdate,VoiceServerUpdate,CallCreate,CallUpdate,CallDelete}.ts
 
+use crate::state::pip::pip;
 use crate::engine::connection::connection;
 use crate::engine::gateway_voice_state::{handle_call_voice_states, handle_gateway_voice_state_update};
 use crate::engine::media_engine::media_engine;
@@ -88,6 +89,7 @@ fn hear(news: &News) {
         News::ChannelGone(channel) => {
             media_engine().handle_channel_delete(*channel);
             call_state().handle_call_delete(*channel);
+            pip().clear_for_channel(*channel);
         }
         News::VoiceState(state) => handle_voice_state_update(state),
         News::PassiveVoice(updates) => {

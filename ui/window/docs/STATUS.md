@@ -333,6 +333,11 @@ three of a direct call.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
+- Picture in picture (`state/pip.rs`, `components/pip_overlay/`): opening, dragging, throwing, resizing by hand and keys, its menu and dialog
+  gave the same places as in the present window. The 15 s until "Watching failed" start again when a shared screen moves between the call
+  and the small pane; in the source they go on. Watching again on its own (`ScreenShareVideoSubscriptionRecovery`) is left to Relay's core.
+- The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
+  so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
 ## Choices in `area-composer`
 

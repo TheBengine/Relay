@@ -6,6 +6,7 @@ pub mod audio_level_meter;
 pub mod hide_own_camera_confirm_modal;
 pub mod hover_popout;
 pub mod local_participant_controls;
+pub mod pip_overlay;
 pub mod relay_camera_preview;
 pub mod screen_share_menus;
 pub mod stream_spectators_popout;
