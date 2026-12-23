@@ -74,13 +74,12 @@ pub fn popout_open(unique_id: &'static str) -> bool {
     ui_base::state::popouts().is_open(unique_id)
 }
 /// features/app/hooks/useContextMenuHoverState.ts: is a context menu open that was asked for on this element?
-pub fn use_context_menu_hover_state(_element: Ref<Option<HtmlElement>>) -> bool {
-    false
+pub fn use_context_menu_hover_state(element: Ref<Option<HtmlElement>>) -> bool {
+    shared::use_context_menu_hover_state::use_context_menu_hover_state(element, true)
 }
 /// features/ui/commands/ContextMenuCommands.ts `openFromEvent`; `render` gets what closes the menu
-pub fn open_context_menu(event: &MouseEvent, _render: impl Fn(Callback<()>) -> Node + 'static) {
-    event.prevent_default();
-    event.stop_propagation();
+pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback<()>) -> Node + 'static) {
+    ui::commands::context_menu_commands::open_from_event(event, render, Default::default());
 }
 
 /// features/ui/components/StatusAwareAvatar.tsx: the avatar with the status of the person
@@ -101,16 +100,8 @@ pub use shared::typing::Typing;
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-/// features/ui/action_menu/ContextMenu.tsx
-#[component]
-pub fn ContextMenu() -> Node {
-    Node::Empty
-}
-/// features/ui/toast/Toasts.tsx
-#[component]
-pub fn Toasts() -> Node {
-    Node::Empty
-}
+pub use ui::action_menu::ContextMenu;
+pub use ui::toast::Toasts;
 /// features/voice/components/LazyVoiceComponents.tsx `LazyPiPOverlay` and `LazyVoicePopoutHost`, once voice runs
 #[component]
 pub fn VoiceOverlays() -> Node {
@@ -128,8 +119,8 @@ pub fn start_layer_manager() {
     });
 }
 /// features/ui/commands/ToastCommands.ts `createToast` with type `info`
-pub fn show_info_toast(text: Str, _timeout_ms: u32) {
-    web::console::info_1(&text.as_str().into());
+pub fn show_info_toast(text: Str, timeout_ms: u32) {
+    ui::commands::toast_commands::create_toast(ui::toast::ToastProps::new(ui::toast::ToastType::Info, text).timeout(timeout_ms as i32));
 }
 /// lib/overlay/OverlayContextMenu.tsx: opens `GuildMemberContextMenu` or `UserContextMenu`; `false` when nobody knows the person
 pub fn open_person_context_menu(_event: &web::MouseEvent, user: Id, _guild: Option<Id>, _channel: Option<Id>) -> bool {

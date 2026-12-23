@@ -37,7 +37,7 @@ pub fn get_channel_type_options(forums: bool) -> Vec<RadioOption> {
         option(channel_types::GUILD_ANNOUNCEMENT, tr!("Announcement"), tr!("Post updates other communities can follow")),
     ];
     if forums {
-        options.push(option(channel_types::GUILD_FORUM, tr!("Forum"), tr!("Posts organized by topic and tags")));
+        options.push(option(channel_types::GUILD_FORUM, tr!("Forum"), tr!("Posts organised by topic and tags")));
     }
     options
 }

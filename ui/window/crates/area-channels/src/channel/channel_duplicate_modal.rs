@@ -31,14 +31,14 @@ fn ChannelDuplicateModal(guild: Id, channel: Rc<Channel>) -> Node {
         jsx! {
             <>
                 <Trans>"The new voice channel will reuse the permissions, user limit, and bitrate from "</Trans>
-                <strong data-flx="channel.channel-duplicate-modal.strong">{label}</strong>"."
+                <strong data-flx="channel.channel-duplicate-modal.strong"><Trans>{label}</Trans></strong><Trans>"."</Trans>
             </>
         }
     } else {
         jsx! {
             <>
                 <Trans>"The new channel will reuse the permissions from "</Trans>
-                <strong data-flx="channel.channel-duplicate-modal.strong--2">{label}</strong>"."
+                <strong data-flx="channel.channel-duplicate-modal.strong--2"><Trans>{label}</Trans></strong><Trans>"."</Trans>
             </>
         }
     };

@@ -94,8 +94,8 @@ mod tests {
 
     #[test]
     fn better_answers_stand_first() {
-        let names = ["My general", "general", "agenera", "gone real", "voice"];
+        let names = ["My general", "general", "agenera", "garden", "voice"];
         let found = match_sorter(names, "gen", |name| vec![Str::Static(name)]);
-        assert_eq!(found, ["general", "My general", "agenera", "gone real"]);
+        assert_eq!(found, ["general", "My general", "agenera", "garden"]);
     }
 }

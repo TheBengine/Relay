@@ -16,6 +16,7 @@ pub fn use_window_event_listeners() {
         let (page, document) = (dom::window(), dom::document());
         let guard = Rc::new(WindowFocusInteractionGuard::with_focus(&page, has_focus()));
         let sync_visible = || window().set_visible(!dom::document().hidden());
+        guard.set_focused(has_focus());
         window().set_focused(has_focus());
         sync_visible();
         window().update_size();

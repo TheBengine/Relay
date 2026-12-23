@@ -30,6 +30,8 @@ crate::slots! {
     /// "Create or join a community".
     pub OPEN_ADD_GUILD(());
     pub GUILD_CONTEXT_MENU(MenuFor<Rc<Guild>>) -> Node;
+    /// Of a folder in the rail, with the communities in it.
+    pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
     /// `InviteModal` of a channel.
     pub OPEN_INVITE(Id);

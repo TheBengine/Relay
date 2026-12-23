@@ -86,10 +86,10 @@ fn subtitle(channel: &Rc<Channel>, invites_disabled: bool) -> Node {
         <>
             <p className={cx![selector_styles::subtitle, styles::channelSubtitle]} data-flx="invite.invite-modal.channel-subtitle">
                 <Trans>"Recipients will be taken to "</Trans>
-                <ChannelIcon channel={channel.clone()} size="sm" className={styles::channelIcon}
+                <ChannelIcon channel={channel.clone()} size="1rem" className={styles::channelIcon}
                     data_flx="invite.invite-modal.render-channel-icon.channel-icon" />
-                {" "}
-                <span className={styles::channelName} data-flx="invite.invite-modal.channel-name">{channel.name.clone()}</span>
+                <Trans>" "</Trans>
+                <span className={styles::channelName} data-flx="invite.invite-modal.channel-name"><Trans>{channel.name.clone().unwrap_or_default()}</Trans></span>
             </p>
             {invites_disabled.then(|| jsx! {
                 <div className={styles::warningContainer} data-flx="invite.invite-modal.warning-container">
@@ -222,7 +222,7 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
         jsx! {
             <modal::Footer className={selector_styles::selectorFooter} data-flx="invite.invite-modal.modal-footer--2">
                 <CopyLinkSection label={label} value={value} onCopy={copy} copyDisabled={hides_links} onClick={select}
-                    placeholder={tr!("Invite link")} data-flx="invite.invite-modal.copy-link-section" />
+                    placeholder={tr!("Invite link")} />
             </modal::Footer>
         }
     };

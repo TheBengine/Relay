@@ -28,12 +28,12 @@ use ui::action_menu::context_menu_icons::{
 use ui::action_menu::{menu_group, DataMenuRenderer, MenuData, MenuEntry, MenuGroup};
 use view::prelude::*;
 
-fn has_guild_unread(guild: Id) -> bool {
+pub fn has_guild_unread(guild: Id) -> bool {
     let is_unread = |one: &Rc<state::Channel>| if one.is_thread_only() { has_forum_unread(one) } else { read_states().has_unread(one.id) };
     channels().get_guild_channels(guild).iter().any(is_unread) || !get_unread_thread_ids(guild).is_empty()
 }
 
-fn mark_guild_as_read(guild: Id) {
+pub fn mark_guild_as_read(guild: Id) {
     let ids: Vec<Id> = rx::untracked(|| {
         let all = channels().get_guild_channels(guild);
         let unread = all.iter().map(|one| one.id).filter(|id| read_states().is_unread_or_mentioned(*id));

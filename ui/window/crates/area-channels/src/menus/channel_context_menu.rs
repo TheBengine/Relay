@@ -36,10 +36,10 @@ fn toggle_favorite(channel: &Channel) {
     let is_favorite = rx::untracked(|| favorites().get_channel(channel.id)).is_some();
     let text = if is_favorite {
         favorites().remove_channel(channel.id);
-        tr!("Removed from favorites")
+        tr!("Removed from favourites")
     } else {
         favorites().add_channel(channel.id, channel.guild_id.unwrap_or(Id::ME), None);
-        tr!("Added to favorites")
+        tr!("Added to favourites")
     };
     slots::TOAST.call(Toast { kind: "success", text });
 }
@@ -120,12 +120,17 @@ fn before_notifications(channel: Rc<Channel>, guild: Id, was_unread: bool, on_cl
         menu_group![
             was_unread.then(|| MenuEntry::action(tr!("Mark as read"), read).icon(jsx! { <MarkAsReadIcon size={20} /> })),
             offers_favorite.then(|| {
-                let label = if is_favorite { tr!("Remove from favorites") } else { tr!("Add to favorites") };
+                let label = if is_favorite { tr!("Remove from favourites") } else { tr!("Add to favourites") };
                 MenuEntry::action(label, favorite).icon(jsx! { <FavoriteIcon filled={is_favorite} size={20} /> })
             }),
         ],
         invite_items(guild, id, on_close.clone()),
     ]
+}
+
+pub fn ask_to_delete_channel(channel: &Channel) {
+    let label = format!("#{}", channel.name.clone().unwrap_or_else(|| channel.id.to_string().into()));
+    delete_channel(channel.id, tr!("Delete {channelLabel}? Can't be undone.", channelLabel = label), DeleteSubject::Channel);
 }
 
 fn after_notifications(channel: Rc<Channel>, guild: Id, on_close: Callback) -> MenuData {
@@ -146,8 +151,7 @@ fn after_notifications(channel: Rc<Channel>, guild: Id, on_close: Callback) -> M
     });
     let delete = with!((on_close, channel) move || {
         on_close.run();
-        let label = format!("#{}", channel.name.clone().unwrap_or_else(|| id.to_string().into()));
-        delete_channel(id, tr!("Delete {channelLabel}? Can't be undone.", channelLabel = label), DeleteSubject::Channel);
+        ask_to_delete_channel(&channel);
     });
     vec![
         menu_group![channel.is_thread_only().then(|| {

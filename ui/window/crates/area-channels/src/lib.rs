@@ -4,6 +4,7 @@
 
 mod awaiting;
 mod channel;
+mod favorites;
 mod guild;
 mod invite;
 mod layout;
@@ -23,6 +24,20 @@ pub fn register() {
         use menus::guild_context_menu::GuildContextMenu;
         jsx! { <GuildContextMenu guild={about} on_close={on_close} /> }
     });
+    slots::GUILD_FOLDER_CONTEXT_MENU.fill(|slots::MenuFor { about: (folder, guilds), on_close }| {
+        use menus::guild_folder_context_menu::GuildFolderContextMenu;
+        jsx! { <GuildFolderContextMenu folder={folder} guilds={guilds} on_close={on_close} /> }
+    });
+    slots::FAVORITES_LAYOUT.fill(|page| {
+        use favorites::favorites_layout::FavoritesLayout;
+        jsx! { <FavoritesLayout>{page}</FavoritesLayout> }
+    });
+    slots::FAVORITES_CONTEXT_MENU.fill(|slots::MenuFor { on_close, .. }| {
+        use favorites::favorites_menus::FavoritesGuildContextMenu;
+        jsx! { <FavoritesGuildContextMenu on_close={on_close} /> }
+    });
+    slots::OPEN_ADD_GUILD.fill(guild::add_guild_modal::open);
+    slots::CONFIRM_HIDE_FAVORITES.fill(favorites::confirm_hide::open);
     slots::CHANNEL_MENU.fill(menus::channel_context_menu::open);
     slots::OPEN_INVITE.fill(invite::invite_modal::open);
 }
