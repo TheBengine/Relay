@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""The Rust window in the unchanged Relay program: starts, signs in, carries messages, opens settings.
+
+    python3 scripts/try-window.py --client dist/window --programs <folder> --out shots
+
+--programs is a folder with relay-server and, on Linux, relay-web (shown in a headless Chromium) or, on
+Windows, relay.exe as published (its own WebView2). The program gets the window with its own option
+`--client`; nothing in it is replaced.
+
+Every step is tried, also after one that failed. In --out: a picture of each step, everything the page
+wrote to its console (console.txt), the programs' logs and the measures (measures.json).
+"""
+import argparse
+import contextlib
+import importlib.util
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+RELAY = HERE.parents[2] / "scripts"
+WINDOWS = os.name == "nt"
+
+
+def beside(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), RELAY / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ui = beside("test-web-ui")
+
+# Runs before the page's own code and keeps what it writes, over a reload too.
+WATCH = """(() => {
+  const kept = () => { try { return JSON.parse(sessionStorage.getItem('__console') || '[]'); } catch { return []; } };
+  const lines = window.__console = kept();
+  const add = (kind, parts) => {
+    if (lines.length < 500) lines.push(kind + ': ' + parts.map(part => String((part && part.stack) || part)).join(' ').slice(0, 1500));
+    try { sessionStorage.setItem('__console', JSON.stringify(lines)); } catch {}
+  };
+  addEventListener('error', event => event.target && event.target !== window
+    ? add('not loaded', [String(event.target.outerHTML).slice(0, 300)]) : add('uncaught', [event.error || event.message]), true);
+  addEventListener('unhandledrejection', event => add('rejection', [event.reason]));
+  for (const kind of ['error', 'warn', 'log', 'info']) {
+    const own = console[kind];
+    console[kind] = (...parts) => { add(kind, parts); own.apply(console, parts); };
+  }
+})()"""
+FAULT = ("uncaught:", "rejection:", "panicked", "RuntimeError", "unreachable")
+
+EDITOR = "document.querySelector('[contenteditable=true][role=textbox]')"
+# From a click on a channel until its field is drawn, as in docs/DECISIONS.md: two frames after the last change.
+SWITCH = """(async name => {
+  const row = [...document.querySelectorAll('[data-flx="app.generic-channel-item.focus-target"]')]
+    .find(node => (node.getAttribute('aria-label') || '').startsWith(name));
+  if (!row) return null;
+  const from = performance.now();
+  row.click();
+  while (performance.now() - from < 5000) {
+    await new Promise(requestAnimationFrame);
+    const field = document.querySelector('[contenteditable=true][role=textbox]');
+    if (field && (field.getAttribute('aria-label') || '').includes(name)) {
+      await new Promise(requestAnimationFrame);
+      return performance.now() - from;
+    }
+  }
+  return null;
+})"""
+
+
+class Failed(Exception):
+    pass
+
+
+class Steps(ui.Walk):
+    """The same clicks as in Relay's own check; a step that fails does not end the run."""
+
+    def __init__(self, page, out):
+        super().__init__(page, out)
+        self.failed, self.faults = [], 0
+
+    def stop(self, why):
+        raise Failed(why)
+
+    @contextlib.contextmanager
+    def step(self, name):
+        self.count += 1
+        began = time.time()
+        why = None
+        try:
+            yield
+            lines = self.page.evaluate("window.__console") or []
+            faults = [line for line in lines if any(mark in line for mark in FAULT)]
+            if len(faults) > self.faults:
+                why = "the page reported: " + " // ".join(faults[self.faults:])[:1500]
+            self.faults = len(faults)
+        except (Failed, RuntimeError, OSError) as error:
+            why = str(error)
+        try:
+            self.page.picture(os.path.join(self.out, f"{self.count}-{name}{'-failed' if why else ''}.png"))
+        except (RuntimeError, OSError) as error:
+            why = f"{why or ''} (no picture: {error})"
+        if why:
+            self.failed.append(name)
+        print(f"{'FAILED' if why else 'ok'} {name} {time.time() - began:.1f} s {why or ''}", flush=True)
+
+
+class Programs:
+    def __init__(self, out):
+        self.out, self.started = out, []
+
+    def __call__(self, name, command, env=None):
+        log = open(os.path.join(self.out, name + ".log"), "a", encoding="utf-8")
+        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+        self.started.append(process)
+        return process
+
+    def stop(self):
+        for process in reversed(self.started):
+            process.terminate()
+        for process in self.started:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(10)
+
+
+def find_page(port, seconds, started):
+    """The page in the window, and how long it took to be there."""
+    began = time.time()
+    while time.time() - began < seconds:
+        if started.poll() is not None:
+            sys.exit(f"FAILED: the program ended with {started.returncode:#x}")
+        with contextlib.suppress(OSError, ValueError):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as answer:
+                for entry in json.load(answer):
+                    if entry.get("type") == "page" and ("relay" in entry["url"] or not WINDOWS):
+                        return ui.proof.Page(entry["webSocketDebuggerUrl"])
+        time.sleep(0.1)
+    sys.exit(f"FAILED: no page answered within {seconds} seconds")
+
+
+@contextlib.contextmanager
+def on_windows(start, options, folder):
+    """relay.exe itself. WebView2 hears of the port as in scripts/test-real-update.py: there everything is
+    an administrator's program, and for those it follows a policy, not the environment."""
+    import winreg
+
+    port = 9333
+    arguments = f"--remote-debugging-port={port} --lang=en-GB"
+    where = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+    profile = pathlib.Path(folder) / "profile"
+    for part in ("config", "encryption", "server-data"):
+        (profile / part).mkdir(parents=True)
+    (profile / "config/preferences.json").write_text(json.dumps({
+        "username": "test", "close_to_tray": False,
+        "audio": {"sounds_enabled": False, "input_device": "none", "output_device": "none"}}))
+    env = {name: value for name, value in os.environ.items() if not name.upper().startswith("RELAY_")} | {
+        "RELAY_PROFILE_DIR": str(profile), "RELAY_CONFIG_DIR": str(profile / "config"),
+        "RELAY_CRYPTO_DIR": str(profile / "encryption"), "RELAY_SERVER_DATA_DIR": str(profile / "server-data"),
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": arguments}
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, where, 0, winreg.KEY_ALL_ACCESS) as key:
+        winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, arguments)
+        try:
+            began = time.time()
+            program = start("relay", [str(options.programs / "relay.exe"), "--client", str(options.client)], env)
+            yield find_page(port, 90, program), None, began
+        finally:
+            winreg.DeleteValue(key, "relay.exe")
+            log = profile / "logs/relay.log"
+            if log.exists():
+                pathlib.Path(start.out, "relay-own.log").write_bytes(log.read_bytes())
+
+
+@contextlib.contextmanager
+def on_linux(start, options, folder):
+    web, port = ui.free_port(), ui.free_port()
+    env = {**os.environ, "HOME": folder, "RELAY_CONFIG_DIR": f"{folder}/config", "RELAY_CRYPTO_DIR": f"{folder}/crypto",
+           "RELAY_PROFILE_DIR": f"{folder}/profile"}
+    start("relay", [str(options.programs / "relay-web"), "--client", str(options.client), "--loopback", str(web)], env)
+    for _ in range(100):
+        with contextlib.suppress(OSError):
+            urllib.request.urlopen(f"http://127.0.0.1:{web}/", timeout=5).close()
+            break
+        time.sleep(0.2)
+    program = start("browser", [
+        ui.browser_path(options.browser), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--lang=en-GB",
+        "--window-size=1440,900", f"--user-data-dir={folder}/browser", f"--remote-debugging-port={port}", "about:blank"])
+    began = time.time()
+    page = find_page(port, 60, program)
+    page.call("Page.navigate", url=f"http://127.0.0.1:{web}/")
+    yield page, web, began
+
+
+def loading(page):
+    """How long the page took, by its own clock."""
+    return page.evaluate("""(() => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      const wasm = performance.getEntriesByType('resource').find(entry => entry.name.endsWith('_bg.wasm'));
+      const paint = performance.getEntriesByName('first-contentful-paint')[0];
+      return {loaded: nav && nav.loadEventEnd, wasm_here: wasm && wasm.responseEnd, wasm_bytes: wasm && wasm.decodedBodySize,
+        first_words_or_pictures: paint && paint.startTime, browser: navigator.userAgent,
+        heap_mb: performance.memory && Math.round(performance.memory.usedJSHeapSize / 1e6)};
+    })()""")
+
+
+def walk(steps, server, measures, began):
+    page = steps.page
+    with steps.step("start"):
+        steps.see("Continue as guest", 90)
+        measures["seconds_until_start_page"] = round(time.time() - began, 1)
+        measures["first_load"] = loading(page)
+
+    # Now from its first line, with the console kept.
+    with steps.step("reload"):
+        page.call("Page.enable")
+        page.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+        page.call("Page.reload")
+        time.sleep(1)
+        steps.see("Continue as guest", 60)
+        measures["second_load"] = loading(page)
+
+    with steps.step("sign-in-form"):
+        steps.click("Continue as guest")
+        steps.click("Saved servers and other options")
+        steps.click("Sign in to a server")
+        steps.write("input:not([type=password])", server.base)
+        steps.click("Continue")
+        steps.until("the password field", lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))"))
+        steps.write("input:not([type=password])", "Alex")
+        steps.write("input[type=password]", ui.PASSWORD)
+
+    community = f"document.querySelector('[aria-label*={json.dumps(ui.COMMUNITY)}]')"
+    with steps.step("signed-in"):
+        steps.click("Sign in", last=True)
+        steps.until("the sign-in", lambda: page.evaluate("location.pathname.startsWith('/channels')"), 60)
+        steps.until("the community in the list", lambda: page.evaluate(f"Boolean({community})"))
+
+    with steps.step("channel"):
+        time.sleep(2)
+        steps.try_click("Accept and continue")
+        server.say(ui.HELLO)
+        page.evaluate(f"{community}.click()")
+        time.sleep(1)
+        steps.try_click("Accept and continue")
+        steps.see(ui.HELLO)
+
+    with steps.step("message-sent"):
+        page.evaluate(f"{EDITOR}.focus()")
+        page.call("Input.insertText", text=ui.REPLY)
+        steps.key("Enter", 13)
+        steps.until("the window's message on the server", lambda: server.heard(ui.REPLY))
+        steps.see(ui.REPLY)
+
+    with steps.step("typed-with-keys"):
+        page.evaluate(f"{EDITOR}.focus()")
+        for letter in "keys æøå":
+            page.call("Input.dispatchKeyEvent", type="keyDown", key=letter, text=letter)
+            page.call("Input.dispatchKeyEvent", type="keyUp", key=letter)
+        steps.see("keys æøå", 10)
+        steps.key("Enter", 13)
+        steps.until("the typed message on the server", lambda: server.heard("keys"))
+
+    with steps.step("switching"):
+        steps.until("both channels", lambda: page.evaluate(f"{SWITCH}('planning')"), 20)
+        times = [page.evaluate(f"{SWITCH}({json.dumps(name)})") for _ in range(8) for name in ("general", "planning")]
+        good = sorted(value for value in times if value is not None)
+        measures["channel_switch_ms"] = {"all": [round(value) for value in good], "middle": good and round(good[len(good) // 2])}
+        if len(good) < len(times):
+            steps.stop(f"{len(times) - len(good)} of {len(times)} switches did not end")
+
+    with steps.step("settings"):
+        steps.click("User settings")
+        steps.see("Profile customisation")
+    for tab in ("Appearance", "Notifications", "Voice & video", "Keybinds", "Encryption", "Network"):
+        with steps.step("settings-" + tab.split()[0].lower()):
+            steps.click(tab, seconds=10)
+            time.sleep(1)
+
+    with steps.step("signed-in-after-reload"):
+        page.call("Page.reload")
+        time.sleep(1)
+        steps.until("the community in the list", lambda: page.evaluate(f"Boolean({community})"), 60)
+        measures["signed_in_load"] = loading(page)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--client", required=True, type=lambda path: pathlib.Path(path).resolve())
+    parser.add_argument("--programs", required=True, type=lambda path: pathlib.Path(path).resolve())
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--browser")
+    options = parser.parse_args()
+    out = os.path.abspath(options.out)
+    os.makedirs(out, exist_ok=True)
+    start, measures, failed = Programs(out), {}, ["everything"]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        try:
+            port = ui.free_port()
+            server = ui.Server(port)
+            start("server", [str(options.programs / ("relay-server.exe" if WINDOWS else "relay-server")), "--bind", "127.0.0.1",
+                             "--port", str(port), "--udp-port", "0", "--data", os.path.join(folder, "server"),
+                             "--name", ui.COMMUNITY])
+            server.seed()
+            alex = server.call("POST", "/api/login", payload={"username": "Alex", "password": ui.PASSWORD})["token"]
+            server.call("POST", "/api/channels", alex, {"name": "planning", "kind": "text"})
+            with (on_windows if WINDOWS else on_linux)(start, options, folder) as (page, _, began):
+                steps = Steps(page, out)
+                try:
+                    walk(steps, server, measures, began)
+                finally:
+                    failed = steps.failed
+                    with contextlib.suppress(RuntimeError, OSError):
+                        lines = page.evaluate("window.__console") or []
+                        pathlib.Path(out, "console.txt").write_text("\n".join(lines), encoding="utf-8")
+                        print("---- console", *lines[:60], sep="\n")
+        except Exception:
+            traceback.print_exc()
+            failed = failed or ["the script itself"]
+        finally:
+            start.stop()
+            pathlib.Path(out, "measures.json").write_text(json.dumps(measures, indent=1), encoding="utf-8")
+            print(json.dumps(measures, indent=1))
+    if failed:
+        sys.exit("FAILED: " + ", ".join(failed))
+    print("everything works")
+
+
+if __name__ == "__main__":
+    main()

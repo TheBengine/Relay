@@ -1,0 +1,128 @@
+name: Rust window on Windows
+
+# The Rust window (ui/window) in the published, unchanged Relay on a standard
+# Windows machine. For the side project's own branches; never on main.
+# It runs when this file or ui/window/scripts/windows-run.txt changes.
+on:
+  push:
+    branches: [claude/project-thread-o8vgcn, claude/project-thread-is0v05]
+    paths:
+      - .github/workflows/rust-window-windows.yml
+      - ui/window/scripts/windows-run.txt
+
+concurrency:
+  group: rust-window-windows
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PUBLISHED: https://github.com/TheBengine/Relay/releases/download/v2.1.1/Relay-Portable.zip
+  PUBLISHED_SHA256: 1b0f3968f105b7bf0b2226cc4cd107a6a639c25ed86f047d1edaf632f4bb5cda
+
+jobs:
+  build:
+    name: Build the window
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+          key: rust-window-${{ hashFiles('ui/window/Cargo.lock') }}
+      # The versions of scripts/setup.sh.
+      - name: wasm-bindgen and wasm-opt
+        run: |
+          [ -x ~/.cargo/bin/wasm-bindgen ] || cargo install --locked wasm-bindgen-cli --version 0.2.130
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz -o "$RUNNER_TEMP/binaryen.tgz"
+          curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz.sha256 -o "$RUNNER_TEMP/binaryen.sum"
+          echo "$(cut -c1-64 "$RUNNER_TEMP/binaryen.sum")  $RUNNER_TEMP/binaryen.tgz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/binaryen"
+          tar xzf "$RUNNER_TEMP/binaryen.tgz" -C "$RUNNER_TEMP/binaryen" --strip-components 1
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+      - run: scripts/build.sh app --release --out dist/app
+        working-directory: ui/window
+        env:
+          CARGO_INCREMENTAL: "0"
+          RW_HOME: /nowhere
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-wasm
+          path: ui/window/dist/app
+          retention-days: 3
+
+  windows:
+    name: Try it in WebView2
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: window-wasm
+          path: ui/window/dist/app
+      # From here to "The published Relay" as in test-copy.yml, where the reasons stand.
+      - name: What Windows 11 has and this machine may lack
+        shell: pwsh
+        run: |
+          Install-WindowsFeature qWave | Format-List Success, RestartNeeded, FeatureResult
+          foreach ($file in 'qwave.dll', 'mf.dll', 'mfplat.dll', 'mfreadwrite.dll', 'webauthn.dll') {
+            if (-not (Test-Path "$env:SystemRoot\System32\$file")) { throw "$file is missing" }
+          }
+      - name: OpenGL without a graphics card
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z -OutFile $package
+          if ((Get-FileHash $package).Hash -ne '351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695') { throw 'Another file than expected.' }
+          7z x $package "-o$env:RUNNER_TEMP\mesa" x64/libgallium_wgl.dll | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\mesa\x64\libgallium_wgl.dll" "$env:SystemRoot\System32\mesadrv.dll"
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key DLL 'mesadrv.dll'
+          foreach ($value in @{DriverVersion = 1; Flags = 1; Version = 2}.GetEnumerator()) {
+            Set-ItemProperty $key $value.Key $value.Value -Type DWord
+          }
+          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+      - name: The published Relay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = Join-Path $env:RUNNER_TEMP 'relay.zip'
+          curl.exe -sSfL $env:PUBLISHED -o $package
+          if ((Get-FileHash $package).Hash -ne $env:PUBLISHED_SHA256) { throw 'Another file than expected.' }
+          7z x $package "-o$env:RUNNER_TEMP\published" | Out-Null
+          7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
+          python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
+      - name: Start, sign in, write, open the settings
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\window"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots"
+      # The same steps with the present window, to tell a fault of ours from one of the machine.
+      - name: The present window, for comparison
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: >
+          python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
+          --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\present"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-window-windows
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
