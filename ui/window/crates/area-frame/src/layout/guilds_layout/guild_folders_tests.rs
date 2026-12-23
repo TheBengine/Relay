@@ -30,7 +30,7 @@ fn organized(folders: &[GuildFolder]) -> Vec<OrganizedItem> {
             TopLevelItem::Guild(id) => OrganizedItem::Guild(guild(id)),
             TopLevelItem::Folder(folder) => {
                 let guilds = folder.guild_ids.iter().copied().map(guild).collect();
-                OrganizedItem::Folder { folder: Rc::new(folder), guilds }
+                OrganizedItem::Folder { folder, guilds }
             }
         })
         .collect()

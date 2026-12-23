@@ -12,9 +12,9 @@ fn guild_with(number: u64) -> Rc<Guild> {
 }
 
 fn items() -> Shared<OrganizedItem> {
-    let folder = rail::GuildFolder { id: base::wire::Field::Is(7), ..Default::default() };
+    let folder = rail::GuildFolder { id: Some(7), ..Default::default() };
     let guilds = vec![guild_with(3), guild_with(4)];
-    vec![OrganizedItem::Guild(guild_with(1)), OrganizedItem::Folder { folder: Rc::new(folder), guilds }].into()
+    vec![OrganizedItem::Guild(guild_with(1)), OrganizedItem::Folder { folder, guilds }].into()
 }
 
 const ALL: GuildNavigationVisibility =
