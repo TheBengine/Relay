@@ -301,11 +301,6 @@ impl Accessibility {
         self.settings.show_neko.set(stored::read_show_neko());
         self.settings.keep_neko_still.set(stored::read_keep_neko_still());
     }
-
-    /// `Accessibility.useSmoothScrolling`.
-    pub fn use_smooth_scrolling(&self) -> bool {
-        !self.use_reduced_motion()
-    }
 }
 
 /// Whether the system asks for less movement now; follows it from here on.

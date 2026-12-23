@@ -4,7 +4,7 @@
 //! body, then through the tree of components (so a menu in a portal still
 //! belongs to the button that opened it), first inwards, then outwards.
 
-use crate::attrs::Handler;
+use crate::attrs::{Handler, ALSO};
 use crate::dom;
 use crate::instance::{self, Instance};
 use crate::schedule;
@@ -139,7 +139,7 @@ thread_local! {
 
 /// Called when an element gets a handler named `on:kind` or `capture:kind`.
 pub(crate) fn needed(element: &Element, name: &Str) {
-    let (capture, kind) = match name.split_once(':') {
+    let (capture, kind) = match name.strip_prefix(ALSO).unwrap_or(name).split_once(':') {
         Some(("on", kind)) => (false, kind),
         Some((_, kind)) => (true, kind),
         None => return,
