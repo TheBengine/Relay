@@ -250,6 +250,7 @@ dependencies = [
  "css",
  "host",
  "icons",
+ "indexmap",
  "js-sys",
  "markdown",
  "router",
@@ -522,6 +523,7 @@ name = "gallery"
 version = "0.0.0"
 dependencies = [
  "area-media",
+ "area-pickers",
  "base",
  "css",
  "icons",
@@ -530,6 +532,7 @@ dependencies = [
  "serde_json",
  "state",
  "ui",
+ "ui-base",
  "view",
  "wasm-bindgen",
 ]
