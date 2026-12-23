@@ -16,6 +16,7 @@
 | `markdown` | message text | text, code with colours, formulas, spoilers, timestamps, emoji, mentions, links and pills drawn: 24 gallery scenes and 28,800 made-up texts give the same elements as the original (one 3 pixels off) | names, roles, channels and settings come from the stores (`markdown::start()`), tried with a unit test only; tooltips compared; missing: custom emoji by id (`state::emoji`), the section's name in a settings pill (P11's list), refreshed attachment addresses, link menus; colours in code: the one saved screen (Rust) is the same, 101 of 103 languages colour, `perl` and `fsharp` crash in the library itself and stay plain; not run on whole screens (`messages/`) yet |
 | `editor` | text field | the message field with its menus of suggestions and the buttons above selected text, and the search field, written and driven side by side with the present ones in Chromium (`editor-page/drive.mjs`): 36 mixed runs of the finished message field and 39 of the search field, 60 random steps each, end the same (one more message run stops where the present field itself breaks); 844 calls of the rules answer the same | choices below. Not tried: a real input method, Windows' spelling menu, screen readers, WebView2 |
 | P16 | Relay's screens | start page, guest's home, join, sign-in, host and account dialogs: the 15 `account/` screens have the same elements as the original, pictures differ by at most 0.1 % of the pixels. Group invitations, encryption bars above the composer, protection and kind marks, kind notice: same elements as the saved screens. Squads, security codes, lines above the window, sound setup: drawn with made-up answers and looked at | choices below. In sound setup the sliders and lists are stand-ins until `ui` has them. Not tried: saved history, the restart button, going to a place after joining, a real microphone. The settings pages wait for P11 |
+| P5 `area-media` | message text | pictures alone and 2 to 10 together, GIFs, files, link previews, forwarded messages, spoilers: 27 gallery scenes (`gallery/run.sh media/`) give the same elements and pixels as the original | players, viewer, menus, invites, polls and text previews missing; stickers never drawn; not run on whole screens (`messages/`) yet |
 | P1 to P15 | | | |
 
 ## Choices in `editor`
@@ -57,6 +58,18 @@
 - The search looks at every emoji instead of keeping lists for pieces of three letters; what it finds is the same.
 - A skin color chosen on another computer counts at once; in the source only from the next start on.
 - Whoever sends tells `emoji::sent_expression_usage`; whoever reacts calls `emoji().record_reaction_emoji_use(id, name)`.
+
+## Choices in `area-media`
+
+- `MediaPlace` carries what the source hands to every picture one by one: message, attachment, place in the list.
+- Left out, as Relay's server never sends it: Bluesky and YouTube previews, videos that play as GIFs, files that run out,
+  blurred regions, sounds drawn as waves; and deleting one of several files, hiding previews, changing descriptions
+  (`relayOffers` says no).
+- `markdown::text::message_copy_text` is the source's MessageCopyTextUtils, also for the "Copy text" of a message (P4, P6).
+- `shared` has `SpoilerOverlay`, `GuildIcon`, `GuildAcronym` and `TimestampWithTooltip` for everybody.
+- The slots `MESSAGE_REACTIONS`, `MESSAGE_THREAD_CHIP`, `MESSAGE_MENU` (P6), `MESSAGE_UPLOAD_PROGRESS` (P7), `STICKER_POPOUT`,
+  `STICKER_MENU_ITEMS`, `MEDIA_IS_FAVORITE`, `TOGGLE_MEDIA_FAVORITE` (P8) and `OPEN_MATURE_MEDIA_GATE_DETAILS` (P13) wait for their owners.
+- `ChannelIcon` of the slots has a `size`, `1rem` for the source's `sm`.
 
 ## Choices in the shortcuts
 

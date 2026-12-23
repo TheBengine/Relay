@@ -520,6 +520,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.0"
 dependencies = [
+ "area-media",
  "base",
  "css",
  "icons",
@@ -710,6 +711,7 @@ dependencies = [
  "markdown_ast",
  "rx",
  "serde_json",
+ "shared",
  "state",
  "ui",
  "ui-base",

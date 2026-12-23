@@ -188,6 +188,7 @@ pub fn voice_channel_icon(class_name: &'static str, data_flx: &'static str) -> N
         kind: channel_types::GUILD_VOICE,
         class_name: class_name.into(),
         data_flx: data_flx.into(),
+        size: None,
     })
 }
 /// `GroupDMAvatar`; the slot takes neither `disableStatusIndicator` nor `data-flx`.
