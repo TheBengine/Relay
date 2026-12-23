@@ -4,6 +4,7 @@
 //! Links to places in the window, drawn as pills: a channel or message, a page, a settings tab.
 
 use super::mention::channel_icon;
+use crate::guild_acronym::GuildAcronym;
 use crate::lookup::{lookup, AppLink, Channel, Guild};
 use crate::pending::open_external_url;
 use base::constants::channel_constants::channel_types;
@@ -66,11 +67,6 @@ fn divider(flx: &'static str, caret_flx: &'static str) -> Node {
     }
 }
 
-/// `getGuildInitials` belongs to the communities; until then the first letters.
-fn acronym(name: &str) -> String {
-    name.split_whitespace().filter_map(|word| word.chars().next()).collect()
-}
-
 fn guild_icon(guild: &Guild) -> Node {
     let style = guild.icon_url.as_ref().map(|url| style! { "--jump-link-guild-icon-image" => format!("url({url})") });
     jsx! {
@@ -81,7 +77,12 @@ fn guild_icon(guild: &Guild) -> Node {
             data-jump-link-guild-icon=""
             data-flx="messaging.markdown.renderers.link-renderer.compact-guild-mention-icon"
         >
-            {guild.icon_url.is_none().then(|| acronym(&guild.name))}
+            {guild.icon_url.is_none().then(|| jsx! {
+                <GuildAcronym
+                    name={guild.name.clone()}
+                    dataFlx="messaging.markdown.renderers.link-renderer.compact-guild-mention-icon.acronym"
+                />
+            })}
         </span>
     }
 }

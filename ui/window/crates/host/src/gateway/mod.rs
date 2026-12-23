@@ -2,61 +2,44 @@
 
 //! The live connection.
 
+mod connection;
 pub mod event;
+mod guild_sync;
+mod outgoing;
+mod queue;
+mod socket;
+#[cfg(test)]
+mod socket_tests;
+mod transport;
+mod wakeups;
 
+pub use connection::{connection, Connection, Geo, Live, Problem, Surroundings};
 pub use event::Event;
+pub use outgoing::*;
 
-use std::cell::RefCell;
-use std::rc::{Rc, Weak};
+use crate::listeners::{Listeners, Subscription};
 
-type Handler = Rc<dyn Fn(&Event)>;
-
-thread_local! {
-    static HANDLERS: RefCell<Vec<Handler>> = const { RefCell::new(Vec::new()) };
-}
+rx::store! { fn handlers() -> Listeners<Event> = Listeners::new(); }
 
 /// Calls `handle` with every event, in the order the handlers were added, until the answer is dropped.
 /// All handlers of one event run in one [`rx::batch`].
-#[must_use = "dropping it stops the calls"]
 pub fn on_event(handle: impl Fn(&Event) + 'static) -> Subscription {
-    let handler: Handler = Rc::new(handle);
-    let subscription = Subscription(Some(Rc::downgrade(&handler)));
-    HANDLERS.with_borrow_mut(|handlers| handlers.push(handler));
-    subscription
+    handlers().add(handle)
 }
 
 /// Gives an event to every handler. The connection calls it; tests can too.
 pub fn dispatch(event: &Event) {
-    let handlers = HANDLERS.with_borrow(Clone::clone);
-    rx::batch(|| handlers.iter().for_each(|handler| handler(event)));
-}
-
-pub struct Subscription(Option<Weak<dyn Fn(&Event)>>);
-
-impl Subscription {
-    /// For stores, which live as long as the page.
-    pub fn forever(mut self) {
-        self.0 = None;
-    }
-}
-impl Drop for Subscription {
-    fn drop(&mut self) {
-        let Some(own) = self.0.take() else { return };
-        let gone = HANDLERS.with_borrow_mut(|handlers| {
-            let at = handlers.iter().position(|handler| own.ptr_eq(&Rc::downgrade(handler)))?;
-            Some(handlers.remove(at))
-        });
-        drop(gone);
-    }
+    handlers().tell(event);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::Cell;
+    use std::rc::Rc;
 
     #[test]
-    fn handlers() {
+    fn tells_everybody() {
         let seen = Rc::new(Cell::new(0));
         let add = |by| {
             let seen = seen.clone();

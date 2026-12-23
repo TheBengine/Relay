@@ -4,6 +4,7 @@ import './open_stores';
 import {i18n} from '@lingui/core';
 import {compileMessage} from '@lingui/message-utils/compileMessage';
 import {I18nProvider} from '@lingui/react';
+import {compileMessage} from '@lingui/message-utils/compileMessage';
 import {IconContext} from '@phosphor-icons/react';
 import {createRoot, type Root} from 'react-dom/client';
 import {flushSync} from 'react-dom';

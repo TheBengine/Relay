@@ -2,7 +2,7 @@
 
 //! Attributes, style, class names, refs and handlers of an element.
 
-use crate::callback::Callback;
+use crate::callback::{Callback, IntoProp};
 use crate::events::{EventArg, Fired};
 use crate::hooks::Ref;
 use crate::text::Str;
@@ -14,6 +14,9 @@ use wasm_bindgen::JsCast;
 /// `Attrs::new().set("data-flx", "a.b").on("click", |e: MouseEvent| ...)`.
 #[derive(Clone, Default)]
 pub struct Attrs(Option<Rc<Vec<(Str, Attr)>>>);
+
+/// Before the name of a handler added by [`Attrs::also_on`].
+pub(crate) const ALSO: &str = "also:";
 
 #[derive(Clone)]
 pub enum Attr {
@@ -78,8 +81,10 @@ impl Attrs {
     fn put_one(&mut self, name: Str, value: Attr) {
         let list = Rc::make_mut(self.0.get_or_insert_with(|| Rc::new(Vec::with_capacity(6))));
         match list.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, old)) => {
-                if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
+            Some((name, old)) => {
+                if let (Attr::On(first), Attr::On(second), true) = (&*old, &value, name.starts_with(ALSO)) {
+                    *old = Handler::both(Some(first.clone()), Some(second.clone())).map_or(Attr::None, Attr::On);
+                } else if let (Attr::Refs(old), Attr::Refs(new)) = (&mut *old, &value) {
                     // Every ref given along the way is told.
                     for target in new {
                         if !old.iter().any(|known| known.id == target.id) {
@@ -101,6 +106,23 @@ impl Attrs {
     /// `name` as the browser has it: `"click"`, `"contextmenu"`, `"mouseenter"`, `"focusin"`.
     pub fn on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
         let name = format!("on:{name}");
+        match handler.into_handler() {
+            Some(handler) => self.put(name, Attr::On(handler)),
+            None => self,
+        }
+    }
+
+    /// A handler besides the element's own one: it runs first, whoever else sets `on`.
+    /// For wrappers (tooltips, popouts) that put handlers on a child given to them:
+    /// `child.with_attrs(Attrs::new().also_on("click", ...))` also works when the child
+    /// is a component with an `on_click` of its own that spreads `{..rest}`.
+    pub fn also_on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        self.also(format!("{ALSO}on:{name}"), handler)
+    }
+    pub fn also_on_capture<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
+        self.also(format!("{ALSO}capture:{name}"), handler)
+    }
+    fn also<M>(self, name: String, handler: impl IntoHandler<M>) -> Self {
         match handler.into_handler() {
             Some(handler) => self.put(name, Attr::On(handler)),
             None => self,
@@ -131,6 +153,52 @@ impl Attrs {
             self.put_one(name.clone(), value.clone());
         }
         self
+    }
+
+    /// `merge`, but what both sides have is kept: class names are joined, styles
+    /// merged and the handlers of both run, those of `more` first.
+    pub fn join(mut self, more: Attrs) -> Self {
+        for (name, value) in more.list() {
+            let value = match (self.get(name), value) {
+                (Some(Attr::Text(old)), Attr::Text(new)) if name == "class" => Attr::Text(crate::cx![old, new]),
+                (Some(Attr::Style(old)), Attr::Style(new)) => Attr::Style(old.clone().merge(new.clone())),
+                (Some(Attr::On(old)), Attr::On(new)) => {
+                    Handler::both(Some(new.clone()), Some(old.clone())).map_or(Attr::None, Attr::On)
+                }
+                _ => value.clone(),
+            };
+            self.put_one(name.clone(), value);
+        }
+        self
+    }
+
+    /// As [`Attrs::merge`], but where both have a handler both run, this one's first.
+    pub fn chain(self, more: Attrs) -> Self {
+        let mut all = self;
+        for (name, value) in more.list() {
+            let value = match (all.get(name), value) {
+                (Some(Attr::On(first)), Attr::On(second)) if !name.starts_with(ALSO) => Handler::both(Some(first.clone()), Some(second.clone())).map_or(Attr::None, Attr::On),
+                _ => value.clone(),
+            };
+            all.put_one(name.clone(), value);
+        }
+        all
+    }
+
+    /// As [`Attrs::merge`], but where both have a handler both run, first that of `more`, and styles are put together.
+    pub fn merge_both(self, more: Attrs) -> Self {
+        let both = more.list().iter().map(|(name, value)| {
+            let value = match (self.get(name), value) {
+                (Some(Attr::On(own)), Attr::On(handler)) => {
+                    Handler::both(Some(handler.clone()), Some(own.clone())).map_or(Attr::None, Attr::On)
+                }
+                (Some(Attr::Style(own)), Attr::Style(style)) => Attr::Style(own.clone().merge(style.clone())),
+                _ => value.clone(),
+            };
+            (name.clone(), value)
+        });
+        let both = Attrs(Some(Rc::new(both.collect())));
+        self.merge(both)
     }
 
     pub fn without(self, names: &[&str]) -> Self {
@@ -169,9 +237,14 @@ impl Attrs {
     }
 
     pub(crate) fn handler_named(&self, name: &str) -> Option<Handler> {
-        match self.get(name)? {
-            Attr::On(handler) => Some(handler.clone()),
+        let own = match self.get(name) {
+            Some(Attr::On(handler)) => Some(handler.clone()),
             _ => None,
+        };
+        let is_added = |known: &str| known.strip_prefix(ALSO) == Some(name);
+        match self.list().iter().find(|(known, _)| is_added(known)) {
+            Some((_, Attr::On(added))) => Handler::both(Some(added.clone()), own),
+            _ => own,
         }
     }
 
@@ -430,5 +503,44 @@ impl IntoRef<()> for RefTarget {
 impl<R: IntoRef<()>> IntoRef<Maybe<()>> for Option<R> {
     fn into_ref(self) -> Option<RefTarget> {
         self?.into_ref()
+    }
+}
+
+/// A prop that names an element: takes a `Ref<Option<HtmlButtonElement>>` (any element type) or an `Option` of one.
+#[derive(Clone)]
+pub struct ElementRef {
+    id: u64,
+    read: Rc<dyn Fn() -> Option<web_sys::Element>>,
+}
+impl ElementRef {
+    pub fn get(&self) -> Option<web_sys::Element> {
+        (self.read)()
+    }
+}
+impl PartialEq for ElementRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl<T: JsCast + Clone + 'static> From<Ref<Option<T>>> for ElementRef {
+    fn from(element: Ref<Option<T>>) -> Self {
+        Self { id: element.id(), read: Rc::new(move || element.get().map(JsCast::unchecked_into)) }
+    }
+}
+#[doc(hidden)]
+pub struct AsElementRef;
+impl<T: JsCast + Clone + 'static> IntoProp<ElementRef, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> ElementRef {
+        self.into()
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Ref<Option<T>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        Some(self.into())
+    }
+}
+impl<T: JsCast + Clone + 'static> IntoProp<Option<ElementRef>, AsElementRef> for Option<Ref<Option<T>>> {
+    fn into_prop(self) -> Option<ElementRef> {
+        self.map(Into::into)
     }
 }

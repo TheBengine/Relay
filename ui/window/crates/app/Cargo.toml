@@ -8,6 +8,22 @@ license.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+area-actions.workspace = true
+area-calls.workspace = true
+area-channels.workspace = true
+area-community.workspace = true
+area-composer.workspace = true
+area-frame.workspace = true
+area-media.workspace = true
+area-messages.workspace = true
+area-people.workspace = true
+area-pickers.workspace = true
+area-preferences.workspace = true
+area-profiles.workspace = true
+area-relay.workspace = true
+area-search.workspace = true
+area-settings.workspace = true
+area-sharing.workspace = true
 base.workspace = true
 css.workspace = true
 host.workspace = true

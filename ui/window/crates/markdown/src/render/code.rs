@@ -3,7 +3,7 @@
 
 use super::{katex, Drawing};
 use crate::highlight::{is_supported_highlight_language, use_highlighted_html};
-use crate::pending::CopyButton;
+use ui::components::copy_button::CopyButton;
 use crate::text::convert_ansi_to_html;
 use base::tr;
 use css::{CodeElements, Markup as styles};

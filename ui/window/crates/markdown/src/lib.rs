@@ -4,6 +4,7 @@
 
 pub mod highlight;
 pub mod lookup;
+pub mod guild_acronym;
 mod pending;
 pub mod render;
 pub mod text;

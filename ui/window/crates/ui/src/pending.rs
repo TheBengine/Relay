@@ -30,3 +30,40 @@ pub fn FocusRing(
     }
     child.with_attrs(more)
 }
+
+/// Shows its child only.
+#[component]
+pub fn Tooltip(text: Node, children: Node, #[rest] rest: Attrs) -> Node {
+    let _ = (text, rest);
+    children.only()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ScrollAxis {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+// From fluxer_app/src/features/ui/components/Scroller.tsx, without its track, keys and wheel.
+#[component]
+pub fn Scroller(
+    #[default(ScrollAxis::Vertical)] orientation: ScrollAxis,
+    fade: bool,
+    class_name: Option<Str>,
+    children: Node,
+    #[rest] rest: Attrs,
+) -> Node {
+    use css::Scroller as styles;
+    let _ = fade;
+    let horizontal = orientation == ScrollAxis::Horizontal;
+    let (x, y) = if horizontal { ("auto", "hidden") } else { ("hidden", "auto") };
+    jsx! {
+        <div role="group" className={cx![styles::scrollerWrap, (horizontal, styles::horizontal)]} data-flx="ui.scroller.group">
+            <div role="group" data-fluxer-scroll-container="true" className={cx![styles::scroller, class_name]}
+                style={style! { "overflow-y" => y, "overflow-x" => x }} dir={horizontal.then_some("ltr")} tabIndex={-1} {..rest}>
+                <div className={styles::scrollerChildren} data-flx="ui.scroller.scroller-children">{children}</div>
+            </div>
+        </div>
+    }
+}

@@ -2,11 +2,8 @@
 
 //! Stands in for parts of `ui` and `ui-base` until they are there. Nothing outside this crate uses it.
 
-use base::tr;
-use icons::{CheckCircleIcon, ClipboardIcon};
 use rx::Obs;
 use std::cell::{Cell, RefCell};
-use ui::FocusRing;
 use view::prelude::*;
 
 /// `features/ui/tooltip/Tooltip.tsx`, without the tooltip itself.
@@ -20,55 +17,6 @@ pub fn Tooltip(
 ) -> Node {
     let _ = (text, position, delay, max_width);
     children
-}
-
-async fn write_clipboard_text(text: String) -> Result<(), JsValue> {
-    wasm_bindgen_futures::JsFuture::from(dom::window().navigator().clipboard().write_text(&text)).await.map(drop)
-}
-
-// `features/ui/components/CopyButton.tsx`; the toast of `TextCopyCommands` is missing.
-#[component]
-pub fn CopyButton(
-    value: Str,
-    label: Str,
-    class_name: Option<Str>,
-    visible_class_name: Option<Str>,
-    button_class_name: Option<Str>,
-    icon_class_name: Option<Str>,
-    disabled: bool,
-) -> Node {
-    let copied = use_state(|| false);
-    let reset = use_ref(|| None::<Timer>);
-    let copy = move || {
-        let value = value.to_string();
-        view::spawn(async move {
-            let _ = write_clipboard_text(value).await;
-        });
-        copied.set(true);
-        reset.set(Some(Timer::after(2000, move || copied.set(false))));
-    };
-    let is_copied = copied.get();
-    jsx! {
-        <div className={cx![class_name, is_copied.then_some(visible_class_name).flatten()]} data-flx="ui.copy-button.div">
-            <FocusRing offset={-2.0} data-flx="ui.copy-button.focus-ring">
-                <button
-                    type="button"
-                    onClick={copy}
-                    onKeyDown={|e: KeyboardEvent| if is_activation_key(&e.key()) { e.stop_propagation() }}
-                    aria-label={if is_copied { tr!("Copied") } else { label }}
-                    className={button_class_name}
-                    disabled={disabled}
-                    data-flx="ui.copy-button.button.copy"
-                >
-                    {if is_copied {
-                        jsx! { <CheckCircleIcon className={icon_class_name} data-flx="ui.copy-button.check-circle-icon" /> }
-                    } else {
-                        jsx! { <ClipboardIcon className={icon_class_name} data-flx="ui.copy-button.clipboard-icon" /> }
-                    }}
-                </button>
-            </FocusRing>
-        </div>
-    }
 }
 
 /// `isKeyboardActivationKey`

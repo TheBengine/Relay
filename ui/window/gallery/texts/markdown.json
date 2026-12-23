@@ -1,224 +1,74 @@
 {
-	"markdown/formatting": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"Plain text\nwith two lines",
-			"**bold** *slanted* __under__ ~~gone~~ `code` ***all***",
-			"**bold with *slanted __and under ~~and gone~~__***",
-			"# Heading one\n## Heading *two*\n### Set up — the Server!\n-# small print",
-			"> quoted\n> **more**\n\nafter",
-			">>> rest\nof it",
-			">\n>\n> ",
-			"a\n\n\nb",
-			"\\*not slanted\\* \\`nor code\\`"
-		]
-	},
-	"markdown/lists": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"- one\n- two\n  - deeper\n  - again\n- three",
-			"1. one\n2. two\n3. three",
-			"98. ninety-eight\n99. more\n100. hundred",
-			"* star\n1. mixed\n   - below"
-		]
-	},
-	"markdown/tables": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"| Name | Count | Note |\n|:-----|------:|:----:|\n| **a** | 1 | `x` |\n| b | 22 | https://example.com |",
-			"| a | b |\n|---|---|\n| 1 | 2 |"
-		]
-	},
-	"markdown/alerts": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"> [!NOTE]\n> Know this",
-			"> [!TIP]\n> Do **this**",
-			"> [!IMPORTANT]\n> This too",
-			"> [!WARNING]\n> Careful",
-			"> [!CAUTION]\n> - one\n> - two"
-		]
-	},
-	"markdown/code": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"```\nplain <b>code</b>\n\tindented\n```",
-			"```ansi\n\u001b[1;31mred\u001b[0m and \u001b[4;34mblue\u001b[0m \u001b[38;5;208morange\u001b[0m\n```",
-			"before ``a `tick` in`` after"
-		]
-	},
-	"markdown/formulas": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"```latex\n\\frac{a}{b} + \\sqrt{x^2 + y^2}\n```",
-			"```tex\n\\int_0^\\infty e^{-x}\\,dx = 1\n```",
-			"```katex\n\\frac{a\n```"
-		]
-	},
-	"markdown/spoilers": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"before ||hidden **bold** 😀 https://example.com/secret|| after",
-			"||\nblock\nof lines\n||",
-			"||second https://example.com/other||"
-		]
-	},
-	"markdown/spoiler-keys": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"||one|| ||two||"
-		]
-	},
-	"markdown/spoilers-together": {
-		"context": 0,
-		"still": false,
-		"sync": true,
-		"texts": [
-			"||a https://example.com/x||",
-			"||b https://example.com/x||",
-			"||c||"
-		]
-	},
-	"markdown/timestamps": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"<t:1766000000> <t:1766000000:t> <t:1766000000:T> <t:1766000000:d> <t:1766000000:D> <t:1766000000:f> <t:1766000000:F> <t:1766000000:s> <t:1766000000:S>",
-			"<t:1766000000:R> <t:1000000000:R> <t:4000000000:R>",
-			"<t:99999999999999:F> <t:8640000000000:D>"
-		]
-	},
-	"markdown/emojis": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"hi 😀 👍🏽 :tada: 🇩🇰 ✨",
-			"<:party:123456789012345678> <a:dance:223456789012345678> <:unknown:323456789012345678>",
-			"🎉",
-			"🎉 😀 <a:dance:223456789012345678>"
-		]
-	},
-	"markdown/emojis-plain": {
-		"context": 4,
-		"still": false,
-		"noCard": true,
-		"texts": [
-			"🎉 <a:dance:223456789012345678>"
-		]
-	},
-	"markdown/emojis-still": {
-		"context": 0,
-		"still": true,
-		"texts": [
-			"🎉 <a:dance:223456789012345678> 😀"
-		]
-	},
-	"markdown/mentions": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"<@1000000000000000001> <@1000000000000000009> <@&2000000000000000001> <@&2000000000000000002> <@&2000000000000000009>",
-			"<#3000000000000000001> <#3000000000000000002> <#3000000000000000009>",
-			"@everyone @here </play song now:4000000000000000001> <id:customize>"
-		]
-	},
-	"markdown/mentions-still": {
-		"context": 0,
-		"still": true,
-		"texts": [
-			"<@1000000000000000001> <#3000000000000000001> <#3000000000000000009>"
-		]
-	},
-	"markdown/links": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"https://example.com/a?b=c and <https://example.com/quiet>",
-			"[a **bold** 😀 name](https://example.com/named)",
-			"https://xn--strae-oqa.de/k%C3%B8benhavn",
-			"mail me@example.com or +4512345678"
-		]
-	},
-	"markdown/links-still": {
-		"context": 0,
-		"still": true,
-		"texts": [
-			"https://example.com/a [named](https://example.com/b)"
-		]
-	},
-	"markdown/inline-reply": {
-		"context": 1,
-		"still": false,
-		"texts": [
-			"# Heading\n- one\n- two\n1. three\n\n> quote\n\n```rust\nfn  main() {}\n```\n-# small ||\nspoiler\n|| <t:1766000000:R> <@1000000000000000001> https://example.com"
-		]
-	},
-	"markdown/bio": {
-		"context": 2,
-		"still": false,
-		"texts": [
-			"**hello** # no\n- list\n<@1000000000000000001> [x](https://example.com) ||s||"
-		]
-	},
-	"markdown/embed": {
-		"context": 3,
-		"still": false,
-		"texts": [
-			"# Yes\n- list\n```\ncode\n```\n> q\n| a | b |\n|---|---|\n| 1 | 2 |"
-		]
-	},
-	"markdown/preview": {
-		"context": 5,
-		"still": false,
-		"texts": [
-			"# Yes\n- list\n1. one\n```\ncode   here\n```\n> q  \n\n 🎉"
-		]
-	},
-	"markdown/pills": {
-		"context": 0,
-		"still": false,
-		"texts": [
-			"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
-			"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
-			"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
-			"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
-			"https://web.fluxer.app/channels/@me",
-			"<fluxer://favorites>",
-			"[settings](fluxer://settings/user)"
-		]
-	},
-	"markdown/pills-still": {
-		"context": 0,
-		"still": true,
-		"texts": [
-			"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
-			"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
-			"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
-			"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
-			"https://web.fluxer.app/channels/@me",
-			"<fluxer://favorites>",
-			"[settings](fluxer://settings/user)"
-		]
-	},
-	"markdown/pills-reply": {
-		"context": 1,
-		"still": false,
-		"texts": [
-			"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
-			"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
-			"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
-			"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
-			"https://web.fluxer.app/channels/@me",
-			"<fluxer://favorites>",
-			"[settings](fluxer://settings/user)"
-		]
-	}
+	"markdown/formatting": {"context": 0, "still": false, "texts": [
+		"Plain text\nwith two lines", "**bold** *slanted* __under__ ~~gone~~ `code` ***all***", "**bold with *slanted __and under ~~and gone~~__***", "# Heading one\n## Heading *two*\n### Set up — the Server!\n-# small print", "> quoted\n> **more**\n\nafter", ">>> rest\nof it", ">\n>\n> ", "a\n\n\nb", "\\*not slanted\\* \\`nor code\\`"
+	]},
+	"markdown/lists": {"context": 0, "still": false, "texts": [
+		"- one\n- two\n  - deeper\n  - again\n- three", "1. one\n2. two\n3. three", "98. ninety-eight\n99. more\n100. hundred", "* star\n1. mixed\n   - below"
+	]},
+	"markdown/tables": {"context": 0, "still": false, "texts": [
+		"| Name | Count | Note |\n|:-----|------:|:----:|\n| **a** | 1 | `x` |\n| b | 22 | https://example.com |", "| a | b |\n|---|---|\n| 1 | 2 |"
+	]},
+	"markdown/alerts": {"context": 0, "still": false, "texts": [
+		"> [!NOTE]\n> Know this", "> [!TIP]\n> Do **this**", "> [!IMPORTANT]\n> This too", "> [!WARNING]\n> Careful", "> [!CAUTION]\n> - one\n> - two"
+	]},
+	"markdown/code": {"context": 0, "still": false, "texts": [
+		"```\nplain <b>code</b>\n\tindented\n```", "```ansi\n\u001b[1;31mred\u001b[0m and \u001b[4;34mblue\u001b[0m \u001b[38;5;208morange\u001b[0m\n```", "before ``a `tick` in`` after"
+	]},
+	"markdown/formulas": {"context": 0, "still": false, "texts": [
+		"```latex\n\\frac{a}{b} + \\sqrt{x^2 + y^2}\n```", "```tex\n\\int_0^\\infty e^{-x}\\,dx = 1\n```", "```katex\n\\frac{a\n```"
+	]},
+	"markdown/spoilers": {"context": 0, "still": false, "texts": [
+		"before ||hidden **bold** 😀 https://example.com/secret|| after", "||\nblock\nof lines\n||", "||second https://example.com/other||"
+	]},
+	"markdown/spoiler-keys": {"context": 0, "still": false, "texts": ["||one|| ||two||"]},
+	"markdown/spoilers-together": {"context": 0, "still": false, "sync": true, "texts": ["||a https://example.com/x||", "||b https://example.com/x||", "||c||"]},
+	"markdown/timestamps": {"context": 0, "still": false, "texts": [
+		"<t:1766000000> <t:1766000000:t> <t:1766000000:T> <t:1766000000:d> <t:1766000000:D> <t:1766000000:f> <t:1766000000:F> <t:1766000000:s> <t:1766000000:S>", "<t:1766000000:R> <t:1000000000:R> <t:4000000000:R>", "<t:99999999999999:F> <t:8640000000000:D>"
+	]},
+	"markdown/emojis": {"context": 0, "still": false, "texts": [
+		"hi 😀 👍🏽 :tada: 🇩🇰 ✨", "<:party:123456789012345678> <a:dance:223456789012345678> <:unknown:323456789012345678>", "🎉", "🎉 😀 <a:dance:223456789012345678>"
+	]},
+	"markdown/emojis-plain": {"context": 4, "still": false, "noCard": true, "texts": ["🎉 <a:dance:223456789012345678>"]},
+	"markdown/emojis-still": {"context": 0, "still": true, "texts": ["🎉 <a:dance:223456789012345678> 😀"]},
+	"markdown/mentions": {"context": 0, "still": false, "texts": [
+		"<@1000000000000000001> <@1000000000000000009> <@&2000000000000000001> <@&2000000000000000002> <@&2000000000000000009>", "<#3000000000000000001> <#3000000000000000002> <#3000000000000000009>", "@everyone @here </play song now:4000000000000000001> <id:customize>"
+	]},
+	"markdown/mentions-still": {"context": 0, "still": true, "texts": ["<@1000000000000000001> <#3000000000000000001> <#3000000000000000009>"]},
+	"markdown/links": {"context": 0, "still": false, "texts": [
+		"https://example.com/a?b=c and <https://example.com/quiet>", "[a **bold** 😀 name](https://example.com/named)", "https://xn--strae-oqa.de/k%C3%B8benhavn", "mail me@example.com or +4512345678"
+	]},
+	"markdown/links-still": {"context": 0, "still": true, "texts": ["https://example.com/a [named](https://example.com/b)"]},
+	"markdown/inline-reply": {"context": 1, "still": false, "texts": [
+		"# Heading\n- one\n- two\n1. three\n\n> quote\n\n```rust\nfn  main() {}\n```\n-# small ||\nspoiler\n|| <t:1766000000:R> <@1000000000000000001> https://example.com"
+	]},
+	"markdown/bio": {"context": 2, "still": false, "texts": ["**hello** # no\n- list\n<@1000000000000000001> [x](https://example.com) ||s||"]},
+	"markdown/embed": {"context": 3, "still": false, "texts": ["# Yes\n- list\n```\ncode\n```\n> q\n| a | b |\n|---|---|\n| 1 | 2 |"]},
+	"markdown/preview": {"context": 5, "still": false, "texts": ["# Yes\n- list\n1. one\n```\ncode   here\n```\n> q  \n\n 🎉"]},
+	"markdown/pills": {"context": 0, "still": false, "texts": [
+		"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
+		"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
+		"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
+		"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
+		"https://web.fluxer.app/channels/@me",
+		"<fluxer://channels/@favorites>",
+		"[settings](fluxer://settings/user)"
+	]},
+	"markdown/pills-still": {"context": 0, "still": true, "texts": [
+		"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
+		"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
+		"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
+		"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
+		"https://web.fluxer.app/channels/@me",
+		"<fluxer://channels/@favorites>",
+		"[settings](fluxer://settings/user)"
+	]},
+	"markdown/pills-reply": {"context": 1, "still": false, "texts": [
+		"see https://web.fluxer.app/channels/5000000000000000001/3000000000000000001 and https://web.fluxer.app/channels/5000000000000000001/3000000000000000001/4000000000000000001 now",
+		"https://web.fluxer.app/channels/5000000000000000001/3999999999999999999",
+		"[named](https://web.fluxer.app/channels/5000000000000000001/3000000000000000001)",
+		"<fluxer://settings/user?tab=appearance> <fluxer://settings/user?tab=language>",
+		"https://web.fluxer.app/channels/@me",
+		"<fluxer://channels/@favorites>",
+		"[settings](fluxer://settings/user)"
+	]}
 }

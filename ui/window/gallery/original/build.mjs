@@ -13,9 +13,10 @@ const app = kit + '/src/fluxer_app/src', packages = kit + '/src/packages';
 const find = (p) => ['', '.ts', '.tsx', '.js', '/index.ts', '/index.tsx', '/src'].map((e) => p + e).find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
 
 // The class names of the built window, from the table the Rust side uses.
-const classes = {}; let mod, m;
+const classes = {}, files = {}; let mod, m;
 for (const line of fs.readFileSync(here + '/../../crates/css/src/lib.rs', 'utf8').split('\n')) {
 	if ((m = line.match(/^\/\/\/ `(src\/.*\.module\.css)`/))) mod = classes[m[1]] = {};
+	else if ((m = line.match(/pub const (\w+_PNG): &str = "(.*)"/))) files[m[1]] = m[2];
 	else if ((m = line.match(/pub const (?:r#)?(\w+): &str = "(.*)"/)) && mod) mod[m[1]] = m[2];
 }
 const done = {done: true}, missing = new Set();
@@ -40,10 +41,11 @@ const result = await esbuild.build({
 			const own = await b.resolve(a.path, {resolveDir: /^react(-dom)?(\/|$)/.test(a.path) ? home : a.resolveDir, kind: a.kind, importer: a.importer, pluginData: done});
 			return own.errors.length ? gone(a.path) : own;
 		});
-		b.onLoad({filter: /.*/, namespace: 'gone'}, () => ({loader: 'js', contents: 'module.exports = new Proxy(function(){}, {get: (t, k) => k === "__esModule" ? false : k === "prototype" ? t.prototype : module.exports, apply: () => module.exports, construct: () => module.exports});'}));
+		b.onLoad({filter: /.*/, namespace: 'gone'}, () => ({loader: 'js', contents: 'module.exports = new Proxy(function(){}, {get: (t, k) => k === "__esModule" ? false : k === "prototype" ? t.prototype : module.exports, apply: () => module.exports, construct: () => module.exports, getPrototypeOf: () => module.exports});'}));
 		// The parser is needed at once; other wasm stays out.
 		b.onLoad({filter: /markdown_parser\.wasm$/}, (a) => ({contents: `export default 'data:application/wasm;base64,${fs.readFileSync(a.path, 'base64')}'`}));
 		b.onLoad({filter: /\.module\.css$/}, (a) => ({loader: 'js', contents: 'export default ' + JSON.stringify(classes['src/' + path.relative(app, a.path)] ?? {})}));
+		b.onLoad({filter: /\/media\/.*\.png$/}, (a) => ({loader: 'js', contents: 'export default ' + JSON.stringify(files[a.path.split('/media/')[1].replace(/\W/g, '_').toUpperCase()])}));
 		b.onLoad({filter: /\.css$/}, () => ({contents: '', loader: 'js'}));
 	}}],
 }).catch(() => process.exit(1));

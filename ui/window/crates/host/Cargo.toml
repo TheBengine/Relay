@@ -8,6 +8,7 @@ license.workspace = true
 base.workspace = true
 rx.workspace = true
 view.workspace = true
+indexmap.workspace = true
 js-sys.workspace = true
 serde.workspace = true
 serde_json.workspace = true

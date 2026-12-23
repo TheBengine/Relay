@@ -15,6 +15,22 @@ fn App() -> Node {
 #[wasm_bindgen(start)]
 fn start() {
     dom::show_panics();
+    area_frame::register();
+    area_channels::register();
+    area_people::register();
+    area_messages::register();
+    area_media::register();
+    area_actions::register();
+    area_composer::register();
+    area_pickers::register();
+    area_search::register();
+    area_profiles::register();
+    area_settings::register();
+    area_preferences::register();
+    area_community::register();
+    area_calls::register();
+    area_sharing::register();
+    area_relay::register();
     let root = dom::document().get_element_by_id("root").expect("in index.html");
     let shown = view::Root::new(&root);
     shown.render(jsx! { <App/> });

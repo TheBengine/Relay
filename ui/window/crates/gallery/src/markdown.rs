@@ -4,7 +4,7 @@
 
 use base::Id;
 use css::Markup as styles;
-use icons::{ChatsCircleIcon, GearIcon, IsIcon, PaintBrushIcon, StarIcon, TranslateIcon, Weight};
+use icons::{ChatsCircleIcon, GearIcon, PaintBrushIcon, StarIcon, TranslateIcon, Weight};
 use markdown::lookup::{AppLink, Channel, Emoji, Guild, Lookup, Role, Settings};
 use markdown::render::SpoilerSyncProvider;
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
@@ -87,9 +87,9 @@ impl Lookup for Known {
         };
         match url {
             "fluxer://settings/user" => return tab("User settings", GearIcon::ICON, Weight::Fill),
-            "fluxer://settings/user?tab=appearance" => return tab("Look & feel", PaintBrushIcon::ICON, Weight::Fill),
-            "fluxer://settings/user?tab=language" => return tab("Language & time", TranslateIcon::ICON, Weight::Bold),
-            "fluxer://favorites" => {
+            "fluxer://settings/user?tab=appearance" => return tab("Appearance", PaintBrushIcon::ICON, Weight::Fill),
+            "fluxer://settings/user?tab=language" => return tab("Language", TranslateIcon::ICON, Weight::Bold),
+            "fluxer://channels/@favorites" => {
                 return Some(AppLink::Page { label: "Favorites".into(), icon: StarIcon::ICON });
             }
             "https://web.fluxer.app/channels/@me" => {
